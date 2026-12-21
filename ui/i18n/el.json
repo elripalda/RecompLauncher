@@ -4017,5 +4017,17 @@
  "{name} is installed.": "Το {name} εγκαταστάθηκε.",
  "{site} and its subdomains": "{site} και οι υποτομείς του",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Όλα τα πρόσθετα είναι τώρα απενεργοποιημένα. Ενεργοποίησέ τα ξανά από τις Ρυθμίσεις > Πρόσθετα στην επιφάνεια εργασίας.",
- "That plugin was uninstalled, so it wasn't updated.": "Αυτό το πρόσθετο απεγκαταστάθηκε, οπότε δεν ενημερώθηκε."
+ "That plugin was uninstalled, so it wasn't updated.": "Αυτό το πρόσθετο απεγκαταστάθηκε, οπότε δεν ενημερώθηκε.",
+ "Get Again": "Λήψη ξανά",
+ "Install With": "Εγκατάσταση με",
+ "Open It from Your Home Screen": "Ανοίξτε το από την οθόνη Αφετηρίας",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Ανοίξτε το παιχνίδι από την οθόνη Αφετηρίας. Το iPhone δεν επιτρέπει σε μια εφαρμογή να ανοίγει άλλη.",
+ "The app that installs your games on this iPhone": "Η εφαρμογή που εγκαθιστά τα παιχνίδια σας σε αυτό το iPhone",
+ "This game has no iPhone version yet.": "Αυτό το παιχνίδι δεν έχει ακόμα έκδοση για iPhone.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "Το iPhone δεν επιτρέπει σε μια εφαρμογή να εγκαθιστά άλλη. Επιλέξτε την εφαρμογή που εγκαθιστά τα παιχνίδια σας: υπογράφει το καθένα με το δικό σας Apple ID. Μπορείτε να το αλλάξετε στις Ρυθμίσεις.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "Το iPhone δεν επιτρέπει σε μια εφαρμογή να ανοίγει άλλη. Αν δεν είναι ακόμα εκεί, ολοκληρώστε την εγκατάσταση στο AltStore ή στο SideStore, ή κάντε λήψη ξανά.",
+ "Its release isn't on its project anymore.": "Η έκδοσή του δεν υπάρχει πια στο έργο του.",
+ "Its release has no iPhone app in it anymore.": "Η έκδοσή του δεν περιέχει πια εφαρμογή iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "Το AltStore δεν υπάρχει σε αυτό το iPhone. Εγκαταστήστε το πρώτα ή επιλέξτε SideStore στις Ρυθμίσεις.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "Το SideStore δεν υπάρχει σε αυτό το iPhone. Εγκαταστήστε το πρώτα ή επιλέξτε AltStore στις Ρυθμίσεις."
 }

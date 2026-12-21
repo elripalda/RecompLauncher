@@ -4268,5 +4268,17 @@
  "{name} is installed.": "{name} está instalado.",
  "{site} and its subdomains": "{site} e os seus subdomínios",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Neste momento todos os plugins estão desativados. Volta a ativá-los em Definições > Plugins no ambiente de trabalho.",
- "That plugin was uninstalled, so it wasn't updated.": "Esse plugin foi desinstalado, por isso não foi atualizado."
+ "That plugin was uninstalled, so it wasn't updated.": "Esse plugin foi desinstalado, por isso não foi atualizado.",
+ "Get Again": "Obter novamente",
+ "Install With": "Instalar com",
+ "Open It from Your Home Screen": "Abra-o a partir do ecrã principal",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Abra o jogo a partir do ecrã principal. O iPhone não deixa uma app abrir outra.",
+ "The app that installs your games on this iPhone": "A app que instala os seus jogos neste iPhone",
+ "This game has no iPhone version yet.": "Este jogo ainda não tem versão para iPhone.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "O iPhone não deixa uma app instalar outra. Escolha a app que instala os seus jogos: assina cada um com o seu próprio ID Apple. Pode mudar isto nas Definições.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "O iPhone não deixa uma app abrir outra. Se ainda não estiver lá, termine a instalação no AltStore ou SideStore, ou obtenha-o novamente.",
+ "Its release isn't on its project anymore.": "A sua versão já não está no projeto.",
+ "Its release has no iPhone app in it anymore.": "A sua versão já não tem uma app para iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "O AltStore não está neste iPhone. Instale-o primeiro ou escolha o SideStore nas Definições.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "O SideStore não está neste iPhone. Instale-o primeiro ou escolha o AltStore nas Definições."
 }

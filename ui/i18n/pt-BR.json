@@ -4253,5 +4253,17 @@
  "{name} is installed.": "{name} está instalado.",
  "{site} and its subdomains": "{site} e seus subdomínios",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Agora todos os plugins estão desativados. Ative-os de novo em Configurações > Plugins na área de trabalho.",
- "That plugin was uninstalled, so it wasn't updated.": "Esse plugin foi desinstalado, então não foi atualizado."
+ "That plugin was uninstalled, so it wasn't updated.": "Esse plugin foi desinstalado, então não foi atualizado.",
+ "Get Again": "Obter de novo",
+ "Install With": "Instalar com",
+ "Open It from Your Home Screen": "Abra pela tela de início",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Abra o jogo pela tela de início. O iPhone não deixa um app abrir outro.",
+ "The app that installs your games on this iPhone": "O app que instala seus jogos neste iPhone",
+ "This game has no iPhone version yet.": "Este jogo ainda não tem versão para iPhone.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "O iPhone não deixa um app instalar outro. Escolha o app que instala seus jogos: ele assina cada um com o seu próprio ID Apple. Você pode mudar isso nos Ajustes.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "O iPhone não deixa um app abrir outro. Se ainda não estiver lá, termine a instalação no AltStore ou SideStore, ou obtenha de novo.",
+ "Its release isn't on its project anymore.": "A versão dele não está mais no projeto.",
+ "Its release has no iPhone app in it anymore.": "A versão dele não tem mais um app para iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "O AltStore não está neste iPhone. Instale-o primeiro ou escolha o SideStore nos Ajustes.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "O SideStore não está neste iPhone. Instale-o primeiro ou escolha o AltStore nos Ajustes."
 }

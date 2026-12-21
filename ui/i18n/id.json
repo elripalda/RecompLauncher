@@ -4268,5 +4268,17 @@
  "{name} is installed.": "{name} sudah terpasang.",
  "{site} and its subdomains": "{site} dan subdomainnya",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Semua plugin sedang mati sekarang. Nyalakan lagi di Pengaturan > Plugin pada mode desktop.",
- "That plugin was uninstalled, so it wasn't updated.": "Plugin itu sudah dicopot, jadi tidak diperbarui."
+ "That plugin was uninstalled, so it wasn't updated.": "Plugin itu sudah dicopot, jadi tidak diperbarui.",
+ "Get Again": "Dapatkan Lagi",
+ "Install With": "Instal Dengan",
+ "Open It from Your Home Screen": "Buka dari Layar Utama",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Buka game dari Layar Utama. iPhone tidak mengizinkan satu app membuka app lain.",
+ "The app that installs your games on this iPhone": "App yang menginstal game kamu di iPhone ini",
+ "This game has no iPhone version yet.": "Game ini belum punya versi iPhone.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone tidak mengizinkan satu app menginstal app lain. Pilih app yang menginstal game kamu: app itu menandatangani setiap game dengan Apple ID kamu sendiri. Kamu bisa mengubahnya di Pengaturan.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone tidak mengizinkan satu app membuka app lain. Kalau belum ada di sana, selesaikan instalasinya di AltStore atau SideStore, atau dapatkan lagi.",
+ "Its release isn't on its project anymore.": "Rilisnya sudah tidak ada di proyeknya.",
+ "Its release has no iPhone app in it anymore.": "Rilisnya sudah tidak berisi app iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore tidak ada di iPhone ini. Instal dulu, atau pilih SideStore di Pengaturan.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore tidak ada di iPhone ini. Instal dulu, atau pilih AltStore di Pengaturan."
 }

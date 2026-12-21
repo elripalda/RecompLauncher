@@ -10,7 +10,7 @@ const phone = read('ui/phone.js');
 const kt = read('src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ScreenPlugin.kt');
 
 const body = phone.match(/^ {2}function weakPhone\(\) \{[\s\S]*?^ {2}\}$/m)[0];
-const weak = (dev, nav = {}) => new Function('S', 'navigator', `${body} return weakPhone();`)({ droidDev: dev }, nav);
+const weak = (dev, nav = {}, ios = false) => new Function('S', 'navigator', 'IOS', `${body} return weakPhone();`)({ droidDev: dev }, nav, ios);
 
 test('older phones are weak, a Galaxy S24 is not', () => {
   assert.equal(weak({ ram: 7600, cores: 8, low: false }), false);
@@ -24,6 +24,10 @@ test("without the phone's answer, the page's guess", () => {
   assert.equal(weak(null, { deviceMemory: 2, hardwareConcurrency: 8 }), true);
   assert.equal(weak(null, { deviceMemory: 8, hardwareConcurrency: 8 }), false);
   assert.equal(weak(null, {}), false);
+});
+
+test('an iPhone is never weak, whatever its web view says about its cores', () => {
+  assert.equal(weak(null, { hardwareConcurrency: 2 }, true), false);
 });
 
 test("the player's own choice wins over the guess", () => {

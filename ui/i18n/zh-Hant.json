@@ -4268,5 +4268,17 @@
  "{name} is installed.": "{name} 已安裝。",
  "{site} and its subdomains": "{site} 及其子網域",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "現在所有外掛程式都已關閉。請在桌面模式的「設定 > 外掛程式」中重新開啟。",
- "That plugin was uninstalled, so it wasn't updated.": "該外掛程式已被解除安裝，因此沒有更新。"
+ "That plugin was uninstalled, so it wasn't updated.": "該外掛程式已被解除安裝，因此沒有更新。",
+ "Get Again": "重新取得",
+ "Install With": "安裝方式",
+ "Open It from Your Home Screen": "請從主畫面開啟",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "請從主畫面開啟遊戲。iPhone 不允許一個 App 開啟另一個 App。",
+ "The app that installs your games on this iPhone": "在這台 iPhone 上安裝遊戲的 App",
+ "This game has no iPhone version yet.": "這款遊戲還沒有 iPhone 版本。",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone 不允許一個 App 安裝另一個 App。請選擇用來安裝遊戲的 App：它會用你自己的 Apple ID 為每款遊戲簽署。你可以在設定中更改。",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone 不允許一個 App 開啟另一個 App。如果它還不在主畫面上，請在 AltStore 或 SideStore 中完成安裝，或重新取得。",
+ "Its release isn't on its project anymore.": "它的版本已不在專案中。",
+ "Its release has no iPhone app in it anymore.": "它的版本中已沒有 iPhone App。",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "這台 iPhone 上沒有 AltStore。請先安裝它，或在設定中選擇 SideStore。",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "這台 iPhone 上沒有 SideStore。請先安裝它，或在設定中選擇 AltStore。"
 }

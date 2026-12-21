@@ -4268,5 +4268,17 @@
  "{name} is installed.": "تم تثبيت {name}.",
  "{site} and its subdomains": "{site} ونطاقاته الفرعية",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "كل الإضافات متوقفة الآن. أعد تشغيلها من الإعدادات > الإضافات في وضع سطح المكتب.",
- "That plugin was uninstalled, so it wasn't updated.": "أُزيلت تلك الإضافة، لذا لم تُحدَّث."
+ "That plugin was uninstalled, so it wasn't updated.": "أُزيلت تلك الإضافة، لذا لم تُحدَّث.",
+ "Get Again": "الحصول عليها مجددًا",
+ "Install With": "التثبيت باستخدام",
+ "Open It from Your Home Screen": "افتحها من الشاشة الرئيسية",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "افتح اللعبة من الشاشة الرئيسية. لا يسمح iPhone لتطبيق بفتح تطبيق آخر.",
+ "The app that installs your games on this iPhone": "التطبيق الذي يثبّت ألعابك على هذا الـ iPhone",
+ "This game has no iPhone version yet.": "لا توجد نسخة iPhone من هذه اللعبة بعد.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "لا يسمح iPhone لتطبيق بتثبيت تطبيق آخر. اختر التطبيق الذي يثبّت ألعابك: فهو يوقّع كل لعبة بمعرّف Apple الخاص بك. يمكنك تغيير ذلك من الإعدادات.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "لا يسمح iPhone لتطبيق بفتح تطبيق آخر. إن لم تكن هناك بعد، فأكمل تثبيتها في AltStore أو SideStore، أو احصل عليها مجددًا.",
+ "Its release isn't on its project anymore.": "لم يعد إصدارها موجودًا في مشروعها.",
+ "Its release has no iPhone app in it anymore.": "لم يعد إصدارها يحتوي على تطبيق iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore غير موجود على هذا الـ iPhone. ثبّته أولًا، أو اختر SideStore من الإعدادات.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore غير موجود على هذا الـ iPhone. ثبّته أولًا، أو اختر AltStore من الإعدادات."
 }

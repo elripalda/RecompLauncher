@@ -17,22 +17,23 @@ const html = read('index.html');
 // droid.js as the page runs it from <head>: what it marks and what it writes into the page.
 function head(os) {
   const cls = new Set(), written = [];
-  const c = vm.createContext({ navigator: { userAgent: 'Mozilla/5.0 (Linux; like Android 4.4) Mobile Safari/605.1.15' }, document: { documentElement: { classList: { add: (x) => cls.add(x) } }, write: (h) => written.push(h) } });
+  const vp = { content: 'width=device-width' };
+  const c = vm.createContext({ navigator: { userAgent: 'Mozilla/5.0 (Linux; like Android 4.4) Mobile Safari/605.1.15' }, document: { documentElement: { classList: { add: (x) => cls.add(x) } }, write: (h) => written.push(h), querySelector: (q) => (q === 'meta[name=viewport]' ? vp : null) } });
   c.window = c;
   if (os) vm.runInContext(`Object.defineProperty(window, '__RL_OS__', { value: '${os}' });`, c);
   vm.runInContext(read('droid.js'), c);
-  return { droid: cls.has('droid'), written: written.join('') };
+  return { droid: cls.has('droid'), written: written.join(''), viewport: vp.content };
 }
 
 test('index.html has no phone styles of its own: only droid.js puts them in, on Android', () => {
   assert.doesNotMatch(html, /phone\.css/);
   const at = html.indexOf('<script src="droid.js"></script>');
   assert.ok(at > 0 && at < html.indexOf('</head>'), 'droid.js runs from <head>');
-  assert.deepEqual(head('android'), { droid: true, written: '<link rel="stylesheet" href="phone.css">' });
+  assert.deepEqual(head('android'), { droid: true, written: '<link rel="stylesheet" href="phone.css">', viewport: 'width=device-width' });
 });
 
 test('a PC never loads the phone styles, whatever its web view calls itself', () => {
-  for (const os of ['windows', 'linux', 'macos', '']) assert.deepEqual(head(os), { droid: false, written: '' }, os || 'no answer');
+  for (const os of ['windows', 'linux', 'macos', '']) assert.deepEqual(head(os), { droid: false, written: '', viewport: 'width=device-width' }, os || 'no answer');
 });
 
 // phone.js on a PC: anything it touches on the page or in the launcher fails the test.
@@ -54,6 +55,11 @@ test('phone.js still starts on Android', () => {
   assert.ok(runPhone('android').touched.includes('document.getElementById'));
 });
 
+test('an iPhone gets the phone layout too, drawn under the clock and the Home bar', () => {
+  assert.deepEqual(head('ios'), { droid: true, written: '<link rel="stylesheet" href="phone.css">', viewport: 'width=device-width,initial-scale=1,viewport-fit=cover' });
+  assert.ok(runPhone('ios').touched.includes('document.getElementById'));
+});
+
 // The web view's name says nothing reliable about the system (#708). A web engine's version may be
 // read from it (Android's older engines need it, tv.js), and phone.js, which only runs on Android,
 // shows it in About. Nothing else in the page may look at it, or at navigator.platform.
@@ -71,6 +77,6 @@ test('no page script decides the system from the web view', () => {
 });
 
 test('the system the page goes by is the launcher\'s answer', () => {
-  assert.match(read('droid.js'), /window\.__RL_OS__ === 'android'/);
-  assert.match(read('phone.js'), /^\(function \(\) \{\n(?:\s*\/\/.*\n)*\s*if \(window\.__RL_OS__ !== 'android'\) return;/m);
+  assert.match(read('droid.js'), /window\.__RL_OS__ === 'android' \|\| window\.__RL_OS__ === 'ios'/);
+  assert.match(read('phone.js'), /^\(function \(\) \{\n(?:\s*\/\/.*\n)*\s*if \(window\.__RL_OS__ !== 'android' && window\.__RL_OS__ !== 'ios'\) return;/m);
 });

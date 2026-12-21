@@ -4268,5 +4268,17 @@
  "{name} is installed.": "{name} is geïnstalleerd.",
  "{site} and its subdomains": "{site} en de subdomeinen ervan",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Alle plug-ins staan nu uit. Zet ze weer aan via Instellingen > Plug-ins op het bureaublad.",
- "That plugin was uninstalled, so it wasn't updated.": "Die plug-in is verwijderd, dus hij is niet bijgewerkt."
+ "That plugin was uninstalled, so it wasn't updated.": "Die plug-in is verwijderd, dus hij is niet bijgewerkt.",
+ "Get Again": "Opnieuw ophalen",
+ "Install With": "Installeren met",
+ "Open It from Your Home Screen": "Open het vanaf je beginscherm",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Open de game vanaf je beginscherm. Op een iPhone kan een app geen andere app openen.",
+ "The app that installs your games on this iPhone": "De app die je games op deze iPhone installeert",
+ "This game has no iPhone version yet.": "Deze game heeft nog geen iPhone-versie.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "Op een iPhone kan een app geen andere app installeren. Kies de app die je games installeert: die ondertekent elke game met je eigen Apple ID. Je kunt dit wijzigen in Instellingen.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "Op een iPhone kan een app geen andere app openen. Staat het er nog niet, rond de installatie dan af in AltStore of SideStore, of haal het opnieuw op.",
+ "Its release isn't on its project anymore.": "De release staat niet meer in het project.",
+ "Its release has no iPhone app in it anymore.": "De release bevat geen iPhone-app meer.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore staat niet op deze iPhone. Installeer het eerst, of kies SideStore in Instellingen.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore staat niet op deze iPhone. Installeer het eerst, of kies AltStore in Instellingen."
 }

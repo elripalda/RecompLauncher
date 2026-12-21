@@ -1,0 +1,87 @@
+name: iOS
+
+# Builds the iPhone test app (an unsigned .ipa). AltStore, SideStore or Sideloadly sign it with the
+# player's own Apple ID as they install it, so no certificate is needed here. It runs for every
+# change to code the iPhone app is built from: the Rust core (src-tauri/src) and the page (ui/) are
+# shared with Windows, Linux, Mac and Android, so a change made for a PC can break the iPhone app,
+# and this is where that shows. Also runs by hand. The .ipa is kept for a week: it's a test build.
+#
+# The Xcode project (src-tauri/gen/apple) isn't kept in the repo: `tauri ios init` makes it each run
+# from tauri.conf.json, so nothing iOS-only sits beside the files the other systems build from.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/ios.yml
+      - src-tauri/src/**
+      - src-tauri/build.rs
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - src-tauri/tauri.conf.json
+      - src-tauri/capabilities/**
+      - ui/**
+      - package.json
+      - package-lock.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: iOS test IPA
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ios
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install
+        run: |
+          npm ci
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      # Xcode links the core into the app as a static library. Only this build asks for one: the
+      # Windows, Linux, Mac and Android builds keep the crate types they have.
+      - name: Build the core as a static library too
+        run: |
+          sed -i '' 's/^crate-type = \["cdylib", "rlib"\]$/crate-type = ["staticlib", "cdylib", "rlib"]/' src-tauri/Cargo.toml
+          grep -q '^crate-type = \["staticlib", "cdylib", "rlib"\]$' src-tauri/Cargo.toml
+
+      - name: Make the Xcode project
+        run: npx tauri ios init --ci
+
+      - name: Build the app
+        run: npx tauri ios build --ci --no-sign --target aarch64
+
+      - name: Find the IPA
+        id: ipa
+        run: |
+          ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)
+          test -n "$ipa"
+          ls -l "$ipa"
+          echo "path=$ipa" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RecompLauncher-ios-test
+          path: ${{ steps.ipa.outputs.path }}
+          retention-days: 7

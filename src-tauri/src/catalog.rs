@@ -264,6 +264,94 @@ fn android_view(mut v: Value) -> Value {
     v
 }
 
+/// iOS: the list as the iPhone launcher reads it. Only games with an iPhone build (`ios`, the
+/// website's own object for it; see the site's docs/backend/59-ios.md) are in it, each with that
+/// build's release, version and size, and its file pattern as `assets.ios` like the other systems.
+/// iOS ports (a game whose only build is for iOS) come in `apps_min` under a version no other
+/// launcher reaches: the iPhone launcher takes them as it finds them. A PC or Android launcher never
+/// reads this view, and the website's list is unchanged for them.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub fn ios_view(cat: &mut Value) {
+    let Some(o) = cat.as_object_mut() else { return };
+    let ported: Vec<Value> = match o.get_mut("apps_min").and_then(Value::as_array_mut) {
+        Some(groups) => groups
+            .iter_mut()
+            .filter_map(|g| g.get_mut("apps").and_then(Value::as_array_mut))
+            .flat_map(|list| {
+                let (ios, rest): (Vec<Value>, Vec<Value>) = std::mem::take(list).into_iter().partition(ios_only);
+                *list = rest;
+                ios
+            })
+            .collect(),
+        None => vec![],
+    };
+    let apps = o.entry("apps").or_insert_with(|| Value::Array(vec![]));
+    let Some(list) = apps.as_array_mut() else { return };
+    for e in ported {
+        let id = e.get("id").and_then(Value::as_str).unwrap_or("");
+        if !id.is_empty() && !list.iter().any(|x| x.get("id").and_then(Value::as_str) == Some(id)) {
+            list.push(e);
+        }
+    }
+    list.retain(|e| e.get("ios").and_then(|i| i.get("asset")).and_then(Value::as_str).is_some_and(|a| !a.is_empty()));
+    for e in list.iter_mut().filter_map(Value::as_object_mut) {
+        let ios = e.get("ios").cloned().unwrap_or_default();
+        let text = |k: &str| ios.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        if !text("tag").is_empty() {
+            e.insert("tag".into(), Value::String(text("tag")));
+        }
+        let version = release_version(&text("tag"), &text("version")).unwrap_or_else(|| text("version"));
+        if !version.is_empty() {
+            e.insert("version".into(), Value::String(version));
+        }
+        // As the list gives sizes, like "35 MB". A bare number says nothing of its unit: the PC size stays out too.
+        match ios.get("size") {
+            Some(Value::String(size)) if !size.is_empty() => {
+                e.insert("size".into(), Value::String(size.clone()));
+            }
+            _ => {
+                e.remove("size");
+            }
+        }
+        // An entry with no other build can have its assets as an empty list (as PHP writes one).
+        let assets = e.entry("assets").or_insert_with(|| Value::Object(Default::default()));
+        if !assets.is_object() {
+            *assets = Value::Object(Default::default());
+        }
+        if let Some(a) = assets.as_object_mut() {
+            a.insert("ios".into(), Value::String(text("asset")));
+        }
+    }
+}
+
+/// An entry the website lists only for iOS: an iPhone build and no other system.
+fn ios_only(e: &Value) -> bool {
+    e.get("ios").is_some_and(Value::is_object) && e.get("systems").and_then(Value::as_array).is_none_or(|s| s.is_empty())
+}
+
+/// The game's iPhone app in its release: the `.ipa` the list's pattern names.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub fn ios_asset<'a>(list: &'a [Asset], pattern: &str) -> Option<&'a Asset> {
+    let ipa = |a: &&Asset| a.name.to_ascii_lowercase().ends_with(".ipa");
+    list.iter().filter(ipa).find(|a| crate::assets::wild(pattern, &a.name))
+}
+
+/// The two sideloading stores the iPhone launcher hands a game to. iPhones don't let one app
+/// install another: AltStore or SideStore downloads the file and installs it with the player's
+/// own Apple ID.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub fn ios_store_link(store: &str, file_url: &str) -> String {
+    let scheme = if store == "sidestore" { "sidestore" } else { "altstore" };
+    let enc: String = file_url
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    format!("{scheme}://install?url={enc}")
+}
+
 /// `android_version` is the version name inside the APK, which a developer can forget to bump: one
 /// game's v1.6 release held an APK still named "0.1.0-spike", so its Big Picture page (the installed
 /// release) and its phone page (the APK's name) told two different versions. When the name isn't part
@@ -476,6 +564,8 @@ pub fn save_mine(dir: &Path, list: &[Value]) -> std::io::Result<()> {
 /// id is the catalog's; one whose repo it lists under another id stays too, so a copy the player
 /// has keeps its page and updates until it moves over to the catalog's (merge_mine in lib.rs).
 pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
+    #[cfg(target_os = "ios")]
+    ios_view(&mut cat);
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
     mark_phone_fit(&mut cat);
@@ -1562,6 +1652,60 @@ pub fn art_url<'a>(entry: &'a Value, kind: &str, game_only: bool) -> &'a str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ios_view_keeps_only_iphone_games_with_their_build() {
+        let mut cat = serde_json::json!({
+            "apps": [
+                { "id": "pc", "tag": "v1", "version": "1", "systems": ["windows"], "assets": { "windows": "*.zip" } },
+                { "id": "both", "tag": "v2.0", "version": "2.0", "size": 9, "systems": ["windows"], "assets": { "windows": "*.zip" },
+                  "ios": { "tag": "v1.9", "asset": "Game-*.ipa", "version": "1.9", "size": "5 MB" } },
+                { "id": "noasset", "systems": ["linux"], "ios": { "tag": "x" } }
+            ],
+            "apps_min": [{ "min": "99.0.0", "apps": [
+                { "id": "port", "size": "9 MB", "systems": [], "assets": [], "ios": { "tag": "r3", "asset": "*.ipa", "version": "3.0", "size": 35 } },
+                { "id": "both", "systems": [], "ios": { "tag": "dup", "asset": "*.ipa" } },
+                { "id": "newer-pc", "systems": ["windows"] }
+            ] }]
+        });
+        super::ios_view(&mut cat);
+        let ids: Vec<&str> = cat["apps"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["both", "port"]);
+        let both = &cat["apps"][0];
+        assert_eq!(both["tag"], "v1.9");
+        assert_eq!(both["version"], "1.9");
+        assert_eq!(both["size"], "5 MB");
+        assert_eq!(both["assets"]["ios"], "Game-*.ipa");
+        assert_eq!(both["assets"]["windows"], "*.zip");
+        // The release's tag is the version when the app's own doesn't match it (as on Android).
+        assert_eq!(cat["apps"][1]["version"], "r3");
+        assert_eq!(cat["apps"][1]["assets"]["ios"], "*.ipa");
+        // A size without its unit isn't shown, and the PC build's isn't either.
+        assert!(cat["apps"][1].get("size").is_none());
+        // Entries for newer PC launchers stay where they were, for take_newer.
+        assert_eq!(cat["apps_min"][0]["apps"].as_array().unwrap().len(), 1);
+        // Read again (each read of the list on disk): nothing changes.
+        let again = cat.clone();
+        super::ios_view(&mut cat);
+        assert_eq!(cat, again);
+    }
+
+    #[test]
+    fn ios_asset_is_the_ipa_the_pattern_names() {
+        let a = |n: &str| Asset { name: n.into(), size: 1, digest: None, browser_download_url: format!("https://x/{n}"), url: None };
+        let list = [a("Game-win.zip"), a("Game-ios.ipa.sha256"), a("Game-ios.ipa"), a("Game-tvos.ipa")];
+        assert_eq!(super::ios_asset(&list, "Game-ios*").map(|x| x.name.as_str()), Some("Game-ios.ipa"));
+        assert_eq!(super::ios_asset(&list, "*.zip"), None);
+    }
+
+    #[test]
+    fn ios_store_links() {
+        let url = "https://github.com/a/b/releases/download/v1.0/My Game.ipa";
+        assert_eq!(super::ios_store_link("altstore", url), "altstore://install?url=https%3A%2F%2Fgithub.com%2Fa%2Fb%2Freleases%2Fdownload%2Fv1.0%2FMy%20Game.ipa");
+        assert!(super::ios_store_link("sidestore", url).starts_with("sidestore://install?url=https%3A%2F%2F"));
+        // Anything else is AltStore.
+        assert!(super::ios_store_link("", url).starts_with("altstore://"));
+    }
+
     #[test]
     fn a_backup_release_keeps_only_checked_files_for_this_pc() {
         let sha = "a".repeat(64);

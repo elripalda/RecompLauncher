@@ -22,7 +22,7 @@ test('the lists are the rows themselves, in the same order', () => {
   const rl = body('rowList');
   assert.match(rl, /k === 'updated'\) return \{ name: t\('Recently Updated'\), list: recentlyUpdated\(all\)/);
   assert.match(rl, /k === 'new'\) return \{ name: t\('Just Added'\), list: \[\.\.\.all\]\.sort\(byNew\)/);
-  assert.match(rl, /name: t\('Popular on Android'\), list: \[\.\.\.all\]\.sort\(byDl\)/);
+  assert.match(rl, /name: t\(IOS \? 'Popular' : 'Popular on Android'\), list: \[\.\.\.all\]\.sort\(byDl\)/);
 });
 
 test('a list page shows every game, a few rows at a time', () => {
