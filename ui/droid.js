@@ -16,6 +16,11 @@ if (window.__RL_OS__ === 'android' || window.__RL_OS__ === 'ios') {
 if (window.__RL_OS__ === 'ios') {
   // The tab bar is iOS's own on an iPhone (phone.js frameTabs), so the page's own one stays hidden.
   document.documentElement.classList.add('ios');
+  // An iPhone sizes the page itself: one scale for the whole page, held there, so nothing can zoom it
+  // (a pinch, a double tap, a text field taking the keyboard, or iOS shrinking a page it thinks is too
+  // wide). The phone layout says how big it wants to be drawn (phone.js fit); until then it's 1.
+  // Only the scale is given: the page's width follows from it, in both directions when the phone turns.
   const vp = document.querySelector('meta[name=viewport]');
-  if (vp) vp.content = 'width=device-width,initial-scale=1,viewport-fit=cover';
+  window.iosScale = (k) => { if (vp) vp.content = `initial-scale=${k},minimum-scale=${k},maximum-scale=${k},user-scalable=no,viewport-fit=cover,shrink-to-fit=no`; };
+  window.iosScale(1);
 }

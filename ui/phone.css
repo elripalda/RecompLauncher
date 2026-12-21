@@ -1339,5 +1339,37 @@ body.idle .ph-saver .ps-pic.drift,body.unfocused .ph-saver .ps-pic.drift{animati
 .ps-dots i{width:5px;height:5px;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
 .ps-dots i.on{width:16px;background:#F4F8FC}
 #phone.ph-lite .ph-saver,#phone.ph-lite .ph-saver *{transition:none!important}
-/* iPhone: iOS draws the tab bar itself (plugins/ios-frame), Liquid Glass on iOS 26. */
+
+/* ---------- iPhone ---------- */
+/* The page is the app, so it's held like one: it can't be scrolled or stretched as a whole (its lists
+   keep their own momentum and bounce), a double tap doesn't zoom, text keeps the size it's given, and a
+   long press doesn't select, lift or preview anything but text being typed. The scale itself is locked
+   in droid.js. */
+html.ios{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+html.ios,html.ios body{overscroll-behavior:none}
+html.ios body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+html.ios input,html.ios textarea,html.ios [contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+html.ios img,html.ios a{-webkit-user-drag:none}
+/* iOS draws the tab bar itself (plugins/ios-frame), Liquid Glass on iOS 26, across the bottom of the
+   screen whichever way the phone is held. --bar: the room it takes, Home indicator included (phone.js
+   barRoom). A tab's page scrolls under the bar and ends clear of it. */
 html.ios .ph-nav{display:none}
+html.ios #phone{--pb:calc(var(--bar) + 16px)}
+html.ios #phone.ph-land,html.ios #phone.ph-land.ph-flip{--pb:calc(var(--bar) + 12px);--nvl:0px;--nvr:0px}
+/* Sideways iOS keeps the same room clear on both sides, whichever one the camera is on, so there's no
+   camera side to shade and no menu down the other: Home's buttons and its rows run edge to edge as
+   they do upright. */
+html.ios .ph-land.ph-cam .ph-safe-s{display:none}
+html.ios .ph-land .ph-hhd>div{padding-right:var(--gr)}
+html.ios .ph-land .ph-view .ph-hs{margin:0;padding:4px var(--gr) 6px var(--gl);scroll-padding-left:var(--gl)}
+/* The download's pill floats above the bar, or above the Home indicator on a page that hides the bar. */
+html.ios .ph-mini,html.ios .ph-land .ph-mini{bottom:calc(var(--bar) + 10px)}
+html.ios .ph-side .ph-mini{bottom:calc(var(--sb) + 26px)}
+/* Side by side the bar runs under the game's page too. */
+html.ios #phone.ph-panes .ph-gpb{padding-bottom:calc(var(--bar) + 30px)}
+/* Sign In on Achievements keeps the page's margins (a wide button's own width would win and run it off the edge). */
+html.ios .ph-btn.ph-achsign{width:calc(100% - var(--ol) - var(--or))}
+/* The launcher's short messages sit in the island, which the phone layout hides whole (the download's
+   pill stands in for its button). Here only the button goes, so the messages show. */
+html.ios body.phone-on .island{display:contents}
+html.ios body.phone-on #isl{display:none}

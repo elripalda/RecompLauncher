@@ -1080,8 +1080,7 @@
   // Which layout the screen gets: one page (a phone), the player's corner at the top on a small cover
   // screen, two pages side by side (an open Fold, a tablet), three on a TriFold opened all the way
   // (two folds: a tablet stays at two), or split at the fold when a phone stands half-open (Flex mode).
-  function layout() {
-    const w = innerWidth, h = innerHeight;
+  function layout(w = innerWidth, h = innerHeight) {
     const was = P.panes, flexWas = P.flex, shortWas = P.short;
     P.flex = !bp && edges.foldTop > 0 && edges.foldBottom >= edges.foldTop && h > 600;
     P.panes = paneCount(w, h);
@@ -1097,6 +1096,8 @@
     drawView(P.tab);
     drawHub();
     picked();
+    // A game's page that was beside the tabs is over them now, or the other way round.
+    frameSync();
   }
   function depth() {
     el.ui.classList.toggle('ph-deep', P.stack.length > 0);
@@ -2374,22 +2375,54 @@
   // above the page, so it steps aside whenever something covers the tabs: a game's page, a settings
   // page, search, a sheet or Big Picture. A tap on it comes back as window.iosFrameTab.
   const FRAME_ICON = { home: 'house.fill', catalog: 'square.grid.2x2.fill', library: 'books.vertical.fill', ach: 'trophy.fill', settings: 'gearshape.fill', soon: 'clock.fill' };
-  const iosBar = { shown: null, sig: '' };
+  // h: how much of the screen's bottom the bar covers when it's up, in points, as iOS last said.
+  const iosBar = { shown: null, sig: '', h: 0 };
   const frameCall = (cmd, args) => invoke('ios_frame', { cmd, args }).catch(() => null);
+  // The bar's usual height on an iPhone (49 points above the Home indicator), until iOS has answered.
+  const BAR_PT = 49;
+  // The room the bar takes at the bottom of the tabs' pages, in the page's pixels. The pages keep it
+  // while the bar is away too (under a game's page they'd jump as it came and went).
+  const barRoom = () => (iosBar.h ? pt(iosBar.h) : pt(BAR_PT) + edges.bottom);
+  // iOS's answer to `tabs` and `show`: the bar's height. Hidden, it answers 0, which says nothing
+  // about the room it takes when it's up.
+  function barIs(room) {
+    const h = Number(room && room.height) || 0;
+    if (h <= 0 || h === iosBar.h) return;
+    iosBar.h = h;
+    if (P.on) fit();
+  }
+  // The bar is told again whether it's up, and answers with its height: once it has its tabs, and
+  // when the phone has turned (the bar is another height then).
+  function barAsk() {
+    iosBar.shown = null;
+    frameSync();
+  }
+  // Leaving for the big-screen Big Picture, which has no use for the bar: it goes, and gets its tabs
+  // afresh on the way back.
+  function barDrop() {
+    Object.assign(iosBar, { shown: false, sig: '' });
+    frameCall('show', { visible: false });
+  }
   function frameTabs() {
     if (!IOS) return;
     const tabs = pref.tabs().map((k) => ({ key: k, title: t(TAB_SHORT[k] || TABS[k]), icon: FRAME_ICON[k] || 'circle.fill' }));
     const sig = JSON.stringify(tabs);
     if (sig === iosBar.sig) return;
     iosBar.sig = sig;
-    frameCall('tabs', { tabs, selected: P.tab });
+    frameCall('tabs', { tabs, selected: P.tab }).then(barIs);
+    // A bar iOS has just made doesn't know yet whether it's wanted (not under the start-up screen).
+    barAsk();
   }
   function frameSync() {
     if (!IOS || !P.on) return;
-    const shown = !bp && !P.sheet && !P.search && !P.stack.length && !P.subs.length;
+    // Side by side the game's page sits beside the tabs, not over them, so the bar stays.
+    const over = P.stack.length > 0 && P.panes < 2;
+    // The start-up screen covers the tabs until it starts to fade.
+    const starting = !P.booted || (!el.boot.hidden && !el.boot.classList.contains('out'));
+    const shown = !starting && !bp && !P.sheet && !P.search && !over && !P.subs.length;
     if (shown === iosBar.shown) return;
     iosBar.shown = shown;
-    frameCall('show', { visible: shown });
+    frameCall('show', { visible: shown }).then(barIs);
   }
   if (IOS) window.iosFrameTab = (k) => { if (P.on && !bp && pref.tabs().includes(k)) go(k); };
 
@@ -2460,23 +2493,69 @@
 
   // ---------- the screen: its size, its edges, which way it's held ----------
   let edges = { top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 };
+  // iPhone: how the page is scaled. iOS draws the whole page at one scale (droid.js iosScale), so the
+  // layout itself is never zoomed there and one pixel of the page is one pixel of the design. k: that
+  // scale, iOS points to a pixel of the page. w, h: the screen in points. cw, ch: the page's own size
+  // that goes with them.
+  const PAGE = { k: 1, w: 0, h: 0, cw: 0, ch: 0 };
+  // The screen's size as the layout counts it: the page's own pixels, or on an iPhone its points.
+  // iOS lays the page out screen / scale wide, so the screen is the page's size times the scale. The
+  // same page size under the same scale is the same screen: it's worked out again only when the page's
+  // size changed, so rounding never makes it drift.
+  function screenSize() {
+    if (!IOS) return { w: innerWidth, h: innerHeight };
+    const d = document.documentElement;
+    if (d.clientWidth !== PAGE.cw || d.clientHeight !== PAGE.ch) Object.assign(PAGE, { cw: d.clientWidth, ch: d.clientHeight }, points(d.clientWidth * PAGE.k, d.clientHeight * PAGE.k));
+    return PAGE;
+  }
+  // A size worked back from the page's whole pixels can come out a point off. The app nearly always
+  // fills the screen (always on an iPhone), and the screen's own size is exact: iOS gives it as held
+  // upright, so either way round counts. A window that shares an iPad's screen is rounded.
+  function points(w, h) {
+    const near = (a, b) => Math.abs(a - b) < 1.5, a = screen.width, b = screen.height;
+    if (near(w, a) && near(h, b)) return { w: a, h: b };
+    if (near(w, b) && near(h, a)) return { w: b, h: a };
+    return { w: Math.round(w), h: Math.round(h) };
+  }
+  // iPhone: the page drawn z times its own size. The page comes out a whole number of pixels wide
+  // (no part of a pixel left over at the edge), and the scale is a millionth under what gives that
+  // width, so a web engine that rounds the width down and one that rounds it to the nearest agree.
+  // A page as wide as the screen is drawn as it is.
+  function iosZoom(z) {
+    const scr = screenSize(), wide = Math.max(1, Math.round(scr.w / z));
+    const k = wide === scr.w ? 1 : Math.floor(scr.w / wide * 1e6 - 1) / 1e6;
+    if (k === PAGE.k) return;
+    window.iosScale(k);
+    // The page's new size belongs to the same screen (see screenSize).
+    const d = document.documentElement;
+    Object.assign(PAGE, { k, cw: d.clientWidth, ch: d.clientHeight });
+  }
+  // iOS points (the safe area, the tab bar's height) in the page's pixels.
+  const pt = (v) => v / PAGE.k;
   // The design is drawn 433 wide on a phone held upright. A narrower phone scales it down to fit, a
   // tablet keeps it at full size and shows more of everything; S and L are a step either side.
   function fit() {
     // The design is drawn for a phone about 400 px across. A tablet (or a big phone held sideways in
     // a window) is drawn bigger in proportion, as if it were a large phone, so words, buttons and
     // covers keep their size against the screen instead of turning into a sea of small things.
-    const changed = layout();
+    const scr = screenSize();
+    const changed = layout(scr.w, scr.h);
     // Side by side each page is drawn at a phone's size for its own width; split at the fold, each
     // half is as wide as the phone.
-    const short = P.panes > 1 ? innerWidth / P.panes : Math.min(innerWidth, innerHeight);
+    const short = P.panes > 1 ? scr.w / P.panes : Math.min(scr.w, scr.h);
     const base = short <= 433 ? short / 433 : short < 560 ? 1 : Math.min(P.panes > 1 ? 1.3 : 1.7, short / 560);
-    P.z = base * SIZES[bp ? pref.bpSize() : pref.size()];
-    P.land = P.panes === 1 && !P.flex && innerWidth > innerHeight;
+    const z = base * SIZES[bp ? pref.bpSize() : pref.size()];
+    // Android zooms the layout; an iPhone scales the page, so its layout stays at the design's size.
+    if (IOS) iosZoom(z);
+    P.z = IOS ? 1 : z;
+    P.land = P.panes === 1 && !P.flex && scr.w > scr.h;
+    if (IOS) edges = Object.assign({}, edges, iosInsets());
     const px = (v) => (v / P.z).toFixed(2) + 'px';
     // Big Picture mode hides the system's bars. It draws under the camera hole like the phone layout
     // (no black strip down that side): its art runs to the edge and its words and buttons keep clear.
     const insets = bp ? { top: 0, right: edges.right, bottom: 0, left: edges.left } : edges;
+    // An iPhone's clock and camera stay where they are, so there the top keeps its room.
+    if (bp && IOS) insets.top = edges.top;
     const side = Math.max(insets.left, insets.right);
     root.style.setProperty('--z', P.z.toFixed(4));
     // Under the announcement bar (announce.js) the bar covers the status bar instead, so the page
@@ -2499,27 +2578,38 @@
     root.classList.toggle('ph-flip', P.land && insets.right > insets.left);
     root.classList.toggle('ph-cam', side > 0);
     // The launcher's own short messages sit above the menu.
-    document.body.style.setProperty('--ph-toast', String(Math.round(insets.bottom + (P.land ? 20 : 104 * P.z))));
+    document.body.style.setProperty('--ph-toast', String(Math.round(IOS ? barRoom() + 12 : insets.bottom + (P.land ? 20 : 104 * P.z))));
+    // iPhone: the room iOS's tab bar takes at the bottom of the tabs' pages (phone.css).
+    if (IOS) root.style.setProperty('--bar', px(barRoom()));
     if (el.pager) { setPager(false); drawNav(); }
     if (changed && el.pager) relayout();
   }
   async function syncInsets() {
-    if (IOS) { edges = Object.assign({}, edges, iosInsets()); return fit(); }
+    // An iPhone's edges are read as part of fit: they're in the page's pixels, which fit decides.
+    if (IOS) return fit();
     if (S.os !== 'android') return fit();
     try { edges = Object.assign({ top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 }, await invoke('android_insets')); } catch (e) { /* the last known sizes stay */ }
     fit();
   }
   window.phoneInsets = () => { if (P.on) syncInsets(); };
   // iOS: the room the clock, the camera and the Home bar take, from the web view's safe area (the
-  // page is laid out under them, viewport-fit=cover in droid.js).
+  // page is laid out under them, viewport-fit=cover in droid.js). iOS gives them in points whatever
+  // the page's scale. They're read off one hidden box that stays in the page, so a change that comes
+  // without the screen changing size (the app's first moments, a call's green bar) is seen too.
+  let safeBox = null;
   function iosInsets() {
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
-    document.body.appendChild(probe);
-    const cs = getComputedStyle(probe), n = (v) => parseFloat(v) || 0;
-    const got = { top: n(cs.paddingTop), right: n(cs.paddingRight), bottom: n(cs.paddingBottom), left: n(cs.paddingLeft) };
-    probe.remove();
-    return got;
+    if (!safeBox) safeBox = safeWatch();
+    const cs = getComputedStyle(safeBox), n = (v) => pt(parseFloat(v) || 0);
+    return { top: n(cs.paddingTop), right: n(cs.paddingRight), bottom: n(cs.paddingBottom), left: n(cs.paddingLeft) };
+  }
+  function safeWatch() {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(box);
+    // The box is as big as the edges are wide: it changes size when they do.
+    let first = true;
+    if (window.ResizeObserver) new ResizeObserver(() => { if (!first && P.on) fit(); first = false; }).observe(box, { box: 'border-box' });
+    return box;
   }
   // The announcement bar's button, for a game the launcher has (announce.js), and a tap on a handheld's
   // second screen (second.js): a sheet open over the page goes first.
@@ -2532,6 +2622,8 @@
   addEventListener('resize', () => {
     if (!P.on) return;
     fit();
+    // An iPhone's edges were read in fit. Its tab bar is another height once the phone has turned.
+    if (IOS) return barAsk();
     syncInsets();
     devAsk();
   });
@@ -2625,6 +2717,7 @@
       // as the wall gave way. It's drawn once, after.
       P.fading = true;
       b.classList.add('out');
+      frameSync();
       setTimeout(() => {
         b.hidden = true;
         b.innerHTML = '';
@@ -2995,15 +3088,17 @@
       if (n === el.sp) { subBar(); moreList(); }
       if (n.id === 'ph-v-home') moreRows(n);
       if (still()) return;
+      // Pulled past its top (an iPhone's list stretches there) a page reads as above 0: the pictures
+      // stay as they are at the top, instead of shrinking away from their edges.
       if (n.id === 'ph-v-home') {
-        const y = Math.min(n.scrollTop, 500);
+        const y = Math.max(0, Math.min(n.scrollTop, 500));
         for (const pic of n.querySelectorAll('.ph-hero img.bg')) pic.style.transform = `translateY(${y * 0.35}px) scale(${1 + y / 2400})`;
         return;
       }
       if (n === el.gp) {
         const pic = $('#ph-gphimg', n);
         if (!pic || pic.classList.contains('blur')) return;
-        const y = Math.min(n.scrollTop, 400);
+        const y = Math.max(0, Math.min(n.scrollTop, 400));
         pic.style.transform = `translateY(${y * 0.4}px) scale(${1 + y / 2000})`;
         return;
       }
@@ -3161,6 +3256,9 @@
   const BAND = '.ph-view,.ph-gp,.ph-sp,.ph-so,.ph-bpscroll';
   let R = null;
   root.addEventListener('touchstart', (e) => {
+    // An iPhone's lists stretch and spring back by themselves: a second pull on top of iOS's own
+    // would move the list twice.
+    if (IOS) return;
     const n = e.touches.length === 1 && e.target.closest && e.target.closest(BAND);
     R = n && !still() && !e.target.closest('.ph-sheet,input,textarea') ? { n, y: e.touches[0].clientY, x: e.touches[0].clientX, edge: null, d: 0 } : null;
   }, { passive: true, capture: true });
@@ -4411,6 +4509,8 @@
   function leave() {
     P.on = false;
     bpDone();
+    // What comes next (the big-screen Big Picture) sizes itself: the page goes back to its own scale.
+    if (IOS) { iosZoom(1); barDrop(); }
     document.body.classList.remove('phone-on');
     document.body.style.removeProperty('--ph-toast');
     root.hidden = true;
