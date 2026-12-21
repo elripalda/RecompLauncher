@@ -82,6 +82,8 @@ struct ShareArgs: Decodable {
 // (the page's CSS pixels), so the page can leave room. 0 while the bar is away.
 struct BarRoom: Encodable {
   let height: Double
+  // The colour the page gave for the tab that's on ("#RRGGBB"), "" before it has given one.
+  var tint = ""
 }
 
 struct Opened: Encodable {
@@ -140,6 +142,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   // The launcher is dark unless the player picked its light theme (`look`).
   private var style = UIUserInterfaceStyle.dark
   private var tint: UIColor?
+  private var tintHex = ""
 
   private var bar: FrameBar?
   private weak var web: WKWebView?
@@ -579,7 +582,9 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   // The bar's room as it is, for a look that changes nothing.
   @objc public func room(_ invoke: Invoke) throws {
     DispatchQueue.main.async {
-      invoke.resolve(self.room())
+      var now = self.room()
+      now.tint = self.tintHex
+      invoke.resolve(now)
     }
   }
 
@@ -706,7 +711,12 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     let args = try invoke.parseArgs(LookArgs.self)
     DispatchQueue.main.async {
       self.style = args.light ? .light : .dark
-      self.tint = self.colour(args.tint) ?? self.tint
+      if let tint = self.colour(args.tint) {
+        self.tint = tint
+        self.tintHex = args.tint ?? ""
+        // Bars made from here on start with it too.
+        UITabBar.appearance().tintColor = tint
+      }
       self.back = self.colour(args.back) ?? self.back
       self.dress()
       invoke.resolve()

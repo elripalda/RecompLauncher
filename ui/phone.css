@@ -920,6 +920,13 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpshelf button .ph-cover{border-radius:8px}
 .ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px var(--acc),0 18px 40px -10px var(--accg)}
 .ph-bphero .ph-bpinfo{bottom:calc(var(--sb) + 172px)}
+/* An iPhone on its side is the shortest screen Big Picture is drawn on (433 high at the design's
+   size, less the Home bar's strip): the game's logo and the gaps around it give way, so its
+   buttons stand clear of the shelf. */
+@container ph-bp (max-height:440px){
+  html.ios .ph-bphero .ph-bpinfo{gap:5px;top:calc(var(--pt) + 58px)}
+  html.ios .ph-bphero .ph-bpinfo .logo{max-height:40px}
+}
 /* A taller screen (a big phone): the design's own, bigger shelf. */
 @container ph-bp (min-height:500px){
   .ph-bpshelf{height:176px}
