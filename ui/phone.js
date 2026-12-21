@@ -1527,12 +1527,19 @@
   function openSearch() {
     const so = el.so;
     P.search = true;
-    so.innerHTML = `<div class="ph-sobar"><label class="ph-sfield live ph-grow">${ic('search')}<input id="ph-q" type="search" placeholder="${esc(t('Search games, consoles, developers'))}" autocomplete="off" enterkeyhint="search"></label><button type="button" data-act="search-close">${esc(t('Cancel'))}</button></div><div class="ph-sores" id="ph-sores">${searchResults('')}</div>`;
+    so.innerHTML = `<div class="ph-sobar"><label class="ph-sfield live ph-grow">${ic('search')}<input id="ph-q" type="search" placeholder="${esc(t('Search games, consoles, developers'))}" autocomplete="off" enterkeyhint="search"${IOS ? ' autocorrect="off" autocapitalize="off" spellcheck="false"' : ''}></label><button type="button" data-act="search-close">${esc(t('Cancel'))}</button></div><div class="ph-sores" id="ph-sores">${searchResults('')}</div>`;
+    // The bar is new this very moment, so it has nowhere to settle in from unless it's laid out once
+    // before the search shows: without that it was simply there. (Android is left as it was.)
+    if (IOS) void so.offsetWidth;
     so.classList.add('on');
     so.scrollTop = 0;
     hideUnder();
     frameSync();
-    setTimeout(() => { const q = $('#ph-q', so); if (q && P.search) q.focus({ preventScroll: true }); }, 260);
+    // An iPhone raises its keyboard only for a box picked while the tap is still being handled: picked
+    // a moment later, the box is ready to type in with no keyboard to type on. Android waits until the
+    // search has faded in, so its keyboard doesn't open over the fade.
+    if (IOS) $('#ph-q', so).focus({ preventScroll: true });
+    else setTimeout(() => { const q = $('#ph-q', so); if (q && P.search) q.focus({ preventScroll: true }); }, 260);
     buzz();
   }
   function closeSearch() {
@@ -2620,6 +2627,9 @@
     Promise.race([Promise.all(pics.map(pictureIn)), wait(1200)]).then(() => requestAnimationFrame(() => {
       // The first time on this phone (or Run first-time setup again): a few steps before Home.
       if (S.os === 'android' && !S.settings.setup_done && !bp) setTimeout(() => ftsOpen(), 450);
+      // On an iPhone the first page settles into place as the wall lifts off it, the way iOS opens its
+      // own apps. Still whole, and one picture that only grows: nothing in it is drawn again.
+      if (IOS && v && v.animate && !still()) v.animate([{ transform: 'scale(.955)' }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.22,1,.36,1)' });
       // While the wall fades, nothing is drawn again: what came in meanwhile (the trending list, the
       // saves, the achievements) redrew Home under the fade, and on a phone that was the stutter
       // as the wall gave way. It's drawn once, after.
@@ -2951,6 +2961,20 @@
     // Big Picture's Catalog narrows as the player types.
     if (bp && e.target.closest('.ph-bpq')) { bp.q = e.target.value; bp.n = BP_STEP; bpDraw(); }
   });
+  if (IOS) {
+    // The keyboard lies over the lower half of what the search found, and with no form around the box
+    // its Search key does nothing. It's put away the way iOS's own lists do it: by Search (not while a
+    // word is still being put together, in Japanese say), and by dragging what was found.
+    const kbDown = () => { const q = document.activeElement; if (q && q.id === 'ph-q') q.blur(); };
+    root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) kbDown(); });
+    root.addEventListener('touchmove', (e) => { if (e.target.closest && e.target.closest('.ph-sores')) kbDown(); }, { passive: true });
+    // iOS slides the whole page up to keep the box being typed in above the keyboard, and doesn't
+    // always slide it back when the keyboard goes. The page itself never scrolls: back to its top.
+    root.addEventListener('focusout', (e) => {
+      if (!e.target.matches || !e.target.matches('input,textarea')) return;
+      setTimeout(() => { const f = document.activeElement; if (!f || !f.matches('input,textarea')) scrollTo(0, 0); }, 80);
+    });
+  }
   // A cover shows once it has loaded; one that can't be fetched leaves the game's name. A banner's
   // logo that can't be fetched leaves its written title.
   root.addEventListener('load', (e) => {

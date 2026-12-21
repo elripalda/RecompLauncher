@@ -210,6 +210,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-avatar.huge{width:76px;height:76px;font-size:30px}
 .ph-hero{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x pan-y;animation:none !important}
 .ph-hero>button{flex:none;width:100%;height:494px;position:relative;scroll-snap-align:center;overflow:hidden}
+/* iPhone: a hard flick keeps its speed for a long way there, far enough to run past two or three
+   banners before it settles. Each swipe stops at the next one, as iOS's own paged rows do. */
+html.ios .ph-hero>button{scroll-snap-stop:always}
 .ph-land .ph-hero>button{height:360px}
 .ph-hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-mask-image:linear-gradient(#000 46%,transparent 97%);mask-image:linear-gradient(#000 46%,transparent 97%);will-change:transform}
 .ph-hero .tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(var(--bgc),.97) 0%,rgba(var(--bgc),.85) 9%,rgba(var(--bgc),.6) 19%,rgba(var(--bgc),.3) 31%,rgba(var(--bgc),0) 47%,rgba(var(--bgc),0) 50%,rgba(var(--bgc),.82) 86%,rgb(var(--bgc)) 100%)}
@@ -299,6 +302,10 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-grid .ph-gcard{width:auto}
 /* A long grid's covers out of view aren't drawn until they scroll in. */
 .ph-grid.long .ph-gcard{content-visibility:auto;contain-intrinsic-size:auto 200px}
+/* Not on an iPhone. Its web engine doesn't hold the page still when a cover above the screen turns out
+   taller than the room kept for it, so the list can jump under the finger on the way back up, and a
+   fast flick can run ahead of the drawing and show empty boxes. It has the speed to draw them all. */
+html.ios .ph-grid.long .ph-gcard{content-visibility:visible}
 .ph-gridmore{display:flex;justify-content:center;padding:6px 0 26px}
 .ph-gridmore:not(.near) .ph-spin{animation-play-state:paused}
 
@@ -529,6 +536,13 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* Over everything and solid, so the page under it never shows through (a full-screen blur costs too much on a phone). */
 .ph-so{position:absolute;inset:0;z-index:35;background:rgb(var(--bgc));overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--pt) + 12px) 0 calc(40px + var(--sb));opacity:0;pointer-events:none;transition:opacity 260ms;scrollbar-width:none}
 .ph-so.on{opacity:1;pointer-events:auto}
+/* iPhone: frosted glass over the page it was opened from. The full-screen blur most Android phones
+   can't afford is what an iPhone draws all day. Solid again in Performance mode and with Reduce
+   transparency. (Marked important like the menu's glass: the launcher turns blur off everywhere else.) */
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+html.ios body .ph-so{background:rgba(var(--bgc),.78);-webkit-backdrop-filter:blur(26px) saturate(1.6) !important;backdrop-filter:blur(26px) saturate(1.6) !important}
+html.ios body #phone.ph-lite .ph-so,html.ios body #phone.ph-solid .ph-so{background:rgb(var(--bgc));-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+}
 .ph-sobar{display:flex;gap:10px;align-items:center;padding:0 var(--or) 0 var(--ol);transform:translateY(-14px) scale(.94);transform-origin:80% 0;transition:transform 520ms var(--soft)}
 .ph-so.on .ph-sobar{transform:none}
 .ph-sobar>button{font:600 14px var(--ff);color:var(--acc);min-height:44px;padding:0 4px}
@@ -1146,6 +1160,9 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-achlead{font-size:13.5px;line-height:1.5;margin:4px var(--or) 14px var(--ol)}
 .ph-achnote{font-size:12.5px;line-height:1.45;margin:10px var(--or) 0 var(--ol)}
 .ph-achsign{margin:0 var(--or) 0 var(--ol);width:calc(100% - var(--ol) - var(--or))}
+/* iPhone: a wide button's own full width won over the line above, so with its margins it ran off the
+   right edge of the screen. */
+html.ios .ph-btn.wide.ph-achsign{width:calc(100% - var(--ol) - var(--or))}
 .ph-achf>.ph-ic{color:#f5c84b;flex:none}
 /* The profile and the leaderboard keep the same gap from the screen's edges as the other panels. */
 .ph-achme,.ph-achlb{width:calc(100% - var(--gl) - var(--gr));margin-left:var(--gl);margin-right:var(--gr)}
