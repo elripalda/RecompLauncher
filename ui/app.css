@@ -457,6 +457,8 @@ body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,r
 .pack-four{position:absolute;inset:0;width:100%;height:100%;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:2px}
 .pack-four.in-row{grid-template:minmax(0,1fr)/none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 .pack-four.pack-four>img{position:static;inset:auto;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;display:block;border-radius:0}
+/* The Home banner is dark in the light theme too, so the see-through wall needs its dark base there. */
+body.light .slide:has(>.gp-wall){--card3:#1b2842;background:#0f1829}
 /* The name under it shows until a cover is in, then not through the gaps. */
 .pack-four:has(>img.ld){background:var(--card2)}
 /* A cover that can't be had is taken out, and the ones left fill its place. */
