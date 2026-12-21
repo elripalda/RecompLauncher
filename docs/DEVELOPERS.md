@@ -888,8 +888,8 @@ Installing, updating and removing stay one thing for the whole release.
 
 The release's own page lists its games under **Includes**. Its main button reads **Install** until
 the release is installed, then **Installed · Choose a Game**. The release keeps its own name, even
-with Show Game Names on (each game still shows its game's name), and Big Picture shows that name as
-text rather than a logo. The release's picture is a collage of its games' covers, on its tile and its
+with Show Game Names on (each game still shows its game's name), and shows as text where a logo would
+go, unless you set a logo for the release as project art or the player picked one. The release's picture is a collage of its games' covers, on its tile and its
 page. Two things replace the collage: project art you set for the release (it shows with Show Game Names
 on too), or a picture the player picked. The release's ordinary cover and hero don't, since they're
 often one of its games' own; that cover shows only when fewer than two of its games have a cover. A

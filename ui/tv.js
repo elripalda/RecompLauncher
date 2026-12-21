@@ -486,9 +486,8 @@
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
   }
   const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
-  // A game's name as its logo when it has one, else as text. A pack's always as text: its logo is one
-  // of its games' (its games keep theirs).
-  const titleOf = (a, cls = 'tv-h1') => (a.logo && !isPackPage(a) ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
+  // A game's name as its logo when it has one (app.js logoOf), else as text.
+  const titleOf = (a, cls = 'tv-h1') => (logoOf(a) ? `<img class="tv-logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
@@ -1098,7 +1097,7 @@
   // The List view's panel for one game: its art with its logo, what's going on with it, and a few facts.
   function listPane(a) {
     const g = S.library[a.id], art = wideArt(a);
-    const title = a.logo && !isPackPage(a) ? `<img class="logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
+    const title = logoOf(a) ? `<img class="logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
     const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span></p>` : '';
     const play = gamePlaytime(a);
     const facts = [[t('Version'), g ? g.tag : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? fmtTime(play.played_secs) : ''], [t('Size'), a.size]].filter(([, v]) => v);
@@ -4548,7 +4547,7 @@
     }
     const a = item.a, info = $('.sv-info', el);
     const fill = () => {
-      info.innerHTML = `${a.logo ? `<img class="sv-logo" src="${esc(media(a.logo))}" alt="">` : `<h1>${esc(a.name)}</h1>`}<p>${esc(item.g ? timeLine(item.g) : originName(a.origin))}</p>`;
+      info.innerHTML = `${logoOf(a) ? `<img class="sv-logo" src="${esc(media(logoOf(a)))}" alt="">` : `<h1>${esc(a.name)}</h1>`}<p>${esc(item.g ? timeLine(item.g) : originName(a.origin))}</p>`;
       const logo = $('.sv-logo', info);
       if (logo) logo.onerror = () => logo.replaceWith(Object.assign(document.createElement('h1'), { textContent: a.name }));
       info.classList.remove('swap');

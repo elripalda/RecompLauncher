@@ -132,6 +132,52 @@ test('project art for the logo alone doesn\'t stop the collage', () => {
   assert.deepEqual(draw(load([pack(4, { project_logo: 'mine-logo.png' })])).wide, FOUR);
 });
 
+// What stands for the name in every place that draws a logo: the logo, or null where the name is written.
+function logos(more, options, id = 'p') {
+  const c = load([pack(4, more), { id: 's', name: 'Solo', cover: 'solo.jpg', logo: 'solo-logo.png' }], options);
+  c.a = vm.runInContext(`byId('${id}')`, c);
+  Object.assign(c, { BAD_LOGOS: new Set(), heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, verText: none });
+  vm.runInContext(fn(app, 'slideTitle'), c);
+  const tvAt = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${line(tv, 'titleOf')} ${fn(tv, 'listPane')} return { titleOf, listPane }; })()`, c);
+  const ph = vm.runInContext(`(() => { const cardW = () => 300, screenW = () => 400, conName = none, sizeOf = none, stateOf = none, devName = none, heroWord = none, scoreNow = none, ctaHTML = none;
+    function none() { return ''; }
+    const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
+    ${fn(phone, 'heroSlide')} ${fn(phone, 'bpListPanel')} ${fn(phone, 'bpInfo')} return { heroSlide, bpListPanel, bpInfo }; })()`, c);
+  const drawn = {
+    'Home banner': c.slideTitle(c.a), 'Big Picture title': tvAt.titleOf(c.a), 'Big Picture list': tvAt.listPane(c.a),
+    'phone banner': ph.heroSlide(c.a), 'phone list': ph.bpListPanel(c.a), 'phone Big Picture': ph.bpInfo(c.a),
+  };
+  return Object.entries(drawn).map(([place, html]) => {
+    assert.ok(html.includes(c.a.name), place + ' has the name');
+    return [place, pics(html).find((u) => /logo/.test(u)) || null];
+  });
+}
+const everyLogo = (found, logo) => { for (const [place, shown] of found) assert.equal(shown, logo, place); };
+
+test('a pack\'s name is written where the catalog only has one game\'s logo', () => {
+  everyLogo(logos(), null);
+});
+
+test('a pack shows its project logo, with Show Game Names on too', () => {
+  everyLogo(logos({ project_logo: 'mine-logo.png' }), 'mine-logo.png');
+  everyLogo(logos({ project_logo: 'mine-logo.png' }, NAMES), 'mine-logo.png');
+});
+
+test('a pack shows the logo the player set', () => {
+  everyLogo(logos({}, { arts: { p: { logo_file: 'my-logo.png' } } }), 'file:my-logo.png');
+});
+
+test('a single game keeps its logo', () => {
+  everyLogo(logos({}, {}, 's'), 'solo-logo.png');
+});
+
+test('a wide tile with no wide picture writes the pack\'s name over its own background', () => {
+  const c = load([pack(4, { grid: '', project_hero: 'mine-hero.jpg' })]);
+  const html = c.poster(vm.runInContext("byId('p')", c), false, 0, true);
+  assert.deepEqual(pics(html), ['mine-hero.jpg']);
+  assert.match(html, /<span class="wname">Pack<\/span>/);
+});
+
 // The places that show a game's background in a box: a wide picture of its own doesn't belong there.
 function backgrounds(more) {
   const c = load([pack(4, more)], { library: { p: { id: 'p', last_played: 1 } } });

@@ -1450,7 +1450,7 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name) {
   if (wide) {
     // A game with no Grid picture yet: its art, blurred and darkened, with its logo in the middle
     // (its name when there's no logo).
-    const art = a.hero || a.cover, logo = a.logo;
+    const art = a.hero || a.cover, logo = logoOf(a);
     return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph"></span>${art ? `<img class="wbg" src="${esc(media(thumbOf(art)))}" alt="" loading="lazy" decoding="async">` : ''}<span class="wshade"></span>${logo ? `<img class="wlogo" src="${esc(media(logo))}" alt="${esc(name)}" loading="lazy" decoding="async">` : `<span class="wname">${esc(name)}</span>`}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   }
   return `<div class="poster${lb ? ' local' : ''}${coverLabelPush(a)}"><span class="ph">${esc(name)}</span>${four || pic(thumbOf(a.cover, coverW), '', 'loading="lazy"')}${coverLabel(a)}${rk}${down(lb || badge)}${prog ? prog : rank ? '' : easy}${rank ? (prog ? '' : move || '') : down(vers)}${fav}</div>`;
@@ -1645,6 +1645,13 @@ function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && game
 // shows (applyCover).
 const playerPic = (a, k) => String(a[k] || '').startsWith('local:');
 const ownPic = (a, k) => playerPic(a, k) || (!!a[k] && a[k] === a['project_' + k]);
+// The logo that stands in for a game's name, '' where the name is written instead. A pack's catalog
+// logo is one of its games' too, so only its own counts. Every place that draws a logo asks here.
+function logoOf(a) {
+  if (!isPackPage(a)) return a.logo || '';
+  const shown = byId(a.id) || a;
+  return ownPic(shown, 'logo') ? shown.logo : '';
+}
 // The covers a pack shows as its picture: its games', at most WALL_MAX different ones. [] when it has
 // a picture of its own for that spot, when fewer than two of its games have a cover, and for anything
 // that isn't a pack: there the usual picture shows. Every place that draws a pack asks here.
@@ -2611,7 +2618,7 @@ function slideActs(a) {
   return `${own}<button type="button" class="btn big glass" data-act="open" data-id="${esc(a.id)}">${esc(t('Details'))}</button>`;
 }
 function slideTitle(a) {
-  const src = a.logo ? media(a.logo) : '';
+  const logo = logoOf(a), src = logo ? media(logo) : '';
   if (!src || BAD_LOGOS.has(src)) return `<h2>${esc(a.name)}</h2>`;
   return `<div class="sl-logo"><img src="${esc(src)}" alt=""><h2>${esc(a.name)}</h2></div>`;
 }
