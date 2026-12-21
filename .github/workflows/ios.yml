@@ -11,6 +11,10 @@ name: iOS
 
 on:
   workflow_dispatch:
+  # The beta branch has no pull request yet: every push to it builds.
+  push:
+    branches:
+      - claude/project-thread-anblte-ios-beta
   pull_request:
     paths:
       - .github/workflows/ios.yml
@@ -61,7 +65,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           key: ios
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-anblte-ios-beta' }}
 
       - name: Install
         run: |

@@ -1635,7 +1635,9 @@ async fn android_cloud_saves(app: AppHandle) -> Res<Value> {
 /// log, so this is what shows where something stopped. Never on a PC, whose reports carry it.
 /// The iPhone's native frame (plugins/ios-frame): `tabs`, `select`, `show` or `haptic`, with its
 /// answer. Nothing anywhere else: the page only asks on an iPhone.
-#[tauri::command]
+/// Never on the main thread: the Swift side answers from it, so a call made there would wait on
+/// itself for good and freeze the app on its first screen.
+#[tauri::command(async)]
 fn ios_frame(app: AppHandle, cmd: String, args: Option<Value>) -> Res<Value> {
     #[cfg(target_os = "ios")]
     {
