@@ -1,0 +1,396 @@
+// Big Picture mode on an iPhone and an iPad: when it opens, how a controller is read there, how the
+// screen turns and the iPhone's own tab bar steps aside, what its pages leave out, and its sounds.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const app = read('ui/app.js'), tv = read('ui/tv.js'), phone = read('ui/phone.js'), css = read('ui/tv.css');
+const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
+const line = (src, start) => src.split('\n').find((l) => l.trimStart().startsWith(start));
+const tick = () => new Promise((r) => setImmediate(r));
+
+// ---------- when it opens ----------
+function startContext(os, { pads = [], touch = 5, settings = {} } = {}) {
+  const c = vm.createContext({ S: { os, settings, desktopArg: false }, navigator: { getGamepads: () => pads, maxTouchPoints: touch } });
+  for (const name of ['startsInTV', 'padHere', 'touchHere']) vm.runInContext(fn(app, name), c);
+  return c;
+}
+
+test('an iPhone starts in the phone layout, and in Big Picture with a controller or when Settings says so', () => {
+  assert.equal(startContext('ios').startsInTV(), false);
+  assert.equal(startContext('ios', { pads: [null, { id: 'Xbox Wireless Controller Extended Gamepad' }] }).startsInTV(), true);
+  assert.equal(startContext('ios', { settings: { start_in_tv: true } }).startsInTV(), true);
+  // Never for what an iPhone isn't: a TV box (no touch screen) or a handheld with its own controller.
+  assert.equal(startContext('ios', { touch: 0 }).startsInTV(), false);
+});
+
+// ---------- the controller ----------
+function kinds(os) {
+  const c = vm.createContext({ S: { deck: false }, ios: () => os === 'ios' });
+  vm.runInContext(`${fn(tv, 'padKindOf', '  ')}\n${fn(tv, 'iosPadKind', '  ')}`, c);
+  return (id) => c.padKindOf(id);
+}
+
+test('an iPhone tells controllers apart by the names it gives them', () => {
+  const kind = kinds('ios');
+  assert.equal(kind('Xbox Wireless Controller Extended Gamepad'), 'xbox');
+  assert.equal(kind('DualSense Wireless Controller Extended Gamepad'), 'ps');
+  assert.equal(kind('DUALSHOCK 4 Wireless Controller Extended Gamepad'), 'ps');
+  assert.equal(kind('Pro Controller Extended Gamepad'), 'nintendo');
+  assert.equal(kind('Joy-Con (L/R) Extended Gamepad'), 'nintendo');
+  assert.equal(kind('Backbone One Extended Gamepad'), 'xbox');
+});
+
+test('everywhere else controllers are told apart as before', () => {
+  const kind = kinds('android');
+  assert.equal(kind('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'), 'ps');
+  assert.equal(kind('Pro Controller (Vendor: 057e Product: 2009)'), 'nintendo');
+  assert.equal(kind('Steam Deck Controller (Vendor: 28de)'), 'steam');
+  assert.equal(kind('Xbox 360 Controller (XInput STANDARD GAMEPAD)'), 'xbox');
+});
+
+// The page's own reading of controllers (pollPads), with one controller named `id`.
+async function reader(os, id, { plugged = true } = {}) {
+  let time = 0, here = plugged;
+  const timers = [], presses = [];
+  const gp = { index: 0, id, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+  const c = vm.createContext({
+    S: { settings: {}, running: new Set() }, TV: { on: false }, padsWindowOff: false, padsSaid: null, padsAnswer: Promise.resolve(false),
+    android: () => os === 'android', ios: () => os === 'ios',
+    invoke: async () => false,
+    T: { event: { listen: () => Promise.resolve(() => {}) } },
+    window: { addEventListener: () => {} },
+    navigator: { getGamepads: () => (here ? [gp] : []) }, document: { hasFocus: () => true },
+    performance: { now: () => time }, setTimeout: (f) => timers.push(f),
+    pad: (b, kind) => presses.push(`${b}:${kind}`),
+  });
+  vm.runInContext(tv.slice(tv.indexOf('  const STD = '), tv.indexOf('  // F11 switches')), c);
+  for (let i = 0; i < 5; i++) await tick();
+  return { gp, presses, tick() { time += 33; timers.shift()(); }, plug() { here = true; } };
+}
+
+test('a Nintendo controller\'s A is A on an iPhone, which already goes by what is printed on the buttons', async () => {
+  const ios = await reader('ios', 'Pro Controller Extended Gamepad');
+  ios.tick();
+  ios.gp.buttons[0].pressed = true;
+  ios.tick();
+  assert.deepEqual(ios.presses, ['a:nintendo']);
+  // Android hands them over by where they sit, so there they are swapped to what's printed.
+  const droid = await reader('android', 'Pro Controller (Vendor: 057e Product: 2009)');
+  droid.gp.buttons[0].pressed = true;
+  droid.tick();
+  assert.deepEqual(droid.presses, ['b:nintendo']);
+});
+
+test('on an iPhone the press that shows a controller to the page only says it is here', async () => {
+  const c = await reader('ios', 'Xbox Wireless Controller Extended Gamepad', { plugged: false });
+  c.tick();
+  // Its first press is what makes the web view tell the page about it: A is already down.
+  c.gp.buttons[0].pressed = true;
+  c.plug();
+  c.tick();
+  assert.deepEqual(c.presses, []);
+  // Let go and pressed again, it's a press like any other.
+  c.gp.buttons[0].pressed = false;
+  c.tick();
+  c.gp.buttons[0].pressed = true;
+  c.tick();
+  assert.deepEqual(c.presses, ['a:xbox']);
+});
+
+test('on Android that press counts, as before', async () => {
+  const c = await reader('android', 'Xbox Wireless Controller', { plugged: false });
+  c.tick();
+  c.gp.buttons[1].pressed = true;
+  c.plug();
+  c.tick();
+  assert.equal(c.presses.length, 1);
+  assert.match(c.presses[0], /^b:/);
+});
+
+// ---------- the screen and the iPhone's own tab bar ----------
+// phone.js's frame code, on `os`, with every call to the frame noted.
+function frame(os) {
+  const calls = [];
+  const c = vm.createContext({
+    IOS: os === 'ios', P: { on: true, sheet: false, search: false, stack: [], subs: [] }, bp: null,
+    invoke: (cmd, a) => { calls.push(JSON.parse(JSON.stringify([a.cmd, a.args]))); return Promise.resolve(null); },
+    window: {},
+  });
+  const src = [line(phone, 'const iosBar = '), line(phone, 'const frameCall = '), fn(phone, 'frameSync', '  '), line(phone, 'const iosTurn = '), 'this.iosBar = iosBar; this.frameSync = frameSync; this.iosTurn = iosTurn;'].join('\n');
+  vm.runInContext(src, c);
+  return { c, calls, set(o) { vm.runInContext(`bp = ${JSON.stringify(o.bp === undefined ? null : o.bp)}`, c); } };
+}
+
+test('Big Picture turns an iPhone sideways through its frame, and lets it turn freely after', () => {
+  const f = frame('ios');
+  f.c.iosTurn(true);
+  f.c.iosTurn(false);
+  assert.deepEqual(f.calls, [['orient', { mode: 'landscape' }], ['orient', { mode: 'any' }]]);
+  // Nothing is asked of a frame that isn't there.
+  const a = frame('android');
+  a.c.iosTurn(true);
+  a.c.frameSync();
+  assert.deepEqual(a.calls, []);
+});
+
+test('the turn is asked for where Android\'s is: into Big Picture, out of it, and as the phone layout opens', () => {
+  const enter = phone.slice(phone.indexOf('async function bpEnter('), phone.indexOf('async function bpLeave('));
+  assert.ok(enter.indexOf('iosTurn(true);') > enter.indexOf("android_orientation', { landscape: true }"));
+  assert.ok(enter.indexOf('await settle(true, 220);') > enter.indexOf('iosTurn(true);'));
+  const leave = phone.slice(phone.indexOf('async function bpLeave('), phone.indexOf('async function bpStyleSwap('));
+  assert.ok(leave.indexOf('iosTurn(false);') > leave.indexOf("android_orientation', { landscape: false }"));
+  const open = phone.slice(phone.indexOf('  function enter() {'), phone.indexOf('  function leave() {'));
+  assert.match(open, /android_orientation', \{ landscape: false \}\)\.catch\(\(\) => \{\}\);\n\s+iosTurn\(false\);/);
+  // The big-screen one turns it too, and waits for the turn as on Android.
+  const tvEnter = tv.slice(tv.indexOf('  async function enter() {'), tv.indexOf('  async function leave() {'));
+  assert.match(tvEnter, /if \(ios\(\) && window\.iosTurn\) window\.iosTurn\(true\);\n\s+if \(window\.screenSettle\) await window\.screenSettle\(true, 160\);/);
+});
+
+test('the iPhone\'s own tab bar steps aside for Big Picture, of either style, and comes back after', () => {
+  const f = frame('ios');
+  f.c.frameSync();
+  assert.deepEqual(f.calls.pop(), ['show', { visible: true }]);
+  // The phone's own Big Picture is up.
+  f.set({ bp: {} });
+  f.c.frameSync();
+  assert.deepEqual(f.calls.pop(), ['show', { visible: false }]);
+  f.set({ bp: null });
+  f.c.frameSync();
+  assert.deepEqual(f.calls.pop(), ['show', { visible: true }]);
+  // The big-screen one took the phone layout's place.
+  f.c.P.on = false;
+  f.c.frameSync();
+  assert.deepEqual(f.calls.pop(), ['show', { visible: false }]);
+  f.c.P.on = true;
+  f.c.frameSync();
+  assert.deepEqual(f.calls.pop(), ['show', { visible: true }]);
+  // On its way in or out, the bar waits.
+  f.c.iosBar.hold = true;
+  f.c.frameSync();
+  assert.deepEqual(f.calls.pop(), ['show', { visible: false }]);
+  // Told only when it changes.
+  const n = f.calls.length;
+  f.c.frameSync();
+  assert.equal(f.calls.length, n);
+});
+
+test('leaving the phone layout for the big-screen Big Picture hides the bar, and coming back shows it', () => {
+  const leave = fn(phone, 'leave', '  ');
+  assert.match(leave, /P\.on = false;\n\s+iosBar\.hold = false;\n\s+bpDone\(\);/);
+  assert.match(fn(phone, 'bpDone', '  '), /bp = null;\n\s+frameSync\(\);/);
+  const open = phone.slice(phone.indexOf('  function enter() {'), phone.indexOf('  function leave() {'));
+  assert.match(open, /drawNav\(\);\n[^\n]*\n\s+iosBar\.hold = false;\n\s+frameSync\(\);/);
+});
+
+test('the bar stays away from the moment the controller prompt is answered with Big Picture', () => {
+  // The prompt closing would show the bar: the wait is set first, and toTV keeps it for a remembered choice.
+  assert.match(phone, /if \(d\.act === 'pad-bp'\) iosBar\.hold = true;\n\s+if \(d\.close\) closeSheet\(\);/);
+  assert.match(phone, /const toTV = \(\) => \{ iosBar\.hold = true; frameSync\(\); return window\.startTV && window\.startTV\(\); \};/);
+});
+
+test('Big Picture keeps clear of an iPhone\'s Home bar and an iPad\'s clock, and Android\'s stays edge to edge', () => {
+  assert.match(phone, /const insets = bp \? \{ top: 0, right: edges\.right, bottom: 0, left: edges\.left \} : edges;\n(?:\s*\/\/[^\n]*\n)*\s+if \(bp && IOS\) Object\.assign\(insets, \{ top: edges\.top, bottom: edges\.bottom \}\);/);
+  // The big-screen one is drawn between them.
+  assert.match(css, /html\.ios #tv\{border:solid transparent;border-width:var\(--tv-st,0px\) 0 var\(--tv-sb,0px\)\}/);
+  const set = {};
+  let fits = 0;
+  const c = vm.createContext({ window: { iosEdges: () => ({ top: 24, right: 59, bottom: 20, left: 0 }) }, CUT: { side: 0 }, root: { style: { setProperty: (k, v) => { set[k] = v; } } }, fit: () => { fits++; } });
+  vm.runInContext(fn(tv, 'iosCut', '  '), c);
+  c.iosCut();
+  assert.deepEqual(set, { '--tv-st': '24px', '--tv-sb': '20px' });
+  assert.equal(c.CUT.side, 59);
+  assert.equal(fits, 1);
+});
+
+// ---------- what its pages leave out ----------
+test('Settings has the Big Picture Mode group on an iPhone too', () => {
+  assert.match(phone, /const SET_SPLIT = \[\['look', 'covers', 'bp'\], \['cat', 'stor'\], \['ease', 'help', 'about'\]\];/);
+});
+
+function bpTabs(ios) {
+  const c = vm.createContext({ IOS: ios, N_: (s) => s });
+  vm.runInContext([line(phone, 'const BP_TABS = '), line(phone, 'const bpTabOf = '), line(phone, 'if (IOS) { BP_TABS.splice('), 'this.tabs = BP_TABS;'].join('\n'), c);
+  return [...c.tabs].map(([k, n]) => `${k}:${n}`);
+}
+
+test('an iPhone\'s Big Picture has no Saves, and its Downloads is the updates', () => {
+  assert.deepEqual(bpTabs(true), ['home:Home', 'library:Library', 'catalog:Catalog', 'downloads:Updates', 'ach:Achievements', 'settings:Settings']);
+  assert.deepEqual(bpTabs(false), ['home:Home', 'library:Library', 'catalog:Catalog', 'downloads:Downloads', 'saves:Saves', 'ach:Achievements', 'settings:Settings']);
+});
+
+// phone.js's Big Picture Settings, as drawn on `os`.
+function bpSettings(ios) {
+  const start = phone.indexOf('  function bpSettings(');
+  const pref = new Proxy({}, { get: () => () => '' });
+  const c = vm.createContext({
+    S: { account: {}, settings: {} }, esc: String, t: String, tf: String, tn: () => '', ic: () => '',
+    GLYPHS: [['', 'Automatic']], LANGS: [], ui: () => ({}), updatesList: () => [], pref,
+    SIZE_LABELS: [''], SIZE_KEYS: [''], PAD_NAMES: {}, flowOn: () => false, liteLine: () => '', engine: () => '',
+    IOS: ios, IOS_STORES: [['altstore', 'AltStore'], ['sidestore', 'SideStore']], iosStore: () => 'sidestore',
+    window: {},
+  });
+  vm.runInContext(`${phone.match(/^ {2}const sw = .*$/m)[0]}\n${phone.slice(start, phone.indexOf('\n  }\n', start) + 4)}`, c);
+  return c.bpSettings();
+}
+
+test('its Settings leave out what an iPhone can\'t do, and say which app installs the games', () => {
+  const ios = bpSettings(true);
+  assert.doesNotMatch(ios, /data-act="self-upd"/);
+  assert.doesNotMatch(ios, /data-act="find-recomps"/);
+  assert.match(ios, /data-act="iosstore-roll"[^>]*>.*Install With.*<b class="val">SideStore<\/b>/);
+  for (const k of ['bpstyle-roll', 'padmode-roll']) assert.match(ios, new RegExp(`data-act="${k}"`), k);
+  const droid = bpSettings(false);
+  assert.match(droid, /data-act="self-upd"/);
+  assert.match(droid, /data-act="find-recomps"/);
+  assert.doesNotMatch(droid, /iosstore-roll/);
+});
+
+// tv.js's Settings page (the big-screen Big Picture), as drawn on `os`.
+function tvSettings(os) {
+  const c = vm.createContext({
+    sponsAccountOff: () => false,
+    S: { os, settings: { ui: { ios_store: 'sidestore' } }, libs: [], library: {}, owned: {}, steam: false },
+    t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
+    tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
+    backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s, sub) => `${s}|${sub}`,
+    homePinned: () => false, bgMode: () => '', ownBg: () => '', langName: () => 'English',
+    svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
+    touchHere: () => true,
+  });
+  c.window = c;
+  c.monitorPicked = () => ''; c.monitorName = () => '';
+  vm.runInContext([line(tv, 'const IOS_STORES = '), line(tv, 'const iosStoreNow = '), line(tv, 'const iosStoreRow = '), fn(tv, 'pageSettings', '  ')].join('\n'), c);
+  return c.pageSettings();
+}
+
+test('the big-screen Big Picture\'s Settings on an iPad: no PC settings, nothing an iPhone can\'t do, and the store', () => {
+  const html = tvSettings('ios');
+  for (const gone of ['Start in Big Picture mode', 'Close to tray', 'Discord status', 'Controller as a Mouse', 'Monitor', 'Auto-Install', 'Update All Games Automatically', 'Back up saves before updates', 'data-tvact="storage"', 'data-tvact="saves"']) {
+    assert.ok(!html.includes(gone), gone);
+  }
+  assert.match(html, /data-tvact="iosstore"[^>]*data-val="SideStore"/);
+  assert.match(html, /<span class="on">SideStore<\/span>/);
+  for (const kept of ['Controller Test', 'data-tvact="bpstyle"', 'Leave Big Picture mode', 'The phone layout, for playing with your fingers', 'Notifications', 'Ask After Playing']) {
+    assert.ok(html.includes(kept), kept);
+  }
+});
+
+test('an Android tablet\'s Settings there are as before', () => {
+  const html = tvSettings('android');
+  for (const kept of ['Auto-Install', 'Update All Games Automatically', 'Back up saves before updates', 'data-tvact="storage"', 'data-tvact="saves"', 'Controller Test']) assert.ok(html.includes(kept), kept);
+  assert.ok(!html.includes('Install With'));
+});
+
+test('a controller connecting while Big Picture is already up asks nothing on an iPhone', () => {
+  const run = (ios, bp, want) => {
+    const did = [];
+    const c = vm.createContext({ IOS: ios, bp, P: { on: true, asking: false }, padWant: () => want, toTV: () => did.push('big picture'), padAsk: () => did.push('ask') });
+    vm.runInContext(fn(phone, 'phonePadHello', '  '), c);
+    c.phonePadHello();
+    return did;
+  };
+  assert.deepEqual(run(true, {}, 'ask'), []);
+  assert.deepEqual(run(true, null, 'ask'), ['ask']);
+  assert.deepEqual(run(true, null, 'bp'), ['big picture']);
+  assert.deepEqual(run(true, null, 'phone'), []);
+  // Android as before.
+  assert.deepEqual(run(false, {}, 'ask'), ['ask']);
+});
+
+// ---------- Play and Get ----------
+test('Play in the big-screen Big Picture says where the game is on an iPhone, and starts it everywhere else', () => {
+  const run = (os) => {
+    const did = [];
+    const c = vm.createContext({ ios: () => os === 'ios', iosHome: (id) => did.push(`home:${id}`), playGame: (id) => did.push(`play:${id}`) });
+    vm.runInContext(`${line(tv, 'const play = (id) =>')}\nplay('zelda')`, c);
+    return did;
+  };
+  assert.deepEqual(run('ios'), ['home:zelda']);
+  assert.deepEqual(run('android'), ['play:zelda']);
+  assert.deepEqual(run('windows'), ['play:zelda']);
+  // No Play there goes around it.
+  assert.equal(tv.match(/playGame\(/g).length, 1);
+});
+
+test('the store is asked for by whichever layout is up', () => {
+  const run = (phoneOn, store) => {
+    const did = [];
+    const c = vm.createContext({ IOS: true, P: { on: phoneOn }, iosStore: () => store, iosStoreSheet: (id, tag) => did.push(`phone:${id}:${tag}`), window: { tvIosStore: (id, tag) => did.push(`tv:${id}:${tag}`) } });
+    const at = phone.indexOf('  window.iosInstallGate = ');
+    vm.runInContext(phone.slice(at, phone.indexOf('\n  };\n', at) + 5), c);
+    return [c.window.iosInstallGate('zelda', 'v2'), did];
+  };
+  assert.deepEqual(run(true, ''), [false, ['phone:zelda:v2']]);
+  assert.deepEqual(run(false, ''), [false, ['tv:zelda:v2']]);
+  // Once picked, installs go straight through.
+  assert.deepEqual(run(false, 'altstore'), [true, []]);
+});
+
+// ---------- sounds ----------
+// tv.js's sounds on an iPhone whose web view holds sound back until `letGo()`.
+function sounds(os = 'ios') {
+  const seen = { started: [], resumes: 0, listened: [] };
+  let waiting = [];
+  let now = 1000;
+  class Ctx {
+    constructor() { this.state = 'suspended'; this.currentTime = 0; this.destination = {}; }
+    resume() { seen.resumes++; return new Promise((ok) => waiting.push(ok)); }
+    createGain() { return { gain: { value: 1 }, connect() {} }; }
+    createBufferSource() { const src = { connect() {}, start() { seen.started.push(src.buffer.name); }, stop() {} }; return src; }
+    decodeAudioData(b, ok) { ok({ name: b.name }); }
+  }
+  const c = vm.createContext({
+    S: { settings: {}, noSound: false }, ios: () => os === 'ios',
+    Date: { now: () => now },
+    setTimeout: (f) => { f(); return 0; },
+    window: { AudioContext: Ctx, __RL_OS__: os },
+    addEventListener: (type) => seen.listened.push(type),
+    document: { hidden: false, addEventListener: (type) => seen.listened.push(type) },
+    fetch: (url) => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve({ name: url.match(/sfx\/(\w+)\./)[1] }) }),
+  });
+  vm.runInContext(`${tv.slice(tv.indexOf('  // ---------- sounds ----------'), tv.indexOf('  // ---------- the stage ----------'))}; this.sfx = sfx; this.ctx = () => ctx;`, c);
+  return {
+    sfx: c.sfx, seen,
+    later(ms) { now += ms; },
+    letGo() { c.ctx().state = 'running'; const w = waiting; waiting = []; w.forEach((ok) => ok()); },
+  };
+}
+const settled = async () => { for (let i = 0; i < 8; i++) await tick(); };
+
+test('on an iPhone a sound held back for a moment plays once sound runs', async () => {
+  const p = sounds();
+  p.sfx('boot');
+  await settled();
+  assert.deepEqual(p.seen.started, []);
+  p.later(120);
+  p.letGo();
+  await settled();
+  assert.deepEqual(p.seen.started, ['boot']);
+});
+
+test('sounds asked for while it is held longer are left out, not played all at once later', async () => {
+  const p = sounds();
+  p.sfx('boot');
+  await settled();
+  for (let i = 0; i < 6; i++) { p.later(200); p.sfx('move'); await settled(); }
+  assert.deepEqual(p.seen.started, []);
+  // The first touch lets sound go: nothing that was pressed before then is heard.
+  p.later(3000);
+  p.letGo();
+  await settled();
+  assert.deepEqual(p.seen.started, []);
+  // And from then on they play as they're asked for.
+  p.sfx('move');
+  await settled();
+  assert.deepEqual(p.seen.started, ['move']);
+});
+
+test('a touch, a key and coming back to the launcher ask an iPhone for sound again, and only there', () => {
+  assert.deepEqual(sounds('ios').seen.listened.sort(), ['keydown', 'touchend', 'visibilitychange']);
+  assert.deepEqual(sounds('android').seen.listened, []);
+  assert.deepEqual(sounds('windows').seen.listened, []);
+});

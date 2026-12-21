@@ -382,6 +382,7 @@ test('The phone\'s own Big Picture Settings has the Second Screen switch, only w
       S: { account: {}, settings: {} }, esc: String, t: String, tf: String, tn: () => '', ic: () => '',
       GLYPHS: [['', 'Automatic']], LANGS: [], ui: () => ({ second_screen: off ? 'off' : '' }), updatesList: () => [], pref,
       SIZE_LABELS: [''], SIZE_KEYS: [''], PAD_NAMES: {}, flowOn: () => false, liteLine: () => '', engine: () => '',
+      IOS: false,
       window: { secondHere: () => here },
     });
     vm.runInContext(`${swLine}\n${set}`, c);

@@ -23,6 +23,10 @@
   const SX = 96; // the side margin, in stage pixels
   // Android: no desktop view to go back to, and no PC-only settings (see pageSettings).
   const android = () => S.os === 'android';
+  // An iPhone or iPad: the same, and no other app can be started, closed or looked into from here.
+  const ios = () => S.os === 'ios';
+  // A phone or tablet of either kind: the phone layout is what's under Big Picture.
+  const mobile = () => android() || ios();
   const MARK = '<svg viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="tvm" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#tvm)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const ICON = {
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -101,6 +105,24 @@
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
   };
+  // An iPhone's web view can hold sound back: for a moment while it starts, until the player first
+  // touches the screen where it asks for that, and after a call or another app took the sound. A
+  // sound started meanwhile wouldn't be lost: it would wait, and land together with every other one
+  // that was held. So there a sound waits for the web view's word that sound runs, and is left out
+  // when that takes more than a moment. A touch or a key asks it to carry on again.
+  const HELD_MS = 500;
+  const wakeAudio = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
+  // -> true while sound is held on an iPhone. `again` runs if it's let go within a moment.
+  function audioHeld(again) {
+    if (!ios() || !ctx || ctx.state === 'running') return false;
+    const asked = Date.now();
+    ctx.resume().then(() => { if (ctx.state === 'running' && Date.now() - asked < HELD_MS) again(); }, () => {});
+    return true;
+  }
+  if (window.__RL_OS__ === 'ios') {
+    for (const type of ['touchend', 'keydown']) addEventListener(type, wakeAudio, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
+  }
   const sfxFile = (n, ext) => fetch(`sfx/${n}.${ext}`)
     .then((r) => { if (!r.ok) throw new Error(`sfx ${r.status}`); return r.arrayBuffer(); })
     .then((b) => new Promise((ok, no) => audio().decodeAudioData(b, ok, no)));
@@ -111,6 +133,7 @@
     if (S.noSound) return;
     try {
       audio();
+      if (audioHeld(() => tone(kind))) return;
       const t0 = ctx.currentTime, out = ctx.createGain(), lp = ctx.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = 2600;
       out.gain.value = 0.9;
@@ -140,6 +163,7 @@
       sfxBuf(n).then((buf) => {
         // A sound still loading after a moment would land late, out of step with what was pressed.
         if (!buf || Date.now() - asked > 400 && n !== 'boot') return;
+        if (audioHeld(() => sfx(n))) return;
         const c = audio(), src = c.createBufferSource(), g = c.createGain();
         g.gain.value = SFX_VOL[n] || 0.4;
         src.buffer = buf; src.connect(g); g.connect(c.destination);
@@ -168,7 +192,7 @@
   const smallScreen = () => screen.width * (devicePixelRatio || 1) <= 1280;
   function stageSize() {
     let k = S.settings.tv_size;
-    if ((android() && Math.min(innerWidth, innerHeight) < 600) || smallScreen()) return PHONE_SIZES[k] || PHONE;
+    if ((mobile() && Math.min(innerWidth, innerHeight) < 600) || smallScreen()) return PHONE_SIZES[k] || PHONE;
     if (!SIZES[k]) { const w = screen.width * (devicePixelRatio || 1); k = w >= 3000 ? 'small' : w >= 2200 ? 'medium' : 'large'; }
     return SIZES[k];
   }
@@ -182,10 +206,25 @@
   // sides, so the page stays centred whichever way the phone is turned).
   const CUT = { side: 0 };
   async function readCut() {
+    if (ios()) return iosCut();
     if (!android()) return;
     try { const e = await invoke('android_insets'); CUT.side = Math.max(Number(e.left) || 0, Number(e.right) || 0); } catch (e) { return; }
     fit();
   }
+  // An iPhone or iPad: the camera's side in the same way, from the web view's safe area (phone.js
+  // iosEdges). The clock above and the Home bar below stay on screen there, so the whole page is
+  // drawn between them (tv.css) and what's behind it fills the rest.
+  function iosCut() {
+    const e = window.iosEdges ? window.iosEdges() : null;
+    if (!e) return;
+    CUT.side = Math.max(e.left, e.right);
+    root.style.setProperty('--tv-st', e.top + 'px');
+    root.style.setProperty('--tv-sb', e.bottom + 'px');
+    fit();
+  }
+  // The safe area turns with the screen, and nothing else says so. Read before the page is sized
+  // and drawn for the new shape (the listener below).
+  if (window.__RL_OS__ === 'ios') addEventListener('resize', () => { if (TV.on) iosCut(); });
   window.tvInsets = () => { if (TV.on) readCut(); };
   // The announcement bar's button, for a game the launcher has (announce.js).
   window.tvGame = (id) => { if (TV.on) go('game', id); };
@@ -287,7 +326,8 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // A phone has its own Big Picture mode, made for its screen and for fingers as well as a controller
   // (phone.js). A tablet, a handheld with a controller built in, and Android TV have this one.
-  const phoneBp = () => (android() && touchHere() && droidPhone() && window.phoneBp) || null;
+  // An iPhone has its own too, and an iPad this one, by the same rule.
+  const phoneBp = () => (mobile() && touchHere() && droidPhone() && window.phoneBp) || null;
   async function enter() {
     if (phoneBp()) return phoneBp().enter(padHere());
     if (TV.on) return;
@@ -301,9 +341,11 @@
     await wait(still() ? 0 : 240);
     // On Android it takes over from the phone layout once the dark is over it, and is drawn
     // sideways: a tablet held upright turns behind the dark, and Big Picture starts once it has.
-    if (android()) {
+    // An iPad or iPhone the same, turned by its own frame (phone.js iosTurn).
+    if (mobile()) {
       if (window.phoneLeave) window.phoneLeave();
-      invoke('android_orientation', { landscape: true }).catch(() => {});
+      if (android()) invoke('android_orientation', { landscape: true }).catch(() => {});
+      if (ios() && window.iosTurn) window.iosTurn(true);
       if (window.screenSettle) await window.screenSettle(true, 160);
     }
     document.body.classList.add('tv-on');
@@ -323,8 +365,8 @@
     saverClose();
     // Android has no desktop view: out of Big Picture is the phone layout (phone.js), on a touch screen.
     // The dark comes over Big Picture first, the phone layout is drawn under it and the screen turns
-    // back, and the dark lifts once it has settled.
-    if (android()) {
+    // back, and the dark lifts once it has settled. An iPad or iPhone the same.
+    if (mobile()) {
       if (!touchHere() || root.classList.contains('out')) return;
       // Full on a phone is for while it's up: once out of it, a controller brings the phone's own Big
       // Picture back rather than Full again (the pick goes back to the device's own, droidPhone).
@@ -540,6 +582,30 @@
   // Setup Required: a yellow badge on the cover until it's set up (setupDone: its Easy Setup finished, or it plays already).
   // Only on a game in the player's Library, as a to-do: nothing that reads as a warning on the rest.
   const sreqBadge = (a) => S.library[a.id] && needsSetup(a) && !a.soon && !setupDone(a.id) ? `<span class="tv-badge sreq">${svg('wrench', 16)}${esc(t('Setup Required'))}</span>` : '';
+  // ---------- iPhone and iPad ----------
+  // iPhones don't let one app open another, so Play says where the game is, as the phone layout
+  // does (phone.js iosHomeSheet). Get Again hands it to AltStore or SideStore once more.
+  function iosHome(id) {
+    const head = `<h3>${esc(t('Open It from Your Home Screen'))}</h3><p class="tv-sh-p">${esc(t('iPhones don\'t let one app open another. If it isn\'t there yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>`;
+    sheet('', [
+      { label: t('OK'), icon: 'check', run: () => {} },
+      { label: t('Get Again'), icon: 'down', run: () => startInstall(id, undefined, (S.library[id] || {}).tag || undefined).then(() => draw(true)) },
+    ], 'tv-ask', head);
+  }
+  // Every Play in Big Picture goes through here.
+  const play = (id) => (ios() ? iosHome(id) : playGame(id));
+  // Which app installs the games, asked before the first one (phone.js iosInstallGate): the phone
+  // layout's sheet, for when Big Picture is up in its place. tag: the release picked, kept for after.
+  const IOS_STORES = [['altstore', 'AltStore'], ['sidestore', 'SideStore']];
+  window.tvIosStore = (id, tag) => {
+    if (!TV.on || !stage()) return;
+    const head = `<h3>${esc(t('Install With'))}</h3><p class="tv-sh-p">${esc(t('iPhones don\'t let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.'))}</p>`;
+    const pick = ([k, name]) => ({ label: name, icon: 'down', run: async () => { await saveUi({ ios_store: k }, true); if (id) await startInstall(id, undefined, tag || undefined); draw(true); } });
+    sheet('', IOS_STORES.map(pick).concat([{ label: t('Not Now'), icon: 'close', run: () => {} }]), 'tv-ask', head);
+  };
+  // Settings, Install With: one or the other, AltStore until the player picks.
+  const iosStoreNow = () => (IOS_STORES.find(([k]) => k === (S.settings.ui || {}).ios_store) || IOS_STORES[0]);
+  const iosStoreRow = () => `<button type="button" class="tv-item" data-f data-key="s:iosstore" data-tvact="iosstore" data-seg="1" data-val="${esc(iosStoreNow()[1])}"><span class="k">${esc(t('Install With'))}<small>${esc(t('The app that installs your games on this iPhone'))}</small></span><span class="tv-seg">${IOS_STORES.map((x) => `<span class="${x === iosStoreNow() ? 'on' : ''}">${esc(x[1])}</span>`).join('')}</span></button>`;
   // What a Setup Required recomp needs on the PC, as a sheet to read: its developer's steps, the
   // README and its folder. A note, never a gate: Play is on the game's page and just runs.
   function tvSetupReq(id) {
@@ -553,7 +619,7 @@
       ${inst ? '' : `<p class="tv-sreq-p dim">${esc(t('Install it first, then come back here.'))}</p>`}`;
     const items = [readme ? { label: t('Open the README'), icon: 'page', run: () => invoke('open_url', { url: readme }).catch(fail) } : null];
     if (inst) items.push({ label: t('Open its folder'), icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
-      { label: t('Play'), icon: 'play', run: () => playGame(id) },
+      { label: t('Play'), icon: 'play', run: () => play(id) },
       { label: t('Close'), icon: 'chevL', run: () => {} });
     else items.push({ label: t('Install'), sub: a.size || '', icon: 'down', run: () => startInstall(id).then(() => draw(true)) }, { label: t('Close'), icon: 'chevL', run: () => {} });
     sheet(tf('Set up {name}', { name: a.name }), items.filter(Boolean), 'sreq', head);
@@ -598,7 +664,7 @@
     const a = libAppOf(id);
     const head = `<h3>${esc(tf('Can\'t Find {name}', { name: a.name }))}</h3><p class="tv-sh-p">${esc(t('Its folder isn\'t where it was. If it\'s on a drive that isn\'t connected, connect it and try again.'))}</p><p class="tv-sh-p" dir="ltr">${esc(g.path)}</p>`;
     sheet('', [
-      { label: t('Try Again'), icon: 'refresh', run: async () => { await refreshState(); draw(true); if (S.missing.has(id)) window.tvMissing(id); else playGame(id); } },
+      { label: t('Try Again'), icon: 'refresh', run: async () => { await refreshState(); draw(true); if (S.missing.has(id)) window.tvMissing(id); else play(id); } },
       { label: t('Find Its Folder…'), icon: 'folder', run: async () => {
         const p = await pickFile({ title: tf('Where {name} is now', { name: a.name }), directory: true }).catch(fail);
         if (!p) return;
@@ -618,7 +684,7 @@
     sheet('', [
       { label: t('Don\'t Share'), sub: t('Nothing is sent'), icon: 'close', run: () => set(false, false) },
       { label: t('Share Anonymous Stats'), sub: t('When the launcher is open and which recomps are played, under a random ID'), icon: 'check', run: () => set(false, true) },
-      { label: t('Share Both'), sub: S.os === 'android' ? t('Also your device\'s model and what went wrong when a game crashes. No names, no files.') : t('Also your PC\'s parts and what went wrong when a game crashes. No names, no files.'), icon: 'check', run: () => set(true, true) },
+      { label: t('Share Both'), sub: S.os === 'android' || S.os === 'ios' ? t('Also your device\'s model and what went wrong when a game crashes. No names, no files.') : t('Also your PC\'s parts and what went wrong when a game crashes. No names, no files.'), icon: 'check', run: () => set(true, true) },
     ], 'tv-ask', head);
     return true;
   };
@@ -697,10 +763,10 @@
   const region = (inner, cls = '') => `<main class="tv-region ${cls}"><div class="tv-scroll" id="tv-scroll">${inner}</div></main>`;
   // The game's art, blurred soft (most of it is small), washed with the cover's colours.
   const bgMode = () => (S.settings.ui || {}).tv_bg || '';
-  // Backdrop: Your Picture (not on Android): a picture of the player's own, kept in the launcher's
+  // Backdrop: Your Picture (not on Android or an iPhone): a picture of the player's own, kept in the launcher's
   // covers folder (backdrop_pick in art.rs), where the window may show it. None kept: Aurora.
   const ownBg = () => (S.os !== 'android' && bgMode() === 'pic' && (S.settings.ui || {}).tv_bg_file) || '';
-  const bgModes = () => ['', 'grid', 'drift', 'art'].concat(S.os === 'android' ? [] : ['pic']);
+  const bgModes = () => ['', 'grid', 'drift', 'art'].concat(S.os === 'android' || S.os === 'ios' ? [] : ['pic']);
   // Home and Cover Flow show the launcher's own backdrop (lit in the game's colours) unless the
   // player picked the game's art; other pages always show the launcher's, game pages the game's.
   const backdrop = (a, cls = '') => ((cls === 'home' || cls === 'flowbg') && bgMode() !== 'art') || (!a && cls !== 'flowbg')
@@ -784,7 +850,7 @@
         const owned = foundInFolders();
         if (owned.length) return row('own', t('Found in your folders'), owned.slice(0, HOME_ROW).map((a) => poster(a, 'o:' + a.id, t('You have it'))).join(''));
         // A phone doesn't run games from ROM folders: no box there.
-        return (S.settings.rom_dirs || []).length || S.os === 'android' ? '' : tvFoundBox();
+        return (S.settings.rom_dirs || []).length || S.os === 'android' || S.os === 'ios' ? '' : tvFoundBox();
       },
       ready: () => {
         const ready = oneEach(games.filter(easyTag).sort(byNew), true);
@@ -961,7 +1027,7 @@
       case 'update': return { label: t('Update now'), sub: S.updates[id] ? tf('{v} is out', { v: S.updates[id] }) : '', icon: 'refresh', run: () => updateGame(id).then(() => draw(true)) };
       case 'installed': {
         if (easyNotReady(id)) return { label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', run: () => tvSetup(id) };
-        return { label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true, run: () => playGame(id), sub: updateBuildDue(id) ? t('Needs a new build after the update') : '' };
+        return { label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true, run: () => play(id), sub: updateBuildDue(id) ? t('Needs a new build after the update') : '' };
       }
       case 'settingup': {
         const sj = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
@@ -1895,8 +1961,11 @@
   }
   // Settings in groups, with the focused one shown large on the right (what it does, and its value).
   function pageSettings() {
-    // Android: no desktop view to leave for, and none of the PC-only settings.
-    const droid = S.os === 'android';
+    // A phone or tablet: no desktop view to leave for, and none of the PC-only settings.
+    const droid = S.os === 'android' || S.os === 'ios';
+    // An iPhone or iPad: AltStore or SideStore installs and updates each game, and its saves and
+    // files are its own, out of the launcher's reach. Nothing here can do those for it.
+    const apple = S.os === 'ios';
     const sw = (k, label, sub, on = !!S.settings[k]) => `<button type="button" class="tv-item" data-f data-key="s:${k}" data-toggle="${k}" data-sw="${on ? 1 : 0}"><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
     const head = (n) => `<h3 class="tv-lh">${esc(n)}</h3>`;
     return `${backdrop(null)}${bar()}
@@ -1904,8 +1973,8 @@
         <div class="tv-setwrap"><div class="tv-list tv-setlist">
           ${head(t('Account'))}
           ${S.account && S.account.signedIn
-            ? `<button type="button" class="tv-item" data-f data-key="s:account" data-tvact="account" data-val="${esc(S.account.user.username)}"><span class="k">${esc(tf('Signed in as {name}', { name: S.account.user.username }))}<small>${esc(t('Cloud saves keep each game\'s saves on your account'))}</small></span><span class="tv-pill on">${esc(t('Account'))}</span></button>`
-            : `<button type="button" class="tv-item" data-f data-key="s:account" data-tvact="account"><span class="k">${esc(t('Sign in'))}<small>${esc(t('Back your saves up to a RecompStore account, and play on with them on any PC'))}</small></span><span class="tv-pill on">${esc(t('Sign in'))}</span></button>`}
+            ? `<button type="button" class="tv-item" data-f data-key="s:account" data-tvact="account" data-val="${esc(S.account.user.username)}"><span class="k">${esc(tf('Signed in as {name}', { name: S.account.user.username }))}<small>${esc(apple ? t('Your saved games and reviews follow you.') : t('Cloud saves keep each game\'s saves on your account'))}</small></span><span class="tv-pill on">${esc(t('Account'))}</span></button>`
+            : `<button type="button" class="tv-item" data-f data-key="s:account" data-tvact="account"><span class="k">${esc(t('Sign in'))}<small>${esc(apple ? t('Keep your saved games with your account, and write reviews.') : t('Back your saves up to a RecompStore account, and play on with them on any PC'))}</small></span><span class="tv-pill on">${esc(t('Sign in'))}</span></button>`}
           ${droid ? '' : (() => { const name = (S.settings.ui || {}).device_name || '', now = name || t('Computer name'); return `<button type="button" class="tv-item" data-f data-key="s:devname" data-tvact="devname" data-val="${esc(now)}"><span class="k">${esc(t('This PC\'s Name'))}<small>${esc(t('Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer\'s own name. Saves already made keep the name they had.'))}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`; })()}
           ${head(t('Display'))}
           ${droid ? '' : (() => {
@@ -1929,18 +1998,18 @@
           ${head(t('Games and updates'))}
           ${sw('notify', t('Notifications'), t('RecompLauncher updates, developers you follow, games you saved'))}
           ${S.settings.notify ? sw('notify_owned', t('New Recomps for Your Games'), t('When a new recomp comes out for a game you own')) : ''}
-          ${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
+          ${apple ? iosStoreRow() : `${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
           ${sw('mods_auto_all', t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'))}
           ${sw('backup_before_update', t('Back up saves before updates'), t('The newest five copies of each game\'s saves'))}
-          ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}
+          ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}`}
           ${sw('hide_ai', t('Hide AI-assisted recomps'), t('They won\'t show in the Catalog'))}
           ${droid ? '' : sw('discord', t('Discord status'), t('Show the game you\'re playing on your Discord profile'), S.settings.discord !== false)}
           ${(() => { const on = window.reviewAskOn ? window.reviewAskOn() : true; return `<button type="button" class="tv-item" data-f data-key="s:reviewask" data-tvact="reviewask"><span class="k">${esc(t('Ask After Playing'))}<small>${esc(t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'))}</small></span><span class="switch" aria-checked="${on}"></span></button>`; })()}
           ${S.steam ? sw('steam_sync', t('Keep Steam in Sync'), t('Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them')) : ''}
           ${S.steam && S.settings.steam_sync ? `<button type="button" class="tv-item" data-f data-key="s:steamsync" data-tvact="steamsync"><span class="k">${esc(t('Sync Now'))}<small>${esc(t('Steam takes changes while it\'s closed. This restarts it to put them in now.'))}</small></span><span class="tv-pill on">${esc(t('Sync Now'))}</span></button>` : ''}
           ${S.steam ? `<button type="button" class="tv-item" data-f data-key="s:steamremove" data-tvact="steamremove"><span class="k">${esc(t('Remove from Steam'))}<small>${esc(S.settings.steam_sync ? t('Takes out the games RecompLauncher put in Steam. Keep Steam in Sync turns off too.') : t('Takes out the games RecompLauncher put in Steam. Games you added yourself stay.'))}</small></span><span class="tv-pill">${esc(t('Remove All'))}</span></button>` : ''}
-          <button type="button" class="tv-item" data-f data-key="s:storage" data-tvact="storage"><span class="k">${esc(t('Storage'))}<small>${esc(t('How much room each game takes, and uninstalling'))}</small></span>${svg('chevR', 30)}</button>
-          <button type="button" class="tv-item" data-f data-key="s:saves" data-tvact="saves"><span class="k">${esc(t('Saves'))}<small>${esc(t('Every game\'s save copies, to restore an older one'))}</small></span>${svg('chevR', 30)}</button>
+          ${apple ? '' : `<button type="button" class="tv-item" data-f data-key="s:storage" data-tvact="storage"><span class="k">${esc(t('Storage'))}<small>${esc(t('How much room each game takes, and uninstalling'))}</small></span>${svg('chevR', 30)}</button>
+          <button type="button" class="tv-item" data-f data-key="s:saves" data-tvact="saves"><span class="k">${esc(t('Saves'))}<small>${esc(t('Every game\'s save copies, to restore an older one'))}</small></span>${svg('chevR', 30)}</button>`}
           ${S.os !== 'windows' ? '' : (() => { const dir = S.pictures || S.settings.screenshots_dir || ''; return `<button type="button" class="tv-item" data-f data-key="s:shotsdir" data-tvact="shotsdir" data-val="${esc(dir)}"><span class="k">${esc(t('Screenshots Folder'))}<small>${esc(dir)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`; })()}
           ${head(t('Networking'))}
           ${hideNameItem()}
@@ -1964,7 +2033,7 @@
   // Customization: how Big Picture mode looks, on a page of its own (Settings had grown long with it).
   // Each row works as it did in Settings; B goes back there.
   function pageCustom() {
-    const droid = S.os === 'android';
+    const droid = S.os === 'android' || S.os === 'ios';
     const size = { small: 'Smaller', medium: 'Medium', large: 'Larger' }[S.settings.tv_size] || 'Auto';
     const head = (n) => `<h3 class="tv-lh">${esc(n)}</h3>`;
     return `${backdrop(null)}${bar()}
@@ -2292,12 +2361,12 @@
       mainButton(a, 'g-main', true),
       // Once it's set up, its steps stay a press away without calling it a to-do (the desktop's How to Set Up card).
       needsSetup(a) ? (g && setupDone(id) ? btn('g-sreq', 'setupreq', esc(t('How to Set Up')), { id, icon: 'wrench' }) : btn('g-sreq', 'setupreq', esc(t('Setup Required')), { cls: 'warn-o', id, icon: 'wrench' })) : '',
-      !g && !a.custom && !a.soon ? btn('g-have', 'haveit', esc(t('Locate Installed')), { id, icon: 'openfolder' }) : '',
+      !g && !a.custom && !a.soon && !ios() ? btn('g-have', 'haveit', esc(t('Locate Installed')), { id, icon: 'openfolder' }) : '',
       window.followLink(a) ? btn('g-xfollow', 'xfollow', esc(window.followLabel(window.followLink(a))), { id, icon: 'page' }) : '',
       devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
       verGroup(a) ? btn('g-vers', 'versions', esc(tn(verGroup(a).list.length, '1 version', '{n} versions')), { id, icon: 'layers' }) : '',
-      g ? btn('g-shots', 'shots', esc(t('Screenshots')), { id, icon: 'shot' }) : '',
-      g && (hasSettings(id) || looksHere()) ? btn('g-set', 'gsettings', esc(t('Game settings')), { id, icon: 'gear' }) : '',
+      g && !ios() ? btn('g-shots', 'shots', esc(t('Screenshots')), { id, icon: 'shot' }) : '',
+      g && !ios() && (hasSettings(id) || looksHere()) ? btn('g-set', 'gsettings', esc(t('Game settings')), { id, icon: 'gear' }) : '',
       g && modsOk ? btn('g-mods', 'mods', esc(t('Mods')), { id, icon: 'puzzle' }) : '',
       // Setup Options is in the X sheet: while its project has a new option, Options says so.
       btn('g-more', 'more', esc(t('Options')) + (g && canSetUpAgain(id) && newPrepOpts(su).length ? `<b class="tv-new">${esc(t('New option'))}</b>` : ''), { id, g: 'x' }),
@@ -2672,7 +2741,9 @@
       ...(pinned && TV.view === 'home' && homePinned() && $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()) ? [{ label: t('Move'), sub: t('Change where it sits on Home'), icon: 'move', run: () => startSort(id) }] : []),
       ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
       ...(byId(id) && !byId(id).custom ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
-      ...(g ? [
+      // An iPhone's game is an app of its own on the Home Screen: its saves, files, pictures and
+      // settings are out of reach from here, so those are left out there.
+      ...(g && !ios() ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
         ...(hasSettings(id) || looksHere() ? [{ label: t('Game settings'), sub: t('Its own settings, and shaders'), icon: 'gear', run: () => go('gsettings', id) }] : []),
         { label: t('Screenshots'), icon: 'shot', run: async () => { await loadAllShots(); go('shots', id); } },
@@ -2689,9 +2760,11 @@
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
         { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: t('Its play time on this PC starts again from zero'), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
+      ] : []),
+      ...(g ? [
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
         ...(window.sendWrongInfo ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
-        ...(!S.running.has(id) && !S.jobs[id] && !S.uninstalling.has(id) ? [{ gap: true, label: t('Uninstall'), sub: t('Take it off this PC'), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
+        ...(!S.running.has(id) && !S.jobs[id] && !S.uninstalling.has(id) ? [{ gap: true, label: t('Uninstall'), sub: ios() ? '' : t('Take it off this PC'), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
     const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : a.game ? tf('Based on {game}', { game: a.game }) : '';
@@ -2780,7 +2853,8 @@
     const own = ownFolder(g);
     sheet(tf('Uninstall {name}?', { name: g.name }), [
       { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
-      ...(own
+      // An iPhone: it leaves the Library, and nothing of it is the launcher's to keep or delete.
+      ...(ios() ? [{ label: t('Uninstall'), icon: 'bin', cls: 'danger', run: run(false) }] : own
         ? [{ label: t('Uninstall and delete its folder'), sub: tf('{path}. A copy of its saves is kept first.', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true) },
           { label: t('Delete its folder and its saves'), sub: tf('{path}, with the saves and settings inside it', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true, false) },
           { label: t('Uninstall, keep its folder'), sub: staysInLibrary(id) ? t('Its files stay, and it stays in your Library under Not Installed') : t('It comes out of your Library and its files stay'), icon: 'folder', run: run(false) }]
@@ -3160,11 +3234,11 @@
     } else if (TS.stage === 'ready' && TS.upd) {
       // The update's build is done: the game starts, as Play asked.
       closeSheet();
-      setTimeout(() => playGame(id), 0);
+      setTimeout(() => play(id), 0);
       return;
     } else if (TS.stage === 'ready') {
       const r = TS.result || {};
-      items = [{ run: () => playGame(id) }, { run: () => { if (TV.view === 'gsettings' && TV.arg === id) draw(true); else go('gsettings', id); } }];
+      items = [{ run: () => play(id) }, { run: () => { if (TV.view === 'gsettings' && TV.arg === id) draw(true); else go('gsettings', id); } }];
       body = `${med('is-done')}<div class="tt"><span class="ok${r.verified ? '' : ' plain'}">${esc(r.text || t('Checked'))}</span><h2>${esc(t('Ready to play'))}</h2><p>${esc(tf('{name} is set up with your copy.', { name: a.name }))}</p></div>
         <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Play'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Settings'))}</span></button></div>`;
     } else if (TS.stage === 'wrong') {
@@ -4021,10 +4095,11 @@
     if (!b) {
       if (TV.view !== 'home') { TV.view = 'home'; TV.enter = 'back'; draw(); return; }
       // Back on Home: offer the way out, like Steam (B or Esc, then A).
-      const out = !android() || touchHere();
+      const out = !mobile() || touchHere();
       return sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), [
-        ...(out ? [{ label: t('Leave Big Picture mode'), sub: android() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
-        { label: t('Quit RecompLauncher'), icon: 'close', run: () => invoke('quit_launcher').catch(fail) },
+        ...(out ? [{ label: t('Leave Big Picture mode'), sub: mobile() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
+        // An iPhone's apps are closed by the player, from the app switcher, never by themselves.
+        ...(ios() ? [] : [{ label: t('Quit RecompLauncher'), icon: 'close', run: () => invoke('quit_launcher').catch(fail) }]),
         { label: t('Cancel'), icon: 'check', run: () => {} },
       ]);
     }
@@ -4101,7 +4176,7 @@
     if (el.dataset.seg) return segStep(el.dataset.tvact, 1);
     const act = el.dataset.tvact, id = el.dataset.id;
     switch (act) {
-      case 'play': sfx('select'); return playGame(id);
+      case 'play': sfx('select'); return play(id);
       case 'resume': sfx('select'); return invoke('resume_game').catch(fail);
       case 'cancel': return cancelDownload(id).then(() => draw(true));
       case 'dl-resume': sfx('select'); return resumeDl(id);
@@ -4317,6 +4392,7 @@
     else if (act === 'glyphs') await saveUi({ tv_glyphs: roll(['', 'xbox', 'ps', 'nintendo', 'steam'], ui.tv_glyphs || '') });
     // A handheld's second screen (second.js): on unless turned off.
     else if (act === 'second') await saveUi({ second_screen: roll(['', 'off'], ui.second_screen || '') });
+    else if (act === 'iosstore') await saveUi({ ios_store: roll(IOS_STORES.map(([k]) => k), iosStoreNow()[0]) });
     else if (act === 'hidename') await saveSettings({ hide_name: roll(HIDE_NAME.map(([k]) => k), S.settings.hide_name || '') }, true);
     else if (act === 'theme') {
       const now = ui.theme === 'light' ? 2 : ui.oled ? 1 : 0, next = (now + dir + 3) % 3;
@@ -4670,14 +4746,15 @@
     if (pb && pb.on()) return void pb.pad(b, kind);
     // Android, the phone layout up: it asks whether to switch to the controller view, switches, or
     // keeps the phone view and moves around it with the controller (Settings, When a Controller Connects).
-    if (!TV.on && android() && window.phonePad && window.phoneOn && window.phoneOn()) return void window.phonePad(b, kind);
+    // An iPhone or iPad the same.
+    if (!TV.on && mobile() && window.phonePad && window.phoneOn && window.phoneOn()) return void window.phonePad(b, kind);
     if (pb) {
       if (b !== 'menu-hold') pb.enter(true);
       return;
     }
     if (!TV.on) {
-      // Android: a controller in use is Big Picture mode.
-      if (android()) { enter(); return; }
+      // Android: a controller in use is Big Picture mode. An iPhone or iPad the same.
+      if (mobile()) { enter(); return; }
       // Settings → Controllers, Controller as a Mouse on (pad_desktop false): the desktop view leaves
       // the controller alone (a player using it as a mouse, its RB a click, would also change the
       // page), apart from holding Menu for Big Picture mode.
@@ -4746,6 +4823,23 @@
     rep = { b: null, t: 0, n: 0 };
     afresh = true;
   }
+  // Which buttons a controller has, from the name the web view gives it.
+  function padKindOf(id) {
+    if (ios()) return iosPadKind(id);
+    if (/054c|sony|dualsense|playstation|wireless controller/i.test(id)) return 'ps';
+    if (/057e|nintendo|pro controller|joy-con/i.test(id)) return 'nintendo';
+    if (/28de|valve|steam/i.test(id) || S.deck) return 'steam';
+    return 'xbox';
+  }
+  // An iPhone gives a controller's own name with no maker's number in it: "Xbox Wireless Controller",
+  // "DualSense Wireless Controller", "Pro Controller", "Joy-Con (L/R)", "Backbone One". Any other
+  // one (a clip-on controller, most of all) has an Xbox controller's letters.
+  function iosPadKind(id) {
+    if (/xbox/i.test(id)) return 'xbox';
+    if (/dualshock|dualsense|playstation|sony/i.test(id)) return 'ps';
+    if (/nintendo|pro controller|joy-con/i.test(id)) return 'nintendo';
+    return 'xbox';
+  }
   function pollPads() {
     if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; leftToCore(); return; }
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
@@ -4757,10 +4851,11 @@
     for (const gp of navigator.getGamepads()) {
       if (!gp) continue;
       seen.add(gp.index);
-      const kind = /054c|sony|dualsense|playstation|wireless controller/i.test(gp.id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(gp.id) ? 'nintendo' : /28de|valve|steam/i.test(gp.id) || S.deck ? 'steam' : 'xbox';
+      const kind = padKindOf(gp.id);
       const now = {};
       // Buttons go by what's printed on them: on a Nintendo pad A is on the right, B at the bottom.
-      const nin = kind === 'nintendo' ? { 0: 'b', 1: 'a', 2: 'y', 3: 'x' } : {};
+      // An iPhone already hands them over by what's printed on them, so nothing is swapped there.
+      const nin = kind === 'nintendo' && !ios() ? { 0: 'b', 1: 'a', 2: 'y', 3: 'x' } : {};
       gp.buttons.forEach((bt, i) => { const k = nin[i] || STD[i]; if (k && bt.pressed) now[k] = 1; });
       const [ax, ay] = [gp.axes[0] || 0, gp.axes[1] || 0];
       // The stick counts once it has been seen resting near the middle (a wheel or a worn stick
@@ -4770,6 +4865,10 @@
       if (S.settings.pad_stick !== false && rested[rk]) { if (ax < -0.6) now.left = 1; if (ax > 0.6) now.right = 1; if (ay < -0.6) now.up = 1; if (ay > 0.6) now.down = 1; }
       const k = gp.index;
       if (afresh) { held[k] = now; continue; }
+      // An iPhone tells the page about a controller that was on before the launcher opened at its
+      // first press. That press says the controller is here (the prompt comes up, or Big Picture):
+      // it isn't also a press on whatever came up, so what's down then counts as held.
+      if (ios() && !held[k]) { held[k] = now; continue; }
       held[k] = held[k] || {};
       padAt = gp.timestamp || performance.now();
       for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
@@ -4975,17 +5074,28 @@
   // PC the core reads controllers (pads.rs), and listening starts the web view's own reading: on
   // Windows, WebView2's keeps hold of an Xbox controller that turned off, which then switches itself
   // off again as it reconnects through the Xbox Wireless Adapter (#1036).
+  // An iPhone or iPad the same as Android: its web view is the only reader, and it tells the page
+  // about a controller that was already connected once a button on it is pressed, and about one
+  // that connects later as it connects.
+  const PAD_GONE_MS = 1500;
   function listenForPads() {
-    if (window.__RL_OS__ !== 'android') return;
+    if (window.__RL_OS__ !== 'android' && window.__RL_OS__ !== 'ios') return;
     addEventListener('gamepadconnected', () => {
-      if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
+      if (!mobile() || TV.on || !window.phoneOn || !window.phoneOn()) return;
       if (window.phonePadHello) return window.phonePadHello();
       if (phoneBp()) phoneBp().enter(true); else enter();
     });
-    addEventListener('gamepaddisconnected', () => {
-      if (!android() || padHere()) return;
+    const gone = () => {
       if (TV.on) leave();
       else if (phoneBp()) phoneBp().padGone();
+    };
+    addEventListener('gamepaddisconnected', () => {
+      if (!mobile() || padHere()) return;
+      // An iPhone's game is opened from the Home Screen, so the launcher goes to the back and comes
+      // forward again all the time, and its controllers can go and come with it. There, gone means
+      // still gone a moment later with the launcher in front.
+      if (ios()) return void setTimeout(() => { if (!padHere() && !document.hidden) gone(); }, PAD_GONE_MS);
+      gone();
     });
   }
   listenForPads();

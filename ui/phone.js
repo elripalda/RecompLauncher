@@ -884,7 +884,7 @@
     { k: 'help', icon: 'shield', c: '#8a97a8', title: N_('Help and Privacy'), line: N_('Report a problem, logs and what\'s shared') },
     { k: 'about', icon: 'phone', c: '#5d7bff', title: N_('About'), line: N_('Language, Discord, the version and starting over') },
   ];
-  const SET_SPLIT = [IOS ? ['look', 'covers'] : ['look', 'covers', 'bp'], ['cat', 'stor'], ['ease', 'help', 'about']];
+  const SET_SPLIT = [['look', 'covers', 'bp'], ['cat', 'stor'], ['ease', 'help', 'about']];
   function viewSettings() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const face = user && user.avatar ? img(user.avatar) : user ? esc((user.username || '?').slice(0, 1).toUpperCase()) : ic('user');
@@ -1581,8 +1581,13 @@
       <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('iPhones don\'t let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.'))}</p>
       <div class="ph-col" style="gap:10px">${IOS_STORES.map(pick).join('')}<button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button></div>`);
   }
-  // Every install asks it first (startInstall in app.js): false while the sheet is up.
-  window.iosInstallGate = (id, tag) => { if (!IOS || iosStore()) return true; iosStoreSheet(id, tag); return false; };
+  // Every install asks it first (startInstall in app.js): false while the sheet is up. With the
+  // big-screen Big Picture up in this layout's place, that one asks (tv.js tvIosStore).
+  window.iosInstallGate = (id, tag) => {
+    if (!IOS || iosStore()) return true;
+    if (P.on) iosStoreSheet(id, tag); else if (window.tvIosStore) window.tvIosStore(id, tag);
+    return false;
+  };
   // iOS: a game sent from here lives on the Home Screen, where it's opened.
   function iosHomeSheet(id) {
     const a = appOf(id);
@@ -1590,6 +1595,9 @@
     sheet(`${sheetHead(a)}<h2 class="ph-disp" style="margin-top:14px">${esc(t('Open It from Your Home Screen'))}</h2>
       <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('iPhones don\'t let one app open another. If it isn\'t there yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>
       <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1" data-act="ios-again" data-id="${esc(id)}" data-tag="${esc((S.library[id] || {}).tag || '')}">${ic('downloads', 's')}${esc(t('Get Again'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1">${esc(t('OK'))}</button></div>`);
+    // Big Picture: the controller starts on OK, so a second press of the button that pressed Play
+    // closes this instead of sending the game to the store again.
+    if (bp) { bp.sf = bpKey($('.ph-btn.pri', el.sheet)); bpLight(false); }
   }
   const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
   // A game's quick menu: from its page's dots, or a long press on its cover anywhere.
@@ -2374,7 +2382,8 @@
   // above the page, so it steps aside whenever something covers the tabs: a game's page, a settings
   // page, search, a sheet or Big Picture. A tap on it comes back as window.iosFrameTab.
   const FRAME_ICON = { home: 'house.fill', catalog: 'square.grid.2x2.fill', library: 'books.vertical.fill', ach: 'trophy.fill', settings: 'gearshape.fill', soon: 'clock.fill' };
-  const iosBar = { shown: null, sig: '' };
+  // hold: Big Picture is on its way in or out, and the bar waits for it (bpEnter, bpLeave).
+  const iosBar = { shown: null, sig: '', hold: false };
   const frameCall = (cmd, args) => invoke('ios_frame', { cmd, args }).catch(() => null);
   function frameTabs() {
     if (!IOS) return;
@@ -2385,13 +2394,20 @@
     frameCall('tabs', { tabs, selected: P.tab });
   }
   function frameSync() {
-    if (!IOS || !P.on) return;
-    const shown = !bp && !P.sheet && !P.search && !P.stack.length && !P.subs.length;
+    if (!IOS) return;
+    // Hidden too once this layout has closed for the big-screen Big Picture (leave), which has no
+    // bar of its own to step aside.
+    const shown = P.on && !bp && !iosBar.hold && !P.sheet && !P.search && !P.stack.length && !P.subs.length;
     if (shown === iosBar.shown) return;
     iosBar.shown = shown;
     frameCall('show', { visible: shown });
   }
   if (IOS) window.iosFrameTab = (k) => { if (P.on && !bp && pref.tabs().includes(k)) go(k); };
+  // iPhone: the frame turns the screen, as android_orientation does on Android: sideways for Big
+  // Picture, and as the player holds it again after. A frame that doesn't know how answers nothing,
+  // and the screen stays as it is.
+  const iosTurn = (landscape) => { if (IOS) frameCall('orient', { mode: landscape ? 'landscape' : 'any' }); };
+  window.iosTurn = iosTurn;
 
   function go(k, anim = true) {
     if (asPage(k)) return openSub({ t: k });
@@ -2477,6 +2493,9 @@
     // Big Picture mode hides the system's bars. It draws under the camera hole like the phone layout
     // (no black strip down that side): its art runs to the edge and its words and buttons keep clear.
     const insets = bp ? { top: 0, right: edges.right, bottom: 0, left: edges.left } : edges;
+    // An iPhone's Home bar and an iPad's clock stay on screen in Big Picture, so it keeps clear of
+    // them above and below too.
+    if (bp && IOS) Object.assign(insets, { top: edges.top, bottom: edges.bottom });
     const side = Math.max(insets.left, insets.right);
     root.style.setProperty('--z', P.z.toFixed(4));
     // Under the announcement bar (announce.js) the bar covers the status bar instead, so the page
@@ -2521,6 +2540,8 @@
     probe.remove();
     return got;
   }
+  // The big-screen Big Picture keeps clear of them too (tv.js readCut).
+  if (IOS) window.iosEdges = iosInsets;
   // The announcement bar's button, for a game the launcher has (announce.js), and a tap on a handheld's
   // second screen (second.js): a sheet open over the page goes first.
   window.phoneGame = (id) => { if (!P.on) return; if (P.sheet) closeSheet(); openGame(id); };
@@ -2723,6 +2744,7 @@
       case 'lang': return langSheet();
       case 'bpsize-roll': { const k = SIZE_KEYS[(SIZE_KEYS.indexOf(pref.bpSize()) + 1) % SIZE_KEYS.length]; buzz(); await save('phone_bp_size', k); fit(); return bp ? bpDraw() : null; }
       case 'bpstyle-roll': return bpStyleSwap();
+      case 'iosstore-roll': { const k = IOS_STORES[(Math.max(0, IOS_STORES.findIndex((x) => x[0] === iosStore())) + 1) % IOS_STORES.length][0]; buzz(); await save('ios_store', k); return bp ? bpDraw() : null; }
       case 'padmode-roll': { const k = PAD_MODES[(PAD_MODES.indexOf(pref.padMode()) + 1) % PAD_MODES.length]; buzz(); P.padChoice = ''; await save('pad_tv', k === 'ask' ? null : k === 'bp'); return bp ? bpDraw() : null; }
       // The controller prompt's answers, kept for next time when the player asks.
       case 'pad-bp': case 'pad-phone': {
@@ -2917,9 +2939,16 @@
     const b = e.target.closest('button');
     if (!b || !root.contains(b) || b.disabled) return;
     const d = b.dataset;
+    // iPhone: the controller prompt closes here and Big Picture opens a moment later (toTV). Its own
+    // tab bar stays away from the first of the two, rather than coming back in between.
+    if (d.act === 'pad-bp') iosBar.hold = true;
     if (d.close) closeSheet();
     if (d.bp) return bpAct(b);
     // A row of Big Picture's game menu closes it as it does its thing.
+    // iPhone: the row is off the page once the menu has closed, so the desktop's own handler
+    // (app.js) would no longer see the tap as this layout's and would do the row's thing too: Play
+    // would try to start a game an iPhone can't start. The tap stops here.
+    if (d.bpm && bp && IOS) e.stopPropagation();
     if (d.bpm && bp) { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); }
     if (d.act) return act(b);
     if (d.sw) return flip(b);
@@ -3238,6 +3267,9 @@
   const GLYPHS = [['', N_('Automatic')], ['xbox', 'Xbox'], ['ps', 'PlayStation'], ['nintendo', 'Nintendo'], ['steam', 'Steam']];
   const bpTabKey = () => BP_TABS[bp.tab][0];
   const bpTabOf = (k) => BP_TABS.findIndex(([x]) => x === k);
+  // An iPhone downloads nothing itself (AltStore or SideStore does) and can't reach a game's saves,
+  // so Downloads there is the updates alone and Saves is left out, as in the phone layout.
+  if (IOS) { BP_TABS.splice(bpTabOf('saves'), 1); BP_TABS[bpTabOf('downloads')][1] = N_('Updates'); }
   const dlIds = () => uniq([...Object.keys(S.jobs), ...Object.keys(S.paused || {})]);
   // Home's shelf: the player's own games first, then the week's top 10.
   function bpShelf() {
@@ -3500,9 +3532,10 @@
   function bpDownloads() {
     const dls = dlIds().map(appOf).filter(Boolean), ups = updatesList();
     const up = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
+    const coming = IOS ? '' : `<div class="ph-bphead" data-key="dh"><h2>${esc(t('Downloads'))}</h2><span class="ph-mut">${esc(t('Downloads keep going while you browse.'))}</span></div>
+      ${dls.length ? dls.map(dlRow).join('') : `<div class="ph-bpempty" data-f data-key="dnone">${ic('downloads')}<span>${esc(t('Nothing is downloading.'))}</span></div>`}`;
     return `<div class="ph-bpscroll" data-key="dl"><div class="ph-bplist">
-      <div class="ph-bphead" data-key="dh"><h2>${esc(t('Downloads'))}</h2><span class="ph-mut">${esc(t('Downloads keep going while you browse.'))}</span></div>
-      ${dls.length ? dls.map(dlRow).join('') : `<div class="ph-bpempty" data-f data-key="dnone">${ic('downloads')}<span>${esc(t('Nothing is downloading.'))}</span></div>`}
+      ${coming}
       <div class="ph-bphead" data-key="uh"><h2>${esc(t('Updates'))}</h2>${ups.length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>
       ${ups.length ? ups.map(up).join('') : `<button type="button" class="ph-bpempty ph-press" data-act="check-upd" data-key="unone">${ic('check')}<span>${esc(t('Everything is up to date.'))}<small>${esc(t('Check for Game Updates'))}</small></span></button>`}
     </div></div>`;
@@ -3701,8 +3734,9 @@
       ${row(t('Hide AI-assisted Recomps'), t('They won\'t show in the Catalog'), 'hideai', !!S.settings.hide_ai)}
       ${go('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat" data-key="s-ref"')}
       ${go('downloads', t('Check for Game Updates'), ups ? tn(ups, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd" data-key="s-upd"')}
-      ${go('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd" data-key="s-self"')}
-      ${go('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps" data-key="s-find"')}
+      ${IOS ? go('downloads', t('Install With'), t('The app that installs your games on this iPhone'), 'data-act="iosstore-roll" data-key="s-store"', (IOS_STORES.find((x) => x[0] === iosStore()) || IOS_STORES[0])[1]) : ''}
+      ${IOS ? '' : go('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd" data-key="s-self"')}
+      ${IOS ? '' : go('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps" data-key="s-find"')}
       ${head('rev', t('Reviews'))}
       ${row(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), 'revask', window.reviewAskOn ? window.reviewAskOn() : true)}
       ${go('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs" data-key="s-myrev"')}
@@ -4124,12 +4158,15 @@
   }
   async function bpEnter(byPad) {
     if (bp) return;
+    // iPhone: its own tab bar stays away while the pages under Big Picture close.
+    iosBar.hold = true;
     if (!P.on) enter();
     if (P.sheet) closeSheet();
     if (P.search) closeSearch();
     if (P.stack.length) closeGame(true);
     closeSub(true);
     bp = { tab: 0, focus: '', game: '', menu: '', f: '', sf: '', con: '', q: '', n: BP_STEP, pad: !!byPad || padHere(), byPad: !!byPad, kind: S.padKind, busy: 'in' };
+    iosBar.hold = false;
     frameSync();
     const box = document.createElement('div');
     box.className = 'ph-bp cover';
@@ -4149,7 +4186,8 @@
     // camera hole (phone: true), as the phone layout's does, so no black strip runs down that side.
     invoke('android_orientation', { landscape: true }).catch(() => {});
     invoke('android_edges', { phone: true, light: false }).catch(() => {});
-    if (S.os === 'android') await settle(true, 220);
+    iosTurn(true);
+    if (S.os === 'android' || IOS) await settle(true, 220);
     if (!bp || el.bp !== box) return;
     await syncInsets();
     bp.busy = '';
@@ -4166,14 +4204,19 @@
     // Big Picture's own things fade first; the dark stays while the phone turns back.
     box.classList.add('cover', 'out');
     if (!still()) await wait(190);
+    // iPhone: its own tab bar comes back once the screen has turned, not over the dark cover.
+    iosBar.hold = true;
     bpDone();
     el.bp = el.bpbg = el.bpin = null;
     box.lastChild.innerHTML = '';
     invoke('android_orientation', { landscape: false }).catch(() => {});
+    iosTurn(false);
     // The bars back as the phone layout has them (applyLook sets them when the theme is new to it).
     delete root.dataset.theme;
     applyLook();
-    if (S.os === 'android') await settle(null, 480);
+    if (S.os === 'android' || IOS) await settle(null, 480);
+    iosBar.hold = false;
+    frameSync();
     await syncInsets();
     under(false);
     refresh();
@@ -4391,6 +4434,7 @@
     el = { ui: q('.ph-ui'), pager: q('.ph-pager'), nav: q('.ph-nav'), mini: q('.ph-mini'), sp: q('.ph-sp'), so: q('.ph-so'), gp: q('.ph-gp'), hub: q('.ph-hub'), edge: q('.ph-edgehint'), scrim: q('.ph-scrim'), sheet: q('.ph-sheet'), boot: q('.ph-boot') };
     Object.assign(P, { stack: [], subs: [], search: false, sheet: false, src: null });
     invoke('android_orientation', { landscape: false }).catch(() => {});
+    iosTurn(false);
     applyLook();
     fit();
     syncInsets();
@@ -4399,6 +4443,9 @@
     if (window.hookAndroidBack) window.hookAndroidBack();
     buildPager();
     drawNav();
+    // iPhone: its own tab bar is back with the layout (it stepped aside for the big-screen Big Picture).
+    iosBar.hold = false;
+    frameSync();
     drawMini();
     drawHub();
     paneFill();
@@ -4410,6 +4457,7 @@
   }
   function leave() {
     P.on = false;
+    iosBar.hold = false;
     bpDone();
     document.body.classList.remove('phone-on');
     document.body.style.removeProperty('--ph-toast');
@@ -4421,7 +4469,9 @@
     if (S.os === 'android') invoke('android_edges', { phone: false, light: false }).catch(() => {});
   }
   // Big Picture mode, for a controller (or picked in Settings). It closes this layout as it opens.
-  const toTV = () => window.startTV && window.startTV();
+  // iPhone: its own tab bar stays away from this moment on. The prompt closing would bring it
+  // back for the moment the big-screen one takes to come up.
+  const toTV = () => { iosBar.hold = true; frameSync(); return window.startTV && window.startTV(); };
   window.startPhone = enter;
   window.phoneLeave = leave;
   window.phoneOn = () => P.on;
@@ -4443,9 +4493,12 @@
     if (want === 'ask') { padAsk(); return true; }
     return padNav(b);
   }
-  // Android tells the page about a controller once a button on it is pressed.
+  // Android tells the page about a controller once a button on it is pressed. An iPhone does the
+  // same for one that was on before the launcher opened, and tells of one turned on later at once.
   function phonePadHello() {
     if (!P.on || P.asking) return;
+    // iPhone: Big Picture opened by hand is already the controller's view, so there's nothing to ask.
+    if (IOS && bp) return;
     const want = padWant();
     if (want === 'bp') toTV();
     else if (want === 'ask') padAsk();

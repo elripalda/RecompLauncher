@@ -105,7 +105,7 @@ test('a build kept from the copy counts as set up for an option the update added
 });
 
 test('Big Picture: Play says it in the menu, and builds on its own setup screen', () => {
-  assert.match(tv, /run: \(\) => playGame\(id\), sub: updateBuildDue\(id\) \? t\('Needs a new build after the update'\) : ''/);
+  assert.match(tv, /run: \(\) => play\(id\), sub: updateBuildDue\(id\) \? t\('Needs a new build after the update'\) : ''/);
   assert.match(tv, /window\.tvUpdateBuild = tvUpdateBuild;/);
   assert.match(upd, /if \(document\.body\.classList\.contains\('tv-on'\) && window\.tvUpdateBuild\) return window\.tvUpdateBuild\(id\);/);
   assert.match(tv, /\} else if \(TS\.stage === 'ready' && TS\.upd\) \{/);
