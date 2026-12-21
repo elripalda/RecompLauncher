@@ -117,6 +117,10 @@ jobs:
       - name: Make the Xcode project
         run: npx tauri ios init --ci
 
+      # As in ios.yml: the launcher's own launch screen and icon, over the ones the step above makes.
+      - name: Launch screen and icon
+        run: bash src-tauri/ios/after-init.sh
+
       # The same command as the phone's build with the simulator as its target: it leaves an .app
       # (no .ipa) that `simctl install` takes, the way `tauri ios dev` gives a simulator its app.
       - name: Build the app for the simulator

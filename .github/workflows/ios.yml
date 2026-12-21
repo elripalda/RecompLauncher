@@ -19,6 +19,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/ios.yml
+      - tools/ios-sim/xcode.cjs
       - src-tauri/src/**
       - src-tauri/plugins/**
       - src-tauri/build.rs
@@ -63,11 +64,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # The newest Xcode the runner has. One that comes with a single Xcode is left as it is.
+      # The Xcode the simulator tour tests the app with (tools/ios-sim/xcode.cjs): the newest
+      # finished one, not a release candidate, so the app players get is the one that was looked at.
       - name: Pick Xcode
         run: |
-          x=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
+          picked=$(node tools/ios-sim/xcode.cjs)
+          echo "PICKED $picked"
+          sudo xcode-select -s "$(node -p 'JSON.parse(process.argv[1]).app' "$picked")"
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos || true
 
