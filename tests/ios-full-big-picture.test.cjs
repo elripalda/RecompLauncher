@@ -98,3 +98,22 @@ test('a long fact in the About box wraps inside its half of the box', () => {
   // It comes after the side panel's one-line rule it overrides.
   assert.ok(css.indexOf('.tv-igdb dd{') > css.indexOf('.tv-panel dd{'));
 });
+
+test('an iPhone draws lighter only while the big-screen Big Picture is up', () => {
+  const appJs = fs.readFileSync(path.join(__dirname, '..', 'ui/app.js'), 'utf8');
+  const body = appJs.match(/^function applyLighter\(\) \{[\s\S]*?^\}/m)[0];
+  const lighterOn = (os, tvOn, lighter) => {
+    const on = new Set(tvOn ? ['tv-on'] : []);
+    const classList = { contains: (k) => on.has(k), toggle: (k, v) => { if (v) on.add(k); else on.delete(k); } };
+    const c = vm.createContext({ S: { os, settings: lighter === undefined ? {} : { lighter } }, document: { body: { classList } }, matchMedia: () => ({ matches: false }), window: {} });
+    vm.runInContext(body + '\napplyLighter();', c);
+    return on.has('lighter');
+  };
+  assert.equal(lighterOn('ios', false), false, 'the phone layout keeps its full look');
+  assert.equal(lighterOn('ios', true), true);
+  assert.equal(lighterOn('ios', true, false), false, 'a player who turned Lighter off keeps it off');
+  assert.equal(lighterOn('android', false), true);
+  assert.equal(lighterOn('windows', true), false);
+  const tvJs = fs.readFileSync(path.join(__dirname, '..', 'ui/tv.js'), 'utf8');
+  assert.equal((tvJs.match(/if \(ios\(\)\) applyLighter\(\);/g) || []).length, 3, 'asked again as Big Picture opens and each way it closes');
+});

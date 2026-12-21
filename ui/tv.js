@@ -354,6 +354,8 @@
       if (window.screenSettle) await window.screenSettle(true, 160);
     }
     document.body.classList.add('tv-on');
+    // An iPhone draws lighter while Big Picture is up (app.js applyLighter).
+    if (ios()) applyLighter();
     // Full screen on the monitor picked in Settings; where that can't be done, full screen where the
     // window is, as before there was a choice.
     try {
@@ -384,6 +386,7 @@
       unwatchNav();
       root.innerHTML = '';
       document.body.classList.remove('tv-on');
+      if (ios()) applyLighter();
       if (window.startPhone) window.startPhone();
       if (window.screenSettle) await window.screenSettle(null, 480);
       root.style.transition = 'opacity .26s ease';
@@ -401,6 +404,7 @@
     unwatchNav();
     root.innerHTML = '';
     document.body.classList.remove('tv-on');
+    if (ios()) applyLighter();
     try { await W.setFullscreen(false); } catch (e) { /* fine */ }
     try {
       await invoke('leave_tv_mode');
