@@ -304,10 +304,20 @@ pub fn ios_view(cat: &mut Value) {
         if !version.is_empty() {
             e.insert("version".into(), Value::String(version));
         }
-        if let Some(size) = ios.get("size").filter(|s| s.is_u64()) {
-            e.insert("size".into(), size.clone());
+        // As the list gives sizes, like "35 MB". A bare number says nothing of its unit: the PC size stays out too.
+        match ios.get("size") {
+            Some(Value::String(size)) if !size.is_empty() => {
+                e.insert("size".into(), Value::String(size.clone()));
+            }
+            _ => {
+                e.remove("size");
+            }
         }
+        // An entry with no other build can have its assets as an empty list (as PHP writes one).
         let assets = e.entry("assets").or_insert_with(|| Value::Object(Default::default()));
+        if !assets.is_object() {
+            *assets = Value::Object(Default::default());
+        }
         if let Some(a) = assets.as_object_mut() {
             a.insert("ios".into(), Value::String(text("asset")));
         }
@@ -1648,11 +1658,11 @@ mod tests {
             "apps": [
                 { "id": "pc", "tag": "v1", "version": "1", "systems": ["windows"], "assets": { "windows": "*.zip" } },
                 { "id": "both", "tag": "v2.0", "version": "2.0", "size": 9, "systems": ["windows"], "assets": { "windows": "*.zip" },
-                  "ios": { "tag": "v1.9", "asset": "Game-*.ipa", "version": "1.9", "size": 5 } },
+                  "ios": { "tag": "v1.9", "asset": "Game-*.ipa", "version": "1.9", "size": "5 MB" } },
                 { "id": "noasset", "systems": ["linux"], "ios": { "tag": "x" } }
             ],
             "apps_min": [{ "min": "99.0.0", "apps": [
-                { "id": "port", "systems": [], "ios": { "tag": "r3", "asset": "*.ipa", "version": "3.0" } },
+                { "id": "port", "size": "9 MB", "systems": [], "assets": [], "ios": { "tag": "r3", "asset": "*.ipa", "version": "3.0", "size": 35 } },
                 { "id": "both", "systems": [], "ios": { "tag": "dup", "asset": "*.ipa" } },
                 { "id": "newer-pc", "systems": ["windows"] }
             ] }]
@@ -1663,11 +1673,14 @@ mod tests {
         let both = &cat["apps"][0];
         assert_eq!(both["tag"], "v1.9");
         assert_eq!(both["version"], "1.9");
-        assert_eq!(both["size"], 5);
+        assert_eq!(both["size"], "5 MB");
         assert_eq!(both["assets"]["ios"], "Game-*.ipa");
         assert_eq!(both["assets"]["windows"], "*.zip");
         // The release's tag is the version when the app's own doesn't match it (as on Android).
         assert_eq!(cat["apps"][1]["version"], "r3");
+        assert_eq!(cat["apps"][1]["assets"]["ios"], "*.ipa");
+        // A size without its unit isn't shown, and the PC build's isn't either.
+        assert!(cat["apps"][1].get("size").is_none());
         // Entries for newer PC launchers stay where they were, for take_newer.
         assert_eq!(cat["apps_min"][0]["apps"].as_array().unwrap().len(), 1);
         // Read again (each read of the list on disk): nothing changes.

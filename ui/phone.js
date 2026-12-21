@@ -32,6 +32,10 @@
     return out.sort(byDl);
   }
   const TABS_FIRST = ['home', 'catalog', 'library', 'saves', 'settings'];
+  // iOS: the games keep their saves and downloads to themselves (another app's files are out of any
+  // app's reach), so those two tabs aren't offered there; Achievements takes the place of Saves.
+  const IOS_TABS_FIRST = ['home', 'catalog', 'library', 'ach', 'settings'];
+  if (IOS) { delete TABS.saves; delete TABS.downloads; }
   // Home and Settings can't be taken off the menu: one is the way in, the other the way to put tabs back.
   const TABS_FIXED = ['home', 'settings'];
   // A tab taken off the menu still opens from a link to it (Account's Saves and Achievements), as
@@ -48,7 +52,7 @@
   const THEMES = ['dark', 'oled', 'light'];
   const ui = () => (S.settings && S.settings.ui) || {};
   const pref = {
-    tabs: () => { const t0 = (ui().phone_tabs || []).filter((k) => TABS[k]); return t0.length >= 3 ? Object.keys(TABS).filter((k) => t0.includes(k)) : TABS_FIRST; },
+    tabs: () => { const t0 = (ui().phone_tabs || []).filter((k) => TABS[k]); return t0.length >= 3 ? Object.keys(TABS).filter((k) => t0.includes(k)) : IOS ? IOS_TABS_FIRST : TABS_FIRST; },
     labels: () => ui().phone_labels !== false,
     haptics: () => ui().phone_haptics !== false,
     size: () => sizeKey(ui().phone_size),
@@ -300,7 +304,8 @@
   const conName = (a) => originName(a.origin) || '';
   const conColor = (k) => CONSOLE_COLORS[k] || CONSOLE_COLORS.other;
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${conColor(k)}"></i>`;
-  const sizeOf = (a) => a.android_size || '';
+  // The phone's own build's size: the Android app's, or on iOS the iPhone app's (catalog.rs ios_view).
+  const sizeOf = (a) => (IOS ? a.size : a.android_size) || '';
   const devName = (a) => (devOf(a) || {}).name || a.author || '';
   const stateOf = (a) => status(a);
   const isBusy = (a) => stateOf(a) === 'busy';
@@ -655,8 +660,10 @@
     ? `<button type="button" class="ph-btn sec sm ph-press" data-act="files" data-key="cpb">${esc(t('Allow Access'))}</button>`
     : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-look" data-key="cpb"${CP.busy ? ' disabled' : ''}>${CP.busy ? `<span class="ph-spin"></span>${esc(t('Looking…'))}` : esc(t('Look Again'))}</button>`;
   // On a game's page: the copy that's ready for it, or what it needs.
+  // iOS: the launcher can't hand another app a file (each app keeps to its own files), so the game asks
+  // for its copy itself and there's no box.
   function copyBox(a) {
-    if (!a || a.pc_only || a.local || a.soon) return '';
+    if (IOS || !a || a.pc_only || a.local || a.soon) return '';
     const mine = copiesOf(a.id), id = esc(a.id);
     if (mine.length) {
       const c = mine[0];
@@ -916,8 +923,8 @@
         ${IOS ? srow(t('Install With'), t('The app that installs your games on this iPhone'), `<div class="ph-pick" style="width:210px">${seg('iosstore', IOS_STORES.map((s) => esc(s[1])), iosStore() === 'sidestore' ? 1 : 0)}</div>`) : ''}
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
-        ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
-        ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}`) + panel('rev', t('Reviews'), `${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
+        ${IOS ? '' : link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
+        ${IOS ? '' : link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}`) + panel('rev', t('Reviews'), `${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
         ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}`),
       stor: () => (S.os === 'android' ? panel('ezs', t('Easy Setup'), `${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}`) : '') + (mine.length ? panel('stor', '', `<div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
         ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}`) : ''),
@@ -1376,7 +1383,7 @@
     const more = `<div class="ph-panel ph-set"><h3>${esc(t('Shortcuts'))}</h3>
       ${link('trophy', t('Achievements'), t('Your profile, recent unlocks and the leaderboard'), 'data-sub="ach"')}
       ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}
-      ${link('saves', t('Saves'), t('Back them up, or restore an older one'), 'data-tab="saves"')}
+      ${IOS ? '' : link('saves', t('Saves'), t('Back them up, or restore an older one'), 'data-tab="saves"')}
       ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
       ${link('globe', t('Manage Account on the Website'), t('Opens recomplauncher.com in your browser'), 'data-act="account-site"')}</div>`;
     return subHead(t('Account'), '') + `<div class="ph-in"><div class="ph-accgrid"><div class="ph-accside">${me}</div><div class="ph-accmain">${prof}${cloud}${more}</div><div class="ph-accout"><button type="button" class="ph-btn wide red ph-press" data-act="signout">${esc(t('Sign Out'))}</button></div></div></div>`;
