@@ -64,3 +64,62 @@ test('a copy that failed validation is a wrong copy', async () => {
   const html = await crashWindow(1, 2, ['ROM validation failed: expected CRC 1A2B3C4D']);
   assert.ok(html.includes(WRONG_COPY));
 });
+
+const FOUND_MISSING = [
+  ['eboot.bin not found', 'eboot.bin'],
+  ['eboot.bin was not found', 'eboot.bin'],
+  ['eboot.bin is missing from the game folder:', 'eboot.bin'], // #520
+  ['\'game.iso\': cannot be opened', 'game.iso'],
+  ['cannot open the disc image disc/game.iso (use --iso <file>)', 'game.iso'], // #446
+  ['FATAL: cannot open main.dol 00000000', 'main.dol'], // #1182, #1333
+  ['failed to open "D:\\My Games\\The Game\\game.iso"', 'game.iso'],
+  ['No such file or directory: game.iso', 'game.iso'],
+];
+for (const [line, file] of FOUND_MISSING) {
+  test(`"${line}" is a missing file`, async () => {
+    const html = await crashWindow(1, 1, [line]);
+    assert.ok(html.includes(couldntFind(file)));
+  });
+}
+
+const NOT_MISSING = [
+  'eboot.bin sha256 99c7fe77; the 60 FPS patch was not found',
+  'game copy F:\\Games\\g: default.xbe another version (1069056 bytes), 0 of 745 files missing, 2 with another size', // #650's format
+  'the 60 FPS patch was not found\neboot.bin loaded',
+];
+for (const line of NOT_MISSING) {
+  test(`${JSON.stringify(line)} names no missing file`, async () => {
+    const html = await crashWindow(1, 1, [line]);
+    assert.ok(!html.includes('part of your copy of the game.'));
+  });
+}
+
+const WRONG = [
+  'Module validation failed: default.xex',
+  'validation failed for the disc image',
+  'validation failed: C:\\My Games\\The Game\\default.xex',
+  'default.xex failed validation',
+  'Your game files failed validation',
+  '[    5.594] Game: default.xbe in S:\\assets\\Game (USA).iso, sha1 dddcbcba664a0f0b47a361a5d18f660f02d42a3f, another release', // #1390
+];
+for (const line of WRONG) {
+  test(`"${line}" is a wrong copy`, async () => {
+    const html = await crashWindow(1, 1, [line]);
+    assert.ok(html.includes(WRONG_COPY));
+  });
+}
+
+const NOT_WRONG = [
+  'save file validation failed',
+  'config.toml failed validation',
+  'texture pack validation failed',
+  'texture pack validation failed, using the game files',
+  'mod manifest failed validation',
+  'ROM loaded, save file failed validation',
+];
+for (const line of NOT_WRONG) {
+  test(`"${line}" isn't about the copy`, async () => {
+    const html = await crashWindow(1, 1, [line]);
+    assert.ok(!html.includes(WRONG_COPY));
+  });
+}
