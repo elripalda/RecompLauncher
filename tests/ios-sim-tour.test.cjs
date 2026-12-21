@@ -190,7 +190,7 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     assert.equal(r.code, 1, r.log);
     const steps = stepsOf(r, 'iPhone 17');
     assert.deepEqual(steps.slice(-2).map((s) => `${s.step} ${s.result}`), ['boot-timeout FAILED', 'boot-timeout-later FAILED']);
-    assert.match(steps[steps.length - 2].note, /the app didn't finish starting in 3 s \(last seen: \{.*"wall":true,"booted":false,"timeOrigin":\d+,"now":\d+\}/);
+    assert.match(steps[steps.length - 2].note, /the app didn't finish starting in 8 s \(last seen: \{.*"wall":true,"booted":false,"timeOrigin":\d+,"now":\d+\}/);
     for (const s of steps.slice(-2)) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     assert.equal(JSON.parse(r.read('iphone-17/stuck.json')).says, 'RecompLauncher Loading...');
     assert.match(r.log, /^STUCK iPhone 17 \| \{"startUpScreen":\{"hidden":false,"says":"Loading\.\.\."\}/m);
