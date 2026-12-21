@@ -9,9 +9,10 @@
 // previews, no swiping back, and the launcher's own dark colour behind it from the first frame.
 //
 // The rest are things only iOS can do for the page: its haptics (`haptic`), handing a link to
-// another app (`open`), turning the screen (`orient`), the status bar and bar colours (`look`), the
-// clipboard (`clip`), the share sheet (`share`), what the device is (`device`) and the keyboard
-// (`keyboard`). What iOS tells the page, each only when the page
+// another app (`open`), opening a game's app (`launch`, with `signer` for the ids it can have),
+// turning the screen (`orient`), the status bar and bar colours (`look`), the clipboard (`clip`),
+// the share sheet (`share`), what the device is (`device`) and the keyboard (`keyboard`). What iOS
+// tells the page, each only when the page
 // has the function: `window.iosFrameTab(key)`, `window.iosFrameRoom(height)`,
 // `window.iosKeyboard(height)` and `window.iosResumed()`.
 //
@@ -54,6 +55,16 @@ struct OpenArgs: Decodable {
   let url: String
 }
 
+// The ids the app to open can have on this iPhone, tried in this order.
+struct LaunchArgs: Decodable {
+  let bundles: [String]
+}
+
+// The launcher's id as it is built (tauri.conf.json), before a store signs it.
+struct SignerArgs: Decodable {
+  let base: String
+}
+
 struct OrientArgs: Decodable {
   let mode: String
   // false: iOS's clock goes and its Home bar dims (Big Picture). Left out, they stay.
@@ -91,6 +102,17 @@ struct BarRoom: Encodable {
 
 struct Opened: Encodable {
   let ok: Bool
+}
+
+// `bundle`: the id that opened, "" when none did.
+struct Launched: Encodable {
+  let ok: Bool
+  let bundle: String
+}
+
+// The teams this copy of the launcher was signed by, none when iOS doesn't show any.
+struct Signer: Encodable {
+  let teams: [String]
 }
 
 // The room the clock, the camera and the Home bar take at each edge of the screen, in points.
@@ -654,6 +676,80 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
         invoke.resolve(Opened(ok: ok))
       }
     }
+  }
+
+  // MARK: Opening a game
+
+  // Asks iOS to open the app with this id. iOS has no public way to open an app by its id, so its
+  // own workspace is asked by name: a version of iOS without it, or one that won't do it for the
+  // launcher, answers false and nothing else happens. Fine for an app that's only ever sideloaded.
+  private static func openApp(_ bundle: String) -> Bool {
+    guard let space = objc_getClass("LSApplicationWorkspace") as? NSObject else { return false }
+    let shared = NSSelectorFromString("defaultWorkspace")
+    guard space.responds(to: shared) else { return false }
+    guard let workspace = space.perform(shared)?.takeUnretainedValue() as? NSObject else {
+      return false
+    }
+    let open = NSSelectorFromString("openApplicationWithBundleID:")
+    guard workspace.responds(to: open), let method = workspace.method(for: open) else {
+      return false
+    }
+    // Called as the C function it is: its answer is a plain yes or no, which `perform` can't read.
+    typealias OpenApp = @convention(c) (AnyObject, Selector, NSString) -> Bool
+    let call = unsafeBitCast(method, to: OpenApp.self)
+    return call(workspace, open, bundle as NSString)
+  }
+
+  // Opens the first of these apps that iOS opens. iOS never says whether an app is installed, so
+  // `ok` false means only that none of them opened.
+  @objc public func launch(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(LaunchArgs.self)
+    DispatchQueue.main.async {
+      let opened = args.bundles.first(where: { FramePlugin.openApp($0) }) ?? ""
+      invoke.resolve(Launched(ok: !opened.isEmpty, bundle: opened))
+    }
+  }
+
+  // A team's id is letters and digits only: anything else isn't one.
+  private static func isTeam(_ text: String) -> Bool {
+    if text.isEmpty { return false }
+    return text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+  }
+
+  // The teams in the profile the app was signed with (embedded.mobileprovision in the app itself).
+  // The file is a signed envelope around a property list, which is read from its first tag to its
+  // last. An app from the App Store or a simulator has no such file.
+  private static func profileTeams() -> [String] {
+    guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") else {
+      return []
+    }
+    guard let data = try? Data(contentsOf: url) else { return [] }
+    guard let start = data.range(of: Data("<?xml".utf8)) else { return [] }
+    guard let end = data.range(of: Data("</plist>".utf8), options: .backwards) else { return [] }
+    if end.upperBound <= start.lowerBound { return [] }
+    let list = data.subdata(in: start.lowerBound..<end.upperBound)
+    let read = try? PropertyListSerialization.propertyList(from: list, options: [], format: nil)
+    guard let profile = read as? [String: Any] else { return [] }
+    let teams = profile["TeamIdentifier"] as? [String] ?? []
+    let prefixes = profile["ApplicationIdentifierPrefix"] as? [String] ?? []
+    return teams + prefixes
+  }
+
+  // The teams this copy of the launcher was signed by. AltStore and SideStore install an app as
+  // "<its id>.<team>", the launcher too, and sign the games with the same account: so the team at
+  // the end of the launcher's own id, and the ones in its profile, say what a game's id ends in.
+  @objc public func signer(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SignerArgs.self)
+    var found: [String] = []
+    let own = Bundle.main.bundleIdentifier ?? ""
+    let lead = args.base + "."
+    if !args.base.isEmpty, own.hasPrefix(lead) { found.append(String(own.dropFirst(lead.count))) }
+    found.append(contentsOf: FramePlugin.profileTeams())
+    var teams: [String] = []
+    for team in found where FramePlugin.isTeam(team) && !teams.contains(team) {
+      teams.append(team)
+    }
+    invoke.resolve(Signer(teams: teams))
   }
 
   // Which ways the screen may turn: "landscape" (Big Picture), "portrait", or "any" for all the

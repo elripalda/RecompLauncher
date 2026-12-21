@@ -1066,6 +1066,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         screen_fit: prev.as_ref().map(|p| p.screen_fit.clone()).unwrap_or_default(),
         screen_size: prev.as_ref().map(|p| p.screen_size.clone()).unwrap_or_default(),
         slider_vals: prev.as_ref().map(|p| p.slider_vals.clone()).unwrap_or_default(),
+        // Only a game on an iPhone has one (ios.rs).
+        bundle: String::new(),
         args: prev.as_ref().map(|p| p.args.clone()).unwrap_or_default(),
         auto_update: prev.as_ref().map(|p| p.auto_update).unwrap_or(false),
         rebuild_after_update: prev.as_ref().map(|p| p.rebuild_after_update).unwrap_or(false),
@@ -8312,9 +8314,14 @@ async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Op
         let id = recomp_of(&st, &id);
         return android::open(&app, &st, &id);
     }
-    // iOS can't open another app: the player opens it from the Home Screen.
+    // iOS opens the game's app when it lets the launcher; when not, the error says to open it from
+    // the Home Screen.
     #[cfg(target_os = "ios")]
-    return Err(Error::Msg(ios::OPEN_FROM_HOME.into()));
+    {
+        let st = app.state::<App>();
+        let id = recomp_of(&st, &id);
+        return ios::open(&app, &st, &id).await;
+    }
     let from_big_picture = big_picture.unwrap_or(false);
     BIG_PICTURE.store(from_big_picture, Ordering::Relaxed);
     // One game of a recomp that carries several starts the recomp (start_game picks the game).

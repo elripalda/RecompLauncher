@@ -334,18 +334,68 @@ test('a controller connecting while Big Picture is already up asks nothing on an
 });
 
 // ---------- Play and Get ----------
-test('Play in the big-screen Big Picture says where the game is on an iPhone, and starts it everywhere else', () => {
+// Play on an iPhone (app.js iosPlay), with the core's `play` answering as `opens` says.
+function iosPlayer(opens) {
+  const did = [];
+  const invoke = (cmd, args) => {
+    did.push(`${cmd}:${args.id}`);
+    return opens() ? Promise.resolve() : Promise.reject(new Error('not opened'));
+  };
+  const c = vm.createContext({ STARTING: new Set(), invoke, home: (id) => did.push(`home:${id}`) });
+  vm.runInContext(fn(app, 'iosPlay'), c);
+  return { did, play: (id) => c.iosPlay(id, c.home) };
+}
+
+test('Play on an iPhone opens the game, and says nothing more when it opened', async () => {
+  const p = iosPlayer(() => true);
+  await p.play('zelda');
+  assert.deepEqual(p.did, ['play:zelda']);
+});
+
+test('Play on an iPhone says where the game is when it didn\'t open', async () => {
+  const p = iosPlayer(() => false);
+  await p.play('zelda');
+  assert.deepEqual(p.did, ['play:zelda', 'home:zelda']);
+});
+
+test('a second press of Play while the iPhone is still being asked does nothing', async () => {
+  const p = iosPlayer(() => false);
+  await Promise.all([p.play('zelda'), p.play('zelda')]);
+  assert.deepEqual(p.did, ['play:zelda', 'home:zelda']);
+  // Once it has answered, Play asks again.
+  await p.play('zelda');
+  assert.equal(p.did.filter((x) => x === 'play:zelda').length, 2);
+});
+
+test('Play in the big-screen Big Picture opens the game on an iPhone, and starts it everywhere else', () => {
   const run = (os) => {
     const did = [];
-    const c = vm.createContext({ ios: () => os === 'ios', iosHome: (id) => did.push(`home:${id}`), playGame: (id) => did.push(`play:${id}`) });
+    const iosPlay = (id, home) => { did.push(`open:${id}`); home(id); };
+    const c = vm.createContext({ ios: () => os === 'ios', iosPlay, iosHome: (id) => did.push(`home:${id}`), playGame: (id) => did.push(`play:${id}`) });
     vm.runInContext(`${line(tv, 'const play = (id) =>')}\nplay('zelda')`, c);
     return did;
   };
-  assert.deepEqual(run('ios'), ['home:zelda']);
+  // The sheet that says where the game is, is what it falls back to.
+  assert.deepEqual(run('ios'), ['open:zelda', 'home:zelda']);
   assert.deepEqual(run('android'), ['play:zelda']);
   assert.deepEqual(run('windows'), ['play:zelda']);
   // No Play there goes around it.
   assert.equal(tv.match(/playGame\(/g).length, 1);
+  assert.equal(tv.match(/iosPlay\(/g).length, 1);
+});
+
+test('Play in the phone layout and its Big Picture opens the game on an iPhone, and starts it everywhere else', () => {
+  const run = (IOS) => {
+    const did = [];
+    const iosPlay = (id, home) => { did.push(`open:${id}`); home(id); };
+    const c = vm.createContext({ IOS, id: 'zelda', buzz: () => {}, iosPlay, iosHomeSheet: (id) => did.push(`home:${id}`), playGame: (id) => did.push(`play:${id}`) });
+    vm.runInContext(`(() => { switch ('play') { ${line(phone, "case 'play':")} } })()`, c);
+    return did;
+  };
+  assert.deepEqual(run(true), ['open:zelda', 'home:zelda']);
+  assert.deepEqual(run(false), ['play:zelda']);
+  // Every Play button of the layout is that one action.
+  assert.equal(phone.match(/iosPlay\(/g).length, 1);
 });
 
 test('the store is asked for by whichever layout is up', () => {

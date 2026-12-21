@@ -4272,18 +4272,15 @@
  "Get Again": "Obter novamente",
  "Install With": "Instalar com",
  "Open It from Your Home Screen": "Abra-o a partir do ecrã principal",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "Abra o jogo a partir do ecrã principal. O iPhone não deixa uma app abrir outra.",
  "The app that installs your games on this iPhone": "A app que instala os seus jogos neste iPhone",
  "This game has no iPhone version yet.": "Este jogo ainda não tem versão para iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "O iPhone não deixa uma app instalar outra. Escolha a app que instala os seus jogos: assina cada um com o seu próprio ID Apple. Pode mudar isto nas Definições.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "O iPhone não deixa uma app abrir outra. Se ainda não estiver lá, termine a instalação no AltStore ou SideStore, ou obtenha-o novamente.",
  "Its release isn't on its project anymore.": "A sua versão já não está no projeto.",
  "Its release has no iPhone app in it anymore.": "A sua versão já não tem uma app para iPhone.",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "O AltStore não está neste iPhone. Instale-o primeiro ou escolha o SideStore nas Definições.",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "O SideStore não está neste iPhone. Instale-o primeiro ou escolha o AltStore nas Definições.",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "Uma versão nova instala-se como esta: obtenha-a em recomplauncher.com e abra-a com o AltStore ou o SideStore. Os seus jogos e definições ficam.",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "O {device} não deixa uma app instalar outra. Escolha a app que instala os seus jogos: assina cada um com o seu próprio ID Apple. Pode mudar isto nas Definições.",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "O {device} não deixa uma app abrir outra. Se o jogo ainda não estiver lá, termine a instalação no AltStore ou SideStore, ou obtenha-o novamente.",
  "Every setting goes back to how it started. Your games stay.": "Todas as definições voltam ao início. Os seus jogos ficam.",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "Plano e parado: sem desfocagens, brilhos nem extras em movimento. Mais fluido em dispositivos antigos.",
  "Get This Version": "Obter esta versão",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "Os seus jogos aparecem aqui quando obtiver um.",
  "Your saved games and reviews follow you. It opens in your browser.": "Os seus jogos guardados e análises acompanham-no. Abre no seu navegador.",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} saiu da sua Biblioteca. A app continua no ecrã principal até a apagar lá.",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "A partir daqui, é o {store} que o instala. Quando terminar, o jogo fica no ecrã principal, e é aí que o abre."
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "A partir daqui, é o {store} que o instala. Quando terminar, o jogo fica no ecrã principal, e é aí que o abre.",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "O launcher não conseguiu abri-lo a partir daqui. Se o jogo ainda não estiver no ecrã principal, termine a instalação no AltStore ou SideStore, ou obtenha-o novamente.",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "O launcher não conseguiu abrir o jogo. Abra-o a partir do ecrã principal."
 }

@@ -1,8 +1,11 @@
 //! iOS: the games are iPhone apps (`.ipa`) from the release the website's iOS fields name
-//! (`ios` in each catalog entry, read as `catalog::ios_view`). iPhones don't let one app install,
-//! open or uninstall another, so Get hands the game's file to AltStore or SideStore, which install
+//! (`ios` in each catalog entry, read as `catalog::ios_view`). iPhones don't let one app install
+//! or uninstall another, so Get hands the game's file to AltStore or SideStore, which install
 //! it with the player's own Apple ID. The game then lives on the Home Screen: the Library keeps the
 //! games sent from here, for their updates, and forgets one only when the player says so.
+//! Play asks iOS to open the game's app by its id (`open`). iOS has no public way to do that and
+//! never says whether an app is installed, so when it doesn't open, the player is told to open it
+//! from the Home Screen.
 
 use crate::catalog::{self, Release};
 use crate::install::Progress;
@@ -13,8 +16,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 
-/// Said when Play is pressed: the game is opened from the Home Screen.
-pub const OPEN_FROM_HOME: &str = "Open the game from your Home Screen. iPhones don't let one app open another.";
+/// Said when Play couldn't open the game: it's opened from the Home Screen.
+pub const OPEN_FROM_HOME: &str = "The launcher couldn't open the game. Open it from your Home Screen.";
 const RELEASE_GONE: &str = "Its release isn't on its project anymore.";
 const NO_IPA: &str = "Its release has no iPhone app in it anymore.";
 const NO_ALTSTORE: &str = "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.";
@@ -27,14 +30,73 @@ fn store_of(st: &App) -> String {
     l.settings.ui.get("ios_store").and_then(Value::as_str).unwrap_or("altstore").to_string()
 }
 
+/// The Swift side (plugins/ios-frame), once the window is up.
+fn frame(app: &AppHandle) -> Result<tauri::State<'_, tauri_plugin_ios_frame::Frame<tauri::Wry>>, String> {
+    app.try_state::<tauri_plugin_ios_frame::Frame<tauri::Wry>>().ok_or_else(|| "the window isn't up yet".to_string())
+}
+
 /// Opens the store on its link. iOS says whether an app took the link (the frame's `open`), which
 /// is how a store that isn't installed is told from one that opened.
 async fn hand_over(app: &AppHandle, link: &str) -> Result<(), String> {
-    let frame = app.try_state::<tauri_plugin_ios_frame::Frame<tauri::Wry>>().ok_or("the window isn't up yet")?;
-    let answer = frame.run_async("open", json!({ "url": link })).await?;
+    let answer = frame(app)?.run_async("open", json!({ "url": link })).await?;
     if answer.get("ok").and_then(Value::as_bool) != Some(true) {
         return Err("no app on this iPhone opens its links".into());
     }
+    Ok(())
+}
+
+/// The id of the game's app: the one kept when it was sent to the store, else the list's (a game
+/// sent by a launcher from before the id was kept).
+fn bundle_of(st: &App, id: &str) -> String {
+    let kept = st.lib.lock().unwrap().installed.get(id).map(|g| g.bundle.clone()).unwrap_or_default();
+    if !kept.is_empty() {
+        return kept;
+    }
+    let cat = crate::cached_catalog(st);
+    catalog::app(&cat, id).map(catalog::ios_bundle).unwrap_or_default()
+}
+
+/// The teams this launcher was signed by, as the frame's `signer` reads them on the iPhone. The
+/// store signs the games with the same account, and puts its team at the end of their ids.
+async fn teams(app: &AppHandle) -> Vec<String> {
+    let base = app.config().identifier.clone();
+    let Ok(frame) = frame(app) else { return vec![] };
+    let answer = frame.run_async("signer", json!({ "base": base })).await.unwrap_or(Value::Null);
+    let list = answer.get("teams").and_then(Value::as_array).cloned().unwrap_or_default();
+    list.iter().filter_map(Value::as_str).map(str::to_string).collect()
+}
+
+/// Asks iOS to open the game's app, under each id it can have (`catalog::ios_bundle_ids`). The id
+/// that opened, or why none did.
+async fn open_app(app: &AppHandle, st: &App, id: &str) -> Result<String, String> {
+    let bundle = bundle_of(st, id);
+    if bundle.is_empty() {
+        return Err("the list has no id for its app".into());
+    }
+    let ids = catalog::ios_bundle_ids(&bundle, &teams(app).await);
+    let answer = frame(app)?.run_async("launch", json!({ "bundles": ids })).await?;
+    if answer.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(format!("iOS opened none of {}", ids.join(", ")));
+    }
+    Ok(answer.get("bundle").and_then(Value::as_str).unwrap_or_default().to_string())
+}
+
+/// Play: opens the game's app. iOS doesn't say whether it's installed, so one that didn't open
+/// (not installed yet, deleted, or an iOS that won't open apps for the launcher) gets
+/// `OPEN_FROM_HOME`, and the window says where the game is.
+pub async fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
+    let opened = match open_app(app, st, id).await {
+        Ok(bundle) => bundle,
+        Err(why) => {
+            crate::trail::note(format!("Play {id} (iOS): not opened ({why})"));
+            return Err(Error::Msg(OPEN_FROM_HOME.into()));
+        }
+    };
+    crate::trail::note(format!("Play {id} (iOS): opened {opened}"));
+    if let Some(g) = st.lib.lock().unwrap().installed.get_mut(id) {
+        g.last_played = library::now();
+    }
+    st.save();
     Ok(())
 }
 
@@ -95,6 +157,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         path: folder,
         asset: asset.name.clone(),
         size: asset.size,
+        bundle: catalog::ios_bundle(&entry),
         installed_at: prev.as_ref().map(|p| p.installed_at).unwrap_or(now),
         updated_at: now,
         played_secs: prev.as_ref().map(|p| p.played_secs).unwrap_or(0),

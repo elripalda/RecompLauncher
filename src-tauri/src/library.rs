@@ -167,6 +167,10 @@ pub struct Installed {
     /// first entry. One at a time; picked on Easy Setup's first page or with Change Edition.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub editions: BTreeMap<String, String>,
+    /// iOS: the id of the game's app (`ios.bundle` in the list when it was sent to the store), which
+    /// Play opens it by. Kept here so Play works offline and for a game the list no longer has.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bundle: String,
     /// The player's own launch options, added after everything else.
     #[serde(default)]
     pub args: String,

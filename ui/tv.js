@@ -587,17 +587,18 @@
   // Only on a game in the player's Library, as a to-do: nothing that reads as a warning on the rest.
   const sreqBadge = (a) => S.library[a.id] && needsSetup(a) && !a.soon && !setupDone(a.id) ? `<span class="tv-badge sreq">${svg('wrench', 16)}${esc(t('Setup Required'))}</span>` : '';
   // ---------- iPhone and iPad ----------
-  // iPhones don't let one app open another, so Play says where the game is, as the phone layout
-  // does (phone.js iosHomeSheet). Get Again hands it to AltStore or SideStore once more.
+  // Play opens the game's app when iOS lets the launcher (app.js iosPlay). When it didn't open,
+  // this says where the game is, as the phone layout does (phone.js iosHomeSheet). Get Again hands
+  // it to AltStore or SideStore once more.
   function iosHome(id) {
-    const head = `<h3>${esc(t('Open It from Your Home Screen'))}</h3><p class="tv-sh-p">${esc(t('iPhones don\'t let one app open another. If it isn\'t there yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>`;
+    const head = `<h3>${esc(t('Open It from Your Home Screen'))}</h3><p class="tv-sh-p">${esc(t('The launcher couldn\'t open it from here. If the game isn\'t on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>`;
     sheet('', [
       { label: t('OK'), icon: 'check', run: () => {} },
       { label: t('Get Again'), icon: 'down', run: () => startInstall(id, undefined, (S.library[id] || {}).tag || undefined).then(() => draw(true)) },
     ], 'tv-ask', head);
   }
   // Every Play in Big Picture goes through here.
-  const play = (id) => (ios() ? iosHome(id) : playGame(id));
+  const play = (id) => (ios() ? iosPlay(id, iosHome) : playGame(id));
   // Which app installs the games, asked before the first one (phone.js iosInstallGate): the phone
   // layout's sheet, for when Big Picture is up in its place. tag: the release picked, kept for after.
   const IOS_STORES = [['altstore', 'AltStore'], ['sidestore', 'SideStore']];

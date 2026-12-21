@@ -9287,6 +9287,18 @@ async function playGame(id, program) {
   } finally { STARTING.delete(id); }
 }
 window.playGame = playGame;
+// iPhone and iPad: Play asks iOS to open the game's app (the core's `play`). iOS never says whether
+// a game is installed, so when it didn't open, `home` says where the game is. Every Play on an
+// iPhone goes through here: the phone layout and both Big Pictures.
+async function iosPlay(id, home) {
+  // A second press while iOS is still being asked does nothing.
+  if (STARTING.has(id)) return;
+  STARTING.add(id);
+  const opened = await invoke('play', { id }).then(() => true, () => false);
+  STARTING.delete(id);
+  if (!opened) home(id);
+}
+window.iosPlay = iosPlay;
 async function playGame2(id, program) {
   // A look just picked in TV mode is saved before the game starts with it.
   if (window.tvFlushLooks) await window.tvFlushLooks();

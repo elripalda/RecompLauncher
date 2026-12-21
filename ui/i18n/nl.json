@@ -4272,18 +4272,15 @@
  "Get Again": "Opnieuw ophalen",
  "Install With": "Installeren met",
  "Open It from Your Home Screen": "Open het vanaf je beginscherm",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "Open de game vanaf je beginscherm. Op een iPhone kan een app geen andere app openen.",
  "The app that installs your games on this iPhone": "De app die je games op deze iPhone installeert",
  "This game has no iPhone version yet.": "Deze game heeft nog geen iPhone-versie.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "Op een iPhone kan een app geen andere app installeren. Kies de app die je games installeert: die ondertekent elke game met je eigen Apple ID. Je kunt dit wijzigen in Instellingen.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "Op een iPhone kan een app geen andere app openen. Staat het er nog niet, rond de installatie dan af in AltStore of SideStore, of haal het opnieuw op.",
  "Its release isn't on its project anymore.": "De release staat niet meer in het project.",
  "Its release has no iPhone app in it anymore.": "De release bevat geen iPhone-app meer.",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore staat niet op deze iPhone. Installeer het eerst, of kies SideStore in Instellingen.",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore staat niet op deze iPhone. Installeer het eerst, of kies AltStore in Instellingen.",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "Een nieuwe versie installeer je net als deze: download hem van recomplauncher.com en open hem met AltStore of SideStore. Je games en instellingen blijven.",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "Op een {device} kan een app geen andere app installeren. Kies de app die je games installeert: die ondertekent elke game met je eigen Apple ID. Je kunt dit wijzigen in Instellingen.",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "Op een {device} kan een app geen andere app openen. Staat de game er nog niet, rond de installatie dan af in AltStore of SideStore, of haal hem opnieuw op.",
  "Every setting goes back to how it started. Your games stay.": "Elke instelling gaat terug naar hoe die begon. Je games blijven.",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "Vlak en stil: geen vervaging, gloed of bewegende extra's. Soepeler op oudere apparaten.",
  "Get This Version": "Deze versie downloaden",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "Je games verschijnen hier zodra je er een downloadt.",
  "Your saved games and reviews follow you. It opens in your browser.": "Je opgeslagen games en recensies gaan met je mee. Het opent in je browser.",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} staat niet meer in je bibliotheek. De app blijft op je beginscherm staan tot je hem daar verwijdert.",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "{store} installeert hem vanaf hier. Zodra dat klaar is, staat de game op je beginscherm, en daar open je hem."
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "{store} installeert hem vanaf hier. Zodra dat klaar is, staat de game op je beginscherm, en daar open je hem.",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "De launcher kon het vanaf hier niet openen. Staat de game nog niet op je beginscherm, rond de installatie dan af in AltStore of SideStore, of haal het opnieuw op.",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "De launcher kon de game niet openen. Open het vanaf je beginscherm."
 }

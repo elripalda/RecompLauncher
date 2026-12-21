@@ -4272,18 +4272,15 @@
  "Get Again": "다시 받기",
  "Install With": "설치에 사용할 앱",
  "Open It from Your Home Screen": "홈 화면에서 여세요",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "홈 화면에서 게임을 여세요. iPhone에서는 한 앱이 다른 앱을 열 수 없습니다.",
  "The app that installs your games on this iPhone": "이 iPhone에 게임을 설치하는 앱",
  "This game has no iPhone version yet.": "이 게임은 아직 iPhone 버전이 없습니다.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone에서는 한 앱이 다른 앱을 설치할 수 없습니다. 게임을 설치할 앱을 고르세요. 각 게임을 내 Apple ID로 서명합니다. 설정에서 바꿀 수 있습니다.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone에서는 한 앱이 다른 앱을 열 수 없습니다. 아직 없다면 AltStore나 SideStore에서 설치를 마치거나 다시 받으세요.",
  "Its release isn't on its project anymore.": "이 릴리스가 더 이상 프로젝트에 없습니다.",
  "Its release has no iPhone app in it anymore.": "이 릴리스에 더 이상 iPhone 앱이 없습니다.",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "이 iPhone에 AltStore가 없습니다. 먼저 설치하거나 설정에서 SideStore를 고르세요.",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "이 iPhone에 SideStore가 없습니다. 먼저 설치하거나 설정에서 AltStore를 고르세요.",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "새 버전도 이번과 같은 방법으로 설치합니다. recomplauncher.com에서 받아 AltStore나 SideStore로 여세요. 게임과 설정은 그대로 남습니다.",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "{device}에서는 한 앱이 다른 앱을 설치할 수 없습니다. 게임을 설치할 앱을 고르세요. 각 게임을 내 Apple ID로 서명합니다. 설정에서 바꿀 수 있습니다.",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "{device}에서는 한 앱이 다른 앱을 열 수 없습니다. 게임이 아직 없다면 AltStore나 SideStore에서 설치를 마치거나 다시 받으세요.",
  "Every setting goes back to how it started. Your games stay.": "모든 설정이 처음 상태로 돌아갑니다. 게임은 그대로 남습니다.",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "평평하고 정적인 화면: 흐림, 빛 번짐, 움직이는 장식 없음. 오래된 기기에서 더 부드럽습니다.",
  "Get This Version": "이 버전 받기",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "게임을 받으면 여기에 표시됩니다.",
  "Your saved games and reviews follow you. It opens in your browser.": "저장한 게임과 리뷰가 어디서나 함께합니다. 브라우저에서 열립니다.",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name}을(를) 라이브러리에서 뺐습니다. 앱은 홈 화면에서 직접 삭제할 때까지 그대로 남습니다.",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "나머지 설치는 {store}에서 진행됩니다. 설치가 끝나면 게임이 홈 화면에 생기며, 거기서 열면 됩니다."
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "나머지 설치는 {store}에서 진행됩니다. 설치가 끝나면 게임이 홈 화면에 생기며, 거기서 열면 됩니다.",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "런처가 여기서 게임을 열지 못했습니다. 게임이 아직 홈 화면에 없다면 AltStore나 SideStore에서 설치를 마치거나 다시 받으세요.",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "런처가 게임을 열지 못했습니다. 홈 화면에서 여세요."
 }

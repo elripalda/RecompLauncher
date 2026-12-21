@@ -4272,18 +4272,15 @@
  "Get Again": "Tải lại",
  "Install With": "Cài đặt bằng",
  "Open It from Your Home Screen": "Mở từ Màn hình chính",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "Mở trò chơi từ Màn hình chính. iPhone không cho ứng dụng này mở ứng dụng khác.",
  "The app that installs your games on this iPhone": "Ứng dụng cài đặt trò chơi của bạn trên iPhone này",
  "This game has no iPhone version yet.": "Trò chơi này chưa có bản cho iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone không cho ứng dụng này cài đặt ứng dụng khác. Hãy chọn ứng dụng cài đặt trò chơi của bạn: nó ký từng trò chơi bằng Apple ID của chính bạn. Bạn có thể đổi trong Cài đặt.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone không cho ứng dụng này mở ứng dụng khác. Nếu trò chơi chưa có ở đó, hãy cài đặt xong trong AltStore hoặc SideStore, hoặc tải lại.",
  "Its release isn't on its project anymore.": "Bản phát hành của nó không còn trong dự án.",
  "Its release has no iPhone app in it anymore.": "Bản phát hành của nó không còn ứng dụng iPhone.",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore chưa có trên iPhone này. Hãy cài nó trước, hoặc chọn SideStore trong Cài đặt.",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore chưa có trên iPhone này. Hãy cài nó trước, hoặc chọn AltStore trong Cài đặt.",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "Phiên bản mới được cài giống như bản này: tải từ recomplauncher.com rồi mở bằng AltStore hoặc SideStore. Game và cài đặt của bạn vẫn giữ nguyên.",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "{device} không cho ứng dụng này cài đặt ứng dụng khác. Hãy chọn ứng dụng cài đặt trò chơi của bạn: nó ký từng trò chơi bằng Apple ID của chính bạn. Bạn có thể đổi trong Cài đặt.",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "{device} không cho ứng dụng này mở ứng dụng khác. Nếu trò chơi chưa có ở đó, hãy cài đặt xong trong AltStore hoặc SideStore, hoặc tải lại.",
  "Every setting goes back to how it started. Your games stay.": "Mọi cài đặt trở về như lúc đầu. Game của bạn vẫn giữ nguyên.",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "Phẳng và tĩnh: không làm mờ, không phát sáng, không hiệu ứng chuyển động. Mượt hơn trên thiết bị cũ.",
  "Get This Version": "Tải phiên bản này",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "Trò chơi của bạn sẽ hiện ở đây khi bạn tải một trò.",
  "Your saved games and reviews follow you. It opens in your browser.": "Game đã lưu và đánh giá đi theo bạn. Mở trong trình duyệt.",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} đã rời khỏi Thư viện của bạn. Ứng dụng của trò chơi vẫn ở trên Màn hình chính cho đến khi bạn xóa nó ở đó.",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Từ đây {store} sẽ cài đặt trò chơi. Khi xong, trò chơi sẽ nằm trên Màn hình chính, và bạn mở nó từ đó."
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Từ đây {store} sẽ cài đặt trò chơi. Khi xong, trò chơi sẽ nằm trên Màn hình chính, và bạn mở nó từ đó.",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "Trình khởi chạy không mở được trò chơi từ đây. Nếu trò chơi chưa có trên Màn hình chính, hãy cài đặt xong trong AltStore hoặc SideStore, hoặc tải lại.",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "Trình khởi chạy không mở được trò chơi. Hãy mở từ Màn hình chính."
 }

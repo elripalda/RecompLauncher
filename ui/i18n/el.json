@@ -4021,18 +4021,15 @@
  "Get Again": "Λήψη ξανά",
  "Install With": "Εγκατάσταση με",
  "Open It from Your Home Screen": "Ανοίξτε το από την οθόνη Αφετηρίας",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "Ανοίξτε το παιχνίδι από την οθόνη Αφετηρίας. Το iPhone δεν επιτρέπει σε μια εφαρμογή να ανοίγει άλλη.",
  "The app that installs your games on this iPhone": "Η εφαρμογή που εγκαθιστά τα παιχνίδια σας σε αυτό το iPhone",
  "This game has no iPhone version yet.": "Αυτό το παιχνίδι δεν έχει ακόμα έκδοση για iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "Το iPhone δεν επιτρέπει σε μια εφαρμογή να εγκαθιστά άλλη. Επιλέξτε την εφαρμογή που εγκαθιστά τα παιχνίδια σας: υπογράφει το καθένα με το δικό σας Apple ID. Μπορείτε να το αλλάξετε στις Ρυθμίσεις.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "Το iPhone δεν επιτρέπει σε μια εφαρμογή να ανοίγει άλλη. Αν δεν είναι ακόμα εκεί, ολοκληρώστε την εγκατάσταση στο AltStore ή στο SideStore, ή κάντε λήψη ξανά.",
  "Its release isn't on its project anymore.": "Η έκδοσή του δεν υπάρχει πια στο έργο του.",
  "Its release has no iPhone app in it anymore.": "Η έκδοσή του δεν περιέχει πια εφαρμογή iPhone.",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "Το AltStore δεν υπάρχει σε αυτό το iPhone. Εγκαταστήστε το πρώτα ή επιλέξτε SideStore στις Ρυθμίσεις.",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "Το SideStore δεν υπάρχει σε αυτό το iPhone. Εγκαταστήστε το πρώτα ή επιλέξτε AltStore στις Ρυθμίσεις.",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "Μια νέα έκδοση εγκαθίσταται όπως αυτή: κατέβασέ την από το recomplauncher.com και άνοιξέ την με το AltStore ή το SideStore. Τα παιχνίδια και οι ρυθμίσεις σου μένουν.",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "Το {device} δεν επιτρέπει σε μια εφαρμογή να εγκαθιστά άλλη. Διάλεξε την εφαρμογή που εγκαθιστά τα παιχνίδια σου: υπογράφει το καθένα με το δικό σου Apple ID. Μπορείς να το αλλάξεις στις Ρυθμίσεις.",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "Το {device} δεν επιτρέπει σε μια εφαρμογή να ανοίγει άλλη. Αν το παιχνίδι δεν είναι ακόμα εκεί, ολοκλήρωσε την εγκατάσταση στο AltStore ή στο SideStore, ή κάνε λήψη ξανά.",
  "Every setting goes back to how it started. Your games stay.": "Κάθε ρύθμιση επιστρέφει στην αρχική της τιμή. Τα παιχνίδια σου μένουν.",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "Επίπεδο και στατικό: χωρίς θόλωμα, λάμψεις ή κινούμενα εφέ. Πιο ομαλό σε παλιότερες συσκευές.",
  "Get This Version": "Απόκτησε αυτή την έκδοση",
@@ -4059,5 +4056,7 @@
  "Your games show up here once you get one.": "Τα παιχνίδια σου εμφανίζονται εδώ μόλις αποκτήσεις ένα.",
  "Your saved games and reviews follow you. It opens in your browser.": "Τα αποθηκευμένα παιχνίδια και οι κριτικές σου σε ακολουθούν. Ανοίγει στον browser σου.",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "Το {name} βγήκε από τη Βιβλιοθήκη σου. Η εφαρμογή του μένει στην οθόνη Αφετηρίας σου μέχρι να τη διαγράψεις από εκεί.",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Από εδώ και πέρα το εγκαθιστά το {store}. Μόλις τελειώσει, το παιχνίδι θα είναι στην οθόνη Αφετηρίας σου, και από εκεί το ανοίγεις."
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Από εδώ και πέρα το εγκαθιστά το {store}. Μόλις τελειώσει, το παιχνίδι θα είναι στην οθόνη Αφετηρίας σου, και από εκεί το ανοίγεις.",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "Ο launcher δεν μπόρεσε να το ανοίξει από εδώ. Αν το παιχνίδι δεν είναι ακόμα στην οθόνη Αφετηρίας, ολοκληρώστε την εγκατάσταση στο AltStore ή στο SideStore, ή κάντε λήψη ξανά.",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "Ο launcher δεν μπόρεσε να ανοίξει το παιχνίδι. Ανοίξτε το από την οθόνη Αφετηρίας."
 }

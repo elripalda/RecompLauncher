@@ -4272,18 +4272,15 @@
  "Get Again": "Dapatkan Lagi",
  "Install With": "Instal Dengan",
  "Open It from Your Home Screen": "Buka dari Layar Utama",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "Buka game dari Layar Utama. iPhone tidak mengizinkan satu app membuka app lain.",
  "The app that installs your games on this iPhone": "App yang menginstal game kamu di iPhone ini",
  "This game has no iPhone version yet.": "Game ini belum punya versi iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone tidak mengizinkan satu app menginstal app lain. Pilih app yang menginstal game kamu: app itu menandatangani setiap game dengan Apple ID kamu sendiri. Kamu bisa mengubahnya di Pengaturan.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone tidak mengizinkan satu app membuka app lain. Kalau belum ada di sana, selesaikan instalasinya di AltStore atau SideStore, atau dapatkan lagi.",
  "Its release isn't on its project anymore.": "Rilisnya sudah tidak ada di proyeknya.",
  "Its release has no iPhone app in it anymore.": "Rilisnya sudah tidak berisi app iPhone.",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore tidak ada di iPhone ini. Instal dulu, atau pilih SideStore di Pengaturan.",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore tidak ada di iPhone ini. Instal dulu, atau pilih AltStore di Pengaturan.",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "Versi baru diinstal dengan cara yang sama seperti versi ini: unduh dari recomplauncher.com lalu buka dengan AltStore atau SideStore. Game dan pengaturanmu tetap ada.",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "{device} tidak mengizinkan satu app menginstal app lain. Pilih app yang menginstal game kamu: app itu menandatangani setiap game dengan Apple ID kamu sendiri. Kamu bisa mengubahnya di Pengaturan.",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "{device} tidak mengizinkan satu app membuka app lain. Kalau game-nya belum ada di sana, selesaikan instalasinya di AltStore atau SideStore, atau dapatkan lagi.",
  "Every setting goes back to how it started. Your games stay.": "Setiap pengaturan kembali seperti awal. Game-mu tetap ada.",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "Datar dan diam: tanpa blur, cahaya, atau hiasan bergerak. Lebih lancar di perangkat lama.",
  "Get This Version": "Dapatkan versi ini",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "Game kamu akan muncul di sini setelah kamu mendapatkan game pertamamu.",
  "Your saved games and reviews follow you. It opens in your browser.": "Game tersimpan dan ulasanmu ikut bersamamu. Terbuka di browsermu.",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} sudah keluar dari Pustaka-mu. App-nya tetap ada di Layar Utama sampai kamu menghapusnya di sana.",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Dari sini, {store} yang menginstalnya. Setelah selesai, game-nya ada di Layar Utama, dan dari sanalah kamu membukanya."
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Dari sini, {store} yang menginstalnya. Setelah selesai, game-nya ada di Layar Utama, dan dari sanalah kamu membukanya.",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "Launcher tidak bisa membukanya dari sini. Kalau game belum ada di Layar Utama, selesaikan instalasinya di AltStore atau SideStore, atau dapatkan lagi.",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "Launcher tidak bisa membuka game. Buka dari Layar Utama."
 }
