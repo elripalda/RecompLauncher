@@ -102,7 +102,9 @@ function storeOnNow(store) {
   const m = storePlugin(store);
   return m ? `${store}:${m.id}@${m.version}` : '';
 }
-let storesOnWas = null;
+// None until the plugins are first read: a mod update check that ran before that asked no store, so
+// the first read counts as a change when a store plugin is on.
+let storesOnWas = '';
 // After the plugins were read again: the page of a store plugin that's off, gone or updated goes.
 // When the store plugins that are on changed, app.js forgets what failed and checks updates again.
 function storeSweep() {
@@ -110,8 +112,8 @@ function storeSweep() {
   for (const id of Object.keys(storeFrames)) {
     if (on.get(id) !== storeFrames[id].version) dropStoreFrame(id);
   }
-  const now = Object.keys(STORE_NAMES).map(storeOnNow).join(' ');
-  const changed = storesOnWas !== null && now !== storesOnWas;
+  const now = Object.keys(STORE_NAMES).map(storeOnNow).filter(Boolean).join(' ');
+  const changed = now !== storesOnWas;
   storesOnWas = now;
   // The store answers kept for six hours came from the plugins as they were.
   if (changed) Object.keys(storeKept).forEach((k) => delete storeKept[k]);

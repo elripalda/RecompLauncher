@@ -348,8 +348,8 @@ test('a later question gets only its own limit', async () => {
 test('turning a store plugin on tells the Mods pages', () => {
   const { run, S, ctx } = stores({ installed: [on(tsPlugin), { enabled: false, manifest: gbPlugin }] });
   let told = 0;
-  ctx.window.storesChanged = () => { told++; };
   run('storeSweep()');
+  ctx.window.storesChanged = () => { told++; };
   S.plugins.plugins[1].enabled = true;
   run('storeSweep()');
   assert.equal(told, 1);
@@ -358,8 +358,24 @@ test('turning a store plugin on tells the Mods pages', () => {
 test('reading the plugins again with nothing changed tells nobody', () => {
   const { run, ctx } = stores();
   let told = 0;
+  run('storeSweep()');
   ctx.window.storesChanged = () => { told++; };
   run('storeSweep()');
+  assert.equal(told, 0);
+});
+
+test('the first read of the plugins tells the Mods pages when a store plugin is on', () => {
+  const { run, ctx } = stores();
+  let told = 0;
+  ctx.window.storesChanged = () => { told++; };
+  run('storeSweep()');
+  assert.equal(told, 1);
+});
+
+test('the first read of the plugins tells nobody when no store plugin is on', () => {
+  const { run, ctx } = stores({ installed: [] });
+  let told = 0;
+  ctx.window.storesChanged = () => { told++; };
   run('storeSweep()');
   assert.equal(told, 0);
 });
