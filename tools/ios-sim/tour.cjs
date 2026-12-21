@@ -127,9 +127,28 @@ function upright(got) {
   return { 90: 270, '-90': 90 }[String(got.turn)] || 0;
 }
 
-async function screenshot(dev, file) {
-  const shot = await simctl(['io', dev.udid, 'screenshot', '--type=png', file], { timeout: 45000, quiet: true });
-  return shot.code === 0 && fs.existsSync(file);
+// A foldable has two screens and simctl won't pick one ("Cannot choose between 2 displays"), so
+// there it is told which: the first of its two names that gives a picture, remembered.
+const DISPLAYS = ['internal', 'external'];
+async function screenshot(dev, file, display = dev.display) {
+  const which = display ? [`--display=${display}`] : [];
+  const shot = await simctl(['io', dev.udid, 'screenshot', ...which, '--type=png', file], { timeout: 45000, quiet: true });
+  if (shot.code === 0 && fs.existsSync(file)) return true;
+  if (display || !/displays/i.test(shot.stderr + shot.stdout)) return false;
+  for (const name of DISPLAYS) {
+    if (!(await screenshot(dev, file, name))) continue;
+    dev.display = name;
+    return true;
+  }
+  return false;
+}
+// The foldable's other screen, beside the picture just taken, so both of its screens are seen.
+async function otherScreen(dev, base) {
+  const other = DISPLAYS.find((name) => name !== dev.display);
+  const raw = path.join(dev.tmp, base + '-other.png');
+  if (!(await screenshot(dev, raw, other))) return;
+  await jpeg(raw, path.join(dev.dir, `${base}-${other}-screen.jpg`), WIDTH, 70);
+  fs.rmSync(raw, { force: true });
 }
 
 // One numbered picture in the simulator's folder. Answers its file name, '' when it couldn't be taken.
@@ -146,6 +165,7 @@ async function picture(dev, name, o = {}) {
   const file = await jpeg(raw, path.join(dev.dir, base + '.jpg'), WIDTH, 70);
   // One picture at the screen's own size, to judge how sharp the page is drawn.
   if (o.full) await jpeg(raw, path.join(dev.dir, base + '-full.jpg'), 0, 88);
+  if (dev.display) await otherScreen(dev, base);
   fs.rmSync(raw, { force: true });
   return path.basename(file);
 }
