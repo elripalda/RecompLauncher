@@ -1440,7 +1440,7 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name) {
   const fav = mine ? favMark(a.id, 'badge fav') : '';
   // A pack's collage of its games' covers, when it has no picture of its own.
   const coverW = Math.max(w || 0, tileThumb());
-  const four = packFour(a, wide ? 640 : coverW, wide);
+  const four = packFour(a, wide ? 640 : coverW, wide ? 'grid' : 'cover');
   if (wide && four) return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph">${esc(name)}</span>${four}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   // A wide tile shows the game's Grid picture: the website's wide picture, made with the game's
   // title in it, so the tile needs nothing drawn over it.
@@ -1643,7 +1643,8 @@ function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && game
 // Whether the picture a pack shows for a kind is its own: one the player set, or its project's art.
 // The catalog's plain one doesn't count, as it's the art of one of the pack's games. Read from what
 // shows (applyCover).
-const ownPic = (a, k) => String(a[k] || '').startsWith('local:') || (!!a[k] && a[k] === a['project_' + k]);
+const playerPic = (a, k) => String(a[k] || '').startsWith('local:');
+const ownPic = (a, k) => playerPic(a, k) || (!!a[k] && a[k] === a['project_' + k]);
 // The covers a pack shows as its picture: its games', at most WALL_MAX different ones. [] when it has
 // a picture of its own for that spot, when fewer than two of its games have a cover, and for anything
 // that isn't a pack: there the usual picture shows. Every place that draws a pack asks here.
@@ -1656,6 +1657,8 @@ function packWall(a, spot = 'cover') {
   // Big Picture's lists hand over the catalog's own objects: byId puts the pictures that show on them.
   const shown = byId(a.id) || a;
   if (WALL_SPOTS[spot].some((k) => ownPic(shown, k))) return [];
+  // A wide tile is made from the player's own logo when they set one (applyCover), so that's a picture too.
+  if (spot === 'grid' && playerPic(shown, 'logo')) return [];
   const covers = [];
   for (const g of gamesOf(a.id, a)) {
     const c = byId(a.id + GAME_SEP + g.id);
@@ -1671,12 +1674,14 @@ function wallOrder(covers, n, cols) {
   return Array.from({ length: n }, (_, i) => covers[(i + Math.floor(i / cols) * step) % covers.length]);
 }
 const wallTiles = (covers, n, w, cols) => wallOrder(covers, n, cols).map((c) => `<i style="background-image:url('${cssUrl(media(thumbOf(c, w)))}')"></i>`).join('');
-// A pack's collage, for where its cover (or, `wide`, its Grid picture) goes: four of its games'
-// covers, two by two or in one row. `w`: how wide the picture it stands in for is asked for. '' when
-// there's none (packWall). Only a decoration: the tile already says the pack's name.
-function packFour(a, w, wide) {
-  const covers = packWall(a, wide ? 'grid' : 'cover');
+// A pack's collage, for where its picture of a `spot` goes (packWall): four of its games' covers, two
+// by two in place of its cover, in one row in place of a wide picture or a background. `w`: how wide
+// the picture it stands in for is asked for. '' when there's none. Only a decoration: the tile
+// already says the pack's name.
+function packFour(a, w, spot = 'cover') {
+  const covers = packWall(a, spot);
   if (!covers.length) return '';
+  const wide = spot !== 'cover';
   const cols = wide ? 4 : 2;
   const pics = wallOrder(covers, 4, cols).map((c) => pic(thumbOf(c, w / cols), '', 'loading="lazy"')).join('');
   return `<span class="pack-four${wide ? ' in-row' : ''}" aria-hidden="true">${pics}</span>`;
