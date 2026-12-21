@@ -11,23 +11,22 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 const cpuDrawLine = tv.match(/^ {2}const cpuDraw = .*$/m)[0];
 
-// tv.js's own cpuDraw and the function named, in a page whose body has the classes given.
-function withBody(classes, name) {
-  const c = vm.createContext({ document: { body: { classList: { contains: (k) => classes.includes(k) } } } });
-  vm.runInContext(cpuDrawLine + '\n' + fn(tv, name, '  '), c);
-  return c;
-}
-
 // tv.js's own words for the system it runs on (android, ios, and mobile for either), reading S.os.
 const osLines = ['android', 'ios', 'mobile'].map((k) => tv.match(new RegExp(`^ {2}const ${k} = .*$`, 'm'))[0]).join('\n');
+
+// tv.js's own cpuDraw and the function named, in a page whose body has the classes given, on a PC
+// unless another system is named.
+function withBody(classes, name, os = 'windows') {
+  const c = vm.createContext({ S: { os }, document: { body: { classList: { contains: (k) => classes.includes(k) } } } });
+  vm.runInContext(osLines + '\n' + cpuDrawLine + '\n' + fn(tv, name, '  '), c);
+  return c;
+}
 
 // fly() as far as the camera starting: opening the page at once goes through go(); flying on reaches
 // libAppOf, which stops it there.
 function flyFrom(classes, os = 'windows') {
-  const c = withBody(classes, 'fly');
+  const c = withBody(classes, 'fly', os);
   const opened = [], lifted = [];
-  c.S = { os };
-  vm.runInContext(osLines, c);
   Object.assign(c, {
     TV: { flying: false },
     stage: () => ({}),
@@ -46,6 +45,16 @@ test('on a graphics card a new page comes in with its entrance', () => {
 
 test('drawn on the processor a new page comes in without its entrance', () => {
   assert.equal(withBody(['cpu-draw'], 'entranceOf').entranceOf('back'), '');
+});
+
+test('on Android a new page still comes in with its entrance', () => {
+  assert.equal(withBody([], 'entranceOf', 'android').entranceOf('in'), ' tvx-in');
+});
+
+test('on an iPhone or iPad a new page has no entrance but at start-up', () => {
+  assert.equal(withBody([], 'entranceOf', 'ios').entranceOf('in'), '');
+  assert.equal(withBody([], 'entranceOf', 'ios').entranceOf('game'), '');
+  assert.equal(withBody([], 'entranceOf', 'ios').entranceOf('boot'), ' tvx-boot');
 });
 
 test('a redraw of the page that is up has no entrance', () => {

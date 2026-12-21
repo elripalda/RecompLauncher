@@ -521,6 +521,8 @@
     TV.toneWant = id || null;
     const paint = (tn) => {
       if (TV.toneWant !== (id || null)) return;
+      // An iPhone or iPad changing page: new colours restyle both pages, so they wait until it's in.
+      if (TV.revealing && ios()) { TV.afterReveal = () => paint(tn); return; }
       const light = document.body.classList.contains('light');
       if (!tn) { root.style.removeProperty('--acc'); root.style.removeProperty('--accd'); root.style.removeProperty('--accink'); return; }
       root.style.setProperty('--acc', light ? `hsl(${tn.h} ${Math.min(tn.s, 75)}% 38%)` : `hsl(${tn.h} ${tn.s}% 64%)`);
@@ -1496,12 +1498,34 @@
       card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx, dy, 1.18, false) }], { duration: D, easing: FLY.OUT, fill: 'forwards' });
     }
     const t0 = performance.now();
+    if (ios()) return liftThenShow(card, id, D, t0, [dx, dy]);
     Promise.race([ready, wait(D)]).then(() => wait(Math.max(0, D * 0.6 - (performance.now() - t0)))).then(() => {
       go('game', id, { quiet: true });
       if (card) card.animate([{ transform: cardPose(dx, dy, 1.18, false), opacity: 1 }, { transform: cardPose(dx * 1.4, dy * 1.4, 1.32, false), opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).onfinish = () => card.remove();
       setTimeout(landed, 220);
     });
   }
+  // An iPhone or iPad: the game's page is built under the shelf while the cover lifts (once the lift
+  // is on screen the graphics chip moves it, so building the page doesn't hold it up), and shows once
+  // the lift is done and the page's pictures are decoded (draw). The cover goes on toward you and
+  // fades as the page shows, never before, so the shelf never shows alone without it.
+  function liftThenShow(card, id, D, t0, [dx, dy]) {
+    nextFrames(2).then(() => {
+      TV.revealGate = wait(Math.max(0, D - (performance.now() - t0)));
+      go('game', id, { quiet: true });
+      TV.revealGate = null;
+      const R = TV.reveal;
+      const shown = R ? R.shown : Promise.resolve();
+      const done = R ? R.done : Promise.resolve();
+      shown.then(() => {
+        if (!card) return;
+        const fade = card.animate([{ transform: cardPose(dx, dy, 1.18, false), opacity: 1 }, { transform: cardPose(dx * 1.4, dy * 1.4, 1.32, false), opacity: 0 }], { duration: REVEAL_MS + 20, easing: 'ease-in-out', fill: 'forwards' });
+        fade.onfinish = fade.oncancel = () => card.remove();
+      });
+      done.then(landed);
+    });
+  }
+  const nextFrames = (n) => new Promise((ok) => { const step = () => (--n > 0 ? requestAnimationFrame(step) : ok()); requestAnimationFrame(step); });
   function fly(el, id) {
     if (TV.flying) return;
     const old = stage(), r = faceOf(el);
@@ -3545,8 +3569,10 @@
   // web view draws on the processor: there it's simply there. Each row, tile and line coming in
   // moves on a layer of its own, which the processor paints and puts together on every frame: going
   // back to the Library drew about 20 frames a second.
+  // An iPhone or iPad has none either but at start-up: a new page shows whole, ready, over the old one (draw).
   function entranceOf(anim) {
     if (!anim || cpuDraw()) return '';
+    if (ios() && anim !== 'boot') return '';
     return ' tvx-' + anim;
   }
   function draw(keep) {
@@ -3570,7 +3596,11 @@
     TV.enter = null;
     let fresh = document.createElement('div');
     fresh.className = 'tv-stage' + entranceOf(anim);
-    const old = stage();
+    // An iPhone or iPad: a page asked for while the last one was still being got ready (never shown)
+    // takes its place, under the page that's still on screen.
+    const showing = !keep && ios() ? revealCut() : null;
+    const old = showing || stage();
+    let hold = null;
     // A phone or tablet patches the page that's up in place when something changes (a download, the
     // list, a count): its pictures stay decoded and on screen. Building the whole page again made
     // every cover blink while the new copies decoded.
@@ -3580,13 +3610,28 @@
     const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet', old) : [];
     // A new page comes in over the old one, which fades out under it (its bar and hints go at
     // once, so the new ones are simply there).
-    for (const x of $$('.tv-stage.leaving', root)) x.remove();
+    for (const x of $$('.tv-stage.leaving', root)) if (x !== old) x.remove();
     ambient();
     if (patch) {
       // A sheet or a screenshot open on it is set aside while the page is patched, then put back.
       for (const k of keepers) k.remove();
       morph(old, html);
       fresh = old;
+    } else if (old && !keep && ios() && !calm() && anim !== 'boot') {
+      // An iPhone or iPad: the new page is built, laid out and painted under the one on screen, which
+      // stays whole over it (its bar and hints too, tv.css) until the pictures in the new page's first
+      // screen are decoded, then fades away over it (revealUnder). Fading the new page in while it was
+      // still being built and its covers decoded, with every row and tile coming in on a layer of its
+      // own, drew three or four frames for the whole change, the two pages showing through each other
+      // and the covers coming in empty.
+      old.classList.add('leaving');
+      old.style.pointerEvents = 'none';
+      for (const e of $$('[id]', old)) e.removeAttribute('id');
+      for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
+      // On a layer of its own from now, so it's painted there while nothing moves, not as it fades.
+      old.style.willChange = 'opacity';
+      old.before(fresh);
+      hold = old;
     } else if (old && !keep && mobile() && !calm()) {
       // A phone or tablet: the new page fades in over the old one, which stays under it until the new
       // one is all there, then goes. (Fading the old one out at the same time showed the dark screen
@@ -3635,6 +3680,77 @@
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
+    if (hold) revealUnder(fresh, hold);
+  }
+  // An iPhone or iPad: the page on screen (`over`) fades away off the new one under it once the
+  // pictures in the new page's first screen are decoded (a quarter of a second at most) and what
+  // opened it is ready to let it show (TV.revealGate, a game's cover lifting). Only that one layer's
+  // opacity changes while it does, which the graphics chip does on its own; the colours that come
+  // with the page wait until it's in (setTone).
+  const REVEAL_MS = 180;
+  function revealUnder(st, over) {
+    const R = { st, over, started: false, anim: null };
+    R.shown = new Promise((ok) => { R.onShown = ok; });
+    R.done = new Promise((ok) => { R.onDone = ok; });
+    TV.reveal = R;
+    const gate = TV.revealGate;
+    TV.revealGate = null;
+    // Looked at once whatever drew the page is done with it (Back scrolls it to where it was).
+    const ready = Promise.resolve().then(() => {
+      if (TV.reveal !== R) return null;
+      const decoded = Promise.all(inSight(st).map((im) => im.decode().catch(() => {})));
+      return Promise.all([Promise.race([decoded, wait(250)]), gate]);
+    });
+    ready.then(() => new Promise((ok) => requestAnimationFrame(ok))).then(() => {
+      if (TV.reveal !== R) return;
+      if (!over.isConnected) { revealEnd(R); return; }
+      R.started = true;
+      TV.revealing = true;
+      // A refresh of the page waits until it's in (draw).
+      TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + REVEAL_MS + 60);
+      R.anim = over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: REVEAL_MS, easing: 'ease-out', fill: 'forwards' });
+      R.anim.onfinish = R.anim.oncancel = () => revealEnd(R);
+      R.onShown();
+    });
+  }
+  function revealEnd(R) {
+    R.over.remove();
+    R.onShown();
+    R.onDone();
+    if (TV.reveal !== R) return;
+    TV.reveal = null;
+    TV.revealing = false;
+    const after = TV.afterReveal;
+    TV.afterReveal = null;
+    if (after) after();
+  }
+  // Another page asked for before the last one is in. One that was still being got ready never
+  // shows: it goes, and the page still on screen stays over the next one (answered for draw). One
+  // already showing is simply all there now.
+  function revealCut() {
+    const R = TV.reveal;
+    if (!R) return null;
+    TV.reveal = null;
+    TV.revealing = false;
+    // The next page sets its own colours.
+    TV.afterReveal = null;
+    if (R.started || !R.over.isConnected || !R.st.isConnected) {
+      if (R.anim) R.anim.cancel();
+      R.onShown();
+      R.onDone();
+      return null;
+    }
+    R.st.remove();
+    R.onShown();
+    R.onDone();
+    return R.over;
+  }
+  // The pictures on a page that are on screen (a page is drawn larger than the screen and scrolled).
+  function inSight(st) {
+    return $$('img', st).filter((im) => {
+      const r = im.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+    });
   }
   // The launcher's own backdrop, under every page: Aurora (slow light), Grid (a floor running to the
   // horizon), Drift (specks of light) or the player's own picture, still on handhelds and with Lighter Launcher.

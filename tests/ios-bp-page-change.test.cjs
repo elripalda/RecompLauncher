@@ -1,0 +1,244 @@
+// The big-screen Big Picture on an iPhone or iPad changing page: the new page is built under the one
+// on screen, which stays whole over it until the pictures in the new page's first screen are
+// decoded (a quarter of a second at most), and then fades away over it as one layer. A page asked
+// for meanwhile never leaves two pages behind. Android's page change stays as it was.
+// tv.js's own draw() and the reveal run here, on a stand-in page.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
+const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
+const OS = line('const android =') + line('const ios =') + line('const mobile =');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const nextFrames =') + ['entranceOf', 'draw', 'revealUnder', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'liftThenShow'].map(fn).join('\n');
+
+const tick = () => new Promise((ok) => setTimeout(ok, 5));
+const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// What the page's own code made, read as plain values (it was made in another realm).
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+// Just enough of an element for draw(): classes, style, a place among its parent's children, and
+// the animations started on it.
+class El {
+  constructor(page) { this.page = page; this.kids = []; this.up = null; this.style = { setProperty() {}, removeProperty() {} }; this.cls = new Set(); this.imgs = []; this.anims = []; this.html = ''; }
+  set className(v) { this.cls = new Set(v.split(/\s+/).filter(Boolean)); }
+  get className() { return [...this.cls].join(' '); }
+  get classList() { const c = this.cls; return { add: (...k) => k.forEach((x) => c.add(x)), remove: (...k) => k.forEach((x) => c.delete(x)), contains: (k) => c.has(k), toggle: (k, on) => (on ? c.add(k) : c.delete(k)) }; }
+  set innerHTML(v) { this.html = v; }
+  get isConnected() { return this === this.page.root || (!!this.up && this.up.isConnected); }
+  remove() { if (this.up) this.up.kids.splice(this.up.kids.indexOf(this), 1); this.up = null; }
+  put(el, at) { el.remove(); el.up = this; this.kids.splice(at, 0, el); }
+  before(el) { this.up.put(el, this.up.kids.indexOf(this)); }
+  after(el) { this.up.put(el, this.up.kids.indexOf(this) + 1); }
+  prepend(el) { this.put(el, 0); }
+  replaceWith(el) { const up = this.up, at = up.kids.indexOf(this); this.remove(); up.put(el, at); }
+  animate(frames, opts) {
+    const a = { frames, opts, onfinish: null, oncancel: null, finish() { if (this.onfinish) this.onfinish(); }, cancel() { if (this.oncancel) this.oncancel(); } };
+    this.anims.push(a);
+    return a;
+  }
+}
+
+// A picture of the new page: on screen or not, and decoded when the test says.
+function picture(onScreen) {
+  let decoded;
+  const im = { decodes: 0, decode() { this.decodes++; return new Promise((ok) => { decoded = ok; }); }, getBoundingClientRect: () => (onScreen ? { width: 100, top: 10, left: 10, bottom: 110, right: 110 } : { width: 100, top: 2000, left: 10, bottom: 2100, right: 110 }) };
+  im.done = () => decoded();
+  return im;
+}
+
+// tv.js on a stand-in page, on the system named, with Home up.
+function page(os, pictures = []) {
+  const P = {};
+  P.root = new El(P);
+  const stages = () => P.root.kids.filter((k) => k.cls.has('tv-stage'));
+  const $$ = (q, el) => (q === '.tv-stage.leaving' ? stages().filter((s) => s.cls.has('leaving')) : q === 'img' ? el.imgs : []);
+  const c = vm.createContext({
+    S: { os, settings: { ui: {} }, library: {} },
+    TV: { on: true, booting: false, flying: false, view: 'home', back: [], enter: null },
+    root: P.root, document: { createElement: () => { const el = new El(P); el.imgs = pictures; return el; }, body: { classList: { contains: () => false } } },
+    stage: () => stages().find((s) => !s.cls.has('leaving')) || null,
+    $: () => null, $$, CSS: { escape: (x) => x },
+    VIEWS: { home: () => '<p>Home</p>', library: () => '<p>Library</p>', soon: () => '<p>Soon</p>' }, pageHome: () => '<p>Home</p>',
+    GAMEVIEWS: ['game'], focused: () => null, focus() {}, expandLib() {}, ambient() {}, morph() {}, fit() {}, fitAll() {}, setScroll() {},
+    movePill() {}, moveTabPill() {}, sponsWatch() {}, libTone: () => null, calm: () => false, cpuDraw: () => false,
+    innerWidth: 932, innerHeight: 430, performance: { now: () => Date.now() },
+    requestAnimationFrame: (f) => setTimeout(() => f(Date.now()), 1), window: {},
+    setTimeout, clearTimeout,
+  });
+  vm.runInContext(CODE, c);
+  // Home, on screen.
+  const home = new El(P);
+  home.className = 'tv-stage';
+  P.root.put(home, 0);
+  return { c, P, stages, home };
+}
+
+test('an iPhone builds the new page under the one on screen, which stays whole over it', () => {
+  const { c, stages, home } = page('ios', [picture(true)]);
+  c.TV.view = 'library';
+  c.draw();
+  const [fresh, over] = stages();
+  assert.equal(over, home, 'the page on screen is on top');
+  assert.ok(home.cls.has('leaving'));
+  assert.equal(home.style.willChange, 'opacity');
+  assert.equal(home.anims.length, 0, 'nothing fades yet');
+  assert.equal(fresh.anims.length, 0, 'the new page is never faded itself');
+  assert.equal(fresh.className, 'tv-stage', 'no row or tile comes in on its own');
+  assert.equal(c.stage(), fresh, 'a press goes to the new page at once');
+});
+
+test('an iPhone shows the new page once its pictures on screen are decoded, then the old page goes', async () => {
+  const near = picture(true), far = picture(false);
+  const { c, stages, home } = page('ios', [near, far]);
+  c.TV.view = 'library';
+  c.draw();
+  await later(20);
+  assert.equal(home.anims.length, 0, 'it waits for the picture');
+  assert.equal(near.decodes, 1);
+  assert.equal(far.decodes, 0, 'a picture off screen isn\'t waited for');
+  near.done();
+  await later(20);
+  assert.equal(home.anims.length, 1);
+  assert.deepEqual(plain(home.anims[0].frames), [{ opacity: 1 }, { opacity: 0 }]);
+  assert.ok(c.TV.revealing);
+  home.anims[0].finish();
+  assert.equal(stages().length, 1);
+  assert.ok(!home.isConnected);
+  assert.ok(!c.TV.revealing);
+});
+
+test('an iPhone waits a quarter of a second at most for a picture', async () => {
+  const slow = picture(true);
+  const { c, home } = page('ios', [slow]);
+  c.TV.view = 'library';
+  c.draw();
+  await later(150);
+  assert.equal(home.anims.length, 0);
+  await later(200);
+  assert.equal(home.anims.length, 1);
+});
+
+test('a page asked for before the last one shows leaves that one out, under the page on screen', async () => {
+  const pic = picture(true);
+  const { c, stages, home } = page('ios', [pic]);
+  c.TV.view = 'library';
+  c.draw();
+  const first = stages()[0];
+  c.TV.view = 'soon';
+  c.draw();
+  assert.equal(stages().length, 2);
+  assert.ok(!first.isConnected, 'the page never shown is gone');
+  assert.equal(stages()[1], home, 'Home is still the one on screen, on top');
+  const next = stages()[0];
+  await tick();
+  pic.done();
+  await later(20);
+  assert.equal(home.anims.length, 1, 'one fade, for the last page asked for');
+  home.anims[0].finish();
+  assert.deepEqual(stages(), [next]);
+  assert.ok(!next.cls.has('leaving'));
+});
+
+test('a page asked for while the last one fades in leaves one page under the next', async () => {
+  const { c, stages, home } = page('ios', []);
+  c.TV.view = 'library';
+  c.draw();
+  await later(300);
+  assert.equal(home.anims.length, 1, 'fading');
+  const library = stages()[0];
+  c.TV.view = 'soon';
+  c.draw();
+  assert.ok(!home.isConnected, 'the page fading away is gone');
+  assert.deepEqual(stages().map((s) => s.cls.has('leaving')), [false, true]);
+  assert.equal(stages()[1], library);
+  await later(300);
+  library.anims[0].finish();
+  assert.equal(stages().length, 1);
+  assert.equal(c.TV.reveal, null);
+});
+
+test('with less motion an iPhone swaps the page at once', () => {
+  const { c, stages, home } = page('ios', [picture(true)]);
+  c.calm = () => true;
+  c.TV.view = 'library';
+  c.draw();
+  assert.equal(stages().length, 1);
+  assert.ok(!home.isConnected);
+  assert.equal(c.TV.reveal || null, null);
+});
+
+test('Android still fades the new page in over the old one, with its entrance', () => {
+  const { c, stages, home } = page('android', [picture(true)]);
+  c.TV.view = 'library';
+  c.draw();
+  const [under, fresh] = stages();
+  assert.equal(under, home);
+  assert.equal(fresh.className, 'tv-stage tvx-in');
+  assert.deepEqual(plain(fresh.anims[0].frames), [{ opacity: 0 }, { opacity: 1 }]);
+  assert.equal(home.anims.length, 0);
+  assert.equal(home.style.willChange, undefined);
+  assert.equal(c.TV.reveal || null, null);
+  fresh.anims[0].finish();
+  assert.deepEqual(stages(), [fresh]);
+});
+
+test('an iPhone\'s colours for the new page wait until it\'s in', async () => {
+  const { c, P } = page('ios');
+  const set = {};
+  P.root.style.setProperty = (k, v) => { set[k] = v; };
+  c.byId = (id) => ({ id });
+  c.toneOf = () => Promise.resolve({ h: 200, s: 60 });
+  c.TV.revealing = true;
+  c.setTone('a-game');
+  await tick();
+  assert.equal(set['--acc'], undefined);
+  c.TV.revealing = false;
+  c.TV.afterReveal();
+  assert.equal(set['--acc'], 'hsl(200 60% 64%)');
+});
+
+// flyLight as far as the page it opens: the cover's lift, then go().
+function lift(os) {
+  const { c, P, stages, home } = page(os, [picture(true)]);
+  const card = new El(P);
+  P.root.put(card, 1);
+  const landed = [];
+  Object.assign(c, {
+    libAppOf: (id) => ({ id }), sfx() {}, setTone() {}, heroOf: () => '', preload() {}, PRE: new Map(),
+    shelfCard: () => null, tileCard: () => card, cardPose: (x, y, k) => `${x},${y},${k}`,
+    landed: () => landed.push(Date.now()), FLY: { OUT: 'ease' },
+    go: (view, id) => { c.TV.view = view; c.TV.arg = id; c.draw(); },
+  });
+  c.pageGame = () => '<p>Game</p>';
+  const el = { matches: () => false, style: {} };
+  c.flyLight(el, 'a-game', home, { left: 0, top: 0, width: 100, height: 150 });
+  return { c, card, stages, home, landed };
+}
+
+test('opening a game on an iPhone: the cover fades as the page shows, never before, and lands after', async () => {
+  const { card, stages, home, landed } = lift('ios');
+  assert.equal(card.anims.length, 1, 'the cover lifts');
+  await later(60);
+  assert.equal(stages().length, 2, 'the page is built under the shelf while the cover lifts');
+  assert.equal(home.anims.length, 0);
+  assert.equal(card.anims.length, 1, 'the cover stays up');
+  await later(300);
+  assert.equal(home.anims.length, 1, 'the page shows once the lift is done');
+  assert.equal(card.anims.length, 2, 'and the cover goes on and fades with it');
+  assert.equal(landed.length, 0);
+  home.anims[0].finish();
+  await tick();
+  assert.equal(landed.length, 1);
+});
+
+test('opening a game on Android keeps its timer', async () => {
+  const { card, stages, landed } = lift('android');
+  await later(400);
+  assert.equal(card.anims.length, 2);
+  assert.equal(stages().length, 2);
+  assert.equal(landed.length, 1);
+});
