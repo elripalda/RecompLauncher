@@ -6,9 +6,7 @@
 'use strict';
 
 S.plugins = { all_off: false, plugins: [] };
-// The owner's words say "mod stores, pages and tools": mod stores come back into it once a plugin
-// can add one.
-const PLUG_NOTE = N_('Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.');
+const PLUG_NOTE = N_('Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.');
 const PERM_WORDS = {
   'library.read': N_('See the games in your Library'),
   'library.add': N_('Add folders to your Library (asks you each time)'),
@@ -27,6 +25,8 @@ const plugIcon = (m, file) => (file ? `<img class="plug-ic" src="${esc(plugUrl(m
 
 async function loadPlugins() {
   try { S.plugins = await invoke('plugin_list'); } catch (e) { S.plugins = { all_off: false, plugins: [] }; }
+  // A mod store's hidden page goes with its plugin, or for its new version.
+  storeSweep();
   // The list kept on disk, so Installed knows which updates are out.
   try { S.plugCat = await invoke('plugin_catalog'); } catch (e) { /* the one read before stays */ }
   syncPluginNav();
@@ -180,9 +180,12 @@ async function withSites(m, cmd, args) {
   }
   throw new Error('Not allowed.');
 }
+const plugFetchArgs = (m, a) => ({ id: m.id, url: String(a.url || ''), method: a.method || null, headers: a.headers || null, body: a.body == null ? null : String(a.body), binary: !!a.binary });
 function plugFetch(m, a) {
-  return withSites(m, 'plugin_fetch', { id: m.id, url: String(a.url || ''), method: a.method || null, headers: a.headers || null, body: a.body == null ? null : String(a.body), binary: !!a.binary });
+  return withSites(m, 'plugin_fetch', plugFetchArgs(m, a));
 }
+// A site as a plugin lists it covers `host`: "*.example.com" covers example.com and its subdomains.
+const plugSiteMatches = (listed, host) => (listed.startsWith('*.') ? host === listed.slice(2) || host.endsWith(listed.slice(1)) : host === listed);
 
 let plugToastAt = 0;
 const PLUG_CALLS = {
@@ -267,7 +270,7 @@ const PLUG_CALLS = {
     let u;
     try { u = new URL(String(a.url || '')); } catch (e) { throw new Error(t('That isn\'t an address.')); }
     if (!/^https?:$/.test(u.protocol)) throw new Error(t('That isn\'t an address.'));
-    const listed = (m.sites || []).some((s) => (s.startsWith('*.') ? u.hostname === s.slice(2) || u.hostname.endsWith(s.slice(1)) : u.hostname === s));
+    const listed = (m.sites || []).some((s) => plugSiteMatches(s, u.hostname));
     if (!listed) {
       const ans = await plugAsk(() => ({ html: `${plugHead(m)}<h2>${esc(tf('Open {site} in your browser?', { site: u.hostname }))}</h2><p class="path">${esc(u.href)}</p>`, buttons: [['no', t('Cancel')], ['yes', t('Open'), true]] }));
       if (ans !== 'yes') throw new Error(t('You said no.'));
@@ -306,9 +309,15 @@ addEventListener('message', async (e) => {
   const m = plugOn().map((p) => p.manifest).find((x) => x.id === f.dataset.id);
   const reply = (ok, v) => { try { e.source.postMessage({ rl: 1, n: d.n, ok, [ok ? 'value' : 'error']: v }, '*'); } catch (err) { /* gone */ } };
   if (!m) return reply(false, 'This plugin is off.');
+  const args = d.args && typeof d.args === 'object' ? d.args : {};
+  // A mod store's hidden page asks only what it may from out of sight (stores.js).
+  if (f.classList.contains('plug-store')) {
+    try { reply(true, await storePageCall(f, m, String(d.call), args)); } catch (err) { reply(false, String(err && err.message ? err.message : err)); }
+    return;
+  }
   const fn = Object.prototype.hasOwnProperty.call(PLUG_CALLS, d.call) ? PLUG_CALLS[d.call] : null;
   if (!fn) return reply(false, 'Unknown request: ' + String(d.call).slice(0, 40));
-  try { reply(true, await fn(m, d.args && typeof d.args === 'object' ? d.args : {})); } catch (err) { reply(false, String(err && err.message ? err.message : err)); }
+  try { reply(true, await fn(m, args)); } catch (err) { reply(false, String(err && err.message ? err.message : err)); }
 });
 
 // ---------- Settings → Plugins ----------
@@ -581,6 +590,12 @@ window.plugListedLines = listedLines;
 window.plugMoreLines = moreLines;
 window.plugBusyText = (id) => plugBusy[id] || '';
 window.plugLoadCatalog = loadPlugList;
+// Settings > Plugins from a Mods page: Get Plugins, or Installed when the store's plugin is there but off.
+window.plugOpen = (tab) => {
+  plugTab = tab;
+  setSection('plugins');
+  if (tab === 'get') loadPlugList(true);
+};
 
 // Opens or shuts one plugin's "What It Can Do" where it is, with no redraw.
 function plugCanToggle(el, id) {
