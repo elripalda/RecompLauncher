@@ -31,8 +31,9 @@ const FRAME_WIDTH = 300;
 const MAX_FRAMES = 80;
 // How long things may take on a hosted Mac. The tests divide them all by TOUR_HURRY.
 const hurry = Number(process.env.TOUR_HURRY) || 1;
-// A cold start: the simulator's first app, the web engine's first page.
-const START_WAIT = 120000 / hurry;
+// A cold start: the simulator's first app, the web engine's first page. On a hosted Mac the first
+// simulator of a run has taken over two minutes just to get the app's process going.
+const START_WAIT = 300000 / hurry;
 const STEP_WAIT = 60000;
 const GIVE_UP_AFTER = 3;
 // A fresh install opens first-time setup about half a second after its start-up screen goes.
