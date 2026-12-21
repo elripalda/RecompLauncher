@@ -525,6 +525,21 @@ impl GameCopy {
         !self.check.is_empty() || !self.dumps.is_empty()
     }
 
+    /// `checks_anything` for this copy. A Switch NSP, XCI, NSZ or XCZ (not a .nup by its content)
+    /// isn't read for its build, so `nup_build_id` says nothing about it, and `ids` only do when
+    /// its title ID could be read: one with neither is only there, not checked.
+    pub fn checks_copy(&self, p: &Path) -> bool {
+        let unread_build = !p.is_dir() && crate::roms::is_switch_dump(p) && !nup::is_package(p);
+        if !unread_build {
+            return self.checks_anything();
+        }
+        let id_read = !self.check.ids.is_empty() && crate::roms::copy_id(p).is_some();
+        let mut others = self.check.clone();
+        others.nup_build_id.clear();
+        others.ids.clear();
+        id_read || !others.is_empty() || !self.dumps.is_empty()
+    }
+
     /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
     /// is there. Known good dumps, title IDs, build IDs, cartridge codes and Mac bundle IDs do.
     /// The website's rs_sdk_checks_copy is the same rule.
@@ -5268,6 +5283,37 @@ mod tests {
             assert!(!g.identifies_copy(&d.join(name), false), "{name}");
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A Switch game checked by its build and its title ID, as most Switch recomps' files are.
+    fn switch_copy() -> GameCopy {
+        GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_cant_be_read_isnt_counted_as_checked() {
+        let d = tmp("checks-unread-dump");
+        let p = d.join("GAME.XCZ");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(switch_copy().checks_anything());
+        assert!(!checked);
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_was_read_is_counted_as_checked() {
+        let d = tmp("checks-read-dump");
+        let p = d.join("Game [01002DA013484000][v0].nsz");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(checked);
     }
 
     #[test]

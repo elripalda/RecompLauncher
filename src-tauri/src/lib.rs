@@ -8963,7 +8963,7 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             Some(c) if !c.exists() => out.push(check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy")),
             Some(c) => match copy_ok(&need, c, &g.path, false) {
                 Ok(()) if profile::odd_snes_size(c) => out.push(check("warn", "Your copy of the game may be incomplete", "Its size isn't one a full dump of the cartridge has. If the game won't start, try another copy of your own cartridge.", "copy")),
-                Ok(()) if need.checks_anything() => out.push(check("ok", "Your copy of the game checks out", c.display().to_string(), "")),
+                Ok(()) if need.checks_copy(c) => out.push(check("ok", "Your copy of the game checks out", c.display().to_string(), "")),
                 // Nothing in it is checked: it's there, and that's all the launcher can say.
                 Ok(()) => out.push(check("info", "Your copy of the game is there", "The launcher can't check what's in it for this game. If the game says files are missing, pick the folder or file that holds the whole game.", "copy")),
                 Err(why) => out.push(check("bad", "Your copy of the game isn't the one it reads", why, "copy")),
