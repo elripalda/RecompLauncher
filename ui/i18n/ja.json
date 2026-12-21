@@ -747,7 +747,6 @@
  "Make a starter file": "ひな形ファイルを作成",
  "Make default": "既定にする",
  "Making a Plugin": "プラグインを作る",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "プラグインはページやツールを追加します。各プラグインは隔離されて動き、求めたことしかできず、何かをダウンロードする前や新しいサイトに接続する前に確認します。",
  "For Developers": "開発者向け",
  "Install From File": "ファイルからインストール",
  "A plugin you have as a .rlplugin file.": ".rlplugin ファイルとして持っているプラグイン。",
@@ -4268,5 +4267,14 @@
  "{name} is installed.": "{name} をインストールしました。",
  "{site} and its subdomains": "{site} とそのサブドメイン",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "いまはすべてのプラグインがオフです。デスクトップの「設定 > プラグイン」で再びオンにできます。",
- "That plugin was uninstalled, so it wasn't updated.": "そのプラグインはアンインストールされたため、アップデートされませんでした。"
+ "That plugin was uninstalled, so it wasn't updated.": "そのプラグインはアンインストールされたため、アップデートされませんでした。",
+ "{store} mods come from the {store} plugin.": "{store} の MOD は {store} プラグインから入手します。",
+ "Get the {store} plugin to check these mods for updates.": "これらの MOD のアップデートを確認するには {store} プラグインを入手してください。",
+ "Open Plugins": "プラグインを開く",
+ "{store} couldn't answer. Try again in a moment.": "{store} から応答がありませんでした。少し待ってからもう一度お試しください。",
+ "That mod isn't on {store} anymore.": "その MOD は {store} にもうありません。",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "プラグインはページやツール、MOD ストアを追加します。各プラグインは隔離されて動き、求めたことしかできず、何かをダウンロードする前や新しいサイトに接続する前に確認します。",
+ "That isn't a Thunderstore mod.": "それは Thunderstore の MOD ではありません。",
+ "That mod needs too many others to install from here.": "その MOD は必要な MOD が多すぎるため、ここからはインストールできません。",
+ "That plugin doesn't add that mod store.": "そのプラグインはその MOD ストアを追加しません。"
 }

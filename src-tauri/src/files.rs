@@ -100,6 +100,9 @@ pub struct Entry {
     /// "folder", "disc" (a disc image), "rom" (a cartridge ROM), "game" (a folder with a game in
     /// it, like an extracted Xbox 360 game), "program" or "file".
     pub kind: String,
+    /// Whether Big Picture offers Cut and Copy on it (Guard).
+    pub cut: bool,
+    pub copy: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -132,8 +135,95 @@ fn kind_of(p: &Path, dir: bool) -> &'static str {
     }
 }
 
+/// Dot folders games keep their files in, mostly on Linux and Macs, as they use AppData on Windows:
+/// the usual data and settings folders (~/.local/share, ~/.config), Flatpak apps' own (~/.var) and
+/// Steam's (its Proton prefixes). They're shown on every system; any other name starting with a dot
+/// stays hidden.
+pub(crate) const DATA_DOT_FOLDERS: [&str; 4] = [".local", ".config", ".var", ".steam"];
+
+/// Whether a folder's entry is listed: not hidden or a system file, unless games keep files there.
+fn listed(e: &std::fs::DirEntry) -> bool {
+    let name = e.file_name().to_string_lossy().to_string();
+    // A file with one of those names isn't one of those folders. metadata follows a link, since
+    // ~/.steam is often one.
+    let data_folder = DATA_DOT_FOLDERS.contains(&name.as_str()) && std::fs::metadata(e.path()).is_ok_and(|m| m.is_dir());
+    let dot_hidden = name.starts_with('.') && !data_folder;
+    !dot_hidden && !hidden(e)
+}
+
+/// `p` as written and as it really is (links and `..` resolved), when that differs.
+pub(crate) fn both_forms(p: &Path) -> Vec<PathBuf> {
+    let mut out = vec![p.to_path_buf()];
+    if let Ok(real) = p.canonicalize() {
+        if real != p {
+            out.push(real);
+        }
+    }
+    out
+}
+
+/// `p` as it really is, or as written when it can't be resolved (it isn't there).
+fn real(p: &Path) -> PathBuf {
+    p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// What the browser won't move or copy whole. The dot folders it lists (~/.local and the rest)
+/// hold Steam, Proton prefixes and every app's settings: moving anything in them can pull a running
+/// Steam out from under itself, and copying one of them copies a whole Steam library.
+pub struct Guard {
+    /// The dot folders, in every form they can be reached by.
+    roots: Vec<PathBuf>,
+    /// The home folder and the Steam root: moving or copying one, or a folder around one, takes it along.
+    kept: Vec<PathBuf>,
+}
+
+impl Guard {
+    /// For this player's home folder and Steam.
+    pub fn here() -> Guard {
+        Guard::new(dirs::home_dir().as_deref(), crate::shortcuts::steam_dir().as_deref())
+    }
+
+    pub fn new(home: Option<&Path>, steam: Option<&Path>) -> Guard {
+        let homes = home.map(both_forms).unwrap_or_default();
+        let roots = homes.iter().flat_map(|h| DATA_DOT_FOLDERS.iter().flat_map(|d| both_forms(&h.join(d)))).collect();
+        let kept = homes.into_iter().chain(steam.map(both_forms).unwrap_or_default()).collect();
+        Guard { roots, kept }
+    }
+
+    /// Whether `p` holds the home folder or the Steam root (or is one).
+    fn holds_kept(&self, p: &Path) -> bool {
+        self.kept.iter().any(|k| k.starts_with(p))
+    }
+
+    /// Whether the player may move `p`: nothing at or inside the dot folders, nor Steam or home.
+    pub fn can_cut(&self, p: &Path) -> bool {
+        self.can_cut_real(&real(p))
+    }
+
+    /// Whether the player may copy `p`: a save folder inside a dot folder can be backed up, but
+    /// not a dot folder whole, nor Steam or home.
+    pub fn can_copy(&self, p: &Path) -> bool {
+        self.can_copy_real(&real(p))
+    }
+
+    /// can_cut for a path already resolved (links and `..`).
+    fn can_cut_real(&self, p: &Path) -> bool {
+        let in_dot_folder = self.roots.iter().any(|r| p.starts_with(r));
+        !in_dot_folder && !self.holds_kept(p)
+    }
+
+    /// can_copy for a path already resolved (links and `..`).
+    fn can_copy_real(&self, p: &Path) -> bool {
+        !self.roots.iter().any(|r| r == p) && !self.holds_kept(p)
+    }
+}
+
 /// What's in a folder: folders first, then files, by name. Hidden and system files are left out.
 pub fn list(path: &Path) -> Listing {
+    list_with(path, &Guard::here())
+}
+
+fn list_with(path: &Path, guard: &Guard) -> Listing {
     let parent = path.parent().map(Path::to_path_buf);
     let rd = match std::fs::read_dir(path) {
         Ok(rd) => rd,
@@ -142,20 +232,26 @@ pub fn list(path: &Path) -> Listing {
     let mut entries = vec![];
     let mut more = false;
     // Every name first, so the ones shown are the first in order, not whichever came first.
-    let mut all: Vec<std::fs::DirEntry> = rd.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.') && !hidden(e)).collect();
+    let mut all: Vec<std::fs::DirEntry> = rd.flatten().filter(listed).collect();
     if all.len() > SHOW {
         more = true;
         let dir_first = |e: &std::fs::DirEntry| !e.file_type().map(|t| t.is_dir() || t.is_symlink()).unwrap_or(false);
         all.sort_by(|a, b| dir_first(a).cmp(&dir_first(b)).then_with(|| natural(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy())));
         all.truncate(SHOW);
     }
+    // The folder is resolved once and the names joined to it: only a link needs resolving on its
+    // own, which keeps a big folder on a network drive from costing a lookup per file.
+    let base = real(path);
     for e in all {
         let name = e.file_name().to_string_lossy().to_string();
         let p = e.path();
         let Ok(meta) = std::fs::metadata(&p) else { continue };
         let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
         let dir = meta.is_dir();
-        entries.push(Entry { kind: kind_of(&p, dir).into(), name, path: p, dir, size: if dir { 0 } else { meta.len() }, modified });
+        let is_link = e.file_type().is_ok_and(|t| t.is_symlink());
+        let resolved = if is_link { real(&p) } else { base.join(e.file_name()) };
+        let (cut, copy) = (guard.can_cut_real(&resolved), guard.can_copy_real(&resolved));
+        entries.push(Entry { kind: kind_of(&p, dir).into(), name, path: p, dir, size: if dir { 0 } else { meta.len() }, modified, cut, copy });
     }
     entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| natural(&a.name, &b.name)));
     Listing { path: path.to_path_buf(), parent, entries, denied: false, more }
@@ -231,6 +327,105 @@ mod tests {
         assert_eq!(names, vec![("B folder", "folder"), ("Halo 3", "game"), ("a.iso", "disc"), ("mario.z64", "rom")]);
         assert!(!l.denied);
         assert!(list(&d.join("nope")).denied);
+    }
+
+    #[test]
+    fn the_dot_folders_games_keep_their_files_in_are_listed() {
+        let d = std::env::temp_dir().join(format!("rl-files-dot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for f in [".local", ".config", ".var", ".steam", ".cache", "Games"] {
+            std::fs::create_dir_all(d.join(f)).unwrap();
+        }
+        std::fs::write(d.join(".bashrc"), b"x").unwrap();
+        let names: Vec<String> = list(&d).entries.into_iter().map(|e| e.name).collect();
+        assert_eq!(names, vec![".config", ".local", ".steam", ".var", "Games"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_named_like_a_dot_folder_stays_hidden() {
+        let d = std::env::temp_dir().join(format!("rl-files-dotfile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join(".config"), b"x").unwrap();
+        assert!(list(&d).entries.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The flags `list_with` gives each entry of `dir`, by name, for a home folder of `home`.
+    fn flags(dir: &Path, home: &Path, steam: &Path) -> Vec<(String, bool, bool)> {
+        let guard = Guard::new(Some(home), Some(steam));
+        list_with(dir, &guard).entries.into_iter().map(|e| (e.name, e.cut, e.copy)).collect()
+    }
+
+    #[test]
+    fn the_dot_folders_can_t_be_cut_or_copied_but_a_normal_folder_can() {
+        let home = std::env::temp_dir().join(format!("rl-files-flags-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".local/share/Steam")).unwrap();
+        std::fs::create_dir_all(home.join("Games")).unwrap();
+        let got = flags(&home, &home, &home.join(".local/share/Steam"));
+        assert_eq!(got, vec![(".local".into(), false, false), ("Games".into(), true, true)]);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn inside_a_dot_folder_a_save_folder_can_be_copied_but_not_cut() {
+        let home = std::env::temp_dir().join(format!("rl-files-inside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".local/share/Steam")).unwrap();
+        std::fs::create_dir_all(home.join(".local/share/Zelda64Recompiled")).unwrap();
+        let got = flags(&home.join(".local/share"), &home, &home.join(".local/share/Steam"));
+        assert_eq!(got, vec![("Steam".into(), false, false), ("Zelda64Recompiled".into(), false, true)]);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_steam_folder_is_judged_by_where_it_points() {
+        let home = std::env::temp_dir().join(format!("rl-files-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".local/share/Steam")).unwrap();
+        std::fs::create_dir_all(home.join("Games")).unwrap();
+        std::os::unix::fs::symlink(home.join(".local/share/Steam"), home.join("Games/Steam")).unwrap();
+        let got = flags(&home.join("Games"), &home, &home.join(".local/share/Steam"));
+        assert_eq!(got, vec![("Steam".into(), false, false)]);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_folder_nested_in_a_flatpak_app_s_data_can_be_copied_but_not_cut() {
+        let home = std::env::temp_dir().join(format!("rl-files-nested-var-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let nested = home.join(".var/app/example/.config");
+        std::fs::create_dir_all(&nested).unwrap();
+        let guard = Guard::new(Some(&home), None);
+        assert!(guard.can_copy(&nested));
+        assert!(!guard.can_cut(&nested));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_game_s_save_folder_in_config_can_be_copied_but_not_cut() {
+        let home = std::env::temp_dir().join(format!("rl-files-nested-config-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let saves = home.join(".config/Zelda64Recompiled");
+        std::fs::create_dir_all(&saves).unwrap();
+        let guard = Guard::new(Some(&home), None);
+        assert!(guard.can_copy(&saves));
+        assert!(!guard.can_cut(&saves));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn the_steam_folder_can_t_be_cut_or_copied_outside_the_home_folder() {
+        let d = std::env::temp_dir().join(format!("rl-files-steam-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Steam")).unwrap();
+        std::fs::create_dir_all(d.join("home")).unwrap();
+        let got = flags(&d, &d.join("home"), &d.join("Steam"));
+        assert_eq!(got, vec![("home".into(), false, false), ("Steam".into(), false, false)]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
 

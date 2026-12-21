@@ -559,6 +559,21 @@ mod tests {
         assert!(pick(&rel, "linux", "x64", None).is_none());
     }
 
+    // #712: a release brings the relay server its multiplayer goes through, beside the game.
+    #[test]
+    fn a_relay_server_archive_isnt_the_games_build() {
+        let rel = release(&["Harbor-v1.0.0-windows-x64.zip", "harbor_relay-windows-x64-v1.0.0.zip"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Harbor-v1.0.0-windows-x64.zip"));
+    }
+
+    #[test]
+    fn a_game_named_with_relay_still_installs() {
+        let rel = release(&["Relay-Racer-1.0-windows-x64.zip", "Relay-Racer-1.0-linux-x64.tar.gz"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Relay-Racer-1.0-windows-x64.zip"));
+    }
+
     #[test]
     fn a_tool_archive_isnt_offered_as_a_choice() {
         let rel = release(&["Harbor-1.0-linux-x64.tar.gz", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
