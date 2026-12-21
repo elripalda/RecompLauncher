@@ -747,7 +747,6 @@
  "Make a starter file": "建立初始檔案",
  "Make default": "設為預設",
  "Making a Plugin": "製作外掛程式",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "外掛程式可加入頁面和工具。每個外掛程式都在隔離環境中執行，只能做它申請過的事，並且在下載任何內容或連線到新網站之前都會先問你。",
  "For Developers": "開發者",
  "Install From File": "從檔案安裝",
  "A plugin you have as a .rlplugin file.": "你以 .rlplugin 檔案形式擁有的外掛程式。",
@@ -4268,5 +4267,14 @@
  "{name} is installed.": "{name} 已安裝。",
  "{site} and its subdomains": "{site} 及其子網域",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "現在所有外掛程式都已關閉。請在桌面模式的「設定 > 外掛程式」中重新開啟。",
- "That plugin was uninstalled, so it wasn't updated.": "該外掛程式已被解除安裝，因此沒有更新。"
+ "That plugin was uninstalled, so it wasn't updated.": "該外掛程式已被解除安裝，因此沒有更新。",
+ "{store} mods come from the {store} plugin.": "{store} 的模組來自 {store} 外掛程式。",
+ "Get the {store} plugin to check these mods for updates.": "取得 {store} 外掛程式，即可檢查這些模組的更新。",
+ "Open Plugins": "開啟外掛程式",
+ "{store} couldn't answer. Try again in a moment.": "{store} 沒有回應。請稍後再試。",
+ "That mod isn't on {store} anymore.": "該模組已不在 {store} 上。",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "外掛程式可加入頁面、工具和模組商店。每個外掛程式都在隔離環境中執行，只能做它申請過的事，並且在下載任何內容或連線到新網站之前都會先問你。",
+ "That isn't a Thunderstore mod.": "這不是 Thunderstore 的模組。",
+ "That mod needs too many others to install from here.": "該模組需要的其他模組太多，無法從這裡安裝。",
+ "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。"
 }

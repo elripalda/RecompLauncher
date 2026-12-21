@@ -747,7 +747,6 @@
  "Make a starter file": "Criar um ficheiro inicial",
  "Make default": "Tornar predefinida",
  "Making a Plugin": "Criar um plugin",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins acrescentam páginas e ferramentas. Cada um corre isolado, só pode fazer o que pediu e pergunta-lhe antes de transferir alguma coisa ou de se ligar a um site novo.",
  "For Developers": "Para programadores",
  "Install From File": "Instalar a partir de um ficheiro",
  "A plugin you have as a .rlplugin file.": "Um plugin que tem como ficheiro .rlplugin.",
@@ -4268,5 +4267,14 @@
  "{name} is installed.": "{name} está instalado.",
  "{site} and its subdomains": "{site} e os seus subdomínios",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Neste momento todos os plugins estão desativados. Volta a ativá-los em Definições > Plugins no ambiente de trabalho.",
- "That plugin was uninstalled, so it wasn't updated.": "Esse plugin foi desinstalado, por isso não foi atualizado."
+ "That plugin was uninstalled, so it wasn't updated.": "Esse plugin foi desinstalado, por isso não foi atualizado.",
+ "{store} mods come from the {store} plugin.": "Os mods do {store} vêm do plugin {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Obtenha o plugin {store} para verificar atualizações destes mods.",
+ "Open Plugins": "Abrir plugins",
+ "{store} couldn't answer. Try again in a moment.": "O {store} não conseguiu responder. Tente novamente daqui a pouco.",
+ "That mod isn't on {store} anymore.": "Esse mod já não está no {store}.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins acrescentam páginas, ferramentas e lojas de mods. Cada um corre isolado, só pode fazer o que pediu e pergunta-lhe antes de transferir alguma coisa ou de se ligar a um site novo.",
+ "That isn't a Thunderstore mod.": "Isso não é um mod do Thunderstore.",
+ "That mod needs too many others to install from here.": "Esse mod precisa de demasiados outros para ser instalado a partir daqui.",
+ "That plugin doesn't add that mod store.": "Esse plugin não acrescenta essa loja de mods."
 }
