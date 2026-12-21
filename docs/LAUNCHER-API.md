@@ -208,6 +208,8 @@ Everything the launcher asks this server goes to one address, `API_BASE` in `src
 - `api/gh.php?repo=`: kept on disk for 6 hours per repo. Asked for when the player opens a game's
   page, installs or updates, and on start for installed games whose copy is older than 6 hours.
 - `api/pc.php?a=counts` and `a=feedback`: only when a page that shows them opens, kept for 1 hour.
+  Right after the player sends, changes or deletes a review they're asked for again, and
+  `api/play.php?a=scores` too, with `&fresh=<unix ms>` so the site answers instead of Cloudflare's copy.
 - `api/pc.php?a=interest&id=`: `{n}`, how many saved the recomp or wait for its email (each account
   once), the number on its website page's Save button. Asked when its game page opens, kept for 10
   minutes (`cache/interest/`). The game page shows it on Save (Coming Soon games) and Add to
