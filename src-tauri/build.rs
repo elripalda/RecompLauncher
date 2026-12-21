@@ -44,6 +44,12 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         clang_runtime();
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios") {
+        // unrar is C++ built without naming a C++ library (unrar_sys leaves that to the program),
+        // and nothing else in the iPhone app's own library names one: iOS's is named here, or the
+        // library doesn't link (std::length_error and the rest of unrar's C++ not found).
+        println!("cargo:rustc-link-lib=c++");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         empty_pthread();
         // unrar is C++ built against the NDK's libc++, which Android doesn't have on the phone:
