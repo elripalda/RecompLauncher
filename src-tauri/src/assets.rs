@@ -462,8 +462,8 @@ pub fn picked_by_hand(old: &[Asset], os: &str, arch: &str, pattern: Option<&str>
 /// It follows what they had when there's a choice to follow: several builds fit equally
 /// (`choices`), they come in different forms (`forms`), or they picked theirs by hand (`by_hand`,
 /// see picked_by_hand) and it's here again, which the usual pick would quietly trade for another.
-/// A build for one region is always followed to that region's build, renamed or not: the usual pick
-/// can be another region's, which doesn't fit their copy of the game.
+/// A build for one region is followed to that region's build, renamed or not, when the release has
+/// another region's too: the usual pick can be that one, which doesn't fit their copy of the game.
 /// Their build again (the same name but the version) first; else for the same region, of the same
 /// kind, the closest name.
 pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: bool, had: &str, os: &str) -> Option<&'a Asset> {
@@ -471,7 +471,9 @@ pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: 
     let again = all.iter().copied().find(|a| unversioned(&a.name) == had_bare);
     let had_regions = regions(had);
     let region_here = !had_regions.is_empty() && all.iter().any(|a| regions(&a.name) == had_regions);
-    if choices < 2 && forms < 2 && !region_here && !(by_hand && again.is_some()) {
+    let other_region = all.iter().any(|a| regions(&a.name) != had_regions);
+    let region_at_stake = region_here && other_region;
+    if choices < 2 && forms < 2 && !region_at_stake && !(by_hand && again.is_some()) {
         return None;
     }
     again.or_else(|| {
@@ -936,6 +938,13 @@ mod tests {
         let new = release(&["Game-1.1-windows-x64.zip", "Game-Japan-1.1-windows.zip"]);
         assert_eq!(update_from(&old, &new, "Game-JP-1.0-windows-x64.zip"), "Game-Japan-1.1-windows.zip");
         assert_eq!(update_from(&old, &new, "Game-1.0-windows-x64.zip"), "Game-1.1-windows-x64.zip");
+    }
+
+    #[test]
+    fn a_region_every_build_has_leaves_the_usual_pick() {
+        let old = release(&["Game-USA-windows-x86.zip"]);
+        let new = release(&["Game-USA-windows-win32.zip", "Game-USA-windows-x64.zip"]);
+        assert_eq!(update_from(&old, &new, "Game-USA-windows-x86.zip"), "Game-USA-windows-x64.zip");
     }
 
     fn file(n: &str, size: u64, digest: Option<&str>) -> Asset {
