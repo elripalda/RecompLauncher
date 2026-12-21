@@ -712,16 +712,20 @@ async function checkLauncher(btn) {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, 3600);
 }
 // Smart App Control stopped a program because it isn't signed. What it stopped differs by place;
-// what the player can do about it is the same everywhere.
+// what the player can do about it is the same, except that the game's developer can't sign a program
+// the player put in the launch options.
 const UNSIGNED_SAID = {
   GAME: N_('Smart App Control blocked {file}, because it isn\'t signed.'),
   WRAPPER: N_('Smart App Control blocked {file}, because it isn\'t signed. It\'s set in this game\'s launch options: remove it there to play.'),
   SETUP: N_('Smart App Control blocked {file}, this game\'s setup program, because it isn\'t signed.'),
   CRASH: N_('Smart App Control (or an app policy on this PC) blocked this recomp, because it isn\'t signed.'),
 };
-const UNSIGNED_FIX = N_('Ask the game\'s developer to sign it. Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.');
+const UNSIGNED_SIGN = N_('Ask the game\'s developer to sign it.');
+const UNSIGNED_OFF = N_('Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.');
 function unsignedText(place, file, say = tf) {
-  return `${say(UNSIGNED_SAID[place], { file })} ${say(UNSIGNED_FIX)}`;
+  const said = say(UNSIGNED_SAID[place], { file });
+  if (place === 'WRAPPER') return `${said} ${say(UNSIGNED_OFF)}`;
+  return `${said} ${say(UNSIGNED_SIGN)} ${say(UNSIGNED_OFF)}`;
 }
 // The core's code for it (GAME_UNSIGNED|<file>, and the same for WRAPPER and SETUP) in words. ''
 // for any other error.

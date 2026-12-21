@@ -96,8 +96,9 @@ test('a failed setup step is not blamed on the copy', () => {
 const UNSIGNED = 'SETUP_UNSIGNED|prepare.exe';
 const DEFENDER = 'SETUP_BLOCKED';
 const UNSIGNED_KEY = 'Smart App Control blocked {file}, this game\'s setup program, because it isn\'t signed.';
-const UNSIGNED_FIX = 'Ask the game\'s developer to sign it. Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.';
-const UNSIGNED_SAID = `${UNSIGNED_KEY.replace('{file}', 'prepare.exe')} ${UNSIGNED_FIX}`;
+const UNSIGNED_SIGN = 'Ask the game\'s developer to sign it.';
+const UNSIGNED_OFF = 'Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.';
+const UNSIGNED_SAID = `${UNSIGNED_KEY.replace('{file}', 'prepare.exe')} ${UNSIGNED_SIGN} ${UNSIGNED_OFF}`;
 
 test('a setup program Smart App Control blocked is titled as Windows blocking it', () => {
   assert.equal(helpers().setupFailTitle(UNSIGNED), 'Windows Blocked Its Setup Program');
@@ -199,6 +200,7 @@ test('the Windows block texts are translated, the program kept in each', () => {
     assert.ok(words['Windows Blocked Its Setup Program'], f);
     assert.ok(words['Windows Security stopped its setup program.'], f);
     assert.ok(words[UNSIGNED_KEY].includes('{file}'), f);
-    assert.ok(words[UNSIGNED_FIX], f);
+    assert.ok(words[UNSIGNED_SIGN], f);
+    assert.ok(words[UNSIGNED_OFF], f);
   }
 });
