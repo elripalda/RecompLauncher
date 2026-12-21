@@ -1304,7 +1304,10 @@ alone.
 
 Names the mod stores your game has a page on. Its page in the launcher then gets a Mods tab: it
 lists the most popular mods, installs them with a click and takes them out again. Thunderstore and
-GameBanana are supported, and you can name one or both in `stores`.
+GameBanana are supported, and you can name one or both in `stores`. The lists come from
+RecompLauncher's Thunderstore and GameBanana plugins, which players get in Settings > Plugins >
+Get Plugins; without a store's plugin, the Mods tab says so and links there. On Android the Mods
+tab shows only the mods already installed, with nothing to browse and no link to a store.
 
 ```json
 "mods": {

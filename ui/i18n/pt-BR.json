@@ -744,7 +744,6 @@
  "Make a starter file": "Criar um arquivo inicial",
  "Make default": "Tornar padrão",
  "Making a Plugin": "Criar um plugin",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins adicionam páginas e ferramentas. Cada um roda isolado, só pode fazer o que pediu e pergunta a você antes de baixar qualquer coisa ou se conectar a um site novo.",
  "For Developers": "Para desenvolvedores",
  "Install From File": "Instalar de um arquivo",
  "A plugin you have as a .rlplugin file.": "Um plugin que você tem como arquivo .rlplugin.",
@@ -4254,6 +4253,15 @@
  "{site} and its subdomains": "{site} e seus subdomínios",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Agora todos os plugins estão desativados. Ative-os de novo em Configurações > Plugins na área de trabalho.",
  "That plugin was uninstalled, so it wasn't updated.": "Esse plugin foi desinstalado, então não foi atualizado.",
+ "{store} mods come from the {store} plugin.": "Os mods do {store} vêm do plugin {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Obtenha o plugin {store} para verificar atualizações desses mods.",
+ "Open Plugins": "Abrir plugins",
+ "{store} couldn't answer. Try again in a moment.": "O {store} não conseguiu responder. Tente de novo daqui a pouco.",
+ "That mod isn't on {store} anymore.": "Esse mod não está mais no {store}.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins adicionam páginas, ferramentas e lojas de mods. Cada um roda isolado, só pode fazer o que pediu e pergunta a você antes de baixar qualquer coisa ou se conectar a um site novo.",
+ "That isn't a Thunderstore mod.": "Isso não é um mod do Thunderstore.",
+ "That mod needs too many others to install from here.": "Esse mod precisa de outros demais para ser instalado daqui.",
+ "That plugin doesn't add that mod store.": "Esse plugin não adiciona essa loja de mods.",
  "To play another, use Options → Change Edition…": "Para jogar outra, use Opções → Trocar edição…",
  "To play another, use \"…\" → Change Edition…": "Para jogar outra, use \"…\" → Trocar edição…"
 }
