@@ -6013,6 +6013,12 @@ fn plain_line(line: &str) -> String {
     without_codes(shown).trim().chars().take(300).collect()
 }
 
+/// Text a program printed, each line without the codes it meant for a terminal.
+fn plain_text(text: &str) -> String {
+    let lines: Vec<String> = text.lines().map(without_codes).collect();
+    lines.join("\n")
+}
+
 /// A line without its terminal codes (colours, cursor moves, window titles, links), which a log
 /// file would show as junk.
 fn without_codes(line: &str) -> String {
@@ -8517,8 +8523,8 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
 /// a game prints for a terminal, which come out as junk anywhere else.
 fn last_lines(p: &Path) -> String {
     let text = log_end(p);
-    let text = String::from_utf8_lossy(&text);
-    let lines: Vec<String> = text.lines().map(without_codes).collect();
+    let text = plain_text(&String::from_utf8_lossy(&text));
+    let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(60)..].join("\n")
 }
 
@@ -9039,6 +9045,7 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     }
     // What it printed last time.
     if let Ok(text) = std::fs::read_to_string(game_output_path(&st.dir, &id)) {
+        let text = plain_text(&text);
         // It said it's missing something (its game files, most often).
         let missing = text.lines().rev().take(80).find(|l| {
             let l = l.to_lowercase();
@@ -17493,6 +17500,33 @@ mod tests {
         std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
         assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The detail of Troubleshoot's check titled `title`, for a game that printed `printed`.
+    fn troubleshoot_detail(name: &str, printed: &str, title: &str) -> Option<String> {
+        let d = std::env::temp_dir().join(format!("rl-{name}-{}", std::process::id()));
+        let st = game_with_logs(&d, "", printed);
+        let exe = d.join("game").join(if cfg!(windows) { "game.exe" } else { "game" });
+        std::fs::write(&exe, "x").unwrap();
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().exe = Some(exe);
+        let checks = troubleshoot_game(&st, "g".into(), None).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        checks.into_iter().find(|c| c.title == title).map(|c| c.detail)
+    }
+
+    #[test]
+    fn troubleshoot_shows_what_a_game_printed_without_terminal_colour_codes() {
+        let printed = "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32mINFO\u{1b}[0m window made\nplain line\n";
+        let detail = troubleshoot_detail("coloured-output", printed, "What it printed last time");
+        assert_eq!(detail.as_deref(), Some("12:00:00 INFO window made\nplain line"));
+    }
+
+    #[test]
+    fn troubleshoot_finds_what_is_missing_on_a_coloured_line() {
+        // The codes sit inside the words it looks for.
+        let printed = "\u{1b}[31mgame.iso\u{1b}[0m not \u{1b}[1mfound\u{1b}[0m\n";
+        let detail = troubleshoot_detail("coloured-missing", printed, "It says something it needs is missing");
+        assert_eq!(detail.as_deref(), Some("game.iso not found"));
     }
 
     #[test]
