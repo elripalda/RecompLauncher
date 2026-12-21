@@ -93,11 +93,25 @@ function renderAccountBits() {
 }
 
 // ---------- signing in ----------
-const SIGN = { timer: null, sheet: null };
+const SIGN = { timer: null, sheet: null, ask: null };
 function stopSignIn() {
   clearTimeout(SIGN.timer); SIGN.timer = null;
   invoke('account_cancel').catch(() => {});
 }
+// What to do in the browser, said for what's being connected. iOS: the browser is another app that
+// doesn't hand the player back, so it says to come back too.
+function signInHow() {
+  if (S.os === 'ios') return t('Your browser opened recomplauncher.com. Sign in there and press Sign in, then come back to RecompLauncher.');
+  if (S.os === 'android') return t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this phone.');
+  return t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this PC.');
+}
+// iOS: the page stands still while the browser is in front, so the wait for the player's yes is
+// asked about as soon as the launcher is back (phone.js, iosResumed), not at its next turn.
+window.signInAskNow = () => {
+  if (!SIGN.timer || !SIGN.ask) return;
+  clearTimeout(SIGN.timer);
+  SIGN.ask();
+};
 // Desktop: the browser opens on the page that says yes, and the code is shown in case it's needed
 // on another device. Big Picture mode: the code and a QR code for a phone.
 async function signIn(create) {
@@ -118,7 +132,7 @@ async function signIn(create) {
   } else {
     invoke('open_url', { url: s.url }).catch(() => {});
     box = modal(`<div class="signin"><h2>${esc(create ? t('Create your account') : t('Sign in'))}</h2>
-      <p>${esc((S.os === 'android' || S.os === 'ios') ? t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this phone.') : t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this PC.'))}</p>
+      <p>${esc(signInHow())}</p>
       <div class="signin-two"><div class="signin-qr" aria-hidden="true">${s.qr}</div><div class="signin-code"><small>${esc(t('On another device? Scan the code, or go to recomplauncher.com/activate and type:'))}</small><b>${esc(s.code)}</b></div></div>
       <p class="signin-st" data-st><span class="spinr"></span>${esc(t('Waiting for you to sign in…'))}</p>
       <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="open">${esc(t('Open the browser again'))}</button></div></div>`, (x) => {
@@ -141,6 +155,7 @@ async function signIn(create) {
     if (r.status === 'expired' || Date.now() > until) return setStatus(t('That code ran out.'), true);
     SIGN.timer = setTimeout(tick, s.interval * 1000);
   };
+  SIGN.ask = tick;
   SIGN.timer = setTimeout(tick, s.interval * 1000);
 }
 
@@ -151,7 +166,8 @@ async function signOut() {
   forgetSaveStatus();
   // The next sign-in merges this PC's saved list with that account's again.
   saveUi({ lib_synced: null, lib_queue: [] }, true).catch(() => {});
-  toast(t('Signed out. Your saves stay on this PC.'));
+  // iOS keeps no saves: its games are other apps.
+  toast(S.os === 'ios' ? t('Signed out.') : t('Signed out. Your saves stay on this PC.'));
   renderAccountBits();
 }
 

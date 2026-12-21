@@ -6,7 +6,8 @@
 // Where it goes: on the desktop across the top of the page, beside the window buttons (in the
 // page's flow, so nothing is covered); in Big Picture and the phone layout, a strip over the whole
 // screen that moves the view down. The admin picks the places: `app` (the desktop view), `tv` (Big
-// Picture on a computer), `android` (the Android app, phone layout and Big Picture alike).
+// Picture on a computer), `android` (the Android app, phone layout and Big Picture alike), `ios` (the
+// iPhone and iPad app).
 (function () {
   const ICONS = {
     megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
@@ -27,7 +28,9 @@
 
   // Which view is on screen, and which of the admin's places that is.
   const mode = () => (document.body.classList.contains('tv-on') ? 'tv' : document.body.classList.contains('phone-on') ? 'phone' : 'desk');
-  const placeOf = (m) => (S.os === 'android' ? 'android' : m === 'tv' ? 'tv' : 'app');
+  // iOS is a place of its own (`ios`), like Android: a message written for a computer (a new
+  // Windows build, a feature the iPhone app doesn't have) isn't shown on an iPhone by being ticked there.
+  const placeOf = (m) => (S.os === 'ios' ? 'ios' : S.os === 'android' ? 'android' : m === 'tv' ? 'tv' : 'app');
   const closedId = () => String(((S.settings || {}).ui || {}).an_closed || '');
 
   // Whether this bar shows here and now.
