@@ -10759,41 +10759,19 @@ fn mods_state(st: State<'_, App>, id: String) -> Option<ModsState> {
     mods_shown(src, &g.path, game_mods(&st, &id).ok().map(|m| m.dir), recs)
 }
 
-#[tauri::command]
-async fn mods_online(st: State<'_, App>, id: String) -> Res<Vec<mods::Pkg>> {
-    let src = mods_profile(&st, &id).and_then(|p| mods::source(&p)).filter(|s| !s.community.is_empty());
-    let src = src.ok_or_else(|| Error::Msg("This game doesn't take mods from the launcher.".into()))?;
-    mods::list(&st.http, &st.dir, &src.community).await
+/// A GameBanana mod as the window names it for an install: from the GameBanana plugin's page of it.
+#[derive(Deserialize)]
+struct GbMod {
+    id: u64,
+    name: String,
+    #[serde(default)]
+    icon: String,
 }
 
-/// A page of a game's mods on GameBanana.
+/// Install one of a GameBanana mod's files. `plugin`: the plugin that adds GameBanana, whose page
+/// described the mod and the file; the file's address is checked against that plugin's sites.
 #[tauri::command]
-async fn gb_mods(st: State<'_, App>, id: String, sort: String, page: u32, q: String) -> Res<gamebanana::Page> {
-    let src = mods_profile(&st, &id).and_then(|p| mods::source(&p)).filter(|s| s.gamebanana != 0);
-    let src = src.ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
-    gamebanana::list(&st.http, src.gamebanana, &sort, page, &q).await
-}
-
-/// Every mod of a game's two stores in one list, for All stores: "popular" or "new" first. None when
-/// GameBanana has more than All stores takes (gamebanana::ALL_CAP): the game keeps its store switch
-/// without All stores.
-#[tauri::command]
-async fn mods_all(st: State<'_, App>, id: String, sort: String) -> Res<Option<Vec<mods::Listed>>> {
-    let src = mods_profile(&st, &id).and_then(|p| mods::source(&p)).filter(|s| !s.community.is_empty() && s.gamebanana != 0);
-    let src = src.ok_or_else(|| Error::Msg("This game doesn't take mods from the launcher.".into()))?;
-    let (gb, ts) = tokio::join!(gamebanana::all_kept(&st.http, src.gamebanana), mods::list(&st.http, &st.dir, &src.community));
-    let Some(gb) = gb? else { return Ok(None) };
-    Ok(Some(mods::all_stores(&ts?, &gb, &sort)))
-}
-
-#[tauri::command]
-async fn gb_mod(st: State<'_, App>, mod_id: u64) -> Res<gamebanana::Detail> {
-    gamebanana::detail(&st.http, mod_id).await
-}
-
-/// Install one of a GameBanana mod's files.
-#[tauri::command]
-async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64, file_id: u64, variant: Option<String>) -> Res<mods::ModRec> {
+async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: String, gb: GbMod, file: gamebanana::File, variant: Option<String>) -> Res<mods::ModRec> {
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
@@ -10802,15 +10780,12 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
-    // However this goes, the update check asks GameBanana again: the file installed may have been
-    // the update, or it may be gone from the page.
-    gamebanana::forget_update_check(&st.dir, mod_id);
     let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
     if src.gamebanana == 0 {
         return Err(Error::Msg("This game doesn't take mods from GameBanana.".into()));
     }
-    let d = gamebanana::detail(&st.http, mod_id).await?;
-    let file = d.files.iter().find(|f| f.id == file_id).cloned().ok_or_else(|| Error::Msg("That file isn't on the mod's page anymore.".into()))?;
+    let mod_id = gb.id;
+    let file_id = file.id;
     // Checked here too, not only on download: the second go after "which version?" uses the copy
     // unpacked the first time, and the file may no longer be one that installs from here.
     if !file.ok {
@@ -10831,13 +10806,18 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         let say = move |done: u64, total: u64| {
             let _ = app2.emit("mod-progress", json!({"id": key2, "done": done, "total": total}));
         };
-        let got = gamebanana::download(&st.http, &file, &archive, &say).await;
+        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, gamebanana::DOWNLOAD_TIME).await {
+            Ok(r) => gamebanana::download(r, &file, &archive, &say).await,
+            Err(e) => Err(e),
+        };
         if let Err(e) = got {
             let _ = std::fs::remove_dir_all(&work);
             return Err(e);
         }
     }
-    let (loader, name) = (src.loader.clone(), d.name.clone());
+    let name: String = gb.name.chars().take(200).collect();
+    let loader = src.loader.clone();
+    let name2 = name.clone();
     let (w2, d2, e2) = (work.clone(), dir.clone(), exe_dir.clone());
     let files = tauri::async_runtime::spawn_blocking(move || -> Res<Vec<String>> {
         let out = w2.join("unpacked");
@@ -10846,7 +10826,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
             let _ = std::fs::remove_file(&archive);
             let _ = std::fs::write(w2.join("unpacked.done"), b"");
         }
-        gamebanana::install(&loader, &out, &d2, &e2, &name, mod_id, &owned, variant.as_deref())
+        gamebanana::install(&loader, &out, &d2, &e2, &name2, mod_id, &owned, variant.as_deref())
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;
@@ -10857,13 +10837,13 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
     let files = files?;
     let rec = mods::ModRec {
         full: key.clone(),
-        name: d.name.clone(),
+        name,
         version: if file.version.is_empty() { file.name.clone() } else { file.version.clone() },
         files,
         dep: false,
         place: place.clone(),
         loader: src.loader.record(),
-        icon: d.icon.clone(),
+        icon: gb.icon,
         needed_by: vec![],
         added: file.added,
     };
@@ -10922,62 +10902,6 @@ fn mods_setup_busy(id: &str, recomp: &str) -> bool {
     setup_busy(id) || setup_busy(recomp)
 }
 
-/// What the update check found: the mods with a newer version, by `full`, and the mods whose store
-/// didn't answer. Those aren't "no update": the window keeps what it knew about them and asks again.
-#[derive(Serialize, Default)]
-struct ModUpdates {
-    found: HashMap<String, mods::Upd>,
-    failed: Vec<String>,
-}
-
-/// The installed mods of a game that have a newer version. Thunderstore from its list (kept for an
-/// hour); GameBanana from each mod's files (kept for six hours). A store the game no longer names
-/// isn't asked: its mods can't be installed from here anyway.
-#[tauri::command]
-async fn mods_updates(st: State<'_, App>, id: String) -> Res<ModUpdates> {
-    let recs = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
-    let mut out = ModUpdates::default();
-    if recs.is_empty() {
-        return Ok(out);
-    }
-    let GameMods { src, .. } = game_mods(&st, &id)?;
-    let ts: Vec<&mods::ModRec> = recs.iter().filter(|r| !r.full.starts_with("gb:")).collect();
-    let asked = !ts.is_empty() && !src.community.is_empty();
-    let all = if asked { mods::list(&st.http, &st.dir, &src.community).await.ok() } else { Some(vec![]) };
-    let Some(all) = all else {
-        out.failed = ts.iter().map(|r| r.full.clone()).collect();
-        return Ok(gb_updates(&st, &recs, &src, out).await);
-    };
-    for r in ts {
-        let found = all.iter().find(|p| p.full == r.full).and_then(|p| mods::newer(&r.version, p));
-        if let Some(version) = found {
-            out.found.insert(r.full.clone(), mods::Upd { version, file: 0 });
-        }
-    }
-    Ok(gb_updates(&st, &recs, &src, out).await)
-}
-
-/// The GameBanana part of the update check, added to `out`.
-async fn gb_updates(st: &App, recs: &[mods::ModRec], src: &mods::Source, mut out: ModUpdates) -> ModUpdates {
-    use futures_util::StreamExt;
-    let gb: Vec<(String, u64, u64)> = recs.iter().filter(|r| r.added > 0 && src.gamebanana != 0).filter_map(|r| Some((r.full.clone(), r.full.strip_prefix("gb:")?.parse().ok()?, r.added))).collect();
-    let (http, dir) = (&st.http, &st.dir);
-    // Err(full): GameBanana didn't answer about that mod.
-    let one = |(full, mid, added): (String, u64, u64)| async move {
-        let Some(files) = gamebanana::files_for_updates(http, dir, mid).await else { return Err(full) };
-        Ok(gamebanana::newer(added, &files).map(|u| (full, u)))
-    };
-    // A few at a time: with nothing kept yet, ten mods one after another would keep the first check slow.
-    let answers: Vec<Result<Option<(String, mods::Upd)>, String>> = futures_util::stream::iter(gb).map(one).buffer_unordered(4).collect().await;
-    for a in answers {
-        match a {
-            Ok(found) => out.found.extend(found),
-            Err(full) => out.failed.push(full),
-        }
-    }
-    out
-}
-
 const MODS_BUSY: &str = "Wait until the mod finishes going in or coming out, then try again.";
 
 /// A mod is going in or coming out for the game or, given a recomp's id, for any of its games.
@@ -11003,9 +10927,11 @@ fn mod_rec(st: &App, id: &str, full: &str) -> (Option<mods::ModRec>, Vec<String>
     (mine, others)
 }
 
-/// Install a mod (and the mods it needs) from Thunderstore.
+/// Install a mod (and the mods it needs) from Thunderstore. `pkgs`: the mod and the ones it needs,
+/// as the Thunderstore plugin (`plugin`) described them; their addresses are checked against that
+/// plugin's sites.
 #[tauri::command]
-async fn mod_install(st: State<'_, App>, id: String, full: String, update: Option<bool>) -> Res<Vec<mods::ModRec>> {
+async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: String, pkgs: Vec<mods::Pkg>, update: Option<bool>) -> Res<Vec<mods::ModRec>> {
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
@@ -11018,20 +10944,22 @@ async fn mod_install(st: State<'_, App>, id: String, full: String, update: Optio
     if src.community.is_empty() {
         return Err(Error::Msg("This game doesn't take mods from the launcher.".into()));
     }
-    let all = mods::list(&st.http, &st.dir, &src.community).await?;
+    mods::pkgs_ok(&full, &pkgs)?;
     let have = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
     // An update of a mod taken out while this waited its turn (with the mod that needed it, say)
     // would come back as one the player picked.
     if update == Some(true) && !have.iter().any(|m| m.full == full) {
         return Err(Error::Msg("That mod isn't installed anymore.".into()));
     }
-    let done = mods::install(&all, &full, &have, &dir, &install, |p| mod_download(st.http.clone(), p)).await?;
+    let done = mods::install(&pkgs, &full, &have, &dir, &install, |p| mod_download(st.dir.clone(), plugin.clone(), p)).await?;
+    // The mods not installed before: who needs them is only what this install says.
+    let fresh: Vec<String> = done.recs.iter().filter(|r| !have.iter().any(|h| h.full == r.full)).map(|r| r.full.clone()).collect();
     {
         let mut l = st.lib.lock().unwrap();
         let list = l.mods.entry(id.clone()).or_default();
         list.retain(|x| !done.recs.iter().any(|m| m.full == x.full));
         list.extend(done.recs.iter().cloned());
-        mods::link(list, &done.needs, &all);
+        mods::link(list, &done.needs, &pkgs, &fresh);
     }
     // Not saved: the records on disk still name the old files, so they stay.
     if st.try_save().is_ok() {
@@ -11042,16 +10970,29 @@ async fn mod_install(st: State<'_, App>, id: String, full: String, update: Optio
     Ok(done.recs)
 }
 
-/// One mod's zip from Thunderstore.
-async fn mod_download(http: reqwest::Client, p: mods::Pkg) -> Res<Vec<u8>> {
-    if !p.url.starts_with("https://thunderstore.io/") && !p.url.starts_with("https://gcdn.thunderstore.io/") {
-        return Err(Error::Msg("That mod's download isn't on Thunderstore.".into()));
-    }
-    let r = http.get(&p.url).timeout(std::time::Duration::from_secs(120)).send().await?;
+/// One mod's zip from Thunderstore, from the address the plugin gave, checked against its sites.
+async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>> {
+    use futures_util::StreamExt;
+    let r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, std::time::Duration::from_secs(30 * 60)).await?;
     if !r.status().is_success() {
         return Err(Error::Msg(format!("Thunderstore answered {} for {}", r.status().as_u16(), p.name)));
     }
-    Ok(r.bytes().await?.to_vec())
+    // The zip is unpacked from memory, so a size the site gives that's too big stops it at once,
+    // and a stream that runs past the cap stops there.
+    let too_big = || Error::Msg("That file is too big to install from here.".into());
+    if r.content_length().is_some_and(|n| n > mods::MAX_ZIP) {
+        return Err(too_big());
+    }
+    let mut out = Vec::new();
+    let mut body = r.bytes_stream();
+    while let Some(chunk) = body.next().await {
+        let chunk = chunk?;
+        if (out.len() + chunk.len()) as u64 > mods::MAX_ZIP {
+            return Err(too_big());
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
 }
 
 /// Takes a mod out. Answers with the names of the mods that came out with it, so the window can say so.
@@ -13243,14 +13184,18 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        // Pictures through the disk cache: rlimg://<address>.
+        // Pictures through the disk cache: rlimg://<address>. One a mod store's plugin named comes with
+        // ?stay (app.js modMedia): only its own address was checked against the plugin's sites, so a
+        // redirect isn't followed.
         .register_asynchronous_uri_scheme_protocol("rlimg", |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let raw = req.uri().path().trim_start_matches('/').to_string();
+            let stay = req.uri().query() == Some("stay");
             tauri::async_runtime::spawn(async move {
                 let st = app.state::<App>();
                 let url = media::decode(&raw);
-                let resp = match media::get(&st.http, &st.dir.join("cache/img"), &url).await {
+                let http = if stay { net::hop_client() } else { &st.http };
+                let resp = match media::get(http, &st.dir.join("cache/img"), &url).await {
                     Some(b) => tauri::http::Response::builder()
                         .header("Content-Type", media::mime(&b))
                         .header("Cache-Control", "max-age=31536000")
@@ -13712,8 +13657,8 @@ pub fn run() {
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
-            copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
-            mod_install, mod_remove, mods_updates, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
@@ -13722,7 +13667,7 @@ pub fn run() {
             convert_cancel, looks_info, set_look, look_picture, ui_data,
             reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
             cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
-            adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, mods_all, gb_mod, gb_install
+            adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_install
         ])
         .build(tauri::generate_context!())
         .expect("RecompLauncher couldn't start")

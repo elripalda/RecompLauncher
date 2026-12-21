@@ -448,7 +448,8 @@ label, so moving a job to a newer runner does not change them. The workflow alon
   SDL is the only reader (WebKitGTK's could spin a core at 100% after a controller reconnected, #709).
 - `src-tauri/src/media.rs` keeps cover art on disk and copies screenshots to the clipboard.
 - `src-tauri/src/ingame.rs` handles the quick menu, hotkeys and taking screenshots.
-- `src-tauri/src/mods.rs` installs mods from Thunderstore and `gamebanana.rs` from GameBanana;
+- `src-tauri/src/mods.rs` installs Thunderstore mods and `gamebanana.rs` GameBanana mods, from
+  what the stores' plugins (`plugins/`) say; `ui/stores.js` asks those plugins' hidden pages.
   `info.rs` reads Wikipedia; `discord.rs` sets the Discord status.
 - `src-tauri/src/files.rs` lists drives and folders for the launcher's file browser.
 - `src-tauri/src/saves.rs` finds where each game saves and keeps copies; `cloud.rs` signs the PC in to a
