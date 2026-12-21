@@ -22,7 +22,7 @@ function screenOf(w, h, { dpr = 1, size, droid = false } = {}) {
     screen: { width: w / dpr, height: h / dpr }, devicePixelRatio: dpr,
     innerWidth: w / dpr, innerHeight: h / dpr,
     root: { clientWidth: w / dpr, clientHeight: h / dpr, style: { setProperty() {} } },
-    android: () => droid, mobile: () => droid, zoomed: () => false, stage: () => st,
+    android: () => droid, ios: () => false, mobile: () => droid, zoomed: () => false, stage: () => st,
     setTimeout, clearTimeout,
   });
   vm.runInContext(line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('fit'), c);

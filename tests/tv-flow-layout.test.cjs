@@ -119,8 +119,9 @@ test("Arc's cases are thin cards with no sides, so none stands inside the face o
   assert.ok(css.includes('.tv-flow.lay-arc .wl{display:none}'));
 });
 
-test('on Linux each case has a 3D space of its own, stacked nearest the one in front highest', () => {
-  // WebKitGTK leaves the top of Open's turned cases undrawn when they share one 3D space.
+test('on Linux, and on an iPhone or iPad, each case has a 3D space of its own, stacked nearest the one in front highest', () => {
+  // WebKitGTK leaves the top of Open's turned cases undrawn when they share one 3D space. An iPhone's
+  // engine is WebKit too, and is given the same drawing.
   for (const v of ['', 'flat', 'arc']) {
     const { at } = flow(v);
     const z = (d) => +at(d).css.match(/--z:(\d+)/)[1];
@@ -130,10 +131,10 @@ test('on Linux each case has a 3D space of its own, stacked nearest the one in f
     }
   }
   assert.ok(tv.includes("      c.style.setProperty('--z', g.z);\n"));
-  assert.ok(css.includes('body.linux .tv-flow,body.linux .tv-flow.lay-flat,body.linux .tv-flow.lay-arc{perspective:none}'));
-  assert.ok(css.includes('body.linux .tv-stage .tv-flow-row{transform-style:flat;perspective:calc(1200px / var(--fk,1));perspective-origin:0 calc(0.06 * (var(--H,1080px) - 216px) / var(--fk,1) + 369px)}'));
-  assert.ok(css.includes('body.linux .tv-stage .tv-flow.lay-flat .tv-flow-row,body.linux .tv-stage .tv-flow.lay-arc .tv-flow-row{perspective:calc(1500px / var(--fk,1))}'));
-  assert.ok(css.includes('body.linux .tv-stage .tv-flow-row .tv-fcase{z-index:var(--z,1)}'));
+  assert.ok(css.includes(':is(body.linux,html.ios) .tv-flow,:is(body.linux,html.ios) .tv-flow.lay-flat,:is(body.linux,html.ios) .tv-flow.lay-arc{perspective:none}'));
+  assert.ok(css.includes(':is(body.linux,html.ios) .tv-stage .tv-flow-row{transform-style:flat;perspective:calc(1200px / var(--fk,1));perspective-origin:0 calc(0.06 * (var(--H,1080px) - 216px) / var(--fk,1) + 369px)}'));
+  assert.ok(css.includes(':is(body.linux,html.ios) .tv-stage .tv-flow.lay-flat .tv-flow-row,:is(body.linux,html.ios) .tv-stage .tv-flow.lay-arc .tv-flow-row{perspective:calc(1500px / var(--fk,1))}'));
+  assert.ok(css.includes(':is(body.linux,html.ios) .tv-stage .tv-flow-row .tv-fcase{z-index:var(--z,1)}'));
   // Elsewhere the stacking is left to the shared 3D space: --z is used by the Linux rule alone.
   assert.equal(css.match(/var\(--z\b/g).length, 1);
   assert.doesNotMatch(tv, /zIndex/);
@@ -150,6 +151,6 @@ test("Linux's view of the row is the view .tv-flow gives elsewhere (worked out f
   }
 });
 
-test('on Linux Open draws its cases without sides, as Arc does; Flat keeps them', () => {
-  assert.ok(css.includes('body.linux .tv-flow:not(.lay-flat):not(.lay-arc) .tv-fcase .wl{display:none}'));
+test('on Linux and iOS Open draws its cases without sides, as Arc does; Flat keeps them', () => {
+  assert.ok(css.includes(':is(body.linux,html.ios) .tv-flow:not(.lay-flat):not(.lay-arc) .tv-fcase .wl{display:none}'));
 });

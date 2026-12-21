@@ -252,7 +252,11 @@
     st.classList.toggle('shorter', H < 880);
     // Cover Flow and its caption take about 800 of the stage's height under the bar; on a shorter
     // stage (a phone held sideways, or Larger) the whole row is drawn down to fit, never cut.
-    st.style.setProperty('--fk', Math.min(1, Math.max(0.5, (H - 256) / 800)).toFixed(3));
+    // An iPad's screen is taller for its width than a TV's, and so is its stage: there the row is
+    // drawn up by as much as the stage is taller than the size it was fitted to, where it stood at a
+    // TV's size with an empty band over it and another under its caption.
+    const flowMax = ios() ? Math.max(1, H / h) : 1;
+    st.style.setProperty('--fk', Math.min(flowMax, Math.max(0.5, (H - 256) / 800)).toFixed(3));
     TV.h = H;
     if (zoomed()) {
       // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
@@ -448,10 +452,10 @@
   const heroOf = (a) => (a ? media(a.hero || a.cover) : '');
   // A wide card's picture (420 wide on the stage). On a phone or tablet it's sized for the screen
   // as the stage is scaled (sharpOf), which is often a smaller copy that decodes far quicker.
-  const wideArt = (a) => (!a || !(a.hero || a.cover) ? '' : media(android() ? sharpOf(a.hero || a.cover, 460 * (TV.k || 1)) : thumbOf(a.hero || a.cover, 960)));
+  const wideArt = (a) => (!a || !(a.hero || a.cover) ? '' : media(mobile() ? sharpOf(a.hero || a.cover, 460 * (TV.k || 1)) : thumbOf(a.hero || a.cover, 960)));
   // A game's Grid picture (the website's wide picture, made with the game's title in it), sized the
   // same way: on a wide tile it shows whole, with no name written over it.
-  const gridArt = (a) => (!a || !a.grid ? '' : media(android() ? sharpOf(a.grid, 460 * (TV.k || 1)) : thumbOf(a.grid, 960)));
+  const gridArt = (a) => (!a || !a.grid ? '' : media(mobile() ? sharpOf(a.grid, 460 * (TV.k || 1)) : thumbOf(a.grid, 960)));
   // ---------- colour from the cover ----------
   // Each game's cover gives the page its colours: a light accent (buttons, the line over the
   // title, the glow) and a deep shade that tints the backdrop. Worked out once per cover from a
@@ -564,14 +568,14 @@
     // Only Easy Setup and the versions count on a card (icons when both); Great on Deck and the
     // project's state are on the game's page.
     const easy = !rank && !j && !S.library[a.id] && easyTag(a) ? `<span class="tv-easyb${vers ? ' ico' : ''}" title="${esc(t('Easy Setup'))}" aria-label="${esc(t('Easy Setup'))}">${svg('disc', 16)}${vers ? '' : esc(t('Easy Setup'))}</span>` : '';
-    // The cover's own colour glowing behind it when it's in focus: not on Android, where a blurred
-    // picture behind every cover, faded in and out on each move, cost a phone's graphics chip more
+    // The cover's own colour glowing behind it when it's in focus: not on a phone or tablet, where a
+    // blurred picture behind every cover, faded in and out on each move, cost its graphics chip more
     // than it gave (the focus ring and the backdrop already carry the game's colour there).
     const pic = wide ? gridArt(a) || wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '';
     const name = shownName(a);
     const conId = newConId();
     const con = consoleLine(a, 'tv-con', conId);
-    return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>
+    return `<div class="tv-cell">${pic && !mobile() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>
       <span class="ph">${esc(name)}</span>${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${con}${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
@@ -1201,8 +1205,9 @@
     const s = g.s || 1, al = Math.max(0, Math.min(1, g.al)), dim = g.dim, hide = al <= 0;
     const tf = `translate3d(${g.x.toFixed(1)}px,${(g.y || 0).toFixed(1)}px,${(g.z || 0).toFixed(1)}px) rotateY(${(g.ry || 0).toFixed(2)}deg)`
       + (g.rz ? ` rotateZ(${g.rz.toFixed(2)}deg)` : '') + (s !== 1 ? ` scale3d(${s.toFixed(3)},${s.toFixed(3)},${s.toFixed(3)})` : '');
-    // How high it stacks, nearer the one in front higher. Used on Linux only, where each case is
-    // drawn in a 3D space of its own (see tv.css) and this is what puts one over another.
+    // How high it stacks, nearer the one in front higher. Used on Linux and on an iPhone or iPad,
+    // where each case is drawn in a 3D space of its own (see tv.css) and this is what puts one over
+    // another.
     const z = 1000 - Math.round(a * 100);
     return { css: `transform:${tf};--z:${z};--al:${al.toFixed(3)};--dim:${dim.toFixed(3)}${hide ? ';visibility:hidden' : ''}`, tf, z, al, dim, hide };
   }
@@ -1332,7 +1337,7 @@
     im.src = src;
     PRE.set(src, im);
     // Full-size backdrops are big: a phone keeps fewer of them ready.
-    if (PRE.size > (android() ? 16 : 60)) PRE.delete(PRE.keys().next().value);
+    if (PRE.size > (mobile() ? 16 : 60)) PRE.delete(PRE.keys().next().value);
   }
   // Whether this window must leave controllers to the core; null until it answers. On Windows,
   // while SDL reads them, asking for gamepads starts WebView2's own controller reading, and that
@@ -1494,8 +1499,8 @@
     const old = stage(), r = faceOf(el);
     // Drawn on the processor, both pages are painted again at every size on the way (flying back
     // out to the Library drew 11 to 13 frames a second), so there the game's page simply opens.
-    if (android() && !calm() && !cpuDraw() && old && r.width) return flyLight(el, id, old, r);
-    if (calm() || android() || cpuDraw() || !old || !r.width) return go('game', id);
+    if (mobile() && !calm() && !cpuDraw() && old && r.width) return flyLight(el, id, old, r);
+    if (calm() || mobile() || cpuDraw() || !old || !r.width) return go('game', id);
     const a = libAppOf(id), D = FLY.D;
     sfx('open');
     TV.flying = true;
@@ -3546,8 +3551,8 @@
     // way in short. It waits until the page is in.
     clearTimeout(TV.inWait);
     const inLeft = (TV.inUntil || 0) - performance.now();
-    if (keep && android() && inLeft > 0) { TV.inWait = setTimeout(() => draw(true), inLeft + 20); return; }
-    if (!keep) TV.inUntil = android() && !calm() ? performance.now() + 600 : 0;
+    if (keep && mobile() && inLeft > 0) { TV.inWait = setTimeout(() => draw(true), inLeft + 20); return; }
+    if (!keep) TV.inUntil = mobile() && !calm() ? performance.now() + 600 : 0;
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
@@ -3561,7 +3566,7 @@
     // A phone or tablet patches the page that's up in place when something changes (a download, the
     // list, a count): its pictures stay decoded and on screen. Building the whole page again made
     // every cover blink while the new copies decoded.
-    const patch = keep && old && android() && !old.classList.contains('leaving');
+    const patch = keep && old && mobile() && !old.classList.contains('leaving');
     if (!patch) fresh.innerHTML = html;
     // A screenshot or a sheet that's open stays open across a redraw.
     const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet', old) : [];
@@ -3574,7 +3579,7 @@
       for (const k of keepers) k.remove();
       morph(old, html);
       fresh = old;
-    } else if (old && !keep && android() && !calm()) {
+    } else if (old && !keep && mobile() && !calm()) {
       // A phone or tablet: the new page fades in over the old one, which stays under it until the new
       // one is all there, then goes. (Fading the old one out at the same time showed the dark screen
       // behind both for a moment: a blink on every page change.)

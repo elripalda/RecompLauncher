@@ -18,21 +18,26 @@ function withBody(classes, name) {
   return c;
 }
 
+// tv.js's own words for the system it runs on (android, ios, and mobile for either), reading S.os.
+const osLines = ['android', 'ios', 'mobile'].map((k) => tv.match(new RegExp(`^ {2}const ${k} = .*$`, 'm'))[0]).join('\n');
+
 // fly() as far as the camera starting: opening the page at once goes through go(); flying on reaches
 // libAppOf, which stops it there.
-function flyFrom(classes) {
+function flyFrom(classes, os = 'windows') {
   const c = withBody(classes, 'fly');
-  const opened = [];
+  const opened = [], lifted = [];
+  c.S = { os };
+  vm.runInContext(osLines, c);
   Object.assign(c, {
     TV: { flying: false },
     stage: () => ({}),
     faceOf: () => ({ left: 0, top: 0, width: 200, height: 300 }),
     calm: () => false,
-    android: () => false,
+    flyLight: (el, id) => lifted.push(id),
     go: (view, id) => opened.push([view, id]),
     libAppOf: () => { throw new Error('flying'); },
   });
-  return { c, opened };
+  return { c, opened, lifted };
 }
 
 test('on a graphics card a new page comes in with its entrance', () => {
@@ -63,3 +68,20 @@ test('on a graphics card, opening a game still flies the camera into it', () => 
   const { c } = flyFrom([]);
   assert.throws(() => c.fly({}, 'game-1'), /flying/);
 });
+
+// A phone's or tablet's graphics chip: only the cover lifts (flyLight), the page is never flown through.
+for (const os of ['android', 'ios']) {
+  test(`on a phone or tablet (${os}), opening a game lifts its cover instead of flying the camera`, () => {
+    const { c, opened, lifted } = flyFrom([], os);
+    c.fly({}, 'game-1');
+    assert.deepEqual(lifted, ['game-1']);
+    assert.deepEqual(opened, []);
+  });
+
+  test(`on a phone or tablet (${os}) drawn on the processor, the game's page simply opens`, () => {
+    const { c, opened, lifted } = flyFrom(['cpu-draw'], os);
+    c.fly({}, 'game-1');
+    assert.deepEqual(opened, [['game', 'game-1']]);
+    assert.deepEqual(lifted, []);
+  });
+}

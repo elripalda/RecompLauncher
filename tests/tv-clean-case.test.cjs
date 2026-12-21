@@ -29,7 +29,8 @@ test('it faces the player, and its top and bottom walls never draw over the cove
 });
 
 test('the light is a halo around the whole case, in the game\'s colour, never a shadow inside the box', () => {
-  assert.doesNotMatch(css, /\.tv-fcase\.f \.(plate|front)\{box-shadow/);
+  // (An iPhone or iPad is the one exception, where the halo can't be a filter: see the test below.)
+  assert.doesNotMatch(css, /(?<!html\.ios )\.tv-fcase\.f \.(plate|front)\{box-shadow/);
   const rule = css.slice(at(HALO)).split(/\r?\n/)[0];
   assert.match(rule, /drop-shadow\(0 0 44px color-mix\(in srgb,var\(--acc,#34F2E8\) 80%,transparent\)\)/);
   assert.match(rule, /!important;transition:filter \.2s ease!important\}$/);
@@ -41,4 +42,18 @@ test('the light is a halo around the whole case, in the game\'s colour, never a 
 test('engines that cannot mix colours get the same halo, without mixing', () => {
   const plain = css.slice(at('@supports not (color:color-mix(in srgb,red,blue)){'));
   assert.match(plain, /  body \.tv-stage \.tv-flow-row \.tv-fcase\.f\[data-f\]\{filter:drop-shadow\(0 0 14px rgba\(150,250,245,\.9\)\)/);
+});
+
+test('an iPhone or iPad draws the same halo as a shadow of the face, with no filter on the case', () => {
+  // Three drop-shadows in a row are worked out on the processor by its web engine, over the whole case.
+  const off = 'html.ios body .tv-stage .tv-flow-row .tv-fcase.f[data-f]{filter:none!important;transition:none!important}';
+  assert.ok(at(off) > at(HALO), 'after the halo rule, and more specific than it');
+  const shadow = css.slice(at('html.ios .tv-fcase.f .plate{box-shadow:')).split(/\r?\n/)[0];
+  const halo = css.slice(at(HALO)).split(/\r?\n/)[0];
+  // The same three lights, in the same order, as the filter everywhere else.
+  const lights = [...halo.matchAll(/drop-shadow\((.*?)\)(?= drop-shadow|!important)/g)].map((m) => m[1]);
+  assert.equal(lights.length, 3);
+  assert.ok(shadow.includes('box-shadow:' + lights.join(',') + '}'), shadow);
+  const plain = css.slice(at('@supports not (color:color-mix(in srgb,red,blue)){'));
+  assert.match(plain, /  html\.ios \.tv-fcase\.f \.plate\{box-shadow:0 0 14px rgba\(150,250,245,\.9\),0 0 44px rgba\(52,242,232,\.8\),0 24px 30px rgba\(0,0,0,\.5\)\}/);
 });

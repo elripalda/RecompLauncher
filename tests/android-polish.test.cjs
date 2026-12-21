@@ -45,13 +45,13 @@ test('Full Big Picture on a phone: the stage is zoomed, not scaled, so it is dra
 });
 
 test('Full Big Picture on a phone patches the page in place when something changes, so covers never blink', () => {
-  assert.match(tv, /const patch = keep && old && android\(\) && !old\.classList\.contains\('leaving'\);/);
+  assert.match(tv, /const patch = keep && old && mobile\(\) && !old\.classList\.contains\('leaving'\);/);
   assert.match(tv, /if \(patch\) \{\n\s+\/\/[^\n]*\n\s+for \(const k of keepers\) k\.remove\(\);\n\s+morph\(old, html\);/);
 });
 
 test('Full Big Picture on a phone opens a game with a fade, not the camera flying through the page', () => {
   // The cover alone lifts (flyLight, tests/android-tv-open.test.cjs); the page is never blown up.
-  assert.match(tv, /if \(calm\(\) \|\| android\(\) \|\| cpuDraw\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
+  assert.match(tv, /if \(calm\(\) \|\| mobile\(\) \|\| cpuDraw\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
   assert.match(tv, /fresh\.animate\(\[\{ opacity: 0 \}, \{ opacity: 1 \}\], \{ duration: 200/);
 });
 

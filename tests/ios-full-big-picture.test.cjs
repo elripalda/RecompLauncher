@@ -1,0 +1,100 @@
+// The big-screen Big Picture mode on an iPhone or iPad (the one PCs and tablets have, drawn sideways):
+// it draws for a phone's graphics chip the way Android's does, Cover Flow fills an iPad's taller
+// screen, and a long fact in a game's About box goes onto a second line instead of out of the box.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
+const fn = (name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
+const line = (start) => tv.split('\n').find((l) => l.trimStart().startsWith(start)) + '\n';
+const OS = line('const android =') + line('const ios =') + line('const mobile =');
+
+// tv.js's own stageSize and fit on a screen of w x h points, as the system named.
+function fitOn(os, w, h, dpr) {
+  const props = {}, style = { setProperty: (k, v) => { props[k] = v; } };
+  const st = { style, classList: { toggle() {} } };
+  const c = vm.createContext({
+    S: { os, settings: {} },
+    TV: {}, CUT: { side: 0 },
+    screen: { width: w, height: h }, devicePixelRatio: dpr,
+    innerWidth: w, innerHeight: h,
+    root: { clientWidth: w, clientHeight: h, style: { setProperty() {} } },
+    zoomed: () => false, stage: () => st,
+    setTimeout, clearTimeout,
+  });
+  vm.runInContext(OS + line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('fit'), c);
+  c.fit();
+  return { fk: Number(props['--fk']), H: c.TV.h, W: c.TV.w };
+}
+
+test('an iPad draws Cover Flow up to fill its taller screen', () => {
+  const pad = fitOn('ios', 1194, 834, 2);
+  assert.deepEqual([pad.W, pad.H], [2133, 1490]);
+  assert.ok(pad.fk > 1.2 && pad.fk < 1.3, String(pad.fk));
+  // The row (738 at full size) and the bar and hints (216) still fit the stage's height.
+  assert.ok(738 * pad.fk + 216 < pad.H);
+});
+
+test('an iPhone held sideways keeps Cover Flow drawn down to fit, as before', () => {
+  for (const [w, h] of [[932, 430], [852, 393], [844, 390], [667, 375]]) {
+    const phone = fitOn('ios', w, h, 3);
+    assert.ok(phone.fk > 0.79 && phone.fk < 0.82, `${w}x${h}: ${phone.fk}`);
+  }
+});
+
+test('an Android tablet and a 16:10 monitor keep Cover Flow at its own size', () => {
+  assert.equal(fitOn('android', 1194, 834, 2).fk, 1);
+  assert.equal(fitOn('windows', 1920, 1200, 1).fk, 1);
+  assert.equal(fitOn('linux', 2560, 1600, 1).fk, 1);
+});
+
+// What a line of tv.js picks on each system: the line is run as written, with S.os set.
+function pick(lineStart, os, more) {
+  const c = vm.createContext(Object.assign({ S: { os }, TV: { k: 0.5 } }, more));
+  vm.runInContext(OS + line(lineStart), c);
+  return c;
+}
+
+test('a wide picture is sized for the screen on an iPhone, as on Android', () => {
+  const more = { media: (u) => u, sharpOf: (u, css) => `sharp:${u}:${css}`, thumbOf: (u, w) => `thumb:${u}:${w}` };
+  const art = (os) => vm.runInContext("wideArt({ hero: 'h.jpg' })", pick('const wideArt =', os, more));
+  assert.equal(art('ios'), 'sharp:h.jpg:230');
+  assert.equal(art('android'), 'sharp:h.jpg:230');
+  assert.equal(art('windows'), 'thumb:h.jpg:960');
+});
+
+test('an iPhone keeps as few full-size backdrops ready as an Android phone', () => {
+  const kept = (os) => {
+    const c = vm.createContext({ S: { os }, Image: function Image() {} });
+    vm.runInContext(OS + line('const PRE =') + fn('preload') + "for (let i = 0; i < 100; i++) preload('p' + i); this.n = PRE.size;", c);
+    return c.n;
+  };
+  assert.equal(kept('ios'), 16);
+  assert.equal(kept('android'), 16);
+  assert.equal(kept('windows'), 60);
+});
+
+test('what only Android can answer is still asked of Android alone', () => {
+  // The web engine's version (Chrome), Android's own insets and orientation, its Back button and
+  // its doubled controller keys.
+  assert.match(tv, /const zoomed = \(\) => android\(\) && engine >= 128;/);
+  assert.match(tv, /if \(android\(\)\) invoke\('android_orientation'/);
+  assert.match(tv, /if \(backHooked \|\| !android\(\) \|\| !app \|\| !app\.onBackButtonPress\) return;/);
+  assert.match(tv, /const keyTwin = \(e, b\) => android\(\) && padHere\(\)/);
+});
+
+test('a long fact in the About box wraps inside its half of the box', () => {
+  const dd = css.match(/^\.tv-igdb dd\{[^}]*\}/m)[0];
+  assert.match(dd, /white-space:normal/);
+  assert.match(dd, /overflow:visible/);
+  assert.match(dd, /text-align:start/);
+  // Its cell is as wide as its column, so the fact has a width to wrap at.
+  assert.match(css, /^\.tv-panel\.tv-igdb dl div\{[^}]*align-items:stretch/m);
+  assert.match(css, /^\.tv-igdb dl\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/m);
+  // It comes after the side panel's one-line rule it overrides.
+  assert.ok(css.indexOf('.tv-igdb dd{') > css.indexOf('.tv-panel dd{'));
+});

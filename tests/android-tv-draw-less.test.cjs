@@ -1,5 +1,5 @@
-// Android's Big Picture draws less: no blurred cover glow behind each cover, and a page coming in
-// animates only its first tiles one by one. PCs keep both.
+// Big Picture on a phone or tablet (Android, iPhone, iPad) draws less: no blurred cover glow behind
+// each cover, and a page coming in animates only its first tiles one by one. PCs keep both.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,19 +9,20 @@ const vm = require('node:vm');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
 // The glow's picture is the cover (or, with Grid art, the picture the tile shows: pic).
-const cellLine = tv.split('\n').find((l) => /return `<div class="tv-cell">\$\{(?:a\.cover|pic) && !android\(\)/.test(l));
+const cellLine = tv.split('\n').find((l) => /return `<div class="tv-cell">\$\{(?:a\.cover|pic) && !mobile\(\)/.test(l));
 
 function cell(os) {
   const c = vm.createContext({ S: { os }, cssUrl: String, media: String, thumbOf: (x) => x });
-  c.android = () => c.S.os === 'android';
-  const [, has, aura] = cellLine.match(/\$\{(a\.cover|pic) && !android\(\) \? (`<span class="aura[^`]*`) : ''\}/);
-  vm.runInContext(`this.f = (a) => { const pic = a.cover, wide = false; return ${has} && !android() ? ${aura} : ''; }`, c);
+  c.mobile = () => c.S.os === 'android' || c.S.os === 'ios';
+  const [, has, aura] = cellLine.match(/\$\{(a\.cover|pic) && !mobile\(\) \? (`<span class="aura[^`]*`) : ''\}/);
+  vm.runInContext(`this.f = (a) => { const pic = a.cover, wide = false; return ${has} && !mobile() ? ${aura} : ''; }`, c);
   return c.f({ cover: 'c.jpg' });
 }
 
-test('no blurred glow behind the covers on Android, as before on a PC', () => {
-  assert.ok(cellLine, 'the cell line checks android()');
+test('no blurred glow behind the covers on a phone or tablet, as before on a PC', () => {
+  assert.ok(cellLine, 'the cell line checks mobile()');
   assert.equal(cell('android'), '');
+  assert.equal(cell('ios'), '');
   assert.match(cell('windows'), /class="aura"/);
 });
 
