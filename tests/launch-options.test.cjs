@@ -56,7 +56,7 @@ test('every reason launch options are refused is translated', () => {
 // app.js's fail(), and its listener for the core's 'toast' event, in a sandbox: what the player is
 // shown when `run` is called with the error.
 function shownBy(run, error, t = String) {
-  const src = app.slice(app.indexOf('const WRAPPER_SAID = {'), app.indexOf('// Markdown from README sections'));
+  const src = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// Markdown from README sections'));
   const listener = app.match(/^T\.event\.listen\('toast', .*$/m)[0];
   const tf = (s, v) => t(s).replace(/\{(\w+)\}/g, (m, k) => v[k]);
   let shown = '';
@@ -82,6 +82,21 @@ test('a wrapper that didn\'t start comes with the system\'s own words', () => {
 
 test('every other way a wrapper fails names it', () => {
   for (const code of ['BLOCKED', 'UNSIGNED', 'DENIED', 'MEMORY']) assert.match(failSays(`WRAPPER_${code}|wrap.exe`), /wrap\.exe/);
+});
+
+// What the player can do about a program Smart App Control blocked, the same in every place.
+const UNSIGNED_FIX = 'Ask the game\'s developer to sign it. Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.';
+
+test('a wrapper Smart App Control blocked can be removed, or signed, or let through', () => {
+  assert.equal(failSays('WRAPPER_UNSIGNED|wrap.exe'), `Smart App Control blocked wrap.exe, because it isn't signed. It's set in this game's launch options: remove it there to play. ${UNSIGNED_FIX}`);
+});
+
+test('a game Smart App Control blocked is named, with what to do about it', () => {
+  assert.equal(failSays('GAME_UNSIGNED|hopper.exe'), `Smart App Control blocked hopper.exe, because it isn't signed. ${UNSIGNED_FIX}`);
+});
+
+test('Play from the tray menu says a block by Smart App Control in words too', () => {
+  assert.equal(toastEventSays('GAME_UNSIGNED|hopper.exe'), `Smart App Control blocked hopper.exe, because it isn't signed. ${UNSIGNED_FIX}`);
 });
 
 test('an error about something else is shown as it was', () => {
