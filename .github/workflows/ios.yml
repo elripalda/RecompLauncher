@@ -1,7 +1,10 @@
 name: iOS
 
 # Builds the iPhone test app (an unsigned .ipa). AltStore, SideStore or Sideloadly sign it with the
-# player's own Apple ID as they install it, so no certificate is needed here. It runs for every
+# player's own Apple ID as they install it, so no certificate is needed here. When the repo has the
+# IOS_CERT_P12, IOS_CERT_PASSWORD and IOS_PROFILE secrets (a development certificate and its
+# profile, both base64), a second .ipa signed with them is kept too: it installs straight from a
+# Mac (Finder or Xcode's device window) on the phones in that profile, with no Apple ID sign-in. It runs for every
 # change to code the iPhone app is built from: the Rust core (src-tauri/src) and the page (ui/) are
 # shared with Windows, Linux, Mac and Android, so a change made for a PC can break the iPhone app,
 # and this is where that shows. Also runs by hand. The .ipa is kept for a week: it's a test build.
@@ -125,3 +128,63 @@ jobs:
           name: ${{ matrix.artifact }}
           path: ${{ steps.ipa.outputs.path }}
           retention-days: 7
+
+      # The same app signed with the team's development certificate. Skipped when the secrets
+      # aren't there (forks, or before they're added): the unsigned .ipa above is always made.
+      - name: Sign the IPA
+        id: signed
+        env:
+          IOS_CERT_P12: ${{ secrets.IOS_CERT_P12 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROFILE: ${{ secrets.IOS_PROFILE }}
+          IPA: ${{ steps.ipa.outputs.path }}
+        run: |
+          if [ -z "$IOS_CERT_P12" ] || [ -z "$IOS_PROFILE" ]; then
+            echo "No signing secrets: only the unsigned .ipa is kept."
+            exit 0
+          fi
+          work="$RUNNER_TEMP/sign"
+          mkdir -p "$work"
+          kc="$work/sign.keychain-db"
+          kcpass=$(openssl rand -hex 16)
+          echo "$IOS_CERT_P12" | base64 --decode > "$work/cert.p12"
+          echo "$IOS_PROFILE" | base64 --decode > "$work/profile.mobileprovision"
+          security create-keychain -p "$kcpass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpass" "$kc"
+          security import "$work/cert.p12" -k "$kc" -P "$IOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$kc" | awk -F'"' '/Apple Development|iPhone Developer/{print $2; exit}')
+          test -n "$identity"
+          echo "Signing as: $identity"
+          # The app's entitlements are the profile's own (team, app id, debugging).
+          security cms -D -i "$work/profile.mobileprovision" > "$work/profile.plist"
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$work/profile.plist" > "$work/entitlements.plist"
+          rm -rf "$work/x" && mkdir "$work/x"
+          (cd "$work/x" && unzip -q "$GITHUB_WORKSPACE/$IPA")
+          app=$(find "$work/x/Payload" -maxdepth 1 -name '*.app' | head -1)
+          test -n "$app"
+          cp "$work/profile.mobileprovision" "$app/embedded.mobileprovision"
+          if [ -d "$app/Frameworks" ]; then
+            find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 |
+              xargs -0 -I{} codesign --force --sign "$identity" --keychain "$kc" --timestamp=none {}
+          fi
+          codesign --force --sign "$identity" --keychain "$kc" --timestamp=none \
+            --entitlements "$work/entitlements.plist" "$app"
+          codesign --verify --deep --strict "$app"
+          out="$RUNNER_TEMP/RecompLauncher-signed.ipa"
+          (cd "$work/x" && zip -qry "$out" Payload)
+          ls -l "$out"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
+      - if: steps.signed.outputs.path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}-signed
+          path: ${{ steps.signed.outputs.path }}
+          retention-days: 7
+
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/sign/sign.keychain-db" 2>/dev/null || true
