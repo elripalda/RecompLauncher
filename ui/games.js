@@ -117,7 +117,7 @@ function wearEdition(a) {
   // list carries (art only).
   const mine = (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === shown.id) || {};
   const art = Object.assign({}, shown, mine);
-  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(a, a._edWas, art, k);
+  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(a, a._edWas, art, k, true);
   const md = gameDesign(mine);
   if (md) a.media_design = md;
   if (conOf(shown)) a.origin = conOf(shown);
@@ -139,12 +139,14 @@ function subOf(id) {
 }
 const parentId = (id) => { const s = subOf(id); return s ? s.rid : id; };
 
-// One game's pictures of a kind, game and project (app.js pickArt picks between them): the game's,
-// else the recomp's. Its project picture only when the game has no picture of its own, or the
-// recomp's one project cover would make every game of a series look the same.
-function childArt(c, a, g, k) {
+// One game's pictures of a kind, game and project (app.js pickArt picks between them). An edition
+// with none of its own takes the recomp's: it's the same game (`same`). A pack's game doesn't, as the
+// pack's is the art of another of its games: it shows its name instead. The project's picture is the
+// project's look, not a game's, so it still fills in, only when the game has no picture of its own, or
+// the recomp's one project cover would make every game of a series look the same.
+function childArt(c, a, g, k, same) {
   const pk = 'project_' + k;
-  c[k] = g[k] || gameArt(a, k);
+  c[k] = g[k] || (same ? gameArt(a, k) : '');
   c[pk] = g[pk] || (g[k] ? '' : a[pk] || '');
 }
 
@@ -157,8 +159,8 @@ function gameDesign(x) {
   const m = x && x.media_design;
   return m && typeof m === 'object' && !Array.isArray(m) ? m : null;
 }
-// One game as an app the pages and tiles can show: the recomp's details, the game's name and art
-// (falling back to the recomp's). Not part of the version groups; Discover lists it through withGames.
+// One game as an app the pages and tiles can show: the recomp's details, the game's name and art.
+// Not part of the version groups; Discover lists it through withGames.
 function childApp(a, g) {
   // The catalog's art for the game wins over the core's list: that list is read once, as the
   // window opens or the Library changes, so art added to the website since (a series' covers)
@@ -178,7 +180,10 @@ function childApp(a, g) {
     c._consoles = [...new Set(g.editions.map((x) => x.console || x.origin).filter((x) => typeof x === 'string' && /^[a-z0-9]{1,12}$/.test(x)))];
     if (shownEditionId(a.id, g.lead)) c._edition = g.id;
   }
-  for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k);
+  for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k, false);
+  // The 4K copies are of the recomp's own backgrounds, so they follow the same rule.
+  delete c.hero_4k;
+  if (c.project_hero !== a.project_hero) delete c.project_hero_4k;
   // Its own media design; an edition's only once the player picked that edition.
   const md = gameDesign(mine);
   if (md && (!Array.isArray(g.editions) || c._edition)) c.media_design = md;
