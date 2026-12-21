@@ -1008,6 +1008,9 @@
   }
   // A setting that changes other rows: Settings and the group's page open on it are drawn again.
   function drawSettings() {
+    // A setting can finish saving after the big-screen Big Picture has taken over: nothing of this
+    // layout is there to draw then.
+    if (!P.on) return;
     drawView('settings');
     const s = P.subs[P.subs.length - 1];
     if (s && s.t === 'set') { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; }

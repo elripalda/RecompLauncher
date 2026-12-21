@@ -476,3 +476,12 @@ test('a touch, a key and coming back to the launcher ask an iPhone for sound aga
   assert.deepEqual(sounds('android').seen.listened, []);
   assert.deepEqual(sounds('windows').seen.listened, []);
 });
+
+test('a setting that finishes saving after the phone layout has closed draws nothing', () => {
+  // Picking Full and opening Big Picture straight after: the save came back to a layout that was gone.
+  let drawn = 0;
+  const c = vm.createContext({ P: { on: false, subs: [{ t: 'set' }] }, el: {}, drawView: () => { drawn++; }, paint: () => { drawn++; }, subHTML: () => '' });
+  vm.runInContext(fn(phone, 'drawSettings', '  '), c);
+  assert.doesNotThrow(() => c.drawSettings());
+  assert.equal(drawn, 0);
+});
