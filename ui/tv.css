@@ -812,10 +812,12 @@ body.light .tv-g-chips .tv-edchip .con-hint{border-top-color:rgba(14,22,38,.1)}
 /* Clipped, not display:none, while the chip is unfocused, so the list stays readable to a screen reader. */
 .tv-g-chips .tv-edchip:not(.f) .con-tip{width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
 /* The bottom bar's free end, naming the focused game's editions. */
-.tv-hints .tv-edbar{margin-left:auto;gap:10px;color:var(--tvsoft,#dbe5ee)}
+.tv-hints .tv-edbar{margin-left:auto;min-width:0;gap:10px;color:var(--tvsoft,#dbe5ee)}
 .tv-hints .tv-edbar+.end{margin-left:0}
+/* A long text ends in "…", so the buttons and "Hold for the quick menu" keep their place. */
+.tv-hints .tv-edbar-t{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tv-hints .tv-edbar b{font-weight:700;color:var(--tvink,#F4F8FC)}
-.tv-hints .tv-edbar em{margin:0}
+.tv-hints .tv-edbar em{margin:0 10px}
 .tv-hints .tv-edbar .con-dots{gap:0}
 .tv-hints .tv-edbar .con-dot{width:12px;height:12px}
 .tv-hints .tv-edbar .con-dots .con-dot+.con-dot{margin-left:-4px;box-shadow:0 0 0 2px var(--tvbg,#0b1220)}

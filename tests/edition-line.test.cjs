@@ -242,3 +242,15 @@ test('with Consoles Under Names off, the bottom bar says nothing either', () => 
   run(c, 'focus(el)');
   assert.equal(bar.html, '');
 });
+
+test('a long bottom bar text can shorten: it is one box of its own, beside the dots that never do', () => {
+  const c = tvCtx({ picked: true });
+  const { bar, cover } = tvPage(c);
+  c.el = cover('d3');
+  run(c, 'focus(el)');
+  assert.match(bar.html, /^<span class="tv-edbar"><span class="con-dots">(?:<i [^>]*><\/i>)+<\/span><span class="tv-edbar-t"><b>Nintendo Switch edition<\/b><em>·<\/em>Also on PlayStation 4<\/span><\/span>$/);
+  // The box gives way before the hints beside it, and ends in "…".
+  const css = read('tv.css');
+  assert.match(css, /\.tv-hints \.tv-edbar\{[^}]*min-width:0/);
+  assert.match(css, /\.tv-hints \.tv-edbar-t\{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis\}/);
+});

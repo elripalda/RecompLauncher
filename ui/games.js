@@ -330,7 +330,7 @@ function editionBar(a) {
   const named = played ? `<b>${esc(tf('{console} edition', { console: originName(played) }))}</b>` : '';
   const also = played && others.length ? `<em>·</em>${esc(tf('Also on {consoles}', { consoles: listOf(others) }))}` : '';
   const all = m.cons.map((o) => `<b>${esc(originName(o))}</b>`).join('<em>·</em>');
-  return `<span class="tv-edbar">${dots}${played ? named + also : all}</span>`;
+  return `<span class="tv-edbar">${dots}<span class="tv-edbar-t">${played ? named + also : all}</span></span>`;
 }
 // The longest list a console line opens; a fresh id for each line (a game can be on a page twice).
 const CON_ROWS = 8;
