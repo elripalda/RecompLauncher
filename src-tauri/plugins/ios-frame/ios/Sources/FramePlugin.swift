@@ -53,6 +53,8 @@ struct OpenArgs: Decodable {
 
 struct OrientArgs: Decodable {
   let mode: String
+  // false: iOS's clock goes and its Home bar dims (Big Picture). Left out, they stay.
+  let bars: Bool?
 }
 
 // Colours are "#RRGGBB". One left out stays as it was.
@@ -86,6 +88,14 @@ struct Opened: Encodable {
   let ok: Bool
 }
 
+// The room the clock, the camera and the Home bar take at each edge of the screen, in points.
+struct Edges: Encodable, Equatable {
+  let top: Double
+  let left: Double
+  let bottom: Double
+  let right: Double
+}
+
 // "iOS 27.2" and "iPhone17,3": the system as iOS names it and the model as Apple numbers it.
 struct Device: Encodable {
   let system: String
@@ -106,6 +116,23 @@ final class FrameBar: UITabBar {
   }
 }
 
+// A see-through view the size of the page, which iOS tells when the screen's safe area or size
+// changes (the phone turned, the clock's bar went or came back, a call's bar). The page's own way
+// of reading the safe area can be a step behind at those moments, so it is told from here.
+final class EdgeWatch: UIView {
+  var changed: (() -> Void)?
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    changed?()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    changed?()
+  }
+}
+
 class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   // The launcher's boot colour (#0B1220: `--bg` in ui/app.css, the window's colour in
   // tauri.conf.json and the launch screen's), behind the page until the page says otherwise.
@@ -122,6 +149,15 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   private var shown = false
   // The room last given to the page, so it's told only of a change.
   private var told = -1.0
+
+  // The launcher's mark over the page, exactly as the launch screen shows it, until the page has
+  // drawn its own start-up screen (`ready`): the app is never a bare colour while it loads.
+  private var splash: UIView?
+  // The edges last given to the page, so it's told only of a change.
+  private var edgesTold: Edges?
+  // Big Picture: no clock over it, and the Home bar dimmed.
+  private var immersive = false
+  private var barsHidden: Bool?
 
   private var watching = false
   // False until the app's first screen is up: opening the app isn't coming back to it.
@@ -168,10 +204,103 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     }
     // Nothing of the web view's own shows before the page has drawn: only the colour behind it.
     webview.isOpaque = false
+    cover(webview)
+    let edge = EdgeWatch(frame: webview.bounds)
+    edge.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    edge.isUserInteractionEnabled = false
+    edge.backgroundColor = .clear
+    edge.changed = { [weak self] in
+      // After this pass of layout, not inside it.
+      DispatchQueue.main.async { self?.edgesChanged() }
+    }
+    webview.insertSubview(edge, at: 0)
     dress()
     watch()
     tap.prepare()
     focus()
+  }
+
+  // MARK: The start
+
+  // The mark is the launch screen's: the same picture, the same size, in the middle of the screen.
+  private func cover(_ webview: WKWebView) {
+    let view = UIView(frame: webview.bounds)
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.backgroundColor = back
+    if let image = UIImage(named: "LaunchMark") {
+      let mark = UIImageView(image: image)
+      mark.contentMode = .scaleAspectFit
+      mark.frame = CGRect(x: 0, y: 0, width: 112, height: 112)
+      mark.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+      mark.autoresizingMask = [
+        .flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin,
+      ]
+      view.addSubview(mark)
+    }
+    webview.addSubview(view)
+    splash = view
+    // A page that never says it's ready is shown all the same, whatever state it's in.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.uncover() }
+  }
+
+  private func uncover() {
+    guard let view = splash else { return }
+    splash = nil
+    UIView.animate(
+      withDuration: 0.2, animations: { view.alpha = 0 }, completion: { _ in view.removeFromSuperview() })
+  }
+
+  // The page's start-up screen is drawn, with its mark where this one is.
+  @objc public func ready(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      self.uncover()
+      invoke.resolve()
+    }
+  }
+
+  // MARK: The edges
+
+  private func edgesNow() -> Edges {
+    let e = web?.safeAreaInsets ?? .zero
+    return Edges(top: Double(e.top), left: Double(e.left), bottom: Double(e.bottom), right: Double(e.right))
+  }
+
+  private func edgesChanged() {
+    chrome()
+    let now = edgesNow()
+    if now == edgesTold { return }
+    edgesTold = now
+    say("window.iosSafe && window.iosSafe({top:\(now.top),left:\(now.left),bottom:\(now.bottom),right:\(now.right)})")
+  }
+
+  @objc public func edges(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      let now = self.edgesNow()
+      self.edgesTold = now
+      invoke.resolve(now)
+    }
+  }
+
+  // iOS's clock and Home bar. An iPhone held sideways has no clock, as in iOS's own apps (the
+  // window library's controller would keep it); Big Picture has none either way up.
+  private func chrome() {
+    guard let root = manager.viewController else { return }
+    let size = root.view.bounds.size
+    let phone = UIDevice.current.userInterfaceIdiom == .phone
+    let hide = immersive || (phone && size.width > size.height)
+    if hide == barsHidden { return }
+    barsHidden = hide
+    flag(root, "setPrefersStatusBarHidden:", hide)
+    flag(root, "setPrefersHomeIndicatorAutoHidden:", immersive)
+  }
+
+  // The window's controller is the window library's (tao), which keeps these in properties of its
+  // own. Swift can't see them, so their setters are called by name.
+  private func flag(_ root: UIViewController, _ name: String, _ on: Bool) {
+    let setter = NSSelectorFromString(name)
+    guard root.responds(to: setter), let imp = root.method(for: setter) else { return }
+    typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+    unsafeBitCast(imp, to: Setter.self)(root, setter, on)
   }
 
   // A game controller's buttons reach the page only while the web view is the one iOS sends keys
@@ -197,6 +326,11 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     root.view.window?.backgroundColor = back
     root.overrideUserInterfaceStyle = style
     root.view.window?.overrideUserInterfaceStyle = style
+    // The window's tint as well as the bar's: a Liquid Glass bar colours the tab that's on from
+    // what it inherits, and comes out system blue with only its own set.
+    if let tint = tint {
+      root.view.window?.tintColor = tint
+    }
     root.setNeedsStatusBarAppearanceUpdate()
   }
 
@@ -402,6 +536,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
         }
         bar.setItems(items, animated: false)
       }
+      self.dress()
       if let key = on, let i = self.keys.firstIndex(of: key), let items = bar.items, i < items.count {
         bar.selectedItem = items[i]
       }
@@ -416,6 +551,13 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
         bar.selectedItem = items[i]
       }
       invoke.resolve()
+    }
+  }
+
+  // The bar's room as it is, for a look that changes nothing.
+  @objc public func room(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      invoke.resolve(self.room())
     }
   }
 
@@ -488,6 +630,11 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   @objc public func orient(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(OrientArgs.self)
     DispatchQueue.main.async {
+      if let bars = args.bars {
+        self.immersive = !bars
+        self.barsHidden = nil
+        self.chrome()
+      }
       self.turn(args.mode)
       invoke.resolve()
     }

@@ -97,3 +97,40 @@ test('a game is only kept once the store took its link', () => {
   const refused = install.slice(handed, kept);
   assert.match(refused, /return Err\(Error::Msg\(if store == "sidestore" \{ NO_SIDESTORE \} else \{ NO_ALTSTORE \}\.into\(\)\)\);/);
 });
+
+test('the start hands over without a bare screen: launch screen, the app, then the page, one mark in one place', () => {
+  // The launch screen and the app both draw the picture named LaunchMark, 112 points, in the middle.
+  assert.match(storyboard, /<imageView [^>]*image="LaunchMark"/);
+  assert.match(storyboard, /firstAttribute="width" constant="112"/);
+  assert.match(storyboard, /firstAttribute="centerY" secondItem="5EZ-qb-Rvc" secondAttribute="centerY"/);
+  assert.match(storyboard, /<image name="LaunchMark" width="112" height="112"\/>/);
+  const step = read('src-tauri/ios/after-init.sh');
+  assert.match(step, /cp -R src-tauri\/ios\/LaunchMark\.imageset "\$apple\/Assets\.xcassets\/LaunchMark\.imageset"/);
+  const set = JSON.parse(read('src-tauri/ios/LaunchMark.imageset/Contents.json'));
+  for (const image of set.images.filter((i) => i.filename)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'src-tauri/ios/LaunchMark.imageset', image.filename)), image.filename);
+  assert.match(swift, /UIImage\(named: "LaunchMark"\)/);
+  assert.match(swift, /mark\.frame = CGRect\(x: 0, y: 0, width: 112, height: 112\)/);
+  // It lifts when the page says its own is drawn, and by itself if the page never does.
+  assert.match(swift, /@objc public func ready\(_ invoke: Invoke\)/);
+  assert.match(swift, /asyncAfter\(deadline: \.now\(\) \+ 15\) \{ \[weak self\] in self\?\.uncover\(\) \}/);
+  // The page's mark is that size in that place, and says so two frames after it's up.
+  const css = read('ui/phone.css');
+  assert.match(css, /html\.ios \.ph-boot \.mid svg\{position:absolute;left:50%;top:50%;width:calc\(112px\*var\(--ipt,1\)\)/);
+  assert.match(phone, /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{ drawn = true; t0 = performance\.now\(\); frameCall\('ready'\); \}\)\)/);
+  assert.match(read('ui/tv.js'), /invoke\('ios_frame', \{ cmd: 'ready' \}\)/);
+});
+
+test('iOS itself says where the clock, camera and Home bar are, when asked and on every change', () => {
+  assert.match(swift, /override func safeAreaInsetsDidChange\(\)/);
+  assert.match(swift, /@objc public func edges\(_ invoke: Invoke\)/);
+  assert.match(swift, /window\.iosSafe && window\.iosSafe\(\{top:/);
+  assert.match(swift, /@objc public func room\(_ invoke: Invoke\)/);
+  assert.match(phone, /if \(IOS\) window\.iosSafe = iosSafe;/);
+  assert.match(phone, /if \(IOS\) frameCall\('edges'\)\.then\(iosSafe\);/);
+});
+
+test('an iPhone held sideways and Big Picture have no clock over them', () => {
+  assert.match(swift, /let hide = immersive \|\| \(phone && size\.width > size\.height\)/);
+  assert.match(swift, /flag\(root, "setPrefersStatusBarHidden:", hide\)/);
+  assert.match(swift, /flag\(root, "setPrefersHomeIndicatorAutoHidden:", immersive\)/);
+});

@@ -703,6 +703,13 @@ body.phone-on .signin-qr{display:none}
 .ph-boot .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding-bottom:40px}
 .ph-boot svg{animation:ph-mark 900ms 250ms var(--spring) both}
 @keyframes ph-mark{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+/* iPhone: the mark stands where the launch screen and then the app drew it (the middle of the
+   screen, 112 points across: FramePlugin.swift cover), so the start-up screen takes over from them
+   with nothing moving, and the mark doesn't play its way in a second time. */
+html.ios .ph-boot .mid{display:block;padding:0}
+html.ios .ph-boot .mid svg{position:absolute;left:50%;top:50%;width:calc(112px*var(--ipt,1));height:calc(112px*var(--ipt,1));margin:calc(-56px*var(--ipt,1)) 0 0 calc(-56px*var(--ipt,1));animation:none}
+html.ios .ph-boot .mid .w{position:absolute;left:0;right:0;top:calc(50% + 56px*var(--ipt,1) + 22px);text-align:center}
+html.ios .ph-boot .glow{top:50%}
 /* The name settles in by moving, not by its letter spacing: spacing is laid out again every frame, so
    the name hitched whenever the start-up work below it was busy. */
 .ph-boot .w{font-size:27px;letter-spacing:.01em;text-shadow:0 2px 18px rgba(11,18,32,.9);animation:ph-word 900ms 550ms cubic-bezier(.2,.8,.2,1) both}

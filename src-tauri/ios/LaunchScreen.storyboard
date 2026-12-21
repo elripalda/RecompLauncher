@@ -6,19 +6,35 @@
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
-        <!--What iOS shows from the tap on the icon until the app draws: the launcher's boot colour (#0B1220, the page's own background and the window's in tauri.conf.json) and nothing else, so the page's boot screen takes over from it without a seam. The one that tauri ios init makes is white on an iPhone in light mode; after-init.sh puts this one in its place.-->
+        <!--What iOS shows from the tap on the icon until the app draws: the launcher's boot colour (#0B1220, the page's own background and the window's in tauri.conf.json) with its mark in the middle. The app keeps the same mark in the same place until the page's start-up screen has drawn its own there (FramePlugin.swift cover, ui/phone.css), so nothing jumps between the three. The one that tauri ios init makes is white on an iPhone in light mode; after-init.sh puts this one in its place.-->
         <scene sceneID="s0d-6b-0kx">
             <objects>
                 <viewController id="Y6W-OH-hqX" sceneMemberID="viewController">
                     <view key="view" contentMode="scaleToFill" id="5EZ-qb-Rvc">
                         <rect key="frame" x="0.0" y="0.0" width="414" height="896"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="Lm1-rk-a01">
+                                <rect key="frame" x="151" y="392" width="112" height="112"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="112" id="Lm1-wd-a02"/>
+                                    <constraint firstAttribute="height" constant="112" id="Lm1-ht-a03"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
                         <viewLayoutGuide key="safeArea" id="vDu-zF-Fre"/>
                         <color key="backgroundColor" red="0.043137254901960784" green="0.070588235294117646" blue="0.12549019607843137" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="Lm1-rk-a01" firstAttribute="centerX" secondItem="5EZ-qb-Rvc" secondAttribute="centerX" id="Lm1-cx-a04"/>
+                            <constraint firstItem="Lm1-rk-a01" firstAttribute="centerY" secondItem="5EZ-qb-Rvc" secondAttribute="centerY" id="Lm1-cy-a05"/>
+                        </constraints>
                     </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="Ief-a0-LHa" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
             </objects>
         </scene>
     </scenes>
+    <resources>
+        <image name="LaunchMark" width="112" height="112"/>
+    </resources>
 </document>

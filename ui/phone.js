@@ -2601,7 +2601,8 @@
   // iPhone: the frame turns the screen, as android_orientation does on Android: sideways for Big
   // Picture, and as the player holds it again after. A frame that doesn't know how answers nothing,
   // and the screen stays as it is.
-  const iosTurn = (landscape) => { if (IOS) frameCall('orient', { mode: landscape ? 'landscape' : 'any' }); };
+  // Big Picture has no clock over it either, and the Home bar dims (bars).
+  const iosTurn = (landscape) => { if (IOS) frameCall('orient', { mode: landscape ? 'landscape' : 'any', bars: !landscape }); };
   window.iosTurn = iosTurn;
   // Such a window comes and goes on its own (app.js modal), so the page is watched for it.
   if (IOS) new MutationObserver(frameSync).observe(document.body, { childList: true });
@@ -2770,6 +2771,8 @@
     document.body.style.setProperty('--ph-toast', String(Math.round(IOS ? barRoom() + 12 : insets.bottom + (P.land ? 20 : 104 * P.z))));
     // iPhone: the room iOS's tab bar takes at the bottom of the tabs' pages (phone.css).
     if (IOS) root.style.setProperty('--bar', px(barRoom()));
+    // One iOS point in the page's pixels, for what must match a size iOS drew (the start-up mark).
+    if (IOS) root.style.setProperty('--ipt', pt(1).toFixed(5));
     if (el.pager) { setPager(false); drawNav(); }
     if (changed && el.pager) relayout();
   }
@@ -2785,19 +2788,35 @@
   // page is laid out under them, viewport-fit=cover in droid.js). iOS gives them in points whatever
   // the page's scale. They're read off one hidden box that stays in the page, so a change that comes
   // without the screen changing size (the app's first moments, a call's green bar) is seen too.
-  let safeBox = null;
+  // The web view's own word can be a step behind iOS (nothing yet in the app's first moments, the
+  // upright edges for a while after the phone has turned), so the frame says what iOS itself has:
+  // when asked as the layout starts, and by itself on every change (window.iosSafe). Its answer is
+  // what counts once there is one; the page's own reading is for a frame that doesn't answer.
+  let safeBox = null, safeTold = null;
   function iosInsets() {
+    if (safeTold) return { top: pt(safeTold.top), right: pt(safeTold.right), bottom: pt(safeTold.bottom), left: pt(safeTold.left) };
     if (!safeBox) safeBox = safeWatch();
     const cs = getComputedStyle(safeBox), n = (v) => pt(parseFloat(v) || 0);
     return { top: n(cs.paddingTop), right: n(cs.paddingRight), bottom: n(cs.paddingBottom), left: n(cs.paddingLeft) };
   }
+  const SIDES = ['top', 'right', 'bottom', 'left'];
+  function iosSafe(e) {
+    if (!e || !SIDES.every((k) => Number.isFinite(e[k]))) return;
+    const same = !!safeTold && SIDES.every((k) => safeTold[k] === e[k]);
+    safeTold = { top: e.top, right: e.right, bottom: e.bottom, left: e.left };
+    if (!same && P.on) fit();
+    if (!same && window.tvInsets) window.tvInsets();
+  }
+  if (IOS) window.iosSafe = iosSafe;
   function safeWatch() {
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
     document.body.appendChild(box);
-    // The box is as big as the edges are wide: it changes size when they do.
-    let first = true;
-    if (window.ResizeObserver) new ResizeObserver(() => { if (!first && P.on) fit(); first = false; }).observe(box, { box: 'border-box' });
+    // The box is as big as the edges are wide: it changes size when they do. Its first report isn't
+    // told apart from a change (a box that starts with no size gives none), so each one is checked
+    // against the edges the layout was last fitted to.
+    const moved = () => { const now = iosInsets(); return SIDES.some((k) => Math.abs(now[k] - edges[k]) > 0.01); };
+    if (window.ResizeObserver) new ResizeObserver(() => { if (P.on && safeBox && moved()) fit(); }).observe(box, { box: 'border-box' });
     return box;
   }
   // The big-screen Big Picture keeps clear of them too (tv.js readCut).
@@ -2860,7 +2879,12 @@
     const b = el.boot;
     b.hidden = false;
     b.innerHTML = `<div class="ph-wall"></div><div class="veil"></div><div class="glow"></div><div class="mid">${mark(112)}<p class="ph-disp w">RecompLauncher</p></div><div class="ph-bootbar"><i></i></div><p class="ph-bootsay">${esc(t('Loading…'))}</p>`;
-    const t0 = performance.now();
+    let t0 = performance.now();
+    // iPhone: the app holds the launch screen's mark over the page until this screen is really
+    // drawn (two frames on), and the logo's moment is counted from then: a page that was slow to
+    // its first frame would otherwise be gone before it was seen.
+    let drawn = !IOS;
+    if (IOS) requestAnimationFrame(() => requestAnimationFrame(() => { drawn = true; t0 = performance.now(); frameCall('ready'); }));
     // The covers of the last start, kept on the phone: they come from the web engine's cache, so the
     // wall is there from the first frame instead of after the list and its pictures have come in.
     let last = [];
@@ -2887,7 +2911,7 @@
     const check = () => {
       const now = fresh();
       if (now.length >= 6) { if (!lite()) wall(now); try { localStorage.setItem('ph-wall', JSON.stringify(now)); } catch (e) { /* kept next time */ } }
-      const age = performance.now() - t0, ready = !!S.cat && (pool().length > 0 || !!S.listGate || S.offline);
+      const age = drawn ? performance.now() - t0 : 0, ready = !!S.cat && (pool().length > 0 || !!S.listGate || S.offline);
       if ((ready && age > 1900) || age > 7000) return endBoot();
       setTimeout(check, 150);
     };
@@ -4744,6 +4768,7 @@
     Object.assign(P, { stack: [], subs: [], search: false, sheet: false, src: null });
     invoke('android_orientation', { landscape: false }).catch(() => {});
     iosTurn(false);
+    if (IOS) frameCall('edges').then(iosSafe);
     applyLook();
     fit();
     syncInsets();

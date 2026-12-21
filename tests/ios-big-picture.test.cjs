@@ -133,7 +133,8 @@ test('Big Picture turns an iPhone sideways through its frame, and lets it turn f
   const f = frame('ios');
   f.c.iosTurn(true);
   f.c.iosTurn(false);
-  assert.deepEqual(f.calls, [['orient', { mode: 'landscape' }], ['orient', { mode: 'any' }]]);
+  // bars: iOS's clock and Home bar, which Big Picture does without.
+  assert.deepEqual(f.calls, [['orient', { mode: 'landscape', bars: false }], ['orient', { mode: 'any', bars: true }]]);
   // Nothing is asked of a frame that isn't there.
   const a = frame('android');
   a.c.iosTurn(true);

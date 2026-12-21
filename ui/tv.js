@@ -359,6 +359,8 @@
     await wait(160);
     root.classList.remove('tv-cover');
     boot();
+    // iPhone or iPad started straight into Big Picture: the app's start-up mark lifts once this is drawn.
+    if (ios()) requestAnimationFrame(() => requestAnimationFrame(() => invoke('ios_frame', { cmd: 'ready' }).catch(() => {})));
     readCut();
   }
   async function leave() {

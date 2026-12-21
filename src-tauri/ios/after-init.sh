@@ -10,8 +10,11 @@ apple=src-tauri/gen/apple
 icons="$apple/Assets.xcassets/AppIcon.appiconset"
 test -d "$icons" || { echo "No Xcode project yet: run 'npx tauri ios init' first." >&2; exit 1; }
 
-# The launch screen: the launcher's boot colour.
+# The launch screen: the launcher's boot colour with its mark in the middle. The mark is a picture
+# in the app's own set, where the app finds it too (FramePlugin.swift cover).
 cp src-tauri/ios/LaunchScreen.storyboard "$apple/LaunchScreen.storyboard"
+rm -rf "$apple/Assets.xcassets/LaunchMark.imageset"
+cp -R src-tauri/ios/LaunchMark.imageset "$apple/Assets.xcassets/LaunchMark.imageset"
 
 # The icon, from the same picture as every other system's (src-tauri/icons/icon.svg). iOS cuts the
 # corners itself and takes no see-through pixels, so its icon is the dark tile right to the edges:
