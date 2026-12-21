@@ -93,7 +93,7 @@ test('Console Labels on Covers: a setting, the site\'s PNG over the top, badges 
   assert.match(app, /sw\('cover_labels', ui\.cover_labels, t\('Console Labels on Covers'\), 'ui-toggle'\)/);
   const S = { settings: { ui: {} }, cat: { labels: { x360: { src: 'https://x/l.png', s: 1, y: 0, h: .1 } } } };
   const esc = (s) => String(s), media = (u) => u;
-  const label = new Function('S', 'esc', 'media', `${fn(app, 'coverLabel')}; ${fn(app, 'coverLabelPush')}; return [coverLabel, coverLabelPush];`)(S, esc, media);
+  const label = new Function('S', 'esc', 'media', 'oneConsole', `${fn(app, 'coverLabel')}; ${fn(app, 'coverLabelPush')}; return [coverLabel, coverLabelPush];`)(S, esc, media, (a) => a.origin);
   assert.equal(label[0]({ origin: 'x360' }), '', 'off unless the player turns it on');
   S.settings.ui.cover_labels = true;
   assert.match(label[0]({ origin: 'x360' }), /<img class="cvl" src="https:\/\/x\/l\.png"[^>]*--cvl-s:1;--cvl-y:0/);

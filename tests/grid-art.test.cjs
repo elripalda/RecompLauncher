@@ -73,6 +73,7 @@ function childOf(a, g) {
   const start = games.indexOf('function childArt(');
   const end = games.indexOf('// The games of every recomp with several');
   assert.ok(start >= 0 && end > start);
+  vm.runInContext(games.match(/^const conIdOk = .*$/m)[0] + games.match(/^function gameConsole\([^]*?^}/m)[0], c);
   vm.runInContext(games.slice(start, end), c);
   c.a = a; c.g = g;
   return vm.runInContext('childApp(a, g)', c);

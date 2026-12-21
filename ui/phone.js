@@ -299,9 +299,10 @@
   const appOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
   // A game the player added from the phone's own apps (Bring Your Own Recomps), not from the list.
   const ownApp = (id) => String(id).startsWith('android:');
-  const conName = (a) => originName(a.origin) || '';
   const conColor = (k) => CONSOLE_COLORS[k] || CONSOLE_COLORS.other;
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${conColor(k)}"></i>`;
+  // The dot before a game's console: its colour, or a hollow one for a pack on several.
+  const conMark = (a) => (manyConsoles(a) ? '<i class="ph-dot many"></i>' : oneConsole(a) ? conDot(oneConsole(a)) : '');
   const sizeOf = (a) => a.android_size || '';
   const devName = (a) => (devOf(a) || {}).name || a.author || '';
   const stateOf = (a) => status(a);
@@ -311,9 +312,10 @@
   function consoles(list = pool()) {
     const by = new Map();
     for (const a of list) {
-      if (!a.origin) continue;
-      if (!by.has(a.origin)) by.set(a.origin, []);
-      by.get(a.origin).push(a);
+      for (const k of shownConsoles(a)) {
+        if (!by.has(k)) by.set(k, []);
+        by.get(k).push(a);
+      }
     }
     const out = [...by].map(([k, list]) => ({ k, name: originName(k), list: list.sort(byDl) }));
     return out.sort((x, y) => y.list.length - x.list.length || x.name.localeCompare(y.name));
@@ -334,7 +336,7 @@
     if (!e) return listLine(a, 'players');
     const last = Number(e.last) || 0, rank = Number(e.rank) || 0;
     const move = S.trend && S.trend.first ? '' : e.move === 'up' && last > rank ? `▲ ${fmtNum(last - rank)}` : e.move === 'down' && last && rank > last ? `▼ ${fmtNum(rank - last)}` : e.move === 'new' ? t('New Entry') : e.move === 're' ? t('Re-entry') : t('Same as last week');
-    return `${a.origin ? conDot(a.origin) + ' ' : ''}${esc([conName(a), move].filter(Boolean).join(' · '))}`;
+    return `${conMark(a)} ${[consoleHTML(a), esc(move)].filter(Boolean).join(' · ')}`.trim();
   }
   // The line under a game in a list: its console, then the number the list is ranked by:
   // downloads (Popular, and most rows), or how many play it (Most Played). Players under a list
@@ -343,7 +345,7 @@
     const n = Number(a.players) || 0;
     const pl = n > 0 ? tn(n, '1 player', '{n} players') : '', dl = a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '';
     const who = by === 'players' ? pl || dl : dl || pl;
-    return `${a.origin ? conDot(a.origin) + ' ' : ''}${esc([conName(a), who].filter(Boolean).join(' · '))}`;
+    return `${conMark(a)} ${[consoleHTML(a), esc(who)].filter(Boolean).join(' · ')}`.trim();
   }
   // What a download is doing right now, in a few words.
   function jobText(id) {
@@ -417,11 +419,11 @@
   function heroSlide(a) {
     const info = window.bannerInfo ? window.bannerInfo(a.id) : {};
     const k = window.bannerKick ? window.bannerKick(a.id) : { label: info.tag || '' };
-    const kick = [k.label || (a.featured ? t('Featured') : t('Popular Right Now')), k.fact, conName(a)].filter(Boolean).join(' · ');
+    const kick = [k.label || (a.featured ? t('Featured') : t('Popular Right Now')), k.fact].filter(Boolean).map(esc).concat(consoleHTML(a) || []).join(' · ');
     const text = info.text || a.blurb || '';
     const title = logoOf(a) ? img(media(logoOf(a)), 'hl', 'data-logo') + `<span class="ph-disp ht" hidden>${esc(a.name)}</span>` : `<span class="ph-disp ht">${esc(a.name)}</span>`;
     return `<button type="button" data-open="${esc(a.id)}" data-soft="1" data-key="h:${esc(a.id)}">${pageWall(a) || img(heroUrl(a), 'bg')}<span class="tint"></span>
-      <span class="info"><span class="ph-tag dark">${a.origin ? conDot(a.origin) : ''}${esc(kick)}</span>${title}${text ? `<span class="hb" dir="auto">${esc(text)}</span>` : ''}
+      <span class="info"><span class="ph-tag dark">${conMark(a)}<span>${kick}</span></span>${title}${text ? `<span class="hb" dir="auto">${esc(text)}</span>` : ''}
       <span class="acts"><span class="ph-btn pri">${heroWord(a)}</span><span class="ph-btn sec">${esc(t('Details'))}</span></span></span></button>`;
   }
   function continueRow() {
@@ -445,7 +447,8 @@
       if (!top) return { name: '', list: [], sub: null };
       const like = (a) => a.id !== top.id && !haveAny(a);
       const same = all.filter((a) => like(a) && top.genre && a.genre === top.genre).sort(byDl);
-      const near = all.filter((a) => like(a) && a.origin === top.origin && !same.includes(a)).sort(byDl);
+      const cons = shownConsoles(top);
+      const near = all.filter((a) => like(a) && shownConsoles(a).some((o) => cons.includes(o)) && !same.includes(a)).sort(byDl);
       return { name: tf('Because You Played {name}', { name: top.name }), list: same.concat(near), sub: null };
     }
     if (k === 'updated') return { name: t('Recently Updated'), list: recentlyUpdated(all), sub: verLine };
@@ -921,7 +924,7 @@
         ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}`) + panel('rev', t('Reviews'), `${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
         ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}`),
       stor: () => (S.os === 'android' ? panel('ezs', t('Easy Setup'), `${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}`) : '') + (mine.length ? panel('stor', '', `<div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
-        ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}`) : ''),
+        ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(oneConsole(a))};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}`) : ''),
       ease: () => panel('ease', '', `${srow(t('Bold Text'), t('Heavier letters everywhere, easier to read'), sw('bold', pref.bold()))}
         ${srow(t('High Contrast'), t('Stronger text and edges'), sw('contrast', pref.contrast()))}
         ${srow(t('Reduce Transparency'), t('Solid menus and buttons instead of see-through ones'), sw('solid', pref.solid()))}
@@ -978,14 +981,14 @@
       [a.version ? String(verText(a.version)) : '', t('Version')],
     ].filter(([v]) => v);
     const tags = tagsOf(a);
-    const facts = [[t('Developer'), devName(a)], [t('Console'), conName(a)], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : ''], [t('Latest Release'), a.released ? date(a.released) : '']].filter(([, v]) => v);
+    const facts = [[t('Developer'), devName(a)], [t('Console'), consoleWords(a), consoleHTML(a)], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : ''], [t('Latest Release'), a.released ? date(a.released) : '']].filter(([, v]) => v);
     const more = moreLike(a, 8);
     const based = a.game ? htmlFill(t('Based on {game}'), { game: esc(a.game) }) : '';
     const by = devName(a) ? htmlFill(t('by {who}'), { who: `<b>${esc(devName(a))}</b>` }) : '';
     return `<div class="ph-ptop"><button type="button" class="ph-ibtn glass ph-press" data-act="back" aria-label="${esc(t('Back'))}">${ic('back')}</button><button type="button" class="ph-ibtn glass ph-press" data-menu="${id}" aria-label="${esc(t('More Options'))}">${ic('more', 's')}</button></div>
       <div class="ph-gph">${pageWall(a) || img(pageArt(a), wide ? '' : 'blur', 'id="ph-gphimg"')}<div class="tint"></div></div>
       <div class="ph-gpb">
-        <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${a.origin ? `<span class="ph-tag">${conDot(a.origin)}${esc(conName(a))}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
+        <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${conMark(a) ? `<span class="ph-tag">${conMark(a)}${consoleHTML(a)}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
         ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
@@ -997,7 +1000,7 @@
         ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(x)}</span></span>`).join('')}</div></div>` : ''}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
         ${pageRows(a)}
-        ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+        ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v, html]) => `<div><span>${esc(k)}</span><b>${html || esc(v)}</b></div>`).join('')}</div>` : ''}
         ${more.length ? `<div class="ph-more full">${secHead(t('More Like This'))}<div class="ph-hs">${more.map((x) => card(x)).join('')}</div></div>` : ''}
       </div>`;
   }
@@ -1500,7 +1503,7 @@
       const browse = cons.length ? `<div class="ph-in"><button type="button" class="ph-panel ph-note ph-press ph-socons" data-act="search-cons"><span class="ib">${ic('library', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Consoles'))}</b><small>${esc(cons.slice(0, 4).map((c) => c.name).join(' · '))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button></div>` : '';
       return `${browse}<h2>${esc(t('People Are Playing'))}</h2><div class="ph-in">${ranked().slice(0, 6).map((a) => lrow(a, { right: '' })).join('')}</div>`;
     }
-    const hay = (a) => `${a.name} ${a.game || ''} ${devName(a)} ${conName(a)} ${GENRES[a.genre] || ''}`;
+    const hay = (a) => `${a.name} ${a.game || ''} ${devName(a)} ${shownConsoles(a).map(originName).join(' ')} ${GENRES[a.genre] || ''}`;
     // Every version, not only the one each game opens on, so a recomp is found by its own name; a
     // game's versions stay side by side.
     const found = sideBySide(visible().filter((a) => forOS(a) && !a.soon).map((a) => byId(a.id) || a).filter((a) => sMatch(hay(a), q)).sort(byDl));
@@ -2028,7 +2031,7 @@
   function byoHTML() {
     const found = (P.byoFound || []).map(appOf).filter(Boolean);
     const recomps = found.length ? `<p class="ph-byoh">${esc(tn(found.length, 'Found 1 recomp', 'Found {n} recomps'))}</p><p class="ph-mut ph-byop">${esc(t('They\'re in your Library now, and get updates like any other.'))}</p>
-      <div class="ph-verlist" data-key="found">${found.map((a) => `<button type="button" class="ph-lmain ph-press ph-verrow" data-close="1" data-open="${esc(a.id)}" data-key="f:${esc(a.id)}">${coverBox(a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(conName(a))}</span></span>${ic('chev', 's')}</button>`).join('')}</div>` : '';
+      <div class="ph-verlist" data-key="found">${found.map((a) => `<button type="button" class="ph-lmain ph-press ph-verrow" data-close="1" data-open="${esc(a.id)}" data-key="f:${esc(a.id)}">${coverBox(a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${consoleHTML(a)}</span></span>${ic('chev', 's')}</button>`).join('')}</div>` : '';
     const row = (x) => {
       const have = !!S.library['android:' + x.pkg];
       const pic = x.icon ? `<img src="data:image/png;base64,${esc(x.icon)}" alt="" draggable="false">` : '';
@@ -3161,9 +3164,9 @@
   }
   function bpPool() {
     let list = sortList(pool());
-    if (bp.con) list = list.filter((a) => a.origin === bp.con);
+    if (bp.con) list = list.filter((a) => shownConsoles(a).includes(bp.con));
     const q = (bp.q || '').trim().toLowerCase();
-    if (q) list = list.filter((a) => [a.name, a.game, conName(a), devName(a)].join(' ').toLowerCase().includes(q));
+    if (q) list = list.filter((a) => [a.name, a.game, ...shownConsoles(a).map(originName), devName(a)].join(' ').toLowerCase().includes(q));
     return list;
   }
   const bpGrid = () => (bpTabKey() === 'library' ? mineList() : bpPool());
@@ -3183,7 +3186,7 @@
   const bpCover = (a, key, sub, wide) => `<button type="button" class="ph-bpc ph-press${wide ? ' wide' : ''}" data-bp="game" data-id="${esc(a.id)}" data-key="${esc(key)}" aria-label="${esc(a.name)}">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 300) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}${sub == null ? '' : `<span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${sub}</span>`}</button>`;
   function bpInfo(a, full) {
     const id = esc(a.id), lib = S.library[a.id];
-    const tags = (a.origin ? `<span class="ph-tag lt">${esc(conName(a))}</span>` : '') + (GENRES[a.genre] ? `<span class="ph-tag dark">${esc(t(GENRES[a.genre]))}</span>` : '') + (stateOf(a) === 'update' ? `<span class="ph-tag acc">${esc(t('Update Ready'))}</span>` : '');
+    const tags = (conMark(a) ? `<span class="ph-tag lt">${consoleHTML(a)}</span>` : '') + (GENRES[a.genre] ? `<span class="ph-tag dark">${esc(t(GENRES[a.genre]))}</span>` : '') + (stateOf(a) === 'update' ? `<span class="ph-tag acc">${esc(t('Update Ready'))}</span>` : '');
     const title = logoOf(a) ? img(media(logoOf(a)), 'logo', 'data-logo') + `<h1 class="ph-disp" dir="auto" hidden>${esc(a.name)}</h1>` : `<h1 class="ph-disp" dir="auto">${esc(a.name)}</h1>`;
     const by = devName(a) ? tf('by {who}', { who: devName(a) }) : '';
     // On its page: what it's based on and who made it, with the play time in its own boxes below.
@@ -3197,9 +3200,9 @@
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;
   }
   function bpSide(a) {
-    const facts = [[t('Console'), conName(a)], [t('Developer'), devName(a)], [t('Version'), a.version ? String(verText(a.version)) : ''], [t('Size'), sizeOf(a)], [t('Players'), Number(a.players) > 0 ? fmtN(Number(a.players)) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Latest Release'), a.released ? date(a.released) : ''], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : '']].filter(([, v]) => v);
+    const facts = [[t('Console'), consoleWords(a), consoleHTML(a)], [t('Developer'), devName(a)], [t('Version'), a.version ? String(verText(a.version)) : ''], [t('Size'), sizeOf(a)], [t('Players'), Number(a.players) > 0 ? fmtN(Number(a.players)) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Latest Release'), a.released ? date(a.released) : ''], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : '']].filter(([, v]) => v);
     if (!facts.length) return '';
-    return `<div class="ph-bpside" data-key="side:${esc(a.id)}">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`).join('')}</div>`;
+    return `<div class="ph-bpside" data-key="side:${esc(a.id)}">${facts.map(([k, v, html]) => `<div><span>${esc(k)}</span><b dir="auto">${html || esc(v)}</b></div>`).join('')}</div>`;
   }
   // Home: the shelf and the focused game, and the rows a press of down away.
   function bpRows() {
@@ -3259,10 +3262,10 @@
     const art = four || (a.hero ? img(heroUrl(a, 560), 'bg') : a.cover ? img(coverUrl(a, 200), 'bg blur') : '');
     const title = logoOf(a) ? img(media(logoOf(a)), 'logo', 'data-logo') + `<b class="nm" dir="auto" hidden>${esc(a.name)}</b>` : `<b class="nm" dir="auto">${esc(a.name)}</b>`;
     const when = lib.last_played ? tf('Played {when}', { when: ago(lib.last_played) }) : '';
-    const based = [a.game && a.game !== a.name ? tf('Based on {game}', { game: a.game }) : '', conName(a)].filter(Boolean).join(' · ');
+    const based = [a.game && a.game !== a.name ? esc(tf('Based on {game}', { game: a.game })) : '', consoleHTML(a)].filter(Boolean).join(' · ');
     const facts = [[t('Version'), a.version ? String(verText(a.version)) : lib.version ? String(verText(lib.version)) : ''], [t('Played'), lib.played_secs ? playedFor(lib) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
     return `<div class="art">${art}<span class="ph-shade"></span><div class="tt">${title}</div></div>
-      <div class="in">${when ? `<span class="eye">${esc(when)}</span>` : ''}${based ? `<p dir="auto">${esc(based)}</p>` : ''}
+      <div class="in">${when ? `<span class="eye">${esc(when)}</span>` : ''}${based ? `<p dir="auto">${based}</p>` : ''}
       ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`).join('')}</div>` : ''}</div>`;
   }
   function bpListHTML(list, head) {
@@ -4194,9 +4197,10 @@
     if (calm) old.forEach((x) => x.remove());
     else setTimeout(() => old.forEach((x) => x.remove()), 1300);
     const a = item.a, info = box.querySelector('.ps-info');
-    const when = item.lib && item.lib.last_played ? tf('Played {when}', { when: ago(item.lib.last_played) }) : conName(a);
+    const when = item.lib && item.lib.last_played ? tf('Played {when}', { when: ago(item.lib.last_played) }) : '';
+    const line = when ? esc(when) : consoleHTML(a);
     const fill = () => {
-      info.innerHTML = `${logoOf(a) ? `<img class="ps-logo" src="${esc(media(logoOf(a)))}" alt="">` : `<b class="nm" dir="auto">${esc(a.name)}</b>`}${when ? `<p dir="auto">${esc(when)}</p>` : ''}`;
+      info.innerHTML = `${logoOf(a) ? `<img class="ps-logo" src="${esc(media(logoOf(a)))}" alt="">` : `<b class="nm" dir="auto">${esc(a.name)}</b>`}${line ? `<p dir="auto">${line}</p>` : ''}`;
       const logo = info.querySelector('.ps-logo');
       if (logo) logo.onerror = () => logo.replaceWith(Object.assign(document.createElement('b'), { className: 'nm', textContent: a.name }));
       info.classList.remove('swap');

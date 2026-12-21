@@ -14,7 +14,7 @@ function render(a) {
     packFour: () => '', pageWall: () => '', tileThumb: () => 400,
     T: { core: {} }, LOADED: new Set(), window: {}, GENRES: {}, CHEV_L: '', CHEV_R: '',
     t: s => s, byId: () => a, bannerInfo: () => ({}), gameTabs: () => [],
-    fileSrc: p => 'asset:' + p, consolesOf: x => [x.origin], packWall: () => [],
+    fileSrc: p => 'asset:' + p, consolesOf: x => [x.origin], oneConsole: x => x.origin, manyConsoles: () => false, consoleHTML: () => '', packWall: () => [],
     ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote',
       'reinstallNote', 'badNote', 'stateNote', 'soonNote', 'igCard', 'includesBox', 'gameBody',
       'slideTitle', 'slideKick', 'based', 'slideActs', 'originName'].map(k => [k, () => '']))

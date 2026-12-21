@@ -21,7 +21,7 @@ function ctx(ui) {
     S: { settings: { ui }, library: {}, jobs: {}, running: new Set() },
     t: (v) => v, tf: (v) => v, tn: (n, one, many) => (n === 1 ? one : many),
     packWall: () => [], packFour: () => '', media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
-    poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', originName: (v) => v, byId: () => ({}), shownName: (a) => a.name,
+    poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', consoleHTML: (a) => a.origin, byId: () => ({}), shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', consoleLine: () => '', newConId: () => 'con-1', isPackPage: () => false,
   });
   for (const name of ['esc', 'verText', 'showVer', 'relKey', 'viaPx']) vm.runInContext(constLine(name), c);

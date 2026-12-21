@@ -80,10 +80,59 @@ function gamesOf(rid, entry) {
   return groupGames(rid, allGamesOf(rid, entry));
 }
 
-// Whether a game is on a console: its own, or (a game in several editions) any edition's.
-const onConsole = (a, o) => !!a && (a.origin === o || (Array.isArray(a._consoles) && a._consoles.includes(o)));
-// The consoles a game's page names: every edition's until one is played, else its own.
-const consolesOf = (a) => (a && Array.isArray(a._consoles) && a._consoles.length && !a._edition ? a._consoles : a && a.origin ? [a.origin] : []);
+// The consoles a tile, a banner or a list names for a game. A pack has none of its own: its games'
+// ones, in their order, where a game that doesn't say falls back to the listing's.
+function shownConsoles(a) {
+  const listed = a && a.origin ? [a.origin] : [];
+  if (!a || !isPackPage(a)) return listed;
+  const cons = gamesOf(a.id, a).flatMap((g) => { const own = gameConsoles(a, g); return own.length ? own : listed; });
+  return [...new Set(cons)];
+}
+// The consoles of one of a pack's games: every edition's, else its own. [] when it doesn't say.
+function gameConsoles(a, g) {
+  const eds = editionConsolesOf(g);
+  if (eds.length) return eds;
+  const own = gameConsole(a, g);
+  return own ? [own] : [];
+}
+const editionConsolesOf = (g) => [...new Set((Array.isArray(g.editions) ? g.editions : []).map((x) => x.console || x.origin).filter(conIdOk))];
+// A game's own console when it isn't the release's (NSD3Recomp's Switch copy beside its PS4 one): the
+// catalog's "origin", else the developer's "console" (the core's list carries it as "console").
+function gameConsole(a, g) {
+  const mine = (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === g.id);
+  const con = (mine && mine.origin) || g.origin || g.console;
+  return conIdOk(con) ? con : '';
+}
+// Every console the filters find a game under: the ones it shows, and all of its editions'.
+const filterConsoles = (a) => [...new Set([...shownConsoles(a), ...((a && a._consoles) || [])])];
+const onConsole = (a, o) => filterConsoles(a).includes(o);
+// A console filter's choices with how many recomps each finds: [[console, count]]. Counted over what
+// the Catalog lists (a pack's games, each under its own console) and as it counts them.
+function consoleChoices(apps) {
+  const listed = withGames(apps);
+  const counts = originsAZ().map((o) => [o, recompsIn(listed.filter((a) => onConsole(a, o.id)))]);
+  return counts.filter(([, n]) => n);
+}
+// The consoles a game's page names: every edition's until one is played, else the ones it shows.
+const consolesOf = (a) => (a && Array.isArray(a._consoles) && a._consoles.length && !a._edition ? a._consoles : shownConsoles(a));
+// The one console whose colour, icon or label stands for a game. '' for a pack on several, which
+// gets a neutral one.
+const oneConsole = (a) => { const cons = shownConsoles(a); return cons.length === 1 ? cons[0] : ''; };
+const manyConsoles = (a) => shownConsoles(a).length > 1;
+// What a game's console says: its name, or how many for a pack on several. '' for none known.
+// `cons`: the page's own list (consolesOf), where a game in editions names each one.
+function consoleWords(a, cons = shownConsoles(a)) {
+  if (manyConsoles(a)) return tn(cons.length, '1 Console', '{n} Consoles');
+  return cons.map(originName).filter(Boolean).join(' · ');
+}
+// The same as HTML: a pack's count names every console when pointed at, and to a screen
+// reader. No <span>s: the chips and fact rows it sits in style theirs.
+function consoleHTML(a, cons = shownConsoles(a)) {
+  const words = esc(consoleWords(a, cons));
+  if (!manyConsoles(a)) return words;
+  const names = esc(listOf(cons.map(originName)));
+  return `<abbr class="con-count" title="${names}">${words}<small class="sr">: ${names}</small></abbr>`;
+}
 
 // A recomp that is one game in several editions: its editions (the first first). [] for any other.
 function editionsOf(rid, entry) {
@@ -171,13 +220,11 @@ function childApp(a, g) {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
   });
-  // Its own console when it isn't the release's (NSD3Recomp's Switch copy beside its PS4 one): the
-  // catalog's "origin", else the developer's "console" (the core's list carries it as "console").
-  const con = (mine && mine.origin) || g.origin || g.console;
-  if (typeof con === 'string' && /^[a-z0-9]{1,12}$/.test(con)) c.origin = con;
+  const con = gameConsole(a, g);
+  if (con) c.origin = con;
   // A game in several editions: every edition's console (its page shows them all until one is played).
   if (Array.isArray(g.editions)) {
-    c._consoles = [...new Set(g.editions.map((x) => x.console || x.origin).filter((x) => typeof x === 'string' && /^[a-z0-9]{1,12}$/.test(x)))];
+    c._consoles = editionConsolesOf(g);
     if (shownEditionId(a.id, g.lead)) c._edition = g.id;
   }
   for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k, false);
@@ -447,4 +494,4 @@ async function loadGameSets() {
   expandLib();
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consolesOf, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });
+if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consoleChoices, consolesOf, shownConsoles, filterConsoles, oneConsole, manyConsoles, consoleWords, consoleHTML, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });

@@ -139,7 +139,7 @@ function logos(more, options, id = 'p') {
   Object.assign(c, { BAD_LOGOS: new Set(), heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, verText: none });
   vm.runInContext(fn(app, 'slideTitle'), c);
   const tvAt = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${line(tv, 'titleOf')} ${fn(tv, 'listPane')} return { titleOf, listPane }; })()`, c);
-  const ph = vm.runInContext(`(() => { const cardW = () => 300, screenW = () => 400, conName = none, sizeOf = none, stateOf = none, devName = none, heroWord = none, scoreNow = none, ctaHTML = none;
+  const ph = vm.runInContext(`(() => { const cardW = () => 300, screenW = () => 400, conMark = none, sizeOf = none, stateOf = none, devName = none, heroWord = none, scoreNow = none, ctaHTML = none;
     function none() { return ''; }
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
     ${fn(phone, 'heroSlide')} ${fn(phone, 'bpListPanel')} ${fn(phone, 'bpInfo')} return { heroSlide, bpListPanel, bpInfo }; })()`, c);
@@ -184,7 +184,7 @@ function backgrounds(more) {
   c.a = vm.runInContext("byId('p')", c);
   Object.assign(c, { heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, ago: none, verText: none });
   const tvBox = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${fn(tv, 'card')} ${fn(tv, 'listPane')} return { card, listPane }; })()`, c);
-  const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', conName = () => '', sizeOf = () => '', libApp = () => a;
+  const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', sizeOf = () => '', libApp = () => a;
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
     ${fn(phone, 'continueRow')} ${fn(phone, 'bpListPanel')} ${line(phone, 'jump')} return { row: continueRow(), jump, panel: bpListPanel(a) }; })()`, c);
   const covers = (html) => pics(html).filter((u) => !/logo/.test(u));
