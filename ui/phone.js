@@ -81,6 +81,9 @@
   // it as low on memory, or it has under 5 GB or 4 cores or fewer (android_device). Elsewhere the
   // page's own guess at its memory. Phones like a Galaxy S24 (8 GB, 8 cores) aren't.
   function weakPhone() {
+    // Every iPhone that runs iOS 17 has the power for the full look, and its web view hides its real
+    // core count, so it's never counted as weak.
+    if (IOS) return false;
     const d = S.droidDev || {};
     if (d.low === true) return true;
     const ram = Number(d.ram) || 0, cores = Number(d.cores) || Number(navigator.hardwareConcurrency) || 0;

@@ -8180,7 +8180,8 @@ function applyLighter() {
   const st = S.settings || {};
   // A phone or TV box draws lighter by default too, as a handheld PC does: their graphics chips are
   // small next to a PC's, and the moving backdrop and blurs are what cost the most.
-  document.body.classList.toggle('lighter', st.lighter == null ? !!S.handheld || (S.os === 'android' || S.os === 'ios') : !!st.lighter);
+  // Not an iPhone: every one that runs the launcher (iOS 17 and up) draws the full look smoothly.
+  document.body.classList.toggle('lighter', st.lighter == null ? !!S.handheld || S.os === 'android' : !!st.lighter);
   // Nothing animates: Lighter Launcher turned on by the player, or the system asking for less
   // motion. Not on Linux, where game-mode sessions on handhelds ask for that by default and the
   // menus would stop moving; Lighter Launcher still turns it off there. A handheld that's lighter
