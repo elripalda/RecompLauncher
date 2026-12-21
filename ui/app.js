@@ -10552,7 +10552,9 @@ const ghCrashUrl = (c) => {
   const media = /([\\/]run[\\/]media[\\/])[^\\/\s"'~]+(?=[\\/])/gi;
   const other = /(^|[^\w.\/\\-]|file:\/\/|\\\\\?\\|-I)(?:[A-Za-z]:)?(?:[\\/][^\\/\s"']+)*?[\\/](?:home|users)[\\/][^\\/\s"']+/gmi;
   const hide = (s) => names.reduce((t, r) => t.replace(r, '~'), forms.reduce((t, r) => t.replace(r, '~'), s).replace(media, '$1~').replace(other, '$1~'));
-  const url = /((?<![\w+.-])(?!file:)[A-Za-z][\w+.-]*:\/\/[^\/\s"'<>]+[^\s"'<>]*)/i;
+  // Built from text, not written between slashes: a look-behind written that way is a mistake to an
+  // iPhone before iOS 16.4, and one mistake anywhere in this file stops all of it from loading there.
+  const url = new RegExp('((?<![\\w+.-])(?!file:)[A-Za-z][\\w+.-]*:\\/\\/[^\\/\\s"\'<>]+[^\\s"\'<>]*)', 'i');
   const home = (s) => String(s || '').split(url).map((p, i) => (i % 2 ? p : hide(p))).join('');
   const reason = String(c.reason || '').replace(/\s+/g, ' ').trim();
   const title = `Crash: ${reason.length > 80 ? `${reason.slice(0, 79)}…` : reason}`;
