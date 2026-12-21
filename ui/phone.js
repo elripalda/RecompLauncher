@@ -4770,6 +4770,9 @@
     iosTurn(false);
     if (IOS) frameCall('edges').then(iosSafe);
     applyLook();
+    // The frame gets the theme's colours each time the layout opens: applyLook only tells it of a
+    // theme that's new to the page, and the page can already be marked with it by then.
+    if (IOS) iosLook(pref.theme());
     fit();
     syncInsets();
     // Back from the big-screen Big Picture: a Fold closed while it was up is a phone again.
