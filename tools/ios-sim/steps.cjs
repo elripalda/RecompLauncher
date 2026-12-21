@@ -10,7 +10,10 @@
 // Put in front of every step.
 const PRELUDE = `
 const root = document.getElementById('phone');
-if (!root || root.hidden) throw new Error('the phone layout is not showing');
+// The big-screen Big Picture (ui/tv.js) takes the phone layout's place while it's up.
+const tv = document.getElementById('tv');
+const bigScreen = () => !!tv && !tv.hidden;
+if (!root || (root.hidden && !bigScreen())) throw new Error('the phone layout is not showing');
 // Test control's own mark stays out of the pictures: they show what a player sees.
 const mark = document.getElementById('rl-test-badge');
 if (mark) mark.style.display = 'none';
@@ -45,7 +48,7 @@ const turn = () => (typeof window.orientation === 'number' ? window.orientation 
 const where = () => {
   const tabOn = root.querySelector('.ph-nav button.on');
   const boot = layer('boot');
-  return { tab: tabOn ? tabOn.dataset.tab : '', game: isOn('gp'), page: isOn('sp'), search: isOn('so'), sheet: isOn('sheet'), bigPicture: bigPicture(), wall: !!boot && !boot.hidden, width: innerWidth, height: innerHeight };
+  return { tab: tabOn ? tabOn.dataset.tab : '', game: isOn('gp'), page: isOn('sp'), search: isOn('so'), sheet: isOn('sheet'), bigPicture: bigPicture(), bigScreen: bigScreen() ? tvAt().view : '', wall: !!boot && !boot.hidden, width: innerWidth, height: innerHeight };
 };
 // What moves and then stops (a page sliding in, a sheet coming up) is waited for. What loops for
 // good (a spinner, the wall of covers) isn't. Answers how many things were still moving.
@@ -68,7 +71,7 @@ const settle = async (ms = 4000) => {
 // The pictures in sight: waited for, then counted (broken ones couldn't be fetched).
 const pictures = async (ms = 6000) => {
   const end = Date.now() + ms;
-  const inSight = () => [...root.querySelectorAll('img')].filter((i) => shown(i) && inView(i));
+  const inSight = () => [...(bigScreen() ? tv : root).querySelectorAll('img')].filter((i) => shown(i) && inView(i));
   while (Date.now() < end && inSight().some((i) => !i.complete)) await sleep(150);
   const all = inSight();
   return { inSight: all.length, loading: all.filter((i) => !i.complete).length, broken: all.filter((i) => i.complete && i.naturalWidth === 0).length };
@@ -80,11 +83,13 @@ const setupBox = () => {
   return box && !box.classList.contains('out') && shown(box) ? box : null;
 };
 // What sits over the screen a step went to: a window of the launcher's over the phone layout (a
-// question, a notice), or first-time setup. The picture shows that instead, so the tour doesn't
-// call the step OK. A step whose picture is of first-time setup itself says so (of: 'setup').
+// question, a notice), first-time setup, or a question the big-screen Big Picture asks over its
+// page. The picture shows that instead, so the tour doesn't call the step OK. A step whose picture
+// is of first-time setup itself says so (of: 'setup').
 const inFront = (of) => {
   const box = [...document.querySelectorAll('.scrim')].find((el) => shown(el) && !root.contains(el));
   if (box) return 'a window (' + (squash(box.innerText).slice(0, 120) || 'with no words') + ')';
+  if (tvAsking()) return 'a question (' + (squash(tv.querySelector('.tv-sheet').innerText).slice(0, 120) || 'with no words') + ')';
   return of !== 'setup' && setupBox() ? 'first-time setup' : '';
 };
 const done = async (more, of) => {
@@ -94,8 +99,10 @@ const done = async (more, of) => {
   const over = inFront(of);
   return Object.assign({ stillMoving, pictures: pics, at: where(), turn: turn() }, over ? { inFront: over } : {}, more || {});
 };
-// Back to the tabs: whatever is over them closes, the way the Back gesture closes it.
+// Back to the tabs: whatever is over them closes, the way the Back gesture closes it. The
+// big-screen Big Picture is left first: the tabs aren't there while it's up.
 const toTabs = async () => {
+  if (bigScreen()) await tvLeave();
   if (bigPicture()) { await window.phoneBp.leave(); await until(() => !bigPicture(), 8000, 'Big Picture mode to close'); }
   const over = () => isOn('sheet') || isOn('gp') || isOn('so') || isOn('sp');
   for (let i = 0; i < 8 && over(); i++) {
@@ -115,6 +122,128 @@ const openTab = async (k) => {
   }
   await until(() => on() && view(k) && view(k).children.length > 0, 15000, 'the ' + k + ' tab to be drawn');
   return view(k);
+};
+
+// ---------- The big-screen Big Picture (ui/tv.js) ----------
+// An iPhone gets it when Settings > Big Picture Style is Full, an iPad by its own choice. It is
+// walked the way a player with a finger walks it: taps on what its page shows.
+const tvAt = () => (window.tvWhere ? window.tvWhere() : { view: '', arg: null, starting: false });
+const tvStage = () => (tv ? tv.querySelector('.tv-stage:not(.leaving)') : null);
+const tvAsking = () => bigScreen() && !!window.tvSheetOpen && window.tvSheetOpen() && !!tv.querySelector('.tv-sheet');
+const tvFind = (q) => { const st = tvStage(); return (st && [...st.querySelectorAll(q)].find(shown)) || null; };
+const tvTap = (q, what) => {
+  const el = tvFind(q);
+  if (!el) throw new Error('Big Picture has no ' + what + ' on this page');
+  el.click();
+  return el;
+};
+// Back, as the B button or Esc: the key tv.js listens for.
+const tvBack = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+// It is up, and its start-up screen has gone.
+const tvUp = () => until(() => bigScreen() && document.body.classList.contains('tv-on') && !tvAt().starting && !!tvStage() && !tv.querySelector('.tv-boot'), 20000, 'the big-screen Big Picture to start');
+// One of its sections, by a tap on its name in the bar. A question left open would swallow the
+// tap, so it's closed first, the way Back closes it.
+const tvSection = async (k) => {
+  if (!bigScreen()) throw new Error('the big-screen Big Picture is not up');
+  for (let i = 0; i < 4 && tvAsking(); i++) { tvBack(); await sleep(400); }
+  // A game's page and the pages under Settings have no bar: Back first, by their own Back button
+  // where they show one.
+  const tab = () => tvFind('.tv-tab[data-tab="' + k + '"]');
+  for (let i = 0; i < 4 && !tab(); i++) {
+    const back = tvFind('[data-tvact="back"]');
+    if (back) back.click(); else tvBack();
+    await sleep(500);
+  }
+  const on = () => tvAt().view === k && !!tvFind('.tv-tab.on[data-tab="' + k + '"]');
+  if (!on()) tvTap('.tv-tab[data-tab="' + k + '"]', k + ' section');
+  await until(on, 10000, 'the ' + k + ' section of Big Picture');
+  return tvStage();
+};
+// A row of its Settings pages that has its choices side by side: a tap on one of them picks it.
+// (A tap on the row itself would move on to the next choice instead.)
+const tvChoose = async (act, at, what) => {
+  const choices = () => { const row = tvFind('[data-tvact="' + act + '"]'); return row ? [...row.querySelectorAll('.tv-seg > span')] : []; };
+  const on = () => choices().findIndex((x) => x.classList.contains('on')) === at;
+  if (!choices()[at]) throw new Error('Big Picture has no ' + what + ' row with ' + (at + 1) + ' choices on this page');
+  if (on()) return;
+  choices()[at].click();
+  await until(on, 8000, what + ' to change');
+};
+// A game's page, by a tap on its cover on the page that's up. In Cover Flow the first tap on a
+// cover that isn't in front only brings it to the front, so it may take two.
+const gameOpen = async (id) => {
+  const there = () => tvAt().view === 'game' && tvAt().arg === id && !!tvFind('.tv-btn');
+  for (let i = 0; i < 2 && !there(); i++) {
+    tvTap('[data-go-game="' + CSS.escape(id) + '"]', 'cover of ' + id);
+    await until(there, i ? 10000 : 3000, 'the page of ' + id + ' in Big Picture').catch((e) => { if (i) throw e; });
+  }
+};
+const LIB_VIEWS = ['', 'wide', 'list', 'flow'];
+const uiNow = () => (typeof S === 'object' && S && S.settings && S.settings.ui) || {};
+const libViewTo = async (view) => {
+  await tvSection('settings');
+  tvTap('[data-tvact="custom"]', 'Customization row');
+  await until(() => tvAt().view === 'custom', 8000, 'the Customization page of Big Picture');
+  await tvChoose('libview', LIB_VIEWS.indexOf(view), 'Library View');
+  await until(() => (uiNow().tv_view || '') === view, 8000, 'Library View to be saved');
+};
+// What the Cover Flow step changed, put back (args.changed, as the steps answered): the Library's
+// view, and the game it added to the Library. Answers what is no longer changed.
+const coverFlowBack = async (changed) => {
+  const undone = {};
+  const c = changed || {};
+  if (!bigScreen()) return undone;
+  if (c.libView && (uiNow().tv_view || '') !== c.libView.was) await libViewTo(c.libView.was);
+  if (c.libView) undone.libView = null;
+  const id = c.saved ? c.saved.id : '';
+  if (id && (uiNow().saved || {})[id]) {
+    await tvSection('library');
+    await gameOpen(id);
+    await settle();
+    tvTap('[data-tvact="unsave"]', 'Saved button');
+    await until(() => !(uiNow().saved || {})[id], 8000, id + ' to leave the Library');
+  }
+  if (c.saved) undone.saved = null;
+  return undone;
+};
+const phoneUp = () => !bigScreen() && !root.hidden && !!(window.phoneOn && window.phoneOn());
+// Out of it the way a player goes: Settings, then "Leave Big Picture mode".
+const tvLeave = async () => {
+  await tvUp();
+  await tvSection('settings');
+  tvTap('[data-tvact="leave"]', '"Leave Big Picture mode" row');
+  await until(phoneUp, 12000, 'the big-screen Big Picture to close');
+  await settle();
+};
+// Settings > Big Picture in the phone layout, where the Phone / Full switch is. Null where
+// Settings has no such page.
+const styleNow = () => uiNow().bp_style || '';
+const stylePage = async () => {
+  await toTabs();
+  const v = await openTab('settings');
+  const row = v.querySelector('[data-sub="set"][data-k="bp"]');
+  if (!row) return null;
+  row.click();
+  const sp = layer('sp');
+  await until(() => isOn('sp') && sp.querySelector('[data-sg="bpstyle"]'), 8000, 'the Big Picture page of Settings');
+  return sp;
+};
+const styleTap = async (sp, style) => {
+  sp.querySelector('[data-sg="bpstyle"] [data-sgi="' + (style === 'full' ? 1 : 0) + '"]').click();
+  await until(() => styleNow() === style, 8000, 'Big Picture Style to be saved as ' + style);
+};
+// Big Picture Style as it was before the tour picked Full (changed.bpStyle.was). tv.js takes Full
+// off a phone-sized screen itself when Big Picture is left, so mostly there is nothing to do. The
+// switch has no "not picked": where that is what it was and Full is still on, Phone is picked,
+// which is what such a device does by itself (Full is only ever picked where it wasn't on).
+const styleBack = async (changed) => {
+  const c = (changed || {}).bpStyle;
+  if (!c) return {};
+  if (styleNow() === c.was || (c.was === '' && styleNow() !== 'full')) return { bpStyle: null };
+  const sp = await stylePage();
+  if (sp) await styleTap(sp, 'phone');
+  await toTabs();
+  return { bpStyle: null };
 };
 `;
 
@@ -167,17 +296,14 @@ return {
 };
 `;
 
-// What the page knows about the screen it's on, for the results.
-const FACTS = `
+// Read by both kinds of facts: the safe area as CSS has it, and what iOS itself says.
+const SCREEN = `
 const probe = document.createElement('div');
 probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
 document.body.appendChild(probe);
 const pad = getComputedStyle(probe), n = (v) => parseFloat(v) || 0;
 const safeArea = { top: n(pad.paddingTop), right: n(pad.paddingRight), bottom: n(pad.paddingBottom), left: n(pad.paddingLeft) };
 probe.remove();
-const ui = root.querySelector('.ph-ui');
-const uiStyle = ui ? getComputedStyle(ui) : null;
-const own = (k) => root.style.getPropertyValue(k).trim();
 const meta = document.querySelector('meta[name=viewport]');
 const state = typeof S === 'object' && S ? S : {};
 // What iOS itself says: the device, the safe area (edges) and the tab bar's height right now
@@ -189,6 +315,13 @@ const ask = (cmd) => {
 };
 const iosFrame = {};
 for (const cmd of ['device', 'edges', 'room']) iosFrame[cmd] = await ask(cmd);
+`;
+
+// What the page knows about the screen it's on, for the results.
+const FACTS = SCREEN + `
+const ui = root.querySelector('.ph-ui');
+const uiStyle = ui ? getComputedStyle(ui) : null;
+const own = (k) => root.style.getPropertyValue(k).trim();
 return {
   innerWidth, innerHeight,
   devicePixelRatio,
@@ -215,6 +348,98 @@ return {
   tabs: tabs(),
   darkSystem: matchMedia('(prefers-color-scheme: dark)').matches,
   lessMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  iosFrame,
+  userAgent: navigator.userAgent,
+};
+`;
+
+// The same for a page of the big-screen Big Picture: how big the page is laid out, how much of it
+// the screen shows, where its stage (the page it draws, scaled to fit) really lies, and the words
+// that run out of their box.
+const FACTS_BIG = SCREEN + `
+const round = (v) => Math.round(v * 100) / 100;
+const box = (el) => { const r = el.getBoundingClientRect(); return { left: round(r.left), top: round(r.top), right: round(r.right), bottom: round(r.bottom) }; };
+const st = tvStage();
+const html = document.documentElement;
+const vv = window.visualViewport;
+// Words count as out of their box in two ways. Wider than their own element, which doesn't cut
+// them (so they are drawn over what is beside it). Or past the right or bottom edge of the card
+// or panel they sit in: the nearest thing around them with a border or a background of its own.
+// Left alone: what a box cuts off or scrolls (it can't be seen running out), and the long names
+// tv.js marks to glide when they're picked (.long, .glide).
+const SLACK = 1;
+const clips = (cs) => cs.overflowX !== 'visible' || cs.overflowY !== 'visible';
+const drawn = (cs) => (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') || cs.backgroundImage !== 'none' || !/^(transparent|rgba\\(0, 0, 0, 0\\))$/.test(cs.backgroundColor);
+const boxAround = (el) => {
+  for (let up = el.parentElement; up && up !== st; up = up.parentElement) {
+    const cs = getComputedStyle(up);
+    if (clips(cs)) return null;
+    if (drawn(cs)) return up;
+  }
+  return null;
+};
+// The inside of a box (its padding box), on the screen: the stage is drawn scaled.
+const inside = (el) => {
+  const r = el.getBoundingClientRect();
+  const k = el.offsetWidth ? r.width / el.offsetWidth : 1;
+  return { right: r.left + (el.clientLeft + el.clientWidth) * k, bottom: r.top + (el.clientTop + el.clientHeight) * k };
+};
+// Where an element's own words end on the screen (not those of the elements inside it).
+const wordsEnd = (el) => {
+  const end = { right: -Infinity, bottom: -Infinity };
+  for (const c of el.childNodes) {
+    if (c.nodeType !== 3 || !c.data.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(c);
+    const r = range.getBoundingClientRect();
+    end.right = Math.max(end.right, r.right);
+    end.bottom = Math.max(end.bottom, r.bottom);
+  }
+  return end;
+};
+const ownWords = (el) => squash([...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data).join(' ')).slice(0, 80);
+const named = (el) => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).join('.') : '');
+const textOut = () => {
+  const out = [];
+  for (const el of st.querySelectorAll('*')) {
+    if (out.length >= 12) break;
+    const words = ownWords(el);
+    if (!words || !shown(el) || el.closest('.long, .glide, .tv-sheet, [aria-hidden="true"]')) continue;
+    const cs = getComputedStyle(el);
+    if (clips(cs) || parseFloat(cs.opacity) === 0) continue;
+    const wider = el.clientWidth > 0 ? el.scrollWidth - el.clientWidth : 0;
+    if (wider > SLACK) { out.push({ words, element: named(el), runs: 'wider than its own box', by: wider }); continue; }
+    const around = boxAround(el);
+    if (!around) continue;
+    const end = wordsEnd(el), room = inside(around);
+    const right = round(end.right - room.right), bottom = round(end.bottom - room.bottom);
+    if (right > SLACK) out.push({ words, element: named(el), runs: 'past the right edge of ' + named(around), by: right });
+    else if (bottom > SLACK) out.push({ words, element: named(el), runs: 'past the bottom edge of ' + named(around), by: bottom });
+  }
+  return out;
+};
+return {
+  innerWidth, innerHeight,
+  devicePixelRatio,
+  screen: { width: screen.width, height: screen.height },
+  turn: turn(),
+  safeArea,
+  // The size the page is laid out at, and how much of it the screen shows. They are the same
+  // unless the page's scale is not the one it was laid out for.
+  layout: { width: html.clientWidth, height: html.clientHeight },
+  visual: vv ? { width: round(vv.width), height: round(vv.height), scale: round(vv.scale), left: round(vv.offsetLeft), top: round(vv.offsetTop) } : null,
+  viewport: meta ? meta.content : '',
+  tv: box(tv),
+  // The stage: where it lies on the screen, and its own size before it's scaled to fit.
+  stage: st ? Object.assign(box(st), { width: st.offsetWidth, height: st.offsetHeight, className: st.className, transform: st.style.transform, zoom: st.style.zoom, cut: st.style.getPropertyValue('--cut').trim() }) : null,
+  textOut: st ? textOut() : [],
+  view: tvAt(),
+  at: where(),
+  inFront: inFront(),
+  htmlClass: html.className,
+  bodyClass: document.body.className,
+  os: window.__RL_OS__ || '',
+  offline: !!state.offline,
   iosFrame,
   userAgent: navigator.userAgent,
 };
@@ -402,11 +627,109 @@ const STEPS = {
     await sleep(700);
     return await done({ wide: innerWidth > innerHeight });
   `,
+  // The big-screen Big Picture, the way a player's choice starts it: Settings > Big Picture, Full
+  // picked on the Big Picture Style switch (where it isn't already), then Open Big Picture Now.
+  // The steps after it stay in it; the last one's UPRIGHT leaves it and puts the switch back.
+  'full-bp-home': `
+    const sp = await stylePage();
+    if (!sp) return await done({ skipped: 'Settings has no Big Picture page' });
+    const open = sp.querySelector('[data-act="tv"]');
+    if (!open) return await done({ skipped: 'the Big Picture page of Settings has no Open Big Picture Now button' });
+    const was = styleNow();
+    const full = () => layer('sp').querySelector('[data-sg="bpstyle"] [data-sgi="1"]');
+    const changed = {};
+    try {
+      if (!full().classList.contains('on')) {
+        changed.bpStyle = { was };
+        await styleTap(sp, 'full');
+        await until(() => full() && full().classList.contains('on'), 8000, 'the Big Picture Style switch to show Full');
+      }
+      layer('sp').querySelector('[data-act="tv"]').click();
+      await tvUp();
+    } catch (e) {
+      // It never came up: the switch isn't left on Full for the steps after this one.
+      if (!bigScreen()) await styleBack(changed).catch(() => {});
+      throw e;
+    }
+    // A fresh install that was never asked about sharing is asked a moment after the start-up.
+    if (typeof S === 'object' && S && S.settings && !S.settings.data_asked) await sleep(1000);
+    return await done({ styleWas: was || 'not picked', changed, wide: innerWidth > innerHeight, games: tvStage().querySelectorAll('[data-go-game], [data-dock]').length });
+  `,
+  // Empty on a fresh simulator: the picture is of what is really there.
+  'full-bp-library': `
+    if (!bigScreen()) return await done({ skipped: 'the big-screen Big Picture is not up' });
+    const st = await tvSection('library');
+    const empty = tvFind('.tv-empty');
+    return await done({ games: st.querySelectorAll('[data-go-game]').length, says: empty ? squash(empty.innerText) : '' });
+  `,
+  'full-bp-catalog': `
+    if (!bigScreen()) return await done({ skipped: 'the big-screen Big Picture is not up' });
+    await tvSection('discover');
+    await until(() => tvFind('[data-go-game]'), 30000, 'games to show in Big Picture\\'s Catalog');
+    return await done({ games: tvStage().querySelectorAll('[data-go-game]').length });
+  `,
+  'full-bp-game': `
+    if (!bigScreen()) return await done({ skipped: 'the big-screen Big Picture is not up' });
+    if (tvAt().view !== 'discover') await tvSection('discover');
+    const cards = [...tvStage().querySelectorAll('[data-go-game]')].filter(shown);
+    const card = cards.find(inView) || cards[0];
+    if (!card) throw new Error('Big Picture\\'s Catalog has no game to open');
+    const id = card.dataset.goGame;
+    await gameOpen(id);
+    return await done({ game: id, name: squash(card.getAttribute('aria-label')) });
+  `,
+  // Cover Flow is one of the Library's views, and the Library is empty on a fresh simulator. A
+  // game from Coming Soon, saved with its page's own Save button, gives it something real to show:
+  // a saved game is in the Library, nothing is installed, and nothing is sent anywhere while
+  // nobody is signed in. The same button takes it out again (the next step does, coverFlowBack).
+  'full-bp-cover-flow': `
+    if (!bigScreen()) return await done({ skipped: 'the big-screen Big Picture is not up' });
+    if (typeof S === 'object' && S && S.account && S.account.signedIn) return await done({ skipped: 'an account is signed in: a game saved here would go to it' });
+    if (!tvFind('.tv-tab[data-tab="soon"]') && tvFind('.tv-tab')) return await done({ skipped: 'Big Picture has no Coming Soon section, so no game can be saved for Cover Flow to show' });
+    await tvSection('soon');
+    const card = [...tvStage().querySelectorAll('[data-go-game]')].find(shown);
+    if (!card) return await done({ skipped: 'Coming Soon has no game to save, and Cover Flow needs one in the Library' });
+    const id = card.dataset.goGame;
+    const changed = {};
+    try {
+      await gameOpen(id);
+      if (!(uiNow().saved || {})[id]) {
+        const save = tvFind('[data-tvact="addlib"]');
+        if (!save) return await done({ skipped: 'the page of ' + id + ' has no Save button (its buttons say: ' + [...tvStage().querySelectorAll('.tv-btn')].filter(shown).map((b) => squash(b.innerText)).join(', ').slice(0, 80) + ')' });
+        save.click();
+        changed.saved = { id };
+        await until(() => (uiNow().saved || {})[id], 8000, id + ' to be saved');
+      }
+      const was = uiNow().tv_view || '';
+      if (was !== 'flow') { changed.libView = { was }; await libViewTo('flow'); }
+      const st = await tvSection('library');
+      await until(() => tvFind('.tv-flow .tv-fcase'), 10000, 'Cover Flow to be drawn');
+      return await done({ game: id, changed, cases: st.querySelectorAll('.tv-fcase').length });
+    } catch (e) {
+      // Stopped half way: what it had changed by then isn't left for the steps after it.
+      await coverFlowBack(changed).catch(() => {});
+      throw e;
+    }
+  `,
+  'full-bp-settings': `
+    if (!bigScreen()) return await done({ skipped: 'the big-screen Big Picture is not up' });
+    const undone = await coverFlowBack(args.changed);
+    const st = await tvSection('settings');
+    return await done({ changed: undone, rows: st.querySelectorAll('.tv-item').length });
+  `,
 };
 
-// Run without a picture, to put the screen back the way a step found it.
+// Run without a picture, to put the screen back the way a step found it: out of either Big
+// Picture, what the steps changed (args.changed) as it was, and upright.
 const UPRIGHT = `
+  const undone = {};
+  if (bigScreen()) {
+    // Whatever can't be put back, Big Picture is still left.
+    Object.assign(undone, await coverFlowBack(args.changed).catch(() => ({})));
+    await tvLeave();
+  }
   if (bigPicture()) { await window.phoneBp.leave(); await until(() => !bigPicture(), 8000, 'Big Picture mode to close'); }
+  Object.assign(undone, await styleBack(args.changed));
   if (innerWidth > innerHeight && args.turned) {
     for (const mode of ['portrait', 'any']) {
       try { await window.__TAURI__.core.invoke('ios_frame', { cmd: 'orient', args: { mode } }); } catch (e) { /* this build can't turn itself */ }
@@ -414,7 +737,7 @@ const UPRIGHT = `
     }
   }
   await settle();
-  return { at: where() };
+  return { at: where(), changed: undone };
 `;
 
 const code = (name) => PRELUDE + STEPS[name];
@@ -427,17 +750,25 @@ const SETUP_PAGE = { name: 'setup', step: 'setup-page', nameOf: (got) => 'setup-
 // groups are only known then.
 const FIRST = ['home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings'].map((name) => ({ name, step: name }));
 
+// The pages of the big-screen Big Picture, in the order they're pictured. Cover Flow comes before
+// Settings, which puts back what it changed.
+const BIG_SCREEN = ['full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-cover-flow', 'full-bp-settings'];
+
 // The rest: a page for each of Settings' groups as the Settings step found them, Search (with
-// `word` typed in), then the two that turn the screen sideways. Those two have the page's facts
-// read again while the screen is still that way (`facts` names the file): the safe area moves to
-// the sides, and Big Picture mode sends the tab bar away.
+// `word` typed in), then the ones that turn the screen sideways: Home, the phone's own Big Picture
+// mode, and the big-screen one's pages. Those have the page's facts read again while the screen is
+// still that way (`facts` names the file): the safe area moves to the sides, and Big Picture mode
+// sends the tab bar away. The big-screen pages have facts of their own kind (`bigScreen`), and
+// stay as they are for the next one (`stays`) until the last.
 function rest(groups, word) {
   const list = groups.map((group) => ({ name: 'settings-' + group, step: 'settings-group', args: { group } }));
   list.push({ name: 'search', step: 'search' });
   list.push({ name: 'search-results', step: 'search-results', args: { word } });
   list.push({ name: 'home-landscape', step: 'home-landscape', sideways: true, facts: 'landscape' });
   list.push({ name: 'big-picture', step: 'big-picture', sideways: true, facts: 'big-picture' });
+  const last = BIG_SCREEN.length - 1;
+  BIG_SCREEN.forEach((name, i) => list.push({ name, step: name, sideways: true, stays: i < last, facts: name, bigScreen: true }));
   return list;
 }
 
-module.exports = { PROBE, STUCK, FACTS: PRELUDE + FACTS, UPRIGHT: PRELUDE + UPRIGHT, SETUP_SHOWS: PRELUDE + SETUP_SHOWS, SETUP_NEXT: PRELUDE + SETUP_NEXT, SETUP_PAGE, STEPS, code, FIRST, rest };
+module.exports = { PROBE, STUCK, FACTS: PRELUDE + FACTS, FACTS_BIG: PRELUDE + FACTS_BIG, UPRIGHT: PRELUDE + UPRIGHT, SETUP_SHOWS: PRELUDE + SETUP_SHOWS, SETUP_NEXT: PRELUDE + SETUP_NEXT, SETUP_PAGE, STEPS, code, FIRST, rest };

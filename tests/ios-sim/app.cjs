@@ -6,8 +6,11 @@
 // "set-up-before" (first-time setup had been done), "setup-stays" (setup's button doesn't move it
 // on, so it covers every screen after), "setup-loops" (setup goes round its pages and never ends),
 // "step-fails" (the Library never draws), "script-error" (a script in the page stopped),
-// "no-answer" (iOS never answers the page's ios_frame edges) or "no-room" (the page keeps no room
-// for the clock and the Home bar).
+// "no-answer" (iOS never answers the page's ios_frame edges), "no-room" (the page keeps no room
+// for the clock and the Home bar), "stops-short" (the big-screen Big Picture stops short of the
+// right and bottom edges, as it did on an iPhone whose page changed scale as the screen turned),
+// "words-out" (a name on its game page runs out of its box), "no-soon" (Coming Soon has no game
+// for Cover Flow to show) or "left-changed" (its Settings step doesn't put Library View back).
 'use strict';
 
 const http = require('node:http');
@@ -24,6 +27,18 @@ const SETUP = ['hello', 'store', 'share', 'account', 'done'];
 let setupAt = how === 'set-up-before' ? SETUP.length : 0;
 const setupOpen = () => setupAt < SETUP.length;
 let bigPicture = false;
+// The big-screen Big Picture: up from its Home step until the screen is put back.
+let bigScreen = false;
+const sideways = { tab: '', width: 852, height: 393 };
+const big = (view, more) => {
+  if (!bigScreen) return said({ skipped: 'the big-screen Big Picture is not up' });
+  return said(Object.assign({ at: Object.assign({ bigScreen: view }, sideways), turn: 90 }, more));
+};
+// What the driver hands a step: what the steps before it changed. A page that isn't told can't
+// put it back, so the stand-in says so instead of playing along.
+const told = (args, what) => {
+  if (!args.changed || !args.changed[what]) throw new Error('the step was not told that ' + what + ' had been changed');
+};
 const answer = (more) => Object.assign({ stillMoving: 0, pictures: { inSight: 4, loading: 0, broken: 0 }, at: upright, turn: 0 }, more);
 // A step's answer. While first-time setup is open it's what the picture shows, as the page says.
 const said = (more) => answer(Object.assign(setupOpen() ? { inFront: 'first-time setup' } : {}, more));
@@ -45,7 +60,31 @@ const ANSWERS = {
   'search-results': (args) => said({ word: args.word, results: 1 }),
   'home-landscape': () => said({ skipped: 'this build cannot turn itself sideways (ios_frame orient: no such command)' }),
   'big-picture': () => { bigPicture = true; return said({ at: { width: 852, height: 393 }, turn: 90, wide: true }); },
+  'full-bp-home': () => { bigScreen = true; return big('home', { styleWas: 'not picked', changed: { bpStyle: { was: '' } }, wide: true, games: 20 }); },
+  'full-bp-library': () => big('library', { games: 0, says: 'Install a recomp from the Catalog and it shows up here' }),
+  'full-bp-catalog': () => big('discover', { games: 40 }),
+  'full-bp-game': () => big('game', { game: 'sonic-mania', name: 'Sonic Mania' }),
+  'full-bp-cover-flow': () => {
+    if (how === 'no-soon') return big('soon', { skipped: 'Coming Soon has no game to save, and Cover Flow needs one in the Library' });
+    return big('library', { game: 'ico', changed: { saved: { id: 'ico' }, libView: { was: '' } }, cases: 1 });
+  },
+  'full-bp-settings': (args) => {
+    if (how === 'no-soon') return big('settings', { changed: {}, rows: 20 });
+    told(args, 'saved');
+    told(args, 'libView');
+    return big('settings', { changed: how === 'left-changed' ? { saved: null } : { saved: null, libView: null }, rows: 20 });
+  },
 };
+
+// Putting the screen back (steps.cjs UPRIGHT): out of either Big Picture, and Big Picture Style as
+// it was when the driver says it was changed.
+function putBack(args) {
+  const wasBig = bigScreen;
+  bigPicture = bigScreen = false;
+  if (!wasBig) return { at: upright, changed: {} };
+  told(args, 'bpStyle');
+  return { at: upright, changed: { bpStyle: null } };
+}
 
 // Moving first-time setup on, as its last button does.
 function setupNext() {
@@ -66,6 +105,18 @@ function facts() {
   return { innerWidth: 393, innerHeight: 852, devicePixelRatio: 3, safeArea: { top: 59, right: 0, bottom: 34, left: 0 }, page, at, inFront: setupOpen() ? 'first-time setup' : '', htmlClass: 'ios', bodyClass: 'phone-on', viewport: 'initial-scale=1,viewport-fit=cover', os: 'ios', stateOs: 'ios', offline: false, games: 40, iosFrame };
 }
 
+// A page of the big-screen Big Picture on the same iPhone, held sideways: laid out 852 by 393,
+// its stage covering all of it, iOS's tab bar away.
+function bigFacts() {
+  const edges = how === 'no-answer' ? { error: 'no answer in 5 s' } : { answer: { top: 0, left: 59, bottom: 21, right: 59 } };
+  const iosFrame = { device: { answer: { system: 'iOS 26.2', model: 'iPhone18,3' } }, edges, room: { answer: { height: 0 } } };
+  const short = how === 'stops-short';
+  const visual = short ? { width: 858.5, height: 417, scale: 1 } : { width: 852, height: 393, scale: 1 };
+  const stage = { left: 0, top: 0, right: 852, bottom: 393, width: 1951, height: 900, className: 'tv-stage short', transform: 'translate(-50%, -50%) scale(0.436667)', zoom: '', cut: '136px' };
+  const textOut = how === 'words-out' ? [{ words: 'Sonic Mania Plus', element: 'h2.tv-g-name', runs: 'past the right edge of div.tv-panel', by: 41.5 }] : [];
+  return { innerWidth: 852, innerHeight: 393, devicePixelRatio: 3, safeArea: { top: 0, right: 59, bottom: 21, left: 59 }, layout: { width: 852, height: 393 }, visual, viewport: 'initial-scale=1,viewport-fit=cover', tv: { left: 0, top: 0, right: 852, bottom: 393 }, stage, textOut, at: Object.assign({ bigScreen: 'home' }, sideways), inFront: '', htmlClass: 'ios', bodyClass: 'tv-on', os: 'ios', offline: false, iosFrame };
+}
+
 // The page comes up over a few looks: nothing yet, its start-up screen (still up when it's asked
 // again after that screen's picture), then Home. Its clock began when this stand-in did.
 const began = Date.now();
@@ -82,7 +133,8 @@ function evalIn(code, args) {
   if (code === steps.PROBE) return probe();
   if (code === steps.FACTS) return facts();
   if (code === steps.STUCK) return { startUpScreen: { hidden: false, says: 'Loading...' }, says: 'RecompLauncher Loading...' };
-  if (code === steps.UPRIGHT) { bigPicture = false; return { at: upright }; }
+  if (code === steps.FACTS_BIG) return bigFacts();
+  if (code === steps.UPRIGHT) return putBack(args);
   if (code === steps.SETUP_SHOWS) return { showing: setupOpen(), doneBefore: !setupOpen() };
   if (code === steps.SETUP_NEXT) return setupNext();
   const name = named.get(code);

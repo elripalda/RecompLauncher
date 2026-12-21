@@ -10,7 +10,8 @@
 // errors and what the page knows about the screen are kept beside the pictures, and that is
 // checked against what iOS says (facts.cjs). One simulator going wrong doesn't stop the others.
 // Ends with 1 when the app didn't start somewhere, a step failed or its screen was covered, the
-// page doesn't keep clear of the screen's edges, or a script in the page stopped.
+// page doesn't keep clear of the screen's edges, the big-screen Big Picture doesn't cover the
+// screen or has words running out of their box, or a script in the page stopped.
 // See README.md here.
 'use strict';
 
@@ -193,7 +194,7 @@ function fail(res, why) {
 function words(got) {
   const out = [];
   for (const [k, v] of Object.entries(got)) {
-    if (['stillMoving', 'pictures', 'at', 'skipped', 'turn', 'inFront'].includes(k)) continue;
+    if (['stillMoving', 'pictures', 'at', 'skipped', 'turn', 'inFront', 'changed'].includes(k)) continue;
     out.push(`${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`);
   }
   const pics = got.pictures || {};
@@ -405,21 +406,37 @@ async function stuck(dev, res, at) {
 
 // What the page knows about the screen it's on, kept as `file` beside the pictures, and checked
 // against what iOS says (facts.cjs). `about` goes in front of what's wrong: the step that left the
-// screen this way, when one did.
-async function factsOf(dev, res, at, file, about) {
+// screen this way, when one did. A page of the big-screen Big Picture (`bigScreen`) has facts and
+// checks of its own.
+async function factsOf(dev, res, at, file, about, bigScreen) {
+  const code = bigScreen ? steps.FACTS_BIG : steps.FACTS;
   let facts = null;
-  try { facts = await control.evalIn(at, steps.FACTS, {}, 30000); } catch (e) { fail(res, `${about}the page couldn't say what screen it's on: ${e.message}`); return null; }
+  try { facts = await control.evalIn(at, code, {}, 30000); } catch (e) { fail(res, `${about}the page couldn't say what screen it's on: ${e.message}`); return null; }
   say(`FACTS ${res.name} | ${file} | ${JSON.stringify(facts)}`);
   fs.writeFileSync(path.join(dev.dir, file), JSON.stringify(facts, null, 2) + '\n');
-  const found = factsCheck.check(facts);
+  const found = bigScreen ? factsCheck.checkBigScreen(facts) : factsCheck.check(facts);
   for (const f of found.failures) fail(res, about + f);
-  for (const n of found.notes) res.notes.push(about + n);
+  for (const n of found.notes) {
+    // The pages of the big-screen Big Picture all say the same about the safe area: once is enough.
+    if (bigScreen && dev.noted.includes(n)) continue;
+    if (bigScreen) dev.noted.push(n);
+    res.notes.push(about + n);
+  }
   return facts;
+}
+
+// What the steps changed to get where they went (a setting, a game saved), as they answered it:
+// `changed.<what>` says how it was, and null once it has been put back. The steps after get it, and
+// so does the code that puts the screen back.
+function remember(dev, got) {
+  if (got && got.changed) Object.assign(dev.changed, got.changed);
 }
 
 async function step(dev, res, at, s) {
   let got = null, error = '';
-  try { got = await control.evalIn(at, steps.code(s.step), s.args || {}, STEP_WAIT); } catch (e) { error = e.message; }
+  const args = Object.assign({}, s.args, { changed: dev.changed });
+  try { got = await control.evalIn(at, steps.code(s.step), args, STEP_WAIT); } catch (e) { error = e.message; }
+  remember(dev, got);
   await sleep(NATIVE_SETTLE);
   // A step that only learns what it's looking at as it runs names its picture from its answer.
   const name = got && s.nameOf ? s.nameOf(got) : s.name;
@@ -432,9 +449,21 @@ async function step(dev, res, at, s) {
   else note(res, name, 'OK', file, words(got) + (s.sideways ? `; the simulator's picture was ${dev.lastPicture}` : ''));
   if (!file) res.notes.push(`no picture could be taken of ${name}`);
   // Read while the screen is still the way the step left it.
-  if (s.facts && got && !got.skipped) await factsOf(dev, res, at, `facts-${s.facts}.json`, `${name}: `);
-  if (s.sideways) await control.evalIn(at, steps.UPRIGHT, { turned: !!got && !got.skipped }, 30000).catch((e) => res.notes.push(`after ${name} the screen may have stayed sideways (${e.message})`));
+  if (s.facts && got && !got.skipped) await factsOf(dev, res, at, `facts-${s.facts}.json`, `${name}: `, s.bigScreen);
+  // Put back after a step that turned the screen, unless the next step wants it left this way.
+  if (s.sideways && !s.stays) await putBack(dev, res, at, name, !!got && !got.skipped);
   return got;
+}
+
+// Out of either Big Picture, upright, and what the steps changed as it was (steps.cjs UPRIGHT).
+async function putBack(dev, res, at, name, turned) {
+  try {
+    remember(dev, await control.evalIn(at, steps.UPRIGHT, { turned, changed: dev.changed }, STEP_WAIT));
+  } catch (e) {
+    res.notes.push(`after ${name} the screen may have stayed sideways (${e.message})`);
+  }
+  const left = Object.keys(dev.changed).filter((k) => dev.changed[k]);
+  if (left.length) res.notes.push(`after ${name} these were not put back as they were: ${left.map((k) => `${k} (${JSON.stringify(dev.changed[k])})`).join(', ')}`);
 }
 
 // First-time setup, which a fresh install opens over Home: a picture of each of its pages, then
@@ -483,7 +512,7 @@ let filmedToHome = false;
 
 async function runDevice(dev, i, app, info, out) {
   const res = { name: dev.name, slug: devices.slug(dev.name), role: dev.role, os: dev.os, points: `${dev.w}x${dev.h}`, steps: [], failures: [], notes: [], errors: [], facts: null, startedInMs: null, pageBeganMs: null, startUpScreenMs: null };
-  Object.assign(dev, { app, count: 0, frames: 0, udid: '', dir: path.join(out, res.slug), tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'ios-sim-')) });
+  Object.assign(dev, { app, count: 0, frames: 0, changed: {}, noted: [], udid: '', dir: path.join(out, res.slug), tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'ios-sim-')) });
   fs.mkdirSync(dev.dir, { recursive: true });
   const startedAt = Date.now();
   const at = { port: FIRST_PORT + i, token: crypto.randomBytes(16).toString('hex') };
@@ -579,7 +608,7 @@ function indexOf(results, info, meta, toCome = []) {
   }
   for (const r of results) {
     const f = r.facts;
-    lines.push('', `## ${r.name}`, '', `<a name="${r.slug}"></a>iOS ${r.os}, ${r.role}. Folder: \`${r.slug}/\` (pictures, \`facts.json\`, \`facts-landscape.json\`, \`facts-big-picture.json\`, \`page-console.txt\`, \`launcher-trail.txt\`, \`app-output.txt\`, \`system-log.txt\`, \`webkit-log.txt\`).`);
+    lines.push('', `## ${r.name}`, '', `<a name="${r.slug}"></a>iOS ${r.os}, ${r.role}. Folder: \`${r.slug}/\` (pictures, \`facts.json\`, \`facts-landscape.json\`, \`facts-big-picture.json\`, \`facts-full-bp-*.json\`, \`page-console.txt\`, \`launcher-trail.txt\`, \`app-output.txt\`, \`system-log.txt\`, \`webkit-log.txt\`).`);
     if (f) lines.push('', `The page: ${f.innerWidth}x${f.innerHeight} at ${f.devicePixelRatio}x, safe area ${JSON.stringify(f.safeArea)}, scale ${(f.page && f.page.scale) || '?'}, html class \`${f.htmlClass}\`, iOS says ${JSON.stringify(f.iosFrame)}, ${f.games == null ? 'no list of games' : f.games + ' games'}${f.offline ? ', OFFLINE' : ''}.`);
     for (const e of r.errors) lines.push('', `Script error: \`${cell(e).slice(0, 500)}\``);
     for (const n of r.notes) lines.push('', `Note: ${n}`);
