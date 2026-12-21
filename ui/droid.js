@@ -14,6 +14,8 @@ if (window.__RL_OS__ === 'android' || window.__RL_OS__ === 'ios') {
   document.write('<link rel="stylesheet" href="phone.css">');
 }
 if (window.__RL_OS__ === 'ios') {
+  // The tab bar is iOS's own on an iPhone (phone.js frameTabs), so the page's own one stays hidden.
+  document.documentElement.classList.add('ios');
   const vp = document.querySelector('meta[name=viewport]');
   if (vp) vp.content = 'width=device-width,initial-scale=1,viewport-fit=cover';
 }

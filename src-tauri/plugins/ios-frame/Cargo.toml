@@ -1,0 +1,14 @@
+[package]
+name = "tauri-plugin-ios-frame"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The launcher's native iPhone frame: the Liquid Glass tab bar and haptics"
+links = "tauri-plugin-ios-frame"
+
+[dependencies]
+tauri = { version = "2" }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

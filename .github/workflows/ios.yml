@@ -15,6 +15,7 @@ on:
     paths:
       - .github/workflows/ios.yml
       - src-tauri/src/**
+      - src-tauri/plugins/**
       - src-tauri/build.rs
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
@@ -38,6 +39,14 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
+
+      # The newest Xcode on the runner: built with iOS 26's tools, the tab bar (plugins/ios-frame) is
+      # Liquid Glass on iOS 26 and the usual bar on older versions.
+      - name: Pick Xcode
+        run: |
+          x=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$x"
+          xcodebuild -version
 
       - uses: actions/setup-node@v6
         with:
