@@ -597,7 +597,9 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   }
 }
 
+// Public, as in Tauri's own plugins: Xcode 27 keeps a name that isn't to the package itself, and
+// the app then can't find the plugin when it's linked.
 @_cdecl("init_plugin_ios_frame")
-func initPlugin() -> Plugin {
+public func initPlugin() -> Plugin {
   return FramePlugin()
 }

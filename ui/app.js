@@ -12759,12 +12759,16 @@ function openLinkedGame(link) {
     }
     // Another link's question went up while this one waited: that one stays alone.
     if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
+    // The phone layout opens the game's page and asks nothing: its Get button is right there, and
+    // on an iPhone that's the only place a store can be picked.
+    const phone = !tv && window.phoneOn && window.phoneOn();
     if (known()) {
+      if (phone) return window.phoneGame(id);
       if (tv) window.tvGoto('game', id); else go('game', id);
       if (action !== 'open') linkAsk(action, id);
       return;
     }
-    if (tv) window.tvGoto('discover'); else go('discover');
+    if (tv) window.tvGoto('discover'); else if (!phone) go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
   tryOpen();
