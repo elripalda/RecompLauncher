@@ -1,0 +1,174 @@
+name: iOS simulator
+
+# Starts the iPhone app on iOS simulators and takes a picture of every main screen, so a change can
+# be seen on an iPhone without one: that the app gets past its start-up screen, what each screen
+# looks like on a small, a usual and a large iPhone and on an iPad, and what went wrong when it
+# doesn't (tools/ios-sim, read its README). The pictures and logs go to a branch of this repository,
+# under the commit's short name, where `git fetch` reads them; they're also kept with the run.
+#
+# It runs on two Macs, each with a build of its own: the one the test app is built on (ios.yml),
+# on its newest iOS, and the one with the next Xcode, on the next iOS. Neither waits for the other.
+#
+# Nothing here ships: the app is built as it is in the repository, for the simulator instead of a
+# phone, and is driven through the launcher's own test control (docs/TEST-CONTROL.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: 'Simulators to use, by name, with commas between ("iPhone 17, iPad (A16)"). Empty: a small, a usual and a large iPhone, a foldable one where there is one, and an iPad.'
+        type: string
+        required: false
+        default: ''
+  # The beta branch has no pull request yet: every push to it is looked at.
+  push:
+    branches:
+      - claude/project-thread-anblte-ios-beta
+
+# The results are pushed to a branch.
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-sim-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RESULTS_BRANCH: claude/project-thread-anblte-ios-shots
+  # How many commits' results the branch keeps.
+  KEEP: 3
+
+jobs:
+  tour:
+    name: Simulator tour (${{ matrix.image }})
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 170
+    strategy:
+      # One Mac's trouble (a new Xcode the build doesn't know yet) mustn't lose the other's pictures.
+      fail-fast: false
+      matrix:
+        image: [macos-15, xcode-27]
+    defaults:
+      run:
+        # Named, so a step ends where a command in a pipe fails.
+        shell: bash
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # First, so the steps that publish have their names even when a later step never ran.
+      - name: Say what this Mac is
+        run: |
+          echo "SHORT=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/ios-sim" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ios-sim"
+          sw_vers
+          uname -m
+          ls -d /Applications/Xcode*.app
+          df -h / | tail -1
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      # The newest finished Xcode whose iOS simulator is on this Mac (tools/ios-sim/xcode.cjs says
+      # why not simply the newest). Should none have one, the simulator is fetched: slow, but the
+      # run still has its pictures.
+      - name: Pick Xcode
+        run: |
+          picked=$(node tools/ios-sim/xcode.cjs)
+          echo "PICKED $picked"
+          app=$(node -p 'JSON.parse(process.argv[1]).app' "$picked")
+          sudo xcode-select -s "$app"
+          sudo xcodebuild -runFirstLaunch || true
+          xcodebuild -version
+          if [ "$(node -p 'JSON.parse(process.argv[1]).runtime' "$picked")" != "true" ]; then
+            xcodebuild -downloadPlatform iOS
+          fi
+          xcrun simctl list runtimes
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+
+      # A cache of its own: the simulator's build of the core isn't the phone's (ios.yml).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ios-sim-${{ matrix.image }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-anblte-ios-beta' }}
+          # A tour that fails leaves the job red: the build it took is still worth keeping.
+          cache-on-failure: true
+
+      - name: Install
+        run: |
+          npm ci
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+
+      # As in ios.yml: Xcode links the core into the app as a static library.
+      - name: Build the core as a static library too
+        run: |
+          sed -i '' 's/^crate-type = \["cdylib", "rlib"\]$/crate-type = ["staticlib", "cdylib", "rlib"]/' src-tauri/Cargo.toml
+          grep -q '^crate-type = \["staticlib", "cdylib", "rlib"\]$' src-tauri/Cargo.toml
+
+      - name: Make the Xcode project
+        run: npx tauri ios init --ci
+
+      # The same command as the phone's build with the simulator as its target: it leaves an .app
+      # (no .ipa) that `simctl install` takes, the way `tauri ios dev` gives a simulator its app.
+      - name: Build the app for the simulator
+        timeout-minutes: 90
+        run: npx tauri ios build --ci --no-sign --target aarch64-sim 2>&1 | tee "$RUNNER_TEMP/build.txt"
+
+      # Expected at src-tauri/gen/apple/build/arm64-sim/RecompLauncher.app.
+      - name: Find the app
+        id: app
+        run: |
+          find src-tauri/gen/apple/build -maxdepth 2
+          app=$(find src-tauri/gen/apple/build -name '*.app' -type d -not -path '*.dSYM/*' -print -quit)
+          test -n "$app"
+          app="$PWD/$app"
+          du -sh "$app"
+          ls -l "$app"
+          plutil -p "$app/Info.plist"
+          exe=$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")
+          lipo -info "$app/$exe"
+          codesign -dv "$app" 2>&1 || true
+          echo "path=$app" >> "$GITHUB_OUTPUT"
+
+      - name: Tour the app on simulators
+        timeout-minutes: 60
+        env:
+          IOS_SIM_DEVICES: ${{ inputs.devices }}
+          TOUR_SHA: ${{ env.SHORT }}
+          TOUR_IMAGE: ${{ matrix.image }}
+          TOUR_RUN: ${{ env.RUN_URL }}
+        run: node tools/ios-sim/tour.cjs --app "${{ steps.app.outputs.path }}" --out "$OUT"
+
+      # From here on, whatever happened above: a build that stopped still leaves its last lines on
+      # the results branch, and a tour that failed half way its pictures.
+      - name: Keep the end of the build's output
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/build.txt" ]; then tail -c 200000 "$RUNNER_TEMP/build.txt" > "$OUT/build-log.txt"; fi
+
+      - name: Publish the pictures and logs
+        if: always()
+        run: |
+          node tools/ios-sim/publish.cjs --from "$OUT" --branch "$RESULTS_BRANCH" --sha "$SHORT" --name "${{ matrix.image }}" --keep "$KEEP" --run "$RUN_URL"
+          {
+            echo "### Simulator tour on ${{ matrix.image }}"
+            cat "$OUT/result.txt"
+            echo
+            echo "Pictures and logs: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$RESULTS_BRANCH/$SHORT/${{ matrix.image }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-sim-${{ matrix.image }}
+          path: ${{ env.OUT }}
+          retention-days: 7

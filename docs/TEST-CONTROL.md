@@ -94,6 +94,15 @@ from a fresh data folder, past first-time setup. On Windows the data folder is t
 the script stops without touching anything if a launcher library is already there: run it on a
 fresh runner or a test machine, not on a PC you play on.
 
+## The simulator tour of the iPhone app
+
+`ios-sim.yml` builds the iPhone app for the iOS simulator and starts it there with test control on
+(`simctl launch` hands the app the variable). A simulator shares its Mac's network, so the driver
+on the Mac (`tools/ios-sim/tour.cjs`) reaches the app at 127.0.0.1 like any other client: it asks
+the page where its start-up has got to, walks the screens with `ui_eval`, and reads the page's
+errors with `read_logs`. The pictures are the simulator's own (`simctl io screenshot`), so they show
+the parts iOS draws too. See [tools/ios-sim/README.md](../tools/ios-sim/README.md).
+
 ## How it's put together
 
 `src-tauri/src/test_control/`: `mod.rs` reads the variables and runs the server, `http.rs` reads

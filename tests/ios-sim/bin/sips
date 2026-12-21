@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+// A stand-in for macOS's sips: the picture is passed on as it is (see xcrun here).
+'use strict';
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const out = args.indexOf('--out');
+if (out >= 0) fs.copyFileSync(args[out - 1], args[out + 1]);
