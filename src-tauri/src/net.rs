@@ -1093,8 +1093,9 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 
 // ---------- which server a failed download couldn't connect to, and why ----------
 
-/// A client that never follows redirects, so each step of a download link can be asked on its own.
-fn hop_client() -> &'static reqwest::Client {
+/// A client that never follows redirects, so each step of a download link can be asked on its own,
+/// and a mod store's picture comes from the address that was checked or not at all.
+pub(crate) fn hop_client() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         let b = with_proxy(reqwest::Client::builder()).user_agent(concat!("RecompLauncher/", env!("CARGO_PKG_VERSION")));

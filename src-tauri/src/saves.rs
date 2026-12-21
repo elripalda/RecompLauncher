@@ -309,6 +309,20 @@ pub fn override_refused(dir: &Path, game: &Path, home: Option<&Path>) -> Option<
     }
 }
 
+/// Folders every app shares, under the home folder: a save folder picked there would have backups
+/// and cloud saves sweep up everyone's settings. A game's own folder inside one is fine.
+const SHARED_IN_HOME: [&str; 8] = ["", ".local", ".config", ".var", ".steam", ".local/share", ".local/state", ".var/app"];
+
+/// Why `dir` can't be a save folder the player picks, when it's the home folder, a folder all apps
+/// share (~/.config, ~/.local/share and the like) or the Steam root.
+pub fn shared_refused(dir: &Path, home: Option<&Path>, steam: Option<&Path>) -> Option<&'static str> {
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let homes = home.map(crate::files::both_forms).unwrap_or_default();
+    let in_home = homes.iter().flat_map(|h| SHARED_IN_HOME.iter().flat_map(|s| crate::files::both_forms(&h.join(s))));
+    let mut shared = in_home.chain(steam.map(crate::files::both_forms).unwrap_or_default());
+    shared.any(|s| s == dir).then_some(OVERRIDE_TOO_BIG)
+}
+
 /// Fixed texts, so the window can translate them.
 pub(crate) const OVERRIDE_GAME_FOLDER: &str = "That's the game's own folder, or it holds programs. Pick the folder its saves are in.";
 pub(crate) const OVERRIDE_TOO_BIG: &str = "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.";
@@ -2119,6 +2133,27 @@ mod tests {
         let d = tmp("override-home");
         fs::create_dir_all(d.join("home")).unwrap();
         assert_eq!(override_refused(&d.join("home"), &d.join("game"), Some(&d.join("home"))), Some(OVERRIDE_TOO_BIG));
+    }
+
+    #[test]
+    fn a_save_folder_is_not_the_shared_config_folder() {
+        let d = tmp("shared-config");
+        fs::create_dir_all(d.join(".config")).unwrap();
+        assert_eq!(shared_refused(&d.join(".config"), Some(&d), None), Some(OVERRIDE_TOO_BIG));
+    }
+
+    #[test]
+    fn a_save_folder_can_be_a_game_s_own_folder_in_config() {
+        let d = tmp("shared-game");
+        fs::create_dir_all(d.join(".config/Game")).unwrap();
+        assert_eq!(shared_refused(&d.join(".config/Game"), Some(&d), None), None);
+    }
+
+    #[test]
+    fn a_save_folder_is_not_the_steam_folder() {
+        let d = tmp("shared-steam");
+        fs::create_dir_all(d.join("Steam")).unwrap();
+        assert_eq!(shared_refused(&d.join("Steam"), None, Some(&d.join("Steam"))), Some(OVERRIDE_TOO_BIG));
     }
 
     #[test]
