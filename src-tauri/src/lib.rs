@@ -2681,13 +2681,19 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
         let Some(prof) = found_profile else { continue };
         let Some(need) = prof.main_copy() else { continue };
         // The copy box of a game on several discs is Disc 1's: another disc of the set has the
-        // same ID, so its number keeps it out.
+        // same ID, so its number keeps it out. A file of a type the box doesn't list (an .nsz for
+        // a game that takes .nsp) would only be refused once it's put there, so it isn't offered.
+        // An archive is unpacked before that check, so it's judged by what's inside it then.
         let main_box = prof.main_input().filter(|_| prof.game.is_none());
-        let disc_ok = |p: &Path| main_box.map_or(true, |i| i.takes_disc(p).is_ok());
+        let box_ok = |p: &Path| {
+            let Some(i) = main_box else { return true };
+            let kind_ok = is_dir(p) || profile::packed_by_name(&need, p).is_some() || i.takes_file_named(p);
+            kind_ok && i.takes_disc(p).is_ok()
+        };
         // A check that can't tell games apart (default.xex, which every game of its console has,
         // or just "a disc image"): matched by name only, unless the catalog lists its disc IDs.
         let want: Vec<String> = need.check.ids.iter().map(|i| roms::id_key(i)).filter(|i| i.len() >= 3).chain(roms::copy_ids(a)).collect();
-        let named_ok = out.get(id).map(|r| profile::check_copy(&need, &r.path).is_ok() && disc_ok(&r.path)).unwrap_or(false);
+        let named_ok = out.get(id).map(|r| profile::check_copy(&need, &r.path).is_ok() && box_ok(&r.path)).unwrap_or(false);
         if !need.identifies() && want.is_empty() {
             // Found by its name only: kept when its own check passes.
             if !named_ok {
@@ -2726,7 +2732,7 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
             let matched_by_title = !by_build
                 && !by_title_id
                 && (matches!(r.system.as_str(), "ps3" | "ps4" | "ps5" | "switch2") || (r.system == "switch" && r.size == 0));
-            !matched_by_title && id_fits(&r.path) && profile::check_copy(&need, &r.path).is_ok() && disc_ok(&r.path)
+            !matched_by_title && id_fits(&r.path) && profile::check_copy(&need, &r.path).is_ok() && box_ok(&r.path)
         }) {
             out.insert(id.to_string(), r.clone());
         }
@@ -16151,6 +16157,52 @@ mod tests {
         let package = roms::RomFile { path: named, system: "x360".into(), title: "The Fancy Pants Adventures".into(), region: String::new(), size: 12 };
         assert!(copies_for(&cat, &[package], &dirs, false).contains_key("pants"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A Switch game whose copy input takes these file types, checked by its title ID.
+    fn switch_game_taking(extensions: &[&str]) -> Value {
+        json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+                { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }],
+                  "check": { "ids": ["0100F2C0115B6000"] } }
+            ] } }] })
+    }
+
+    /// A Switch dump in a folder of its own, as the scan finds it.
+    fn found_switch_dump(tag: &str, name: &str) -> (PathBuf, Vec<roms::RomFile>) {
+        let d = std::env::temp_dir().join(format!("rl-nsz-offer-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join(name), vec![0u8; 0x4000]).unwrap();
+        let found = roms::scan(&[d.clone()]);
+        (d, found)
+    }
+
+    #[test]
+    fn a_found_nsz_is_offered_to_a_game_that_takes_nsz() {
+        let (d, found) = found_switch_dump("takes", "Zelda [0100F2C0115B6000][v0].nsz");
+        let copies = copies_for(&switch_game_taking(&["nsp", "nsz"]), &found, &HashMap::new(), false);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert!(copies.contains_key("zelda"));
+    }
+
+    #[test]
+    fn a_found_nsz_isnt_offered_to_a_game_that_takes_only_nsp_and_xci() {
+        let (d, found) = found_switch_dump("refuses", "Zelda [0100F2C0115B6000][v0].NSZ");
+        let copies = copies_for(&switch_game_taking(&["nsp", "xci"]), &found, &HashMap::new(), false);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert!(copies.is_empty());
+    }
+
+    #[test]
+    fn a_found_update_nsz_isnt_offered_as_the_game() {
+        let (d, found) = found_switch_dump("update", "Zelda [0100F2C0115B6800][v65536].nsz");
+        let copies = copies_for(&switch_game_taking(&["nsp", "nsz"]), &found, &HashMap::new(), false);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert!(copies.is_empty());
     }
 
     #[test]

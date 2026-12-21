@@ -72,6 +72,9 @@ A recomp whose `origin` is empty, `other` or `arcade` takes any file that matche
 - **Skipped folders:** names starting with `.`, `node_modules` and `windows`. A linked folder is
   looked through once. A scan stops after a million files.
 - **Region** is only read from N64 headers. When several copies match, a US one is picked first.
+- **File types the game takes:** a found file is only offered to a game whose copy input lists its
+  type (or takes any file), as a pick by hand is. A `.nsz` isn't offered to a game that takes only
+  `.nsp` and `.xci`. An archive is unpacked first, so it's judged by what's inside it.
 
 ## Folder names
 
