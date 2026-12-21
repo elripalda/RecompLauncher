@@ -874,8 +874,10 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bptabs .in button em{position:absolute;top:3px;right:3px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:#34F2E8;color:#06202a;font:800 10px/16px var(--ff);font-style:normal}
 .ph-bptabs .in button.on em{position:static}
 .ph-bp .glyph{width:24px;height:24px;color:#F4F8FC}
-.ph-bphints{display:flex;gap:14px;font:600 12.5px var(--ff);margin-right:6px;white-space:nowrap}
-.ph-bphints span{display:flex;align-items:center;gap:6px}
+/* On one line, and only the ones there's room for: a hint that doesn't fit beside the sections wraps
+   out of sight whole, so the way out never leaves the screen (a small phone, a bigger Big Picture size). */
+.ph-bphints{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 14px;flex:0 1 auto;min-width:0;height:24px;overflow:hidden;font:600 12.5px var(--ff);margin-right:6px;white-space:nowrap}
+.ph-bphints span{display:flex;align-items:center;gap:6px;height:24px}
 .ph-bpback{background:var(--glass2);padding-left:12px}
 .ph-bpback .glyph{width:22px;height:22px}
 /* A game: its tags, logo or name, a line about it, and its buttons. */
@@ -914,22 +916,35 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpc .ph-ringp{bottom:auto;aspect-ratio:2/3}
 .ph-bpc .ph-gname{margin-top:6px;font-size:12px}
 /* Home's shelf: every cover the same line through its middle; the one in focus grows and is ringed. */
-.ph-bpshelf{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 16px);height:150px;display:flex;gap:14px;align-items:center;overflow-x:auto;padding:0 var(--or) 0 var(--ol);scrollbar-width:none;touch-action:pan-x;z-index:2}
+/* Its box runs 16px below the covers, down to the Home bar: a row that scrolls sideways cuts what's
+   under it, and the glow of the cover in focus ended in a hard line there. */
+.ph-bpshelf{position:absolute;left:0;right:0;bottom:var(--sb);height:166px;display:flex;gap:14px;align-items:center;overflow-x:auto;padding:0 var(--or) 16px var(--ol);scrollbar-width:none;touch-action:pan-x;z-index:2}
 .ph-bpshelf::-webkit-scrollbar{display:none}
 .ph-bpshelf button{flex:none;width:72px;border-radius:8px;transition:width 460ms var(--soft),box-shadow 300ms}
 .ph-bpshelf button .ph-cover{border-radius:8px}
 .ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px var(--acc),0 18px 40px -10px var(--accg)}
 .ph-bphero .ph-bpinfo{bottom:calc(var(--sb) + 172px)}
 /* An iPhone on its side is the shortest screen Big Picture is drawn on (433 high at the design's
-   size, less the Home bar's strip): the game's logo and the gaps around it give way, so its
-   buttons stand clear of the shelf. */
+   size, less the Home bar's strip): the gaps give way, and the game's logo is as tall as the room
+   left between the sections and the shelf lets it be (its full size where there's room, smaller at
+   a bigger Big Picture size), so its buttons stand clear of the shelf. */
 @container ph-bp (max-height:440px){
-  html.ios .ph-bphero .ph-bpinfo{gap:5px;top:calc(var(--pt) + 58px)}
-  html.ios .ph-bphero .ph-bpinfo .logo{max-height:40px}
+  html.ios .ph-bphero .ph-bpinfo{gap:5px;top:calc(var(--pt) + 72px)}
+  html.ios .ph-bphero .ph-bpinfo .logo{flex:0 1 auto;min-height:24px}
+}
+/* At the biggest Big Picture size an iPhone has room for the tags, the logo or name, one line and
+   the buttons: a long name or a long line about the game ends in dots instead of pushing its
+   buttons onto the shelf. */
+@container ph-bp (max-height:400px){
+  html.ios .ph-bphero .ph-bpinfo{top:calc(var(--pt) + 66px)}
+  html.ios .ph-bphero .ph-bpinfo h1{font-size:26px;-webkit-line-clamp:1}
+  html.ios .ph-bphero .ph-bpinfo .line{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* No room left for the player score's own line there: it's on the game's page. */
+  html.ios .ph-bphero .ph-bpscore{display:none}
 }
 /* A taller screen (a big phone): the design's own, bigger shelf. */
 @container ph-bp (min-height:500px){
-  .ph-bpshelf{height:176px}
+  .ph-bpshelf{height:192px}
   .ph-bphero .ph-bpinfo{bottom:calc(var(--sb) + 200px)}
   .ph-bpshelf button{width:84px}
   .ph-bpshelf button.f{width:108px}
@@ -992,11 +1007,15 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bph3:first-child{margin-top:0}
 .ph-bprow .val{font:600 13.5px var(--ff);color:var(--acc);white-space:nowrap}
 .ph-bphead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 12px}
+/* A page's own heading is as tall as the tallest thing one has beside it (the Catalog's search), so
+   the headings stand on one line from section to section. */
+.ph-bpscroll>.ph-bphead:first-child,.ph-bplist>.ph-bphead:first-child{min-height:40px}
 .ph-bphead h2{font-size:20px}
 .ph-bphead .ph-mut{font-size:13px}
 .ph-bplist{max-width:680px;margin:0 auto;display:flex;flex-direction:column}
 .ph-bplist>.ph-bphead:not(:first-child){margin-top:22px}
 .ph-bplist .ph-lrow{padding:8px 0;--gl:0px;--gr:0px}
+.ph-bplist .ph-lmain{border-radius:12px}
 .ph-bplist .ph-bprow{margin-bottom:8px}
 .ph-bplead{font-size:14px;line-height:1.5;margin-bottom:14px}
 .ph-bpempty{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:18px;background:rgba(20,31,51,.92);border:1px solid var(--edge);color:var(--mut);font-size:14px;text-align:left;width:100%}
@@ -1016,6 +1035,9 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
    controller's ring: a bigger Big Picture size, or a short screen, makes it smaller, never cut off. */
 .ph-bpflow{display:flex;flex-direction:column;overflow:hidden !important}
 .ph-bpflow .ph-bphead{flex:none}
+/* Cover Flow doesn't scroll, so it needs no run-out under its last line: on an iPhone that room goes
+   to the cover in front. */
+html.ios .ph-bpflow{padding-bottom:calc(var(--sb) + 8px)}
 .ph-flow{position:relative;flex:1;min-height:0;container-type:size;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
 /* The row's depth matches the full Big Picture's for the cover's size (1200 px for its 346 px case,
    1500 for Flat and Arc). Each cover's place comes from flowPose; the row moves frame by frame. */
@@ -1023,7 +1045,9 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-flow.lay-flat .ph-flowrow,.ph-flow.lay-arc .ph-flowrow{perspective:calc(var(--fw) * 4.34)}
 .ph-fc{position:absolute;inset:0;padding:0;border:0;background:none;border-radius:12px;will-change:transform;opacity:var(--al,1)}
 .ph-fc .ph-cover{border-radius:12px;box-shadow:0 22px 36px -18px rgba(0,0,0,.85),0 0 0 1px var(--edge)}
-.ph-fc .ph-cover img{filter:brightness(calc(1 - var(--dim,0)))}
+/* A cover off to the side is darkened by a black sheet over it: a filter on its picture was worked
+   out again for every cover on every frame of a move. */
+.ph-fc .ph-cover::after{content:"";position:absolute;inset:0;z-index:2;background:#000;opacity:var(--dim,0);pointer-events:none}
 .ph-bp.pad .ph-fc.ph-bpon{outline:0;box-shadow:none}
 .ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px var(--acc),0 22px 40px -14px var(--accg)}
 .ph-flowcap{flex:none;text-align:center;padding:6px 16px 12px;min-height:46px}
@@ -1066,14 +1090,15 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpnone{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:12px;color:var(--mut);font-size:14px;text-align:center;padding:0 40px}
 .ph-bpscroll .ph-bpnone{position:static;padding:60px 20px}
 /* A game's menu: its cover on the left, what it can do on the right. */
-.ph-bpmenu{position:absolute;inset:calc(var(--pt) + 68px) var(--or) 14px var(--ol);display:flex;gap:28px;align-items:flex-start;z-index:2}
+.ph-bpmenu{position:absolute;inset:calc(var(--pt) + 68px) var(--or) calc(var(--sb) + 14px) var(--ol);display:flex;gap:28px;align-items:flex-start;z-index:2}
 .ph-bpmenu .ph-bpwho{width:136px;flex:none;display:flex;flex-direction:column;gap:4px;animation:ph-rise 420ms var(--ease) both}
 .ph-bpmenu .ph-bpwho b{font-size:15px;margin-top:6px}
 .ph-bpmenu .ph-bpwho small{font-size:12.5px;color:var(--mut)}
-.ph-bpmenu .rows{flex:1;display:flex;flex-direction:column;gap:8px;max-height:100%;overflow-y:auto;scrollbar-width:none;padding:4px}
+/* Room around the rows for the controller's ring, which a box that scrolls would cut. */
+.ph-bpmenu .rows{flex:1;display:flex;flex-direction:column;gap:8px;max-height:100%;overflow-y:auto;scrollbar-width:none;padding:8px;margin:-4px}
 .ph-bpmenu .rows::-webkit-scrollbar{display:none}
 /* The controller's highlight: only while a controller (or keyboard) is in use. */
-.ph-bp.pad .ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.55)}
+.ph-bp.pad .ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px var(--accg)}
 .ph-bp.pad .ph-bpshelf .ph-bpon{outline:0;box-shadow:0 0 0 3px var(--acc),0 18px 40px -10px var(--accg)}
 .ph-bp.pad .ph-bptabs .in .ph-bpon{outline-offset:-1px}
 .ph-bp.pad .ph-bprow.set:has(.ph-bpon){outline:3px solid #F4F8FC;outline-offset:2px}
@@ -1083,7 +1108,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bp.pad .ph-bpgrid .ph-bpon,.ph-bp.pad .ph-bpline .ph-bpon{outline:0;box-shadow:none}
 .ph-bp.pad .ph-bpline .ph-bpon .ph-cover{box-shadow:0 0 0 3px var(--acc)}
 .ph-bp.pad .ph-bpline .ph-bpon{transform:scale(1.05)}
-.ph-bp.pad [data-f].ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.4)}
+.ph-bp.pad [data-f].ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px var(--accg)}
 .ph-bp.pad .ph-bptabs .in button.ph-bpon{outline-offset:-1px}
 .ph-bp.pad .ph-chip.ph-bpon{outline:3px solid #F4F8FC;outline-offset:2px}
 /* Sheets (a README, reviews, writing one) come up over Big Picture mode, dark like it. */

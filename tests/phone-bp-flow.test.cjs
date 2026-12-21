@@ -53,6 +53,9 @@ test('Settings rows show while Library View is Cover Flow', () => {
 
 test('the covers move by transform only, with no transition fighting the frame-by-frame step', () => {
   assert.doesNotMatch(css, /\.ph-fc\{[^}]*transition:transform/);
-  assert.match(css, /\.ph-fc \.ph-cover img\{filter:brightness\(calc\(1 - var\(--dim,0\)\)\)\}/);
+  // A cover at the side is darkened by a sheet over it, never by a filter on its picture (worked out
+  // again for every cover on every frame).
+  assert.match(css, /\.ph-fc \.ph-cover::after\{[^}]*background:#000;opacity:var\(--dim,0\)/);
+  assert.doesNotMatch(css, /\.ph-fc[^{]*\{[^}]*filter:/);
   assert.match(css, /\.ph-flowdet\.pill\{/);
 });
