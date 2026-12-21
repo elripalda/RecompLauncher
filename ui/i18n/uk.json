@@ -747,7 +747,6 @@
  "Make a starter file": "Створити шаблон",
  "Make default": "Зробити основною",
  "Making a Plugin": "Як зробити плагін",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Плагіни додають сторінки та інструменти. Кожен працює ізольовано, може робити лише те, що попросив, і питає вас, перш ніж щось завантажити або під'єднатися до нового сайту.",
  "For Developers": "Для розробників",
  "Install From File": "Встановити з файлу",
  "A plugin you have as a .rlplugin file.": "Плагін, який у вас є у вигляді файлу .rlplugin.",
@@ -4268,5 +4267,14 @@
  "{name} is installed.": "Плагін {name} встановлено.",
  "{site} and its subdomains": "{site} та його піддомени",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Зараз усі плагіни вимкнено. Увімкніть їх знову в розділі «Налаштування > Плагіни» на робочому столі.",
- "That plugin was uninstalled, so it wasn't updated.": "Цей плагін було видалено, тому його не оновлено."
+ "That plugin was uninstalled, so it wasn't updated.": "Цей плагін було видалено, тому його не оновлено.",
+ "{store} mods come from the {store} plugin.": "Моди {store} беруться з плагіна {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Отримайте плагін {store}, щоб перевіряти оновлення цих модів.",
+ "Open Plugins": "Відкрити плагіни",
+ "{store} couldn't answer. Try again in a moment.": "{store} не відповів. Спробуйте ще раз трохи згодом.",
+ "That mod isn't on {store} anymore.": "Цього мода більше немає на {store}.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Плагіни додають сторінки, інструменти та крамниці модів. Кожен працює ізольовано, може робити лише те, що попросив, і питає вас, перш ніж щось завантажити або під'єднатися до нового сайту.",
+ "That isn't a Thunderstore mod.": "Це не мод із Thunderstore.",
+ "That mod needs too many others to install from here.": "Цьому моду потрібно забагато інших, щоб установити його звідси.",
+ "That plugin doesn't add that mod store.": "Цей плагін не додає цю крамницю модів."
 }

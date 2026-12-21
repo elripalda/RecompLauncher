@@ -1479,7 +1479,6 @@
  "Make default": "Ορισμός ως προεπιλογή",
  "Making a Plain Copy": "Δημιουργία απλού αντιγράφου",
  "Making a Plugin": "Δημιουργία plugin",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Τα πρόσθετα προσθέτουν σελίδες και εργαλεία. Το καθένα τρέχει απομονωμένο, μπορεί να κάνει μόνο ό,τι ζήτησε και σε ρωτά πριν κατεβάσει οτιδήποτε ή συνδεθεί σε νέο ιστότοπο.",
  "For Developers": "Για προγραμματιστές",
  "Install From File": "Εγκατάσταση από αρχείο",
  "A plugin you have as a .rlplugin file.": "Ένα πρόσθετο που έχεις ως αρχείο .rlplugin.",
@@ -4017,5 +4016,14 @@
  "{name} is installed.": "Το {name} εγκαταστάθηκε.",
  "{site} and its subdomains": "{site} και οι υποτομείς του",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Όλα τα πρόσθετα είναι τώρα απενεργοποιημένα. Ενεργοποίησέ τα ξανά από τις Ρυθμίσεις > Πρόσθετα στην επιφάνεια εργασίας.",
- "That plugin was uninstalled, so it wasn't updated.": "Αυτό το πρόσθετο απεγκαταστάθηκε, οπότε δεν ενημερώθηκε."
+ "That plugin was uninstalled, so it wasn't updated.": "Αυτό το πρόσθετο απεγκαταστάθηκε, οπότε δεν ενημερώθηκε.",
+ "{store} mods come from the {store} plugin.": "Τα mods του {store} έρχονται από το πρόσθετο {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Πάρε το πρόσθετο {store} για να ελέγχονται αυτά τα mods για ενημερώσεις.",
+ "Open Plugins": "Άνοιγμα πρόσθετων",
+ "{store} couldn't answer. Try again in a moment.": "Το {store} δεν απάντησε. Δοκίμασε ξανά σε λίγο.",
+ "That mod isn't on {store} anymore.": "Αυτό το mod δεν υπάρχει πια στο {store}.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Τα πρόσθετα προσθέτουν σελίδες, εργαλεία και καταστήματα mod. Το καθένα τρέχει απομονωμένο, μπορεί να κάνει μόνο ό,τι ζήτησε και σε ρωτά πριν κατεβάσει οτιδήποτε ή συνδεθεί σε νέο ιστότοπο.",
+ "That isn't a Thunderstore mod.": "Αυτό δεν είναι mod του Thunderstore.",
+ "That mod needs too many others to install from here.": "Αυτό το mod χρειάζεται πάρα πολλά άλλα για να εγκατασταθεί από εδώ.",
+ "That plugin doesn't add that mod store.": "Αυτό το πρόσθετο δεν προσθέτει αυτό το κατάστημα mod."
 }
