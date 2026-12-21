@@ -992,8 +992,9 @@ function pickArt(a, k, gameOnly) {
   if (gameOnly) return game;
   return notAvatar(a['project_' + k]) || game;
 }
-// A version's own picture of a kind, as the catalog has it for how recomps show now.
-const catalogArt = (a, k) => pickArt(a, k, !!(S.settings.ui || {}).game_names);
+// A version's own picture of a kind, as the catalog has it for how recomps show now. A pack keeps its
+// project's with Show Game Names on, as it keeps its name: it has no one game to look like.
+const catalogArt = (a, k) => pickArt(a, k, !!(S.settings.ui || {}).game_names && !isPackPage(a));
 // Desktop and Steam shortcuts show the same set as the launcher, so Show Game Names changes
 // theirs too. Quietly: a shortcut keeps its old pictures when they can't be fetched.
 const refreshShortcutArt = () => invoke('refresh_shortcut_art').catch(() => {});
@@ -1641,7 +1642,7 @@ const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
 function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
 // Whether the picture a pack shows for a kind is its own: one the player set, or its project's art.
 // The catalog's plain one doesn't count, as it's the art of one of the pack's games. Read from what
-// shows (applyCover), so with Show Game Names on, which leaves project art out, that doesn't count either.
+// shows (applyCover).
 const ownPic = (a, k) => String(a[k] || '').startsWith('local:') || (!!a[k] && a[k] === a['project_' + k]);
 // The covers a pack shows as its picture: its games', at most WALL_MAX different ones. [] when it has
 // a picture of its own for that spot, when fewer than two of its games have a cover, and for anything

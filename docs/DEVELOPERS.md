@@ -890,12 +890,12 @@ The release's own page lists its games under **Includes**. Its main button reads
 the release is installed, then **Installed · Choose a Game**. The release keeps its own name, even
 with Show Game Names on (each game still shows its game's name), and Big Picture shows that name as
 text rather than a logo. The release's picture is a collage of its games' covers, on its tile and its
-page. Two things replace the collage: project art you set for the release, or a picture the player
-picked. The release's ordinary cover and hero don't, since they're often one of its games' own; that
-cover shows only when fewer than two of its games have a cover. A game with no picture of its own
-shows its name, not the release's cover. The release's page shows an About only when the website sets
-one for it, never a Wikipedia article, which would be about one of its games; each game has its own
-About on its page.
+page. Two things replace the collage: project art you set for the release (it shows with Show Game Names
+on too), or a picture the player picked. The release's ordinary cover and hero don't, since they're
+often one of its games' own; that cover shows only when fewer than two of its games have a cover. A
+game with no picture of its own shows its name, not the release's cover. The release's page shows an
+About only when the website sets one for it, never a Wikipedia article, which would be about one of
+its games; each game has its own About on its page.
 
 ```json
 "games": [
