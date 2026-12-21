@@ -376,6 +376,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* No wide picture: the cover, blurred, stands in. */
 .ph-gph img.blur{filter:blur(22px) saturate(1.3);transform:scale(1.3)}
 .ph-gph img.blur.ld{opacity:.8}
+/* A pack's covers behind its page: twice as wide as the screen, so they reach the bottom of the art. */
+:is(.ph-gph,.ph-hero,.ph-bpbg) .gp-wall{right:auto;width:200%}
+.ph-land :is(.ph-gph,.ph-hero) .gp-wall,.ph-bpbg .gp-wall{width:auto;right:-4px}
 .ph-gph .tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(var(--bgc),.3) 0%,rgba(var(--bgc),0) 30%)}
 .ph-land .ph-gph{height:300px}
 .ph-land .ph-gph::after{background:linear-gradient(180deg,rgba(var(--bgc),0) 28%,var(--bg) 94%),linear-gradient(90deg,var(--bg) 4%,rgba(var(--bgc),.7) 30%,rgba(var(--bgc),0) 58%)}
