@@ -205,6 +205,11 @@ pub fn one_game(all: &[Game]) -> Option<&str> {
     (all.len() > 1 && all.iter().all(|g| lead(g) == first)).then_some(first)
 }
 
+/// Whether a list is a pack: different games, not one game's editions.
+pub fn is_pack(all: &[Game]) -> bool {
+    all.len() > 1 && one_game(all).is_none()
+}
+
 /// Whether a game is one of several editions (its group has more than one entry).
 pub fn is_edition(all: &[Game], id: &str) -> bool {
     all.iter().find(|g| g.id == id).is_some_and(|g| group(all, lead(g)).len() > 1)
@@ -789,9 +794,11 @@ mod tests {
         assert_eq!(one_game(&list(json!([{ "id": "a", "name": "A" }]))), None);
         let pack = list(json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }]));
         assert_eq!(one_game(&pack), None);
+        assert!(is_pack(&pack));
         assert!(!is_edition(&pack, "a"));
         let eds = list(two_editions());
         assert_eq!(one_game(&eds), Some("switch"));
+        assert!(!is_pack(&eds) && !is_pack(&[]));
         let mixed = list(json!([
             { "id": "one", "name": "One", "console": "switch" },
             { "id": "oneps4", "name": "One (PS4)", "console": "ps4", "edition_of": "one" },

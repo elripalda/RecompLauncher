@@ -3217,6 +3217,12 @@ fn game_names_on(st: &App) -> bool {
     st.lib.lock().unwrap().settings.ui.get("game_names").and_then(Value::as_bool).unwrap_or(false)
 }
 
+/// Whether an installed recomp, or one game of a pack (`pk`), shows only its game's pictures: with Show
+/// Game Names on, unless it's a pack, which keeps its project's (as ui/app.js catalogArt).
+fn game_art_only(st: &App, id: &str, g: &Installed, pk: Option<&GamePick>) -> bool {
+    game_names_on(st) && (pk.is_some() || !games::is_pack(&games_of(st, id, g)))
+}
+
 /// The catalog's icon for a game, kept in the covers folder: the file its desktop shortcut and Steam
 /// entry point at. Fetched again when the picture it should be changes (Show Game Names, a new one
 /// from the website) and written over in place, so those shortcuts change with it. One that can't
@@ -3249,7 +3255,7 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
     // (Customize) are the recomp's, so they're left for the recomp.
     let sel = game_of(st, id);
     let a = art_entry(st, id, sel.as_ref()).await;
-    let game_only = game_names_on(st);
+    let game_only = game_art_only(st, id, g, sel.as_ref());
     let url = |kind: &str| catalog::art_url(&a, kind, game_only).to_string();
     let plain;
     let g = match &sel {
@@ -3353,21 +3359,21 @@ async fn steam_art(st: &App, id: &str, g: &Installed) -> (Vec<(&'static str, Vec
 /// folders. How many Steam entries changed.
 #[tauri::command]
 async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
-    let game_only = game_names_on(&st);
     let installed: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(k, g)| (k.clone(), g.clone())).collect();
     let mut ids = vec![];
     for (rid, g) in &installed {
-        ids.push(rid.clone());
-        ids.extend(games_of(&st, rid, g).iter().map(|x| games::full(rid, &x.id)));
+        ids.push((rid.clone(), g));
+        ids.extend(games_of(&st, rid, g).iter().map(|x| (games::full(rid, &x.id), g)));
     }
-    for id in &ids {
+    for (id, g) in &ids {
         // Only the games with a kept icon: the ones a shortcut or Steam entry was made for.
         let kept = st.dir.join("covers").join(format!("{}-icon-list.png", folder_name(id)));
         if !kept.is_file() {
             continue;
         }
-        let a = art_entry(&st, id, game_of(&st, id).as_ref()).await;
-        let url = catalog::art_url(&a, "icon", game_only);
+        let sel = game_of(&st, id);
+        let a = art_entry(&st, id, sel.as_ref()).await;
+        let url = catalog::art_url(&a, "icon", game_art_only(&st, id, g, sel.as_ref()));
         if !url.is_empty() {
             list_icon(&st, id, url).await;
         }
@@ -9209,8 +9215,7 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
 /// game in its menu" follows. The launcher can't see which game is played then, so the session is
 /// the release's, not the pressed tile's.
 fn picked_in_menu(all: &[games::Game], game: &games::Game, own_road: bool) -> bool {
-    let pack = all.len() > 1 && games::one_game(all).is_none();
-    pack && (own_road || game.args.is_empty())
+    games::is_pack(all) && (own_road || game.args.is_empty())
 }
 
 /// Whose saves a session can change, by save id: a game of several with saves of its own has its
@@ -16605,6 +16610,23 @@ mod tests {
         lib.installed.insert("g".into(), Installed { id: "g".into(), name: "G".into(), path: d.join("g"), local: true, ..Default::default() });
         let st = app_in(&d, lib);
         (d, st)
+    }
+
+    // Show Game Names: Steam pictures and shortcut icons use a pack's own art, and the game's for one
+    // game's recomp and for a pack's games.
+    #[test]
+    fn a_pack_keeps_its_project_art_with_show_game_names_on() {
+        let (d, st) = one_game("pack-art");
+        let g = st.lib.lock().unwrap().installed["g"].clone();
+        assert!(!game_art_only(&st, "g", &g, None), "the setting is off");
+        st.lib.lock().unwrap().settings.ui = serde_json::json!({ "game_names": true });
+        assert!(game_art_only(&st, "g", &g, None), "one game");
+        let file = r#"{ "format": 1, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] }"#;
+        std::fs::write(d.join("g").join("recomplauncher.json"), file).unwrap();
+        assert!(!game_art_only(&st, "g", &g, None), "a pack");
+        let pick = game_of(&st, "g--one").unwrap();
+        assert!(game_art_only(&st, "g--one", &g, Some(&pick)), "a pack's game");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     // A shortcut straight to the game starts it the way Play does: the project's command while
