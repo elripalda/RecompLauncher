@@ -29,8 +29,24 @@ const N64: [&str; 3] = ["z64", "n64", "v64"];
 const DISC: [&str; 7] = ["iso", "gcm", "rvz", "wia", "wbfs", "ciso", "chd"];
 /// Cartridge ROMs and game files of the other consoles recomps come from (Atari 2600, NES, Game Boy,
 /// DS, 3DS, Switch, Virtual Boy, Genesis, 32X, Game Gear, Master System, SNES, Amiga). Matched to a
-/// recomp by name; which console is left open, as their ids in the catalog vary.
-const CART: [&str; 29] = ["a26", "nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "xci", "nsp", "nup"];
+/// recomp by name; which console is left open, as their ids in the catalog vary. Switch dumps are in
+/// SWITCH_DUMPS.
+const CART: [&str; 27] = ["a26", "nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "nup"];
+/// Switch game dumps: an NSP or XCI, and the NSZ or XCZ the nsz tool compresses one into. What's
+/// inside any of them needs keys; only their outer layout and their names are ever read. The one
+/// list every place that knows these files uses.
+pub(crate) const SWITCH_DUMPS: [&str; 4] = ["nsp", "xci", "nsz", "xcz"];
+
+/// A Switch NSP, XCI, NSZ or XCZ, by its name.
+pub(crate) fn is_switch_dump(p: &Path) -> bool {
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    SWITCH_DUMPS.contains(&ext.as_str())
+}
+
+/// A cartridge ROM's or console game file's type (lower case), CART's or a Switch dump's.
+fn cart_ext(ext: &str) -> bool {
+    CART.contains(&ext) || SWITCH_DUMPS.contains(&ext)
+}
 
 fn n64_header(p: &Path) -> Option<(String, String)> {
     let mut f = fs::File::open(p).ok()?;
@@ -82,7 +98,7 @@ fn system_for(ext: &str) -> &'static str {
         "sms" => "sms",
         "sfc" | "smc" => "snes",
         "adf" | "hdf" | "ipf" | "lha" => "amiga",
-        "xci" | "nsp" => "switch",
+        e if SWITCH_DUMPS.contains(&e) => "switch",
         // A .nup package is a Switch or Switch 2 dump; `fits` lets it serve either console.
         "nup" => "switch2",
         _ => "",
@@ -275,12 +291,14 @@ pub fn copy_id(p: &Path) -> Option<String> {
     if ext == "wua" {
         return wua_title_id(p);
     }
-    // A Switch dump: its ticket's name, or else the title ID its own name carries. An XCI's header
-    // has no plain title ID, and a Switch 2 .nup isn't read, so only their names can say.
-    if ext == "nsp" {
+    // A Switch dump: its ticket's name, or else the title ID its own name carries. An NSZ keeps the
+    // NSP's outer list of files with its tickets as they were (only the .nca files inside are
+    // compressed), so it's read the same way. An XCI's header has no plain title ID, nor has an
+    // XCZ's (the XCI's own header, kept), and a Switch 2 .nup isn't read, so only their names can say.
+    if ext == "nsp" || ext == "nsz" {
         return nsp_title_id(&mut f).or_else(|| name_title_id(p));
     }
-    if ext == "xci" || ext == "nup" {
+    if ext == "xci" || ext == "xcz" || ext == "nup" {
         return name_title_id(p);
     }
     if N64.contains(&ext.as_str()) || matches!([head[0], head[1], head[2], head[3]], [0x80, 0x37, 0x12, 0x40] | [0x37, 0x80, 0x40, 0x12] | [0x40, 0x12, 0x37, 0x80]) {
@@ -1097,7 +1115,7 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
     let atari_folder_rom = matches!(ext.as_str(), "bin" | "rom") && cartridge_folder_kind(p) == "atari2600";
     // .md is also Markdown, and READMEs and licenses sit in every recomp's folder: one only counts
     // when it has a Mega Drive header. Generic .bin and .rom files need an Atari 2600 folder.
-    let is_cart = (CART.contains(&ext.as_str()) || atari_folder_rom) && (ext != "md" || mega_drive_file(p));
+    let is_cart = (cart_ext(&ext) || atari_folder_rom) && (ext != "md" || mega_drive_file(p));
     if !is_n64 && !is_disc && !is_cart && ext != "xex" {
         return None;
     }
@@ -1294,7 +1312,7 @@ fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
 fn rom_ext(name: &str, atari_folder: bool) -> Option<String> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
     let is_atari_file = matches!(ext.as_str(), "bin" | "rom") && atari_folder;
-    let is_rom = N64.contains(&ext.as_str()) || CART.contains(&ext.as_str()) || is_atari_file;
+    let is_rom = N64.contains(&ext.as_str()) || cart_ext(&ext) || is_atari_file;
     is_rom.then_some(ext)
 }
 
@@ -2785,6 +2803,66 @@ pub(crate) mod tests {
         let p = d.join("ASTRAL CHAIN [01007300020FA800][v65536].nsp");
         fs::write(&p, pfs0(&["edf3faff382e616118adb122a78d9a9f.cnmt.nca"])).unwrap();
         assert_eq!(copy_id(&p).as_deref(), Some("01007300020FA800"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A tiny NSZ: the nsz tool keeps the NSP's PFS0 and its tickets, and only the .nca files inside
+    /// become .ncz. Padded to a size the scan takes for a game file.
+    fn nsz(files: &[&str]) -> Vec<u8> {
+        let mut b = pfs0(files);
+        b.resize(0x4000, 0);
+        b
+    }
+
+    #[test]
+    fn scans_a_switch_nsz_and_xcz() {
+        let d = tmp("switch-nsz-scan");
+        fs::write(d.join("Zelda [0100F2C0115B6000][v0].nsz"), nsz(&["f37d68f25842223eaf7bcca5ffea058b.cnmt.ncz"])).unwrap();
+        fs::write(d.join("Zelda [0100F2C0115B6000][v0].xcz"), [0u8; 0x4000]).unwrap();
+        let found = scan(&[d.clone()]);
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|r| r.system == "switch"), "{found:?}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn scans_a_switch_nsz_and_xcz_with_upper_case_endings() {
+        let d = tmp("switch-nsz-upper");
+        fs::write(d.join("GAME.NSZ"), nsz(&[&tik(LM3)])).unwrap();
+        fs::write(d.join("GAME [0100DCA0064A6000].XCZ"), [0u8; 0x4000]).unwrap();
+        assert_eq!(scan(&[d.clone()]).len(), 2);
+        assert_eq!(copy_id(&d.join("GAME.NSZ")).as_deref(), Some("0100DCA0064A6000"));
+        assert_eq!(copy_id(&d.join("GAME [0100DCA0064A6000].XCZ")).as_deref(), Some("0100DCA0064A6000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_nsz_ticket_says_its_title_id() {
+        let d = tmp("switch-nsz-tik");
+        let p = d.join("game.nsz");
+        fs::write(&p, nsz(&[&cert(LM3), &tik(LM3), "f37d68f25842223eaf7bcca5ffea058b.cnmt.ncz"])).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_xcz_goes_by_its_name() {
+        let d = tmp("switch-xcz-name");
+        let p = d.join("Luigi's Mansion 3 [0100DCA0064A6000][v0].xcz");
+        fs::write(&p, [0u8; 0x4000]).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_nsz_isnt_its_game() {
+        let d = tmp("switch-nsz-update");
+        let p = d.join("Luigi's Mansion 3 [0100DCA0064A6800][v65536].nsz");
+        fs::write(&p, nsz(&[&tik(LM3_UPDATE)])).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6800"));
+        let game = serde_json::json!({ "id": "lm3", "copy_ids": ["0100DCA0064A6000"] });
+        assert_eq!(fits_copy_ids(&game, &p), Err("0100DCA0064A6800".to_string()));
+        assert_eq!(part_of_file(&p).kind, "update");
         let _ = fs::remove_dir_all(&d);
     }
 
