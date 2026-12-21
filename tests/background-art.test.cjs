@@ -11,6 +11,7 @@ function render(a) {
   const c = vm.createContext({
     S: { site: 'https://recomplauncher.com', thumbs: 'https://recomplauncher.com/api/thumb.php',
       library: {}, mods: { game: [] }, settings: {}, setup: {}, slide: 0 },
+    packFour: () => '', pageWall: () => '', tileThumb: () => 400,
     T: { core: {} }, LOADED: new Set(), window: {}, GENRES: {}, CHEV_L: '', CHEV_R: '',
     t: s => s, byId: () => a, bannerInfo: () => ({}), gameTabs: () => [],
     fileSrc: p => 'asset:' + p, consolesOf: x => [x.origin], packWall: () => [],

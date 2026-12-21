@@ -450,11 +450,19 @@ body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,r
 /* The page stops taking the pointer while it scrolls (#main.scrolling); Back still does, so a
    player can leave mid-scroll. */
 #main.scrolling .gp-back{pointer-events:auto}
-/* A pack with no picture of its own: its games' covers, dim, behind its page, and four as its cover. */
+/* A pack with no picture of its own (app.js packWall): its games' covers, dim, behind its page, and
+   four of them (.pack-four) wherever its cover goes. */
 .gp-wall{position:absolute;inset:-4px;display:grid;grid-template-columns:repeat(8,1fr);gap:6px;opacity:.3;-webkit-mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent);mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent)}
-.gp-wall i,.gp-four i{display:block;background-size:cover;background-position:center}
-.gp-wall i{aspect-ratio:2/3;border-radius:8px}
-.gp-four{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;width:100%;height:100%}
+.gp-wall i{display:block;background:var(--card3) center/cover;aspect-ratio:2/3;border-radius:8px}
+.pack-four{position:absolute;inset:0;width:100%;height:100%;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:2px}
+.pack-four.in-row{grid-template:minmax(0,1fr)/none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.pack-four.pack-four>img{position:static;inset:auto;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;display:block;border-radius:0}
+/* The name under it shows until a cover is in, then not through the gaps. */
+.pack-four:has(>img.ld){background:var(--card2)}
+/* A cover that can't be had is taken out, and the ones left fill its place. */
+.pack-four:not(.in-row)>img:first-child:nth-last-child(3),.pack-four:not(.in-row)>img:first-child:nth-last-child(2),.pack-four:not(.in-row)>img:first-child:nth-last-child(2)+img,.pack-four:not(.in-row)>img:only-child{grid-column:1/-1}
+.pack-four:not(.in-row)>img:only-child{grid-row:1/-1}
+.gp-cover>.pack-four{position:relative}
 /* The header: the name takes the whole width above, so it stays on one line (two for long ones);
    what it's based on, its developer and tags share the row below with the buttons. When the
    buttons would leave the details too little room, they go on a row of their own. */
@@ -2270,6 +2278,7 @@ body.no-tv-btn .side-foot .nav[data-act="tv"]{display:none}
    A cover's shimmer also stops after a few rounds: covers further down a long list may not come in
    until they're scrolled to, and dozens of them shimmering off screen kept the PC busy while in use. */
 .poster .ph:has(~ img:not(.ld)){animation:shimmer 1.6s linear 5}
+.poster .ph:has(~ .pack-four>img:not(.ld)){animation:shimmer 1.6s linear 5}
 .ghost .ph{animation:shimmer 1.6s linear infinite}
 
 /* Setup Required: yellow, so it reads as "do this first" next to the cyan Play. */
@@ -3281,6 +3290,7 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
    the art, or pushing it down when the site says so. */
 .poster img.cvl,.tv-poster img.cvl{position:absolute;inset:auto;left:50%;top:calc(var(--cvl-y,0) * 100%);width:calc(var(--cvl-s,1) * 100%);height:auto;object-fit:fill;transform:translateX(-50%);opacity:1;z-index:1;pointer-events:none}
 .poster.cvl-push>img:not(.cvl),.tv-poster.cvl-push>img:not(.cvl){top:calc(var(--cvl-h) * 100%);height:calc(100% - var(--cvl-h) * 100%)}
+.cvl-push>.pack-four{top:calc(var(--cvl-h) * 100%);height:calc(100% - var(--cvl-h) * 100%)}
 .poster.cvl-on .badge.tl,.poster.cvl-on .badge.tr{top:calc(var(--cvl-top) * 100% + 9px)}.poster.cvl-on .badge.rank{top:calc(var(--cvl-top) * 100% + 10px)}
 .tv-poster.cvl-on .tv-badge,.tv-poster.cvl-on .tv-rank{top:calc(var(--cvl-top) * 100% + 12px)}
 /* The cloud save status above Play (account.js): a coloured line, not a button. Its colour says

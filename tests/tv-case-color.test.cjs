@@ -16,7 +16,7 @@ function coverFlow(ui) {
     S: { settings: { ui: { tv_view: 'flow', ...ui } }, running: new Set(), updates: {} },
     TV: { flowId: 'a' }, FLOW: {},
     flowGeom: () => ({ css: 'transform:none' }),
-    esc: (s) => String(s), media: (u) => u, thumbOf: (u) => u, t: (s) => s,
+    packWall: () => [], packFour: () => '', esc: (s) => String(s), media: (u) => u, thumbOf: (u) => u, t: (s) => s,
     sreqBadge: () => '', lighter: () => false, grid: () => 'grid', flowLayKey: () => '',
   });
   vm.runInContext(fn('libView'), c);

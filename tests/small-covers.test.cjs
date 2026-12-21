@@ -108,7 +108,7 @@ test('the setup window glows with the small copy', () => {
 
 test('the game page behind the setup window glows with that same copy, so it is loaded already', () => {
   const amb = app.match(/<div class="gp-amb">\$\{(pic\(.*?\))\}<\/div>/)[1];
-  const html = vm.runInContext(`(() => { const a = { cover: ${JSON.stringify(COVER)} }; return ${amb}; })()`, context(1));
+  const html = vm.runInContext(`(() => { const a = { cover: ${JSON.stringify(COVER)} }; return ${amb}; })()`, context(1, { packWall: () => [] }));
   assert.deepEqual(pictures(html).src, [small(160)]);
 });
 

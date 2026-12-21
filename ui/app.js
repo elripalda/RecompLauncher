@@ -1437,6 +1437,10 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name) {
   const down = (h) => (rank ? '' : h);
   // A favourite in the player's own Library: a star in the corner the versions count uses elsewhere.
   const fav = mine ? favMark(a.id, 'badge fav') : '';
+  // A pack's collage of its games' covers, when it has no picture of its own.
+  const coverW = Math.max(w || 0, tileThumb());
+  const four = packFour(a, wide ? 640 : coverW, wide);
+  if (wide && four) return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph">${esc(name)}</span>${four}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   // A wide tile shows the game's Grid picture: the website's wide picture, made with the game's
   // title in it, so the tile needs nothing drawn over it.
   if (wide && a.grid) {
@@ -1448,7 +1452,7 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name) {
     const art = a.hero || a.cover, logo = a.logo;
     return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph"></span>${art ? `<img class="wbg" src="${esc(media(thumbOf(art)))}" alt="" loading="lazy" decoding="async">` : ''}<span class="wshade"></span>${logo ? `<img class="wlogo" src="${esc(media(logo))}" alt="${esc(name)}" loading="lazy" decoding="async">` : `<span class="wname">${esc(name)}</span>`}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   }
-  return `<div class="poster${lb ? ' local' : ''}${coverLabelPush(a)}"><span class="ph">${esc(name)}</span>${pic(thumbOf(a.cover, Math.max(w || 0, tileThumb())), '', 'loading="lazy"')}${coverLabel(a)}${rk}${down(lb || badge)}${prog ? prog : rank ? '' : easy}${rank ? (prog ? '' : move || '') : down(vers)}${fav}</div>`;
+  return `<div class="poster${lb ? ' local' : ''}${coverLabelPush(a)}"><span class="ph">${esc(name)}</span>${four || pic(thumbOf(a.cover, coverW), '', 'loading="lazy"')}${coverLabel(a)}${rk}${down(lb || badge)}${prog ? prog : rank ? '' : easy}${rank ? (prog ? '' : move || '') : down(vers)}${fav}</div>`;
 }
 
 // One game of a recomp is picked in the recomp's own menu: it has no options of its own, or the
@@ -1528,8 +1532,10 @@ function tile(a, opts = {}) {
   // The name the app shows (shownName), or the one the desktop Catalog's Show switch picked.
   const name = opts.name != null ? opts.name : shownName(a);
   // The glow behind a tile is blurred, so its smallest copy is plenty (the poster itself is the
-  // one that has to be sharp, and can still load only when it scrolls in).
-  const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
+  // one that has to be sharp, and can still load only when it scrolls in). A collage glows in its
+  // first cover's colours.
+  const glow = packWall(a, opts.wide ? 'grid' : 'cover')[0] || a.cover;
+  const cov = glow ? media(thumbOf(glow, 160)) : '';
   // The console line goes under the name; in the Catalog's Games view it is the tile's line itself
   // (the tile already is the game, so there's no game it's based on).
   const conId = newConId();
@@ -1633,12 +1639,22 @@ const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
 function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
-// A pack with no picture of its own (no cover or hero: its own, its developer's project art or one the
-// player set) shows its games' covers instead: a dim wall behind its page, and four as its cover.
-// At most WALL_MAX different ones, in small copies. [] for any other page.
+// Whether the picture a pack shows for a kind is its own: one the player set, or its project's art.
+// The catalog's plain one doesn't count, as it's the art of one of the pack's games. Read from what
+// shows (applyCover), so with Show Game Names on, which leaves project art out, that doesn't count either.
+const ownPic = (a, k) => String(a[k] || '').startsWith('local:') || (!!a[k] && a[k] === a['project_' + k]);
+// The covers a pack shows as its picture: its games', at most WALL_MAX different ones. [] when it has
+// a picture of its own for that spot, when fewer than two of its games have a cover, and for anything
+// that isn't a pack: there the usual picture shows. Every place that draws a pack asks here.
+// spot: 'cover' (a tall tile), 'grid' (a wide one) or 'hero' (the background), each with the
+// pictures that fill it, the way the page and the tiles fall back from one to the next.
 const WALL_MAX = 8;
-function packWall(a) {
-  if (!isPackPage(a) || a.cover || a.hero || a.project_cover || a.project_hero) return [];
+const WALL_SPOTS = { cover: ['cover'], grid: ['grid', 'hero', 'cover'], hero: ['hero', 'cover'] };
+function packWall(a, spot = 'cover') {
+  if (!isPackPage(a)) return [];
+  // Big Picture's lists hand over the catalog's own objects: byId puts the pictures that show on them.
+  const shown = byId(a.id) || a;
+  if (WALL_SPOTS[spot].some((k) => ownPic(shown, k))) return [];
   const covers = [];
   for (const g of gamesOf(a.id, a)) {
     const c = byId(a.id + GAME_SEP + g.id);
@@ -1647,8 +1663,23 @@ function packWall(a) {
   }
   return covers.length >= 2 ? covers : [];
 }
-// The wall's tiles: `n` of them, the covers over and over.
-const wallTiles = (covers, n, w) => Array.from({ length: n }, (_, i) => `<i style="background-image:url('${cssUrl(media(thumbOf(covers[i % covers.length], w)))}')"></i>`).join('');
+// `n` covers in rows of `cols`, over and over. When a row would start with the same cover as the one
+// above, each row starts one further on, so no column is one cover all the way down.
+function wallOrder(covers, n, cols) {
+  const step = cols % covers.length ? 0 : 1;
+  return Array.from({ length: n }, (_, i) => covers[(i + Math.floor(i / cols) * step) % covers.length]);
+}
+const wallTiles = (covers, n, w, cols) => wallOrder(covers, n, cols).map((c) => `<i style="background-image:url('${cssUrl(media(thumbOf(c, w)))}')"></i>`).join('');
+// A pack's collage, for where its cover (or, `wide`, its Grid picture) goes: four of its games'
+// covers, two by two or in one row. `w`: how wide the picture it stands in for is asked for. '' when
+// there's none (packWall). Only a decoration: the tile already says the pack's name.
+function packFour(a, w, wide) {
+  const covers = packWall(a, wide ? 'grid' : 'cover');
+  if (!covers.length) return '';
+  const cols = wide ? 4 : 2;
+  const pics = wallOrder(covers, 4, cols).map((c) => pic(thumbOf(c, w / cols), '', 'loading="lazy"')).join('');
+  return `<span class="pack-four${wide ? ' in-row' : ''}" aria-hidden="true">${pics}</span>`;
+}
 const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
 
 // The main button for a game, whatever state it's in.
@@ -2584,11 +2615,16 @@ function slideKick(a) {
   const label = k.label || (a.featured ? t('Featured') : t('Popular right now'));
   return `<span class="kick sl-kind"${k.kind ? ` data-kind="${esc(k.kind)}"` : ''}>${k.kind === 'playing' ? '<i class="sl-live" aria-hidden="true"></i>' : ''}<b>${esc(label)}</b>${k.fact ? ` · ${esc(k.fact)}` : ''}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span>`;
 }
+// The dim wall of a pack's covers behind its page and its Home banner. '' when it has a background.
+function pageWall(a) {
+  const wall = packWall(a, 'hero');
+  return wall.length ? `<div class="gp-wall" aria-hidden="true">${wallTiles(wall, 32, 160, 8)}</div>` : '';
+}
 function slider(feats) {
-  return `<section class="slider" id="slider" aria-roledescription="carousel" aria-label="${esc(t('Featured'))}">${feats.map((a, i) => `<div class="slide${i === S.slide ? ' on' : ''}" data-i="${i}" aria-hidden="${i !== S.slide}">${pic(a.hero || a.cover, 'bg')}
+  return `<section class="slider" id="slider" aria-roledescription="carousel" aria-label="${esc(t('Featured'))}">${feats.map((a, i) => `<div class="slide${i === S.slide ? ' on' : ''}" data-i="${i}" aria-hidden="${i !== S.slide}">${pageWall(a) || pic(a.hero || a.cover, 'bg')}
       <div class="sl-in">${slideKick(a)}${slideTitle(a)}${based(a)}${bannerInfo(a.id).text || a.blurb ? `<p>${esc(bannerInfo(a.id).text || a.blurb)}</p>` : ''}
         <div class="acts">${slideActs(a)}</div></div>
-      <button type="button" class="sl-cover" data-act="open" data-id="${esc(a.id)}" aria-label="${esc(t('Details'))}" tabindex="-1">${pic(thumbOf(a.cover))}</button></div>`).join('')}
+      <button type="button" class="sl-cover" data-act="open" data-id="${esc(a.id)}" aria-label="${esc(t('Details'))}" tabindex="-1">${packFour(a, 400) || pic(thumbOf(a.cover))}</button></div>`).join('')}
     ${feats.length > 1 ? `<div class="sl-ui">${feats.map((a, i) => `<button type="button" class="dot${i === S.slide ? ' on' : ''}" data-act="slide" data-i="${i}" aria-label="${esc(tf('Show {name}', { name: a.name }))}"></button>`).join('')}</div>
     <div class="sl-arrows"><button type="button" data-act="slide-step" data-d="-1" aria-label="${esc(t('Previous'))}">${CHEV_L}</button><button type="button" data-act="slide-step" data-d="1" aria-label="${esc(t('Next'))}">${CHEV_R}</button></div>` : ''}</section>`;
 }
@@ -3075,12 +3111,12 @@ function pageGame(id) {
   if (inst && S.setup[id] === undefined) loadSetup(id);
   // Console first, with its colour dot, then the genre: the same line the website and Big Picture show.
   const con = consolesOf(a).map(originName).filter(Boolean).join(' · '), kick = [con, GENRES[a.genre] ? t(GENRES[a.genre]) : ''].filter(Boolean).join(' · ');
-  const wall = packWall(a);
-  return `<div class="gp${a.hero || a.cover || wall.length ? '' : ' noart'}" data-gp="${esc(id)}">
-    <div class="gp-amb">${pic(thumbOf(a.cover || wall[0], 160))}</div>
+  const wall = pageWall(a), four = packFour(a, tileThumb());
+  return `<div class="gp${a.hero || a.cover || four ? '' : ' noart'}" data-gp="${esc(id)}">
+    <div class="gp-amb">${pic(thumbOf(packWall(a)[0] || a.cover, 160))}</div>
     <div class="gp-backbar"><button type="button" class="btn glass gp-back" data-act="back">${CHEV_L}${esc(t('Back'))}</button></div>
-    <div class="gp-hero">${wall.length ? `<div class="gp-wall" aria-hidden="true">${wallTiles(wall, 32, 160)}</div>` : pic(a.hero || a.cover)}</div>
-    <div class="gp-top"><div class="gp-cover">${wall.length ? `<div class="gp-four" aria-hidden="true">${wallTiles(wall, 4, tileThumb())}</div>` : pic(thumbOf(a.cover))}</div>
+    <div class="gp-hero">${wall || pic(a.hero || a.cover)}</div>
+    <div class="gp-top"><div class="gp-cover">${four || pic(thumbOf(a.cover))}</div>
       <div class="gp-name">${kick ? `<span class="kick">${con ? window.dropIcon('c:' + a.origin) : ''}${esc(kick)}</span>` : ''}<h1 class="${a.name.length > 34 ? 'long' : ''}">${esc(a.name)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
       <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>

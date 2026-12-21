@@ -39,7 +39,7 @@ function ctx(ui = {}) {
     t: (v) => v, tf, tn: (n, one, many) => tf(n === 1 ? one : many, { n }),
     byId: (id) => apps.get(id), verGroup: (a) => (a._game ? { list: VERSIONS } : null), recompName: (a) => a.name,
     listOf: (w) => w.join(', '), gameTileLine: (a) => `<span>Part of ${a.parentName}</span>`,
-    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    packWall: () => [], packFour: () => '', media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '<span class="osm"></span>', shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '<layers>', DISC_S: '<disc>',
   });

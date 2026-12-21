@@ -20,7 +20,7 @@ function ctx(ui) {
   const c = vm.createContext({
     S: { settings: { ui }, library: {}, jobs: {}, running: new Set() },
     t: (v) => v, tf: (v) => v, tn: (n, one, many) => (n === 1 ? one : many),
-    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    packWall: () => [], packFour: () => '', media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', originName: (v) => v, byId: () => ({}), shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', consoleLine: () => '', newConId: () => 'con-1', isPackPage: () => false,
   });
