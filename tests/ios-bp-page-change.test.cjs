@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const nextFrames =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'liftThenShow'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const HELD =') + line('const nextFrames =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'liftThenShow'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -90,7 +90,7 @@ test('an iPhone builds the new page over the one on screen, in a pane of its own
   assert.ok(home.cls.has('leaving'));
   assert.deepEqual(P.root.kids, [pane(home), pane(fresh)], 'each page in a pane, the new one on top');
   assert.ok(pane(home).cls.has('tv-pane') && pane(fresh).cls.has('tv-pane'));
-  assert.equal(pane(fresh).style.opacity, '0', 'not showing yet');
+  assert.equal(pane(fresh).style.opacity, '0.001', 'not showing yet, but painted');
   assert.equal(pane(home).anims.length + pane(fresh).anims.length, 0, 'nothing fades yet');
   assert.equal(fresh.anims.length + home.anims.length, 0, 'a page is never faded by itself');
   assert.equal(fresh.className, 'tv-stage', 'no row or tile comes in on its own');
@@ -109,7 +109,7 @@ test('an iPhone shows the new page once its pictures on screen are decoded, then
   assert.equal(far.decodes, 0, 'a picture off screen isn\'t waited for');
   near.done();
   await later(20);
-  assert.deepEqual(plain(pane(fresh).anims.map((a) => a.frames)), [[{ opacity: 0 }, { opacity: 1 }]]);
+  assert.deepEqual(plain(pane(fresh).anims.map((a) => a.frames)), [[{ opacity: 0.001 }, { opacity: 1 }]]);
   assert.deepEqual(plain(pane(home).anims.map((a) => a.frames)), [[{ opacity: 1 }, { opacity: 0 }]]);
   assert.equal(pane(fresh).style.opacity, '');
   assert.ok(c.TV.revealing);

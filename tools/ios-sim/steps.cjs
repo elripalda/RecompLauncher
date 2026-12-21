@@ -706,13 +706,15 @@ const STEPS = {
         const o = n > 1 && top ? opacityOf(top) : 1;
         const mixed = n > 1 && o > 0.02 && o < 0.98;
         if (mixed && loading === null) loading = loadingIn(tvStage());
-        seen.push({ t: now, n, mixed });
+        seen.push({ t: now, n, o, mixed });
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
       await frame();
       const t0 = performance.now();
       ask();
+      // What the page did at once, before it drew anything.
+      const syncMs = Math.round(performance.now() - t0);
       await until(there, 15000, name);
       await until(() => stages.length === 1, 5000, 'one page to be left after ' + name);
       await settle();
@@ -735,6 +737,10 @@ const STEPS = {
         mixedFrames: mix.length,
         mixedLongestGap: mix.length ? gaps(mix, null) : 0,
         loadingAsShown: loading ? loading.filter((i) => shown(i) && inView(i)).length : null,
+        syncMs,
+        // Each frame: when (ms after it was asked for), how many pages there were, and how much of
+        // the one on top showed (in hundredths).
+        timeline: upTo.slice(0, 60).map((f) => [Math.round(f.t - t0), f.n, Math.round(f.o * 100)]),
       };
     };
     const motion = [];

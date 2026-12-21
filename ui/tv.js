@@ -3630,7 +3630,7 @@
       for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
       const pane = document.createElement('div');
       pane.className = 'tv-pane';
-      pane.style.opacity = '0';
+      pane.style.opacity = String(HELD);
       pane.append(fresh);
       inPane(old).after(pane);
       hold = old;
@@ -3706,6 +3706,10 @@
   // Only the two panes' opacity changes while it does, which the graphics chip does on its own; the
   // colours that come with the page wait until it's in (setTone).
   const REVEAL_MS = 180;
+  // How much a page being got ready shows: none that can be seen, but not none at all, so that it's
+  // painted while it waits. At no opacity its pane wasn't painted until it began to show, a whole
+  // screen of painting in the first frame of its fade.
+  const HELD = 0.001;
   function revealOver(st, old) {
     const R = { st, pane: paneOf(st), old, under: paneOf(old), started: false };
     R.shown = new Promise((ok) => { R.onShown = ok; });
@@ -3727,7 +3731,7 @@
       // A refresh of the page waits until it's in (draw).
       TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + REVEAL_MS + 60);
       R.pane.style.opacity = '';
-      const show = R.show = R.pane.animate([{ opacity: 0 }, { opacity: 1 }], { duration: REVEAL_MS, easing: 'ease-out' });
+      const show = R.show = R.pane.animate([{ opacity: HELD }, { opacity: 1 }], { duration: REVEAL_MS, easing: 'ease-out' });
       // The old page is gone a little sooner, so the two show through each other only briefly.
       R.under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: Math.round(REVEAL_MS * 0.7), easing: 'ease-out', fill: 'forwards' });
       show.onfinish = show.oncancel = () => revealEnd(R);
