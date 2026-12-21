@@ -10737,7 +10737,8 @@ async function crashModal(p) {
       return prev;
     });
   };
-  const folderWanted = ([, , what = '']) => /\b(?:folder|dir|directory)\b/i.test(what) || (/\bpath\b/i.test(what) && !/\b(?:iso|file|rom|image|disc)\b/i.test(what));
+  // <GAME_DIR> is how Rust programs (clap) print a folder.
+  const folderWanted = ([, , what = '']) => /(?:\b|game_|data_)(?:folder|dir|directory)\b/i.test(what) || (/\bpath\b/i.test(what) && !/\b(?:iso|file|rom|image|disc)\b/i.test(what));
   const ask = !rootFlag && said.split('\n').flatMap(ownOptions).find(folderWanted);
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);

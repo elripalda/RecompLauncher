@@ -117,3 +117,13 @@ test('starting the game "with" an option is the game\'s own', async () => {
   const html = await crashWindow('game.exe', ['Start game.exe with --game-dir <directory>.']);
   assert.ok(html.includes(PICK));
 });
+
+test('clap\'s <GAME_DIR> is a folder', async () => {
+  const html = await crashWindow('game.exe', ['Options:', '  -g, --game-dir <GAME_DIR>  Where your game files are']);
+  assert.ok(html.includes(PICK));
+});
+
+test('clap\'s <LOG_DIR> isn\'t the game files\' folder', async () => {
+  const html = await crashWindow('game.exe', ['Options:', '      --logs <LOG_DIR>  Where logs go']);
+  assert.ok(!html.includes(PICK));
+});
