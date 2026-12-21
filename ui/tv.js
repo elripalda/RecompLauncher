@@ -211,15 +211,13 @@
     try { const e = await invoke('android_insets'); CUT.side = Math.max(Number(e.left) || 0, Number(e.right) || 0); } catch (e) { return; }
     fit();
   }
-  // An iPhone or iPad: the camera's side in the same way, from the web view's safe area (phone.js
-  // iosEdges). The clock above and the Home bar below stay on screen there, so the whole page is
-  // drawn between them (tv.css) and what's behind it fills the rest.
+  // An iPhone or iPad: the camera's side in the same way, from iOS's safe area (phone.js iosEdges).
+  // The clock and the Home bar are hidden while Big Picture is up (phone.js iosTurn), so the page
+  // fills the screen top to bottom, as it does on Android.
   function iosCut() {
     const e = window.iosEdges ? window.iosEdges() : null;
     if (!e) return;
     CUT.side = Math.max(e.left, e.right);
-    root.style.setProperty('--tv-st', e.top + 'px');
-    root.style.setProperty('--tv-sb', e.bottom + 'px');
     fit();
   }
   // The safe area turns with the screen, and nothing else says so. Read before the page is sized

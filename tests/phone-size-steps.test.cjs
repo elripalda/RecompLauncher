@@ -21,6 +21,8 @@ test('a size saved as one of the old end steps is the nearest one now', () => {
   assert.equal(sizeKey('xl'), 'l');
   assert.equal(sizeKey('l'), 'l');
   assert.equal(sizeKey(undefined), 'm');
-  assert.match(phone, /size: \(\) => sizeKey\(ui\(\)\.phone_size\),/);
+  assert.equal(sizeKey(undefined, 's'), 's', 'an iPhone starts at 90%');
+  assert.equal(sizeKey('m', 's'), 'm', 'and keeps the size the player picked');
+  assert.match(phone, /size: \(\) => sizeKey\(ui\(\)\.phone_size, IOS \? 's' : 'm'\),/);
   assert.match(phone, /bpSize: \(\) => sizeKey\(ui\(\)\.phone_bp_size\),/);
 });

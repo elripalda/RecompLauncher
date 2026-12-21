@@ -51,11 +51,6 @@ body.tv-on #app{visibility:hidden}
 html.droid .tv-stage{--sx:calc(96px + var(--cut,0px))}
 html.droid .tv-stage.narrow .tv-bar{left:calc(56px + var(--cut,0px));right:calc(56px + var(--cut,0px))}
 html.droid .tv-rail{right:calc(18px + var(--cut,0px))}
-/* iPhone and iPad: the clock above and the Home bar below stay on screen, so the page is drawn
-   between them (--tv-st and --tv-sb, set by tv.js) and what's behind it fills the rest. Under the
-   announcement bar the bar covers the clock itself. */
-html.ios #tv{border:solid transparent;border-width:var(--tv-st,0px) 0 var(--tv-sb,0px)}
-html.ios body.anb-fixed #tv{border-top-width:0}
 /* Phones and tablets: the page's top and bottom edges are cut straight instead of faded. The fade is
    a mask over the whole moving page, redrawn on every frame of a drag, and a phone's graphics chip
    (or an emulator's) feels it. The focused game's glow is blurred less, as on Linux. */

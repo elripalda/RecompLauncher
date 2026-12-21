@@ -7,9 +7,21 @@ const path = require('node:path');
 
 const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
 
+// The real listLine, with the few helpers it calls stood in.
+const body = phone.match(/^  function listLine\([\s\S]*?^  \}$/m)[0];
+const lineOn = (IOS) => new Function('IOS', 'pref', 'tn', 'tf', 'fmtN', 'conDot', 'conName', 'esc', `${body} return listLine;`)(
+  IOS, { sort: () => 'dl' }, (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), (s, v) => s.replace('{n}', v.n), String, () => '', (a) => a.con, String);
+const game = { con: 'N64', players: 30, downloads: 1200 };
+
 test('the line follows the sort', () => {
   assert.match(phone, /function listLine\(a, by = pref\.sort\(\) === 'played' \? 'players' : 'dl'\) \{/);
-  assert.match(phone, /const who = by === 'players' \? pl \|\| dl : dl \|\| pl;/);
+  assert.equal(lineOn(false)(game, 'dl'), 'N64 · 1200 downloads');
+  assert.equal(lineOn(false)(game, 'players'), 'N64 · 30 players');
+});
+
+test('on an iPhone the line is the console alone, so it fits under a cover', () => {
+  assert.equal(lineOn(true)(game, 'dl'), 'N64');
+  assert.equal(lineOn(true)(game, 'players'), 'N64');
 });
 
 test('console pages are ranked by downloads and say downloads', () => {

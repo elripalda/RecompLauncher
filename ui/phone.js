@@ -52,14 +52,15 @@
   const SIZES = { s: 0.9, m: 1, l: 1.1 };
   const SIZE_KEYS = ['s', 'm', 'l'];
   const SIZE_LABELS = ['90%', '100%', '110%'];
-  const sizeKey = (k) => (SIZES[k] ? k : k === 'xs' ? 's' : k === 'xl' ? 'l' : 'm');
+  const sizeKey = (k, first = 'm') => (SIZES[k] ? k : k === 'xs' ? 's' : k === 'xl' ? 'l' : first);
   const THEMES = ['dark', 'oled', 'light'];
   const ui = () => (S.settings && S.settings.ui) || {};
   const pref = {
     tabs: () => { const t0 = (ui().phone_tabs || []).filter((k) => TABS[k]); return t0.length >= 3 ? Object.keys(TABS).filter((k) => t0.includes(k)) : IOS ? IOS_TABS_FIRST : TABS_FIRST; },
     labels: () => ui().phone_labels !== false,
     haptics: () => ui().phone_haptics !== false,
-    size: () => sizeKey(ui().phone_size),
+    // An iPhone starts a step smaller: at 100% everything drew too big on its screen.
+    size: () => sizeKey(ui().phone_size, IOS ? 's' : 'm'),
     // Big Picture has its own size, and its own look: Phone (made for this screen) or Full (the
     // big-screen one tablets and PCs have). Unset, the device decides (app.js droidPhone).
     bpSize: () => sizeKey(ui().phone_bp_size),
@@ -361,7 +362,9 @@
   function listLine(a, by = pref.sort() === 'played' ? 'players' : 'dl') {
     const n = Number(a.players) || 0;
     const pl = n > 0 ? tn(n, '1 player', '{n} players') : '', dl = a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '';
-    const who = by === 'players' ? pl || dl : dl || pl;
+    // On an iPhone the line is the console alone: with a count after it the line ran out of room
+    // under a cover.
+    const who = IOS ? '' : by === 'players' ? pl || dl : dl || pl;
     return `${a.origin ? conDot(a.origin) + ' ' : ''}${esc([conName(a), who].filter(Boolean).join(' · '))}`;
   }
   // What a download is doing right now, in a few words.
@@ -956,7 +959,7 @@
     const P_ = {
       look: () => panel('look', '', `${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(t('Dark')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
         ${srow(t('Display Size'), t('Bigger or smaller text, buttons and covers'), `<div class="ph-pick" style="width:204px">${seg('size', SIZE_LABELS, SIZE_KEYS.indexOf(pref.size()))}</div>`)}
-        ${srow(t('Menu Labels'), t('Show names under the menu icons'), sw('labels', pref.labels()))}
+        ${IOS ? '' : srow(t('Menu Labels'), t('Show names under the menu icons'), sw('labels', pref.labels()))}
         ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}
         ${window.secondHere && window.secondHere() ? srow(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), sw('second', ui().second_screen !== 'off')) : ''}`) + panel('menu', t('Menu Bar'), `<div class="ph-srow" style="min-height:0;padding:8px 0 4px"><span class="ph-mut" style="font-size:12.5px">${esc(tf('Pick 3 to 5 tabs. {n} chosen.', { n: tabs.length }))}</span></div>
         ${Object.keys(TABS).map(tabRow).join('')}`),
@@ -2540,6 +2543,15 @@
     Object.assign(iosBar, { shown: false, sig: '' });
     frameCall('show', { visible: false });
   }
+  // A colour as the page's styles give it, as "#RRGGBB" for iOS. The accent is a colour the styles
+  // know as one (tv.css @property --acc), so it's read back as "rgb(52, 242, 232)" however it was written.
+  const hex6 = (v) => {
+    const c = String(v || '').trim();
+    if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + c.slice(1).replace(/./g, '$&$&');
+    if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+    const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*1(?:\.0+)?\s*)?\)$/i.exec(c);
+    return rgb ? '#' + rgb.slice(1).map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('') : undefined;
+  };
   // The theme's accent as "#RRGGBB", nothing where the page can't say.
   function accentHex() {
     try { return hex6(getComputedStyle(root).getPropertyValue('--acc')); } catch (e) { return undefined; }
@@ -2576,7 +2588,6 @@
   if (IOS) window.iosFrameRoom = (h) => barIs({ height: h });
   // The parts iOS draws itself (the clock at the top, the tab bar, the keyboard) take the theme's
   // colours: dark words up there on the light theme, and the launcher's own accent on the tab that's on.
-  const hex6 = (v) => { const c = String(v || '').trim(); return /^#[0-9a-f]{3}$/i.test(c) ? '#' + c.slice(1).replace(/./g, '$&$&') : /^#[0-9a-f]{6}$/i.test(c) ? c : undefined; };
   function iosLook(theme) {
     const css = getComputedStyle(root);
     frameCall('look', { light: theme === 'light', tint: hex6(css.getPropertyValue('--acc')), back: hex6(css.getPropertyValue('--bg')) });
@@ -4801,8 +4812,10 @@
     P.on = false;
     iosBar.hold = false;
     bpDone();
-    // What comes next (the big-screen Big Picture) sizes itself: the page goes back to its own scale.
-    if (IOS) { iosZoom(1); barDrop(); }
+    // What comes next (the big-screen Big Picture) sizes itself to the page as it finds it. The page
+    // keeps its scale: one changed in the same moment the screen turns left the old scale drawn over
+    // the new page's size on an iPhone, and Big Picture stopped short of the right and bottom edges.
+    if (IOS) barDrop();
     document.body.classList.remove('phone-on');
     document.body.style.removeProperty('--ph-toast');
     root.hidden = true;

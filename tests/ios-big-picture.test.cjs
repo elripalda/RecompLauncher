@@ -197,18 +197,25 @@ test('the bar stays away from the moment the controller prompt is answered with 
   assert.match(phone, /const toTV = \(\) => \{ iosBar\.hold = true; frameSync\(\); return window\.startTV && window\.startTV\(\); \};/);
 });
 
-test('Big Picture keeps clear of an iPhone\'s Home bar and an iPad\'s clock, and Android\'s stays edge to edge', () => {
+test('the phone\'s Big Picture keeps clear of an iPhone\'s Home bar, and the big-screen one fills the screen', () => {
   assert.match(phone, /const insets = bp \? \{ top: 0, right: edges\.right, bottom: 0, left: edges\.left \} : edges;\n(?:\s*\/\/[^\n]*\n)*\s+if \(bp && IOS\) Object\.assign\(insets, \{ top: edges\.top, bottom: edges\.bottom \}\);/);
-  // The big-screen one is drawn between them.
-  assert.match(css, /html\.ios #tv\{border:solid transparent;border-width:var\(--tv-st,0px\) 0 var\(--tv-sb,0px\)\}/);
+  // The big-screen one hides the clock and the Home bar, so nothing is kept clear above or below:
+  // only the camera's side, as on Android. A strip kept at the bottom showed as a dark band.
+  assert.doesNotMatch(css, /html\.ios #tv\{border/);
   const set = {};
   let fits = 0;
-  const c = vm.createContext({ window: { iosEdges: () => ({ top: 24, right: 59, bottom: 20, left: 0 }) }, CUT: { side: 0 }, root: { style: { setProperty: (k, v) => { set[k] = v; } } }, fit: () => { fits++; } });
+  const c = vm.createContext({ window: { iosEdges: () => ({ top: 0, right: 59, bottom: 21, left: 59 }) }, CUT: { side: 0 }, root: { style: { setProperty: (k, v) => { set[k] = v; } } }, fit: () => { fits++; } });
   vm.runInContext(fn(tv, 'iosCut', '  '), c);
   c.iosCut();
-  assert.deepEqual(set, { '--tv-st': '24px', '--tv-sb': '20px' });
+  assert.deepEqual(set, {});
   assert.equal(c.CUT.side, 59);
   assert.equal(fits, 1);
+});
+
+test('the page keeps its scale when the big-screen Big Picture takes over', () => {
+  // Changed in the moment the screen turns, the old scale stayed drawn over the new page's size and
+  // Big Picture stopped short of the right and bottom edges.
+  assert.doesNotMatch(fn(phone, 'leave', '  '), /iosZoom|iosScale/);
 });
 
 // ---------- what its pages leave out ----------

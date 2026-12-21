@@ -134,3 +134,15 @@ test('an iPhone held sideways and Big Picture have no clock over them', () => {
   assert.match(swift, /flag\(root, "setPrefersStatusBarHidden:", hide\)/);
   assert.match(swift, /flag\(root, "setPrefersHomeIndicatorAutoHidden:", immersive\)/);
 });
+
+test('the accent reaches iOS as a hex colour however the styles hand it back', () => {
+  const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
+  const hex6 = new Function(`${phone.match(/^  const hex6 = \(v\) => \{[\s\S]*?^  \};$/m)[0]} return hex6;`)();
+  // tv.css registers --acc as a colour, so the page reads it back in the rgb form.
+  assert.equal(hex6('rgb(52, 242, 232)'), '#34f2e8');
+  assert.equal(hex6(' #34F2E8'), '#34F2E8');
+  assert.equal(hex6('#0af'), '#00aaff');
+  assert.equal(hex6('rgb(8 127 140 / 1)'), '#087f8c');
+  assert.equal(hex6('rgba(8, 127, 140, .5)'), undefined);
+  assert.equal(hex6(''), undefined);
+});
