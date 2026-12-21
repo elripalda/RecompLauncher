@@ -325,6 +325,55 @@ test('a page of the big-screen Big Picture asked for while it isn\'t up is skipp
   assert.deepEqual(tabs.map((t) => t.taps), [0, 0, 0]);
 });
 
+// The big-screen Big Picture up, where each page change leaves the old page showing through the
+// new one for a few frames, as a phone's does while the new one fades in.
+async function changingPage() {
+  const made = bigPage('');
+  const { page, tv } = made;
+  await runStep('full-bp-home', page);
+  let view = 'home', arg = null;
+  page.window.tvWhere = () => ({ view, arg, starting: false });
+  const stage = tv.querySelector('.tv-stage:not(.leaving)');
+  const stages = [stage];
+  tv.getElementsByClassName = () => stages;
+  page.getComputedStyle = (el) => ({ display: 'block', visibility: 'visible', opacity: el.fading ? '0.5' : '1' });
+  const change = (to, id) => {
+    view = to; arg = id || null;
+    stages.push({ fading: true });
+    setTimeout(() => stages.pop(), 40);
+  };
+  const inStage = {};
+  stage.querySelectorAll = (q) => [].concat(inStage[q] || []);
+  stage.querySelector = (q) => [].concat(inStage[q] || [])[0] || null;
+  const card = { dataset: { goGame: 'sonic-mania' }, isConnected: true, getBoundingClientRect: () => ({ width: 100, height: 40, top: 10, left: 10, bottom: 50, right: 110 }), click: () => change('game', 'sonic-mania') };
+  inStage['[data-go-game]'] = [card];
+  inStage['.tv-btn'] = [card];
+  for (const k of ['home', 'discover', 'library', 'soon']) {
+    const tab = { dataset: { tab: k }, isConnected: true, getBoundingClientRect: card.getBoundingClientRect, click: () => change(k) };
+    inStage['.tv-tab[data-tab="' + k + '"]'] = [tab];
+    Object.defineProperty(inStage, '.tv-tab.on[data-tab="' + k + '"]', { get: () => (view === k ? [tab] : []) });
+  }
+  page.KeyboardEvent = class { constructor(type, o) { this.type = type; Object.assign(this, o); } };
+  page.document.dispatchEvent = (e) => { if (e.key === 'Escape') change('discover'); };
+  page.performance = { now: () => Date.now() };
+  page.requestAnimationFrame = (fn) => setTimeout(() => fn(Date.now()), 8);
+  return made;
+}
+
+test('the page changes are each timed from the moment they are asked for until one page is left', async () => {
+  const { page } = await changingPage();
+  const got = await runStep('full-bp-motion', page);
+  assert.equal(got.game, 'sonic-mania');
+  assert.deepEqual(got.motion.map((m) => m.change), ['open-game', 'back', 'to-home', 'to-library', 'to-soon', 'to-home']);
+  for (const m of got.motion) {
+    assert.ok(m.frames >= 2, JSON.stringify(m));
+    assert.ok(m.mixedFrames >= 1, JSON.stringify(m));
+    assert.ok(m.longestGap > 0 && m.longestGap < 200, JSON.stringify(m));
+    assert.equal(m.loadingAsShown, 0);
+  }
+  assert.equal(got.at.bigScreen, 'home');
+});
+
 test('putting the screen back leaves the big-screen Big Picture by its own Leave row, and says the switch is as it was', async () => {
   const { page, ui, leave, tabs, root } = bigPage('');
   const started = await runStep('full-bp-home', page);
