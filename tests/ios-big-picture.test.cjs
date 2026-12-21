@@ -235,7 +235,7 @@ test('an iPhone\'s Big Picture has no Saves, and its Downloads is the updates', 
 });
 
 // phone.js's Big Picture Settings, as drawn on `os`.
-function bpSettings(ios) {
+function bpSettings(ios, device = 'iPhone') {
   const start = phone.indexOf('  function bpSettings(');
   const pref = new Proxy({}, { get: () => () => '' });
   const c = vm.createContext({
@@ -243,8 +243,12 @@ function bpSettings(ios) {
     GLYPHS: [['', 'Automatic']], LANGS: [], ui: () => ({}), updatesList: () => [], pref,
     SIZE_LABELS: [''], SIZE_KEYS: [''], PAD_NAMES: {}, flowOn: () => false, liteLine: () => '', engine: () => '',
     IOS: ios, IOS_STORES: [['altstore', 'AltStore'], ['sidestore', 'SideStore']], iosStore: () => 'sidestore',
+    DEVICE: ios ? device : '',
     window: {},
   });
+  c.tf = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => values[k]);
+  // The words the phone layout's Settings use, so both say the same on each system.
+  for (const name of ['langAuto', 'usageLine', 'statsLine', 'resetLine']) vm.runInContext(line(phone, `const ${name} = `), c);
   vm.runInContext(`${phone.match(/^ {2}const sw = .*$/m)[0]}\n${phone.slice(start, phone.indexOf('\n  }\n', start) + 4)}`, c);
   return c.bpSettings();
 }
@@ -259,6 +263,22 @@ test('its Settings leave out what an iPhone can\'t do, and say which app install
   assert.match(droid, /data-act="self-upd"/);
   assert.match(droid, /data-act="find-recomps"/);
   assert.doesNotMatch(droid, /iosstore-roll/);
+});
+
+test('its Settings say what the phone layout\'s say on an iPhone and an iPad', () => {
+  const ios = bpSettings(true);
+  assert.match(ios, /The app that installs your games on this iPhone/);
+  assert.match(bpSettings(true, 'iPad'), /The app that installs your games on this iPad/);
+  assert.match(bpSettings(true, 'iPad'), /<b class="val">Same as Your iPad<\/b>/);
+  // Nothing an iPhone can't see or do: a game being played, the phone's parts, saves.
+  assert.doesNotMatch(ios, /data-sw="revask"/);
+  assert.doesNotMatch(ios, /Your phone's model|being played|saves stay|Same as Your Phone/);
+  assert.match(ios, /Every setting goes back to how it started\. Your games stay\./);
+  const droid = bpSettings(false);
+  assert.match(droid, /data-sw="revask"/);
+  assert.match(droid, /Your phone's model, which games you play/);
+  assert.match(droid, /<b class="val">Same as Your Phone<\/b>/);
+  assert.match(droid, /Your games and saves stay\./);
 });
 
 // tv.js's Settings page (the big-screen Big Picture), as drawn on `os`.
