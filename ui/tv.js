@@ -2009,8 +2009,12 @@
   }
 
   // Saves: every game with save copies, newest first.
+  async function readSavesAll() {
+    try { TV.savesAll = (await invoke('saves_overview')) || { games: [] }; } catch (e) { TV.savesAll = { error: String(e && e.message ? e.message : e), games: [] }; }
+    if (TV.on && TV.view === 'saves') draw(true);
+  }
   function pageSavesAll() {
-    if (!TV.savesAll) { TV.savesAll = 'loading'; invoke('saves_overview').then((o) => { TV.savesAll = o || { games: [] }; if (TV.on && TV.view === 'saves') draw(true); }).catch((e) => { TV.savesAll = { error: String(e && e.message ? e.message : e), games: [] }; if (TV.on && TV.view === 'saves') draw(true); }); }
+    if (!TV.savesAll) { TV.savesAll = 'loading'; readSavesAll(); }
     const o = TV.savesAll === 'loading' ? null : TV.savesAll;
     const games = o ? (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a) : [];
     const withSaves = games.filter((x) => x.copies).sort((p, q) => ((q.newest || {}).when || 0) - ((p.newest || {}).when || 0));
@@ -2035,6 +2039,12 @@
     loadSaveStatus(saveIdOf(id));
     if (TV.on && TV.view === 'gsaves' && TV.arg === id) draw(true);
   }
+  // The saves on screen, asked again (refresh.js).
+  window.tvSavesAgain = () => {
+    if (!TV.on) return;
+    if (TV.view === 'gsaves') loadGameSaves(TV.arg);
+    if (TV.view === 'saves') readSavesAll();
+  };
   // The desktop's next steps as this page's actions. Reporting a problem stays in the desktop view.
   const TV_STEP = { 'acc-signin': 'account', 'saves-cloud': 'gs-cloud', 'saves-sync': 'gs-sync', 'saves-place': 'gs-place' };
   // The status, as the item that leads the page.
@@ -2885,6 +2895,13 @@
       tbGo(fbStart(opts, places));
     });
   };
+  // F5 while the file browser is open: its folder, as it is now, with the same item lit. Not while
+  // its menu is up or it copies something: those draw it again themselves.
+  window.tvBrowseRefresh = () => {
+    if (!TB.el) return false;
+    if (!TB.menu && !TB.busy) tbGo(TB.path, (focused() || {}).dataset?.key);
+    return true;
+  };
   function tbClose(v) {
     if (!TB.el) return;
     const el = TB.el, resolve = TB.resolve;
@@ -3571,6 +3588,8 @@
     if (el.className !== cls || el.dataset.pic !== pic) { el.className = cls; el.dataset.pic = pic; el.innerHTML = m === 'pic' ? `<i class="pic" style="background-image:url('${cssUrl(media('local:' + pic))}')"></i>` : m === 'grid' ? '<i class="sky"></i><i class="sun"></i><i class="floor"></i>' : m === 'drift' ? '<i class="d1"></i><i class="d2"></i><i class="d3"></i>' : '<i class="a1"></i><i class="a2"></i><i class="a3"></i>'; }
   }
   window.tvRefresh = () => soon();
+  // Drawn now, so a page that can't be drawn says so to whoever asked (refresh.js).
+  window.tvRedraw = () => { if (!$('.tv-boot', root)) draw(true); };
   // A game moved to another id (one added by link, now on the official list): the page on and
   // the pages behind it follow.
   window.tvRemap = (from, to) => {
@@ -4617,7 +4636,7 @@
     e.stopImmediatePropagation();
     saverClose();
   }, true);
-  window.tvSaver = { open: saverOpen, close: saverClose };
+  window.tvSaver = { open: saverOpen, close: saverClose, up: () => !!SAVER.el };
 
   // Controllers: from the core (SDL), with the window's own gamepad support as the fallback while
   // the core reads none (leaveToCore).

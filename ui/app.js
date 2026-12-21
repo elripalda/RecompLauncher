@@ -4075,6 +4075,12 @@ function loadSetup(id) {
   if (S.setup[id] !== 'loading' || !SETUP_READS[id]) SETUP_READS[id] = readSetup(id);
   return SETUP_READS[id];
 }
+// The status of a game whose page is up, read again: the page keeps what it shows until it's in.
+function rereadSetup(id) {
+  if (!S.setup[id] || S.setup[id] === 'loading') return loadSetup(id);
+  SETUP_READS[id] = readSetup(id, true);
+  return SETUP_READS[id];
+}
 // A setup open on the desktop or in Big Picture, which nothing opened by itself should replace.
 const setupOpen = () => !!(SU.el || (window.tvSetupBusy && window.tvSetupBusy()));
 // Its status is out of date (its copy changed, or the player changed it): a read still under way
@@ -4084,10 +4090,10 @@ function forgetSetup(id) {
   delete SETUP_READS[id];
   SETUP_READ_NO[id] = (SETUP_READ_NO[id] || 0) + 1;
 }
-async function readSetup(id) {
+async function readSetup(id, quiet) {
   const n = (SETUP_READ_NO[id] || 0) + 1;
   SETUP_READ_NO[id] = n;
-  S.setup[id] = 'loading';
+  if (!quiet) S.setup[id] = 'loading';
   let found = null, error = null;
   try { found = await invoke('game_setup', { id }); } catch (e) { error = e; }
   // A newer read started, or the copy changed meanwhile: whoever waits gets the newer answer.
@@ -9033,6 +9039,11 @@ function modal(html, onClick, label) {
   return s;
 }
 
+async function loadPc() {
+  try { S.pc = await invoke('pc_check'); } catch (e) { return; /* the one read before stays */ }
+  if (S.view === 'settings') render(true);
+}
+
 async function loadLibs() {
   try { S.libs = await invoke('libraries'); } catch (e) { S.libs = []; }
   if (S.view === 'settings') render(true);
@@ -12980,7 +12991,7 @@ function pageError(what, e) {
   watchSlow();
   // Handheld or not is worked out in the background when the launcher starts.
   setTimeout(() => invoke('is_handheld').then((h) => { S.handheld = !!h; applyLighter(); if (S.view === 'settings') render(); }).catch(() => {}), 3000);
-  invoke('pc_check').then((pc) => { S.pc = pc; if (S.view === 'settings') render(true); }).catch(() => {});
+  loadPc();
   loadNotes();
   loadLibs();
   lookForLauncher(true);

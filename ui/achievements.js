@@ -35,6 +35,8 @@ function achConsole(c) {
     if (onTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
   }
+  // The player's level, boards and games, asked again (refresh.js).
+  window.achStatusAgain = () => loadStatus(true);
   // Asked again for a game whose achievements were read before (it's played in another edition now).
   window.achAgain = (id) => { if (A.games[id]) load(id, true); };
   let logTimer = 0;
