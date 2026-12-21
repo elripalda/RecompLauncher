@@ -54,7 +54,7 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const steps = stepsOf(r, 'iPhone 17');
     // The picture a second into the start-up is only there when the start-up took that long.
     const names = steps.map((s) => s.step).filter((n) => n !== 'boot-1s');
-    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-store', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-cover-flow', 'full-bp-settings']);
+    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-store', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings']);
     // Each step's picture is there, numbered in the order it was taken.
     for (const s of steps) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     const home = steps.find((s) => s.step === 'home').file;
@@ -236,16 +236,23 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const r = await run(t, {}, 'iPhone 17');
     assert.equal(r.code, 0, r.log);
     const steps = stepsOf(r, 'iPhone 17').filter((s) => s.step.startsWith('full-bp-'));
-    assert.deepEqual(steps.map((s) => `${s.step} ${s.result}`), ['full-bp-home OK', 'full-bp-library OK', 'full-bp-catalog OK', 'full-bp-game OK', 'full-bp-cover-flow OK', 'full-bp-settings OK']);
+    assert.deepEqual(steps.map((s) => `${s.step} ${s.result}`), ['full-bp-home OK', 'full-bp-library OK', 'full-bp-catalog OK', 'full-bp-game OK', 'full-bp-motion OK', 'full-bp-cover-flow OK', 'full-bp-settings OK']);
     for (const s of steps) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     for (const s of steps) assert.equal(JSON.parse(r.read(`iphone-17/facts-${s.step}.json`)).stage.right, 852, s.step);
     assert.match(steps[0].note, /^styleWas: not picked; wide: true; games: 20; the simulator's picture was /);
     // The stand-in only plays along when it's told what the steps before changed, and it put all
     // of it back: nothing is left to say.
     assert.ok(!r.summary.results[0].notes.some((n) => /not put back/.test(n)), r.log);
-    // What the six pages say alike about the safe area is noted once.
+    // What the seven pages say alike about the safe area is noted once.
     assert.equal(r.summary.results[0].notes.filter((n) => /Big Picture keeps 136px of its own pixels clear/.test(n)).length, 1);
     assert.match(r.read('index.md'), /`facts-full-bp-\*\.json`/);
+  });
+
+  test('how the big-screen Big Picture changes page is kept whole in its own file', { skip }, async (t) => {
+    const r = await run(t, {}, 'iPhone 17');
+    assert.equal(r.code, 0, r.log);
+    const kept = JSON.parse(r.read('iphone-17/motion-full-bp.json'));
+    assert.deepEqual(kept.motion[0], { change: 'open-game', ms: 420, frames: 25, longestGap: 34, mixedFrames: 11 });
   });
 
   test('a big-screen Big Picture that stops short of the screen\'s edges fails the simulator on every page', { skip }, async (t) => {

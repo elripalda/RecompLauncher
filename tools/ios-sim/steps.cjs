@@ -678,6 +678,76 @@ const STEPS = {
     await gameOpen(id);
     return await done({ game: id, name: squash(card.getAttribute('aria-label')) });
   `,
+  // How smoothly its pages change: each change is asked for the way a player asks (a tap on a
+  // Catalog cover, Back, a tap on a section's name) while every frame the page draws is timed, until
+  // the page has stopped moving. For each change: how long until only the new page was left, how
+  // many frames were drawn by then and the longest wait between two, and the stretch where two pages
+  // showed through each other (the frames drawn in it, its longest wait, and how many pictures in
+  // sight on the new page were still loading as it began). Ends on Home.
+  'full-bp-motion': `
+    if (!bigScreen()) return await done({ skipped: 'the big-screen Big Picture is not up' });
+    const stages = tv.getElementsByClassName('tv-stage');
+    const loadingNow = () => {
+      const st = tvStage();
+      return st ? [...st.querySelectorAll('img')].filter((i) => shown(i) && inView(i) && !i.complete).length : 0;
+    };
+    const watch = async (name, ask, there) => {
+      await settle();
+      const seen = [];
+      let on = true, loading = null;
+      const tick = (now) => {
+        if (!on) return;
+        const n = stages.length, top = stages[n - 1];
+        const o = n > 1 && top ? Number(getComputedStyle(top).opacity) : 1;
+        const mixed = n > 1 && o > 0.02 && o < 0.98;
+        if (mixed && loading === null) loading = loadingNow();
+        seen.push({ t: now, n, mixed });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      await frame();
+      const t0 = performance.now();
+      ask();
+      await until(there, 15000, name);
+      await until(() => stages.length === 1, 5000, 'one page to be left after ' + name);
+      await settle();
+      on = false;
+      const after = seen.filter((f) => f.t >= t0);
+      const twoAt = after.findIndex((f) => f.n > 1);
+      const end = twoAt < 0 ? after.length - 1 : after.findIndex((f, i) => i > twoAt && f.n === 1);
+      const upTo = after.slice(0, (end < 0 ? after.length - 1 : end) + 1);
+      const gaps = (list, from) => { let most = 0, last = from; for (const f of list) { most = Math.max(most, f.t - (last == null ? f.t : last)); last = f.t; } return Math.round(most); };
+      const mix = upTo.filter((f) => f.mixed);
+      const ms = upTo.length ? Math.round(upTo[upTo.length - 1].t - t0) : 0;
+      return {
+        change: name,
+        ms,
+        frames: upTo.length,
+        longestGap: gaps(upTo, t0),
+        perSecond: ms ? Math.round(upTo.length * 1000 / ms) : 0,
+        mixedFrom: mix.length ? Math.round(mix[0].t - t0) : null,
+        mixedMs: mix.length ? Math.round(mix[mix.length - 1].t - mix[0].t) : 0,
+        mixedFrames: mix.length,
+        mixedLongestGap: mix.length ? gaps(mix, null) : 0,
+        loadingAsShown: loading,
+      };
+    };
+    const motion = [];
+    await tvSection('discover');
+    await until(() => tvFind('[data-go-game]'), 30000, 'games to show in Big Picture\\'s Catalog');
+    const cards = [...tvStage().querySelectorAll('[data-go-game]')].filter(shown);
+    const card = cards.find(inView) || cards[0];
+    if (!card) throw new Error('Big Picture\\'s Catalog has no game to open');
+    const id = card.dataset.goGame;
+    motion.push(await watch('open-game', () => card.click(), () => tvAt().view === 'game' && tvAt().arg === id && !!tvFind('.tv-btn')));
+    motion.push(await watch('back', () => tvBack(), () => tvAt().view === 'discover' && !!tvFind('.tv-tab.on[data-tab="discover"]')));
+    const tabTo = (k) => watch('to-' + k, () => tvTap('.tv-tab[data-tab="' + k + '"]', k + ' section'), () => tvAt().view === k && !!tvFind('.tv-tab.on[data-tab="' + k + '"]'));
+    motion.push(await tabTo('home'));
+    motion.push(await tabTo('library'));
+    if (tvFind('.tv-tab[data-tab="soon"]')) motion.push(await tabTo('soon'));
+    motion.push(await tabTo('home'));
+    return await done({ game: id, lighter: document.body.classList.contains('lighter'), motion });
+  `,
   // Cover Flow is one of the Library's views, and the Library is empty on a fresh simulator. A
   // game from Coming Soon, saved with its page's own Save button, gives it something real to show:
   // a saved game is in the Library, nothing is installed, and nothing is sent anywhere while
@@ -751,8 +821,9 @@ const SETUP_PAGE = { name: 'setup', step: 'setup-page', nameOf: (got) => 'setup-
 const FIRST = ['home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings'].map((name) => ({ name, step: name }));
 
 // The pages of the big-screen Big Picture, in the order they're pictured. Cover Flow comes before
-// Settings, which puts back what it changed.
-const BIG_SCREEN = ['full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-cover-flow', 'full-bp-settings'];
+// Settings, which puts back what it changed. The page changes are timed (full-bp-motion) once the
+// Catalog's covers have been seen, and what they found is kept beside the facts (`keep`).
+const BIG_SCREEN = ['full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings'];
 
 // The rest: a page for each of Settings' groups as the Settings step found them, Search (with
 // `word` typed in), then the ones that turn the screen sideways: Home, the phone's own Big Picture
@@ -767,7 +838,7 @@ function rest(groups, word) {
   list.push({ name: 'home-landscape', step: 'home-landscape', sideways: true, facts: 'landscape' });
   list.push({ name: 'big-picture', step: 'big-picture', sideways: true, facts: 'big-picture' });
   const last = BIG_SCREEN.length - 1;
-  BIG_SCREEN.forEach((name, i) => list.push({ name, step: name, sideways: true, stays: i < last, facts: name, bigScreen: true }));
+  BIG_SCREEN.forEach((name, i) => list.push(Object.assign({ name, step: name, sideways: true, stays: i < last, facts: name, bigScreen: true }, name === 'full-bp-motion' ? { keep: 'motion-full-bp.json' } : {})));
   return list;
 }
 

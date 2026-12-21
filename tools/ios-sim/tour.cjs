@@ -448,6 +448,8 @@ async function step(dev, res, at, s) {
   else if (covered) { note(res, name, 'FAILED', file, [covered, words(got)].filter(Boolean).join('; ')); fail(res, `${name}: ${covered}`); }
   else note(res, name, 'OK', file, words(got) + (s.sideways ? `; the simulator's picture was ${dev.lastPicture}` : ''));
   if (!file) res.notes.push(`no picture could be taken of ${name}`);
+  // What a step measured, kept whole beside its facts (its line in the log is cut short).
+  if (s.keep && got && !got.skipped) fs.writeFileSync(path.join(dev.dir, s.keep), JSON.stringify(got, null, 2) + '\n');
   // Read while the screen is still the way the step left it.
   if (s.facts && got && !got.skipped) await factsOf(dev, res, at, `facts-${s.facts}.json`, `${name}: `, s.bigScreen);
   // Put back after a step that turned the screen, unless the next step wants it left this way.
@@ -608,7 +610,7 @@ function indexOf(results, info, meta, toCome = []) {
   }
   for (const r of results) {
     const f = r.facts;
-    lines.push('', `## ${r.name}`, '', `<a name="${r.slug}"></a>iOS ${r.os}, ${r.role}. Folder: \`${r.slug}/\` (pictures, \`facts.json\`, \`facts-landscape.json\`, \`facts-big-picture.json\`, \`facts-full-bp-*.json\`, \`page-console.txt\`, \`launcher-trail.txt\`, \`app-output.txt\`, \`system-log.txt\`, \`webkit-log.txt\`).`);
+    lines.push('', `## ${r.name}`, '', `<a name="${r.slug}"></a>iOS ${r.os}, ${r.role}. Folder: \`${r.slug}/\` (pictures, \`facts.json\`, \`facts-landscape.json\`, \`facts-big-picture.json\`, \`facts-full-bp-*.json\`, \`motion-full-bp.json\`, \`page-console.txt\`, \`launcher-trail.txt\`, \`app-output.txt\`, \`system-log.txt\`, \`webkit-log.txt\`).`);
     if (f) lines.push('', `The page: ${f.innerWidth}x${f.innerHeight} at ${f.devicePixelRatio}x, safe area ${JSON.stringify(f.safeArea)}, scale ${(f.page && f.page.scale) || '?'}, html class \`${f.htmlClass}\`, iOS says ${JSON.stringify(f.iosFrame)}, ${f.games == null ? 'no list of games' : f.games + ' games'}${f.offline ? ', OFFLINE' : ''}.`);
     for (const e of r.errors) lines.push('', `Script error: \`${cell(e).slice(0, 500)}\``);
     for (const n of r.notes) lines.push('', `Note: ${n}`);

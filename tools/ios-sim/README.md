@@ -39,7 +39,13 @@ is Full. It is started the way a player starts it: Settings > Big Picture, Full 
 switch where it isn't on already, then Open Big Picture Now. Once its start-up screen has gone its
 pages are pictured by taps on what they show: Home (`full-bp-home`), the Library, empty on a fresh
 simulator (`full-bp-library`), the Catalog (`full-bp-catalog`), the first game's page
-(`full-bp-game`), Cover Flow (`full-bp-cover-flow`) and Settings (`full-bp-settings`). Cover Flow
+(`full-bp-game`), Cover Flow (`full-bp-cover-flow`) and Settings (`full-bp-settings`).
+Between the game's page and Cover Flow its page changes are timed (`full-bp-motion`): a game opened
+by a tap on its Catalog cover, Back, and taps on Home, the Library, Coming Soon and Home again, with
+every frame the page draws timed until it has stopped moving. For each change it says how long
+until only the new page was left, how many frames were drawn by then and the longest wait between
+two, the stretch where both pages showed through each other (its frames and longest wait), and how
+many pictures in sight on the new page were still loading as it began to show. Cover Flow
 is a view of the Library and needs a game in it. Nothing is installed for that: a game from Coming
 Soon is saved with its page's own Save button (which sends nothing while nobody is signed in),
 Library View is set to Cover Flow, and the Settings step puts both back with the same button and
@@ -128,6 +134,7 @@ github.com each folder's page shows its tour, pictures and all.
     facts-full-bp-home.json ...      one for each page of the big-screen Big Picture: the page's
                                      size as laid out and as the screen shows it, where its stage
                                      lies, the words that run out of their box, and what iOS says
+    motion-full-bp.json              how its page changes went, frame by frame (full-bp-motion)
     page-console.txt                 the page's errors and warnings, from its first script on
     launcher-trail.txt               the launcher's own trail
     app-output.txt                   what the app printed (a Rust panic lands here)

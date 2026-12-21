@@ -64,6 +64,7 @@ const ANSWERS = {
   'full-bp-library': () => big('library', { games: 0, says: 'Install a recomp from the Catalog and it shows up here' }),
   'full-bp-catalog': () => big('discover', { games: 40 }),
   'full-bp-game': () => big('game', { game: 'sonic-mania', name: 'Sonic Mania' }),
+  'full-bp-motion': () => big('home', { game: 'sonic-mania', lighter: true, motion: [{ change: 'open-game', ms: 420, frames: 25, longestGap: 34, mixedFrames: 11 }] }),
   'full-bp-cover-flow': () => {
     if (how === 'no-soon') return big('soon', { skipped: 'Coming Soon has no game to save, and Cover Flow needs one in the Library' });
     return big('library', { game: 'ico', changed: { saved: { id: 'ico' }, libView: { was: '' } }, cases: 1 });
