@@ -54,7 +54,7 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const steps = stepsOf(r, 'iPhone 17');
     // The picture a second into the start-up is only there when the start-up took that long.
     const names = steps.map((s) => s.step).filter((n) => n !== 'boot-1s');
-    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-store', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture']);
+    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-store', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-cover-flow', 'full-bp-settings']);
     // Each step's picture is there, numbered in the order it was taken.
     for (const s of steps) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     const home = steps.find((s) => s.step === 'home').file;
@@ -228,8 +228,55 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
   test('an iOS that never answers the page fails the simulator, and the tour still takes its pictures', { skip }, async (t) => {
     const r = await run(t, { 'FAKE-tour-iphone-17': 'no-answer' }, 'iPhone 17');
     assert.equal(r.code, 1, r.log);
-    assert.match(r.log, /^RESULT iPhone 17 \| FAILED \| iOS gave the page no answer \(ios_frame edges: no answer in 5 s\) \| big-picture: iOS gave the page no answer \(ios_frame edges: no answer in 5 s\)$/m);
+    assert.match(r.log, /^RESULT iPhone 17 \| FAILED \| iOS gave the page no answer \(ios_frame edges: no answer in 5 s\) \| big-picture: iOS gave the page no answer \(ios_frame edges: no answer in 5 s\) \| full-bp-home: iOS gave the page no answer \(ios_frame edges: no answer in 5 s\) \|/m);
     assert.ok(stepsOf(r, 'iPhone 17').some((s) => s.step === 'settings' && s.result === 'OK'));
+  });
+
+  test('the big-screen Big Picture has a picture and facts of each page, and is left with everything put back', { skip }, async (t) => {
+    const r = await run(t, {}, 'iPhone 17');
+    assert.equal(r.code, 0, r.log);
+    const steps = stepsOf(r, 'iPhone 17').filter((s) => s.step.startsWith('full-bp-'));
+    assert.deepEqual(steps.map((s) => `${s.step} ${s.result}`), ['full-bp-home OK', 'full-bp-library OK', 'full-bp-catalog OK', 'full-bp-game OK', 'full-bp-cover-flow OK', 'full-bp-settings OK']);
+    for (const s of steps) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
+    for (const s of steps) assert.equal(JSON.parse(r.read(`iphone-17/facts-${s.step}.json`)).stage.right, 852, s.step);
+    assert.match(steps[0].note, /^styleWas: not picked; wide: true; games: 20; the simulator's picture was /);
+    // The stand-in only plays along when it's told what the steps before changed, and it put all
+    // of it back: nothing is left to say.
+    assert.ok(!r.summary.results[0].notes.some((n) => /not put back/.test(n)), r.log);
+    // What the six pages say alike about the safe area is noted once.
+    assert.equal(r.summary.results[0].notes.filter((n) => /Big Picture keeps 136px of its own pixels clear/.test(n)).length, 1);
+    assert.match(r.read('index.md'), /`facts-full-bp-\*\.json`/);
+  });
+
+  test('a big-screen Big Picture that stops short of the screen\'s edges fails the simulator on every page', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'stops-short' }, 'iPhone 17');
+    assert.equal(r.code, 1, r.log);
+    const failures = r.summary.results[0].failures;
+    assert.ok(failures.includes('full-bp-home: the screen shows 858.5 px of the page\'s width, which is laid out 852 px: Big Picture stops 6.5 px short of the right edge'), r.log);
+    assert.ok(failures.includes('full-bp-settings: the screen shows 417 px of the page\'s height, which is laid out 393 px: Big Picture stops 24 px short of the bottom edge'));
+    // The pictures are still taken, and the steps themselves went where they should.
+    assert.ok(stepsOf(r, 'iPhone 17').filter((s) => s.step.startsWith('full-bp-')).every((s) => s.result === 'OK' && s.file));
+  });
+
+  test('words that run out of their box in the big-screen Big Picture fail the simulator, with the words', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'words-out' }, 'iPhone 17');
+    assert.equal(r.code, 1, r.log);
+    assert.ok(r.summary.results[0].failures.includes('full-bp-game: "Sonic Mania Plus" runs 41.5 px past the right edge of div.tv-panel (h2.tv-g-name)'), r.log);
+  });
+
+  test('with no game for Cover Flow to show, its step is skipped with why and the tour passes', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'no-soon' }, 'iPhone 17');
+    assert.equal(r.code, 0, r.log);
+    const flow = stepsOf(r, 'iPhone 17').find((s) => s.step === 'full-bp-cover-flow');
+    assert.equal(flow.result, 'SKIPPED');
+    assert.match(flow.note, /Coming Soon has no game to save/);
+    assert.ok(!fs.existsSync(path.join(r.out, 'iphone-17', 'facts-full-bp-cover-flow.json')));
+  });
+
+  test('something a step changed and nothing put back is said in the results', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'left-changed' }, 'iPhone 17');
+    assert.equal(r.code, 0, r.log);
+    assert.ok(r.summary.results[0].notes.includes('after full-bp-settings these were not put back as they were: libView ({"was":""})'), r.log);
   });
 
   test('with no simulator to use, it says so and ends with 1', { skip }, async (t) => {

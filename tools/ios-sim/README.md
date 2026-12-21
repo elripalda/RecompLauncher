@@ -30,8 +30,21 @@ On each Mac (the one the test app is built on, and the one with the next Xcode):
 The steps: the start-up (first moment, after a second, the start-up screen, what shows once it has
 gone), each page of first-time setup, Home, Home scrolled, Catalog, the first game's page, its Get
 sheet, Library, Achievements, Settings, each of Settings' pages, Search, Search with a few letters
-typed, Home sideways and Big Picture mode. The Get sheet is only looked at: no store is ever
-pressed, so nothing is sent anywhere. The data is real: the catalog comes from recomplauncher.com.
+typed, Home sideways, Big Picture mode, and the big-screen Big Picture (below). The Get sheet is
+only looked at: no store is ever pressed, so nothing is sent anywhere. The data is real: the
+catalog comes from recomplauncher.com.
+
+The big-screen Big Picture is the one an iPad has, and an iPhone when Settings > Big Picture Style
+is Full. It is started the way a player starts it: Settings > Big Picture, Full picked on the
+switch where it isn't on already, then Open Big Picture Now. Once its start-up screen has gone its
+pages are pictured by taps on what they show: Home (`full-bp-home`), the Library, empty on a fresh
+simulator (`full-bp-library`), the Catalog (`full-bp-catalog`), the first game's page
+(`full-bp-game`), Cover Flow (`full-bp-cover-flow`) and Settings (`full-bp-settings`). Cover Flow
+is a view of the Library and needs a game in it. Nothing is installed for that: a game from Coming
+Soon is saved with its page's own Save button (which sends nothing while nobody is signed in),
+Library View is set to Cover Flow, and the Settings step puts both back with the same button and
+switch. With no game in Coming Soon the step is SKIPPED and says so. After the last page Big
+Picture is left by its own "Leave Big Picture mode" row, and Big Picture Style is as it was.
 
 A simulator's picture takes a second or so to come. The start-up's lines say when each picture was
 asked for, and the start-up screen's picture is only taken while the page says that screen is up;
@@ -47,14 +60,32 @@ before it can open AltStore or the browser and are never pressed. Where setup do
 SKIPPED line says so. A step whose screen is covered, by first-time setup or by a window of the
 launcher's, is FAILED and says what covered it: its picture shows that and not the screen.
 
-Three times the page is asked what it knows about its screen, and that is checked against what iOS
-says (`facts.cjs`): on Home once setup has closed, sideways, and in Big Picture mode. Nothing is
-asked of iOS that changes the screen, only `ios_frame`'s `device`, `edges` (the safe area) and
-`room` (the tab bar's height, 0 while it's hidden). The page has to keep clear of the safe area at
+Three times the phone layout is asked what it knows about its screen, and that is checked against
+what iOS says (`facts.cjs`): on Home once setup has closed, sideways, and in Big Picture mode.
+Nothing is asked of iOS that changes the screen, only `ios_frame`'s `device`, `edges` (the safe
+area) and `room` (the tab bar's height, 0 while it's hidden). The page has to keep clear of the safe area at
 every edge, to within a pixel and a half at its scale (no room at the top is right under the
 announcement bar); with nothing over the tabs iOS's tab bar has to be up, with the room the page
 leaves for it; in Big Picture mode it has to be hidden. CSS's own `env()` safe area differing from
 iOS's is a note, not a failure.
+
+Each page of the big-screen Big Picture has facts of its own kind, read from the page and checked
+(`facts.cjs`, `checkBigScreen`):
+
+- The screen shows the page exactly as it's laid out: `visualViewport`'s width and height are
+  within a pixel and a half of the document's. (On an iPhone the page's scale once changed in the
+  moment the screen turned: the screen showed 938.5 px of a page laid out 932 wide, and Big Picture
+  stopped short of the right and bottom edges.)
+- Its stage, the page it draws scaled to fit, covers the screen: it starts within a pixel of the
+  left and top edges and ends within a pixel and a half of the right and bottom ones.
+- iOS's tab bar is hidden.
+- No words run out of their box. Words count when they are wider than their own element and it
+  doesn't cut them, or when they end past the right or bottom edge of the card or panel around
+  them (the nearest thing with a border or background of its own). What a box cuts off or scrolls
+  is left alone, and so are the long names Big Picture marks to glide (`.long`, `.glide`). Each
+  one is a failure that says the words, how far they run and out of what.
+
+The safe area there is a note: this Big Picture keeps clear of the camera by its own side margin.
 
 A simulator can't be turned or tapped from the command line. So Home sideways asks the app to turn
 itself (the tab bar plugin's `orient`, which Big Picture mode uses too), and a build that can't yet
@@ -63,8 +94,9 @@ makes into the page, not by a tap on the bar.
 
 The job is red when on some simulator the app didn't get past its start-up or crashed, a step
 failed or its screen was covered, first-time setup couldn't be gone through, the page doesn't keep
-clear of the safe area or disagrees with iOS about the tab bar, a script in the page stopped with
-an error, or iOS gave the page no answer. Everything is published either way.
+clear of the safe area or disagrees with iOS about the tab bar, the big-screen Big Picture doesn't
+cover the screen or has words running out of their box, a script in the page stopped with an
+error, or iOS gave the page no answer. Everything is published either way.
 
 ## Reading the results
 
@@ -93,6 +125,9 @@ github.com each folder's page shows its tour, pictures and all.
                                      edge, classes, and what iOS says (safe area, tab bar, device)
     facts-landscape.json             the same sideways, and in Big Picture mode (when the screen
     facts-big-picture.json           got there)
+    facts-full-bp-home.json ...      one for each page of the big-screen Big Picture: the page's
+                                     size as laid out and as the screen shows it, where its stage
+                                     lies, the words that run out of their box, and what iOS says
     page-console.txt                 the page's errors and warnings, from its first script on
     launcher-trail.txt               the launcher's own trail
     app-output.txt                   what the app printed (a Rust panic lands here)
@@ -123,7 +158,11 @@ SUMMARY <n> of <m> simulators passed
 - A new screen: add a step to `steps.cjs` (the code that runs in the page, and its place in the
   order). It should wait for what it opened and end with `done()`. A step that only learns what
   it's looking at as it runs names its picture from its answer (`nameOf`), and one that leaves the
-  screen another way round can have the facts read there (`facts`).
+  screen another way round can have the facts read there (`facts`). A step that changes something
+  to get where it goes (a setting, a saved game) answers `changed: { <what>: <how it was> }`; the
+  steps after it and `UPRIGHT` are given that, put it back, and answer `changed: { <what>: null }`.
+- A new page of the big-screen Big Picture: a step in `BIG_SCREEN` (steps.cjs) that goes there by
+  taps (`tvSection`, `tvTap`). Its facts and checks come with it.
 - A new check of what the page knows: `facts.cjs`, which answers failures and notes in plain words.
 - The stand-ins in `tests/ios-sim/` let the driver run from start to end without a Mac
   (`node --test tests/ios-sim-*.test.cjs`).

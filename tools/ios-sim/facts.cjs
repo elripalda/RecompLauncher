@@ -1,6 +1,7 @@
 // Checks what the page said about its screen (steps.cjs FACTS) against what iOS says: that the
 // page keeps clear of the clock, the camera and the Home bar, and that iOS's tab bar is where the
-// page thinks it is. The first real run passed with the page keeping no room at all under a clock
+// page thinks it is. And what a page of the big-screen Big Picture said (FACTS_BIG): that it
+// covers the whole screen and none of its words run out of their box. The first real run passed with the page keeping no room at all under a clock
 // 59 points tall: the facts were written down and nothing looked at them.
 'use strict';
 
@@ -86,4 +87,71 @@ function check(facts) {
   return { failures, notes };
 }
 
-module.exports = { check };
+// The big-screen Big Picture (steps.cjs FACTS_BIG) draws one page, its stage, scaled to fill the
+// screen. A stage may start this far from the left and top edges and end this far from the right
+// and bottom ones, in the page's pixels: its scale is rounded.
+const STAGE_START = 1;
+const STAGE_END = 1.5;
+
+// The screen must show exactly the page as it's laid out. On an iPhone the page's scale was once
+// changed in the moment the screen turned: the screen then showed 938.5 px across of a page laid
+// out 932 wide, and Big Picture, which filled the 932, stopped short of the right and bottom edges.
+function shownFailures(facts) {
+  const out = [];
+  const layout = facts.layout || {}, visual = facts.visual;
+  if (!visual) return out;
+  for (const [side, edge] of [['width', 'right'], ['height', 'bottom']]) {
+    const apart = number(visual[side]) - number(layout[side]);
+    if (Math.abs(apart) <= STAGE_END) continue;
+    const what = apart > 0 ? `Big Picture stops ${tenth(apart)} px short of the ${edge} edge` : `${tenth(-apart)} px of Big Picture are off the ${edge} edge`;
+    out.push(`the screen shows ${tenth(number(visual[side]))} px of the page's ${side}, which is laid out ${tenth(number(layout[side]))} px: ${what}`);
+  }
+  return out;
+}
+
+// The stage against the page it has to cover.
+function stageFailures(facts) {
+  const stage = facts.stage;
+  if (!stage) return ['the big-screen Big Picture has no page drawn'];
+  const out = [];
+  const layout = facts.layout || {};
+  for (const side of ['left', 'top']) {
+    if (Math.abs(number(stage[side])) <= STAGE_START) continue;
+    out.push(`Big Picture's page starts ${tenth(number(stage[side]))} px from the ${side} edge of the screen`);
+  }
+  for (const [side, size] of [['right', 'width'], ['bottom', 'height']]) {
+    const short = number(layout[size]) - number(stage[side]);
+    if (Math.abs(short) <= STAGE_END) continue;
+    const what = short > 0 ? `stops ${tenth(short)} px short of` : `runs ${tenth(-short)} px past`;
+    out.push(`Big Picture's page ${what} the ${side} edge of the screen (it ends at ${tenth(number(stage[side]))} px of ${tenth(number(layout[size]))})`);
+  }
+  return out;
+}
+
+// Words that run out of their box, one failure each: what they say and how far they go.
+function textFailures(facts) {
+  return (facts.textOut || []).map((t) => `"${t.words}" runs ${tenth(number(t.by))} px ${t.runs} (${t.element})`);
+}
+
+// The same for a page of the big-screen Big Picture: it covers the whole screen, iOS's tab bar is
+// away, and no words run out of their box. The safe area is only noted: this Big Picture keeps
+// clear of the camera by its own margin, and the clock and Home bar are hidden while it's up.
+function checkBigScreen(facts) {
+  const failures = [], notes = [];
+  answerOf(facts, 'device', failures);
+  const edges = answerOf(facts, 'edges', failures);
+  const room = answerOf(facts, 'room', failures);
+  failures.push(...shownFailures(facts));
+  failures.push(...stageFailures(facts));
+  const bar = room ? number(room.height) : 0;
+  if (bar > 0) failures.push(`iOS's tab bar is up (${bar} points tall) in Big Picture mode, where it should be hidden`);
+  failures.push(...textFailures(facts));
+  if (edges) notes.push(...envNotes(facts, edges));
+  // The margin the stage adds at each side for the camera (tv.js fit, --cut), in its own pixels.
+  const cut = (facts.stage || {}).cut || '0px';
+  const sides = edges ? SIDES.filter((side) => number(edges[side]) > 0) : [];
+  if (sides.length) notes.push(`iOS's safe area is ${sides.map((side) => `${side} ${number(edges[side])}`).join(', ')} points here, and Big Picture keeps ${cut} of its own pixels clear at each side for the camera`);
+  return { failures, notes };
+}
+
+module.exports = { check, checkBigScreen };
