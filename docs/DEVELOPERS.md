@@ -956,9 +956,12 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
-- `console`: this game's console when it isn't the release's: `"switch"`, `"ps4"`, `"n64"`,
-  `"x360"` and so on, the short names recomplauncher.com uses. Shown on its tile and page. Without
-  it the game shows the release's. Every edition of a game needs its own, the first one too.
+- `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
+  recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
+  game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
+  360" when they're all on one, "2 Consoles" for a PS2 game and an Xbox 360 one), and the console
+  filters find the pack under each. It's optional: without it the game shows the release's. Every
+  edition of a game needs its own, the first one too.
 - `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
   another console. See [Editions](#editions-one-game-for-several-consoles) below.
 

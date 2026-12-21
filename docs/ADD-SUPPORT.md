@@ -89,7 +89,8 @@ For raw copies, put the file name after
      GameBanana, and reads mods one of the ways DEVELOPERS.md lists, name them in `mods`. That gives
      its page a Mods tab. In DEVELOPERS.md: "`mods`".
    - **Several games, or one game for several consoles: `games`.** A release that plays more
-     than one game lists each in `games`, with the `args` that start it straight into that game.
+     than one game lists each in `games`, with the `args` that start it straight into that game,
+     and each game's own `console`: the pack's consoles are worked out from them.
      When it's the same game from different consoles' copies, it's one game in editions: every
      entry gets a `console`, and the others name the first one in `edition_of`. Keep the ids
      recomplauncher.com already shows for the release's games: installs, saves and play time
