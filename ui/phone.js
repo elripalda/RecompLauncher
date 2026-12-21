@@ -14,6 +14,10 @@
   const IOS = window.__RL_OS__ === 'ios';
   const root = document.getElementById('phone');
   if (!root) return;
+  // iOS: 'iPhone' or 'iPad', for words that name the device (Android's say "phone"). The launcher
+  // says it's iOS; which of the two is the web view's to say: an iPhone's always says iPhone, an
+  // iPad's says iPad or, asking for desktop pages, Mac.
+  const DEVICE = !IOS ? '' : /iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : 'iPad';
 
   // ---------- what the player chose (kept with the settings) ----------
   const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), ach: N_('Achievements'), soon: N_('Coming Soon'), settings: N_('Settings') };
@@ -175,7 +179,11 @@
   const betaTag = () => (preTag() ? `<span class="ph-betatag">${esc(t('Beta'))}</span>` : '');
   const RANK_COLORS = ['#f5c518', '#c0c8d4', '#d08a4e'];
   // Android and the web engine drawing this (Android System WebView), for telling what a phone has.
-  const engine = () => { const u = navigator.userAgent, a = /Android ([\d.]+)/.exec(u), c = /Chrome\/(\d+)/.exec(u); return [a ? 'Android ' + a[1] : '', c ? tf('web engine {n}', { n: c[1] }) : ''].filter(Boolean).join(' · '); };
+  const engine = () => {
+    if (IOS) return [iosDev.system || DEVICE, iosDev.model].filter(Boolean).join(' · ');
+    const u = navigator.userAgent, a = /Android ([\d.]+)/.exec(u), c = /Chrome\/(\d+)/.exec(u);
+    return [a ? 'Android ' + a[1] : '', c ? tf('web engine {n}', { n: c[1] }) : ''].filter(Boolean).join(' · ');
+  };
   // A light tick under the finger, when the player wants them.
   // In Big Picture each buzz in the hand comes with the sound the TV-style Big Picture makes for it
   // (tv.js sfx, under the same Sounds switch): a move, a section, opening something, going back,
@@ -219,7 +227,7 @@
   const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}${easyDot(a)}</span>`;
   // The green disc in a cover's corner: an Easy Setup game, one that takes the player's own copy and
   // gets it from the launcher (the same disc as the website and the PC launcher, without the words).
-  const easyDot = (a) => (a && !a.pc_only && !a.soon && needsCopy(a) ? `<span class="ph-easy" role="img" aria-label="${esc(t('Easy Setup'))}">${DISC_S}</span>` : '');
+  const easyDot = (a) => (a && !a.pc_only && !a.soon && needsCopy(a) ? `<span class="ph-easy" role="img" aria-label="${esc(t(ROW_TITLE.easy))}">${DISC_S}</span>` : '');
   // A big cover that opens with a smaller copy already on screen (the one just tapped), so it never
   // shows empty, and takes the sharp one once that has loaded and decoded.
   const shownFirst = (sharp, ...smaller) => (SEEN.has(sharp) ? sharp : smaller.find((u) => u && SEEN.has(u)) || sharp);
@@ -360,6 +368,8 @@
   function jobText(id) {
     const j = jobOf(id);
     if (!j) return '';
+    // iOS: nothing downloads here. Get hands the game to AltStore or SideStore, which downloads it.
+    if (IOS) return tf('Sending to {store}…', { store: iosStoreName() });
     const [l, r] = progLabel(j);
     return [l, r].filter(Boolean).join(' · ');
   }
@@ -373,13 +383,16 @@
   // Open starts the game, and a download shows its ring (a tap cancels it).
   function getBtn(a) {
     const id = esc(a.id);
+    const waiting = '<span class="ph-gb"><span class="ph-spin s"></span></span>';
+    // iOS: the game is handed to the store in a moment, with no download here to show a ring for.
+    if (IOS && isBusy(a)) return waiting;
     switch (stateOf(a)) {
       case 'busy': return `<button type="button" class="ph-gb" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}"><span class="ph-ringbox">${ring(a.id, 26)}</span></button>`;
       case 'paused': return `<button type="button" class="ph-gb op ph-press" data-act="resume" data-id="${id}">${esc(t('Resume'))}</button>`;
       case 'update': return `<button type="button" class="ph-gb op ph-press" data-act="update" data-id="${id}">${esc(t('Update'))}</button>`;
       case 'installed': case 'running': return `<button type="button" class="ph-gb op ph-press" data-act="play" data-id="${id}">${esc(t('Open'))}</button>`;
       case 'get': return `<button type="button" class="ph-gb ph-press" data-act="install" data-id="${id}">${esc(t('Get'))}</button>`;
-      case 'uninstalling': case 'settingup': return '<span class="ph-gb"><span class="ph-spin s"></span></span>';
+      case 'uninstalling': case 'settingup': return waiting;
       case 'nobuild': return a.pc_only ? `<span class="ph-gb pc" title="${esc(pcWhere(a))}">${ic('tv', 's')}PC</span>` : '';
       default: return '';
     }
@@ -405,10 +418,14 @@
   function featured() {
     const all = pool();
     const picked = window.bannerApps && window.bannerApps();
-    if (picked) return picked.slice(0, 6);
+    // iOS with no picks of its own on the website yet: the picks made for every system are mostly
+    // games with no iPhone app, which left a banner of one slide. The best known fill it up.
+    const own = ((S.cat || {}).banners || {}).ios;
+    const few = IOS && !(Array.isArray(own) && own.length);
+    if (picked && !few) return picked.slice(0, 6);
     const wide = all.filter((a) => a.hero).sort(byDl);
     const lead = all.filter((a) => a.featured && (a.hero || a.cover));
-    return uniq([...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
+    return uniq([...(picked || []), ...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
   }
   function avatarBtn() {
     const u = S.account && S.account.signedIn ? S.account.user : null;
@@ -438,8 +455,10 @@
   function continueRow() {
     const mine = Object.values(S.library).sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map(libApp).filter(Boolean).slice(0, 14);
     if (!mine.length) return '';
-    const one = (a) => `<button type="button" class="ph-wide ph-press" data-open="${esc(a.id)}" data-soft="1" data-key="w:${esc(a.id)}">${img(heroUrl(a, cardW()), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(playedFor(S.library[a.id]))}</span></span><span class="ph-playdot">${ic('play', 's')}</span></span></button>`;
-    return `<section class="ph-sec" data-key="continue">${secHead(t('Continue Playing'), `<button type="button" data-tab="library">${esc(t('Library'))}</button>`)}<div class="ph-hs">${mine.map(one).join('')}</div></section>`;
+    // iOS: a game opens from the Home Screen, so the row has no Play on it (and is named Your Games).
+    const dot = IOS ? '' : `<span class="ph-playdot">${ic('play', 's')}</span>`;
+    const one = (a) => `<button type="button" class="ph-wide ph-press" data-open="${esc(a.id)}" data-soft="1" data-key="w:${esc(a.id)}">${img(heroUrl(a, cardW()), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(mineLine(S.library[a.id]))}</span></span>${dot}</span></button>`;
+    return `<section class="ph-sec" data-key="continue">${secHead(t(ROW_TITLE.continue), `<button type="button" data-tab="library">${esc(t('Library'))}</button>`)}<div class="ph-hs">${mine.map(one).join('')}</div></section>`;
   }
   function row(key, title, list, sub, more) {
     if (!list.length) return '';
@@ -461,7 +480,7 @@
     }
     if (k === 'updated') return { name: t('Recently Updated'), list: recentlyUpdated(all), sub: verLine };
     // Every game Easy Setup works for on Android, so players can see which ones take their own copy.
-    if (k === 'easy') return { name: t('Easy Setup'), list: all.filter((a) => needsCopy(a) && !a.soon).sort(byDl), sub: null };
+    if (k === 'easy') return { name: t(ROW_TITLE.easy), list: all.filter((a) => needsCopy(a) && !a.soon).sort(byDl), sub: null };
     if (k === 'new') return { name: t('Just Added'), list: [...all].sort(byNew), sub: null };
     return { name: t(IOS ? 'Popular' : 'Popular on Android'), list: [...all].sort(byDl), sub: null };
   }
@@ -482,8 +501,12 @@
   // Big Picture's, each its own ({ order, hide }, row keys). A row the player hasn't placed (new in
   // this version) keeps its place among the others they haven't placed, after theirs.
   const ROWS = { home: ['continue', 'trend', 'popular', 'easy', 'updated', 'new', 'played', 'genres'], bp: ['cont', 'trend', 'saved', 'upd', 'new', 'pop'] };
+  // iOS can't see a game being played (it's another app, opened from the Home Screen), so it has no
+  // row made from what was played most, its first row is Your Games, and the games that take the
+  // player's own copy are named for that: nothing here sets one up.
+  if (IOS) ROWS.home = ROWS.home.filter((k) => k !== 'played');
   const ROWS_KEY = { home: 'phone_home_rows', bp: 'phone_bp_rows' };
-  const ROW_TITLE = { continue: N_('Continue Playing'), cont: N_('Continue Playing'), trend: N_('Trending This Week'), popular: IOS ? N_('Popular') : N_('Popular on Android'), pop: IOS ? N_('Popular') : N_('Popular on Android'), easy: N_('Easy Setup'), updated: N_('Recently Updated'), upd: N_('Recently Updated'), new: N_('Just Added'), played: N_('More Like What You Play'), genres: N_('Genre Rows'), saved: N_('Saved for Later') };
+  const ROW_TITLE = { continue: IOS ? N_('Your Games') : N_('Continue Playing'), cont: N_('Continue Playing'), trend: N_('Trending This Week'), popular: IOS ? N_('Popular') : N_('Popular on Android'), pop: IOS ? N_('Popular') : N_('Popular on Android'), easy: IOS ? N_('Needs Your Own Copy') : N_('Easy Setup'), updated: N_('Recently Updated'), upd: N_('Recently Updated'), new: N_('Just Added'), played: N_('More Like What You Play'), genres: N_('Genre Rows'), saved: N_('Saved for Later') };
   function myRows(kind) {
     const m = ui()[ROWS_KEY[kind]] || {};
     return { order: Array.isArray(m.order) ? m.order.filter((k) => ROWS[kind].includes(k)) : [], hide: Array.isArray(m.hide) ? m.hide.filter((k) => ROWS[kind].includes(k)) : [] };
@@ -569,6 +592,9 @@
 
   // ---------- Library ----------
   // The player's games: installed ones, the latest played first, then ones still on their way.
+  // The line under one of the player's games: how long it was played. iOS can't see a game being
+  // played, so there it's the version that went to the store.
+  const mineLine = (g) => (IOS ? (g && g.version ? tf('Version {v}', { v: verText(g.version) }) : '') : playedFor(g));
   function mineList() {
     const have = Object.values(S.library).sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map(libApp).filter(Boolean);
     const coming = Object.keys(S.jobs).filter((id) => !S.library[id]).map(appOf).filter(Boolean);
@@ -577,12 +603,13 @@
   function libLine(a) {
     const st = stateOf(a);
     if (st === 'update') return `<i class="ph-dot" style="--c:#34F2E8"></i> ${esc(t('Update Ready'))}`;
-    if (st === 'busy') return esc(S.library[a.id] ? t('Updating') : t('Downloading'));
+    if (st === 'busy') return esc(IOS ? jobText(a.id) : S.library[a.id] ? t('Updating') : t('Downloading'));
     if (st === 'paused') return esc(t('Paused'));
-    return esc(playedFor(S.library[a.id]));
+    return esc(mineLine(S.library[a.id]));
   }
   function libOver(a) {
-    if (isBusy(a)) return `<span class="ph-ringp">${ring(a.id, 46)}</span>`;
+    // iOS: handed to the store in a moment, so there's no download to show a ring for.
+    if (isBusy(a)) return IOS ? '' : `<span class="ph-ringp">${ring(a.id, 46)}</span>`;
     if (stateOf(a) === 'update') return `<span class="ph-badge"><i class="ph-dot" style="--c:#34F2E8"></i>${esc(t('Update'))}</span>`;
     return '';
   }
@@ -604,7 +631,9 @@
     const ups = updatesList();
     if (!ups.length) return empty('check', esc(t('Everything is up to date.')));
     const one = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
-    return `<div class="ph-libh"><span class="ph-mut">${esc(tn(ups.length, '1 update ready', '{n} updates ready'))}</span>${ups.length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>${ups.map(one).join('')}`;
+    // iOS: each update opens the store on that game, so they go one at a time.
+    const all = ups.length > 1 && !IOS ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : '';
+    return `<div class="ph-libh"><span class="ph-mut">${esc(tn(ups.length, '1 update ready', '{n} updates ready'))}</span>${all}</div>${ups.map(one).join('')}`;
   }
   // Saved games this device can get: the ones Saved for Later lists, and the number Account shows.
   // The saved list itself is the account's, from every system (a PC's saves too).
@@ -612,7 +641,7 @@
   function paneGames() {
     const mine = mineList();
     const savedList = savedHere();
-    if (!mine.length && !savedList.length) return gate() + empty('library', esc(t('Your games show up here once you install one.')));
+    if (!mine.length && !savedList.length) return gate() + empty('library', esc(IOS ? t('Your games show up here once you get one.') : t('Your games show up here once you install one.')));
     const last = mine.find((a) => S.library[a.id] && S.library[a.id].last_played && a.hero && !isBusy(a));
     const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(S.library[last.id]))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
     const view = pref.libview(), grid = view !== 'list', wide = view === 'wide';
@@ -625,7 +654,8 @@
   function viewLibrary() {
     const n = Object.keys(S.library).length;
     const bytes = Object.keys(S.library).map(appOf).reduce((sum, a) => sum + (a ? parseSize(sizeOf(a)) : 0), 0);
-    const sub = [tn(n, '1 game', '{n} games'), bytes ? tf('{size} on this device', { size: fmtB(bytes) }) : ''].filter(Boolean).join(' · ');
+    // iOS: the games are other apps the launcher can't see, so it can't say what's on the device.
+    const sub = [tn(n, '1 game', '{n} games'), bytes && !IOS ? tf('{size} on this device', { size: fmtB(bytes) }) : ''].filter(Boolean).join(' · ');
     const dls = uniq([...Object.keys(S.jobs), ...Object.keys(S.paused || {})]).length, ups = updatesList().length;
     const count = (c) => (c ? `<span class="ph-cnt">${c}</span>` : '');
     return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Library'))}</h1><p class="ph-vs">${esc(sub)}</p></header>
@@ -705,6 +735,14 @@
   function easyPaint() {
     const box = P.easy && P.sheet && $('[data-easy]', el.sheet), a = box && appOf(P.easy);
     if (a) paint(box, copyBox(a));
+  }
+  // iOS: nothing to look for or hand over, but the player should know before Get that the game
+  // will ask for a copy of their own. A note on its page and in the sheet after Get, no buttons.
+  const iosCopyLine = (a) => tf('This game needs your own copy of {game}. Keep it in the Files app on this {device}: the game asks for it itself.', { game: a.game || a.name, device: DEVICE });
+  function iosCopyNote(a) {
+    if (!IOS || !needsCopy(a) || a.pc_only || a.local || a.soon) return '';
+    const what = copyWhat(a);
+    return `<div class="ph-panel ph-note ph-copy" data-key="need:${esc(a.id)}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(iosCopyLine(a))}</small>${what ? `<small class="ph-copywhat" dir="auto">${esc(what)}</small>` : ''}</span></div>`;
   }
   const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
   // Settings > Your Game Copies: every copy found, and the games it's for.
@@ -871,7 +909,7 @@
   // ---------- Settings ----------
   // Optimization Mode's line says when it came on by itself, so a player who wonders why it's flat
   // knows; turning it off (or on) is theirs from then on.
-  const liteLine = () => t('Flat and still: no blurs, glows or moving extras. Smoother on older phones.') + (typeof ui().phone_lite !== 'boolean' && weakPhone() ? ' ' + t('On by itself on this phone.') : '');
+  const liteLine = () => (IOS ? t('Flat and still: no blurs, glows or moving extras. Smoother on older devices.') : t('Flat and still: no blurs, glows or moving extras. Smoother on older phones.')) + (typeof ui().phone_lite !== 'boolean' && weakPhone() ? ' ' + t('On by itself on this phone.') : '');
   // Settings is a short list of groups, each opening its own page (as Android's own Settings does):
   // one long page of everything was hard to find your way around. The rows are the same as before.
   const SET_GROUPS = [
@@ -885,6 +923,14 @@
     { k: 'about', icon: 'phone', c: '#5d7bff', title: N_('About'), line: N_('Language, Discord, the version and starting over') },
   ];
   const SET_SPLIT = [IOS ? ['look', 'covers'] : ['look', 'covers', 'bp'], ['cat', 'stor'], ['ease', 'help', 'about']];
+  // iOS has no Storage: its games are other apps, whose space and files the launcher can't see.
+  if (IOS) SET_SPLIT[1] = ['cat'];
+  // What the two sharing switches say they send. iOS can't see a game being played, nor what the
+  // device is made of, so its lines leave those out.
+  const usageLine = () => (IOS ? t('Which games you get, and what went wrong when one won\'t install. No names, no files.') : t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'));
+  const statsLine = () => (IOS ? t('When the launcher is open, under a random ID that isn\'t linked to you or your account.') : t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'));
+  // What a reset leaves alone. iOS has no saves the launcher could touch: they're in the games' own apps.
+  const resetLine = () => (IOS ? t('Every setting goes back to how it started. Your games stay.') : t('Every setting goes back to how it started. Your games and saves stay.'));
   function viewSettings() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const face = user && user.avatar ? img(user.avatar) : user ? esc((user.username || '?').slice(0, 1).toUpperCase()) : ic('user');
@@ -900,7 +946,7 @@
     const mine = Object.keys(S.library).map(appOf).filter(Boolean);
     const bytes = mine.map((a) => parseSize(sizeOf(a)));
     const total = bytes.reduce((x, y) => x + y, 0);
-    const lang = (LANGS.find((l) => l[0] === ui().lang) || [])[1] || t('Same as Your Phone');
+    const lang = (LANGS.find((l) => l[0] === ui().lang) || [])[1] || langAuto();
     const srow = (title, sub, right) => `<div class="ph-srow"><div class="t"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>${right || ''}</div>`;
     const link = (icon, title, sub, attr) => `<button type="button" class="ph-srow ph-press" ${attr}>${ic(icon, 's')}<div class="t"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="ph-mut">${ic('chev', 's')}</span></button>`;
     const tabs = pref.tabs();
@@ -928,11 +974,11 @@
         <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div>`),
       cat: () => panel('cat', '', `${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
         ${PC_DISCOVERY ? srow(t('PC Discovery'), t('Look through the recomps that play on a computer too, in the Catalog and search, and save them for your PC.'), sw('pcdisc', pcOn())) : ''}
-        ${IOS ? srow(t('Install With'), t('The app that installs your games on this iPhone'), `<div class="ph-pick" style="width:210px">${seg('iosstore', IOS_STORES.map((s) => esc(s[1])), iosStore() === 'sidestore' ? 1 : 0)}</div>`) : ''}
+        ${IOS ? srow(t('Install With'), tf('The app that installs your games on this {device}', { device: DEVICE }), `<div class="ph-pick" style="width:210px">${seg('iosstore', IOS_STORES.map((s) => esc(s[1])), iosStore() === 'sidestore' ? 1 : 0)}</div>`) : ''}
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
-        ${IOS ? '' : link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
-        ${IOS ? '' : link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}`) + panel('rev', t('Reviews'), `${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
+        ${link('phone', IOS ? t('Launcher Updates') : t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
+        ${IOS ? '' : link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}`) + panel('rev', t('Reviews'), `${IOS ? '' : srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
         ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}`),
       stor: () => (S.os === 'android' ? panel('ezs', t('Easy Setup'), `${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}`) : '') + (mine.length ? panel('stor', '', `<div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
         ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}`) : ''),
@@ -942,14 +988,14 @@
         ${srow(t('Reduce Motion'), t('Pages change without sliding or zooming'), sw('still', pref.still() || pref.lite(), pref.lite()))}
         ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}`),
       help: () => panel('help', '', `${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
-        ${IOS ? '' : link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
-        ${srow(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), sw('usage', !!S.settings.share_usage))}
-        ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}`),
+        ${link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
+        ${srow(t('Share Usage and Diagnostics'), usageLine(), sw('usage', !!S.settings.share_usage))}
+        ${srow(t('Share Anonymous Usage Stats'), statsLine(), sw('stats', !!S.settings.share_stats))}`),
       about: () => panel('about', '', `${link('lang', t('Language'), lang, 'data-act="lang"')}
         ${link('discord', 'Discord', t('Help, news and other players'), 'data-act="discord"')}
         ${link('heart', t('Support Us'), t('Help keep it running and growing'), 'data-act="support"')}
         ${link('globe', 'recomplauncher.com', '', 'data-act="site"')}
-        ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}`) + panel('over', t('Start Over'), `${link('undo', t('Reset Settings'), t('Every setting goes back to how it started. Your games and saves stay.'), 'data-act="reset-set"')}
+        ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}`) + panel('over', t('Start Over'), `${link('undo', t('Reset Settings'), resetLine(), 'data-act="reset-set"')}
         ${link('spark', t('Run First-Time Setup Again'), t('Nothing is deleted.'), 'data-act="reset-setup"')}`),
     };
     return subHead(t(g.title), t(g.line)) + `<div class="ph-in ph-setpage" style="padding-bottom:40px" data-key="sgpage:${g.k}"><div class="ph-setcols">${P_[g.k]()}</div></div>`;
@@ -966,6 +1012,9 @@
   const VIEW = { home: viewHome, catalog: viewCatalog, library: viewLibrary, downloads: viewDownloads, saves: viewSaves, ach: viewAch, soon: viewSoon, settings: viewSettings };
 
   // ---------- a game's page ----------
+  // What the button that gets a game says. iOS: Get, as its lists say, since the launcher only hands
+  // the game to the store that installs it.
+  const getWord = () => (IOS ? t('Get') : t('Install'));
   // The main button for a game: Install, the download's progress, Update, Play.
   function ctaHTML(a) {
     const id = esc(a.id), st = stateOf(a), j = jobOf(a.id);
@@ -976,9 +1025,9 @@
     if (st === 'paused') return `<button type="button" class="ph-btn pri ph-press" data-act="resume" data-id="${id}">${ic('downloads', 's')}${esc(t('Resume'))}</button><button type="button" class="ph-ibtn solid ph-press" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}">${ic('x', 's')}</button>`;
     if (st === 'installed' || st === 'running') return `<button type="button" class="ph-btn pri ph-press${P.just === a.id ? ' ph-burst' : ''}" data-act="play" data-id="${id}">${ic('play', 's')}${esc(t('Play'))}</button>${more}`;
     if (st === 'update') return `<button type="button" class="ph-btn pri ph-press" data-act="update" data-id="${id}">${ic('downloads', 's')}${esc(t('Update'))}</button><button type="button" class="ph-btn sec ph-press" data-act="play" data-id="${id}">${ic('play', 's')}${esc(t('Play'))}</button>`;
-    if (st === 'uninstalling') return `<div class="ph-dl mid"><span class="ph-spin"></span><span>${esc(t('Uninstalling…'))}</span></div>`;
+    if (st === 'uninstalling') return `<div class="ph-dl mid"><span class="ph-spin"></span><span>${esc(IOS ? t('Removing…') : t('Uninstalling…'))}</span></div>`;
     if (st === 'soon') return `<button type="button" class="ph-btn pri" disabled>${esc(t('Coming Soon'))}</button>${saveBtn}`;
-    if (st === 'get') return `<button type="button" class="ph-btn pri ph-press" data-act="install" data-id="${id}">${ic('downloads', 's')}${esc([t('Install'), sizeOf(a)].filter(Boolean).join(' · '))}</button>${saveBtn}`;
+    if (st === 'get') return `<button type="button" class="ph-btn pri ph-press" data-act="install" data-id="${id}">${ic('downloads', 's')}${esc([getWord(), sizeOf(a)].filter(Boolean).join(' · '))}</button>${saveBtn}`;
     if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
     return `<button type="button" class="ph-btn pri" disabled>${esc(noBuildText(a))}</button>`;
   }
@@ -1005,6 +1054,7 @@
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
+        ${iosCopyNote(a)}
         ${playBox(a)}
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
@@ -1058,7 +1108,8 @@
     if (compact) return `<div class="ph-hub-c" data-key="hubc">${who}</div>`;
     const played = st.played ? (st.played < 3600 ? fmtTimeShort(st.played) : fmtTimeShort(Math.round(st.played / 3600) * 3600)) : '';
     const stats = c ? `<div class="ph-hubst">${[[fmtNum(st.points || 0), t('Points')], [fmtNum(st.unlocks || 0), t('Unlocks')], [fmtNum(st.mastered || 0), t('Mastered')], [played || '0', t('Played')]].map(([v, k]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : '';
-    const dl = dlIds().map(appOf).filter(Boolean).slice(0, 3);
+    // iOS: nothing downloads here (the store does it), so there are none to list.
+    const dl = IOS ? [] : dlIds().map(appOf).filter(Boolean).slice(0, 3);
     const downloads = dl.length ? `<section class="ph-sec" data-key="hubdl">${secHead(t('Downloads'), `<button type="button" data-tab="downloads">${esc(t('See All'))}</button>`)}<div class="ph-hubdl">${dl.map((a) => `<button type="button" class="ph-panel ph-press" data-open="${esc(a.id)}">${img(coverUrl(a, 60))}<span class="ph-col ph-grow"><b class="ph-gname">${esc(a.name)}</b><small data-pt="${esc(a.id)}">${esc(jobText(a.id))}</small><span class="ph-bar"><i data-pw="${esc(a.id)}" style="width:${pct(jobOf(a.id))}%"></i></span></span></button>`).join('')}</div></section>` : '';
     return `<div class="ph-hubtop" data-key="hubtop">${who}${stats}</div>${continueRow()}${downloads}`;
   }
@@ -1382,7 +1433,7 @@
       <div class="ph-srow ph-devname"><div class="t"><b>${esc(t('Your Picture'))}</b><span>${esc(t('A PNG, JPG or WebP image under 5 MB.'))}</span></div></div>
       <div class="ph-devin ph-picacts">${mine.own ? `<button type="button" class="ph-btn sec ph-press" data-act="pf-pic-off">${esc(t('Remove'))}</button>` : ''}<button type="button" class="ph-btn sec ph-press" data-act="pf-pic">${esc(t('Upload'))}</button></div>
       ${link('globe', t('Customize'), t('Calling card, avatar ring, title, badges and links.'), `data-act="url" data-url="${esc(SITE + '/achievements/customize')}"`)}</div>` : '';
-    const me = `<div class="ph-panel ph-acct${gc ? ' has-card' : ''}">${who}<small class="ph-mut">${esc(acc.offline ? t('Signed in. The website can\'t be reached right now.') : t('Signed in on this phone'))}</small>
+    const me = `<div class="ph-panel ph-acct${gc ? ' has-card' : ''}">${who}<small class="ph-mut">${esc(acc.offline ? t('Signed in. The website can\'t be reached right now.') : IOS ? tf('Signed in on this {device}', { device: DEVICE }) : t('Signed in on this phone'))}</small>
       <div class="ph-stats">${stats.map(([v, k, attr]) => `<button type="button" class="ph-press" ${attr}><b>${fmtNum(v)}</b><span>${esc(k)}</span></button>`).join('')}</div></div>`;
     const cloud = IOS ? '' : `<div class="ph-panel ph-set"><h3>${esc(t('Cloud Saves'))}</h3>
       <div class="ph-space"><div class="ph-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
@@ -1574,12 +1625,15 @@
   // (ios.rs). The store is asked for once, before the first game, and can be changed in Settings.
   const IOS_STORES = [['altstore', 'AltStore'], ['sidestore', 'SideStore']];
   const iosStore = () => { const k = ui().ios_store; return IOS_STORES.some((s) => s[0] === k) ? k : ''; };
+  const iosStoreName = () => (IOS_STORES.find((s) => s[0] === iosStore()) || IOS_STORES[0])[1];
+  // Why there's a store to pick, for the sheet before the first game and first-time setup.
+  const iosStoreWhy = () => tf('An {device} doesn\'t let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.', { device: DEVICE });
   // tag: the release picked in Updates, kept for once the store is chosen.
+  const iosStoreBtns = (id, tag) => IOS_STORES.map((s) => `<button type="button" class="ph-btn ${s[0] === 'altstore' ? 'pri' : 'sec'} wide ph-press" data-act="ios-store" data-store="${s[0]}" data-id="${esc(id || '')}" data-tag="${esc(tag || '')}">${esc(s[1])}</button>`).join('');
   function iosStoreSheet(id, tag) {
-    const pick = (s) => `<button type="button" class="ph-btn ${s[0] === 'altstore' ? 'pri' : 'sec'} wide ph-press" data-act="ios-store" data-store="${s[0]}" data-id="${esc(id || '')}" data-tag="${esc(tag || '')}">${esc(s[1])}</button>`;
     sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('downloads')}</span><h2 class="ph-disp">${esc(t('Install With'))}</h2>
-      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('iPhones don\'t let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.'))}</p>
-      <div class="ph-col" style="gap:10px">${IOS_STORES.map(pick).join('')}<button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button></div>`);
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(iosStoreWhy())}</p>
+      <div class="ph-col" style="gap:10px">${iosStoreBtns(id, tag)}<button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button></div>`);
   }
   // Every install asks it first (startInstall in app.js): false while the sheet is up.
   window.iosInstallGate = (id, tag) => { if (!IOS || iosStore()) return true; iosStoreSheet(id, tag); return false; };
@@ -1588,10 +1642,29 @@
     const a = appOf(id);
     if (!a) return;
     sheet(`${sheetHead(a)}<h2 class="ph-disp" style="margin-top:14px">${esc(t('Open It from Your Home Screen'))}</h2>
-      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('iPhones don\'t let one app open another. If it isn\'t there yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(tf('An {device} doesn\'t let one app open another. If the game isn\'t there yet, finish installing it in AltStore or SideStore, or get it again.', { device: DEVICE }))}</p>
       <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1" data-act="ios-again" data-id="${esc(id)}" data-tag="${esc((S.library[id] || {}).tag || '')}">${ic('downloads', 's')}${esc(t('Get Again'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1">${esc(t('OK'))}</button></div>`);
   }
+  // iOS: Get has handed the game to the store, and that's all the launcher can know: the store
+  // installs it (or doesn't) on its own. The first time a game is sent, a sheet says where it went
+  // and where the game turns up; sent again (an update, Get Again), a line does.
+  function iosSent(id, first) {
+    const a = appOf(id), store = iosStoreName();
+    if (!a || !first || P.sheet) return toast(tf('Sent to {store}. It installs the game from here.', { store }));
+    const copy = needsCopy(a) ? `<p class="ph-mut" style="line-height:1.5;margin:0 0 18px">${esc(iosCopyLine(a))}</p>` : '';
+    sheet(`${sheetHead(a)}<h2 class="ph-disp" style="margin-top:14px">${esc(tf('Sent to {store}', { store }))}</h2>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(tf('{store} installs it from here. Once it\'s done, the game is on your Home Screen, and that\'s where you open it.', { store }))}</p>${copy}
+      <button type="button" class="ph-btn pri wide ph-press" data-close="1">${esc(t('OK'))}</button>`);
+  }
   const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
+  // iOS: a game's page on the website, handed to the share sheet (Messages, AirDrop, Copy).
+  const canShare = (a) => IOS && !!navigator.share && !a.local && !a.custom;
+  function shareGame(id) {
+    const a = appOf(id);
+    if (!a) return;
+    // Closing the share sheet without picking anything isn't a failure.
+    navigator.share({ title: a.name, url: `${SITE}/game/${encodeURIComponent(a.id)}` }).catch(() => {});
+  }
   // A game's quick menu: from its page's dots, or a long press on its cover anywhere.
   function menuSheet(id) {
     const a = appOf(id);
@@ -1601,11 +1674,15 @@
     const rows = [];
     if (st === 'installed' || st === 'running') rows.push(item('play', t('Play'), `data-act="play" data-id="${eid}"`));
     if (st === 'update') rows.push(item('downloads', t('Update'), `data-act="update" data-id="${eid}"`), item('play', t('Play'), `data-act="play" data-id="${eid}"`));
-    if (st === 'get') rows.push(item('downloads', t('Install'), `data-act="install" data-id="${eid}"`));
+    if (st === 'get') rows.push(item('downloads', getWord(), `data-act="install" data-id="${eid}"`));
+    // iOS: the store may not have finished it, so the version in the Library can be sent again.
+    if (IOS && S.library[a.id] && st === 'installed') rows.push(item('downloads', t('Get Again'), `data-act="ios-again" data-id="${eid}" data-tag="${esc(S.library[a.id].tag || '')}"`));
     if (!P.stack.includes(a.id)) rows.push(item('chev', t('Details'), `data-open="${eid}"`));
     if (!S.library[a.id] && !a.custom) rows.push(item('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${eid}"`, isSaved(a.id) ? 'on' : ''));
     if (a.repo && !a.local) rows.push(item('globe', t('Open the Project Page'), `data-act="project" data-id="${eid}"`));
-    if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
+    if (canShare(a)) rows.push(item('up', t('Share'), `data-act="share" data-id="${eid}"`));
+    // iOS: the launcher can only take a game out of its Library. Its app is deleted on the Home Screen.
+    if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', IOS || ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
     sheet(sheetHead(a) + rows.join(''));
   }
   // The README, asked for as the game's page opens (the launcher keeps a copy for a day).
@@ -1633,8 +1710,10 @@
   function langSheet() {
     const cur = ui().lang || 'auto';
     const item = (code, name) => `<button type="button" class="ph-step ph-press${code === cur ? ' on' : ''}" data-close="1" data-lang="${esc(code)}"><b class="ph-grow">${esc(name)}</b>${code === cur ? ic('check', 's') : ''}</button>`;
-    sheet(`<p class="ph-eyebrow">${esc(t('Language'))}</p>${item('auto', t('Same as Your Phone'))}${LANGS.map(([c, n]) => item(c, n)).join('')}`);
+    sheet(`<p class="ph-eyebrow">${esc(t('Language'))}</p>${item('auto', langAuto())}${LANGS.map(([c, n]) => item(c, n)).join('')}`);
   }
+  // The language the device itself is set to, as the pick is named.
+  const langAuto = () => (IOS ? tf('Same as Your {device}', { device: DEVICE }) : t('Same as Your Phone'));
 
   // ---------- the frame ----------
   // ---------- what players say: reviews, on a game's page and in Big Picture mode ----------
@@ -1642,6 +1721,8 @@
   // played, the version, the player's words and any answer from the developer. Writing one needs an
   // account; names never show with them.
   const RV_SYS = { windows: 'Windows', linux: 'Linux', macos: 'Mac', deck: 'Steam Deck', android: 'Android' };
+  // A review written on an iPhone or iPad says so there.
+  if (IOS) RV_SYS.ios = 'iOS';
   // ---------- a game's achievements ----------
   // Every game with a list on the website shows it on its page: how many are the player's, the first
   // few, and all of them in a sheet. Signed out (or not in yet), how many there are and how to start.
@@ -1869,6 +1950,9 @@
   window.phoneReview = reviewSheet;
   window.phoneSignInAsk = phoneSignInAsk;
   // The versions of its game: another developer's take, a port, a build with extras. Opens one.
+  // The tag on a version the player has. iOS can't see whether the store really installed it, so it
+  // says what the launcher does know.
+  const haveTag = () => `<span class="ph-tag">${esc(IOS ? t('In Your Library') : t('Installed'))}</span>`;
   const verPillPh = (a) => {
     const g = verGroup(a);
     return g ? `<button type="button" class="ph-verpill ph-press" data-act="vers" data-id="${esc(a.id)}" data-key="vers:${esc(a.id)}">${ic('layers', 's')}<span>${esc(tn(g.list.length, '1 version', '{n} versions'))}</span>${ic('chev', 's')}</button>` : '';
@@ -1877,7 +1961,7 @@
     const a = appOf(id), g = verGroup(a);
     if (!g) return;
     const row = (v) => {
-      const tags = [v.id === g.pick ? `<span class="ph-tag acc">${esc(t('Recommended'))}</span>` : '', S.library[v.id] ? `<span class="ph-tag">${esc(t('Installed'))}</span>` : ''].join('');
+      const tags = [v.id === g.pick ? `<span class="ph-tag acc">${esc(t('Recommended'))}</span>` : '', S.library[v.id] ? haveTag() : ''].join('');
       const line = [devName(v), v.adds || '', v.downloads ? `${fmtN(v.downloads)} ${t('Downloads')}` : ''].filter(Boolean).join(' · ');
       return `<button type="button" class="ph-lmain ph-press ph-verrow${v.id === a.id ? ' on' : ''}" data-close="1" ${v.id === a.id ? '' : `data-open="${esc(v.id)}"`} data-key="v:${esc(v.id)}">${coverBox(v)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(recompName(v))}</span><span class="ph-vtags">${tags}</span><span class="ph-gsub">${esc(line)}</span></span>${v.id === a.id ? ic('check', 's') : ic('chev', 's')}</button>`;
     };
@@ -1909,9 +1993,9 @@
     const row = (x, n) => {
       const latest = a.tag ? sameTag(x.tag_name, a.tag) : n === 0;
       const have = !!lib && !!lib.tag && sameTag(x.tag_name, lib.tag);
-      const tags = [latest ? `<span class="ph-tag acc">${esc(t('Latest Version'))}</span>` : '', have ? `<span class="ph-tag">${esc(t('Installed'))}</span>` : '', x.prerelease ? `<span class="ph-tag">${esc(t('Pre-release'))}</span>` : ''].join('');
+      const tags = [latest ? `<span class="ph-tag acc">${esc(t('Latest Version'))}</span>` : '', have ? haveTag() : '', x.prerelease ? `<span class="ph-tag">${esc(t('Pre-release'))}</span>` : ''].join('');
       const can = !have && !a.local && (IOS ? ipaIn(x, a) : apkIn(x, a));
-      const pick = can ? `<button type="button" class="ph-btn sec wide ph-press" data-act="rel-pick" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${ic('downloads', 's')}${esc(latest ? t('Install This Version') : lib ? t('Go Back to This Version') : t('Install This Version'))}</button>` : '';
+      const pick = can ? `<button type="button" class="ph-btn sec wide ph-press" data-act="rel-pick" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${ic('downloads', 's')}${esc(lib && !latest ? t('Go Back to This Version') : IOS ? t('Get This Version') : t('Install This Version'))}</button>` : '';
       return `<div class="ph-relx${n ? '' : ' open'}"><button type="button" class="ph-relh ph-press" data-act="rel-t" aria-expanded="${n ? 'false' : 'true'}"><span class="ph-col ph-grow"><b dir="auto">${esc(x.name || x.tag_name)}</b><span class="ph-vtags">${tags}</span><small class="ph-mut">${esc([x.name && x.name !== x.tag_name ? x.tag_name : '', date(x.published_at)].filter(Boolean).join(' · '))}</small></span>${ic('chev', 's chv')}</button>
         <div class="ph-relb">${x.body ? `<div class="ph-md md">${md(x.body)}</div>` : `<p class="ph-mut">${esc(t('No notes for this one.'))}</p>`}${pick}</div></div>`;
     };
@@ -1978,7 +2062,9 @@
   // ---------- first-time setup, made for a phone ----------
   // No language (the phone's own) and no "how will you play" (fingers here, a controller opens Big
   // Picture): installing games, saves, recomps already on the phone, what's shared, the account.
-  const FTS = ['hello', 'installs', 'saves', 'found', 'share', 'account', 'done'];
+  // iOS has none of Android's permissions to ask for and can't see other apps: its steps are the
+  // store that installs its games, what's shared and the account.
+  const FTS = IOS ? ['hello', 'store', 'share', 'account', 'done'] : ['hello', 'installs', 'saves', 'found', 'share', 'account', 'done'];
   function ftsOpen() {
     if (P.fts != null || bp) return;
     const box = document.createElement('div');
@@ -1987,6 +2073,7 @@
     el.fts = box;
     P.fts = 0;
     P.ftsInfo = { installs: null, files: null, found: null };
+    frameSync();
     ftsDraw();
   }
   async function ftsLook() {
@@ -1994,6 +2081,13 @@
     if (!i) return;
     try { i.installs = await invoke('android_install_allowed', { ask: false }); } catch (e) { i.installs = true; }
     try { i.files = !!(await invoke('android_files_access')).granted; } catch (e) { i.files = false; }
+  }
+  // Who is signed in, as first-time setup last drew it.
+  const ftsWho = () => ((S.account || {}).signedIn && S.account.user ? S.account.user.username : '');
+  // A step on or back in first-time setup.
+  function ftsStep(by) {
+    P.fts = Math.max(0, Math.min(FTS.length - 1, P.fts + by));
+    return ftsDraw();
   }
   async function ftsDraw() {
     const box = el.fts;
@@ -2006,22 +2100,33 @@
       androidSync().then(() => { info.found = Object.keys(S.library).filter((x) => !before.has(x)).length + before.size; if (FTS[P.fts] === 'found') ftsDraw(); });
     }
     if (el.fts !== box || FTS[P.fts] !== k) return;
+    P.ftsWho = ftsWho();
     const ok = (on, yes, no) => `<p class="ph-ftsok${on ? ' on' : ''}">${ic(on ? 'check' : 'warn', 's')}${esc(on ? yes : no)}</p>`;
     const nav = (main, mainAct, skip) => `<div class="ph-ftsacts">${main ? `<button type="button" class="ph-btn pri wide ph-press" data-act="${mainAct}">${esc(main)}</button>` : ''}${skip ? `<button type="button" class="ph-btn sec wide ph-press" data-act="fts-next">${esc(skip)}</button>` : ''}</div>`;
     const swr = (key, title, sub, on) => `<div class="ph-srow"><div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span></div>${sw(key, on)}</div>`;
     let body = '';
-    if (k === 'hello') body = `<div class="ph-ftsmark">${mark(92)}</div><h1 class="ph-disp">${esc(t('Welcome to RecompLauncher'))}</h1><p>${esc(t('Recompiled games, running natively on your phone. A few things to get ready first. It takes a minute.'))}</p>${nav(t('Get Started'), 'fts-next')}`;
+    if (k === 'hello') body = `<div class="ph-ftsmark">${mark(92)}</div><h1 class="ph-disp">${esc(t('Welcome to RecompLauncher'))}</h1><p>${esc(IOS ? tf('Recompiled games, running natively on your {device}. A few things to get ready first. It takes a minute.', { device: DEVICE }) : t('Recompiled games, running natively on your phone. A few things to get ready first. It takes a minute.'))}</p>${nav(t('Get Started'), 'fts-next')}`;
+    else if (k === 'store') body = ftsStore(ok);
     else if (k === 'installs') body = `<span class="ph-ei">${ic('shield')}</span><h1 class="ph-disp">${esc(t('Let RecompLauncher Install Games'))}</h1><p>${esc(t('Each game is its own app. Android asks once before RecompLauncher can install them: turn on Allow from this source, then come back here.'))}</p>${ok(info.installs, t('Allowed. Games install with one tap.'), t('Not allowed yet'))}${info.installs ? nav(t('Continue'), 'fts-next') : nav(t('Allow Installing Games'), 'perm-ask', t('Later'))}`;
     else if (k === 'saves') body = `<span class="ph-ei">${ic('saves')}</span><h1 class="ph-disp">${esc(t('Back Up Your Saves'))}</h1><p>${esc(t('Some games keep their saves in your phone\'s shared folders. With file access, the launcher copies them after you play, and keeps them with your account when cloud saves are on.'))}</p>${ok(info.files, t('File access is on.'), t('File access is off'))}${info.files ? nav(t('Continue'), 'fts-next') : nav(t('Allow File Access'), 'files', t('Later'))}`;
     else if (k === 'found') body = `<span class="ph-ei">${ic('box')}</span><h1 class="ph-disp">${esc(t('Games Already on This Phone'))}</h1><p>${esc(t('Recomps you installed some other way show up in your Library by themselves, and get updates like any other.'))}</p>${info.found < 0 ? `<p class="ph-ftsok"><span class="ph-spin s"></span>${esc(t('Looking…'))}</p>` : ok(info.found > 0, tn(info.found, '1 recomp is in your Library.', '{n} recomps are in your Library.'), t('None yet. Install one from the Catalog.'))}${nav(t('Continue'), 'fts-next')}`;
     else if (k === 'share') body = `<span class="ph-ei">${ic('bug')}</span><h1 class="ph-disp">${esc(t('Help improve RecompLauncher?'))}</h1><p>${esc(t('Both are off unless you turn them on, and you can change this any time in Settings.'))}</p>
-      <div class="ph-panel ph-set">${swr('usage', t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), !!S.settings.share_usage)}${swr('stats', t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), !!S.settings.share_stats)}</div>${nav(t('Continue'), 'fts-next')}`;
+      <div class="ph-panel ph-set">${swr('usage', t('Share Usage and Diagnostics'), usageLine(), !!S.settings.share_usage)}${swr('stats', t('Share Anonymous Usage Stats'), statsLine(), !!S.settings.share_stats)}</div>${nav(t('Continue'), 'fts-next')}`;
     else if (k === 'account') {
       const user = (S.account || {}).signedIn && S.account.user;
-      body = `<span class="ph-ei">${ic('user')}</span><h1 class="ph-disp">${esc(user ? tf('Signed in as {name}', { name: user.username }) : t('Create an Account'))}</h1><p>${esc(t('Your saved games and reviews follow you, and cloud saves keep your progress. It opens in your browser.'))}</p>${user ? nav(t('Continue'), 'fts-next') : nav(t('Sign In or Create an Account'), 'signin', t('Maybe Later'))}`;
+      body = `<span class="ph-ei">${ic('user')}</span><h1 class="ph-disp">${esc(user ? tf('Signed in as {name}', { name: user.username }) : t('Create an Account'))}</h1><p>${esc(IOS ? t('Your saved games and reviews follow you. It opens in your browser.') : t('Your saved games and reviews follow you, and cloud saves keep your progress. It opens in your browser.'))}</p>${user ? nav(t('Continue'), 'fts-next') : nav(t('Sign In or Create an Account'), 'signin', t('Maybe Later'))}`;
     } else body = `<span class="ph-ei">${ic('check')}</span><h1 class="ph-disp">${esc(t('You\'re all set'))}</h1><p>${esc(t('Everything here can be changed in Settings, and first-time setup can run again from there.'))}</p>${nav(t('Start Playing'), 'fts-done')}`;
     const dots = FTS.map((_, n) => `<i class="${n === P.fts ? 'on' : n < P.fts ? 'done' : ''}"></i>`).join('');
     box.innerHTML = `<div class="ph-ftstop">${P.fts ? `<button type="button" class="ph-ibtn ph-press" data-act="fts-back" aria-label="${esc(t('Back'))}">${ic('back')}</button>` : '<span></span>'}<div class="ph-ftsdots">${dots}</div><span></span></div><div class="ph-ftsbody" data-step="${k}">${body}</div>`;
+  }
+  // iOS: the store that installs the games, picked here or left for the first Get. Once picked, the
+  // step says which and it can still be changed.
+  function ftsStore(ok) {
+    const head = `<span class="ph-ei">${ic('downloads')}</span><h1 class="ph-disp">${esc(t('Install With'))}</h1><p>${esc(iosStoreWhy())}</p>`;
+    const next = (label, cls) => `<button type="button" class="ph-btn ${cls} wide ph-press" data-act="fts-next">${esc(label)}</button>`;
+    if (!iosStore()) return `${head}<div class="ph-ftsacts">${iosStoreBtns()}${next(t('Later'), 'sec')}</div>`;
+    const change = `<div class="ph-pick">${seg('iosstore', IOS_STORES.map((s) => esc(s[1])), iosStore() === 'sidestore' ? 1 : 0, true)}</div>`;
+    return `${head}${change}${ok(true, tf('Your games install with {store}.', { store: iosStoreName() }), '')}<div class="ph-ftsacts">${next(t('Continue'), 'pri')}</div>`;
   }
   async function ftsDone() {
     buzz('ok');
@@ -2029,15 +2134,24 @@
     const box = el.fts;
     P.fts = null;
     el.fts = null;
+    frameSync();
     if (!box) return;
     box.classList.add('out');
     setTimeout(() => box.remove(), 420);
     refresh();
   }
   // ---------- Settings' own pages ----------
+  // iOS: AltStore or SideStore installed the launcher, like the games, and only they can put a newer
+  // one over it. Nothing here can look for one, so the sheet says where a new version comes from.
+  function iosUpdSheet() {
+    sheet(`<p class="ph-eyebrow">${esc(t('Launcher Updates'))}</p><h2 class="ph-disp" data-raw>${esc(tf('RecompLauncher {v}', { v: S.version || '' }))}</h2>
+      <p class="ph-mut" style="margin:12px 0;line-height:1.5">${esc(t('A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.'))}</p>
+      <button type="button" class="ph-btn pri wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/download')}">${ic('globe', 's')}recomplauncher.com</button>`);
+  }
   // The launcher's own update: Android installs the downloaded APK over this one.
   async function selfUpd() {
     buzz();
+    if (IOS) return iosUpdSheet();
     toast(t('Checking for updates…'));
     let v = null, bad = false;
     try { v = await invoke('launcher_update', { force: true }); } catch (e) { bad = true; }
@@ -2123,14 +2237,15 @@
     sheet(`<p class="ph-eyebrow">${esc(tn(list.length, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(t('Your Reviews'))}</h2>
       ${m.error && !list.length ? `<p class="ph-mut">${esc(t('Your reviews couldn\'t be loaded'))}</p>` : !list.length ? `<p class="ph-mut" style="line-height:1.5">${esc(t('When you review a project, it shows here with any answer from its developer.'))}</p>` : `<div class="ph-revl">${list.map(item).join('')}</div>`}`);
   }
-  // Report a Problem: what kind, which game (its log goes along), and a few words. Marked as from Android.
+  // Report a Problem: what kind, which game (its log goes along), and a few words. Marked as from
+  // Android, or from an iPhone or iPad (whose games are other apps: nothing of theirs goes along).
   const REP_KINDS = [['bug', N_('Something Broke')], ['install', N_('Won\'t Install')], ['idea', N_('An Idea')], ['other', N_('Something Else')]];
   function reportSheet(game) {
     P.rep = { kind: 'bug', game: game && S.library[game] ? game : '' };
     const r = P.rep;
     const mine = Object.keys(S.library).map(appOf).filter(Boolean);
     const chip = (act, k, label, on) => `<button type="button" class="ph-chip ph-press${on ? ' on' : ''}" data-act="${act}" ${act === 'rep-k' ? 'data-k' : 'data-g'}="${esc(k)}">${esc(label)}</button>`;
-    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('bug')}</span><h2 class="ph-disp">${esc(t('Report a Problem'))}</h2><p class="ph-mut" style="line-height:1.5;margin:6px 0 14px">${esc(t('It goes straight to the developer. Pick the game if it\'s about one: its last log and how the launcher started it go along.'))}</p>
+    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('bug')}</span><h2 class="ph-disp">${esc(t('Report a Problem'))}</h2><p class="ph-mut" style="line-height:1.5;margin:6px 0 14px">${esc(IOS ? t('It goes straight to the developer. Pick the game if it\'s about one.') : t('It goes straight to the developer. Pick the game if it\'s about one: its last log and how the launcher started it go along.'))}</p>
       <div class="ph-chips ph-repk">${REP_KINDS.map(([k, n]) => chip('rep-k', k, t(n), r.kind === k)).join('')}</div>
       ${mine.length ? `<b class="ph-reph">${esc(t('Which game?'))}</b><div class="ph-chips ph-repk">${chip('rep-g', '', t('Not About a Game'), !r.game)}${mine.map((a) => chip('rep-g', a.id, a.name, r.game === a.id)).join('')}</div>` : ''}
       <b class="ph-reph">${esc(t('Tell Us About It'))}</b><textarea class="ph-rvta ph-repta" rows="5" maxlength="1800" placeholder="${esc(t('What you did and what happened'))}"></textarea>
@@ -2147,7 +2262,7 @@
     go.disabled = true;
     go.textContent = t('Sending…');
     try {
-      await invoke('beta_feedback', { kind: r.kind, area: 'Android', mood: null, message: text, contact: u ? `account: ${u.username}` : null, attach: !!S.settings.share_usage, game: r.game || null });
+      await invoke('beta_feedback', { kind: r.kind, area: IOS ? DEVICE : 'Android', mood: null, message: text, contact: u ? `account: ${u.username}` : null, attach: !!S.settings.share_usage, game: r.game || null });
       P.rep = null;
       closeSheet();
       buzz('ok');
@@ -2160,10 +2275,18 @@
       err.hidden = false;
     }
   }
+  // iOS: the log is read, and kept for Copy or Share (to Mail, Messages or Discord as it is).
+  function logSheet(text) {
+    P.log = text;
+    const share = navigator.share ? `<button type="button" class="ph-btn sec ph-press" data-close="1" data-act="log-share">${ic('up', 's')}${esc(t('Share'))}</button>` : '';
+    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('notes')}</span><h2 class="ph-disp">${esc(t('Copy Logs'))}</h2>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('What the launcher did lately, to paste for the developer when something goes wrong'))}</p>
+      <div class="ph-row" style="gap:10px">${share}<button type="button" class="ph-btn pri ph-press" data-close="1" data-act="log-copy">${esc(t('Copy'))}</button></div>`);
+  }
   // Reset settings, or first-time setup again: asked once.
   function resetAsk(setup) {
     sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic(setup ? 'spark' : 'undo')}</span><h2 class="ph-disp">${esc(setup ? t('Run first-time setup again?') : t('Reset settings?'))}</h2>
-      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(setup ? t('The launcher starts over in first-time setup. Your games, saves and settings stay as they are.') : t('Every setting goes back to how it started. Your games and saves stay.'))}</p>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(setup ? (IOS ? t('The launcher starts over in first-time setup. Your games and settings stay as they are.') : t('The launcher starts over in first-time setup. Your games, saves and settings stay as they are.')) : resetLine())}</p>
       <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1" data-act="reset-go" data-k="${setup ? 'setup' : 'settings'}">${esc(setup ? t('Run It Again') : t('Reset Settings'))}</button></div>`);
   }
   async function resetGo(setup) {
@@ -2386,12 +2509,23 @@
   }
   function frameSync() {
     if (!IOS || !P.on) return;
-    const shown = !bp && !P.sheet && !P.search && !P.stack.length && !P.subs.length;
+    // First-time setup covers the tabs too, from before it opens until it's done, and so does a
+    // window of the launcher's own over the page (signing in).
+    const setup = P.fts != null || !S.settings.setup_done;
+    const over = setup || !!document.querySelector('body > .scrim');
+    const shown = !bp && !over && !P.sheet && !P.search && !P.stack.length && !P.subs.length;
     if (shown === iosBar.shown) return;
     iosBar.shown = shown;
     frameCall('show', { visible: shown });
   }
   if (IOS) window.iosFrameTab = (k) => { if (P.on && !bp && pref.tabs().includes(k)) go(k); };
+  // Such a window comes and goes on its own (app.js modal), so the page is watched for it.
+  if (IOS) new MutationObserver(frameSync).observe(document.body, { childList: true });
+  // The system and the model as iOS itself gives them (`device`: { system, model }), for About and
+  // the top of a copied log. The web view can't say: it names an iPad a Mac and freezes the version.
+  // Until the answer is in, or from a frame that has none, About says just what the device is.
+  const iosDev = { system: '', model: '' };
+  if (IOS) frameCall('device').then((d) => { if (d) Object.assign(iosDev, { system: String(d.system || ''), model: String(d.model || '') }); });
 
   function go(k, anim = true) {
     if (asPage(k)) return openSub({ t: k });
@@ -2418,7 +2552,8 @@
   }
   // The download in progress, floating above the menu.
   function drawMini() {
-    const id = Object.keys(S.jobs)[0], a = id ? appOf(id) : null;
+    // iOS: nothing downloads here (the store does it), so there's no download to float.
+    const id = IOS ? '' : Object.keys(S.jobs)[0], a = id ? appOf(id) : null;
     if (!a) { el.mini.classList.remove('on'); return; }
     paint(el.mini, `<span class="pic">${img(coverUrl(a, 60))}<span class="ph-ringp">${ring(id, 40)}</span></span><span class="ph-col ph-grow"><b class="ph-gname">${esc(a.name)}</b><small data-pt="${esc(id)}">${esc(jobText(id))}</small></span>`);
     el.mini.classList.add('on');
@@ -2427,6 +2562,8 @@
   function refresh() {
     if (!P.on) return;
     if (P.fading) { P.held = true; return; }
+    // iOS: a sign-in that came through while first-time setup asks for one shows on its step.
+    if (IOS && P.fts != null && FTS[P.fts] === 'account' && ftsWho() !== P.ftsWho) ftsDraw();
     pcMix();
     // Big Picture mode covers the phone layout: only it is drawn again, the rest once it closes.
     if (bp) return bpDraw();
@@ -2619,7 +2756,7 @@
     const v = viewEl(P.tab), pics = v ? firstScreen(v) : [];
     Promise.race([Promise.all(pics.map(pictureIn)), wait(1200)]).then(() => requestAnimationFrame(() => {
       // The first time on this phone (or Run first-time setup again): a few steps before Home.
-      if (S.os === 'android' && !S.settings.setup_done && !bp) setTimeout(() => ftsOpen(), 450);
+      if (!S.settings.setup_done && !bp) setTimeout(() => ftsOpen(), 450);
       // While the wall fades, nothing is drawn again: what came in meanwhile (the trending list, the
       // saves, the achievements) redrew Home under the fade, and on a phone that was the stutter
       // as the wall gave way. It's drawn once, after.
@@ -2665,16 +2802,28 @@
       case 'install': buzz(); await startInstall(id); return refresh();
       // The version that was sent last, again: AltStore or SideStore may not have finished it.
       case 'ios-again': buzz(); await startInstall(id, undefined, b.dataset.tag || undefined); return refresh();
-      case 'ios-store': buzz(); closeSheet(); await save('ios_store', b.dataset.store); if (id) await startInstall(id, undefined, b.dataset.tag || undefined); return refresh();
+      case 'ios-store':
+        buzz();
+        closeSheet();
+        await save('ios_store', b.dataset.store);
+        // Picked in first-time setup: on to its next step.
+        if (P.fts != null) return ftsStep(1);
+        if (id) await startInstall(id, undefined, b.dataset.tag || undefined);
+        return refresh();
+      case 'share': return shareGame(id);
       case 'update': buzz(); await updateGame(id); return refresh();
       case 'update-all': buzz(); for (const a of updatesList()) await updateGame(a.id); return refresh();
       case 'play': buzz('ok'); if (IOS) return iosHomeSheet(id); return playGame(id);
       case 'cancel': await cancelDownload(id); return soon();
       case 'resume': resumeDl(id); return refresh();
-      case 'uninstall':
+      case 'uninstall': {
+        const name = (appOf(id) || {}).name || '';
         try { await invoke('uninstall', { id, deleteFiles: false }); } catch (err) { return fail(err); }
         try { await refreshState(); } catch (err) { /* the next look */ }
+        // iOS: only the Library entry went. The app is the player's to delete, where iOS lets them.
+        if (IOS && !S.library[id]) toast(tf('{name} is out of your Library. Its app stays on your Home Screen until you delete it there.', { name }));
         return refresh();
+      }
       case 'save': buzz(); if (isSaved(id)) await removeFromLibrary(id); else await addToLibrary(id); return refresh();
       case 'project': { const a = appOf(id); return a && a.repo ? invoke('open_url', { url: repoHome(a.repo) }).catch(fail) : null; }
       case 'sort': return sortSheet();
@@ -2717,9 +2866,16 @@
         try { log = await invoke('android_log'); } catch (e) { return fail(e); }
         if (!log) return toast(t('Nothing logged yet.'));
         const head = `RecompLauncher ${S.version || ''} · ${engine()}\n\n`;
+        // iOS copies or shares only on a tap of its own, and the one that asked is spent once the
+        // log is read: a sheet with the two buttons takes the next.
+        if (IOS) return logSheet(head + log);
         try { await navigator.clipboard.writeText(head + log); buzz('ok'); toast(t('Copied.')); } catch (e) { toast(t('Couldn\'t copy.'), true); }
         return;
       }
+      case 'log-copy':
+        try { await navigator.clipboard.writeText(P.log || ''); buzz('ok'); toast(t('Copied.')); } catch (e) { toast(t('Couldn\'t copy.'), true); }
+        return;
+      case 'log-share': return navigator.share({ title: t('RecompLauncher Log'), text: P.log || '' }).catch(() => {});
       case 'lang': return langSheet();
       case 'bpsize-roll': { const k = SIZE_KEYS[(SIZE_KEYS.indexOf(pref.bpSize()) + 1) % SIZE_KEYS.length]; buzz(); await save('phone_bp_size', k); fit(); return bp ? bpDraw() : null; }
       case 'bpstyle-roll': return bpStyleSwap();
@@ -2733,8 +2889,8 @@
         if (k === 'bp') return toTV();
         return padNav('start');
       }
-      case 'fts-next': buzz(); P.fts = Math.min(FTS.length - 1, P.fts + 1); return ftsDraw();
-      case 'fts-back': buzz(); P.fts = Math.max(0, P.fts - 1); return ftsDraw();
+      case 'fts-next': buzz(); return ftsStep(1);
+      case 'fts-back': buzz(); return ftsStep(-1);
       case 'fts-done': return ftsDone();
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
@@ -2790,6 +2946,9 @@
         if (fresh) { await loadCatalog(true); if (typeof androidSync === 'function') await androidSync(); }
         const ok = await checkUpdates(fresh);
         b.disabled = false;
+        // iOS: a check that couldn't be made doesn't end on "up to date". One that asked afresh
+        // has said why already.
+        if (IOS && ok === false) { if (!fresh) toast(t('Couldn\'t check for updates right now.'), true); return refresh(); }
         const n = updatesList().length;
         toast(n ? tn(n, '1 update ready', '{n} updates ready') : ok === true && offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
         return refresh();
@@ -2901,7 +3060,7 @@
     if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawSettings(); }
-    if (key === 'iosstore') { await save('ios_store', IOS_STORES[i][0]); drawSettings(); }
+    if (key === 'iosstore') { await save('ios_store', IOS_STORES[i][0]); drawSettings(); if (P.fts != null) ftsDraw(); }
     if (key === 'rows') { await save('phone_rows', i ? 'wide' : null); return drawView('home'); }
     if (key === 'libview') { await save('phone_libview', [null, 'wide', 'list'][i] || null); return drawView('library'); }
   }
@@ -4541,13 +4700,26 @@
   window.phonePad = phonePad;
   window.phonePadHello = phonePadHello;
 
+  // iOS: whether a game was in the Library before it was sent, noted as its job starts: the core
+  // adds it the moment the store opens, so by the end the Library can't tell a first Get from an
+  // update or Get Again.
+  const iosHad = {};
+  function iosJob(p) {
+    if (!(p.id in iosHad)) iosHad[p.id] = !!S.library[p.id];
+    if (!['done', 'error', 'cancelled'].includes(p.phase)) return;
+    const first = !iosHad[p.id];
+    delete iosHad[p.id];
+    if (p.phase === 'done') { buzz('ok'); iosSent(p.id, first); }
+  }
   // Keep the pages current while things happen elsewhere.
   const phases = {};
   onInstall(({ payload: p }) => {
     if (!P.on || !p) return;
     const same = phases[p.id] === p.phase;
     phases[p.id] = p.phase;
-    if (p.phase === 'done') {
+    // iOS: sent to the store, which is all that's known: said so, with nothing lit up as installed.
+    if (IOS) iosJob(p);
+    else if (p.phase === 'done') {
       P.just = p.id; buzz('ok'); setTimeout(() => { P.just = ''; }, 2000);
       // The library isn't read again yet: a game missing from it was installed for the first time.
       if (!S.library[p.id] && !P.sheet) easySheet(p.id);
@@ -4573,5 +4745,26 @@
   });
   // Back from Android's settings page: All files access may have just been allowed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && P.on) filesCheck(); });
+  // iOS stops the page while another app is in front (the store installing a game, the browser at
+  // sign-in), and the frame says when the launcher is back (plugins/ios-frame calls this). What
+  // may have changed meanwhile is read again and painted over what's there, so nothing blinks.
+  const IOS_LOOK_EVERY = 10 * 60e3;
+  async function iosResumed() {
+    if (!P.on) return;
+    // A sign-in waiting on the browser is asked about now, not at its next turn (account.js).
+    if (window.signInAskNow) window.signInAskNow();
+    if (P.fts != null) ftsDraw();
+    periodicSync();
+    try { await refreshState(); } catch (e) { /* the next look */ }
+    soon();
+    // The list and the games' updates, once they've had time to change. Quietly: the Library's
+    // Updates count says what was found.
+    if (Date.now() - (S.updLookedAt || 0) < IOS_LOOK_EVERY) return;
+    S.updLookedAt = Date.now();
+    await loadCatalog(false);
+    await checkUpdates(false, true);
+    soon();
+  }
+  if (IOS) window.iosResumed = iosResumed;
   window.phoneRefresh = soon;
 })();

@@ -256,6 +256,8 @@ const autoUpSkipped = () => new Set(((S.settings.ui || {}).auto_update_skip || [
 function autoUpdates(id) {
   const g = S.library[id];
   if (!g || g.local) return false;
+  // iOS: an update opens AltStore or SideStore on the game, which must never happen by itself.
+  if (S.os === 'ios') return false;
   if (g.auto_update) return true;
   return autoUpdateAll() && !autoUpSkipped().has(id);
 }
@@ -12474,6 +12476,9 @@ onInstall(({ payload: p }) => {
       const next = () => {
         // One that builds again keeps its turn (afterUpdate).
         S.afterUpd.delete(id);
+        // iOS: the game only went to AltStore or SideStore, which installs it. Whether it's there,
+        // let alone ready to play, can't be known: the phone layout says where it went (phone.js).
+        if (S.os === 'ios') return;
         if (wasInstalled) after();
         else invoke('recomp_games').then((sets) => { const list = groupGames(id, gameList(((sets || {})[id] || {}).games)); if (list.length) packInstalled(id, name, list, auto && !busy()); else after(); }).catch(after);
       };
@@ -12871,12 +12876,10 @@ function pageError(what, e) {
   // The Library's sort, as the player left it.
   if (['played', 'time', 'az', 'game'].includes((S.settings.ui || {}).lib_sort)) S.lib.sort = S.settings.ui.lib_sort;
   startDraw();
-  // Android opens Big Picture mode or the phone layout straight away, without first-time setup
-  // (folders, the PC's own options), and fills in as the list comes. iOS opens the phone layout.
+  // Android opens Big Picture mode or the phone layout straight away, without the PC's first-time
+  // setup (folders, the PC's own options), and fills in as the list comes. iOS opens the phone layout.
   const droid = loaded && (S.os === 'android' || S.os === 'ios');
   if (droid && !S.settings.asked_location) await saveSettings({ asked_location: true }, true);
-  // iOS has none of the phone layout's first-time steps (they're Android's permissions).
-  if (droid && S.os === 'ios' && !S.settings.setup_done) await saveSettings({ setup_done: true }, true);
   if (droid) {
     // Big Picture (tv.js) and the phone layout (phone.js) load after this file: both are in once the page is.
     if (document.readyState === 'loading') await new Promise((ok) => addEventListener('DOMContentLoaded', ok, { once: true }));
