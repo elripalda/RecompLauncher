@@ -1391,9 +1391,3 @@ html.ios .ph-mini,html.ios .ph-land .ph-mini{bottom:calc(var(--bar) + 10px)}
 html.ios .ph-side .ph-mini{bottom:calc(var(--sb) + 26px)}
 /* Side by side the bar runs under the game's page too. */
 html.ios #phone.ph-panes .ph-gpb{padding-bottom:calc(var(--bar) + 30px)}
-/* Sign In on Achievements keeps the page's margins (a wide button's own width would win and run it off the edge). */
-html.ios .ph-btn.ph-achsign{width:calc(100% - var(--ol) - var(--or))}
-/* The launcher's short messages sit in the island, which the phone layout hides whole (the download's
-   pill stands in for its button). Here only the button goes, so the messages show. */
-html.ios body.phone-on .island{display:contents}
-html.ios body.phone-on #isl{display:none}

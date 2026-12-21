@@ -10,7 +10,8 @@
 //
 // The rest are things only iOS can do for the page: its haptics (`haptic`), handing a link to
 // another app (`open`), turning the screen (`orient`), the status bar and bar colours (`look`), the
-// clipboard (`clip`) and the keyboard (`keyboard`). What iOS tells the page, each only when the page
+// clipboard (`clip`), the share sheet (`share`), what the device is (`device`) and the keyboard
+// (`keyboard`). What iOS tells the page, each only when the page
 // has the function: `window.iosFrameTab(key)`, `window.iosFrameRoom(height)`,
 // `window.iosKeyboard(height)` and `window.iosResumed()`.
 //
@@ -69,6 +70,12 @@ struct KeyboardArgs: Decodable {
   let page: Bool
 }
 
+// Words, a link, or both.
+struct ShareArgs: Decodable {
+  let text: String?
+  let url: String?
+}
+
 // How much of the screen's bottom the bar covers, the Home indicator's strip included, in points
 // (the page's CSS pixels), so the page can leave room. 0 while the bar is away.
 struct BarRoom: Encodable {
@@ -77,6 +84,12 @@ struct BarRoom: Encodable {
 
 struct Opened: Encodable {
   let ok: Bool
+}
+
+// "iOS 27.2" and "iPhone17,3": the system as iOS names it and the model as Apple numbers it.
+struct Device: Encodable {
+  let system: String
+  let model: String
 }
 
 // The bar says when its size changed without anyone asking (the phone turned, an iPad's window was
@@ -104,8 +117,9 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   private var bar: FrameBar?
   private weak var web: WKWebView?
   private var keys: [String] = []
-  // Whether the page wants the bar, also before there is one.
-  private var shown = true
+  // Whether the page wants the bar, also before there is one. Not until it says so: the bar is made
+  // while the start-up screen is still up, and would show over it for a moment.
+  private var shown = false
   // The room last given to the page, so it's told only of a change.
   private var told = -1.0
 
@@ -157,6 +171,14 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     dress()
     watch()
     tap.prepare()
+    focus()
+  }
+
+  // A game controller's buttons reach the page only while the web view is the one iOS sends keys
+  // to, which it isn't by itself until the first touch.
+  private func focus() {
+    guard let web = web, web.window != nil, !web.isFirstResponder else { return }
+    _ = web.becomeFirstResponder()
   }
 
   // The colours around the page, the look iOS draws its own parts in (status bar, tab bar,
@@ -199,6 +221,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   // Back from another app, the lock screen or the app switcher. A page's timers stop while the app
   // is away, so this is where it catches up.
   @objc private func becameActive() {
+    focus()
     if !live {
       live = true
       return
@@ -527,7 +550,49 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     let args = try invoke.parseArgs(ClipArgs.self)
     DispatchQueue.main.async {
       UIPasteboard.general.string = args.text
-      invoke.resolve()
+      invoke.resolve(Opened(ok: true))
+    }
+  }
+
+  // iOS's share sheet (Messages, Mail, AirDrop, Copy) for words, a link or both. `ok` says the
+  // sheet came up, not that anything was sent.
+  @objc public func share(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ShareArgs.self)
+    DispatchQueue.main.async {
+      var items: [Any] = []
+      if let text = args.text, !text.isEmpty { items.append(text) }
+      if let link = args.url, let url = URL(string: link) { items.append(url) }
+      guard !items.isEmpty, let root = self.manager.viewController else {
+        invoke.resolve(Opened(ok: false))
+        return
+      }
+      let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+      // An iPad shows it as a bubble, which has to point somewhere: the middle of the bottom edge.
+      if let bubble = sheet.popoverPresentationController {
+        bubble.sourceView = root.view
+        bubble.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.maxY - 60, width: 1, height: 1)
+        bubble.permittedArrowDirections = []
+      }
+      root.present(sheet, animated: true, completion: nil)
+      invoke.resolve(Opened(ok: true))
+    }
+  }
+
+  // What this device is, for About and the top of a copied log. The page can't tell: its web view
+  // calls an iPad a Mac and keeps the system's version to itself.
+  @objc public func device(_ invoke: Invoke) throws {
+    var info = utsname()
+    uname(&info)
+    var model = ""
+    for child in Mirror(reflecting: info.machine).children {
+      guard let byte = child.value as? Int8, byte != 0 else { break }
+      model.append(Character(UnicodeScalar(UInt8(bitPattern: byte))))
+    }
+    // A simulator says which Mac chip it runs on; the model it stands in for is in its environment.
+    if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { model = sim }
+    DispatchQueue.main.async {
+      let now = UIDevice.current
+      invoke.resolve(Device(system: "\(now.systemName) \(now.systemVersion)", model: model))
     }
   }
 }

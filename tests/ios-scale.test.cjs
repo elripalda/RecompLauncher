@@ -28,7 +28,7 @@ function device({ w, h, screen = [Math.min(w, h), Math.max(w, h)], safe = {}, ro
     root: { style, classList: { toggle: (n, on) => (on ? dev.cls.add(n) : dev.cls.delete(n)) } },
     el: { boot: { hidden: true, classList: { contains: () => false } } },
     screen: { width: screen[0], height: screen[1] },
-    document: { documentElement: { get clientWidth() { return round(dev.w / dev.k); }, get clientHeight() { return round(dev.h / dev.k); } }, body: { style, classList: { contains: () => false } } },
+    document: { querySelector: () => null, documentElement: { get clientWidth() { return round(dev.w / dev.k); }, get clientHeight() { return round(dev.h / dev.k); } }, body: { style, classList: { contains: () => false } } },
     // env(safe-area-inset-*) reads in points whatever the page's scale.
     safeWatch: () => ({}), getComputedStyle: () => ({ paddingTop: dev.safe.top + 'px', paddingRight: dev.safe.right + 'px', paddingBottom: dev.safe.bottom + 'px', paddingLeft: dev.safe.left + 'px' }),
     invoke: (cmd, a) => { dev.calls.push(a.cmd + (a.cmd === 'show' ? ':' + a.args.visible : '')); return { catch: () => ({ then: (f) => { if (dev.answer) f(dev.answer); } }) }; },
@@ -153,9 +153,9 @@ test('The tab bar\'s room: 49 points above the Home indicator until iOS says, th
   assert.equal(pad.vars['--bar'], '57.39px');
 });
 
-test('Big Picture on an iPhone keeps clear of the clock and camera; on Android it runs to the top', () => {
+test('Big Picture on an iPhone keeps clear of the clock, the camera and the Home bar; on Android it runs to the edges', () => {
   const ios = device({ w: 393, h: 852, safe: UPRIGHT, bp: {} });
-  assert.deepEqual([ios.vars['--pt'], ios.vars['--sb']], ['65.01px', '0.00px']);
+  assert.deepEqual([ios.vars['--pt'], ios.vars['--sb']], ['65.01px', '37.46px']);
   const droid = device({ w: 393, h: 852, ios: false, safe: { top: 30, bottom: 16 }, bp: {} });
   assert.deepEqual([droid.vars['--pt'], droid.vars['--sb']], ['0.00px', '0.00px']);
 });

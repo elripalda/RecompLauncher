@@ -1674,12 +1674,10 @@
   }
   const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
   // iOS: a game's page on the website, handed to the share sheet (Messages, AirDrop, Copy).
-  const canShare = (a) => IOS && !!navigator.share && !a.local && !a.custom;
+  const canShare = (a) => IOS && !a.local && !a.custom;
   function shareGame(id) {
     const a = appOf(id);
-    if (!a) return;
-    // Closing the share sheet without picking anything isn't a failure.
-    navigator.share({ title: a.name, url: `${SITE}/game/${encodeURIComponent(a.id)}` }).catch(() => {});
+    if (a) iosShare({ title: a.name, url: `${SITE}/game/${encodeURIComponent(a.id)}` });
   }
   // A game's quick menu: from its page's dots, or a long press on its cover anywhere.
   function menuSheet(id) {
@@ -2294,7 +2292,7 @@
   // iOS: the log is read, and kept for Copy or Share (to Mail, Messages or Discord as it is).
   function logSheet(text) {
     P.log = text;
-    const share = navigator.share ? `<button type="button" class="ph-btn sec ph-press" data-close="1" data-act="log-share">${ic('up', 's')}${esc(t('Share'))}</button>` : '';
+    const share = `<button type="button" class="ph-btn sec ph-press" data-close="1" data-act="log-share">${ic('up', 's')}${esc(t('Share'))}</button>`;
     sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('notes')}</span><h2 class="ph-disp">${esc(t('Copy Logs'))}</h2>
       <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('What the launcher did lately, to paste for the developer when something goes wrong'))}</p>
       <div class="ph-row" style="gap:10px">${share}<button type="button" class="ph-btn pri ph-press" data-close="1" data-act="log-copy">${esc(t('Copy'))}</button></div>`);
@@ -2569,6 +2567,37 @@
     frameCall('show', { visible: shown }).then(barIs);
   }
   if (IOS) window.iosFrameTab = (k) => { if (P.on && !bp && pref.tabs().includes(k)) go(k); };
+  // The bar's height when it changes without being asked (the phone turned).
+  if (IOS) window.iosFrameRoom = (h) => barIs({ height: h });
+  // The parts iOS draws itself (the clock at the top, the tab bar, the keyboard) take the theme's
+  // colours: dark words up there on the light theme, and the launcher's own accent on the tab that's on.
+  const hex6 = (v) => { const c = String(v || '').trim(); return /^#[0-9a-f]{3}$/i.test(c) ? '#' + c.slice(1).replace(/./g, '$&$&') : /^#[0-9a-f]{6}$/i.test(c) ? c : undefined; };
+  function iosLook(theme) {
+    const css = getComputedStyle(root);
+    frameCall('look', { light: theme === 'light', tint: hex6(css.getPropertyValue('--acc')), back: hex6(css.getPropertyValue('--bg')) });
+  }
+  // iOS's own clipboard and share sheet. WebKit lets a page copy or share only in the very moment
+  // of a tap (the moment has passed once the launcher has been asked for what to copy), and not at
+  // all where it doesn't count the page as a secure one. Every Copy button in the launcher goes
+  // through navigator.clipboard, so on an iPhone that one door leads to the frame; the page's own
+  // way is kept for a frame that doesn't answer.
+  if (IOS) {
+    const own = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText.bind(navigator.clipboard) : null;
+    const writeText = async (text) => {
+      const r = await frameCall('clip', { text: String(text) });
+      if (r && r.ok) return;
+      if (!own) throw new Error('no clipboard');
+      await own(text);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText = writeText;
+    else Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  }
+  // what: { title, text, url }. Closing the sheet without picking anything isn't a failure.
+  async function iosShare(what) {
+    const r = await frameCall('share', { text: what.text || '', url: what.url || '' });
+    if (r && r.ok) return;
+    if (navigator.share) navigator.share(what).catch(() => {});
+  }
   // iPhone: the frame turns the screen, as android_orientation does on Android: sideways for Big
   // Picture, and as the player holds it again after. A frame that doesn't know how answers nothing,
   // and the screen stays as it is.
@@ -2821,6 +2850,7 @@
     if (root.dataset.theme === theme) return;
     root.dataset.theme = theme;
     if (S.os === 'android') invoke('android_edges', { phone: true, light: theme === 'light' }).catch(() => {});
+    if (IOS) iosLook(theme);
   }
 
   // ---------- starting up ----------
@@ -2997,7 +3027,7 @@
       case 'log-copy':
         try { await navigator.clipboard.writeText(P.log || ''); buzz('ok'); toast(t('Copied.')); } catch (e) { toast(t('Couldn\'t copy.'), true); }
         return;
-      case 'log-share': return navigator.share({ title: t('RecompLauncher Log'), text: P.log || '' }).catch(() => {});
+      case 'log-share': return iosShare({ title: t('RecompLauncher Log'), text: P.log || '' });
       case 'lang': return langSheet();
       case 'bpsize-roll': { const k = SIZE_KEYS[(SIZE_KEYS.indexOf(pref.bpSize()) + 1) % SIZE_KEYS.length]; buzz(); await save('phone_bp_size', k); fit(); return bp ? bpDraw() : null; }
       case 'bpstyle-roll': return bpStyleSwap();

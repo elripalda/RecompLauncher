@@ -206,7 +206,7 @@ test('Copy Logs on iOS reads the log, then copies or shares on a tap of its own'
   const c = cut(phone, "case 'copy-logs':", "case 'lang':");
   assert.match(c, /if \(IOS\) return logSheet\(head \+ log\);\n\s*try \{ await navigator\.clipboard\.writeText\(head \+ log\)/);
   assert.match(c, /case 'log-copy':\n\s*try \{ await navigator\.clipboard\.writeText\(P\.log \|\| ''\)/);
-  assert.match(c, /case 'log-share': return navigator\.share\(\{ title: t\('RecompLauncher Log'\), text: P\.log \|\| '' \}\)\.catch/);
+  assert.match(c, /case 'log-share': return iosShare\(\{ title: t\('RecompLauncher Log'\), text: P\.log \|\| '' \}\);/);
   const out = {};
   const src = cut(phone, '  function logSheet(text) {', '  // Reset settings, or first-time setup again');
   new Function('P', 'navigator', 'ic', 'esc', 't', 'sheet', `${src}\nreturn logSheet;`)(out, { share: () => {} }, () => '', (s) => s, t, (h) => { out.html = h; })('the log');
@@ -217,15 +217,17 @@ test('Copy Logs on iOS reads the log, then copies or shares on a tap of its own'
 function bar(P, settings, modal = false) {
   const calls = [];
   const src = cut(phone, '  function frameSync() {', '  if (IOS) window.iosFrameTab');
-  const f = new Function('IOS', 'P', 'bp', 'S', 'iosBar', 'frameCall', 'document', `${src}\nreturn frameSync;`);
+  const f = new Function('IOS', 'P', 'bp', 'S', 'iosBar', 'frameCall', 'document', 'el', 'barIs', `${src}\nreturn frameSync;`);
   const page = { querySelector: (q) => (q === 'body > .scrim' && modal ? {} : null) };
-  f(true, Object.assign({ on: true, sheet: false, search: false, stack: [], subs: [], fts: null }, P), null, { settings }, { shown: null }, (cmd, args) => calls.push([cmd, args.visible]), page)();
+  const booted = { boot: { hidden: true, classList: { contains: () => false } } };
+  f(true, Object.assign({ on: true, booted: true, panes: 1, sheet: false, search: false, stack: [], subs: [], fts: null }, P), null, { settings }, { shown: null }, (cmd, args) => { calls.push([cmd, args.visible]); return Promise.resolve(null); }, page, booted, () => {})();
   return calls;
 }
 
 test('the iPhone\'s own tab bar stays away until first-time setup is done', () => {
   assert.deepEqual(bar({}, { setup_done: true }), [['show', true]]);
-  assert.deepEqual(bar({}, { setup_done: false }), [['show', false]]);
+  // From the moment the start-up screen lifts until the steps are open, and while they are.
+  assert.deepEqual(bar({ ftsDue: true }, { setup_done: false }), [['show', false]]);
   assert.deepEqual(bar({ fts: 2 }, { setup_done: true }), [['show', false]]);
   assert.deepEqual(bar({ sheet: true }, { setup_done: true }), [['show', false]]);
 });
@@ -242,7 +244,7 @@ test('first-time setup on iOS: the store, what\'s shared, the account', () => {
   assert.deepEqual(steps(true), ['hello', 'store', 'share', 'account', 'done']);
   assert.deepEqual(steps(false), ['hello', 'installs', 'saves', 'found', 'share', 'account', 'done']);
   // It opens on either phone, and the PC's own setup is no longer skipped for iOS at start.
-  assert.match(phone, /if \(!S\.settings\.setup_done && !bp\) setTimeout\(\(\) => ftsOpen\(\), 450\);/);
+  assert.match(phone, /if \(!S\.settings\.setup_done && !bp\) \{ P\.ftsDue = true; setTimeout\(\(\) => \{ P\.ftsDue = false; ftsOpen\(\); frameSync\(\); \}, 450\); \}/);
   assert.doesNotMatch(app, /S\.os === 'ios' && !S\.settings\.setup_done/);
   // Picking the store there goes on to the next step.
   assert.match(cut(phone, "      case 'ios-store':", "      case 'share':"), /if \(P\.fts != null\) return ftsStep\(1\);\n\s*if \(id\) await startInstall/);

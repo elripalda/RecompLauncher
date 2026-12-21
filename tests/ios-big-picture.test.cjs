@@ -116,9 +116,13 @@ test('on Android that press counts, as before', async () => {
 function frame(os) {
   const calls = [];
   const c = vm.createContext({
-    IOS: os === 'ios', P: { on: true, sheet: false, search: false, stack: [], subs: [] }, bp: null,
+    IOS: os === 'ios', P: { on: true, booted: true, panes: 1, sheet: false, search: false, stack: [], subs: [] }, bp: null,
     invoke: (cmd, a) => { calls.push(JSON.parse(JSON.stringify([a.cmd, a.args]))); return Promise.resolve(null); },
     window: {},
+    // The start-up screen is gone, no window is over the page, and the bar's answer isn't this test's.
+    el: { boot: { hidden: true, classList: { contains: () => false } } },
+    document: { querySelector: () => null },
+    barIs: () => {},
   });
   const src = [line(phone, 'const iosBar = '), line(phone, 'const frameCall = '), fn(phone, 'frameSync', '  '), line(phone, 'const iosTurn = '), 'this.iosBar = iosBar; this.frameSync = frameSync; this.iosTurn = iosTurn;'].join('\n');
   vm.runInContext(src, c);
