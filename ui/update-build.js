@@ -67,6 +67,9 @@ function updRun(a, su) {
   return `<div class="steps">${rows}</div><div class="su-bar"><i style="width:${pc}%"></i></div><div class="upd-prog"><span>${pc}%</span></div>`;
 }
 
+// This window's Copy and Open Full Log.
+const UPD_FAIL = { p: 'su-err', row: 'su-logb', tail: 'su-tail', button: (act, label) => `<button type="button" class="btn sm" data-up="fail-${act}">${esc(label)}</button>` };
+
 function updDraw() {
   if (!SU.el || !SU.upd) return;
   const id = SU.id, box = $('.modal', SU.el);
@@ -97,11 +100,9 @@ function updDraw() {
     foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span></div>`;
   } else {
     const err = SU.err || 'Setup didn\'t finish.';
-    // Windows blocking its setup program comes as a code (setupBlocked in app.js says it), and
-    // trying again fails the same way, so Close is the button then.
-    const said = setupBlocked(err.split('\n')[0]) || t(err);
+    // Windows blocking its setup program fails the same every time: Close.
     const btn = setupFailRetry(err) ? `<button type="button" class="btn main big" data-up="again">${esc(t('Try Again'))}</button>` : `<button type="button" class="btn main big" data-up="close">${esc(t('Close'))}</button>`;
-    body = `<p class="su-err" role="alert">${esc(said)}</p>`;
+    body = `<div class="upd-fail" role="alert">${setupFailHtml(err, UPD_FAIL)}</div>`;
     foot = `<div class="upd-foot"><span class="why"></span>${btn}</div>`;
   }
   box.innerHTML = head + body + foot;
@@ -112,6 +113,8 @@ async function updAct(b) {
   switch (b.dataset.up) {
     case 'close': return closeSetup();
     case 'hide': return suBackground();
+    case 'fail-copy': return setupFailAct('copy', id, SU.err);
+    case 'fail-open': return setupFailAct('open', id, SU.err);
     case 'again': SU.stage = 'confirm'; SU.err = ''; return updDraw();
     case 'auto': await toggleRebuildAfterUpdate(parentId(id)); return updDraw();
     case 'opt': {
