@@ -9124,6 +9124,8 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
+  // iOS: the store that installs the games (AltStore or SideStore) is picked once, before the first.
+  if (S.os === 'ios' && window.iosInstallGate && !window.iosInstallGate(id, tag)) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
   dlArgs(id, { id, dir: dir || null, tag: tag || null });

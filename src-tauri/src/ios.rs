@@ -9,12 +9,16 @@ use crate::install::Progress;
 use crate::library::{self, Installed};
 use crate::{str_of, App, Error, Res};
 use serde_json::{json, Value};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::AppHandle;
 
 /// Said when Play is pressed: the game is opened from the Home Screen.
 pub const OPEN_FROM_HOME: &str = "Open the game from your Home Screen. iPhones don't let one app open another.";
+const RELEASE_GONE: &str = "Its release isn't on its project anymore.";
+const NO_IPA: &str = "Its release has no iPhone app in it anymore.";
+const NO_ALTSTORE: &str = "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.";
+const NO_SIDESTORE: &str = "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.";
 
 /// The store the player picked to install with (`ios_store` in the window's settings): AltStore
 /// unless SideStore was picked.
@@ -41,17 +45,27 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     }
     crate::trail::note(format!("Install {id} (iOS): {repo} {tag}"));
     let rels: Vec<Release> = serde_json::from_value(crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?.data)?;
-    let rel = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)).ok_or_else(|| Error::Msg(format!("Its release ({tag}) isn't on its project anymore.")))?;
-    let asset = catalog::ios_asset(&rel.assets, &pattern).ok_or_else(|| Error::Msg(format!("Its release ({tag}) has no iPhone app in it anymore.")))?.clone();
+    // Fixed words, so the window can translate them; the trail names the release.
+    let Some(rel) = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)) else {
+        crate::trail::note(format!("Install {id} (iOS): {tag} isn't on {repo} anymore"));
+        return Err(Error::Msg(RELEASE_GONE.into()));
+    };
+    let Some(asset) = catalog::ios_asset(&rel.assets, &pattern).cloned() else {
+        crate::trail::note(format!("Install {id} (iOS): {tag} has no file matching {pattern}"));
+        return Err(Error::Msg(NO_IPA.into()));
+    };
     let store = store_of(st);
     let link = catalog::ios_store_link(&store, &asset.browser_download_url);
+    // Cancel pressed while the releases were read: the store never opens and nothing is kept.
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
     report(Progress::new(id, "installing", 0, 0));
     {
         use tauri_plugin_opener::OpenerExt;
         if let Err(e) = app.opener().open_url(&link, None::<&str>) {
             crate::trail::note(format!("Install {id} (iOS): {store} didn't open ({e})"));
-            let name = if store == "sidestore" { "SideStore" } else { "AltStore" };
-            return Err(Error::Msg(format!("{name} isn't on this iPhone. Install it first, or pick the other store in Settings.")));
+            return Err(Error::Msg(if store == "sidestore" { NO_SIDESTORE } else { NO_ALTSTORE }.into()));
         }
     }
     crate::trail::note(format!("Install {id} (iOS): handed {} to {store}", asset.name));
@@ -96,6 +110,10 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
 /// The game leaves the Library. The app itself stays on the Home Screen until the player deletes
 /// it there: nothing else can.
 pub fn uninstall(st: &App, id: &str) -> Res<Value> {
+    // Being sent to the store right now: that install would put it back once it ends.
+    if st.jobs.lock().unwrap().contains_key(id) {
+        return Err(Error::Msg(crate::MOVING.into()));
+    }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
         let _ = std::fs::remove_dir(&g.path);
     }

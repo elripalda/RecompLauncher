@@ -4276,5 +4276,9 @@
  "The app that installs your games on this iPhone": "この iPhone にゲームをインストールするアプリ",
  "This game has no iPhone version yet.": "このゲームにはまだ iPhone 版がありません。",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone では、あるアプリから別のアプリをインストールできません。ゲームをインストールするアプリを選んでください。各ゲームはあなた自身の Apple ID で署名されます。これは設定で変更できます。",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone では、あるアプリから別のアプリを開けません。まだホーム画面にない場合は、AltStore か SideStore でインストールを終えるか、もう一度入手してください。"
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone では、あるアプリから別のアプリを開けません。まだホーム画面にない場合は、AltStore か SideStore でインストールを終えるか、もう一度入手してください。",
+ "Its release isn't on its project anymore.": "このリリースはもうプロジェクトにありません。",
+ "Its release has no iPhone app in it anymore.": "このリリースにはもう iPhone 用アプリが入っていません。",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "この iPhone に AltStore がありません。先にインストールするか、設定で SideStore を選んでください。",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "この iPhone に SideStore がありません。先にインストールするか、設定で AltStore を選んでください。"
 }

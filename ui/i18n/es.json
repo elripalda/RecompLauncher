@@ -4276,5 +4276,9 @@
  "The app that installs your games on this iPhone": "La app que instala tus juegos en este iPhone",
  "This game has no iPhone version yet.": "Este juego aún no tiene versión para iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "El iPhone no deja que una app instale otra. Elige la app que instala tus juegos: firma cada uno con tu propio Apple ID. Puedes cambiarlo en Ajustes.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "El iPhone no deja que una app abra otra. Si aún no está ahí, termina de instalarlo en AltStore o SideStore, u obtenlo de nuevo."
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "El iPhone no deja que una app abra otra. Si aún no está ahí, termina de instalarlo en AltStore o SideStore, u obtenlo de nuevo.",
+ "Its release isn't on its project anymore.": "Su versión ya no está en su proyecto.",
+ "Its release has no iPhone app in it anymore.": "Su versión ya no trae una app para iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore no está en este iPhone. Instálalo primero o elige SideStore en Ajustes.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore no está en este iPhone. Instálalo primero o elige AltStore en Ajustes."
 }

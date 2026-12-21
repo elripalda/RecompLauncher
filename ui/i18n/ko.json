@@ -4276,5 +4276,9 @@
  "The app that installs your games on this iPhone": "이 iPhone에 게임을 설치하는 앱",
  "This game has no iPhone version yet.": "이 게임은 아직 iPhone 버전이 없습니다.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone에서는 한 앱이 다른 앱을 설치할 수 없습니다. 게임을 설치할 앱을 고르세요. 각 게임을 내 Apple ID로 서명합니다. 설정에서 바꿀 수 있습니다.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone에서는 한 앱이 다른 앱을 열 수 없습니다. 아직 없다면 AltStore나 SideStore에서 설치를 마치거나 다시 받으세요."
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone에서는 한 앱이 다른 앱을 열 수 없습니다. 아직 없다면 AltStore나 SideStore에서 설치를 마치거나 다시 받으세요.",
+ "Its release isn't on its project anymore.": "이 릴리스가 더 이상 프로젝트에 없습니다.",
+ "Its release has no iPhone app in it anymore.": "이 릴리스에 더 이상 iPhone 앱이 없습니다.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "이 iPhone에 AltStore가 없습니다. 먼저 설치하거나 설정에서 SideStore를 고르세요.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "이 iPhone에 SideStore가 없습니다. 먼저 설치하거나 설정에서 AltStore를 고르세요."
 }

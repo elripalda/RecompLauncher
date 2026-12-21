@@ -2043,7 +2043,7 @@ fn clear_read_only(dir: &Path) {
 
 // ---------- libraries, moving, backups ----------
 
-const MOVING: &str = "It's busy being moved or updated. Try again once that's done.";
+pub(crate) const MOVING: &str = "It's busy being moved or updated. Try again once that's done.";
 const UNINSTALLING: &str = "It's being uninstalled right now.";
 
 #[derive(Serialize)]
@@ -10107,7 +10107,14 @@ fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Opt
     }
     let os_g = build_os(g);
     let pattern = entry.and_then(|e| e.get("assets")).and_then(|a| a.get(os_g)).and_then(Value::as_str);
-    let builds = |r: &Release| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some();
+    // An iPhone game's build is its .ipa, found the way Get finds it (ios.rs).
+    let builds = |r: &Release| {
+        if os_g == "ios" {
+            catalog::ios_asset(&r.assets, pattern.unwrap_or("")).is_some()
+        } else {
+            assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some()
+        }
+    };
     if let Some(t) = checked_tag(g, entry) {
         let at = |tag: &str| rels.iter().position(|r| same_tag(&r.tag_name, tag));
         if let Some(i) = at(&t) {

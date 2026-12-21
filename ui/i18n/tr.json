@@ -4276,5 +4276,9 @@
  "The app that installs your games on this iPhone": "Bu iPhone'a oyunlarınızı yükleyen uygulama",
  "This game has no iPhone version yet.": "Bu oyunun henüz iPhone sürümü yok.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone bir uygulamanın başka birini yüklemesine izin vermez. Oyunlarınızı yükleyen uygulamayı seçin: her birini kendi Apple Kimliğinizle imzalar. Bunu Ayarlar'dan değiştirebilirsiniz.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone bir uygulamanın başka birini açmasına izin vermez. Henüz orada değilse, AltStore ya da SideStore'da yüklemeyi bitirin veya yeniden alın."
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone bir uygulamanın başka birini açmasına izin vermez. Henüz orada değilse, AltStore ya da SideStore'da yüklemeyi bitirin veya yeniden alın.",
+ "Its release isn't on its project anymore.": "Sürümü artık projesinde yok.",
+ "Its release has no iPhone app in it anymore.": "Sürümünde artık iPhone uygulaması yok.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore bu iPhone'da yok. Önce onu yükleyin ya da Ayarlar'dan SideStore'u seçin.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore bu iPhone'da yok. Önce onu yükleyin ya da Ayarlar'dan AltStore'u seçin."
 }

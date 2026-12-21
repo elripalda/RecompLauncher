@@ -12,7 +12,7 @@ function rows(ui = {}) {
   const start = phone.indexOf('  const ROWS = {');
   const end = phone.indexOf('  // The list of rows, each with a switch');
   assert.ok(start > 0 && end > start);
-  const ctx = { ui: () => ui, N_: (s) => s };
+  const ctx = { ui: () => ui, N_: (s) => s, IOS: false };
   vm.runInNewContext(phone.slice(start, end) + ';this.rowOrder = rowOrder; this.shownRows = shownRows; this.myRows = myRows;', ctx);
   return ctx;
 }

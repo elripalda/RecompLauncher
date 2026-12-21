@@ -4276,5 +4276,9 @@
  "The app that installs your games on this iPhone": "Програма, яка встановлює ваші ігри на цей iPhone",
  "This game has no iPhone version yet.": "Ця гра ще не має версії для iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "На iPhone одна програма не може встановити іншу. Виберіть програму, яка встановлює ваші ігри: вона підписує кожну вашим Apple ID. Це можна змінити в Параметрах.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "На iPhone одна програма не може відкрити іншу. Якщо гри там ще немає, завершіть встановлення в AltStore або SideStore чи отримайте її знову."
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "На iPhone одна програма не може відкрити іншу. Якщо гри там ще немає, завершіть встановлення в AltStore або SideStore чи отримайте її знову.",
+ "Its release isn't on its project anymore.": "Його випуску більше немає в проєкті.",
+ "Its release has no iPhone app in it anymore.": "У його випуску більше немає програми для iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore немає на цьому iPhone. Спершу встановіть його або виберіть SideStore у Параметрах.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore немає на цьому iPhone. Спершу встановіть його або виберіть AltStore у Параметрах."
 }

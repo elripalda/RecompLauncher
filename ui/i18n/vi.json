@@ -4276,5 +4276,9 @@
  "The app that installs your games on this iPhone": "Ứng dụng cài đặt trò chơi của bạn trên iPhone này",
  "This game has no iPhone version yet.": "Trò chơi này chưa có bản cho iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone không cho ứng dụng này cài đặt ứng dụng khác. Hãy chọn ứng dụng cài đặt trò chơi của bạn: nó ký từng trò chơi bằng Apple ID của chính bạn. Bạn có thể đổi trong Cài đặt.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone không cho ứng dụng này mở ứng dụng khác. Nếu trò chơi chưa có ở đó, hãy cài đặt xong trong AltStore hoặc SideStore, hoặc tải lại."
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone không cho ứng dụng này mở ứng dụng khác. Nếu trò chơi chưa có ở đó, hãy cài đặt xong trong AltStore hoặc SideStore, hoặc tải lại.",
+ "Its release isn't on its project anymore.": "Bản phát hành của nó không còn trong dự án.",
+ "Its release has no iPhone app in it anymore.": "Bản phát hành của nó không còn ứng dụng iPhone.",
+ "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore chưa có trên iPhone này. Hãy cài nó trước, hoặc chọn SideStore trong Cài đặt.",
+ "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore chưa có trên iPhone này. Hãy cài nó trước, hoặc chọn AltStore trong Cài đặt."
 }
