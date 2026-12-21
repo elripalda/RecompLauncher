@@ -124,7 +124,7 @@ jobs:
       # The same command as the phone's build with the simulator as its target: it leaves an .app
       # (no .ipa) that `simctl install` takes, the way `tauri ios dev` gives a simulator its app.
       - name: Build the app for the simulator
-        timeout-minutes: 90
+        timeout-minutes: 130
         run: npx tauri ios build --ci --no-sign --target aarch64-sim 2>&1 | tee "$RUNNER_TEMP/build.txt"
 
       # Expected at src-tauri/gen/apple/build/arm64-sim/RecompLauncher.app.
