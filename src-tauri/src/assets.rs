@@ -416,11 +416,33 @@ pub fn describe(name: &str, os: &str) -> &'static str {
     }
 }
 
-/// Of `list`, the one most like `before` (the build the player had): same words but the version.
+/// The regions a file's name says it's for, each by one name: Game-JP and Game-Japan are the same.
+fn regions(name: &str) -> std::collections::BTreeSet<&'static str> {
+    let region = |w: &String| match w.as_str() {
+        "jp" | "jpn" | "japan" | "japanese" => Some("japan"),
+        "us" | "usa" => Some("usa"),
+        "eu" | "eur" | "europe" | "pal" => Some("europe"),
+        _ => None,
+    };
+    words(name).iter().filter_map(region).collect()
+}
+
+/// The builds in `list` for the same region as `before`, or all of them when there are none.
+fn same_region<'a>(list: &[&'a Asset], before: &str) -> Vec<&'a Asset> {
+    let had = regions(before);
+    let same: Vec<&Asset> = list.iter().copied().filter(|a| regions(&a.name) == had).collect();
+    if same.is_empty() {
+        return list.to_vec();
+    }
+    same
+}
+
+/// Of `list`, the one most like `before` (the build the player had): for the same
+/// region when there is one, then the same words but the version.
 pub fn most_like<'a>(list: &[&'a Asset], before: &str) -> Option<&'a Asset> {
     let had = words(before);
     // Of equally close names, the first (lists come best first).
-    list.iter().copied().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
+    same_region(list, before).into_iter().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
 }
 
 /// How many kinds of build `all` has, 32-bit or not alike: a 32-bit copy alone isn't worth asking
@@ -440,16 +462,22 @@ pub fn picked_by_hand(old: &[Asset], os: &str, arch: &str, pattern: Option<&str>
 /// It follows what they had when there's a choice to follow: several builds fit equally
 /// (`choices`), they come in different forms (`forms`), or they picked theirs by hand (`by_hand`,
 /// see picked_by_hand) and it's here again, which the usual pick would quietly trade for another.
-/// Their build again (the same name but the version) first; else of the same kind, the closest name.
+/// A build for one region is always followed to that region's build, renamed or not: the usual pick
+/// can be another region's, which doesn't fit their copy of the game.
+/// Their build again (the same name but the version) first; else for the same region, of the same
+/// kind, the closest name.
 pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: bool, had: &str, os: &str) -> Option<&'a Asset> {
     let had_bare = unversioned(had);
     let again = all.iter().copied().find(|a| unversioned(&a.name) == had_bare);
-    if choices < 2 && forms < 2 && !(by_hand && again.is_some()) {
+    let had_regions = regions(had);
+    let region_here = !had_regions.is_empty() && all.iter().any(|a| regions(&a.name) == had_regions);
+    if choices < 2 && forms < 2 && !region_here && !(by_hand && again.is_some()) {
         return None;
     }
     again.or_else(|| {
+        let all = same_region(all, had);
         let same: Vec<&Asset> = all.iter().copied().filter(|a| describe(&a.name, os) == describe(had, os)).collect();
-        most_like(if same.is_empty() { all } else { &same }, had)
+        most_like(if same.is_empty() { &all } else { &same }, had)
     })
 }
 
@@ -891,6 +919,23 @@ mod tests {
         let offered = names(&all_for(&rel, "windows", "x64", REINCOMP_WINDOWS)).join(" ");
         assert!(offered.contains("reincomp-1.7.0-windows-x64.zip") && offered.contains("reincomp-jp-1.7.0-windows.zip"), "{offered}");
         assert!(!offered.contains("toolchain") && !offered.contains("webview2"), "{offered}");
+    }
+
+    #[test]
+    fn a_japanese_reincomp_stays_japanese_when_its_file_is_renamed() {
+        let rel = reincomp("1.7.0", "");
+        let all = all_for(&rel, "windows", "x64", REINCOMP_WINDOWS);
+        let had = "reincomp-jp-1.3.0-windows-x64.zip";
+        let got = for_update(&all, 1, forms(&all, "windows"), true, had, "windows").unwrap();
+        assert_eq!(got.name, "reincomp-jp-1.7.0-windows.zip");
+    }
+
+    #[test]
+    fn an_update_keeps_the_region_when_only_one_build_fits_best() {
+        let old = release(&["Game-1.0-windows-x64.zip", "Game-JP-1.0-windows-x64.zip"]);
+        let new = release(&["Game-1.1-windows-x64.zip", "Game-Japan-1.1-windows.zip"]);
+        assert_eq!(update_from(&old, &new, "Game-JP-1.0-windows-x64.zip"), "Game-Japan-1.1-windows.zip");
+        assert_eq!(update_from(&old, &new, "Game-1.0-windows-x64.zip"), "Game-1.1-windows-x64.zip");
     }
 
     fn file(n: &str, size: u64, digest: Option<&str>) -> Asset {
