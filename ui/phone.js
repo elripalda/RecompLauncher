@@ -2540,13 +2540,18 @@
     Object.assign(iosBar, { shown: false, sig: '' });
     frameCall('show', { visible: false });
   }
+  // The theme's accent as "#RRGGBB", nothing where the page can't say.
+  function accentHex() {
+    try { return hex6(getComputedStyle(root).getPropertyValue('--acc')); } catch (e) { return undefined; }
+  }
   function frameTabs() {
     if (!IOS) return;
     const tabs = pref.tabs().map((k) => ({ key: k, title: t(TAB_SHORT[k] || TABS[k]), icon: FRAME_ICON[k] || 'circle.fill' }));
-    const sig = JSON.stringify(tabs);
+    // The theme is part of it: the tab that's on takes the theme's colour.
+    const sig = JSON.stringify(tabs) + ((root.dataset || {}).theme || '');
     if (sig === iosBar.sig) return;
     iosBar.sig = sig;
-    frameCall('tabs', { tabs, selected: P.tab }).then(barIs);
+    frameCall('tabs', { tabs, selected: P.tab, tint: accentHex() }).then(barIs);
     // A bar iOS has just made doesn't know yet whether it's wanted (not under the start-up screen).
     barAsk();
   }

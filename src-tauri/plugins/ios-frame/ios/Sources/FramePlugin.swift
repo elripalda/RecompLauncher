@@ -33,6 +33,9 @@ struct FrameTab: Decodable {
 struct TabsArgs: Decodable {
   let tabs: [FrameTab]
   let selected: String?
+  // The colour of the tab that's on ("#RRGGBB"), given with the tabs so the bar is never made
+  // without it.
+  let tint: String?
 }
 
 struct SelectArgs: Decodable {
@@ -539,6 +542,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   @objc public func tabs(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(TabsArgs.self)
     DispatchQueue.main.async {
+      self.colourIn(args.tint)
       guard let bar = self.made() else {
         invoke.reject("The window isn't up yet.")
         return
@@ -705,18 +709,21 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
       alpha: 1)
   }
 
+  private func colourIn(_ hex: String?) {
+    guard let tint = colour(hex) else { return }
+    self.tint = tint
+    tintHex = hex ?? ""
+    // Bars made from here on start with it too.
+    UITabBar.appearance().tintColor = tint
+  }
+
   // The launcher's theme, for the parts iOS draws: `light` for dark words in the status bar and a
   // light bar and keyboard, `tint` for the tab that's on, `back` for the colour behind the page.
   @objc public func look(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(LookArgs.self)
     DispatchQueue.main.async {
       self.style = args.light ? .light : .dark
-      if let tint = self.colour(args.tint) {
-        self.tint = tint
-        self.tintHex = args.tint ?? ""
-        // Bars made from here on start with it too.
-        UITabBar.appearance().tintColor = tint
-      }
+      self.colourIn(args.tint)
       self.back = self.colour(args.back) ?? self.back
       self.dress()
       invoke.resolve()

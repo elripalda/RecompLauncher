@@ -13,7 +13,7 @@ const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8');
 const fn = (n) => phone.match(new RegExp(`^ {2}function ${n}\\(.*\\) \\{[^]*?^ {2}\\}`, 'm'))[0];
 const line = (n) => phone.match(new RegExp(`^ {2}(?:const|let) ${n} = .*$`, 'm'))[0];
 const SRC = [...['SIZES', 'edges', 'PAGE', 'pt', 'safeBox', 'FRAME_ICON', 'iosBar', 'frameCall', 'BAR_PT', 'barRoom'].map(line),
-  ...['paneCount', 'layout', 'screenSize', 'points', 'iosZoom', 'fit', 'iosInsets', 'barIs', 'barAsk', 'barDrop', 'frameTabs', 'frameSync'].map(fn)].join('\n');
+  ...['paneCount', 'layout', 'screenSize', 'points', 'iosZoom', 'fit', 'iosInsets', 'barIs', 'barAsk', 'barDrop', 'accentHex', 'frameTabs', 'frameSync'].map(fn)].join('\n');
 
 // A device: its window and screen in points, its safe area, and how its web engine rounds the page's
 // width (WebKit to the nearest pixel, Chromium down).
