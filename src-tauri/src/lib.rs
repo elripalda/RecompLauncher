@@ -6013,26 +6013,46 @@ fn plain_line(line: &str) -> String {
     without_codes(shown).trim().chars().take(300).collect()
 }
 
-/// A line without its colour and cursor codes, which a log file would show as junk.
+/// A line without its terminal codes (colours, cursor moves, window titles, links), which a log
+/// file would show as junk.
 fn without_codes(line: &str) -> String {
     let mut out = String::new();
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        if c != '\u{1b}' {
-            out.push(c);
-            continue;
-        }
-        // ESC [ ... then one of @ to ~: a colour or cursor code.
-        if chars.next() != Some('[') {
-            continue;
-        }
-        for c in chars.by_ref() {
-            if ('@'..='~').contains(&c) {
-                break;
-            }
-        }
+    let mut rest = line;
+    while let Some(at) = rest.find('\u{1b}') {
+        out.push_str(&rest[..at]);
+        rest = after_code(&rest[at + 1..]);
     }
+    out.push_str(rest);
     out
+}
+
+/// What comes after a terminal code, given the text right after its ESC. An ESC that starts none
+/// of the codes below goes alone, so no letter of the log is lost.
+fn after_code(code: &str) -> &str {
+    // ESC [ ... then one of @ to ~: a colour or cursor code.
+    if let Some(csi) = code.strip_prefix('[') {
+        let end = csi.find(|c| ('@'..='~').contains(&c));
+        return end.map_or("", |i| &csi[i + 1..]);
+    }
+    // ESC ] ... then BEL or ESC \: a window title or a link.
+    if let Some(osc) = code.strip_prefix(']') {
+        return after_osc(osc);
+    }
+    // ESC ( and one letter: which character set the terminal uses.
+    if let Some(set) = code.strip_prefix(['(', ')']) {
+        let mut chars = set.chars();
+        chars.next();
+        return chars.as_str();
+    }
+    code
+}
+
+/// What comes after a title or link code. One that never ends keeps its text: the rest of the
+/// line may be what the game had to say.
+fn after_osc(osc: &str) -> &str {
+    let Some(end) = osc.find(['\u{7}', '\u{1b}']) else { return osc };
+    let rest = &osc[end..];
+    rest.strip_prefix('\u{7}').or_else(|| rest.strip_prefix("\u{1b}\\")).unwrap_or(rest)
 }
 
 /// A setup step that stopped with an error code: the launcher's line, then what it printed last
@@ -17473,6 +17493,38 @@ mod tests {
         std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
         assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_window_title_code_is_taken_out_whole() {
+        assert_eq!(without_codes("\u{1b}]0;My Game\u{7}FATAL: error"), "FATAL: error");
+    }
+
+    #[test]
+    fn a_link_code_leaves_only_its_words() {
+        let line = "see \u{1b}]8;;https://example.com\u{1b}\\the guide\u{1b}]8;;\u{1b}\\ first";
+        assert_eq!(without_codes(line), "see the guide first");
+    }
+
+    #[test]
+    fn a_title_code_that_never_ends_keeps_the_rest_of_the_line() {
+        assert_eq!(without_codes("\u{1b}]0;FATAL: error"), "0;FATAL: error");
+    }
+
+    #[test]
+    fn a_character_set_code_is_taken_out_whole() {
+        assert_eq!(without_codes("\u{1b}(Bready"), "ready");
+    }
+
+    #[test]
+    fn a_lone_escape_keeps_the_letter_after_it() {
+        assert_eq!(without_codes("\u{1b}Hello"), "Hello");
+    }
+
+    #[test]
+    fn brackets_that_are_no_code_stay_as_they_are() {
+        let line = "[INFO] [main] array[0] [1m]";
+        assert_eq!(without_codes(line), line);
     }
 
     #[test]
