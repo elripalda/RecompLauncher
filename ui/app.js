@@ -3315,10 +3315,11 @@ async function loadReports(id, force) {
   try { S.reports[id] = keepGoneOut(id, await invoke('play_reports', { id, force: !!force })); } catch (e) { S.reports[id] = { error: true, counts: {}, items: [] }; }
   if (S.view === 'game' && S.arg === id && S.tab === 'overview') refreshGame();
 }
-// A review the player deleted stays off the screen. The website's lists can be a few minutes old
-// (its cache keeps reviews for up to 5, counts for up to 2), so a list fetched right after could
-// bring it back. For 10 minutes, or until a list comes without it, it's left out of what's fetched
-// and its answer counts one less than when it was deleted.
+// A review the player deleted stays off the screen. The website's lists can be old: Cloudflare keeps
+// reviews and counts for 5 minutes and can send an older copy while it gets a new one. The launcher
+// asks past that after a delete, but the ask can fail or a later one can get the old copy, which
+// would bring the review back. For 10 minutes, or until a list comes without it, it's left out of
+// what's fetched and its answer counts one less than when it was deleted.
 const GONE_MS = 10 * 60e3;
 function reviewGone(id) {
   const all = S.reviewGone || (S.reviewGone = {}), g = all[id];
