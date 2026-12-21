@@ -261,7 +261,18 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   // MARK: The edges
 
   private func edgesNow() -> Edges {
-    let e = web?.safeAreaInsets ?? .zero
+    guard let web = web else { return Edges(top: 0, left: 0, bottom: 0, right: 0) }
+    let e = web.safeAreaInsets
+    let size = web.bounds.size
+    let phone = UIDevice.current.userInterfaceIdiom == .phone
+    // An iPhone turned sideways by the app (Big Picture) while it's held upright can still be given
+    // the upright edges: the camera's room at the top of a wide screen and none at its sides. The
+    // camera is at a side then, and iOS keeps both sides clear by its size and the Home bar's
+    // strip at the bottom, so that is what the page is told.
+    if phone && size.width > size.height && e.top > 24 && e.left == 0 && e.right == 0 {
+      let side = Double(e.top)
+      return Edges(top: 0, left: side, bottom: Double(min(e.bottom, 21)), right: side)
+    }
     return Edges(top: Double(e.top), left: Double(e.left), bottom: Double(e.bottom), right: Double(e.right))
   }
 
@@ -321,6 +332,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
       }
     }
     bar?.tintColor = tint
+    bar?.items?.forEach { paint($0) }
     guard let root = manager.viewController else { return }
     root.view.backgroundColor = back
     root.view.window?.backgroundColor = back
@@ -508,7 +520,17 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   private func fill(_ item: UITabBarItem, _ tab: FrameTab) {
     item.title = tab.title
     item.image = symbol(tab.icon)
+    paint(item)
     item.badgeValue = (tab.badge ?? "").isEmpty ? nil : tab.badge
+  }
+
+  // The tab that's on in the launcher's colour. Said on each tab itself: a Liquid Glass bar leaves
+  // the bar's own tint aside and comes out system blue, and setting the bar's appearance would
+  // take its glass away.
+  private func paint(_ item: UITabBarItem) {
+    guard let tint = tint, let image = item.image else { return }
+    item.selectedImage = image.withTintColor(tint, renderingMode: .alwaysOriginal)
+    item.setTitleTextAttributes([.foregroundColor: tint], for: .selected)
   }
 
   @objc public func tabs(_ invoke: Invoke) throws {
