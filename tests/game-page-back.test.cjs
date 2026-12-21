@@ -16,7 +16,7 @@ function render(a, wall = []) {
       library: {}, mods: { game: [] }, settings: {}, setup: {} },
     packFour: () => '',
     T: { core: {} }, LOADED: new Set(), window: {}, GENRES: {}, CHEV_L: '', t: s => s, byId: () => a,
-    gameTabs: () => [], consolesOf: x => [x.origin], packWall: () => wall, wallTiles: () => '<i></i>', tileThumb: () => 400,
+    gameTabs: () => [], consolesOf: x => [x.origin], packWall: () => wall, wallTiles: () => '<i></i>', WALL_W: 160, tileThumb: () => 400,
     ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote', 'badNote',
       'stateNote', 'soonNote', 'includesBox', 'gameBody', 'originName'].map(k => [k, () => '']))
   });

@@ -35,7 +35,8 @@ function load(apps, { ui = {}, library = {}, arts = {} } = {}) {
   run(games);
   run(app.slice(app.indexOf('// The pictures Customize changes'), app.indexOf('const byId = ')) + line(app, 'byId'));
   run(app.slice(app.indexOf('function isPackPage('), app.indexOf('const PICK_ICON')));
-  for (const name of ['poster', 'pageWall', 'pageGame']) run(fn(app, name));
+  for (const name of ['wallKey', 'WALL_W']) run(line(app, name));
+  for (const name of ['poster', 'wallReady', 'pageWall', 'pageGame']) run(fn(app, name));
   run('addGameApps(index().ids);');
   // Big Picture and the phone keep theirs apart: both have a poster of their own.
   run(`const bp = (() => { ${['heroOf', 'wideArt', 'gridArt', 'wallOf'].map((k) => line(tv, k)).join('\n')}
@@ -118,6 +119,142 @@ test('project art for another spot doesn\'t bring one game\'s cover back on the 
   const d = draw(load([pack(4, { project_hero: 'mine-hero.jpg' })]));
   assert.deepEqual(d.tile, FOUR);
   assert.deepEqual(d.back, ['mine-hero.jpg']);
+});
+
+test('a logo the player set keeps the wide tile as it was: their logo over the background', () => {
+  const d = draw(load([pack()], { arts: { p: { logo_file: 'my-logo.png' } } }));
+  assert.deepEqual(d.wide, ['one-game-hero.jpg', 'file:my-logo.png']);
+  assert.deepEqual([d.tvWide, d.phoneWide], Array(2).fill(['one-game-hero.jpg']));
+  assert.deepEqual(d.tile, FOUR, 'the tall tile has no logo on it');
+});
+
+test('project art for the logo alone doesn\'t stop the collage', () => {
+  assert.deepEqual(draw(load([pack(4, { project_logo: 'mine-logo.png' })])).wide, FOUR);
+});
+
+// The places that show a game's background in a box: a wide picture of its own doesn't belong there.
+function backgrounds(more) {
+  const c = load([pack(4, more)], { library: { p: { id: 'p', last_played: 1 } } });
+  c.a = vm.runInContext("byId('p')", c);
+  Object.assign(c, { heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, ago: none, verText: none });
+  const tvBox = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${fn(tv, 'card')} ${fn(tv, 'listPane')} return { card, listPane }; })()`, c);
+  const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', conName = () => '', sizeOf = () => '', libApp = () => a;
+    const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
+    ${fn(phone, 'continueRow')} ${fn(phone, 'bpListPanel')} ${line(phone, 'jump')} return { row: continueRow(), jump, panel: bpListPanel(a) }; })()`, c);
+  const covers = (html) => pics(html).filter((u) => !/logo/.test(u));
+  return { card: covers(tvBox.card(c.a, 'k')), pane: covers(tvBox.listPane(c.a)), row: covers(ph.row), jump: covers(ph.jump), panel: covers(ph.panel) };
+}
+
+test('a pack with only a wide picture of its own shows the collage where a background goes', () => {
+  for (const [place, shown] of Object.entries(backgrounds({ project_grid: 'mine-grid.jpg' }))) assert.deepEqual(shown, FOUR, place);
+});
+
+test('a pack with a background of its own shows it there', () => {
+  for (const [place, shown] of Object.entries(backgrounds({ project_hero: 'mine-hero.jpg' }))) assert.deepEqual(shown, ['mine-hero.jpg'], place);
+});
+
+// Pictures that come in only when the test says so.
+function slowPictures(c) {
+  const asked = [];
+  c.Image = class { constructor() { asked.push(this); } decode() { return new Promise((ok, no) => Object.assign(this, { ok, no })); } };
+  return asked;
+}
+const settled = () => new Promise((r) => setImmediate(r));
+
+// Big Picture's backdrop as a list of what's drawn: `gone` marks one fading away.
+function tvBackdrop(c) {
+  const layers = [{ src: 'old.jpg' }];
+  const bg = {
+    isConnected: true, classList: { contains: () => false },
+    insertAdjacentHTML: (at, html) => layers.push({ html, wall: (html.match(/data-wall="([^"]*)"/) || [])[1] }),
+  };
+  const now = () => layers.filter((x) => !x.gone);
+  const node = (x) => ({ dataset: { wall: x.wall }, getAttribute: () => x.src, classList: { add: () => { x.gone = true; } }, remove: none });
+  Object.assign(c, { root: {}, setTimeout: none, preload: none, PRE: new Map(), $: (sel) => (sel === '#tv-bg' ? bg : now().map(node)[0]), $$: () => now().map(node) });
+  c.swapBg = vm.runInContext(`(() => { ${line(tv, 'heroOf')} ${line(tv, 'wallOf')} ${line(tv, 'BG_NOW')} ${fn(tv, 'swapBg')} return swapBg; })()`, c);
+  return now;
+}
+
+test('Big Picture keeps the old backdrop until a pack\'s covers are in', async () => {
+  const c = load([pack()]), asked = slowPictures(c), now = tvBackdrop(c);
+  c.swapBg(vm.runInContext("byId('p')", c));
+  assert.equal(asked.length, 4);
+  asked.slice(1).forEach((im) => im.ok());
+  await settled();
+  assert.equal(now()[0].src, 'old.jpg', 'one cover still to come');
+  asked[0].no();
+  await settled();
+  assert.deepEqual(now().map((x) => x.wall), ['c0.jpg|c1.jpg|c2.jpg|c3.jpg'], 'a cover that can\'t be had doesn\'t hold it back');
+});
+
+test('Big Picture skips a pack\'s covers that come in after the player moved on', async () => {
+  const c = load([pack(), { id: 's', name: 'Solo' }]), asked = slowPictures(c), now = tvBackdrop(c);
+  c.swapBg(vm.runInContext("byId('p')", c));
+  c.swapBg(vm.runInContext("byId('s')", c));
+  asked.forEach((im) => im.ok());
+  await settled();
+  assert.deepEqual(now().map((x) => x.html), ['<div class="tv-glow"></div>']);
+});
+
+// The phone's Big Picture backdrop, with the pictures in it.
+function phoneBackdrop(c) {
+  const box = { dataset: {}, children: [], appendChild(x) { x.remove = () => { box.children = box.children.filter((y) => y !== x); }; box.children.push(x); } };
+  Object.defineProperty(box, 'firstChild', { get: () => box.children[0] });
+  Object.defineProperty(box, 'innerHTML', { set(html) { box.children = []; box.appendChild({ wall: pics(html) }); } });
+  Object.assign(c, { el: { bpbg: box }, bpTone: none, document: { createElement: () => ({}) }, $$: () => box.children.filter((x) => x.src && !x.ld) });
+  c.bpBg = vm.runInContext(`(() => { const screenW = () => 400; ${line(phone, 'heroUrl')} ${line(phone, 'pageArt')} ${fn(phone, 'bpBg')} return bpBg; })()`, c);
+  return box;
+}
+const inBox = (box) => box.children.map((x) => (x.wall ? 'wall' : x.src.split('/').pop()));
+
+test('the phone keeps the old backdrop until the new one is in, to a pack and back', async () => {
+  const c = load([pack(), { id: 's', name: 'Solo', hero: 'solo.jpg' }]), asked = slowPictures(c), box = phoneBackdrop(c);
+  const at = (id) => c.bpBg(vm.runInContext(`byId('${id}')`, c));
+  at('s');
+  box.children[0].ld = true;
+  at('p');
+  await settled();
+  assert.deepEqual(inBox(box), ['solo.jpg']);
+  asked.forEach((im) => im.ok());
+  await settled();
+  assert.deepEqual(inBox(box), ['wall']);
+  at('s');
+  assert.deepEqual(inBox(box), ['wall', 'solo.jpg'], 'the covers stay under a picture still loading');
+});
+
+test('a backdrop passed over while it loaded is dropped, not the one that\'s in', () => {
+  const solo = (id) => ({ id, name: id, hero: id + '.jpg' });
+  const c = load([solo('a'), solo('b'), solo('d')]), box = phoneBackdrop(c);
+  const at = (id) => c.bpBg(vm.runInContext(`byId('${id}')`, c));
+  at('a');
+  box.children[0].ld = true;
+  at('b');
+  at('d');
+  assert.deepEqual(inBox(box), ['a.jpg', 'd.jpg']);
+});
+
+// The pack is selected, its first game's cover changes in the catalog, and it's shown again.
+async function coverChanges(c, asked, show) {
+  for (const cover of ['c0.jpg', 'new.jpg']) {
+    vm.runInContext(`index().ids.get('p--g0').cover = '${cover}'`, c);
+    show(vm.runInContext("byId('p')", c));
+    asked.splice(0).forEach((im) => im.ok());
+    await settled();
+  }
+}
+
+test('a new cover from the catalog changes the wall on the phone while the pack is selected', async () => {
+  const c = load([pack()]), asked = slowPictures(c), box = phoneBackdrop(c);
+  await coverChanges(c, asked, c.bpBg);
+  assert.equal(box.children[0].wall[0], 'new.jpg');
+});
+
+test('and in Big Picture', async () => {
+  const c = load([pack()]), asked = slowPictures(c), now = tvBackdrop(c);
+  await coverChanges(c, asked, c.swapBg);
+  assert.deepEqual(now().map((x) => x.wall), ['new.jpg|c1.jpg|c2.jpg|c3.jpg']);
+  c.swapBg(vm.runInContext("byId('p')", c));
+  assert.equal(asked.length, 0, 'nothing changed, so nothing is drawn again');
 });
 
 test('fewer than two covers: the pack\'s cover as before, else its name', () => {

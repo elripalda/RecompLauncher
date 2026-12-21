@@ -2621,10 +2621,22 @@ function slideKick(a) {
   const label = k.label || (a.featured ? t('Featured') : t('Popular right now'));
   return `<span class="kick sl-kind"${k.kind ? ` data-kind="${esc(k.kind)}"` : ''}>${k.kind === 'playing' ? '<i class="sl-live" aria-hidden="true"></i>' : ''}<b>${esc(label)}</b>${k.fact ? ` · ${esc(k.fact)}` : ''}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span>`;
 }
+// Which covers the wall behind a pack shows, as one text: another when any of them changes. '' for none.
+const wallKey = (a) => packWall(a, 'hero').join('|');
+// Resolves once every cover of that wall is in, or can't be had. At most WALL_MAX, the wall's first row.
+const WALL_W = 160;
+function wallReady(a) {
+  const coverIn = (c) => {
+    const im = new Image();
+    im.src = media(thumbOf(c, WALL_W));
+    return im.decode().catch(() => {});
+  };
+  return Promise.all(packWall(a, 'hero').map(coverIn));
+}
 // The dim wall of a pack's covers behind its page and its Home banner. '' when it has a background.
 function pageWall(a) {
   const wall = packWall(a, 'hero');
-  return wall.length ? `<div class="gp-wall" aria-hidden="true">${wallTiles(wall, 32, 160, 8)}</div>` : '';
+  return wall.length ? `<div class="gp-wall" aria-hidden="true">${wallTiles(wall, 32, WALL_W, 8)}</div>` : '';
 }
 function slider(feats) {
   return `<section class="slider" id="slider" aria-roledescription="carousel" aria-label="${esc(t('Featured'))}">${feats.map((a, i) => `<div class="slide${i === S.slide ? ' on' : ''}" data-i="${i}" aria-hidden="${i !== S.slide}">${pageWall(a) || pic(a.hero || a.cover, 'bg')}

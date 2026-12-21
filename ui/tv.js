@@ -715,7 +715,7 @@
     : `<div class="tv-full ${cls}" id="tv-bg">${wallOf(a) || (a && (a.hero || a.cover) ? `<img src="${esc(heroOf(a))}" alt="">` : '<div class="tv-glow"></div>')}<i class="tv-bokeh" aria-hidden="true"></i></div>`;
   // A pack with no background of its own: its games' covers, as on the desktop (packWall). Plain
   // tiles, drawn once: nothing on them moves with the focus.
-  const wallOf = (a) => { const w = packWall(a, 'hero'); return w.length ? `<div class="tv-wall" data-pack="${esc(a.id)}" aria-hidden="true">${wallTiles(w, 40, 160, 10)}</div>` : ''; };
+  const wallOf = (a) => { const w = packWall(a, 'hero'); return w.length ? `<div class="tv-wall" data-wall="${esc(wallKey(a))}" aria-hidden="true">${wallTiles(w, 40, WALL_W, 10)}</div>` : ''; };
   // `raw`: the title is HTML already (with a tag after it).
   const pageHead = (title, sub, raw) => `<div class="tv-head"><h2>${raw ? title : esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`;
   const row = (name, title, items) => `<section class="tv-sec" data-sec="${name}"><h3>${esc(title)}</h3><div class="tv-rowview"><div class="tv-row" data-row="${name}">${items}</div></div></section>`;
@@ -3655,15 +3655,16 @@
     const bg = $('#tv-bg', root);
     if (!bg || bg.classList.contains('amb')) return;
     const src = heroOf(a), wall = wallOf(a);
-    const want = wall ? a.id : src;
+    const want = wall ? wallKey(a) : src;
     TV.bgWant = want;
     const cur = $(BG_NOW, bg);
-    if (cur && (cur.dataset.pack || cur.getAttribute('src') || '') === want) return;
+    if (cur && (cur.dataset.wall || cur.getAttribute('src') || '') === want) return;
     const put = () => {
       if (TV.bgWant !== want || !bg.isConnected) return;
       for (const o of $$(BG_NOW, bg)) { o.classList.add('gone'); setTimeout(() => o.remove(), 380); }
       bg.insertAdjacentHTML('afterbegin', wall || (src ? `<img src="${esc(src)}" alt="" decoding="async">` : '<div class="tv-glow"></div>'));
     };
+    if (wall) return void wallReady(a).then(put);
     if (!src) return put();
     preload(src);
     const im = PRE.get(src);

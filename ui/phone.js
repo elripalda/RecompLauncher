@@ -3690,20 +3690,25 @@
   }
   function bpBg(a) {
     bpTone(a);
-    const wall = a ? pageWall(a) : '';
-    const box = el.bpbg, u = wall ? a.id : a ? pageArt(a) : '';
+    const wall = a ? wallKey(a) : '';
+    const box = el.bpbg, u = wall || (a ? pageArt(a) : '');
     if (!box || box.dataset.u === u) return;
     box.dataset.u = u;
     if (!u) return;
-    if (wall) { box.innerHTML = wall; return; }
+    // The backdrop that's in stays under the new one until that's in too. One still loading was passed over.
+    for (const old of $$('img:not(.ld)', box)) old.remove();
+    while (box.children.length > 1) box.firstChild.remove();
+    if (wall) {
+      const html = pageWall(a);
+      wallReady(a).then(() => { if (box.dataset.u === u) box.innerHTML = html; });
+      return;
+    }
     const pic = document.createElement('img');
     pic.alt = '';
     pic.decoding = 'async';
     if (!a.hero) pic.className = 'blur';
     pic.src = u;
     box.appendChild(pic);
-    while (box.children.length > 2) box.firstChild.remove();
-    for (const old of $$('.gp-wall', box)) old.remove();
   }
   // The section pill's light slides to the section picked, whatever its width.
   function bpThumb() {
