@@ -4500,7 +4500,11 @@ async function closeSetup(quiet) {
   SU.el.remove();
   SU.el = null;
   setupClosed(closingId);
+  const upd = SU.upd;
   SU.upd = false;
+  // The update window closed while another file was chosen: that pick is dropped (setup_end), so the
+  // setup is read again after it, and the next Play has the window as it was.
+  if (!quiet && upd && closingStage === 'steps') setupClosing.then(() => { forgetSetup(closingId); loadSetup(closingId); });
   if (!quiet && closingStage !== 'steps' && closingId) { forgetSetup(closingId); loadSetup(closingId); }
 }
 // A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
@@ -5068,8 +5072,9 @@ function coverLabelPush(a) {
 }
 function suDraw() {
   if (!SU.el) return;
-  // The update window's run: drawn small (update-build.js).
-  if (SU.upd) return updDraw();
+  // The update window's own stages: drawn small (update-build.js). Any other is drawn here.
+  if (SU.upd && updDraws()) return updDraw();
+  if (SU.upd) $('.modal', SU.el).classList.replace('upd', 'su');
   if (SU.stage !== 'run') { suDrive.stop(); suTickStop(); }
   if (SU.stage === 'steps') return ssDraw();
   const id = SU.id, a = byId(id) || { name: (S.library[id] || {}).name || id }, su = S.setup[id] || {};
