@@ -43,10 +43,14 @@ test('no tab for a game without a setup file', () => {
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const button = tv.match(/^ *(.*) \? btn\('g-set', /m)[1];
 const entry = tv.match(/\.\.\.\((.*?) \? \[\{ label: t\('Game settings'\)/)[1];
-function shows(condition, setup, shaders) {
-  const run = new Function('S', 'g', 'id', 'looksHere', `${hasSettings}; const su = S.setup[id]; return !!(${condition});`);
-  return run({ setup: { g: setup } }, { id: 'g' }, 'g', () => shaders);
+function shows(condition, setup, shaders, os = 'windows') {
+  const run = new Function('S', 'g', 'id', 'looksHere', 'ios', `${hasSettings}; const su = S.setup[id]; return !!(${condition});`);
+  return run({ setup: { g: setup } }, { id: 'g' }, 'g', () => shaders, () => os === 'ios');
 }
+
+test('Big Picture: no Game settings button on an iPhone, where a game\'s settings are out of reach', () => {
+  assert.equal(shows(button, { ...EMPTY, settings: [{ id: 'res' }] }, true, 'ios'), false);
+});
 
 for (const [name, condition] of [['button', button], ['Options entry', entry]]) {
   test(`Big Picture: no Game settings ${name} with nothing to set and no shaders`, () => {

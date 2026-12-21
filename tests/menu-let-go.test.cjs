@@ -21,7 +21,7 @@ async function controller() {
   const gp = { index: 0, id: 'standard controller', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
   const listeners = {};
   const context = vm.createContext({
-    S: { settings: {}, running: new Set() }, TV: { on: true }, android: () => false,
+    S: { settings: {}, running: new Set() }, TV: { on: true }, android: () => false, ios: () => false,
     nativeSeen: false, padsWindowOff: false, padsSaid: null, padsAnswer: Promise.resolve(false),
     invoke: async () => false,
     T: { event: { listen: (name, fn) => { listeners[name] = fn; return Promise.resolve(() => {}); } } },

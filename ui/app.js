@@ -9978,8 +9978,9 @@ const ARROW_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 // An update restart returns to the mode that was on screen.
 // Android has no desktop view: Big Picture mode with a controller or on a TV (no touch screen),
 // else the phone layout (phone.js).
-// iOS: the phone layout only (no Big Picture mode there yet).
-function startsInTV() { if (S.os === 'ios') return false; return S.os === 'android' ? padHere() || !touchHere() || droidHandheld() || !!S.settings.start_in_tv : !S.desktopArg && !!(S.settings.start_in_tv || S.bigArg); }
+// iOS: the same choice between the two, less what an iPhone or iPad never is (a TV box with no touch
+// screen, a handheld with a controller built in).
+function startsInTV() { if (S.os === 'ios') return padHere() || !!S.settings.start_in_tv; return S.os === 'android' ? padHere() || !touchHere() || droidHandheld() || !!S.settings.start_in_tv : !S.desktopArg && !!(S.settings.start_in_tv || S.bigArg); }
 // Android: what the launcher runs on (MainActivity tells it, android_device). A phone gets the phone
 // layout's own Big Picture mode; a tablet (600 or more across its smaller side) and a handheld with a
 // controller built in get the big-screen one, as on a PC, and a handheld starts in it.

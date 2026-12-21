@@ -23,7 +23,7 @@ async function controller(settings = {}, windowOff = false, { os = 'linux', plug
   const running = new Set();
   const context = vm.createContext({
     S: { settings, running }, TV: { on: true }, padsWindowOff: windowOff, padsSaid: null, padsAnswer: Promise.resolve(windowOff),
-    android: () => os === 'android',
+    android: () => os === 'android', ios: () => os === 'ios',
     invoke: async (name) => { assert.equal(name, 'pads_window_off'); asked.core++; return later; },
     T: { event: { listen: (name, fn) => { listeners[name] = fn; return Promise.resolve(() => {}); } } },
     window: { addEventListener: (name, fn) => { listeners['window:' + name] = fn; } },

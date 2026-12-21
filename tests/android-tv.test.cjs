@@ -67,8 +67,9 @@ test('A PC starts where its settings say, whatever is plugged in', () => {
 });
 
 test('a controller goes to the phone layout first while it is up (it asks, switches or keeps the phone view)', () => {
-  // Both ways a controller opens Big Picture mode on Android ask the phone layout first.
-  assert.match(tv, /if \(!TV\.on && android\(\) && window\.phonePad && window\.phoneOn && window\.phoneOn\(\)\) return void window\.phonePad\(b, kind\);/);
+  // Both ways a controller opens Big Picture mode on Android ask the phone layout first. An iPhone the same.
+  assert.match(tv, /if \(!TV\.on && mobile\(\) && window\.phonePad && window\.phoneOn && window\.phoneOn\(\)\) return void window\.phonePad\(b, kind\);/);
+  assert.match(tv, /const mobile = \(\) => android\(\) \|\| ios\(\);/);
   const plug = tv.slice(tv.indexOf("addEventListener('gamepadconnected'"), tv.indexOf("addEventListener('gamepaddisconnected'"));
   assert.match(plug, /if \(window\.phonePadHello\) return window\.phonePadHello\(\);/);
 });

@@ -26,6 +26,7 @@ function page({ decodes = ['webm'], settings = {}, noSound = false } = {}) {
   }
   const c = vm.createContext({
     S: { settings, noSound },
+    ios: () => false,
     Date,
     setTimeout: (f) => { f(); return 0; },
     window: { AudioContext: Ctx },

@@ -14,7 +14,7 @@ function desktop(padDesktop, os = 'windows') {
   const got = [];
   const c = vm.createContext({
     S: { os, settings: { pad_desktop: padDesktop } },
-    android: () => os === 'android',
+    android: () => os === 'android', mobile: () => os === 'android' || os === 'ios',
     TV: { on: false, hinted: true },
     lastPad: { b: '', t: 0 }, padTwin: () => false, padAt: 0,
     performance: { now: () => 10000 },
@@ -121,7 +121,7 @@ function phone(on, layout = false) {
   const got = [];
   const c = vm.createContext({
     S: { os: 'android', settings: {} },
-    android: () => true,
+    android: () => true, mobile: () => true,
     TV: { on: false, hinted: true },
     lastPad: { b: '', t: 0 }, padTwin: () => false, padAt: 0,
     performance: { now: () => 10000 },
