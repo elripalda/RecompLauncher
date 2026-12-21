@@ -85,7 +85,9 @@ test('no frame command waits on the main thread from the main thread', () => {
   assert.match(lib, /#\[tauri::command\(async\)\]\nfn ios_frame\(/);
   // The install hands the link over from async code, which waits without a thread.
   const ios = read('src-tauri/src/ios.rs');
-  assert.match(ios, /frame\.run_async\("open", json!\(\{ "url": link \}\)\)\.await/);
+  assert.match(ios, /frame\(app\)\?\.run_async\("open", json!\(\{ "url": link \}\)\)\.await/);
+  // Play asks for the game's app the same way.
+  assert.match(ios, /frame\(app\)\?\.run_async\("launch", json!\(\{ "bundles": ids \}\)\)\.await/);
 });
 
 test('a game is only kept once the store took its link', () => {

@@ -1,8 +1,8 @@
 //! The launcher's native iPhone frame. The tab bar at the bottom of the screen is iOS's own
 //! (`UITabBar`), so it gets Liquid Glass and everything else iOS gives its bars; the pages above it
 //! stay the launcher's. Taps on it come back to the page as `window.iosFrameTab(key)`.
-//! Also what only iOS can do for the page: its haptics, handing a link to another app, turning the
-//! screen, the status bar's colours, the clipboard and the keyboard. The Swift side
+//! Also what only iOS can do for the page: its haptics, handing a link to another app, opening a
+//! game's app, turning the screen, the status bar's colours, the clipboard and the keyboard. The Swift side
 //! (ios/Sources/FramePlugin.swift) says what each command takes and answers.
 
 use serde_json::Value;

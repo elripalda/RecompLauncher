@@ -4272,18 +4272,15 @@
  "Get Again": "รับอีกครั้ง",
  "Install With": "ติดตั้งด้วย",
  "Open It from Your Home Screen": "เปิดจากหน้าจอโฮม",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "เปิดเกมจากหน้าจอโฮม iPhone ไม่ให้แอปหนึ่งเปิดอีกแอปหนึ่ง",
  "The app that installs your games on this iPhone": "แอปที่ติดตั้งเกมของคุณบน iPhone เครื่องนี้",
  "This game has no iPhone version yet.": "เกมนี้ยังไม่มีเวอร์ชัน iPhone",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone ไม่ให้แอปหนึ่งติดตั้งอีกแอปหนึ่ง เลือกแอปที่จะติดตั้งเกมของคุณ ซึ่งจะเซ็นแต่ละเกมด้วย Apple ID ของคุณเอง คุณเปลี่ยนได้ในการตั้งค่า",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone ไม่ให้แอปหนึ่งเปิดอีกแอปหนึ่ง ถ้ายังไม่อยู่ที่นั่น ให้ติดตั้งให้เสร็จใน AltStore หรือ SideStore หรือรับอีกครั้ง",
  "Its release isn't on its project anymore.": "รุ่นของเกมนี้ไม่อยู่ในโปรเจกต์แล้ว",
  "Its release has no iPhone app in it anymore.": "รุ่นของเกมนี้ไม่มีแอป iPhone แล้ว",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "ไม่มี AltStore ใน iPhone เครื่องนี้ ติดตั้งก่อน หรือเลือก SideStore ในการตั้งค่า",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "ไม่มี SideStore ใน iPhone เครื่องนี้ ติดตั้งก่อน หรือเลือก AltStore ในการตั้งค่า",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "เวอร์ชันใหม่ติดตั้งแบบเดียวกับเวอร์ชันนี้: ดาวน์โหลดจาก recomplauncher.com แล้วเปิดด้วย AltStore หรือ SideStore เกมและการตั้งค่าของคุณยังอยู่",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "{device} ไม่ให้แอปหนึ่งติดตั้งอีกแอปหนึ่ง เลือกแอปที่จะติดตั้งเกมของคุณ ซึ่งจะเซ็นแต่ละเกมด้วย Apple ID ของคุณเอง คุณเปลี่ยนได้ในการตั้งค่า",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "{device} ไม่ให้แอปหนึ่งเปิดอีกแอปหนึ่ง ถ้าเกมยังไม่อยู่ที่นั่น ให้ติดตั้งให้เสร็จใน AltStore หรือ SideStore หรือรับอีกครั้ง",
  "Every setting goes back to how it started. Your games stay.": "ทุกการตั้งค่ากลับเป็นแบบเริ่มต้น เกมของคุณยังอยู่",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "เรียบและนิ่ง: ไม่มีภาพเบลอ แสงเรือง หรือลูกเล่นที่เคลื่อนไหว ลื่นขึ้นบนอุปกรณ์รุ่นเก่า",
  "Get This Version": "รับเวอร์ชันนี้",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "เกมของคุณจะแสดงที่นี่เมื่อคุณรับเกมแรก",
  "Your saved games and reviews follow you. It opens in your browser.": "เกมที่บันทึกไว้และรีวิวของคุณตามคุณไปทุกที่ เปิดในเบราว์เซอร์ของคุณ",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} ออกจากคลังของคุณแล้ว แอปของเกมจะยังอยู่บนหน้าจอโฮมจนกว่าคุณจะลบออกจากที่นั่น",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "จากนี้ {store} จะติดตั้งเกมให้ เมื่อเสร็จแล้ว เกมจะอยู่บนหน้าจอโฮม และคุณเปิดเกมจากที่นั่น"
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "จากนี้ {store} จะติดตั้งเกมให้ เมื่อเสร็จแล้ว เกมจะอยู่บนหน้าจอโฮม และคุณเปิดเกมจากที่นั่น",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "ตัวเปิดเกมเปิดเกมจากที่นี่ไม่ได้ ถ้าเกมยังไม่อยู่บนหน้าจอโฮม ให้ติดตั้งให้เสร็จใน AltStore หรือ SideStore หรือรับอีกครั้ง",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "ตัวเปิดเกมเปิดเกมไม่ได้ เปิดจากหน้าจอโฮม"
 }

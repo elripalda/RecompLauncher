@@ -1653,12 +1653,13 @@
     if (P.on) iosStoreSheet(id, tag); else if (window.tvIosStore) window.tvIosStore(id, tag);
     return false;
   };
-  // iOS: a game sent from here lives on the Home Screen, where it's opened.
+  // iOS: Play couldn't open the game (app.js iosPlay). It lives on the Home Screen, where it's
+  // opened, unless the store hasn't finished installing it.
   function iosHomeSheet(id) {
     const a = appOf(id);
     if (!a) return;
     sheet(`${sheetHead(a)}<h2 class="ph-disp" style="margin-top:14px">${esc(t('Open It from Your Home Screen'))}</h2>
-      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(tf('An {device} doesn\'t let one app open another. If the game isn\'t there yet, finish installing it in AltStore or SideStore, or get it again.', { device: DEVICE }))}</p>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('The launcher couldn\'t open it from here. If the game isn\'t on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>
       <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1" data-act="ios-again" data-id="${esc(id)}" data-tag="${esc((S.library[id] || {}).tag || '')}">${ic('downloads', 's')}${esc(t('Get Again'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1">${esc(t('OK'))}</button></div>`);
     // Big Picture: the controller starts on OK, so a second press of the button that pressed Play
     // closes this instead of sending the game to the store again.
@@ -3005,7 +3006,7 @@
       case 'share': return shareGame(id);
       case 'update': buzz(); await updateGame(id); return refresh();
       case 'update-all': buzz(); for (const a of updatesList()) await updateGame(a.id); return refresh();
-      case 'play': buzz('ok'); if (IOS) return iosHomeSheet(id); return playGame(id);
+      case 'play': buzz('ok'); if (IOS) return iosPlay(id, iosHomeSheet); return playGame(id);
       case 'cancel': await cancelDownload(id); return soon();
       case 'resume': resumeDl(id); return refresh();
       case 'uninstall': {

@@ -324,6 +324,42 @@ pub fn ios_view(cat: &mut Value) {
     }
 }
 
+/// iOS: the id of the game's app (`ios.bundle`, which the website reads from the release's .ipa), ""
+/// when the list doesn't give one. Only what an id is made of is taken: it's handed to iOS as it is.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub fn ios_bundle(entry: &Value) -> String {
+    let bundle = entry.get("ios").and_then(|i| i.get("bundle")).and_then(Value::as_str).unwrap_or("").trim();
+    let plain = bundle.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    if !plain {
+        return String::new();
+    }
+    bundle.to_string()
+}
+
+/// iOS: the ids the game's app can have on this iPhone, in the order Play tries them. The app is
+/// installed under the id its project gave it, or under that id with the signer's team after it
+/// (`<bundle>.<TEAM>`), which is what AltStore and SideStore install it as. `teams`: the teams this
+/// launcher was signed by, which is the same account that signed the game.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub fn ios_bundle_ids(bundle: &str, teams: &[String]) -> Vec<String> {
+    let bundle = bundle.trim();
+    if bundle.is_empty() {
+        return vec![];
+    }
+    let mut ids = vec![bundle.to_string()];
+    for team in teams.iter().map(|t| t.trim()) {
+        let is_team = !team.is_empty() && team.chars().all(|c| c.is_ascii_alphanumeric());
+        let id = format!("{bundle}.{team}");
+        // An id that already ends in the team is the signed one: the team isn't added twice.
+        let signed = bundle.ends_with(&format!(".{team}"));
+        if !is_team || signed || ids.contains(&id) {
+            continue;
+        }
+        ids.push(id);
+    }
+    ids
+}
+
 /// An entry the website lists only for iOS: an iPhone build and no other system.
 fn ios_only(e: &Value) -> bool {
     e.get("ios").is_some_and(Value::is_object) && e.get("systems").and_then(Value::as_array).is_none_or(|s| s.is_empty())
@@ -1687,6 +1723,49 @@ mod tests {
         let again = cat.clone();
         super::ios_view(&mut cat);
         assert_eq!(cat, again);
+    }
+
+    #[test]
+    fn ios_bundle_is_the_id_the_list_gives() {
+        let e = serde_json::json!({ "ios": { "bundle": " dev.twilitrealm.dusk " } });
+        assert_eq!(super::ios_bundle(&e), "dev.twilitrealm.dusk");
+        assert_eq!(super::ios_bundle(&serde_json::json!({ "ios": { "asset": "*.ipa" } })), "");
+        assert_eq!(super::ios_bundle(&serde_json::json!({ "id": "pc" })), "");
+    }
+
+    #[test]
+    fn ios_bundle_is_nothing_when_it_isnt_an_id() {
+        let e = serde_json::json!({ "ios": { "bundle": "com.x/../y?z" } });
+        assert_eq!(super::ios_bundle(&e), "");
+    }
+
+    #[test]
+    fn ios_bundle_ids_are_the_games_own_then_one_per_team() {
+        let teams = ["ABCDE12345".to_string(), "ZYXWV98765".to_string()];
+        let ids = super::ios_bundle_ids("com.solarcookies.retip", &teams);
+        assert_eq!(ids, ["com.solarcookies.retip", "com.solarcookies.retip.ABCDE12345", "com.solarcookies.retip.ZYXWV98765"]);
+    }
+
+    #[test]
+    fn ios_bundle_ids_without_a_team_are_the_games_own() {
+        assert_eq!(super::ios_bundle_ids("com.silenthill.port", &[]), ["com.silenthill.port"]);
+    }
+
+    #[test]
+    fn ios_bundle_ids_skip_a_team_twice_and_one_that_isnt_a_team() {
+        let teams = ["ABCDE12345".to_string(), "ABCDE12345".to_string(), String::new(), "a.b".to_string()];
+        assert_eq!(super::ios_bundle_ids("com.x.game", &teams), ["com.x.game", "com.x.game.ABCDE12345"]);
+    }
+
+    #[test]
+    fn ios_bundle_ids_dont_add_the_team_to_an_id_that_ends_in_it() {
+        let teams = ["ABCDE12345".to_string()];
+        assert_eq!(super::ios_bundle_ids("com.x.game.ABCDE12345", &teams), ["com.x.game.ABCDE12345"]);
+    }
+
+    #[test]
+    fn ios_bundle_ids_are_none_without_a_bundle() {
+        assert!(super::ios_bundle_ids(" ", &["ABCDE12345".to_string()]).is_empty());
     }
 
     #[test]

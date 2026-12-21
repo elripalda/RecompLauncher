@@ -4272,18 +4272,15 @@
  "Get Again": "Отримати знову",
  "Install With": "Встановлювати через",
  "Open It from Your Home Screen": "Відкрийте її з початкового екрана",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "Відкрийте гру з початкового екрана. На iPhone одна програма не може відкрити іншу.",
  "The app that installs your games on this iPhone": "Програма, яка встановлює ваші ігри на цей iPhone",
  "This game has no iPhone version yet.": "Ця гра ще не має версії для iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "На iPhone одна програма не може встановити іншу. Виберіть програму, яка встановлює ваші ігри: вона підписує кожну вашим Apple ID. Це можна змінити в Параметрах.",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "На iPhone одна програма не може відкрити іншу. Якщо гри там ще немає, завершіть встановлення в AltStore або SideStore чи отримайте її знову.",
  "Its release isn't on its project anymore.": "Його випуску більше немає в проєкті.",
  "Its release has no iPhone app in it anymore.": "У його випуску більше немає програми для iPhone.",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "AltStore немає на цьому iPhone. Спершу встановіть його або виберіть SideStore у Параметрах.",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "SideStore немає на цьому iPhone. Спершу встановіть його або виберіть AltStore у Параметрах.",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "Нова версія встановлюється так само, як ця: завантажте її з recomplauncher.com і відкрийте в AltStore або SideStore. Ваші ігри й налаштування залишаться.",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "На {device} одна програма не може встановити іншу. Виберіть програму, яка встановлює ваші ігри: вона підписує кожну вашим Apple ID. Це можна змінити в Параметрах.",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "На {device} одна програма не може відкрити іншу. Якщо гри там ще немає, завершіть встановлення в AltStore або SideStore чи отримайте її знову.",
  "Every setting goes back to how it started. Your games stay.": "Усі налаштування повернуться до початкових. Ваші ігри залишаться.",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "Пласко й спокійно: без розмиття, світіння та рухомих елементів. Плавніше на старих пристроях.",
  "Get This Version": "Отримати цю версію",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "Ваші ігри з’являться тут, щойно ви отримаєте першу.",
  "Your saved games and reviews follow you. It opens in your browser.": "Ваші збережені ігри й відгуки завжди з вами. Відкриється в браузері.",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} більше не у вашій бібліотеці. Програма гри залишиться на початковому екрані, доки ви не видалите її там.",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Далі гру встановить {store}. Коли він закінчить, гра з’явиться на початковому екрані — звідти її й відкривайте."
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "Далі гру встановить {store}. Коли він закінчить, гра з’явиться на початковому екрані — звідти її й відкривайте.",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "Лаунчер не зміг відкрити її звідси. Якщо гри ще немає на початковому екрані, завершіть встановлення в AltStore або SideStore чи отримайте її знову.",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "Лаунчер не зміг відкрити гру. Відкрийте її з початкового екрана."
 }

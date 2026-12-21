@@ -4272,18 +4272,15 @@
  "Get Again": "重新取得",
  "Install With": "安裝方式",
  "Open It from Your Home Screen": "請從主畫面開啟",
- "Open the game from your Home Screen. iPhones don't let one app open another.": "請從主畫面開啟遊戲。iPhone 不允許一個 App 開啟另一個 App。",
  "The app that installs your games on this iPhone": "在這台 iPhone 上安裝遊戲的 App",
  "This game has no iPhone version yet.": "這款遊戲還沒有 iPhone 版本。",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone 不允許一個 App 安裝另一個 App。請選擇用來安裝遊戲的 App：它會用你自己的 Apple ID 為每款遊戲簽署。你可以在設定中更改。",
- "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone 不允許一個 App 開啟另一個 App。如果它還不在主畫面上，請在 AltStore 或 SideStore 中完成安裝，或重新取得。",
  "Its release isn't on its project anymore.": "它的版本已不在專案中。",
  "Its release has no iPhone app in it anymore.": "它的版本中已沒有 iPhone App。",
  "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.": "這台 iPhone 上沒有 AltStore。請先安裝它，或在設定中選擇 SideStore。",
  "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.": "這台 iPhone 上沒有 SideStore。請先安裝它，或在設定中選擇 AltStore。",
  "A new version installs the way this one did: get it from recomplauncher.com and open it with AltStore or SideStore. Your games and settings stay.": "新版本的安裝方式和這次一樣：從 recomplauncher.com 取得，然後用 AltStore 或 SideStore 開啟。你的遊戲和設定都會保留。",
  "An {device} doesn't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "{device} 不允許一個 App 安裝另一個 App。請選擇用來安裝遊戲的 App：它會用你自己的 Apple ID 為每款遊戲簽署。你可以在設定中更改。",
- "An {device} doesn't let one app open another. If the game isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "{device} 不允許一個 App 開啟另一個 App。如果遊戲還不在主畫面上，請在 AltStore 或 SideStore 中完成安裝，或重新取得。",
  "Every setting goes back to how it started. Your games stay.": "所有設定恢復到最初的樣子。你的遊戲會保留。",
  "Flat and still: no blurs, glows or moving extras. Smoother on older devices.": "扁平、靜止：沒有模糊、光暈和動態裝飾。在舊裝置上更流暢。",
  "Get This Version": "取得此版本",
@@ -4310,5 +4307,7 @@
  "Your games show up here once you get one.": "取得遊戲後，它們會顯示在這裡。",
  "Your saved games and reviews follow you. It opens in your browser.": "你收藏的遊戲和評價隨你而行。會在瀏覽器中開啟。",
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} 已從收藏庫移除。它的 App 會留在主畫面上，直到你在那裡刪除它。",
- "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "接下來由 {store} 完成安裝。安裝好後，遊戲會出現在主畫面上，從那裡開啟即可。"
+ "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "接下來由 {store} 完成安裝。安裝好後，遊戲會出現在主畫面上，從那裡開啟即可。",
+ "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "啟動器無法從這裡開啟它。如果遊戲還不在主畫面上，請在 AltStore 或 SideStore 中完成安裝，或重新取得。",
+ "The launcher couldn't open the game. Open it from your Home Screen.": "啟動器無法開啟遊戲。請從主畫面開啟。"
 }

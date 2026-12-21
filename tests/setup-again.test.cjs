@@ -82,7 +82,7 @@ test('Big Picture\'s X sheet leaves out Play (the big button) and puts Setup Opt
   assert.match(tv, /\.\.\.\(m && !m\.play \? \[m\] : \[\]\),\n\s+\.\.\.setupItem,/);
   // Every Play in Big Picture goes through play(), which is playGame() everywhere but on an iPhone.
   assert.match(tv, /t\('Play'\), icon: 'play', play: true, run: \(\) => play\(id\)/);
-  assert.match(tv, /const play = \(id\) => \(ios\(\) \? iosHome\(id\) : playGame\(id\)\);/);
+  assert.match(tv, /const play = \(id\) => \(ios\(\) \? iosPlay\(id, iosHome\) : playGame\(id\)\);/);
 });
 
 test('Big Picture marks a new option on Setup Options and on the Options button', () => {
