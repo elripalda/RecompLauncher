@@ -15,13 +15,14 @@ const read = (f) => fs.readFileSync(path.join(UI, f), 'utf8');
 const html = read('index.html');
 
 // droid.js as the page runs it from <head>: what it marks and what it writes into the page.
-function head(os) {
+function head(os, then = '') {
   const cls = new Set(), written = [];
   const vp = { content: 'width=device-width' };
   const c = vm.createContext({ navigator: { userAgent: 'Mozilla/5.0 (Linux; like Android 4.4) Mobile Safari/605.1.15' }, document: { documentElement: { classList: { add: (x) => cls.add(x) } }, write: (h) => written.push(h), querySelector: (q) => (q === 'meta[name=viewport]' ? vp : null) } });
   c.window = c;
   if (os) vm.runInContext(`Object.defineProperty(window, '__RL_OS__', { value: '${os}' });`, c);
   vm.runInContext(read('droid.js'), c);
+  if (then) vm.runInContext(then, c);
   return { droid: cls.has('droid'), written: written.join(''), viewport: vp.content };
 }
 
@@ -56,8 +57,18 @@ test('phone.js still starts on Android', () => {
 });
 
 test('an iPhone gets the phone layout too, drawn under the clock and the Home bar', () => {
-  assert.deepEqual(head('ios'), { droid: true, written: '<link rel="stylesheet" href="phone.css">', viewport: 'width=device-width,initial-scale=1,viewport-fit=cover' });
+  assert.deepEqual(head('ios'), { droid: true, written: '<link rel="stylesheet" href="phone.css">', viewport: 'initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,shrink-to-fit=no' });
   assert.ok(runPhone('ios').touched.includes('document.getElementById'));
+});
+
+// One scale, the same for the smallest and the largest allowed: a pinch, a double tap or a text field
+// can't zoom the page, and iOS can't shrink it. The phone layout picks the scale (phone.js fit).
+test('an iPhone\'s page is held at the one scale the phone layout asks for', () => {
+  assert.equal(head('ios', 'window.iosScale(0.90762)').viewport, 'initial-scale=0.90762,minimum-scale=0.90762,maximum-scale=0.90762,user-scalable=no,viewport-fit=cover,shrink-to-fit=no');
+});
+
+test('only an iPhone\'s page can be scaled that way', () => {
+  for (const os of ['android', 'windows', 'linux', 'macos', '']) assert.throws(() => head(os, 'window.iosScale(2)'), /iosScale is not a function/, os || 'no answer');
 });
 
 // The web view's name says nothing reliable about the system (#708). A web engine's version may be
