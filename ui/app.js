@@ -10845,10 +10845,11 @@ async function crashModal(p) {
   // What players found for this crash, and whether the update before it is the likely cause.
   const fixSaid = knownFix(a, said + '\n' + String(p.said || ''), g.tag);
   // The line a recomp's runtime writes when it stops itself ("FATAL: …"): the cause, in its words.
+  // A bare "FATAL:" says nothing, so the line before it counts.
   // Not the memory figures some runtimes print after every fatal error ("FATAL: memory: process N MiB
   // resident"): the error is the line before them. A memory commit that failed is a cause and stays.
   const memoryFigures = /\bFATAL: memory: (?:this )?process \d+ (?:MiB|MB)\b/;
-  const fatalLines = (String((log && log[1]) || '').match(/^.*\bFATAL:.*$/gm) || []).filter((l) => !memoryFigures.test(l));
+  const fatalLines = (String((log && log[1]) || '').match(/^.*\bFATAL:[ \t]*\S.*$/gm) || []).filter((l) => !memoryFigures.test(l));
   const fatalLine = (fatalLines.pop() || '').trim().slice(0, 300);
   const bad = badVersion(a, g.tag);
   const goBack = !fix && !modName && (bad ? (bad.use || g.prev_tag) : updateBroke(g) ? g.prev_tag : '');

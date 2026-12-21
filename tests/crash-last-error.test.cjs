@@ -45,3 +45,17 @@ test('a memory commit that failed is the error, and is shown', async () => {
   const line = await lastError(70, 300, ['FATAL: memory: commit heap 0x1000+0x100000 failed']);
   assert.equal(line, 'FATAL: memory: commit heap 0x1000+0x100000 failed');
 });
+
+// #1467: the end of its log as it was printed.
+test('a bare "FATAL:" and the older memory line don\'t hide the error before them', async () => {
+  const line = await lastError(70, 2522, [
+    'FATAL: vk: vkWaitSemaphores failed (-4; device lost?)',
+    '[host] fatal: memory commit: this process 12868 MB, the system 56122 of 60705 MB',
+    'FATAL:',
+  ]);
+  assert.equal(line, 'FATAL: vk: vkWaitSemaphores failed (-4; device lost?)');
+});
+
+test('a log with only a bare "FATAL:" shows no last error', async () => {
+  assert.equal(await lastError(70, 10, ['FATAL:', 'FATAL: ']), '');
+});
