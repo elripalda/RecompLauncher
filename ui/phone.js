@@ -8,9 +8,10 @@
 // morph(), so covers stay, nothing blinks and nothing jumps under the finger. Everything is laid
 // out at one design size and scaled to the screen (see fit()).
 (function () {
-  // Android only. On Windows, Linux and Mac nothing here runs: no listener, timer or event of the
-  // phone layout is there to empty the desktop's Saves list or ask for achievements twice (droid.js).
-  if (window.__RL_OS__ !== 'android') return;
+  // Android and iOS only. On Windows, Linux and Mac nothing here runs: no listener, timer or event of
+  // the phone layout is there to empty the desktop's Saves list or ask for achievements twice (droid.js).
+  if (window.__RL_OS__ !== 'android' && window.__RL_OS__ !== 'ios') return;
+  const IOS = window.__RL_OS__ === 'ios';
   const root = document.getElementById('phone');
   if (!root) return;
 
@@ -912,6 +913,7 @@
         <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div>`),
       cat: () => panel('cat', '', `${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
         ${PC_DISCOVERY ? srow(t('PC Discovery'), t('Look through the recomps that play on a computer too, in the Catalog and search, and save them for your PC.'), sw('pcdisc', pcOn())) : ''}
+        ${IOS ? srow(t('Install With'), t('The app that installs your games on this iPhone'), `<div class="ph-pick" style="width:210px">${seg('iosstore', IOS_STORES.map((s) => esc(s[1])), iosStore() === 'sidestore' ? 1 : 0)}</div>`) : ''}
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
         ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
@@ -1548,6 +1550,24 @@
     el.sheet.style.transform = '';
     el.scrim.classList.remove('on');
   }
+  // iOS: iPhones don't let one app install another, so Get hands the game to AltStore or SideStore
+  // (ios.rs). The store is asked for once, before the first game, and can be changed in Settings.
+  const IOS_STORES = [['altstore', 'AltStore'], ['sidestore', 'SideStore']];
+  const iosStore = () => { const k = ui().ios_store; return IOS_STORES.some((s) => s[0] === k) ? k : ''; };
+  function iosStoreSheet(id) {
+    const pick = (s) => `<button type="button" class="ph-btn ${s[0] === 'altstore' ? 'pri' : 'sec'} wide ph-press" data-act="ios-store" data-store="${s[0]}" data-id="${esc(id || '')}">${esc(s[1])}</button>`;
+    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('downloads')}</span><h2 class="ph-disp">${esc(t('Install With'))}</h2>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('iPhones don\'t let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.'))}</p>
+      <div class="ph-col" style="gap:10px">${IOS_STORES.map(pick).join('')}<button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button></div>`);
+  }
+  // iOS: a game sent from here lives on the Home Screen, where it's opened.
+  function iosHomeSheet(id) {
+    const a = appOf(id);
+    if (!a) return;
+    sheet(`${sheetHead(a)}<h2 class="ph-disp" style="margin-top:14px">${esc(t('Open It from Your Home Screen'))}</h2>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('iPhones don\'t let one app open another. If it isn\'t there yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>
+      <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1" data-act="install" data-id="${esc(id)}">${ic('downloads', 's')}${esc(t('Get Again'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1">${esc(t('OK'))}</button></div>`);
+  }
   const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
   // A game's quick menu: from its page's dots, or a long press on its cover anywhere.
   function menuSheet(id) {
@@ -1852,13 +1872,14 @@
   // that's how a player goes back to an older version when a new one broke something.
   const sameTag = (x, y) => String(x || '').trim().replace(/^v/i, '').toLowerCase() === String(y || '').trim().replace(/^v/i, '').toLowerCase();
   const wildRe = (pat) => new RegExp('^' + String(pat).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+  const ipaIn = (x, a) => { const pat = (a.assets || {}).ios; const re = pat ? wildRe(pat) : null; return (x.assets || []).some((f) => /\.ipa$/i.test(f.name || '') && (!re || re.test(f.name))); };
   const apkIn = (x, a) => { const pat = (a.assets || {}).android; const re = pat ? wildRe(pat) : null; return (x.assets || []).some((f) => /\.apk$/i.test(f.name || '') && (!re || re.test(f.name))); };
   function relsSheet(id) {
     const a = appOf(id);
     if (!a || !a.repo) return;
     P.rels = id;
     const r = relsFor(a.repo);
-    const lib = S.library[id], droid = S.os === 'android';
+    const lib = S.library[id];
     const on = relPickOn(id, r && r.list);
     // While a newer list is read, the one it had stays.
     const list = !r.loading || r.list.length ? shownRels(r.list, 15, lib && lib.tag, on) : null;
@@ -1866,7 +1887,7 @@
       const latest = a.tag ? sameTag(x.tag_name, a.tag) : n === 0;
       const have = !!lib && !!lib.tag && sameTag(x.tag_name, lib.tag);
       const tags = [latest ? `<span class="ph-tag acc">${esc(t('Latest Version'))}</span>` : '', have ? `<span class="ph-tag">${esc(t('Installed'))}</span>` : '', x.prerelease ? `<span class="ph-tag">${esc(t('Pre-release'))}</span>` : ''].join('');
-      const can = !have && !a.local && (droid ? apkIn(x, a) : true);
+      const can = !have && !a.local && (IOS ? ipaIn(x, a) : apkIn(x, a));
       const pick = can ? `<button type="button" class="ph-btn sec wide ph-press" data-act="rel-pick" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${ic('downloads', 's')}${esc(latest ? t('Install This Version') : lib ? t('Go Back to This Version') : t('Install This Version'))}</button>` : '';
       return `<div class="ph-relx${n ? '' : ' open'}"><button type="button" class="ph-relh ph-press" data-act="rel-t" aria-expanded="${n ? 'false' : 'true'}"><span class="ph-col ph-grow"><b dir="auto">${esc(x.name || x.tag_name)}</b><span class="ph-vtags">${tags}</span><small class="ph-mut">${esc([x.name && x.name !== x.tag_name ? x.tag_name : '', date(x.published_at)].filter(Boolean).join(' · '))}</small></span>${ic('chev', 's chv')}</button>
         <div class="ph-relb">${x.body ? `<div class="ph-md md">${md(x.body)}</div>` : `<p class="ph-mut">${esc(t('No notes for this one.'))}</p>`}${pick}</div></div>`;
@@ -2433,11 +2454,23 @@
     if (changed && el.pager) relayout();
   }
   async function syncInsets() {
+    if (IOS) { edges = Object.assign({}, edges, iosInsets()); return fit(); }
     if (S.os !== 'android') return fit();
     try { edges = Object.assign({ top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 }, await invoke('android_insets')); } catch (e) { /* the last known sizes stay */ }
     fit();
   }
   window.phoneInsets = () => { if (P.on) syncInsets(); };
+  // iOS: the room the clock, the camera and the Home bar take, from the web view's safe area (the
+  // page is laid out under them, viewport-fit=cover in droid.js).
+  function iosInsets() {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(probe);
+    const cs = getComputedStyle(probe), n = (v) => parseFloat(v) || 0;
+    const got = { top: n(cs.paddingTop), right: n(cs.paddingRight), bottom: n(cs.paddingBottom), left: n(cs.paddingLeft) };
+    probe.remove();
+    return got;
+  }
   // The announcement bar's button, for a game the launcher has (announce.js), and a tap on a handheld's
   // second screen (second.js): a sheet open over the page goes first.
   window.phoneGame = (id) => { if (!P.on) return; if (P.sheet) closeSheet(); openGame(id); };
@@ -2578,10 +2611,11 @@
       case 'search': return openSearch();
       case 'search-close': return closeSearch();
       case 'search-cons': closeSearch(); return openSub({ t: 'cons', pc: false });
-      case 'install': buzz(); await startInstall(id); return refresh();
+      case 'install': buzz(); if (IOS && !iosStore()) return iosStoreSheet(id); await startInstall(id); return refresh();
+      case 'ios-store': buzz(); closeSheet(); await save('ios_store', b.dataset.store); if (id) await startInstall(id); return refresh();
       case 'update': buzz(); await updateGame(id); return refresh();
       case 'update-all': buzz(); for (const a of updatesList()) await updateGame(a.id); return refresh();
-      case 'play': buzz('ok'); return playGame(id);
+      case 'play': buzz('ok'); if (IOS) return iosHomeSheet(id); return playGame(id);
       case 'cancel': await cancelDownload(id); return soon();
       case 'resume': resumeDl(id); return refresh();
       case 'uninstall':
@@ -2814,6 +2848,7 @@
     if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawSettings(); }
+    if (key === 'iosstore') { await save('ios_store', IOS_STORES[i][0]); drawSettings(); }
     if (key === 'rows') { await save('phone_rows', i ? 'wide' : null); return drawView('home'); }
     if (key === 'libview') { await save('phone_libview', [null, 'wide', 'list'][i] || null); return drawView('library'); }
   }

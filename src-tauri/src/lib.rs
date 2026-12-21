@@ -9,6 +9,8 @@
 pub mod ach;
 #[cfg(target_os = "android")]
 pub mod android;
+#[cfg(target_os = "ios")]
+pub mod ios;
 pub mod adopt;
 pub mod xex;
 mod appimage;
@@ -600,11 +602,14 @@ fn replacement<'a>(fresh: &'a [Release], was_pre: bool, have: &str, fits: impl F
     (!same_tag(&r.tag_name, have)).then_some(r)
 }
 
-#[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables))]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unreachable_code, unused_variables))]
 async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, tag: Option<String>, file: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
     // Android installs the game's app through Android itself.
     #[cfg(target_os = "android")]
     return android::install(app, st, id, tag, cancel).await;
+    // iOS hands the game's app to AltStore or SideStore.
+    #[cfg(target_os = "ios")]
+    return ios::install(app, st, id, tag, cancel).await;
     let picked_tag = tag.is_some();
     let report = |p: Progress| tell_install(app, p);
     report(Progress::new(id, "prepare", 0, 0));
@@ -1793,11 +1798,14 @@ fn uninstall(st: State<'_, App>, id: String, delete_files: bool, keep_saves: Opt
     uninstall_game(&st, id, delete_files, keep_saves)
 }
 
-#[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables))]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unreachable_code, unused_variables))]
 fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<bool>) -> Res<Value> {
     // Android uninstalls the game's app, after its own question.
     #[cfg(target_os = "android")]
     return android::uninstall(st, &id);
+    // iOS: the game only leaves the Library (the Home Screen keeps the app until the player deletes it).
+    #[cfg(target_os = "ios")]
+    return ios::uninstall(st, &id);
     // Marked first, so a second call (test control, another window) can't start on the same folder.
     let Some(_uninstalling) = start_uninstalling(st, &id) else { return Err(Error::Msg(UNINSTALLING.into())) };
     // Asked once it's marked: a mod that takes its turn from now on sees the uninstall
@@ -7711,10 +7719,10 @@ fn system_needs(p: &profile::Profile, g: &Installed) -> Option<(sysneeds::OsNeed
 /// The minimum and recommended PC a game gives (`system` in its recomplauncher.json), for its page:
 /// the installed release's file, or before install the catalog's copy of the release it would get.
 /// Only shown, as the developer wrote it: nothing of it is checked against this PC. None when the
-/// file gives none, and on Android (a PC's needs say nothing about a phone).
+/// file gives none, and on Android and iOS (a PC's needs say nothing about a phone).
 #[tauri::command(async)]
 fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requirements> {
-    if cfg!(target_os = "android") {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
         return None;
     }
     // One game of a recomp that carries several: the recomp's file says it for all of them.
@@ -8273,7 +8281,7 @@ fn discord_info(st: &App, id: &str) -> (String, String, String) {
 // Async so it runs inside the async runtime, which starting and watching a process needs.
 // With `replace`, any other game that's running is closed first.
 #[tauri::command]
-#[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables))]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unreachable_code, unused_variables))]
 async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Option<bool>, program: Option<String>) -> Res<()> {
     // Android opens the game's app.
     #[cfg(target_os = "android")]
@@ -8282,6 +8290,9 @@ async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Op
         let id = recomp_of(&st, &id);
         return android::open(&app, &st, &id);
     }
+    // iOS can't open another app: the player opens it from the Home Screen.
+    #[cfg(target_os = "ios")]
+    return Err(Error::Msg(ios::OPEN_FROM_HOME.into()));
     let from_big_picture = big_picture.unwrap_or(false);
     BIG_PICTURE.store(from_big_picture, Ordering::Relaxed);
     // One game of a recomp that carries several starts the recomp (start_game picks the game).

@@ -4268,5 +4268,13 @@
  "{name} is installed.": "Плагин {name} установлен.",
  "{site} and its subdomains": "{site} и его поддомены",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Сейчас все плагины выключены. Включите их снова в разделе «Настройки > Плагины» на рабочем столе.",
- "That plugin was uninstalled, so it wasn't updated.": "Этот плагин был удалён, поэтому он не обновлён."
+ "That plugin was uninstalled, so it wasn't updated.": "Этот плагин был удалён, поэтому он не обновлён.",
+ "Get Again": "Получить снова",
+ "Install With": "Устанавливать через",
+ "Open It from Your Home Screen": "Откройте её с экрана «Домой»",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Откройте игру с экрана «Домой». На iPhone одно приложение не может открыть другое.",
+ "The app that installs your games on this iPhone": "Приложение, которое устанавливает ваши игры на этот iPhone",
+ "This game has no iPhone version yet.": "У этой игры пока нет версии для iPhone.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "На iPhone одно приложение не может установить другое. Выберите приложение, которое устанавливает ваши игры: оно подписывает каждую вашим Apple ID. Это можно изменить в Настройках.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "На iPhone одно приложение не может открыть другое. Если игры там ещё нет, завершите установку в AltStore или SideStore или получите её снова."
 }

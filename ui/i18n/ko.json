@@ -4268,5 +4268,13 @@
  "{name} is installed.": "{name}을(를) 설치했습니다.",
  "{site} and its subdomains": "{site} 및 하위 도메인",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "지금은 모든 플러그인이 꺼져 있습니다. 데스크톱의 설정 > 플러그인에서 다시 켜세요.",
- "That plugin was uninstalled, so it wasn't updated.": "그 플러그인은 제거되어 업데이트되지 않았습니다."
+ "That plugin was uninstalled, so it wasn't updated.": "그 플러그인은 제거되어 업데이트되지 않았습니다.",
+ "Get Again": "다시 받기",
+ "Install With": "설치에 사용할 앱",
+ "Open It from Your Home Screen": "홈 화면에서 여세요",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "홈 화면에서 게임을 여세요. iPhone에서는 한 앱이 다른 앱을 열 수 없습니다.",
+ "The app that installs your games on this iPhone": "이 iPhone에 게임을 설치하는 앱",
+ "This game has no iPhone version yet.": "이 게임은 아직 iPhone 버전이 없습니다.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone에서는 한 앱이 다른 앱을 설치할 수 없습니다. 게임을 설치할 앱을 고르세요. 각 게임을 내 Apple ID로 서명합니다. 설정에서 바꿀 수 있습니다.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone에서는 한 앱이 다른 앱을 열 수 없습니다. 아직 없다면 AltStore나 SideStore에서 설치를 마치거나 다시 받으세요."
 }

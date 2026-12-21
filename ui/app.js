@@ -13,7 +13,7 @@ function screenLabels(su) {
 }
 
 const GENRES = { action: N_('Action'), adventure: N_('Adventure'), platformer: N_('Platformers'), racing: N_('Racing'), fighting: N_('Fighting'), shooter: N_('Shooters'), sports: N_('Sports'), rpg: N_('RPG'), puzzle: N_('Puzzle') };
-const OS_NAME = { windows: 'Windows', macos: 'Mac', linux: 'Linux', android: 'Android' };
+const OS_NAME = { windows: 'Windows', macos: 'Mac', linux: 'Linux', android: 'Android', ios: 'iOS' };
 // Text for searching: lower case and without accents, so "pokemon" finds Pokémon.
 const fold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // Search: accents folded and punctuation as spaces, so "sky racer", "skyracer" and "Sky-Racer!!"
@@ -297,7 +297,7 @@ const copyGoneText = (id) => updateBuildDue(id) ? t('Your copy isn\'t needed: it
 // game_support), and not skipped. Otherwise the game asks for it itself on its first start.
 // A game of a multi-game recomp is set up as its recomp is.
 // (Never on Android: a game there is an app that keeps its own files, out of the launcher's reach.)
-const feedsCopy = (a) => S.os !== 'android' && S.easy.has(a.parent || a.id);
+const feedsCopy = (a) => !(S.os === 'android' || S.os === 'ios') && S.easy.has(a.parent || a.id);
 // Turnkey: the launcher sets it up for the player, with no setup steps on its first start.
 const turnkey = (a) => !!a && !a.soon && feedsCopy(a);
 // A game shown as an Easy Setup game (the tile badge and game page tag, the Easy Setup filter, the
@@ -7073,10 +7073,10 @@ function enterStill(main) {
 function render(keepScroll) {
   // Records set from an answer about one of a recomp's games go back on the recomp, and its games' records follow.
   expandLib();
-  // Android never shows the desktop view (it's Big Picture mode or the phone layout, see phone.css):
-  // its pages aren't built, measured or their pictures fetched. The theme is kept, and the phone
-  // layout follows whatever changed, as the desktop view would have.
-  if (S.os === 'android') { paintTheme(); paintIsland(); if (window.phoneRefresh) window.phoneRefresh(); return; }
+  // Android and iOS never show the desktop view (it's Big Picture mode or the phone layout, see
+  // phone.css): its pages aren't built, measured or their pictures fetched. The theme is kept, and the
+  // phone layout follows whatever changed, as the desktop view would have.
+  if (S.os === 'android' || S.os === 'ios') { paintTheme(); paintIsland(); if (window.phoneRefresh) window.phoneRefresh(); return; }
   const main = $('#main'), top = main.scrollTop;
   const v = S.view;
   // Typing in a search: it keeps its text, caret and focus across a redraw.
@@ -8180,7 +8180,7 @@ function applyLighter() {
   const st = S.settings || {};
   // A phone or TV box draws lighter by default too, as a handheld PC does: their graphics chips are
   // small next to a PC's, and the moving backdrop and blurs are what cost the most.
-  document.body.classList.toggle('lighter', st.lighter == null ? !!S.handheld || S.os === 'android' : !!st.lighter);
+  document.body.classList.toggle('lighter', st.lighter == null ? !!S.handheld || (S.os === 'android' || S.os === 'ios') : !!st.lighter);
   // Nothing animates: Lighter Launcher turned on by the player, or the system asking for less
   // motion. Not on Linux, where game-mode sessions on handhelds ask for that by default and the
   // menus would stop moving; Lighter Launcher still turns it off there. A handheld that's lighter
@@ -9975,7 +9975,8 @@ const ARROW_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 // An update restart returns to the mode that was on screen.
 // Android has no desktop view: Big Picture mode with a controller or on a TV (no touch screen),
 // else the phone layout (phone.js).
-function startsInTV() { return S.os === 'android' ? padHere() || !touchHere() || droidHandheld() || !!S.settings.start_in_tv : !S.desktopArg && !!(S.settings.start_in_tv || S.bigArg); }
+// iOS: the phone layout only (no Big Picture mode there yet).
+function startsInTV() { if (S.os === 'ios') return false; return S.os === 'android' ? padHere() || !touchHere() || droidHandheld() || !!S.settings.start_in_tv : !S.desktopArg && !!(S.settings.start_in_tv || S.bigArg); }
 // Android: what the launcher runs on (MainActivity tells it, android_device). A phone gets the phone
 // layout's own Big Picture mode; a tablet (600 or more across its smaller side) and a handheld with a
 // controller built in get the big-screen one, as on a PC, and a handheld starts in it.
@@ -12868,13 +12869,15 @@ function pageError(what, e) {
   if (['played', 'time', 'az', 'game'].includes((S.settings.ui || {}).lib_sort)) S.lib.sort = S.settings.ui.lib_sort;
   startDraw();
   // Android opens Big Picture mode or the phone layout straight away, without first-time setup
-  // (folders, the PC's own options), and fills in as the list comes.
-  const droid = loaded && S.os === 'android';
+  // (folders, the PC's own options), and fills in as the list comes. iOS opens the phone layout.
+  const droid = loaded && (S.os === 'android' || S.os === 'ios');
   if (droid && !S.settings.asked_location) await saveSettings({ asked_location: true }, true);
+  // iOS has none of the phone layout's first-time steps (they're Android's permissions).
+  if (droid && S.os === 'ios' && !S.settings.setup_done) await saveSettings({ setup_done: true }, true);
   if (droid) {
     // Big Picture (tv.js) and the phone layout (phone.js) load after this file: both are in once the page is.
     if (document.readyState === 'loading') await new Promise((ok) => addEventListener('DOMContentLoaded', ok, { once: true }));
-    S.droidDev = await invoke('android_device').catch(() => null);
+    if (S.os === 'android') S.droidDev = await invoke('android_device').catch(() => null);
     // The phone layout has its own short first-time setup (phone.js); Big Picture on a TV or with a
     // controller starts straight away.
     if (!S.settings.setup_done && startsInTV()) await saveSettings({ setup_done: true }, true);

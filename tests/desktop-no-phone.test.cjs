@@ -71,6 +71,6 @@ test('no page script decides the system from the web view', () => {
 });
 
 test('the system the page goes by is the launcher\'s answer', () => {
-  assert.match(read('droid.js'), /window\.__RL_OS__ === 'android'/);
-  assert.match(read('phone.js'), /^\(function \(\) \{\n(?:\s*\/\/.*\n)*\s*if \(window\.__RL_OS__ !== 'android'\) return;/m);
+  assert.match(read('droid.js'), /window\.__RL_OS__ === 'android' \|\| window\.__RL_OS__ === 'ios'/);
+  assert.match(read('phone.js'), /^\(function \(\) \{\n(?:\s*\/\/.*\n)*\s*if \(window\.__RL_OS__ !== 'android' && window\.__RL_OS__ !== 'ios'\) return;/m);
 });

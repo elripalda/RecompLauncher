@@ -4268,5 +4268,13 @@
  "{name} is installed.": "ติดตั้ง {name} แล้ว",
  "{site} and its subdomains": "{site} และโดเมนย่อย",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "ตอนนี้ปลั๊กอินทั้งหมดปิดอยู่ เปิดอีกครั้งได้ที่ การตั้งค่า > ปลั๊กอิน ในโหมดเดสก์ท็อป",
- "That plugin was uninstalled, so it wasn't updated.": "ปลั๊กอินนั้นถูกถอนการติดตั้งแล้ว จึงไม่ได้อัปเดต"
+ "That plugin was uninstalled, so it wasn't updated.": "ปลั๊กอินนั้นถูกถอนการติดตั้งแล้ว จึงไม่ได้อัปเดต",
+ "Get Again": "รับอีกครั้ง",
+ "Install With": "ติดตั้งด้วย",
+ "Open It from Your Home Screen": "เปิดจากหน้าจอโฮม",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "เปิดเกมจากหน้าจอโฮม iPhone ไม่ให้แอปหนึ่งเปิดอีกแอปหนึ่ง",
+ "The app that installs your games on this iPhone": "แอปที่ติดตั้งเกมของคุณบน iPhone เครื่องนี้",
+ "This game has no iPhone version yet.": "เกมนี้ยังไม่มีเวอร์ชัน iPhone",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone ไม่ให้แอปหนึ่งติดตั้งอีกแอปหนึ่ง เลือกแอปที่จะติดตั้งเกมของคุณ ซึ่งจะเซ็นแต่ละเกมด้วย Apple ID ของคุณเอง คุณเปลี่ยนได้ในการตั้งค่า",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone ไม่ให้แอปหนึ่งเปิดอีกแอปหนึ่ง ถ้ายังไม่อยู่ที่นั่น ให้ติดตั้งให้เสร็จใน AltStore หรือ SideStore หรือรับอีกครั้ง"
 }

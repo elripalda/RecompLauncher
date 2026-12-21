@@ -29,6 +29,9 @@ pub fn os_now() -> &'static str {
     } else if cfg!(target_os = "android") {
         // Android games are APKs (assets.android in the Android catalog), never the Linux builds.
         "android"
+    } else if cfg!(target_os = "ios") {
+        // iPhone games are IPAs (assets.ios, catalog::ios_view).
+        "ios"
     } else {
         "linux"
     }

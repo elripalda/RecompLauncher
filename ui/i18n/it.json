@@ -4268,5 +4268,13 @@
  "{name} is installed.": "{name} è installato.",
  "{site} and its subdomains": "{site} e i suoi sottodomini",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Ora tutti i plugin sono disattivati. Riattivali in Impostazioni > Plugin sul desktop.",
- "That plugin was uninstalled, so it wasn't updated.": "Quel plugin è stato disinstallato, quindi non è stato aggiornato."
+ "That plugin was uninstalled, so it wasn't updated.": "Quel plugin è stato disinstallato, quindi non è stato aggiornato.",
+ "Get Again": "Ottieni di nuovo",
+ "Install With": "Installa con",
+ "Open It from Your Home Screen": "Aprilo dalla schermata Home",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Apri il gioco dalla schermata Home. L'iPhone non permette a un'app di aprirne un'altra.",
+ "The app that installs your games on this iPhone": "L'app che installa i tuoi giochi su questo iPhone",
+ "This game has no iPhone version yet.": "Questo gioco non ha ancora una versione per iPhone.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "L'iPhone non permette a un'app di installarne un'altra. Scegli l'app che installa i tuoi giochi: firma ognuno con il tuo ID Apple. Puoi cambiarla nelle Impostazioni.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "L'iPhone non permette a un'app di aprirne un'altra. Se non c'è ancora, completa l'installazione in AltStore o SideStore, oppure ottienilo di nuovo."
 }

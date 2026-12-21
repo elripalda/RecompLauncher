@@ -118,7 +118,7 @@ async function signIn(create) {
   } else {
     invoke('open_url', { url: s.url }).catch(() => {});
     box = modal(`<div class="signin"><h2>${esc(create ? t('Create your account') : t('Sign in'))}</h2>
-      <p>${esc(S.os === 'android' ? t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this phone.') : t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this PC.'))}</p>
+      <p>${esc((S.os === 'android' || S.os === 'ios') ? t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this phone.') : t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this PC.'))}</p>
       <div class="signin-two"><div class="signin-qr" aria-hidden="true">${s.qr}</div><div class="signin-code"><small>${esc(t('On another device? Scan the code, or go to recomplauncher.com/activate and type:'))}</small><b>${esc(s.code)}</b></div></div>
       <p class="signin-st" data-st><span class="spinr"></span>${esc(t('Waiting for you to sign in…'))}</p>
       <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="open">${esc(t('Open the browser again'))}</button></div></div>`, (x) => {
@@ -990,8 +990,8 @@ async function pickCloudAll() {
 async function askCloudAll() {
   const ui = S.settings.ui || {};
   if (cloudAsked || ui.cloud_all != null || !S.settings.setup_done) return;
-  // A phone's games are Android apps: their saves are their own, out of the launcher's reach.
-  if (S.os === 'android') return;
+  // A phone's games are Android or iPhone apps: their saves are their own, out of the launcher's reach.
+  if (S.os === 'android' || S.os === 'ios') return;
   if (!(S.account && S.account.signedIn) || document.body.classList.contains('first-run')) return;
   cloudAsked = true;
   await noModal();

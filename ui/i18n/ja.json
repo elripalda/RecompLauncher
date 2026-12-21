@@ -4268,5 +4268,13 @@
  "{name} is installed.": "{name} をインストールしました。",
  "{site} and its subdomains": "{site} とそのサブドメイン",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "いまはすべてのプラグインがオフです。デスクトップの「設定 > プラグイン」で再びオンにできます。",
- "That plugin was uninstalled, so it wasn't updated.": "そのプラグインはアンインストールされたため、アップデートされませんでした。"
+ "That plugin was uninstalled, so it wasn't updated.": "そのプラグインはアンインストールされたため、アップデートされませんでした。",
+ "Get Again": "もう一度入手",
+ "Install With": "インストールに使うアプリ",
+ "Open It from Your Home Screen": "ホーム画面から開いてください",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "ホーム画面からゲームを開いてください。iPhone では、あるアプリから別のアプリを開けません。",
+ "The app that installs your games on this iPhone": "この iPhone にゲームをインストールするアプリ",
+ "This game has no iPhone version yet.": "このゲームにはまだ iPhone 版がありません。",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "iPhone では、あるアプリから別のアプリをインストールできません。ゲームをインストールするアプリを選んでください。各ゲームはあなた自身の Apple ID で署名されます。これは設定で変更できます。",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "iPhone では、あるアプリから別のアプリを開けません。まだホーム画面にない場合は、AltStore か SideStore でインストールを終えるか、もう一度入手してください。"
 }

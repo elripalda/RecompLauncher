@@ -4268,5 +4268,13 @@
  "{name} is installed.": "Плагін {name} встановлено.",
  "{site} and its subdomains": "{site} та його піддомени",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Зараз усі плагіни вимкнено. Увімкніть їх знову в розділі «Налаштування > Плагіни» на робочому столі.",
- "That plugin was uninstalled, so it wasn't updated.": "Цей плагін було видалено, тому його не оновлено."
+ "That plugin was uninstalled, so it wasn't updated.": "Цей плагін було видалено, тому його не оновлено.",
+ "Get Again": "Отримати знову",
+ "Install With": "Встановлювати через",
+ "Open It from Your Home Screen": "Відкрийте її з початкового екрана",
+ "Open the game from your Home Screen. iPhones don't let one app open another.": "Відкрийте гру з початкового екрана. На iPhone одна програма не може відкрити іншу.",
+ "The app that installs your games on this iPhone": "Програма, яка встановлює ваші ігри на цей iPhone",
+ "This game has no iPhone version yet.": "Ця гра ще не має версії для iPhone.",
+ "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "На iPhone одна програма не може встановити іншу. Виберіть програму, яка встановлює ваші ігри: вона підписує кожну вашим Apple ID. Це можна змінити в Параметрах.",
+ "iPhones don't let one app open another. If it isn't there yet, finish installing it in AltStore or SideStore, or get it again.": "На iPhone одна програма не може відкрити іншу. Якщо гри там ще немає, завершіть встановлення в AltStore або SideStore чи отримайте її знову."
 }
