@@ -56,3 +56,64 @@ test('the game\'s own usage line still gets its folder picked', async () => {
   const html = await crashWindow('C:\\Games\\g\\game.exe', ['Usage: game.exe --game <folder with code/ content/ meta/>']);
   assert.ok(html.includes(PICK));
 });
+
+// The game prints its own name in many ways; each of these is still the game.
+const ownNames = [
+  ['a path with spaces (#1345)', 'D:\\The Legend of Zelda Tears of the Kingdom PC\\game\\totk.exe', 'usage: D:\\The Legend of Zelda Tears of the Kingdom PC\\game\\totk.exe [--exefs <dir>] [--romfs <dir>]'],
+  ['a path with spaces, no "usage:"', 'D:\\My Games\\totk.exe', 'D:\\My Games\\totk.exe --romfs <dir>'],
+  ['a file name with spaces', 'C:\\g\\My Game.exe', '"C:\\g\\My Game.exe" --data <dir>'],
+  ['bracketed options before it (#1600)', 'larp.exe', 'Usage: larp.exe [OPTIONS] --game-dir <dir> <COMMAND>'],
+  ['no .exe (#1031)', 'fepor-recomp.exe', 'fepor-recomp [OPTIONS] --game-dir <dir>'],
+  ['./', '/home/x/game', './game --data <dir>'],
+  ['.x86_64', '/home/x/game.x86_64', '/home/x/game.x86_64 --data <dir>'],
+  ['.x86_64 left out', '/home/x/game.x86_64', './game --data <dir>'],
+  ['the program inside an AppImage', '/home/x/Game-x86_64.AppImage', 'game --data <dir>'],
+  ['a start script', '/home/x/game.sh', 'game --data <dir>'],
+  ['another option before it', 'game.exe', 'game.exe [--fullscreen] --seconds S --data <dir>'],
+  ['another name in its usage line', '/home/x/Start.AppImage', 'usage: game --data <dir>'],
+];
+for (const [what, exe, line] of ownNames) {
+  test(`the game named with ${what} gets its folder picked`, async () => {
+    const html = await crashWindow(exe, [line]);
+    assert.ok(html.includes(PICK));
+    assert.ok(!html.includes('Set Game Executable'));
+  });
+}
+
+const otherPrograms = [
+  ['a tool in a path', './tools/extract --data <dir>'],
+  ['a tool whose name starts with the game\'s', 'game-builder --data <dir>'],
+  ['a tool whose name ends with the game\'s', 'build-game --data <dir>'],
+  ['a script run "with" the option', 'run tools/extract.py with --firmware <dir>'],
+  ['a script\'s second option', 'run tools/extract.py --in <dir> and --out <dir>'],
+  ['a tool named after the game\'s own option', 'specify --lang <code>, or run tools/extract.py --in <dir>'],
+];
+for (const [what, line] of otherPrograms) {
+  test(`${what} doesn't get a folder picked`, async () => {
+    const html = await crashWindow('game.exe', [line]);
+    assert.ok(!html.includes(PICK));
+  });
+}
+
+// These lines, as the games print them, name no folder in <…>: nothing to pick one for.
+const noFolder = [
+  ['#1345', 'totk.exe', 'usage: D:\\The Legend of Zelda Tears of the Kingdom PC\\game\\totk.exe [--exefs DIR] [--romfs DIR] [--profile DIR]'],
+  ['#1600, #1376', 'larp.exe', 'Usage: larp.exe [OPTIONS] <COMMAND>'],
+  ['#1031', 'fepor-recomp', 'Usage: fepor-recomp [OPTIONS] <COMMAND>'],
+];
+for (const [issue, exe, line] of noFolder) {
+  test(`${issue}: a usage line without a folder option gets none picked`, async () => {
+    const html = await crashWindow(exe, [line]);
+    assert.ok(!html.includes(PICK));
+  });
+}
+
+test('a line with a tool\'s option and the game\'s picks the folder for the game\'s', async () => {
+  const html = await crashWindow('game.exe', ['Run tools/x.py --in <dir>, or specify --game-dir <directory>.']);
+  assert.ok(html.includes(PICK));
+});
+
+test('starting the game "with" an option is the game\'s own', async () => {
+  const html = await crashWindow('game.exe', ['Start game.exe with --game-dir <directory>.']);
+  assert.ok(html.includes(PICK));
+});
