@@ -5,10 +5,12 @@
 //       [--devices "iPhone 16,iPad (A16)"]
 //
 // For each simulator: makes it, starts it, installs the app, starts the app with test control on
-// (docs/TEST-CONTROL.md), follows the start-up, then walks the screens (steps.cjs), taking each
-// picture once the page says it's there. Logs, the page's own errors and what the page knows about
-// the screen are kept beside the pictures. One simulator going wrong doesn't stop the others.
-// Ends with 1 when the app didn't start somewhere, a step failed or a script in the page stopped.
+// (docs/TEST-CONTROL.md), follows the start-up, goes through first-time setup, then walks the
+// screens (steps.cjs), taking each picture once the page says it's there. Logs, the page's own
+// errors and what the page knows about the screen are kept beside the pictures, and that is
+// checked against what iOS says (facts.cjs). One simulator going wrong doesn't stop the others.
+// Ends with 1 when the app didn't start somewhere, a step failed or its screen was covered, the
+// page doesn't keep clear of the screen's edges, or a script in the page stopped.
 // See README.md here.
 'use strict';
 
@@ -19,6 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const control = require('./control.cjs');
 const devices = require('./devices.cjs');
+const factsCheck = require('./facts.cjs');
 const steps = require('./steps.cjs');
 
 // Pictures are kept small: the results live in a branch of the repository. These are the widths
@@ -32,6 +35,10 @@ const hurry = Number(process.env.TOUR_HURRY) || 1;
 const START_WAIT = 120000 / hurry;
 const STEP_WAIT = 60000;
 const GIVE_UP_AFTER = 3;
+// A fresh install opens first-time setup about half a second after its start-up screen goes.
+const SETUP_WAIT = 4000 / hurry;
+// Setup has five pages on an iPhone. One that never ends mustn't keep its simulator for good.
+const SETUP_PAGES = 10;
 // The parts iOS draws (the tab bar coming back) move on their own clock: the page can't say when
 // they've stopped, so each picture waits this long after the page's answer.
 const NATIVE_SETTLE = 400 / hurry;
@@ -166,7 +173,7 @@ function fail(res, why) {
 function words(got) {
   const out = [];
   for (const [k, v] of Object.entries(got)) {
-    if (['stillMoving', 'pictures', 'at', 'skipped', 'turn'].includes(k)) continue;
+    if (['stillMoving', 'pictures', 'at', 'skipped', 'turn', 'inFront'].includes(k)) continue;
     out.push(`${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`);
   }
   const pics = got.pictures || {};
@@ -288,6 +295,15 @@ function running(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
+// Where a start's time went, from the page's own clock in its last answer (the simulator's clock is
+// this Mac's): how long after the app was started (t0) the page began loading, and how long after
+// that the answer was given. Nulls when the page never said.
+function startTimes(state, t0) {
+  const said = !!state && Number.isFinite(state.timeOrigin) && Number.isFinite(state.now);
+  if (!said) return { pageBeganMs: null, sinceMs: null };
+  return { pageBeganMs: Math.round(state.timeOrigin - t0), sinceMs: Math.round(state.now) };
+}
+
 // The start-up: pictures from the first moment, and the page asked where it has got to until its
 // start-up screen has gone. Answers how it ended.
 async function startUp(dev, res, at, info, env, filmed) {
@@ -304,18 +320,42 @@ async function startUp(dev, res, at, info, env, filmed) {
   };
   const t0 = Date.now();
   let state = null, lastError = '', answered = false, again = false, second = false, wall = false, first = true;
+  // Where the page has got to, null while it doesn't answer.
+  const look = async () => {
+    try {
+      const said = await control.evalIn(at, steps.PROBE, {}, 3000);
+      answered = true;
+      lastError = '';
+      return said;
+    } catch (e) {
+      lastError = e.message;
+      return null;
+    }
+  };
   while (Date.now() - t0 < START_WAIT) {
     const ms = Date.now() - t0;
-    if (first) note(res, 'boot-first', 'OK', await picture(dev, 'boot-first'), `${ms} ms after the app was started`);
-    else if (!second && ms >= 1000) { second = true; note(res, 'boot-1s', 'OK', await picture(dev, 'boot-1s'), `${ms} ms after the app was started`); }
+    // A simulator's picture takes a second or so to come, so these say when theirs was asked for.
+    if (first) note(res, 'boot-first', 'OK', await picture(dev, 'boot-first'), `asked for ${ms} ms after the app was started`);
+    else if (!second && ms >= 1000) { second = true; note(res, 'boot-1s', 'OK', await picture(dev, 'boot-1s'), `asked for ${ms} ms after the app was started`); }
     else if (filmed && dev.frames < MAX_FRAMES) await frameOf(dev, ms);
     first = false;
-    try { state = await control.evalIn(at, steps.PROBE, {}, 3000); answered = true; lastError = ''; } catch (e) { state = null; lastError = e.message; }
-    if (state && state.wall && !wall) { wall = true; note(res, 'boot-loading', 'OK', await picture(dev, 'boot-loading'), `the start-up screen, ${Date.now() - t0} ms after the app was started`); }
-    if (state && state.booted) return { booted: true, ms: Date.now() - t0, launch };
+    state = await look();
+    // The start-up screen's picture is only taken while the page says that screen is up. The page
+    // is asked again once the picture is in: a start-up screen that went while the picture was on
+    // its way isn't in it, and the line says so.
+    if (state && state.wall && !wall) {
+      wall = true;
+      const asked = Date.now() - t0;
+      const file = await picture(dev, 'boot-loading');
+      const took = Date.now() - t0 - asked;
+      state = await look();
+      const gone = state && !state.wall ? '; the start-up screen had gone by the time the picture was taken' : '';
+      note(res, 'boot-loading', 'OK', file, `the start-up screen, up ${asked} ms after the app was started; the picture took ${took} ms${gone}`);
+    }
+    if (state && state.booted) return { booted: true, ms: Date.now() - t0, launch, times: startTimes(state, t0) };
     // Only an app that doesn't answer is asked after: its process may be gone.
     if (!state && launch.exited && !(await alive())) {
-      if (again || answered || ms > 20000) return { died: true, ms, launch, state, lastError };
+      if (again || answered || ms > 20000) return { died: true, ms, launch, state, lastError, times: startTimes(state, t0) };
       // simctl gave up attaching before the app ever answered: started once more, the plain way.
       again = true;
       say(`simctl launch --console-pty ended with ${launch.code} before the app answered: starting it again without the console`);
@@ -326,7 +366,7 @@ async function startUp(dev, res, at, info, env, filmed) {
     }
     await sleep(filmed ? 60 : 250);
   }
-  return { booted: false, ms: Date.now() - t0, launch, state, lastError };
+  return { booted: false, ms: Date.now() - t0, launch, state, lastError, times: startTimes(state, t0) };
 }
 
 // An app that is running but never got past its start-up: what its page has on screen, and one
@@ -343,33 +383,65 @@ async function stuck(dev, res, at) {
   note(res, 'boot-timeout-later', 'FAILED', await picture(dev, 'boot-timeout-later'), `${Math.round(STUCK_LOOK_AGAIN / 1000)} s after that`);
 }
 
+// What the page knows about the screen it's on, kept as `file` beside the pictures, and checked
+// against what iOS says (facts.cjs). `about` goes in front of what's wrong: the step that left the
+// screen this way, when one did.
+async function factsOf(dev, res, at, file, about) {
+  let facts = null;
+  try { facts = await control.evalIn(at, steps.FACTS, {}, 30000); } catch (e) { fail(res, `${about}the page couldn't say what screen it's on: ${e.message}`); return null; }
+  say(`FACTS ${res.name} | ${file} | ${JSON.stringify(facts)}`);
+  fs.writeFileSync(path.join(dev.dir, file), JSON.stringify(facts, null, 2) + '\n');
+  const found = factsCheck.check(facts);
+  for (const f of found.failures) fail(res, about + f);
+  for (const n of found.notes) res.notes.push(about + n);
+  return facts;
+}
+
 async function step(dev, res, at, s) {
   let got = null, error = '';
   try { got = await control.evalIn(at, steps.code(s.step), s.args || {}, STEP_WAIT); } catch (e) { error = e.message; }
   await sleep(NATIVE_SETTLE);
-  const file = await picture(dev, s.name, { rotate: upright(got), full: s.name === 'home' });
-  if (error) { note(res, s.name, 'FAILED', file, error); fail(res, `${s.name}: ${error}`); }
-  else if (got.skipped) note(res, s.name, 'SKIPPED', file, got.skipped);
-  else note(res, s.name, 'OK', file, words(got) + (s.sideways ? `; the simulator's picture was ${dev.lastPicture}` : ''));
-  if (!file) res.notes.push(`no picture could be taken of ${s.name}`);
-  if (s.sideways) await control.evalIn(at, steps.UPRIGHT, { turned: !!got && !got.skipped }, 30000).catch((e) => res.notes.push(`after ${s.name} the screen may have stayed sideways (${e.message})`));
+  // A step that only learns what it's looking at as it runs names its picture from its answer.
+  const name = got && s.nameOf ? s.nameOf(got) : s.name;
+  const file = await picture(dev, name, { rotate: upright(got), full: name === 'home' });
+  // The picture shows what was in front, not the screen the step went to: that isn't OK.
+  const covered = got && got.inFront ? `${got.inFront} was covering it` : '';
+  if (error) { note(res, name, 'FAILED', file, error); fail(res, `${name}: ${error}`); }
+  else if (got.skipped) note(res, name, 'SKIPPED', file, [got.skipped, covered].filter(Boolean).join('; '));
+  else if (covered) { note(res, name, 'FAILED', file, [covered, words(got)].filter(Boolean).join('; ')); fail(res, `${name}: ${covered}`); }
+  else note(res, name, 'OK', file, words(got) + (s.sideways ? `; the simulator's picture was ${dev.lastPicture}` : ''));
+  if (!file) res.notes.push(`no picture could be taken of ${name}`);
+  // Read while the screen is still the way the step left it.
+  if (s.facts && got && !got.skipped) await factsOf(dev, res, at, `facts-${s.facts}.json`, `${name}: `);
+  if (s.sideways) await control.evalIn(at, steps.UPRIGHT, { turned: !!got && !got.skipped }, 30000).catch((e) => res.notes.push(`after ${name} the screen may have stayed sideways (${e.message})`));
   return got;
 }
 
-async function walk(dev, res, at) {
-  try {
-    res.facts = await control.evalIn(at, steps.FACTS, {}, 30000);
-    say(`FACTS ${res.name} | ${JSON.stringify(res.facts)}`);
-    fs.writeFileSync(path.join(dev.dir, 'facts.json'), JSON.stringify(res.facts, null, 2) + '\n');
-    if (res.facts.os !== 'ios' || res.facts.stateOs !== 'ios') fail(res, `the page was told it's on "${res.facts.os}" and its state says "${res.facts.stateOs}", not ios`);
-    if (!/\bios\b/.test(res.facts.htmlClass)) fail(res, `the page isn't marked as iOS (its class is "${res.facts.htmlClass}")`);
-    // iOS's own tab bar, asked through its plugin. No answer is how the app once froze on its first screen.
-    for (const [cmd, got] of Object.entries(res.facts.iosFrame || {})) {
-      if (got.error) fail(res, `iOS's tab bar didn't answer the page (ios_frame ${cmd}: ${got.error})`);
-    }
-  } catch (e) {
-    fail(res, `the page couldn't say what screen it's on: ${e.message}`);
+// First-time setup, which a fresh install opens over Home: a picture of each of its pages, then
+// it's closed the way a player closes it. Left open, it would be all that every later picture
+// shows.
+async function setUp(dev, res, at) {
+  let seen = null;
+  try { seen = await control.evalIn(at, steps.SETUP_SHOWS, { wait: SETUP_WAIT }, SETUP_WAIT + 20000); } catch (e) { fail(res, `the page couldn't say whether first-time setup was open: ${e.message}`); return; }
+  if (!seen.showing) {
+    const why = seen.doneBefore === false ? ', though the settings say it has not been done' : ': it had been done before';
+    note(res, 'setup', 'SKIPPED', '', `first-time setup did not open in ${Math.round(SETUP_WAIT / 1000)} s${why}`);
+    return;
   }
+  for (let page = 0; page < SETUP_PAGES; page++) {
+    // A page that couldn't be looked at has said why, as any step does.
+    if (!(await step(dev, res, at, steps.SETUP_PAGE))) return;
+    let moved = null;
+    try { moved = await control.evalIn(at, steps.SETUP_NEXT, {}, 30000); } catch (e) { fail(res, `first-time setup: ${e.message}`); return; }
+    if (moved.closed) return;
+  }
+  fail(res, `first-time setup still had a page after ${SETUP_PAGES} of them: it was left open`);
+}
+
+async function walk(dev, res, at) {
+  res.facts = await factsOf(dev, res, at, 'facts.json', '');
+  if (res.facts && (res.facts.os !== 'ios' || res.facts.stateOs !== 'ios')) fail(res, `the page was told it's on "${res.facts.os}" and its state says "${res.facts.stateOs}", not ios`);
+  if (res.facts && !/\bios\b/.test(res.facts.htmlClass)) fail(res, `the page isn't marked as iOS (its class is "${res.facts.htmlClass}")`);
   const seen = {};
   let failedInARow = 0;
   // Answers false once the page has stopped answering, so its simulator doesn't wait out every step.
@@ -390,7 +462,7 @@ async function walk(dev, res, at) {
 let filmedToHome = false;
 
 async function runDevice(dev, i, app, info, out) {
-  const res = { name: dev.name, slug: devices.slug(dev.name), role: dev.role, os: dev.os, points: `${dev.w}x${dev.h}`, steps: [], failures: [], notes: [], errors: [], facts: null, startedInMs: null };
+  const res = { name: dev.name, slug: devices.slug(dev.name), role: dev.role, os: dev.os, points: `${dev.w}x${dev.h}`, steps: [], failures: [], notes: [], errors: [], facts: null, startedInMs: null, pageBeganMs: null, startUpScreenMs: null };
   Object.assign(dev, { app, count: 0, frames: 0, udid: '', dir: path.join(out, res.slug), tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'ios-sim-')) });
   fs.mkdirSync(dev.dir, { recursive: true });
   const startedAt = Date.now();
@@ -426,10 +498,14 @@ async function runDevice(dev, i, app, info, out) {
     const env = Object.assign({}, process.env, { SIMCTL_CHILD_RECOMPLAUNCHER_TEST_CONTROL: at.token, SIMCTL_CHILD_RECOMPLAUNCHER_TEST_CONTROL_PORT: String(at.port), SIMCTL_CHILD_RUST_BACKTRACE: '1' });
     const start = await startUp(dev, res, at, info, env, filmed);
     launch = start.launch;
+    // Known for a start that never ended too: it says whether the wait was before the page or in it.
+    res.pageBeganMs = start.times.pageBeganMs;
     if (start.booted) {
       filmedToHome = filmedToHome || filmed;
       res.startedInMs = start.ms;
-      note(res, 'booted', 'OK', await picture(dev, 'booted'), `Home, as it first shows, ${start.ms} ms after the app was started`);
+      res.startUpScreenMs = start.times.sinceMs;
+      const went = res.pageBeganMs == null ? 'the page did not say when it began loading' : `the page began loading ${res.pageBeganMs} ms after the app was started, and its start-up screen had gone ${res.startUpScreenMs} ms after that`;
+      note(res, 'booted', 'OK', await picture(dev, 'booted'), `what shows once the start-up screen has gone, ${start.ms} ms after the app was started (${went})`);
     } else {
       const seen = `last seen: ${start.state ? JSON.stringify(start.state) : 'nothing'}; ${start.lastError ? 'last answer: ' + start.lastError : 'the page answered'}`;
       const why = start.died ? `the app closed by itself ${start.ms} ms after it was started (${seen})` : `the app didn't finish starting in ${Math.round(START_WAIT / 1000)} s (${seen})`;
@@ -438,8 +514,9 @@ async function runDevice(dev, i, app, info, out) {
       if (start.died) await sleep(CRASH_REPORT_WAIT);
       else await stuck(dev, res, at);
     }
-    // The film runs a little past the start-up, so Home is in it.
+    // The film runs a little past the start-up, so what shows once it's over is in it.
     if (filming) { await sleep(start.booted ? 1500 / hurry : 0); await endFilm(dev, res, filming); filming = null; }
+    if (start.booted) await setUp(dev, res, at);
     if (start.booted) await walk(dev, res, at);
     await fromApp(dev, res, at);
   } catch (e) {
@@ -463,18 +540,27 @@ async function runDevice(dev, i, app, info, out) {
 }
 
 const cell = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+// A time for the results' table, `none` when there is none to give.
+const secs = (ms, none) => (ms == null ? none : (ms / 1000).toFixed(1) + ' s');
 
 function indexOf(results, info, meta, toCome = []) {
   const ok = results.filter((r) => !r.failures.length).length;
   const lines = [`# iPhone simulator tour${meta.sha ? ': ' + meta.sha : ''}${meta.image ? ' on ' + meta.image : ''}`, ''];
   if (toCome.length) lines.push(`**The run was stopped before these had their turn: ${toCome.map((d) => d.name).join(', ')}.**`, '');
   lines.push(`${ok} of ${results.length} simulators passed. ${info.bundle} ${info.version}, built with Xcode ${info.xcode} (${info.sdk}), for iOS ${info.minOs} and later. ${meta.when}.${meta.run ? ` [The run](${meta.run}).` : ''}`, '');
-  lines.push('| Simulator | iOS | Points | Why this one | Started in | Result |', '| --- | --- | --- | --- | --- | --- |');
-  for (const r of results) lines.push(`| [${cell(r.name)}](#${r.slug}) | ${r.os} | ${r.points} | ${r.role} | ${r.startedInMs == null ? 'never' : (r.startedInMs / 1000).toFixed(1) + ' s'} | ${r.failures.length ? 'FAILED: ' + cell(r.failures.join('; ')).slice(0, 400) : 'OK'} |`);
+  // Where a start's time went: before the page began loading (iOS starting the app, the app its
+  // web view), or in the page, under its start-up screen.
+  lines.push('| Simulator | iOS | Points | Why this one | Started in | Until the page began loading | Then until its start-up screen had gone | Result |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const r of results) {
+    // A start that never ended still has how long its page took to begin, when the page said.
+    const gone = r.startedInMs == null ? 'never' : secs(r.startUpScreenMs, 'not known');
+    const times = `${secs(r.startedInMs, 'never')} | ${secs(r.pageBeganMs, 'not known')} | ${gone}`;
+    lines.push(`| [${cell(r.name)}](#${r.slug}) | ${r.os} | ${r.points} | ${r.role} | ${times} | ${r.failures.length ? 'FAILED: ' + cell(r.failures.join('; ')).slice(0, 400) : 'OK'} |`);
+  }
   for (const r of results) {
     const f = r.facts;
-    lines.push('', `## ${r.name}`, '', `<a name="${r.slug}"></a>iOS ${r.os}, ${r.role}. Folder: \`${r.slug}/\` (pictures, \`facts.json\`, \`page-console.txt\`, \`launcher-trail.txt\`, \`app-output.txt\`, \`system-log.txt\`, \`webkit-log.txt\`).`);
-    if (f) lines.push('', `The page: ${f.innerWidth}x${f.innerHeight} at ${f.devicePixelRatio}x, safe area ${JSON.stringify(f.safeArea)}, scale ${(f.page && f.page.scale) || '?'}, html class \`${f.htmlClass}\`, tab bar ${JSON.stringify(f.iosFrame)}, ${f.games == null ? 'no list of games' : f.games + ' games'}${f.offline ? ', OFFLINE' : ''}.`);
+    lines.push('', `## ${r.name}`, '', `<a name="${r.slug}"></a>iOS ${r.os}, ${r.role}. Folder: \`${r.slug}/\` (pictures, \`facts.json\`, \`facts-landscape.json\`, \`facts-big-picture.json\`, \`page-console.txt\`, \`launcher-trail.txt\`, \`app-output.txt\`, \`system-log.txt\`, \`webkit-log.txt\`).`);
+    if (f) lines.push('', `The page: ${f.innerWidth}x${f.innerHeight} at ${f.devicePixelRatio}x, safe area ${JSON.stringify(f.safeArea)}, scale ${(f.page && f.page.scale) || '?'}, html class \`${f.htmlClass}\`, iOS says ${JSON.stringify(f.iosFrame)}, ${f.games == null ? 'no list of games' : f.games + ' games'}${f.offline ? ', OFFLINE' : ''}.`);
     for (const e of r.errors) lines.push('', `Script error: \`${cell(e).slice(0, 500)}\``);
     for (const n of r.notes) lines.push('', `Note: ${n}`);
     lines.push('', '| Step | Result | File | What the page said |', '| --- | --- | --- | --- |');
@@ -523,4 +609,4 @@ async function main() {
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
 
-module.exports = { upright, words, indexOf };
+module.exports = { upright, words, indexOf, startTimes };

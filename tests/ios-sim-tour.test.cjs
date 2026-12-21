@@ -54,11 +54,11 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const steps = stepsOf(r, 'iPhone 17');
     // The picture a second into the start-up is only there when the start-up took that long.
     const names = steps.map((s) => s.step).filter((n) => n !== 'boot-1s');
-    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture']);
+    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-store', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture']);
     // Each step's picture is there, numbered in the order it was taken.
     for (const s of steps) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     const home = steps.find((s) => s.step === 'home').file;
-    assert.match(home, /^0\d-home\.jpg$/);
+    assert.match(home, /^\d\d-home\.jpg$/);
     assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', home.replace('.jpg', '-full.jpg'))));
     // A step the build can't do yet is said, not failed.
     assert.equal(steps.find((s) => s.step === 'home-landscape').result, 'SKIPPED');
@@ -68,13 +68,16 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     assert.match(r.read('iphone-17/launcher-trail.txt'), /Test control: on/);
     assert.match(r.read('iphone-17/page-console.txt'), /warn: a picture was slow/);
     assert.equal(JSON.parse(r.read('iphone-17/facts.json')).innerWidth, 393);
+    // The facts are read again in Big Picture mode. Sideways they aren't: the screen never turned.
+    assert.equal(JSON.parse(r.read('iphone-17/facts-big-picture.json')).at.bigPicture, true);
+    assert.ok(!fs.existsSync(path.join(r.out, 'iphone-17', 'facts-landscape.json')));
     assert.equal(r.read('iphone-17/boot.mov'), 'a film');
     assert.ok(fs.readdirSync(path.join(r.out, 'iphone-17', 'boot-frames')).length > 0);
     assert.match(r.read('index.md'), /1 of 1 simulators passed/);
     assert.equal(r.read('result.txt'), '1 of 1 simulators passed\n');
     // What the job's log says, a line for each thing.
     assert.match(r.log, /^CHOSEN asked \| iPhone 17 \| iOS 26\.2 \| 393x852 points/m);
-    assert.match(r.log, /^STEP iPhone 17 \| catalog \| OK \| 0\d-catalog\.jpg \| games: 40$/m);
+    assert.match(r.log, /^STEP iPhone 17 \| catalog \| OK \| \d\d-catalog\.jpg \| games: 40$/m);
     assert.match(r.log, /^JSLOG iPhone 17 \| warn \| a picture was slow$/m);
     assert.match(r.log, /^RESULT iPhone 17 \| OK \|/m);
   });
@@ -86,6 +89,85 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const order = ['create tour-iphone-17 type.iPhone-17 runtime.iOS-26-2', 'boot FAKE-', 'bootstatus FAKE-', 'ui FAKE-tour-iphone-17 appearance dark', 'status_bar FAKE-tour-iphone-17 override --time 9:41', 'install FAKE-', 'launch --console-pty --terminate-running-process FAKE-tour-iphone-17 com.recomplauncher.app', 'terminate FAKE-', 'shutdown FAKE-', 'delete FAKE-'].map(at);
     assert.ok(order.every((n) => n >= 0), r.calls);
     assert.deepEqual(order, order.slice().sort((a, b) => a - b));
+  });
+
+  test('first-time setup has a picture of each page, named after the page, before Home', { skip }, async (t) => {
+    const r = await run(t, {}, 'iPhone 17');
+    const steps = stepsOf(r, 'iPhone 17');
+    const pages = steps.filter((s) => s.step.startsWith('setup-'));
+    assert.deepEqual(pages.map((s) => s.file.replace(/^\d\d-/, '')), ['setup-hello.jpg', 'setup-store.jpg', 'setup-share.jpg', 'setup-account.jpg', 'setup-done.jpg']);
+    assert.ok(pages.every((s) => s.result === 'OK'));
+    assert.match(pages[1].note, /page: store; title: Setup, store; dot: 2 of 5/);
+    assert.ok(pages[4].file < steps.find((s) => s.step === 'home').file);
+  });
+
+  test('where first-time setup had been done, one line says so and the tour goes on', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'set-up-before' }, 'iPhone 17');
+    assert.equal(r.code, 0, r.log);
+    const setup = stepsOf(r, 'iPhone 17').filter((s) => s.step.startsWith('setup'));
+    assert.deepEqual(setup.map((s) => `${s.step} ${s.result}`), ['setup SKIPPED']);
+    assert.match(setup[0].note, /first-time setup did not open in 1 s: it had been done before/);
+  });
+
+  test('a screen that first-time setup covers is not OK: its step fails and says what covered it', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'setup-stays' }, 'iPhone 17');
+    assert.equal(r.code, 1, r.log);
+    const steps = stepsOf(r, 'iPhone 17');
+    const home = steps.find((s) => s.step === 'home');
+    assert.equal(home.result, 'FAILED');
+    assert.match(home.note, /^first-time setup was covering it; games: 12$/);
+    assert.ok(home.file);
+    // The page of setup that was pictured is still a picture of what it says.
+    assert.equal(steps.find((s) => s.step === 'setup-hello').result, 'OK');
+    // A step that was skipped stays skipped, and says what its picture shows.
+    const sideways = steps.find((s) => s.step === 'home-landscape');
+    assert.equal(sideways.result, 'SKIPPED');
+    assert.match(sideways.note, /cannot turn itself sideways.*; first-time setup was covering it$/);
+    assert.match(r.log, /^RESULT iPhone 17 \| FAILED \| first-time setup: waited 8 s for first-time setup to move on from its hello page \| home: first-time setup was covering it \|/m);
+  });
+
+  test('first-time setup that never ends is given up on after ten pages, and the tour goes on', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'setup-loops' }, 'iPhone 17');
+    assert.equal(r.code, 1, r.log);
+    const steps = stepsOf(r, 'iPhone 17');
+    assert.equal(steps.filter((s) => s.step.startsWith('setup-')).length, 10);
+    assert.ok(r.summary.results[0].failures.includes('first-time setup still had a page after 10 of them: it was left open'));
+    assert.ok(steps.some((s) => s.step === 'big-picture'));
+  });
+
+  test('the start-up screen\'s picture says so when that screen went while it was being taken', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'quick-start' }, 'iPhone 17');
+    assert.equal(r.code, 0, r.log);
+    const loading = stepsOf(r, 'iPhone 17').find((s) => s.step === 'boot-loading');
+    assert.match(loading.note, /^the start-up screen, up \d+ ms after the app was started; the picture took \d+ ms; the start-up screen had gone by the time the picture was taken$/);
+  });
+
+  test('the start-up screen\'s picture is taken while that screen is up, and its line leaves it at that', { skip }, async (t) => {
+    const r = await run(t, {}, 'iPhone 17');
+    const loading = stepsOf(r, 'iPhone 17').find((s) => s.step === 'boot-loading');
+    assert.match(loading.note, /^the start-up screen, up \d+ ms after the app was started; the picture took \d+ ms$/);
+  });
+
+  test('the results say where the start\'s time went: until the page began loading, then until its start-up screen had gone', { skip }, async (t) => {
+    const r = await run(t, {}, 'iPhone 17');
+    const res = r.summary.results[0];
+    assert.ok(res.pageBeganMs >= 0 && res.startUpScreenMs >= 0);
+    // The page's own clock and the driver's agree on the whole start, give or take the last look.
+    assert.ok(res.pageBeganMs + res.startUpScreenMs <= res.startedInMs);
+    const booted = stepsOf(r, 'iPhone 17').find((s) => s.step === 'booted');
+    assert.ok(booted.note.includes(`(the page began loading ${res.pageBeganMs} ms after the app was started, and its start-up screen had gone ${res.startUpScreenMs} ms after that)`));
+    assert.match(r.read('index.md'), /\| Started in \| Until the page began loading \| Then until its start-up screen had gone \|/);
+  });
+
+  test('a page that keeps no room for the clock and the Home bar fails the simulator, upright and in Big Picture mode', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'no-room' }, 'iPhone 17');
+    assert.equal(r.code, 1, r.log);
+    const failures = r.summary.results[0].failures;
+    assert.ok(failures.includes('the page keeps 0 px clear at the top, where iOS\'s safe area is 59 points (59 px at the page\'s scale)'));
+    assert.ok(failures.includes('the page keeps 0 px clear at the bottom, where iOS\'s safe area is 34 points (34 px at the page\'s scale)'));
+    assert.ok(failures.includes('big-picture: the page keeps 0 px clear at the top, where iOS\'s safe area is 59 points (59 px at the page\'s scale)'));
+    // Every screen still has its picture.
+    assert.ok(stepsOf(r, 'iPhone 17').some((s) => s.step === 'settings' && s.result === 'OK'));
   });
 
   test('an app that closes at once: its simulator fails with a picture, and the next one still has its tour', { skip }, async (t) => {
@@ -108,7 +190,7 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     assert.equal(r.code, 1, r.log);
     const steps = stepsOf(r, 'iPhone 17');
     assert.deepEqual(steps.slice(-2).map((s) => `${s.step} ${s.result}`), ['boot-timeout FAILED', 'boot-timeout-later FAILED']);
-    assert.match(steps[steps.length - 2].note, /the app didn't finish starting in 3 s \(last seen: \{.*"wall":true,"booted":false\}/);
+    assert.match(steps[steps.length - 2].note, /the app didn't finish starting in 3 s \(last seen: \{.*"wall":true,"booted":false,"timeOrigin":\d+,"now":\d+\}/);
     for (const s of steps.slice(-2)) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     assert.equal(JSON.parse(r.read('iphone-17/stuck.json')).says, 'RecompLauncher Loading...');
     assert.match(r.log, /^STUCK iPhone 17 \| \{"startUpScreen":\{"hidden":false,"says":"Loading\.\.\."\}/m);
@@ -143,10 +225,10 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     assert.match(r.read('index.md'), /Script error: `uncaught: TypeError: undefined is not a function/);
   });
 
-  test('a tab bar that never answers the page fails the simulator, and the tour still takes its pictures', { skip }, async (t) => {
-    const r = await run(t, { 'FAKE-tour-iphone-17': 'no-bar' }, 'iPhone 17');
+  test('an iOS that never answers the page fails the simulator, and the tour still takes its pictures', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'no-answer' }, 'iPhone 17');
     assert.equal(r.code, 1, r.log);
-    assert.match(r.log, /^RESULT iPhone 17 \| FAILED \| iOS's tab bar didn't answer the page \(ios_frame select: no answer in 5 s\)$/m);
+    assert.match(r.log, /^RESULT iPhone 17 \| FAILED \| iOS gave the page no answer \(ios_frame edges: no answer in 5 s\) \| big-picture: iOS gave the page no answer \(ios_frame edges: no answer in 5 s\)$/m);
     assert.ok(stepsOf(r, 'iPhone 17').some((s) => s.step === 'settings' && s.result === 'OK'));
   });
 
@@ -160,11 +242,11 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
 
 test('the page of a run that was stopped half way says which simulators never had their turn', () => {
   const info = { bundle: 'com.recomplauncher.app', version: '0.95.0', xcode: '2630', sdk: 'iphonesimulator26.2', minOs: '14.0' };
-  const done = { name: 'iPhone 17', slug: 'iphone-17', role: 'standard', os: '26.2', points: '393x852', startedInMs: 4200, steps: [{ step: 'home', result: 'OK', file: '04-home.jpg', note: 'games: 12' }], failures: [], notes: [], errors: [], facts: null };
+  const done = { name: 'iPhone 17', slug: 'iphone-17', role: 'standard', os: '26.2', points: '393x852', startedInMs: 4200, pageBeganMs: 3100, startUpScreenMs: 1000, steps: [{ step: 'home', result: 'OK', file: '04-home.jpg', note: 'games: 12' }], failures: [], notes: [], errors: [], facts: null };
   const page = tour.indexOf([done], info, { sha: 'abc1234', image: 'macos-15', run: '', when: '2026-12-21 06:00 UTC' }, [{ name: 'iPad (A16)' }]);
   assert.match(page, /^# iPhone simulator tour: abc1234 on macos-15$/m);
   assert.match(page, /The run was stopped before these had their turn: iPad \(A16\)\./);
-  assert.match(page, /\| \[iPhone 17\]\(#iphone-17\) \| 26\.2 \| 393x852 \| standard \| 4\.2 s \| OK \|/);
+  assert.match(page, /\| \[iPhone 17\]\(#iphone-17\) \| 26\.2 \| 393x852 \| standard \| 4\.2 s \| 3\.1 s \| 1\.0 s \| OK \|/);
   assert.match(page, /\| home \| OK \| \[04-home\.jpg\]\(iphone-17\/04-home\.jpg\) \| games: 12 \|/);
   assert.doesNotMatch(tour.indexOf([done], info, { sha: '', image: '', run: '', when: '' }), /stopped before/);
 });
@@ -177,4 +259,18 @@ test('a sideways picture is turned upright by the way the page says it is held',
   // An iPad held upright is wider than a phone but still taller than wide.
   assert.equal(tour.upright({ at: { width: 820, height: 1180 }, turn: 0 }), 0);
   assert.equal(tour.upright(null), 0);
+});
+
+test('a start that never ended still says how long its page took to begin loading', () => {
+  const info = { bundle: 'com.recomplauncher.app', version: '0.95.0', xcode: '2630', sdk: 'iphonesimulator26.2', minOs: '14.0' };
+  const stuck = { name: 'iPhone 17', slug: 'iphone-17', role: 'standard', os: '26.2', points: '393x852', startedInMs: null, pageBeganMs: 41500, startUpScreenMs: null, steps: [], failures: ['the app didn\'t finish starting in 120 s'], notes: [], errors: [], facts: null };
+  const page = tour.indexOf([stuck], info, { sha: '', image: '', run: '', when: '' });
+  assert.match(page, /\| standard \| never \| 41\.5 s \| never \| FAILED: /);
+});
+
+test('a start\'s times come from the page\'s own clock: when it began loading, and how long it had been going', () => {
+  assert.deepEqual(tour.startTimes({ timeOrigin: 1000041500, now: 2600 }, 1000000000), { pageBeganMs: 41500, sinceMs: 2600 });
+  // A page that never answered, or one that didn't say.
+  assert.deepEqual(tour.startTimes(null, 1000000000), { pageBeganMs: null, sinceMs: null });
+  assert.deepEqual(tour.startTimes({ wall: true }, 1000000000), { pageBeganMs: null, sinceMs: null });
 });

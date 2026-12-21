@@ -73,17 +73,25 @@ const pictures = async (ms = 6000) => {
   const all = inSight();
   return { inSight: all.length, loading: all.filter((i) => !i.complete).length, broken: all.filter((i) => i.complete && i.naturalWidth === 0).length };
 };
-// A window of the launcher's that sits over the phone layout (a question, a notice): the picture
-// shows it instead of the screen the step went to, so the results say so.
-const inFront = () => {
-  const box = [...document.querySelectorAll('.scrim')].find((el) => shown(el) && !root.contains(el));
-  return box ? squash(box.innerText).slice(0, 120) || 'a window with no words' : '';
+// First-time setup while it's up. A fresh install opens it over Home a moment after the start-up
+// screen goes. It keeps the class "out" while it fades away, and by then Home is what shows.
+const setupBox = () => {
+  const box = layer('fts');
+  return box && !box.classList.contains('out') && shown(box) ? box : null;
 };
-const done = async (more) => {
+// What sits over the screen a step went to: a window of the launcher's over the phone layout (a
+// question, a notice), or first-time setup. The picture shows that instead, so the tour doesn't
+// call the step OK. A step whose picture is of first-time setup itself says so (of: 'setup').
+const inFront = (of) => {
+  const box = [...document.querySelectorAll('.scrim')].find((el) => shown(el) && !root.contains(el));
+  if (box) return 'a window (' + (squash(box.innerText).slice(0, 120) || 'with no words') + ')';
+  return of !== 'setup' && setupBox() ? 'first-time setup' : '';
+};
+const done = async (more, of) => {
   const stillMoving = await settle();
   const pics = await pictures();
   await frame();
-  const over = inFront();
+  const over = inFront(of);
   return Object.assign({ stillMoving, pictures: pics, at: where(), turn: turn() }, over ? { inFront: over } : {}, more || {});
 };
 // Back to the tabs: whatever is over them closes, the way the Back gesture closes it.
@@ -127,6 +135,10 @@ return {
   // The phone layout is up and its start-up screen has gone.
   booted: phone && !!boot && boot.hidden,
   bigScreen: !!document.body && document.body.classList.contains('tv-on'),
+  // When the page began loading, on the clock the simulator shares with the Mac, and how long ago
+  // that was: the results say where a slow start's time went.
+  timeOrigin: Math.round(performance.timeOrigin),
+  now: Math.round(performance.now()),
 };
 `;
 
@@ -168,25 +180,27 @@ const uiStyle = ui ? getComputedStyle(ui) : null;
 const own = (k) => root.style.getPropertyValue(k).trim();
 const meta = document.querySelector('meta[name=viewport]');
 const state = typeof S === 'object' && S ? S : {};
-// iOS's own tab bar, asked through its plugin. Only for what it's already doing, so nothing on
-// screen changes: the tab that's on is picked again, and the bar is shown where it is showing
-// (with nothing over the tabs). Its tabs command isn't asked: it would set the bar's buttons again.
-const ask = (cmd, args) => {
-  const asked = window.__TAURI__.core.invoke('ios_frame', { cmd, args }).then((v) => ({ answer: v }), (e) => ({ error: String((e && e.message) || e) }));
+// What iOS itself says: the device, the safe area (edges) and the tab bar's height right now
+// (room, 0 while it's hidden), in points. Only commands that read are asked. A look must not change
+// the screen: asking the bar to show, as this once did, brought it up over first-time setup.
+const ask = (cmd) => {
+  const asked = window.__TAURI__.core.invoke('ios_frame', { cmd }).then((v) => ({ answer: v }), (e) => ({ error: String((e && e.message) || e) }));
   return Promise.race([asked, sleep(5000).then(() => ({ error: 'no answer in 5 s' }))]);
 };
-const tabOn = root.querySelector('.ph-nav button.on');
-const bar = {};
-if (tabOn) bar.select = await ask('select', { key: tabOn.dataset.tab });
-if (!isOn('sheet') && !isOn('gp') && !isOn('so') && !isOn('sp') && !bigPicture()) bar.show = await ask('show', { visible: true });
+const iosFrame = {};
+for (const cmd of ['device', 'edges', 'room']) iosFrame[cmd] = await ask(cmd);
 return {
   innerWidth, innerHeight,
   devicePixelRatio,
   screen: { width: screen.width, height: screen.height },
   turn: turn(),
   safeArea,
-  // What the page made of them: its scale and the room it leaves, in its own pixels.
-  page: { scale: own('--z'), top: own('--pt'), bottom: own('--sb'), left: own('--pnl'), right: own('--pnr'), zoom: uiStyle ? uiStyle.zoom : '', transform: uiStyle ? uiStyle.transform : '' },
+  // What the page made of them: its scale and the room it leaves at each edge and for iOS's tab
+  // bar, in its own pixels.
+  page: { scale: own('--z'), top: own('--pt'), bottom: own('--sb'), left: own('--pnl'), right: own('--pnr'), bar: own('--bar'), zoom: uiStyle ? uiStyle.zoom : '', transform: uiStyle ? uiStyle.transform : '' },
+  // What is over the tabs, if anything: the tab bar steps aside for it.
+  at: where(),
+  inFront: inFront(),
   htmlClass: document.documentElement.className,
   bodyClass: document.body.className,
   phoneClass: root.className,
@@ -201,12 +215,54 @@ return {
   tabs: tabs(),
   darkSystem: matchMedia('(prefers-color-scheme: dark)').matches,
   lessMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-  iosFrame: bar,
+  iosFrame,
   userAgent: navigator.userAgent,
 };
 `;
 
+// Asked once the start-up screen has gone: is first-time setup up? A fresh install opens it about
+// half a second later, so it's given a moment (args.wait) to show. What the settings say is passed
+// on too, so the results can tell "done before" from "due, and never opened".
+const SETUP_SHOWS = `
+const end = Date.now() + args.wait;
+while (!setupBox() && Date.now() < end) await sleep(100);
+const state = typeof S === 'object' && S ? S : {};
+return { showing: !!setupBox(), doneBefore: state.settings ? !!state.settings.setup_done : null };
+`;
+
+// Moves first-time setup on from the page it's on, with no picture. Only ever the page's last
+// button: that one just moves on (Get Started, Later, Continue, Not Now), and on the last page it
+// closes setup (Start Playing). The buttons before it can open AltStore or the browser.
+const SETUP_NEXT = `
+const page = () => { const body = root.querySelector('.ph-fts .ph-ftsbody'); return body ? body.dataset.step : ''; };
+const box = setupBox();
+if (!box) throw new Error('first-time setup is not showing');
+const from = page();
+const buttons = [...box.querySelectorAll('.ph-ftsacts button')];
+const last = buttons[buttons.length - 1];
+if (!last) throw new Error('the ' + from + ' page of first-time setup has no button to move on with');
+const pressed = squash(last.innerText);
+last.click();
+await until(() => !setupBox() || page() !== from, 8000, 'first-time setup to move on from its ' + from + ' page');
+if (setupBox()) return { pressed, closed: false, page: page() };
+// Closed: it fades away first, and Home is only whole once it has gone.
+await until(() => !layer('fts'), 8000, 'first-time setup to go once it was closed');
+await settle();
+return { pressed, closed: true };
+`;
+
 const STEPS = {
+  // The page first-time setup is on, as it stands: nothing is pressed here (SETUP_NEXT moves on).
+  'setup-page': `
+    const box = setupBox();
+    if (!box) throw new Error('first-time setup is not showing');
+    const body = await until(() => box.querySelector('.ph-ftsbody[data-step]'), 5000, 'a page of first-time setup');
+    const title = body.querySelector('h1');
+    const dots = [...box.querySelectorAll('.ph-ftsdots i')];
+    const dot = dots.findIndex((d) => d.classList.contains('on')) + 1;
+    const buttons = [...box.querySelectorAll('.ph-ftsacts button')].map((b) => squash(b.innerText));
+    return await done({ page: body.dataset.step, title: squash(title ? title.innerText : ''), dot: dot + ' of ' + dots.length, buttons }, 'setup');
+  `,
   home: `
     await toTabs();
     const v = await openTab('home');
@@ -363,18 +419,25 @@ const UPRIGHT = `
 
 const code = (name) => PRELUDE + STEPS[name];
 
-// The steps once the app has started, in order, up to Settings: its groups are only known then.
+// One page of first-time setup. Which page it is, is only known once the step has looked, so its
+// picture is named from the step's answer.
+const SETUP_PAGE = { name: 'setup', step: 'setup-page', nameOf: (got) => 'setup-' + got.page };
+
+// The steps once the app has started and setup is out of the way, in order, up to Settings: its
+// groups are only known then.
 const FIRST = ['home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings'].map((name) => ({ name, step: name }));
 
 // The rest: a page for each of Settings' groups as the Settings step found them, Search (with
-// `word` typed in), then the two that turn the screen sideways.
+// `word` typed in), then the two that turn the screen sideways. Those two have the page's facts
+// read again while the screen is still that way (`facts` names the file): the safe area moves to
+// the sides, and Big Picture mode sends the tab bar away.
 function rest(groups, word) {
   const list = groups.map((group) => ({ name: 'settings-' + group, step: 'settings-group', args: { group } }));
   list.push({ name: 'search', step: 'search' });
   list.push({ name: 'search-results', step: 'search-results', args: { word } });
-  list.push({ name: 'home-landscape', step: 'home-landscape', sideways: true });
-  list.push({ name: 'big-picture', step: 'big-picture', sideways: true });
+  list.push({ name: 'home-landscape', step: 'home-landscape', sideways: true, facts: 'landscape' });
+  list.push({ name: 'big-picture', step: 'big-picture', sideways: true, facts: 'big-picture' });
   return list;
 }
 
-module.exports = { PROBE, STUCK, FACTS: PRELUDE + FACTS, UPRIGHT: PRELUDE + UPRIGHT, STEPS, code, FIRST, rest };
+module.exports = { PROBE, STUCK, FACTS: PRELUDE + FACTS, UPRIGHT: PRELUDE + UPRIGHT, SETUP_SHOWS: PRELUDE + SETUP_SHOWS, SETUP_NEXT: PRELUDE + SETUP_NEXT, SETUP_PAGE, STEPS, code, FIRST, rest };
