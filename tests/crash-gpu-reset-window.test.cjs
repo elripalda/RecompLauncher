@@ -121,3 +121,41 @@ test('the same runtime failing to commit its heap is running out of memory', asy
   const w = await crashWindow(70, 5, ['FATAL: memory: commit heap 0x1000+0x100000 failed', memoryStatus]);
   assert.ok(w.html.includes('Your PC ran out of memory'));
 });
+
+// #1181, #1600: a program started bare printed its help and stopped. One of its commands is
+// described with a driver error's code; it never drew, so that's not what happened.
+const helpText = ['Usage: tool.exe [OPTIONS] <COMMAND>', '', 'Commands:', '  nv-profile  Set the shader heap to prevent `0x887A0005` Device Lost crashes', '  help  Print this message'];
+
+test('a help text that names a driver error isn\'t a driver reset', async () => {
+  const w = await crashWindow(2, 0, helpText);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a help text that names a driver error says it printed how it\'s used', async () => {
+  const w = await crashWindow(2, 0, helpText);
+  assert.ok(w.html.includes('It printed how it\'s used and stopped.'));
+  assert.ok(w.html.includes('data-x="pickexe"'));
+});
+
+// A slow first start (under Proton, say) prints the same help text later.
+test('a help text that names a driver error 10 s in isn\'t a driver reset', async () => {
+  const w = await crashWindow(2, 10, helpText);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a lost Vulkan device 3 s after a usage line is a driver reset', async () => {
+  const w = await crashWindow(1, 3, ['usage: game [--fullscreen]', 'VK_ERROR_DEVICE_LOST']);
+  assert.ok(w.html.includes(DRIVER));
+  assert.ok(!w.html.includes('data-x="pickexe"'));
+});
+
+test('a GPU hang setting before running out of memory still says memory', async () => {
+  const w = await crashWindow(70, 5, ['GPU hang timeout: 5000 ms', 'FATAL: memory: commit heap 0x1000+0x100000 failed', memoryStatus]);
+  assert.ok(!w.html.includes(DRIVER));
+  assert.ok(w.html.includes('Your PC ran out of memory'));
+});
+
+test('a driver reset after a long run with a usage line earlier in the log is still one', async () => {
+  const w = await crashWindow(1, 300, ['usage: game [--fullscreen]', 'DXGI_ERROR_DEVICE_REMOVED']);
+  assert.ok(w.html.includes(DRIVER));
+});
