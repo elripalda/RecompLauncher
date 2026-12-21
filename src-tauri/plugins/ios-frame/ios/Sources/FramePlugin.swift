@@ -1,7 +1,21 @@
-// The launcher's native iPhone frame. The tab bar is iOS's own, so on iOS 26 it is Liquid Glass and
-// on older versions it is the system's usual bar. The page under it stays the launcher's: it says
-// which tabs to show (`tabs`), which one is on (`select`) and when the bar steps aside (`show`), and
-// hears a tap as `window.iosFrameTab(key)`. `haptic` plays iOS's own taps for the page.
+// The launcher's native iPhone frame: everything around the page that has to be iOS's own.
+//
+// The tab bar is iOS's (`UITabBar`), so an app built with the iOS 26 tools or newer gets Liquid
+// Glass on iOS 26 and up, and the system's usual bar on older versions. The page under it stays the
+// launcher's: it says which tabs to show (`tabs`), which one is on (`select`) and when the bar steps
+// aside (`show`), and hears a tap as `window.iosFrameTab(key)`.
+//
+// The page itself is held like an app's screen and not like a website: no bounce, no pinch, no
+// previews, no swiping back, and the launcher's own dark colour behind it from the first frame.
+//
+// The rest are things only iOS can do for the page: its haptics (`haptic`), handing a link to
+// another app (`open`), turning the screen (`orient`), the status bar and bar colours (`look`), the
+// clipboard (`clip`) and the keyboard (`keyboard`). What iOS tells the page, each only when the page
+// has the function: `window.iosFrameTab(key)`, `window.iosFrameRoom(height)`,
+// `window.iosKeyboard(height)` and `window.iosResumed()`.
+//
+// Every command reads its arguments where it is called (a queue of the plugin system's own) and
+// does its work on the main thread, where UIKit lives.
 
 import Tauri
 import UIKit
@@ -10,6 +24,7 @@ import WebKit
 struct FrameTab: Decodable {
   let key: String
   let title: String
+  // An SF Symbol's name, or several with commas between: the first one this iOS has.
   let icon: String
   let badge: String?
 }
@@ -31,32 +46,242 @@ struct HapticArgs: Decodable {
   let kind: String
 }
 
-// How much of the screen's bottom the bar covers, in the page's pixels, so the page can leave room.
+struct OpenArgs: Decodable {
+  let url: String
+}
+
+struct OrientArgs: Decodable {
+  let mode: String
+}
+
+// Colours are "#RRGGBB". One left out stays as it was.
+struct LookArgs: Decodable {
+  let light: Bool
+  let tint: String?
+  let back: String?
+}
+
+struct ClipArgs: Decodable {
+  let text: String
+}
+
+struct KeyboardArgs: Decodable {
+  let page: Bool
+}
+
+// How much of the screen's bottom the bar covers, the Home indicator's strip included, in points
+// (the page's CSS pixels), so the page can leave room. 0 while the bar is away.
 struct BarRoom: Encodable {
   let height: Double
 }
 
-class FramePlugin: Plugin, UITabBarDelegate {
-  private var bar: UITabBar?
+struct Opened: Encodable {
+  let ok: Bool
+}
+
+// The bar says when its size changed without anyone asking (the phone turned, an iPad's window was
+// resized), so the page can be told its new room.
+final class FrameBar: UITabBar {
+  var resized: (() -> Void)?
+  private var last = CGSize.zero
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    if bounds.size == last { return }
+    last = bounds.size
+    resized?()
+  }
+}
+
+class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
+  // The launcher's boot colour (#0B1220: `--bg` in ui/app.css, the window's colour in
+  // tauri.conf.json and the launch screen's), behind the page until the page says otherwise.
+  private var back = UIColor(red: 11 / 255, green: 18 / 255, blue: 32 / 255, alpha: 1)
+  // The launcher is dark unless the player picked its light theme (`look`).
+  private var style = UIUserInterfaceStyle.dark
+  private var tint: UIColor?
+
+  private var bar: FrameBar?
   private weak var web: WKWebView?
   private var keys: [String] = []
+  // Whether the page wants the bar, also before there is one.
+  private var shown = true
+  // The room last given to the page, so it's told only of a change.
+  private var told = -1.0
+
+  private var watching = false
+  // False until the app's first screen is up: opening the app isn't coming back to it.
+  private var live = false
+  // The page lifts its own fields above the keyboard, so iOS doesn't push the page up as well.
+  private var pagePins = false
+  private var covered: CGFloat = 0
+
+  // Made once and kept warm: a generator made for each tap answers late.
+  private lazy var tap = UIImpactFeedbackGenerator(style: .light)
+  private lazy var thud = UIImpactFeedbackGenerator(style: .medium)
+  private lazy var pick = UISelectionFeedbackGenerator()
+  private lazy var result = UINotificationFeedbackGenerator()
 
   override func load(webview: WKWebView) {
-    web = webview
+    if Thread.isMainThread {
+      settle(webview)
+    } else {
+      DispatchQueue.main.async { self.settle(webview) }
+    }
   }
 
+  // MARK: The page
+
+  private func settle(_ webview: WKWebView) {
+    web = webview
+    let scroll = webview.scrollView
+    // The page fills the screen and scrolls inside itself, so the web view never moves it: no
+    // rubber band, no room added for the notch (the page reads the safe area itself), no zoom.
+    scroll.bounces = false
+    scroll.alwaysBounceVertical = false
+    scroll.alwaysBounceHorizontal = false
+    scroll.bouncesZoom = false
+    scroll.contentInsetAdjustmentBehavior = .never
+    scroll.showsVerticalScrollIndicator = false
+    scroll.showsHorizontalScrollIndicator = false
+    scroll.pinchGestureRecognizer?.isEnabled = false
+    scroll.delegate = self
+    webview.allowsLinkPreview = false
+    webview.allowsBackForwardNavigationGestures = false
+    // Safari on a Mac can open the page's inspector, in every build.
+    if #available(iOS 16.4, *) {
+      webview.isInspectable = true
+    }
+    // Nothing of the web view's own shows before the page has drawn: only the colour behind it.
+    webview.isOpaque = false
+    dress()
+    watch()
+    tap.prepare()
+  }
+
+  // The colours around the page, the look iOS draws its own parts in (status bar, tab bar,
+  // keyboard) and the tab bar's colour for the tab that's on.
+  private func dress() {
+    if let web = web {
+      web.backgroundColor = back
+      web.scrollView.backgroundColor = back
+      if #available(iOS 15.0, *) {
+        web.underPageBackgroundColor = back
+      }
+    }
+    bar?.tintColor = tint
+    guard let root = manager.viewController else { return }
+    root.view.backgroundColor = back
+    root.view.window?.backgroundColor = back
+    root.overrideUserInterfaceStyle = style
+    root.view.window?.overrideUserInterfaceStyle = style
+    root.setNeedsStatusBarAppearanceUpdate()
+  }
+
+  private func watch() {
+    if watching { return }
+    watching = true
+    let center = NotificationCenter.default
+    live = UIApplication.shared.applicationState == .active
+    center.addObserver(
+      self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+    center.addObserver(
+      self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification,
+      object: nil)
+    center.addObserver(
+      self, selector: #selector(keyboardGone), name: UIResponder.keyboardDidHideNotification, object: nil)
+  }
+
+  private func say(_ js: String) {
+    web?.evaluateJavaScript(js, completionHandler: nil)
+  }
+
+  // Back from another app, the lock screen or the app switcher. A page's timers stop while the app
+  // is away, so this is where it catches up.
+  @objc private func becameActive() {
+    if !live {
+      live = true
+      return
+    }
+    say("window.iosResumed && window.iosResumed()")
+  }
+
+  // WebKit turns pinching back on when a page loads; this is where a pinch would start.
+  func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+    scrollView.pinchGestureRecognizer?.isEnabled = false
+  }
+
+  // MARK: The keyboard
+
+  // How much of the page's bottom the keyboard covers, told to the page on every change.
+  @objc private func keyboardMoved(_ note: Notification) {
+    guard let view = manager.viewController?.view, let screen = view.window?.screen,
+      let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+    else { return }
+    let top = view.convert(end, from: screen.coordinateSpace).minY
+    let now = max(0, view.bounds.maxY - top)
+    if now == covered { return }
+    covered = now
+    say("window.iosKeyboard && window.iosKeyboard(\(Double(now)))")
+  }
+
+  // iOS slides a page up to show the field being typed in, and can leave it there once the
+  // keyboard is gone. A page that has nothing to scroll belongs at the top.
+  @objc private func keyboardGone() {
+    guard let scroll = web?.scrollView else { return }
+    if scroll.contentOffset != .zero && scroll.contentSize.height <= scroll.bounds.height + 1 {
+      scroll.setContentOffset(.zero, animated: true)
+    }
+  }
+
+  func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    if pagePins && covered > 0 && scrollView.contentOffset != .zero {
+      scrollView.contentOffset = .zero
+    }
+  }
+
+  @objc public func keyboard(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(KeyboardArgs.self)
+    DispatchQueue.main.async {
+      self.pagePins = args.page
+      invoke.resolve()
+    }
+  }
+
+  // MARK: The tab bar
+
   private func room() -> BarRoom {
-    guard let bar = bar, !bar.isHidden else { return BarRoom(height: 0) }
+    guard shown, let bar = bar else { return BarRoom(height: 0) }
     bar.superview?.layoutIfNeeded()
-    return BarRoom(height: Double(bar.frame.height))
+    return BarRoom(height: Double(bar.bounds.height))
+  }
+
+  // The answer to a command: the page now knows this room.
+  private func answer() -> BarRoom {
+    let now = room()
+    told = now.height
+    return now
+  }
+
+  private func roomChanged() {
+    let now = room().height
+    if now == told { return }
+    told = now
+    say("window.iosFrameRoom && window.iosFrameRoom(\(now))")
   }
 
   // The bar, made once, across the bottom of the window and under the Home indicator.
-  private func made() -> UITabBar? {
+  private func made() -> FrameBar? {
     if let bar = bar { return bar }
     guard let view = manager.viewController?.view ?? web?.superview else { return nil }
-    let bar = UITabBar()
+    let bar = FrameBar()
     bar.delegate = self
+    bar.tintColor = tint
+    bar.resized = { [weak self] in
+      // After this pass of layout, not inside it.
+      DispatchQueue.main.async { self?.roomChanged() }
+    }
+    plain(bar)
     bar.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(bar)
     NSLayoutConstraint.activate([
@@ -65,7 +290,68 @@ class FramePlugin: Plugin, UITabBarDelegate {
       bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
     self.bar = bar
+    place(bar, animated: false)
     return bar
+  }
+
+  // Liquid Glass is left exactly as iOS makes it: a bar whose appearance was set comes out flat.
+  // Only an app built with the iOS 26 tools gets it, which is what the compiler's version says.
+  // The bar before it, standing on its own with no scrolling list to watch, would draw with no
+  // background at all, so there it always keeps its usual one.
+  private func plain(_ bar: UITabBar) {
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) { return }
+    #endif
+    if #available(iOS 15.0, *) {
+      bar.scrollEdgeAppearance = bar.standardAppearance
+    }
+  }
+
+  // Slides the bar off the bottom of the screen or back, as iOS's own bars leave and come back.
+  private func place(_ bar: UITabBar, animated: Bool) {
+    let on = shown
+    bar.superview?.layoutIfNeeded()
+    let away = CGAffineTransform(translationX: 0, y: bar.bounds.height)
+    let move = {
+      bar.alpha = on ? 1 : 0
+      bar.transform = on ? .identity : away
+    }
+    if !animated || bar.window == nil {
+      move()
+      bar.isHidden = !on
+      return
+    }
+    if on && bar.isHidden {
+      bar.alpha = 0
+      bar.transform = away
+      bar.isHidden = false
+    }
+    UIView.animate(
+      withDuration: 0.35, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+      options: [.beginFromCurrentState, .allowUserInteraction], animations: move,
+      completion: { _ in
+        // Asked back while it was leaving: it stays.
+        if !self.shown { bar.isHidden = true }
+      })
+  }
+
+  // The first of the names this iOS has a symbol for. An older iOS may have only the outline of a
+  // filled one; when it has neither, a dot, so a tab is never a word alone.
+  private func symbol(_ names: String) -> UIImage? {
+    let list = names.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+    for name in list {
+      if let image = UIImage(systemName: name) { return image }
+    }
+    for name in list where name.hasSuffix(".fill") {
+      if let image = UIImage(systemName: String(name.dropLast(5))) { return image }
+    }
+    return UIImage(systemName: "circle.fill")
+  }
+
+  private func fill(_ item: UITabBarItem, _ tab: FrameTab) {
+    item.title = tab.title
+    item.image = symbol(tab.icon)
+    item.badgeValue = (tab.badge ?? "").isEmpty ? nil : tab.badge
   }
 
   @objc public func tabs(_ invoke: Invoke) throws {
@@ -75,18 +361,28 @@ class FramePlugin: Plugin, UITabBarDelegate {
         invoke.reject("The window isn't up yet.")
         return
       }
-      let on = bar.selectedItem.map { self.keys.indices.contains($0.tag) ? self.keys[$0.tag] : "" }
-      self.keys = args.tabs.map { $0.key }
-      let items = args.tabs.enumerated().map { (i, t) -> UITabBarItem in
-        let item = UITabBarItem(title: t.title, image: UIImage(systemName: t.icon), tag: i)
-        item.badgeValue = (t.badge ?? "").isEmpty ? nil : t.badge
-        return item
+      // Read before the keys change: the tab that was on stays on when the page doesn't name one.
+      let before: String? = bar.selectedItem.flatMap { self.keys.indices.contains($0.tag) ? self.keys[$0.tag] : nil }
+      let on = args.selected ?? before
+      let keys = args.tabs.map { $0.key }
+      if keys == self.keys, let items = bar.items, items.count == keys.count {
+        // The same tabs with new words or badges: changed where they stand, so nothing blinks.
+        for (item, tab) in zip(items, args.tabs) {
+          self.fill(item, tab)
+        }
+      } else {
+        self.keys = keys
+        let items = args.tabs.enumerated().map { (i, tab) -> UITabBarItem in
+          let item = UITabBarItem(title: tab.title, image: nil, tag: i)
+          self.fill(item, tab)
+          return item
+        }
+        bar.setItems(items, animated: false)
       }
-      bar.setItems(items, animated: false)
-      if let key = args.selected ?? on, let i = self.keys.firstIndex(of: key) {
+      if let key = on, let i = self.keys.firstIndex(of: key), let items = bar.items, i < items.count {
         bar.selectedItem = items[i]
       }
-      invoke.resolve(self.room())
+      invoke.resolve(self.answer())
     }
   }
 
@@ -103,49 +399,136 @@ class FramePlugin: Plugin, UITabBarDelegate {
   @objc public func show(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(ShowArgs.self)
     DispatchQueue.main.async {
-      guard let bar = self.bar else {
-        invoke.resolve(BarRoom(height: 0))
-        return
+      if args.visible != self.shown {
+        self.shown = args.visible
+        if let bar = self.bar {
+          self.place(bar, animated: true)
+        }
       }
-      if args.visible == !bar.isHidden {
-        invoke.resolve(self.room())
-        return
-      }
-      if args.visible {
-        bar.alpha = 0
-        bar.isHidden = false
-      }
-      UIView.animate(
-        withDuration: 0.22,
-        animations: { bar.alpha = args.visible ? 1 : 0 },
-        completion: { _ in
-          if !args.visible { bar.isHidden = true }
-        })
-      invoke.resolve(args.visible ? self.room() : BarRoom(height: 0))
+      invoke.resolve(self.answer())
     }
   }
+
+  // A tap on a tab. The page moves to it and plays its own tap, under its Haptics switch.
+  func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+    guard keys.indices.contains(item.tag) else { return }
+    // The key is one the page gave; written as a JSON string all the same.
+    guard let data = try? JSONEncoder().encode([keys[item.tag]]), let arr = String(data: data, encoding: .utf8)
+    else { return }
+    say("window.iosFrameTab && window.iosFrameTab(\(arr)[0])")
+  }
+
+  // MARK: What only iOS can do for the page
 
   @objc public func haptic(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(HapticArgs.self)
     DispatchQueue.main.async {
       switch args.kind {
-      case "ok": UINotificationFeedbackGenerator().notificationOccurred(.success)
-      case "err": UINotificationFeedbackGenerator().notificationOccurred(.error)
-      case "pick": UISelectionFeedbackGenerator().selectionChanged()
-      case "heavy": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-      default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      case "ok":
+        self.result.notificationOccurred(.success)
+        self.result.prepare()
+      case "err":
+        self.result.notificationOccurred(.error)
+        self.result.prepare()
+      case "pick":
+        self.pick.selectionChanged()
+        self.pick.prepare()
+      case "heavy":
+        self.thud.impactOccurred()
+        self.thud.prepare()
+      default:
+        self.tap.impactOccurred()
+        self.tap.prepare()
       }
+    }
+    // Nothing to wait for: the page isn't kept until the tap has played.
+    invoke.resolve()
+  }
+
+  // Hands a link to the app that takes it (AltStore, SideStore, Safari). `ok` is false when no app
+  // on this iPhone does.
+  @objc public func open(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(OpenArgs.self)
+    guard let url = URL(string: args.url) else {
+      invoke.resolve(Opened(ok: false))
+      return
+    }
+    DispatchQueue.main.async {
+      UIApplication.shared.open(url, options: [:]) { ok in
+        invoke.resolve(Opened(ok: ok))
+      }
+    }
+  }
+
+  // Which ways the screen may turn: "landscape" (Big Picture), "portrait", or "any" for all the
+  // ways the app allows (Info.plist). The screen turns at once when it's held another way.
+  @objc public func orient(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(OrientArgs.self)
+    DispatchQueue.main.async {
+      self.turn(args.mode)
       invoke.resolve()
     }
   }
 
-  func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-    guard keys.indices.contains(item.tag) else { return }
-    UISelectionFeedbackGenerator().selectionChanged()
-    let key = keys[item.tag]
-    // The key is one the page gave; written as a JSON string all the same.
-    guard let data = try? JSONEncoder().encode([key]), let arr = String(data: data, encoding: .utf8) else { return }
-    web?.evaluateJavaScript("window.iosFrameTab && window.iosFrameTab(\(arr)[0])", completionHandler: nil)
+  private func turn(_ mode: String) {
+    guard let root = manager.viewController else { return }
+    let pad = UIDevice.current.userInterfaceIdiom == .pad
+    let mask: UIInterfaceOrientationMask
+    switch mode {
+    case "landscape": mask = .landscape
+    case "portrait": mask = pad ? [.portrait, .portraitUpsideDown] : .portrait
+    default: mask = pad ? .all : .allButUpsideDown
+    }
+    // The window's controller is the window library's (tao), which keeps the ways it may turn in a
+    // property of its own. Swift can't see that property, so its setter is called by name.
+    let setter = Selector(("setSupportedInterfaceOrientations:"))
+    guard root.responds(to: setter), let imp = root.method(for: setter) else { return }
+    typealias Setter = @convention(c) (AnyObject, Selector, UInt) -> Void
+    unsafeBitCast(imp, to: Setter.self)(root, setter, mask.rawValue)
+    let scene = root.view.window?.windowScene
+    if #available(iOS 16.0, *) {
+      root.setNeedsUpdateOfSupportedInterfaceOrientations()
+      scene?.requestGeometryUpdate(UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: mask))
+      return
+    }
+    // Before iOS 16 the screen only follows the phone, so the phone is said to be held that way.
+    guard mode == "landscape" || mode == "portrait", let now = scene?.interfaceOrientation else { return }
+    if mask.contains(UIInterfaceOrientationMask(rawValue: 1 << UInt(now.rawValue))) { return }
+    let to: UIInterfaceOrientation = mode == "landscape" ? .landscapeRight : .portrait
+    UIDevice.current.setValue(to.rawValue, forKey: "orientation")
+    UIViewController.attemptRotationToDeviceOrientation()
+  }
+
+  private func colour(_ hex: String?) -> UIColor? {
+    guard let hex = hex, hex.count == 7, hex.hasPrefix("#"), let n = UInt32(hex.dropFirst(), radix: 16) else {
+      return nil
+    }
+    return UIColor(
+      red: CGFloat((n >> 16) & 0xff) / 255, green: CGFloat((n >> 8) & 0xff) / 255, blue: CGFloat(n & 0xff) / 255,
+      alpha: 1)
+  }
+
+  // The launcher's theme, for the parts iOS draws: `light` for dark words in the status bar and a
+  // light bar and keyboard, `tint` for the tab that's on, `back` for the colour behind the page.
+  @objc public func look(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(LookArgs.self)
+    DispatchQueue.main.async {
+      self.style = args.light ? .light : .dark
+      self.tint = self.colour(args.tint) ?? self.tint
+      self.back = self.colour(args.back) ?? self.back
+      self.dress()
+      invoke.resolve()
+    }
+  }
+
+  // Puts text on the clipboard. The page's own way only works in the very moment of a tap, which
+  // has passed once it has asked the launcher for the text.
+  @objc public func clip(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ClipArgs.self)
+    DispatchQueue.main.async {
+      UIPasteboard.general.string = args.text
+      invoke.resolve()
+    }
   }
 }
 

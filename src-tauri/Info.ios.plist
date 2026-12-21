@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The iPhone app's own settings. `tauri ios build` lays them over the Info.plist it makes
+     (gen/apple), a whole key at a time. Nothing here reaches Windows, Linux, Mac or Android. -->
+<plist version="1.0">
+<dict>
+	<!-- An iPhone turns to portrait and both landscapes (Big Picture is landscape), an iPad every
+	     way. The page narrows this while it runs (the frame's `orient`), which iOS only lets an
+	     app do among the ways listed here. -->
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+
+	<!-- The launcher is dark from its first frame: the launch screen (ios/LaunchScreen.storyboard)
+	     is its boot colour, with white words in the status bar over it, and iOS's own parts (the
+	     tab bar, the keyboard, its sheets) come up dark. The light theme turns them light once
+	     the page is up (the frame's `look`). -->
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+
+	<!-- iOS's own words (Copy and Paste, the keyboard's keys) follow the iPhone's language, also
+	     one the app's bundle doesn't list: the launcher's translations are the page's. -->
+	<key>CFBundleAllowMixedLocalizations</key>
+	<true/>
+
+	<!-- A 120 Hz iPhone draws the app's own animations (the tab bar) at 120 and not capped at 60. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+
+	<!-- A mouse or trackpad on an iPad reaches the page as a pointer, not as made-up touches. -->
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+
+	<!-- Only the encryption iOS itself gives (HTTPS), so no export paperwork is asked for. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<!-- recomplauncher:// links (the website's Install and Play buttons) open the app. The
+	     deep-link plugin writes this same entry from tauri.ios.conf.json as the app is built;
+	     it's here too so the entry never depends on that step having run again. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).recomplauncher</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>recomplauncher</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -21,10 +21,10 @@ test('it copies the record with the version and the phone', () => {
   assert.match(c, /RecompLauncher \$\{S\.version \|\| ''\} · \$\{engine\(\)\}/);
 });
 
-test('the record is only read on Android', () => {
+test('the record is only read on a phone, Android or iPhone', () => {
   const f = lib.slice(lib.indexOf('fn android_log()'), lib.indexOf('fn android_log()') + 300);
-  assert.match(f, /#\[cfg\(target_os = "android"\)\]\s*return Ok\(trail::tail\(120_000\)\.unwrap_or_default\(\)\);/);
-  assert.match(f, /#\[cfg\(not\(target_os = "android"\)\)\]\s*Ok\(String::new\(\)\)/);
+  assert.match(f, /#\[cfg\(any\(target_os = "android", target_os = "ios"\)\)\]\s*return Ok\(trail::tail\(120_000\)\.unwrap_or_default\(\)\);/);
+  assert.match(f, /#\[cfg\(not\(any\(target_os = "android", target_os = "ios"\)\)\)\]\s*Ok\(String::new\(\)\)/);
   assert.match(lib, /android_cloud_saves,\s*android_log,/);
 });
 

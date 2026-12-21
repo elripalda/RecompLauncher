@@ -11,7 +11,7 @@ use crate::{str_of, App, Error, Res};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 /// Said when Play is pressed: the game is opened from the Home Screen.
 pub const OPEN_FROM_HOME: &str = "Open the game from your Home Screen. iPhones don't let one app open another.";
@@ -25,6 +25,17 @@ const NO_SIDESTORE: &str = "SideStore isn't on this iPhone. Install it first, or
 fn store_of(st: &App) -> String {
     let l = st.lib.lock().unwrap();
     l.settings.ui.get("ios_store").and_then(Value::as_str).unwrap_or("altstore").to_string()
+}
+
+/// Opens the store on its link. iOS says whether an app took the link (the frame's `open`), which
+/// is how a store that isn't installed is told from one that opened.
+async fn hand_over(app: &AppHandle, link: &str) -> Result<(), String> {
+    let frame = app.try_state::<tauri_plugin_ios_frame::Frame<tauri::Wry>>().ok_or("the window isn't up yet")?;
+    let answer = frame.run_async("open", json!({ "url": link })).await?;
+    if answer.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err("no app on this iPhone opens its links".into());
+    }
+    Ok(())
 }
 
 /// Finds the game's iPhone app in its release and opens AltStore or SideStore on it. Called from
@@ -61,12 +72,10 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         return Err(Error::Cancelled);
     }
     report(Progress::new(id, "installing", 0, 0));
-    {
-        use tauri_plugin_opener::OpenerExt;
-        if let Err(e) = app.opener().open_url(&link, None::<&str>) {
-            crate::trail::note(format!("Install {id} (iOS): {store} didn't open ({e})"));
-            return Err(Error::Msg(if store == "sidestore" { NO_SIDESTORE } else { NO_ALTSTORE }.into()));
-        }
+    // Nothing is kept unless the store took the file: a game it never got isn't in the Library.
+    if let Err(why) = hand_over(app, &link).await {
+        crate::trail::note(format!("Install {id} (iOS): {store} didn't open ({why})"));
+        return Err(Error::Msg(if store == "sidestore" { NO_SIDESTORE } else { NO_ALTSTORE }.into()));
     }
     crate::trail::note(format!("Install {id} (iOS): handed {} to {store}", asset.name));
     // In the Library like any game: its folder holds nothing (the Home Screen has the app), so it's

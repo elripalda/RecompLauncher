@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run right after `npx tauri ios init`, by every workflow that builds the iPhone app. The Xcode
+# project (src-tauri/gen/apple) is made new each run and isn't kept in the repo, and
+# `tauri ios init` fills it with a white launch screen and Tauri's own icon. This puts the
+# launcher's in their place.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+apple=src-tauri/gen/apple
+icons="$apple/Assets.xcassets/AppIcon.appiconset"
+test -d "$icons" || { echo "No Xcode project yet: run 'npx tauri ios init' first." >&2; exit 1; }
+
+# The launch screen: the launcher's boot colour.
+cp src-tauri/ios/LaunchScreen.storyboard "$apple/LaunchScreen.storyboard"
+
+# The icon, from the same picture as every other system's (src-tauri/icons/icon.svg). iOS cuts the
+# corners itself and takes no see-through pixels, so its icon is the dark tile right to the edges:
+# the picture without its rounding, over the tile's own colour.
+work=$(mktemp -d)
+sed 's/ rx="[0-9.]*"//' src-tauri/icons/icon.svg > "$work/icon.svg"
+npx tauri icon "$work/icon.svg" --output "$work/out" --ios-color '#050608'
+# The files are named as the project's icon set lists them (Contents.json), so they replace
+# Tauri's one for one. Fewer than the set holds means the names no longer match.
+made=$(find "$work/out/ios" -name 'AppIcon-*.png' | wc -l | tr -d ' ')
+want=$(find "$icons" -name 'AppIcon-*.png' | wc -l | tr -d ' ')
+test "$made" -ge "$want" || { echo "tauri icon made $made iPhone icons, the project has $want." >&2; exit 1; }
+cp "$work"/out/ios/AppIcon-*.png "$icons/"
+rm -rf "$work"

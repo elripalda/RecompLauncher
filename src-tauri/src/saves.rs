@@ -628,7 +628,11 @@ fn name_from_file(path: &Path) -> Option<String> {
 
 /// Where each system keeps the computer's name, best first. HOSTNAME is a shell variable that
 /// apps started from Steam or the desktop usually don't get, so it only comes last.
+#[cfg_attr(target_os = "ios", allow(unreachable_code))]
 fn computer_name_sources() -> Vec<Option<String>> {
+    // iOS keeps the name its owner gave an iPhone from apps: only the kind of device is known.
+    #[cfg(target_os = "ios")]
+    return vec![Some(crate::usage::ios_kind().into())];
     let env = |k: &str| std::env::var(k).ok();
     if cfg!(windows) {
         return vec![env("COMPUTERNAME")];

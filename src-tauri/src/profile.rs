@@ -905,11 +905,11 @@ impl Origin {
 /// `build_os` is the system of the build it's for ("windows" for one played through Proton): a
 /// project's file can be in one system's download only, and then counts for that build alone.
 pub fn find(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<Profile> {
-    // On Android a game is an app of its own: Android keeps its files out of every other app's
-    // reach, so the launcher can't put the player's copy or any settings where the game reads
-    // them. No game has a profile there (no Easy Setup, no Game Settings): Play opens the game,
-    // and the game asks for what it needs itself.
-    if cfg!(target_os = "android") {
+    // On Android and iOS a game is an app of its own: the system keeps its files out of every
+    // other app's reach, so the launcher can't put the player's copy or any settings where the
+    // game reads them. No game has a profile there (no Easy Setup, no Game Settings): the game
+    // asks for what it needs itself.
+    if cfg!(any(target_os = "android", target_os = "ios")) {
         return None;
     }
     let mut p = find_as_written(game_dir, tag, entry, build_os)?;

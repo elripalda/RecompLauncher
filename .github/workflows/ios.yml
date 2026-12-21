@@ -7,7 +7,8 @@ name: iOS
 # and this is where that shows. Also runs by hand. The .ipa is kept for a week: it's a test build.
 #
 # The Xcode project (src-tauri/gen/apple) isn't kept in the repo: `tauri ios init` makes it each run
-# from tauri.conf.json, so nothing iOS-only sits beside the files the other systems build from.
+# from tauri.conf.json. What the iPhone app has of its own is small and only read by this build:
+# tauri.ios.conf.json, Info.ios.plist and the launch screen and icon step in src-tauri/ios.
 
 on:
   workflow_dispatch:
@@ -24,6 +25,10 @@ on:
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
       - src-tauri/tauri.conf.json
+      - src-tauri/tauri.ios.conf.json
+      - src-tauri/Info.ios.plist
+      - src-tauri/ios/**
+      - src-tauri/icons/icon.svg
       - src-tauri/capabilities/**
       - ui/**
       - package.json
@@ -38,19 +43,33 @@ concurrency:
 
 jobs:
   ipa:
-    name: iOS test IPA
-    runs-on: macos-15
+    name: iOS test IPA (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    strategy:
+      # One runner's tools failing says nothing about the other's app.
+      fail-fast: false
+      matrix:
+        include:
+          # iOS draws an app's bars the way of the tools it was built with. This runner has Xcode 27,
+          # whose tools give the tab bar (plugins/ios-frame) iOS 27's Liquid Glass, and on each
+          # older iOS the bar that iOS has.
+          - runner: xcode-27
+            artifact: RecompLauncher-ios-test
+          # The same app from the runner every build before this one came from, with the newest
+          # Xcode it has: the one to install if Xcode 27's doesn't build or doesn't start.
+          - runner: macos-15
+            artifact: RecompLauncher-ios-test-macos-15
     steps:
       - uses: actions/checkout@v6
 
-      # The newest Xcode on the runner: built with iOS 26's tools, the tab bar (plugins/ios-frame) is
-      # Liquid Glass on iOS 26 and the usual bar on older versions.
+      # The newest Xcode the runner has. One that comes with a single Xcode is left as it is.
       - name: Pick Xcode
         run: |
-          x=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          sudo xcode-select -s "$x"
+          x=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
           xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
 
       - uses: actions/setup-node@v6
         with:
@@ -64,7 +83,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: ios
+          # Per runner: what one Xcode built isn't reused under the other.
+          key: ios-${{ matrix.runner }}
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-anblte-ios-beta' }}
 
       - name: Install
@@ -82,6 +102,10 @@ jobs:
       - name: Make the Xcode project
         run: npx tauri ios init --ci
 
+      # The launcher's own launch screen and icon, over the ones the step above makes.
+      - name: Launch screen and icon
+        run: bash src-tauri/ios/after-init.sh
+
       - name: Build the app
         run: npx tauri ios build --ci --no-sign --target aarch64
 
@@ -95,6 +119,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RecompLauncher-ios-test
+          name: ${{ matrix.artifact }}
           path: ${{ steps.ipa.outputs.path }}
           retention-days: 7

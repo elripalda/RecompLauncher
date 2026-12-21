@@ -1630,10 +1630,8 @@ async fn android_cloud_saves(app: AppHandle) -> Res<Value> {
     }
 }
 
-/// Android, Settings > Copy Logs: the newest part of the launcher's own record of what it did
-/// (`trail`), for the player to paste to the developer. A test build writes nothing to Android's
-/// log, so this is what shows where something stopped. Never on a PC, whose reports carry it.
-/// The iPhone's native frame (plugins/ios-frame): `tabs`, `select`, `show` or `haptic`, with its
+/// The iPhone's native frame (plugins/ios-frame): one of its commands (the tab bar's `tabs`,
+/// `select` and `show`, and `haptic`, `open`, `orient`, `look`, `clip`, `keyboard`), with its
 /// answer. Nothing anywhere else: the page only asks on an iPhone.
 /// Never on the main thread: the Swift side answers from it, so a call made there would wait on
 /// itself for good and freeze the app on its first screen.
@@ -1654,11 +1652,14 @@ fn ios_frame(app: AppHandle, cmd: String, args: Option<Value>) -> Res<Value> {
     }
 }
 
+/// A phone, Settings > Copy Logs: the newest part of the launcher's own record of what it did
+/// (`trail`), for the player to paste to the developer. A test build writes nothing to the phone's
+/// own log, so this is what shows where something stopped. Never on a PC, whose reports carry it.
 #[tauri::command(async)]
 fn android_log() -> Res<String> {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     return Ok(trail::tail(120_000).unwrap_or_default());
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     Ok(String::new())
 }
 

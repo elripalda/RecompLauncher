@@ -916,6 +916,20 @@ impl Library {
         }
     }
 
+    /// iOS: the library is in the launcher's own folder, wherever iOS has that folder now. An app
+    /// can write nowhere else, and iOS can give an app's folders a new path between two starts (an
+    /// update, a restore), so the paths kept from the last start may lead nowhere. A game's folder
+    /// holds nothing (the Home Screen has the app), so it's simply made again where the library is.
+    #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+    fn home_in(&mut self, dir: &Path) {
+        let lib = dir.join("Library");
+        for g in self.installed.values_mut() {
+            g.path = lib.join(folder_name(&g.id));
+            let _ = std::fs::create_dir_all(&g.path);
+        }
+        self.settings.library_dir = lib;
+    }
+
     pub fn load(dir: &Path) -> Library {
         let p = dir.join("library.json");
         let mut converted = false;
@@ -964,6 +978,8 @@ impl Library {
         if cfg!(target_os = "android") && !l.settings.library_dir.is_absolute() {
             l.settings.library_dir = dir.join("Library");
         }
+        #[cfg(target_os = "ios")]
+        l.home_in(dir);
         if converted {
             let _ = l.save(dir);
         }
@@ -1168,6 +1184,24 @@ pub fn folder_name(id: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_iphones_library_follows_the_launchers_folder_to_its_new_place() {
+        // As saved by the last start, when iOS had the app's folders somewhere else.
+        let old = std::path::PathBuf::from("/old-place/Library");
+        let mut lib = super::Library::default();
+        lib.settings.library_dir = old.clone();
+        lib.put("a/game", super::Installed { id: "a/game".into(), path: old.join("a-game"), ..Default::default() });
+        let d = std::env::temp_dir().join(format!("rl-lib-ios-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        lib.home_in(&d);
+        assert_eq!(lib.settings.library_dir, d.join("Library"));
+        let g = &lib.installed["a/game"];
+        assert_eq!(g.path, d.join("Library").join("a-game"));
+        // There, so the game isn't shown as missing.
+        assert!(g.path.is_dir());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_game_saved_with_fields_since_removed_still_loads() {
         // boot_hash (the old boot profile's start fingerprint) and one_road (the one-time move), as

@@ -20,6 +20,8 @@ function context(os) {
   vm.runInContext(`${line('feedsCopy')}\n${line('turnkey')}\n${fn('readyRows')}\nthis.feedsCopy = feedsCopy; this.turnkey = turnkey;`, c);
   return c;
 }
+// profile::find gives no profile on Android or iOS, before it reads anything.
+const NO_PROFILE_ON_A_PHONE = /pub fn find\(game_dir: &Path, tag: &str, entry: &Value, build_os: &str\) -> Option<Profile> \{[^}]*if cfg!\(any\(target_os = "android", target_os = "ios"\)\) \{\s*return None;/;
 const easy = { id: 'gt3', name: 'GT3 Revisited', origin: 'x360' };
 const boots = { id: 'other', name: 'Other', boot: { files: { how: 'copy' } } };
 
@@ -31,7 +33,17 @@ test('On Android no game is set up by the launcher: the game asks for its own co
   // Nothing to check before playing either: no copy to insert, and none of the PC's parts.
   assert.deepEqual(Array.from(c.readyRows(easy)), []);
   // The core has no profile for any game there, so nothing offers Easy Setup or Game Settings.
-  assert.match(profile, /pub fn find\(game_dir: &Path, tag: &str, entry: &Value, build_os: &str\) -> Option<Profile> \{[^}]*if cfg!\(target_os = "android"\) \{\s*return None;/);
+  assert.match(profile, NO_PROFILE_ON_A_PHONE);
+});
+
+test('On an iPhone no game is set up by the launcher either', () => {
+  const c = context('ios');
+  assert.equal(c.feedsCopy(easy), false);
+  assert.equal(c.feedsCopy(boots), false);
+  assert.equal(c.turnkey(easy), false);
+  assert.deepEqual(Array.from(c.readyRows(easy)), []);
+  // The same rule in the core: an iPhone's games are apps of their own, as Android's are.
+  assert.match(profile, NO_PROFILE_ON_A_PHONE);
 });
 
 test('On a PC Easy Setup games are still set up by the launcher', () => {

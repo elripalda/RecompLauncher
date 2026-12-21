@@ -131,7 +131,7 @@ fn mac_gpu(json: &str) -> (String, String) {
     (name, detail)
 }
 
-#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android")))]
+#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios")))]
 fn read_pc() -> PcInfo {
     let cpu = std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|s| s.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).map(|x| x.trim().to_string())).unwrap_or_default();
     let ram_gb = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| s.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|k| k.parse::<u64>().ok())).map(|k| ((k as f64) / 1048576.0).round() as u32).unwrap_or(0);
@@ -160,9 +160,60 @@ fn read_pc() -> PcInfo {
     PcInfo { osver, cpu: [device, chip].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "), cores: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(0), ram_gb, gpu: String::new(), gpu_driver: String::new() }
 }
 
+/// An iPhone or iPad: its model ("iPhone15,4"), its iOS version and its memory, from the system's
+/// own values. An app there can't run the tools a Mac is asked with, and has no /proc to read.
+#[cfg(target_os = "ios")]
+fn read_pc() -> PcInfo {
+    let model = ios_value("hw.machine");
+    let system = if ios_kind_of(&model) == "iPad" { "iPadOS" } else { "iOS" };
+    let ver = ios_value("kern.osproductversion");
+    let osver = if ver.is_empty() { system.to_string() } else { format!("{system} {ver}") };
+    let bytes = ios_value_raw("hw.memsize").try_into().map(u64::from_ne_bytes).unwrap_or(0);
+    let ram_gb = ((bytes as f64) / 1073741824.0).round() as u32;
+    PcInfo { osver, cpu: model, cores: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(0), ram_gb, gpu: String::new(), gpu_driver: String::new() }
+}
+
+/// "iPad" or "iPhone": what iOS lets an app know about the device it's on. The name its owner gave
+/// it is kept from apps (iOS 16 on).
+#[cfg(target_os = "ios")]
+pub fn ios_kind() -> &'static str {
+    ios_kind_of(&ios_value("hw.machine"))
+}
+
+#[cfg(target_os = "ios")]
+fn ios_kind_of(model: &str) -> &'static str {
+    if model.starts_with("iPad") { "iPad" } else { "iPhone" }
+}
+
+/// One of the system's values by its name (sysctl), as text.
+#[cfg(target_os = "ios")]
+fn ios_value(name: &str) -> String {
+    let raw = ios_value_raw(name);
+    let text = raw.split(|b| *b == 0).next().unwrap_or_default();
+    String::from_utf8_lossy(text).trim().to_string()
+}
+
+/// The value's bytes, empty when iOS has none by that name. Asked twice: first for its size.
+#[cfg(target_os = "ios")]
+fn ios_value_raw(name: &str) -> Vec<u8> {
+    let Ok(name) = std::ffi::CString::new(name) else { return Vec::new() };
+    let mut len = 0usize;
+    let sized = unsafe { libc::sysctlbyname(name.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) };
+    if sized != 0 {
+        return Vec::new();
+    }
+    let mut buf = vec![0u8; len];
+    let read = unsafe { libc::sysctlbyname(name.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+    if read != 0 {
+        return Vec::new();
+    }
+    buf.truncate(len);
+    buf
+}
+
 /// The graphics card on Linux, from /sys (no tools needed): NVIDIA, then AMD, then Intel, then
 /// any other, skipping a virtual machine's. Named from the system's PCI list when it has one.
-#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android")))]
+#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios")))]
 fn linux_gpu() -> (String, String) {
     let rd = |p: &Path| std::fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default();
     let mut cards: Vec<(u32, String, String, String)> = vec![];
@@ -203,7 +254,7 @@ fn linux_gpu() -> (String, String) {
 }
 
 /// A card's name from the system's PCI list ("VanGogh [AMD Custom GPU 0405]" → "AMD Custom GPU 0405").
-#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android")))]
+#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios")))]
 fn pci_name(vendor: &str, device: &str) -> Option<String> {
     let list = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids"].iter().find_map(|p| std::fs::read_to_string(p).ok())?;
     pci_lookup(&list, vendor, device)
