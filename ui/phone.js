@@ -228,7 +228,8 @@
   const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}${easyDot(a)}</span>`;
   // The green disc in a cover's corner: an Easy Setup game, one that takes the player's own copy and
   // gets it from the launcher (the same disc as the website and the PC launcher, without the words).
-  const easyDot = (a) => (a && !a.pc_only && !a.soon && needsCopy(a) ? `<span class="ph-easy" role="img" aria-label="${esc(t(ROW_TITLE.easy))}">${DISC_S}</span>` : '');
+  // Not on an iPhone: Easy Setup isn't there, so the disc would promise what the game doesn't get.
+  const easyDot = (a) => (!IOS && a && !a.pc_only && !a.soon && needsCopy(a) ? `<span class="ph-easy" role="img" aria-label="${esc(t(ROW_TITLE.easy))}">${DISC_S}</span>` : '');
   // A big cover that opens with a smaller copy already on screen (the one just tapped), so it never
   // shows empty, and takes the sharp one once that has loaded and decoded.
   const shownFirst = (sharp, ...smaller) => (SEEN.has(sharp) ? sharp : smaller.find((u) => u && SEEN.has(u)) || sharp);

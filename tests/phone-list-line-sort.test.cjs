@@ -28,3 +28,9 @@ test('console pages are ranked by downloads and say downloads', () => {
   assert.match(phone, /c\.list\.map\(\(a\) => card\(a, listLine\(a, 'dl'\)\)\)/);
   assert.match(phone, /list: list\.sort\(byDl\)/);
 });
+
+test('no Easy Setup disc on an iPhone\'s covers: Easy Setup isn\'t there', () => {
+  const dot = (IOS) => new Function('IOS', 'needsCopy', 't', 'ROW_TITLE', 'DISC_S', 'esc', `${phone.match(/^  const easyDot = .*$/m)[0]} return easyDot;`)(IOS, () => true, String, { easy: 'Easy Setup' }, '<svg/>', String);
+  assert.match(dot(false)({ id: 'a' }), /class="ph-easy"/);
+  assert.equal(dot(true)({ id: 'a' }), '');
+});

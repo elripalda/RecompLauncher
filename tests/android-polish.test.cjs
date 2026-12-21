@@ -88,7 +88,7 @@ test('Full Big Picture on a phone: Smaller, Medium and Larger are steps around A
   assert.match(tv, /const PHONE_SIZES = \{ small: \[1840, 1035\], medium: PHONE, large: \[1480, 832\] \};/);
   // A Steam Deck's screen draws the same way (tv-deck-size.test.cjs).
   // An iPhone the same (mobile: a phone or tablet of either kind).
-  assert.match(tv, /if \(\(mobile\(\) && Math\.min\(innerWidth, innerHeight\) < 600\) \|\| smallScreen\(\)\) return PHONE_SIZES\[k\] \|\| PHONE;/);
+  assert.match(tv, /const shortSide = ios\(\) \? Math\.min\(screen\.width, screen\.height\) : Math\.min\(innerWidth, innerHeight\);\n\s+if \(\(mobile\(\) && shortSide < 600\) \|\| smallScreen\(\)\) return PHONE_SIZES\[k\] \|\| PHONE;/);
   assert.match(tv, /st\.classList\.toggle\('short', H < 1080\);/);
   const tvcss = read('ui/tv.css');
   assert.match(tvcss, /\.tv-home1 \.tv-hero>\*\{flex-shrink:0\}/);

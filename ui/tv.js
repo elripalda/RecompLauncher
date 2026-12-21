@@ -192,7 +192,10 @@
   const smallScreen = () => screen.width * (devicePixelRatio || 1) <= 1280;
   function stageSize() {
     let k = S.settings.tv_size;
-    if ((mobile() && Math.min(innerWidth, innerHeight) < 600) || smallScreen()) return PHONE_SIZES[k] || PHONE;
+    // An iPhone or iPad is told apart by its screen in points: its page is drawn at the phone
+    // layout's scale (phone.js iosZoom), which makes an iPad's page fewer pixels tall than a phone's limit.
+    const shortSide = ios() ? Math.min(screen.width, screen.height) : Math.min(innerWidth, innerHeight);
+    if ((mobile() && shortSide < 600) || smallScreen()) return PHONE_SIZES[k] || PHONE;
     if (!SIZES[k]) { const w = screen.width * (devicePixelRatio || 1); k = w >= 3000 ? 'small' : w >= 2200 ? 'medium' : 'large'; }
     return SIZES[k];
   }
