@@ -1681,12 +1681,12 @@
   const rvPill = (v) => `<span class="ph-rv v-${esc(v)}"><i></i>${esc(t(RV_WORD[v] || ''))}</span>`;
   // Games the website lists: one the player added from the phone's own apps has no reviews there.
   const reviewable = (a) => !!a && !a.soon && !a.custom && !ownApp(a.id) && !(S.library[a.id] && S.library[a.id].local);
-  function revLoad(a, force) {
+  function revLoad(a) {
     if (!reviewable(a)) return;
     // The score comes with every game's (once an hour at most), as on the desktop's game page.
     wantCounts();
-    if (!force && S.reports[a.id] !== undefined) return;
-    loadReports(a.id, force).then(soon);
+    if (S.reports[a.id] !== undefined) return;
+    loadReports(a.id).then(soon);
   }
   // Reviews with words in them first, each kept in the order they came in: from PCs like this one,
   // then the newest.
@@ -1799,8 +1799,6 @@
       buzz('ok');
       P.rv = null;
       closeSheet();
-      delete S.reports[r.o.id];
-      setTimeout(() => revLoad(appOf(r.o.id), true), 1500);
     } catch (e) {
       r.busy = false;
       const need = window.needSignIn(e);
