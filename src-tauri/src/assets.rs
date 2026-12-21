@@ -126,7 +126,7 @@ fn not_a_build(name: &str) -> bool {
     let w = words(name);
     let n = name.to_lowercase();
     n.ends_with(".sha256") || n.ends_with(".sig") || n.ends_with(".asc") || n.ends_with(".pdb")
-        || w.iter().any(|x| matches!(x.as_str(), "symbols" | "pdb" | "debug" | "dbg" | "source" | "sources" | "src"))
+        || w.iter().any(|x| matches!(x.as_str(), "symbols" | "debugsymbols" | "debugsyms" | "pdb" | "debug" | "dbg" | "source" | "sources" | "src"))
         || dependency(&n, &w)
 }
 
@@ -159,17 +159,19 @@ fn named<'a>(assets: &'a [Asset], p: &str) -> Vec<&'a Asset> {
 
 /// A compiler, SDK or library a release keeps for building the game (a "deps" mirror):
 /// llvm-mingw-20261006-ucrt-x86_64.zip, SDL3-devel-3.4.18-mingw.tar.gz, FidelityFX-SDK-v2.4.0.zip,
-/// cmake-4.4.4-windows-x86_64.zip, ninja-linux.zip, LLVM-23.1.3-Linux-X64.tar.xz.
+/// cmake-4.4.4-windows-x86_64.zip, ninja-linux.zip, cmake.zip, LLVM-23.1.3-Linux-X64.tar.xz.
 fn dependency(n: &str, w: &[String]) -> bool {
     const TOOLS: [&str; 10] = ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-", "clang+llvm-"];
     // By the tools' own names only, so games named ninja-something or cmake-something still
-    // count: LLVM's and CMake's builds are <tool>-<version>, Ninja's ninja-linux/win/mac.
+    // count: LLVM's and CMake's builds are <tool>-<version>, Ninja's ninja-linux/win/mac, and a
+    // mirror can keep them as plain cmake.zip and ninja.zip.
     let versioned = |tool: &str| n.strip_prefix(tool).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
     let ninja = n.strip_prefix("ninja-").is_some_and(|rest| ["linux", "win", "mac"].iter().any(|s| rest.starts_with(s)));
     TOOLS.iter().any(|p| n.starts_with(p))
         || versioned("llvm-")
         || versioned("cmake-")
         || ninja
+        || matches!(n, "cmake.zip" | "ninja.zip")
         || w.iter().any(|x| matches!(x.as_str(), "devel" | "toolchain" | "toolchains"))
 }
 
@@ -350,7 +352,7 @@ fn without_copies(list: Vec<&Asset>) -> Vec<&Asset> {
 }
 
 /// Every build of a release that can run here, best first: every format (an AppImage and a plain
-/// folder, a portable zip and an installer) and 32-bit builds too. A game server is left
+/// folder, a portable zip and an installer) and 32-bit builds too. A game server or an SDK is left
 /// out unless it's all there is. With a pattern from the list that names a build for this PC, only
 /// what it matches.
 pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
@@ -359,6 +361,11 @@ pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&s
     let server = |a: &Asset| words(&a.name).iter().any(|x| matches!(x.as_str(), "server" | "dedicated" | "srv"));
     if v.iter().any(|(_, a)| !server(a)) {
         v.retain(|(_, a)| !server(a));
+    }
+    // The SDK a game is built with (rexglue-sdk-linux-amd64.tar.xz) isn't the game.
+    let sdk = |a: &Asset| words(&a.name).iter().any(|x| x == "sdk");
+    if v.iter().any(|(_, a)| !sdk(a)) {
+        v.retain(|(_, a)| !sdk(a));
     }
     // A save editor shipped beside the game is not another game build. Keep it available when
     // the catalog deliberately names only the editor, or it is the only matching program.
@@ -821,6 +828,34 @@ mod tests {
     fn a_pattern_naming_a_file_that_says_no_system_still_picks_it() {
         let rel = release(&["Game.zip", "Game-macos.zip"]);
         assert_eq!(pick(&rel, "linux", "x64", Some("Game.zip")).unwrap().name, "Game.zip");
+    }
+
+    // Wasteland Recomp v1.1.1 brings the SDK it's built with.
+    #[test]
+    fn an_sdk_beside_the_game_isnt_offered() {
+        let rel = release(&["rexglue-sdk-linux-amd64.tar.xz", "WastelandRecomp-1.1.1-linux-x86_64.tar.zst", "WastelandRecomp-1.1.1-x86_64.AppImage"]);
+        let games = ["WastelandRecomp-1.1.1-x86_64.AppImage", "WastelandRecomp-1.1.1-linux-x86_64.tar.zst"];
+        assert_eq!(names(&all_for(&rel, "linux", "x64", None)), games);
+    }
+
+    #[test]
+    fn an_sdk_that_is_all_there_is_is_still_offered() {
+        let rel = release(&["Game-SDK-1.0-windows-x64.zip"]);
+        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), ["Game-SDK-1.0-windows-x64.zip"]);
+    }
+
+    // Warzone 2100 4.7.0's Windows files.
+    #[test]
+    fn debug_symbols_beside_the_game_arent_offered() {
+        let rel = release(&["warzone2100_win_x64.DEBUGSYMBOLS.7z", "warzone2100_win_x64_archive.zip"]);
+        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), ["warzone2100_win_x64_archive.zip"]);
+    }
+
+    // NBA 2K18's "toolchain" release holds only the tools it builds with.
+    #[test]
+    fn plainly_named_cmake_and_ninja_are_never_the_game() {
+        let rel = release(&["cmake.zip", "llvm-mingw.zip", "ninja.zip"]);
+        assert!(pick(&rel, "windows", "x64", None).is_none());
     }
 
     /// Re[in]comp's Windows and Linux files, its Japanese builds named as they were in that version
