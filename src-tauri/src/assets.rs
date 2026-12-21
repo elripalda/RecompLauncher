@@ -1,9 +1,10 @@
 //! Which file of a GitHub release is the build for this PC.
 //!
 //! The catalog names one file per system as a pattern (`Zelda64Recompiled-*-Windows.zip`). That's the
-//! first choice, as long as it's built for this processor. When the pattern matches nothing (a project
-//! renamed its files) or only a build for another processor, every file of the release is scored by
-//! what its name says: the system, the processor and the kind of file.
+//! first choice, as long as it names a build this PC can run. When all it names is something else (a
+//! build for another processor or system, a toolchain), or there is no pattern, every file of the
+//! release is scored by what its name says: the system, the processor and the kind of file. A pattern
+//! that matches nothing means the release has no build for this system.
 
 use serde::{Deserialize, Serialize};
 
@@ -266,19 +267,20 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
     s + 1000
 }
 
-/// What a list's pattern names that can be this PC's build: not for another processor or platform,
-/// not a toolchain, symbols or source kept beside the game, and a kind of file this system runs.
+/// What a list's pattern names that can be this PC's build: not for another processor, system or
+/// console, not a toolchain, symbols or source kept beside the game, and a kind of file this system
+/// runs.
 fn usable_named<'a>(named: &[&'a Asset], os: &str, arch: &str) -> Vec<&'a Asset> {
     named
         .iter()
         .copied()
         .filter(|a| !other_arch(&a.name, arch) && !not_a_build(&a.name) && !for_other_platform(&a.name))
-        .filter(|a| usable_file(os, &a.name))
+        .filter(|a| usable_file(os, &a.name) && !other_os(&a.name, os))
         .collect()
 }
 
 /// The builds a release offers here. A list's pattern naming nothing that can be this PC's build
-/// (only another processor's, or a toolchain beside the game) is ignored, as in `pick`, so the
+/// (only another processor's or system's, or a toolchain beside the game) is ignored, as in `pick`, so the
 /// builds `pick` guesses from are the ones the player chooses between and changes to.
 fn pool<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
     let Some(p) = pattern.filter(|p| !p.trim().is_empty()) else {
@@ -348,8 +350,9 @@ fn without_copies(list: Vec<&Asset>) -> Vec<&Asset> {
 }
 
 /// Every build of a release that can run here, best first: every format (an AppImage and a plain
-/// folder, a portable zip and an installer) and 32-bit builds too. A game server is left out unless
-/// it's all there is. With a pattern from the list, only what it matches.
+/// folder, a portable zip and an installer) and 32-bit builds too. A game server is left
+/// out unless it's all there is. With a pattern from the list that names a build for this PC, only
+/// what it matches.
 pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
     let pool = pool(assets, os, arch, pattern);
     let mut v: Vec<(i32, &Asset)> = pool.into_iter().map(|a| (score(&a.name, os, arch), a)).filter(|(s, _)| *s != i32::MIN).collect();
@@ -494,8 +497,8 @@ pub fn pick<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>
         }
         // The list says what this system's file is called, and nothing in this release is: it has
         // no build for this system (an older release that does is used instead). Only when the
-        // pattern names a file that's there but for another processor (a list pointing at the ARM
-        // build) is the best guess used.
+        // pattern names a file that's there but isn't this PC's build (a list pointing at the ARM
+        // build, or at a toolchain) is the best guess used.
         if named.is_empty() {
             return None;
         }
@@ -796,6 +799,63 @@ mod tests {
         let mut all = names(all_for(&rel, "windows", "x64", p));
         all.sort();
         assert_eq!(all, builds);
+    }
+
+    /// OpenSmash #585: the Mac file is the only one the pattern names on Linux.
+    #[test]
+    fn a_pattern_naming_only_a_mac_file_installs_the_linux_build() {
+        let rel = release(&["TaystJK-linux-x86_64.tar.gz", "TaystJK-macos-x86_64.tar.gz", "TaystJK-windows-x86_64.zip"]);
+        let p = Some("TaystJK-macos-x86_64.tar.gz");
+        assert_eq!(pick(&rel, "linux", "x64", p).unwrap().name, "TaystJK-linux-x86_64.tar.gz");
+        assert_eq!(names(&choices(&rel, "linux", "x64", p)), ["TaystJK-linux-x86_64.tar.gz"]);
+        assert_eq!(names(&all_for(&rel, "linux", "x64", p)), ["TaystJK-linux-x86_64.tar.gz"]);
+    }
+
+    #[test]
+    fn a_pattern_naming_only_a_mac_file_finds_no_linux_build_when_there_is_none() {
+        let rel = release(&["Game-macos-x64.zip", "Game-windows-x64.zip"]);
+        assert!(pick(&rel, "linux", "x64", Some("Game-macos-x64.zip")).is_none());
+    }
+
+    #[test]
+    fn a_pattern_naming_a_file_that_says_no_system_still_picks_it() {
+        let rel = release(&["Game.zip", "Game-macos.zip"]);
+        assert_eq!(pick(&rel, "linux", "x64", Some("Game.zip")).unwrap().name, "Game.zip");
+    }
+
+    /// Re[in]comp's Windows and Linux files, its Japanese builds named as they were in that version
+    /// (`end` is "-x64" up to 1.3.0, and nothing from 1.4.0).
+    fn reincomp(v: &str, end: &str) -> Vec<Asset> {
+        release(&[
+            &format!("DlssBridge-{v}.dll"),
+            &format!("reincomp-{v}-linux-x64.tar.gz"),
+            &format!("reincomp-{v}-windows-x64.zip"),
+            &format!("reincomp-{v}.exe"),
+            &format!("reincomp-builder-{v}.zip"),
+            &format!("reincomp-builder-jp-{v}.zip"),
+            &format!("reincomp-jp-{v}-linux{end}.tar.gz"),
+            &format!("reincomp-jp-{v}-windows{end}.zip"),
+            &format!("reincomp-linux-jp-x86_64-{v}.tar.gz"),
+            &format!("reincomp-linux-x86_64-{v}.tar.gz"),
+            &format!("reincomp-toolchain-{v}-windows-x86_64.zip"),
+            "reincomp-webview2-x64.zip",
+        ])
+    }
+
+    const REINCOMP_WINDOWS: Option<&str> = Some("reincomp-toolchain-*-windows-x86_64.zip");
+
+    #[test]
+    fn reincomps_toolchain_pattern_installs_the_game() {
+        let rel = reincomp("1.7.0", "");
+        assert_eq!(pick(&rel, "windows", "x64", REINCOMP_WINDOWS).unwrap().name, "reincomp-1.7.0-windows-x64.zip");
+    }
+
+    #[test]
+    fn reincomps_toolchain_pattern_offers_both_regions() {
+        let rel = reincomp("1.7.0", "");
+        let offered = names(&all_for(&rel, "windows", "x64", REINCOMP_WINDOWS)).join(" ");
+        assert!(offered.contains("reincomp-1.7.0-windows-x64.zip") && offered.contains("reincomp-jp-1.7.0-windows.zip"), "{offered}");
+        assert!(!offered.contains("toolchain") && !offered.contains("webview2"), "{offered}");
     }
 
     fn file(n: &str, size: u64, digest: Option<&str>) -> Asset {
