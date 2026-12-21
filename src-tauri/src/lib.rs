@@ -1633,6 +1633,25 @@ async fn android_cloud_saves(app: AppHandle) -> Res<Value> {
 /// Android, Settings > Copy Logs: the newest part of the launcher's own record of what it did
 /// (`trail`), for the player to paste to the developer. A test build writes nothing to Android's
 /// log, so this is what shows where something stopped. Never on a PC, whose reports carry it.
+/// The iPhone's native frame (plugins/ios-frame): `tabs`, `select`, `show` or `haptic`, with its
+/// answer. Nothing anywhere else: the page only asks on an iPhone.
+#[tauri::command]
+fn ios_frame(app: AppHandle, cmd: String, args: Option<Value>) -> Res<Value> {
+    #[cfg(target_os = "ios")]
+    {
+        // Before the window is up there's no bar yet: the page asks again when it draws.
+        let Some(frame) = app.try_state::<tauri_plugin_ios_frame::Frame<tauri::Wry>>() else {
+            return Ok(Value::Null);
+        };
+        return frame.run(&cmd, args.unwrap_or(Value::Null)).map_err(Error::Msg);
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (app, cmd, args);
+        Ok(Value::Null)
+    }
+}
+
 #[tauri::command(async)]
 fn android_log() -> Res<String> {
     #[cfg(target_os = "android")]
@@ -13184,6 +13203,9 @@ pub fn run() {
     // Android: installing, opening and uninstalling the games through Android, and the window (android.rs).
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin()).plugin(android::screen_plugin());
+    // iPhone: the native frame, its Liquid Glass tab bar and haptics (plugins/ios-frame).
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_frame::init());
     // Desktop only: a phone never starts a second copy of the launcher.
     #[cfg(desktop)]
     let builder = builder
@@ -13696,6 +13718,7 @@ pub fn run() {
             android_copies,
             android_cloud_saves,
             android_log,
+            ios_frame,
             add_github,
             github_lookup,
             github_art,

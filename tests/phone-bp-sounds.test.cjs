@@ -17,6 +17,7 @@ function phoneWith(bpOpen) {
     window: { tvSfx: (n) => played.push(n) },
     pref: { haptics: () => true },
     S: { os: 'android' },
+    IOS: false,
     invoke: (cmd, a) => { haptics.push(a.kind); return Promise.resolve(); },
   });
   vm.runInContext(`${piece}; this.buzz = buzz;`, c);

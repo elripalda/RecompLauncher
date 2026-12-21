@@ -1339,3 +1339,5 @@ body.idle .ph-saver .ps-pic.drift,body.unfocused .ph-saver .ps-pic.drift{animati
 .ps-dots i{width:5px;height:5px;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
 .ps-dots i.on{width:16px;background:#F4F8FC}
 #phone.ph-lite .ph-saver,#phone.ph-lite .ph-saver *{transition:none!important}
+/* iPhone: iOS draws the tab bar itself (plugins/ios-frame), Liquid Glass on iOS 26. */
+html.ios .ph-nav{display:none}

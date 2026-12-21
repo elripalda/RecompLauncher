@@ -71,7 +71,7 @@ test('Closing a Flip onto its cover screen is reported too, so Home is drawn aga
 // Unfolding a Fold while the phone's own Big Picture is up: the controller keeps going to that mode.
 const devSrc = phone.match(/^ {2}let devLater = null;[^]*?^ {2}function bpDone\(\) \{[^]*?^ {2}\}/m)[0];
 function device(bigPicture) {
-  const c = vm.createContext({ S: { droidDev: { sw: 393 } }, bp: bigPicture ? {} : null });
+  const c = vm.createContext({ S: { droidDev: { sw: 393 } }, bp: bigPicture ? {} : null, frameSync: () => {} });
   vm.runInContext(devSrc + '\nthis.devNow = devNow; this.bpDone = bpDone;', c);
   return c;
 }

@@ -71,6 +71,10 @@ tauri-plugin-deep-link = "2"
 
 # Desktop only: Android and iOS have no tray, global shortcuts, second copies, Discord client or
 # desktop clipboard, and read controllers through the window (navigator.getGamepads).
+# iPhone only: the native frame (the Liquid Glass tab bar and haptics).
+[target.'cfg(target_os = "ios")'.dependencies]
+tauri-plugin-ios-frame = { path = "plugins/ios-frame" }
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"

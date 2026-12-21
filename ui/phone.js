@@ -182,9 +182,12 @@
   // picking. The phone's Big Picture made none.
   const BP_SFX = { tick: 'move', tab: 'tab', open: 'open', back: 'back', tap: 'select' };
   const bpSound = (n) => { if (bp && n && window.tvSfx) window.tvSfx(n); };
+  // iOS's own haptics for the page's kinds of buzz (plugins/ios-frame).
+  const IOS_HAPTIC = { ok: 'ok', err: 'err', tick: 'pick', tab: 'pick', open: 'tap', back: 'tap', tap: 'tap' };
   const buzz = (kind = 'tap') => {
     bpSound(BP_SFX[kind]);
     if (pref.haptics() && S.os === 'android') invoke('android_haptic', { kind }).catch(() => {});
+    if (pref.haptics() && IOS) invoke('ios_frame', { cmd: 'haptic', args: { kind: IOS_HAPTIC[kind] || 'tap' } }).catch(() => {});
   };
 
   // A picture that has loaded before shows at once instead of fading in again.
@@ -1099,6 +1102,7 @@
     el.ui.classList.toggle('ph-deep', P.stack.length > 0);
     el.ui.classList.toggle('ph-side', P.subs.length > 0 && !P.stack.length);
     hideUnder();
+    frameSync();
   }
   // Only what's on screen can be reached: the tabs beside the one showing, and whatever lies under
   // the page on top (a game's page, the search, a page inside a tab), are inert. TalkBack listed
@@ -1527,6 +1531,7 @@
     so.classList.add('on');
     so.scrollTop = 0;
     hideUnder();
+    frameSync();
     setTimeout(() => { const q = $('#ph-q', so); if (q && P.search) q.focus({ preventScroll: true }); }, 260);
     buzz();
   }
@@ -1535,6 +1540,7 @@
     P.search = false;
     el.so.classList.remove('on');
     hideUnder();
+    frameSync();
     if (q) q.blur();
     // Once it has faded out, the old results go, so they never flash up the next time search opens.
     setTimeout(() => { if (!P.search) el.so.innerHTML = ''; }, 300);
@@ -1549,6 +1555,7 @@
     P.sheet = true;
     P.sheetN = (P.sheetN || 0) + 1;
     requestAnimationFrame(() => el.sheet.classList.add('on'));
+    frameSync();
     // In Big Picture mode a controller moves around the sheet, from its first button.
     if (bp) { bp.sf = ''; bpLight(false); }
   }
@@ -1561,6 +1568,7 @@
     if (bp && !bp.busy) bpLight(false);
     el.sheet.style.transform = '';
     el.scrim.classList.remove('on');
+    frameSync();
   }
   // iOS: iPhones don't let one app install another, so Get hands the game to AltStore or SideStore
   // (ios.rs). The store is asked for once, before the first game, and can be changed in Settings.
@@ -2358,7 +2366,33 @@
     el.nav.classList.toggle('nolab', !pref.labels());
     el.nav.innerHTML = '<span class="ph-ind"></span>' + pref.tabs().map((k) => `<button type="button" class="${P.tab === k ? 'on' : ''}" data-tab="${k}" aria-label="${esc(t(TABS[k]))}">${ic(k)}<span>${esc(t(TAB_SHORT[k] || TABS[k]))}</span></button>`).join('');
     placeInd(idx());
+    frameTabs();
   }
+
+  // ---------- iPhone: the native frame ----------
+  // An iPhone's tab bar is iOS's own (plugins/ios-frame), so it's Liquid Glass on iOS 26. It sits
+  // above the page, so it steps aside whenever something covers the tabs: a game's page, a settings
+  // page, search, a sheet or Big Picture. A tap on it comes back as window.iosFrameTab.
+  const FRAME_ICON = { home: 'house.fill', catalog: 'square.grid.2x2.fill', library: 'books.vertical.fill', ach: 'trophy.fill', settings: 'gearshape.fill', soon: 'clock.fill' };
+  const iosBar = { shown: null, sig: '' };
+  const frameCall = (cmd, args) => invoke('ios_frame', { cmd, args }).catch(() => null);
+  function frameTabs() {
+    if (!IOS) return;
+    const tabs = pref.tabs().map((k) => ({ key: k, title: t(TAB_SHORT[k] || TABS[k]), icon: FRAME_ICON[k] || 'circle.fill' }));
+    const sig = JSON.stringify(tabs);
+    if (sig === iosBar.sig) return;
+    iosBar.sig = sig;
+    frameCall('tabs', { tabs, selected: P.tab });
+  }
+  function frameSync() {
+    if (!IOS || !P.on) return;
+    const shown = !bp && !P.sheet && !P.search && !P.stack.length && !P.subs.length;
+    if (shown === iosBar.shown) return;
+    iosBar.shown = shown;
+    frameCall('show', { visible: shown });
+  }
+  if (IOS) window.iosFrameTab = (k) => { if (P.on && !bp && pref.tabs().includes(k)) go(k); };
+
   function go(k, anim = true) {
     if (asPage(k)) return openSub({ t: k });
     // Downloads without a tab of its own lives in the Library.
@@ -2374,6 +2408,7 @@
     setPager(anim);
     drawLater();
     for (const b of el.nav.querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === k);
+    if (IOS && changed) frameCall('select', { key: k });
     if (!changed) return;
     const v = viewEl(k);
     v.classList.remove('enter');
@@ -2514,6 +2549,7 @@
   // The phone's Big Picture closed (back to the phone layout, or over to the big-screen one).
   function bpDone() {
     bp = null;
+    frameSync();
     if (devLater) S.droidDev = devLater;
     devLater = null;
   }
@@ -4094,6 +4130,7 @@
     if (P.stack.length) closeGame(true);
     closeSub(true);
     bp = { tab: 0, focus: '', game: '', menu: '', f: '', sf: '', con: '', q: '', n: BP_STEP, pad: !!byPad || padHere(), byPad: !!byPad, kind: S.padKind, busy: 'in' };
+    frameSync();
     const box = document.createElement('div');
     box.className = 'ph-bp cover';
     box.innerHTML = '<div class="ph-bpbg"></div><i class="sc1"></i><i class="sc2"></i><div class="ph-bpin"></div>';
