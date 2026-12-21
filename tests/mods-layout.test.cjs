@@ -56,3 +56,31 @@ test('a mod page that can\'t be read again says so, and the mods are read again 
   assert.deepEqual(did.failed, ['STORE|time']);
   assert.equal(did.reloads, 1);
 });
+
+// gbInstallFile with the mod's page as `pages` gives it, one for each time it's read, and the core's
+// answers to each install. What the core was given, in order.
+async function installed(pages, answers) {
+  const given = [];
+  const stubs = {
+    S: { modUpd: {}, library: {} }, modBusy: {}, modProg: {}, gbFile: {}, modWork: {}, window: {},
+    N_: (s) => s, tf, render() {}, loadMods: async () => {}, loadModUpdates: async () => {}, byId: () => null,
+    gbFileOf: async (id, modId) => ({ d: { id: modId, name: 'Hats' }, file: pages.shift() }),
+    gbInstall: async (id, d, file, variant) => { given.push([file, variant]); const a = answers.shift(); if (a) throw new Error(a); return { name: d.name }; },
+    toast() {}, storeFail() {},
+  };
+  const src = `${line('modWorkStart')}; ${line('modWorkEnd')}; ${line('MOD_LAYOUT')}; ${fn('gbInstallFile')}; return gbInstallFile;`;
+  const run = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  // The mod's window was opened while the file could still be installed.
+  await run('g', { id: 7, name: 'Hats', files: [{ id: 1, ok: true }] }, 1, async () => 'Red');
+  return given;
+}
+
+test('a file GameBanana took down while the mod\'s window was open goes to the core as it is now', async () => {
+  const now = { id: 1, ok: false, why: 'Its scan found something.' };
+  assert.deepEqual(await installed([now], ['Its scan found something.']), [[now, null]]);
+});
+
+test('the file is read again after the player picks a version', async () => {
+  const before = { id: 1, ok: true }, after = { id: 1, ok: false };
+  assert.deepEqual(await installed([before, after], ['variants:["Red","Blue"]', 'no']), [[before, null], [after, 'Red']]);
+});

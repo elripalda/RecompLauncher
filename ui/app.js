@@ -6094,18 +6094,19 @@ async function gbInstallFile(id, d, fileId, choose, said) {
   if (window.tvRefresh) window.tvRefresh();
   let variant = null;
   try {
-    // An update names only the file: the mod's page, read again, says where it is now.
-    let file = (d.files || []).find((f) => f.id === fileId);
-    if (!file) ({ d, file } = await gbFileOf(id, d.id, fileId, true));
     for (;;) {
-      try { const rec = await gbInstall(id, d, file, variant, true); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
+      // The mod's page is read again before each go: GameBanana may have taken the file down, or
+      // its scan may say otherwise, while the mod's window or "Which version?" was open. The core
+      // refuses a file that's no longer ok.
+      const now = await gbFileOf(id, d.id, fileId, true);
+      try { const rec = await gbInstall(id, now.d, now.file, variant, true); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
       catch (err) {
         const msg = String(err && err.message ? err.message : err);
         if (msg.startsWith('MOD_LAYOUT|')) { toast(tf(MOD_LAYOUT, { game: (byId(id) || {}).name || (S.library[id] || {}).name || id }), true); break; }
         if (!msg.startsWith('variants:') || variant) { storeFail('gamebanana', err); break; }
         let list = [];
         try { list = JSON.parse(msg.slice(9)); } catch (e) { /* none */ }
-        variant = list.length ? await choose(list, d) : null;
+        variant = list.length ? await choose(list, now.d) : null;
         if (!variant) break;
       }
     }
