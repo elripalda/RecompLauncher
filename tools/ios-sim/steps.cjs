@@ -687,10 +687,15 @@ const STEPS = {
   'full-bp-motion': `
     if (!bigScreen()) return await done({ skipped: 'the big-screen Big Picture is not up' });
     const stages = tv.getElementsByClassName('tv-stage');
-    const loadingNow = () => {
-      const st = tvStage();
-      return st ? [...st.querySelectorAll('img')].filter((i) => shown(i) && inView(i) && !i.complete).length : 0;
+    // How see-through a page is on screen: its own opacity and that of what it sits in.
+    const opacityOf = (el) => {
+      let o = 1;
+      for (let at = el; at && at !== tv; at = at.parentElement) o *= Number(getComputedStyle(at).opacity);
+      return o;
     };
+    // The pictures still loading as the new page began to show: only noted in that frame (nothing
+    // is measured then), and counted once the change is over, when the ones on screen are known.
+    const loadingIn = (st) => (st ? [...st.getElementsByTagName('img')].filter((i) => !i.complete) : []);
     const watch = async (name, ask, there) => {
       await settle();
       const seen = [];
@@ -698,9 +703,9 @@ const STEPS = {
       const tick = (now) => {
         if (!on) return;
         const n = stages.length, top = stages[n - 1];
-        const o = n > 1 && top ? Number(getComputedStyle(top).opacity) : 1;
+        const o = n > 1 && top ? opacityOf(top) : 1;
         const mixed = n > 1 && o > 0.02 && o < 0.98;
-        if (mixed && loading === null) loading = loadingNow();
+        if (mixed && loading === null) loading = loadingIn(tvStage());
         seen.push({ t: now, n, mixed });
         requestAnimationFrame(tick);
       };
@@ -729,7 +734,7 @@ const STEPS = {
         mixedMs: mix.length ? Math.round(mix[mix.length - 1].t - mix[0].t) : 0,
         mixedFrames: mix.length,
         mixedLongestGap: mix.length ? gaps(mix, null) : 0,
-        loadingAsShown: loading,
+        loadingAsShown: loading ? loading.filter((i) => shown(i) && inView(i)).length : null,
       };
     };
     const motion = [];

@@ -3597,7 +3597,7 @@
     let fresh = document.createElement('div');
     fresh.className = 'tv-stage' + entranceOf(anim);
     // An iPhone or iPad: a page asked for while the last one was still being got ready (never shown)
-    // takes its place, under the page that's still on screen.
+    // takes its place, over the page that's still on screen.
     const showing = !keep && ios() ? revealCut() : null;
     const old = showing || stage();
     let hold = null;
@@ -3610,7 +3610,7 @@
     const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet', old) : [];
     // A new page comes in over the old one, which fades out under it (its bar and hints go at
     // once, so the new ones are simply there).
-    for (const x of $$('.tv-stage.leaving', root)) if (x !== old) x.remove();
+    for (const x of $$('.tv-stage.leaving', root)) if (x !== old) (paneOf(x) || x).remove();
     ambient();
     if (patch) {
       // A sheet or a screenshot open on it is set aside while the page is patched, then put back.
@@ -3618,19 +3618,21 @@
       morph(old, html);
       fresh = old;
     } else if (old && !keep && ios() && !calm() && anim !== 'boot') {
-      // An iPhone or iPad: the new page is built, laid out and painted under the one on screen, which
-      // stays whole over it (its bar and hints too, tv.css) until the pictures in the new page's first
-      // screen are decoded, then fades away over it (revealUnder). Fading the new page in while it was
-      // still being built and its covers decoded, with every row and tile coming in on a layer of its
-      // own, drew three or four frames for the whole change, the two pages showing through each other
-      // and the covers coming in empty.
+      // An iPhone or iPad: the new page is built and laid out over the one on screen without showing,
+      // until the pictures in its first screen are decoded, and then fades in as the old one fades out
+      // (revealOver), each in a pane of its own. Fading the new page in while it was still being built
+      // and its covers decoded, with every row and tile coming in on a layer of its own, drew three or
+      // four frames for the whole change, the two pages showing through each other, and covers that
+      // came in empty. The page you were on keeps its bar and hints until then (tv.css).
       old.classList.add('leaving');
       old.style.pointerEvents = 'none';
       for (const e of $$('[id]', old)) e.removeAttribute('id');
       for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
-      // On a layer of its own from now, so it's painted there while nothing moves, not as it fades.
-      old.style.willChange = 'opacity';
-      old.before(fresh);
+      const pane = document.createElement('div');
+      pane.className = 'tv-pane';
+      pane.style.opacity = '0';
+      pane.append(fresh);
+      inPane(old).after(pane);
       hold = old;
     } else if (old && !keep && mobile() && !calm()) {
       // A phone or tablet: the new page fades in over the old one, which stays under it until the new
@@ -3680,16 +3682,32 @@
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
-    if (hold) revealUnder(fresh, hold);
+    if (hold) revealOver(fresh, hold);
   }
-  // An iPhone or iPad: the page on screen (`over`) fades away off the new one under it once the
-  // pictures in the new page's first screen are decoded (a quarter of a second at most) and what
-  // opened it is ready to let it show (TV.revealGate, a game's cover lifting). Only that one layer's
-  // opacity changes while it does, which the graphics chip does on its own; the colours that come
-  // with the page wait until it's in (setTone).
+  // An iPhone or iPad: each page sits in a pane of its own, the screen's size and not scaled, which
+  // the graphics chip keeps as one picture at the screen's own pixels. The page in it is laid out
+  // larger than the screen and scaled down: faded by itself, it was painted again at its full size.
+  function paneOf(st) {
+    const up = st.parentElement;
+    return up && up.classList.contains('tv-pane') ? up : null;
+  }
+  function inPane(st) {
+    const had = paneOf(st);
+    if (had) return had;
+    const pane = document.createElement('div');
+    pane.className = 'tv-pane';
+    st.before(pane);
+    pane.append(st);
+    return pane;
+  }
+  // An iPhone or iPad: the new page (`st`, in its pane, not showing yet) fades in over the page that
+  // was on screen (`old`) once the pictures in its first screen are decoded (a quarter of a second
+  // at most) and whatever opened it is ready to let it show (TV.revealGate, a game's cover lifting).
+  // Only the two panes' opacity changes while it does, which the graphics chip does on its own; the
+  // colours that come with the page wait until it's in (setTone).
   const REVEAL_MS = 180;
-  function revealUnder(st, over) {
-    const R = { st, over, started: false, anim: null };
+  function revealOver(st, old) {
+    const R = { st, pane: paneOf(st), old, under: paneOf(old), started: false };
     R.shown = new Promise((ok) => { R.onShown = ok; });
     R.done = new Promise((ok) => { R.onDone = ok; });
     TV.reveal = R;
@@ -3703,18 +3721,21 @@
     });
     ready.then(() => new Promise((ok) => requestAnimationFrame(ok))).then(() => {
       if (TV.reveal !== R) return;
-      if (!over.isConnected) { revealEnd(R); return; }
+      if (!R.pane.isConnected) { revealEnd(R); return; }
       R.started = true;
       TV.revealing = true;
       // A refresh of the page waits until it's in (draw).
       TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + REVEAL_MS + 60);
-      R.anim = over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: REVEAL_MS, easing: 'ease-out', fill: 'forwards' });
-      R.anim.onfinish = R.anim.oncancel = () => revealEnd(R);
+      R.pane.style.opacity = '';
+      const show = R.show = R.pane.animate([{ opacity: 0 }, { opacity: 1 }], { duration: REVEAL_MS, easing: 'ease-out' });
+      // The old page is gone a little sooner, so the two show through each other only briefly.
+      R.under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: Math.round(REVEAL_MS * 0.7), easing: 'ease-out', fill: 'forwards' });
+      show.onfinish = show.oncancel = () => revealEnd(R);
       R.onShown();
     });
   }
   function revealEnd(R) {
-    R.over.remove();
+    R.under.remove();
     R.onShown();
     R.onDone();
     if (TV.reveal !== R) return;
@@ -3725,8 +3746,8 @@
     if (after) after();
   }
   // Another page asked for before the last one is in. One that was still being got ready never
-  // shows: it goes, and the page still on screen stays over the next one (answered for draw). One
-  // already showing is simply all there now.
+  // shows: it goes, and the page still on screen stays under the next one (answered for draw). One
+  // already coming in is simply all there now.
   function revealCut() {
     const R = TV.reveal;
     if (!R) return null;
@@ -3734,16 +3755,13 @@
     TV.revealing = false;
     // The next page sets its own colours.
     TV.afterReveal = null;
-    if (R.started || !R.over.isConnected || !R.st.isConnected) {
-      if (R.anim) R.anim.cancel();
-      R.onShown();
-      R.onDone();
-      return null;
-    }
-    R.st.remove();
+    const held = !R.started && R.old.isConnected && R.pane.isConnected;
+    if (held) R.pane.remove();
+    else R.under.remove();
+    if (R.show) R.show.cancel();
     R.onShown();
     R.onDone();
-    return R.over;
+    return held ? R.old : null;
   }
   // The pictures on a page that are on screen (a page is drawn larger than the screen and scrolled).
   function inSight(st) {

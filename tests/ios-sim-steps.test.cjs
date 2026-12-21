@@ -337,6 +337,7 @@ async function changingPage() {
   const stages = [stage];
   tv.getElementsByClassName = () => stages;
   page.getComputedStyle = (el) => ({ display: 'block', visibility: 'visible', opacity: el.fading ? '0.5' : '1' });
+  stage.getElementsByTagName = () => [];
   const change = (to, id) => {
     view = to; arg = id || null;
     stages.push({ fading: true });

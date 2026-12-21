@@ -945,8 +945,9 @@ html.ios .tv-fcase.f .plate{box-shadow:0 0 14px color-mix(in srgb,color-mix(in s
 /* Flying into and out of a game: the camera does all the moving, so nothing else animates meanwhile. */
 .tv-stage.tvx-thru *,.tv-stage.tvx-thru>*,.tv-stage.tvx-thruback *,.tv-stage.tvx-thruback>*{animation:none!important}
 .tv-stage.leaving{z-index:1}
-/* An iPhone or iPad: the page you were on stays whole over the next one, bar and hints too, until
-   that one is ready under it, then fades away over it as one layer (tv.js draw). */
+/* An iPhone or iPad: each page in a pane of its own, the screen's size (tv.js inPane), and the page
+   you were on whole, bar and hints too, until the next one is ready over it (tv.js draw). */
+.tv-pane{position:absolute;inset:0;z-index:1;will-change:opacity}
 html.ios .tv-stage.leaving>.tv-bar,html.ios .tv-stage.leaving>.tv-hints{visibility:visible}
 html.ios .tv-stage.leaving>.tv-region{animation:none}
 .tv-stage .ph{animation:none!important}
