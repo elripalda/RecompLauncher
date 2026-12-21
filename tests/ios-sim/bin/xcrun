@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// A stand-in for `xcrun simctl`, so the tour's driver (tools/ios-sim/tour.cjs) can run where there
+// is no Mac. It keeps what it's asked in $FAKE_SIM_DIR/calls.txt and behaves as that folder says:
+//   runtimes.json, devicetypes.json   what `simctl list ... --json` prints
+//   how.json                          { "<udid>": how that simulator's app goes wrong }: "dies" (it closes
+//                                     at once), "no-console" (the attached start fails), or one of app.cjs's
+//   container/                        the app's data folder
+'use strict';
+
+const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const dir = process.env.FAKE_SIM_DIR;
+const [tool, cmd, ...rest] = process.argv.slice(2);
+const file = (name) => path.join(dir, name);
+const read = (name, or) => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : or);
+
+if (tool !== 'simctl' || !dir) process.exit(64);
+fs.appendFileSync(file('calls.txt'), [cmd, ...rest].join(' ') + '\n');
+
+// The smallest thing with a PNG's first bytes: the driver reads a picture's size from them.
+function blank(out) {
+  const head = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]).copy(head);
+  head.writeUInt32BE(1179, 16);
+  head.writeUInt32BE(2556, 20);
+  fs.writeFileSync(out, head);
+}
+
+// Films until it's told to stop the way Ctrl+C does, like the real one.
+function film(out) {
+  process.on('SIGINT', () => { fs.writeFileSync(out, 'a film'); process.exit(0); });
+  setInterval(() => {}, 1000);
+}
+
+function startApp(detached, how) {
+  const env = Object.assign({}, process.env, { FAKE_SIM_HOW: how });
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'app.cjs')], { detached, stdio: detached ? 'ignore' : 'inherit', env });
+  if (detached) child.unref();
+  fs.writeFileSync(file('app.pid'), String(child.pid));
+  return child;
+}
+
+function launch(args) {
+  const attached = args.includes('--console-pty');
+  const [udid, bundle] = args.filter((a) => !a.startsWith('--'));
+  const how = JSON.parse(read('how.json', '{}'))[udid] || 'ok';
+  // An app that closed at once: the number of a process that has already ended.
+  if (how === 'dies') { console.log(`${bundle}: ${spawnSync(process.execPath, ['-e', '']).pid}`); return; }
+  if (how === 'no-console' && attached) { console.error('the console could not be attached'); process.exit(1); }
+  const child = startApp(!attached, how);
+  console.log(`${bundle}: ${child.pid}`);
+  if (!attached) return;
+  // Attached: ends when the app does, and takes the app with it when it's stopped.
+  child.on('exit', (code) => process.exit(code || 0));
+  process.on('SIGTERM', () => child.kill());
+}
+
+function terminate() {
+  const pid = Number(read('app.pid', '0'));
+  try { if (pid) process.kill(pid); } catch (e) { /* already gone */ }
+  fs.rmSync(file('app.pid'), { force: true });
+}
+
+if (cmd === 'list') process.stdout.write(read(rest[0] + '.json', '{}'));
+else if (cmd === 'create') console.log('FAKE-' + rest[0]);
+else if (cmd === 'get_app_container') console.log(file('container'));
+else if (cmd === 'io' && rest[1] === 'screenshot') blank(rest[rest.length - 1]);
+else if (cmd === 'io' && rest[1] === 'recordVideo') film(rest[rest.length - 1]);
+else if (cmd === 'spawn') setInterval(() => {}, 1000);
+else if (cmd === 'launch') launch(rest);
+else if (cmd === 'terminate') terminate();

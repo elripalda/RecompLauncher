@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// A stand-in for macOS's avconvert that makes nothing (see xcrun here).
+process.exit(1);

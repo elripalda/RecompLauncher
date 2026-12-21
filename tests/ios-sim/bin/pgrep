@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// A stand-in for pgrep that never finds the app (see xcrun here).
+process.exit(1);

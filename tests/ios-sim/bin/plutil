@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// A stand-in for macOS's plutil, for `plutil -extract KEY raw -o - FILE`: here the file is JSON.
+'use strict';
+const fs = require('node:fs');
+const [, key, , , , file] = process.argv.slice(2);
+let all = {};
+try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { process.exit(1); }
+if (!(key in all)) process.exit(1);
+console.log(all[key]);
