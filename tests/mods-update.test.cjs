@@ -107,7 +107,7 @@ test('a GameBanana mod with a few newer files opens its window to pick one', asy
 
 // The Installed tab's rows, drawn by the real modsYours.
 function rows(S, modWork = {}) {
-  const stubs = { S, modBusy: {}, modWork, t: (s) => s, tf, esc, media: (s) => s, MI: { file: '' }, parentId: (id) => id, modsAutoRow: () => '', modsUnchecked: () => '' };
+  const stubs = { S, modBusy: {}, modWork, t: (s) => s, tf, esc, modMedia: (s) => s, MI: { file: '' }, parentId: (id) => id, modsAutoRow: () => '', modsUnchecked: () => '' };
   const src = [fn('modsInOrder'), fn('modLine'), fn('modsBlocked'), fn('modsBusyHere'), fn('modsYours'), line('modNewer'), line('modIcon'), line('modPic')].join('\n');
   const run = new Function(...Object.keys(stubs), `${src}; return modsYours;`)(...Object.values(stubs));
   const btn = (p) => `<bin ${p.full}>`;

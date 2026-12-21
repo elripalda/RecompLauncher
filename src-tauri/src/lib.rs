@@ -13172,14 +13172,18 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        // Pictures through the disk cache: rlimg://<address>.
+        // Pictures through the disk cache: rlimg://<address>. One a mod store's plugin named comes with
+        // ?stay (app.js modMedia): only its own address was checked against the plugin's sites, so a
+        // redirect isn't followed.
         .register_asynchronous_uri_scheme_protocol("rlimg", |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let raw = req.uri().path().trim_start_matches('/').to_string();
+            let stay = req.uri().query() == Some("stay");
             tauri::async_runtime::spawn(async move {
                 let st = app.state::<App>();
                 let url = media::decode(&raw);
-                let resp = match media::get(&st.http, &st.dir.join("cache/img"), &url).await {
+                let http = if stay { net::hop_client() } else { &st.http };
+                let resp = match media::get(http, &st.dir.join("cache/img"), &url).await {
                     Some(b) => tauri::http::Response::builder()
                         .header("Content-Type", media::mime(&b))
                         .header("Cache-Control", "max-age=31536000")

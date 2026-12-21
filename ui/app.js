@@ -71,6 +71,9 @@ const sharpOf = (u, css) => { const px = Math.ceil((Number(css) || 400) * Math.m
 const tileThumb = () => (devicePixelRatio || 1) > 1.1 ? 400 : 160;
 // Pictures come through the launcher's disk cache, so they show at once and work offline.
 const media = (u) => { if (u && String(u).startsWith('local:')) return fileSrc(String(u).slice(6)); const w = webUrl(u); return !w || w.startsWith('data:') || !T.core.convertFileSrc ? w : T.core.convertFileSrc(w, 'rlimg'); };
+// A picture a mod store's plugin named: its address was checked against the plugin's sites
+// (stores.js storeUrl), so the core takes it from there and follows no redirect (?stay, lib.rs).
+const modMedia = (u) => { const s = media(u); return s && s !== webUrl(u) ? s + '?stay' : s; };
 const fmtN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n || 0));
 const SIZE_UNITS = [N_('{n} B'), N_('{n} KB'), N_('{n} MB'), N_('{n} GB'), N_('{n} TB')];
 const fmtB = (b) => { if (!b) return ''; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return tf(SIZE_UNITS[i], { n: i > 1 ? fmtNum(Number(b.toFixed(b >= 100 ? 0 : 1))) : fmtNum(Math.round(b)) }); };
@@ -5895,7 +5898,7 @@ function modTab(id, m) {
 }
 const modIcon = (path) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 // A mod's small picture. The file icon sits under it, so it shows when the picture can't load.
-const modPic = (src) => `<span class="mod-pic">${modIcon(MI.file)}${src ? `<img src="${esc(media(src))}" alt="" loading="lazy">` : ''}</span>`;
+const modPic = (src) => `<span class="mod-pic">${modIcon(MI.file)}${src ? `<img src="${esc(modMedia(src))}" alt="" loading="lazy">` : ''}</span>`;
 function modsTab(a) {
   const id = a.id, m = S.mods[id], inst = S.library[id];
   if (!m || m === 'loading') return `<div class="loading" style="padding:40px">${esc(t('Loading…'))}</div>`;
@@ -6147,8 +6150,8 @@ async function gbOpen(id, modId, said) {
     const sr = m.querySelector('.modal > .sr');
     if (sr) sr.remove();
     const had = box.contains(document.activeElement) ? document.activeElement.dataset.x + ':' + (document.activeElement.dataset.file || '') : '';
-    box.innerHTML = `<div class="gb-hero">${d.images[img] ? `<img src="${esc(media(d.images[img]))}" alt="">` : ''}</div>
-      ${d.images.length > 1 ? `<div class="gb-thumbs">${d.images.slice(0, 6).map((u, i) => `<button type="button" data-gbimg="${i}"${i === img ? ' class="on"' : ''}><img src="${esc(media(u))}" alt=""></button>`).join('')}</div>` : ''}
+    box.innerHTML = `<div class="gb-hero">${d.images[img] ? `<img src="${esc(modMedia(d.images[img]))}" alt="">` : ''}</div>
+      ${d.images.length > 1 ? `<div class="gb-thumbs">${d.images.slice(0, 6).map((u, i) => `<button type="button" data-gbimg="${i}"${i === img ? ' class="on"' : ''}><img src="${esc(modMedia(u))}" alt=""></button>`).join('')}</div>` : ''}
       <div class="gb-title"><h2 data-raw>${esc(d.name)}</h2><span>${esc(tf('By {who}', { who: d.author }))} · ${esc(tf('{n} downloads', { n: fmtN(d.downloads) }))}</span></div>
       ${d.text ? `<p class="gb-text">${esc(d.text)}</p>` : ''}
       <h3 class="gb-files-h">${esc(t('Files'))}</h3>
@@ -6167,7 +6170,7 @@ async function gbOpen(id, modId, said) {
   const watch = setInterval(() => { if (!m.isConnected) return clearInterval(watch); const b = m.querySelector('.gb-prog'); if (b) b.textContent = prog(); }, 250);
   m.addEventListener('click', async (e) => {
     const im = e.target.closest('[data-gbimg]');
-    if (im) { img = Number(im.dataset.gbimg); m.querySelector('.gb-hero').innerHTML = `<img src="${esc(media(d.images[img]))}" alt="">`; m.querySelectorAll('[data-gbimg]').forEach((b) => b.classList.toggle('on', b === im)); return; }
+    if (im) { img = Number(im.dataset.gbimg); m.querySelector('.gb-hero').innerHTML = `<img src="${esc(modMedia(d.images[img]))}" alt="">`; m.querySelectorAll('[data-gbimg]').forEach((b) => b.classList.toggle('on', b === im)); return; }
     const x = e.target.closest('[data-x]');
     if (!x) return;
     if (x.dataset.x === 'gb-page') return invoke('open_url', { url: d.page }).catch(fail);

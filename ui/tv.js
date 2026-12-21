@@ -2351,7 +2351,7 @@
     const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? modBusyWord(full) : word(full))}</span>`;
     const newNote = (full) => (modNewer(id, full) ? ' · ' + tf('{v} is out', { v: modNewer(id, full) }) : '');
     // The file icon sits under the picture, so it shows when the picture can't load.
-    const pic = (img) => `<span class="tv-mpic sq"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.file}</svg>${img ? `<img src="${esc(media(img))}" alt="">` : ''}</span>`;
+    const pic = (img) => `<span class="tv-mpic sq"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.file}</svg>${img ? `<img src="${esc(modMedia(img))}" alt="">` : ''}</span>`;
     const isGb = (x) => String(x.full).startsWith('gb:');
     // Installed, in the order the desktop shows them: a needed mod right under the one that needs it.
     const mine = ready ? modsInOrder(m).map((r) => {
