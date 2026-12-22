@@ -71,6 +71,9 @@ const sharpOf = (u, css) => { const px = Math.ceil((Number(css) || 400) * Math.m
 const tileThumb = () => (devicePixelRatio || 1) > 1.1 ? 400 : 160;
 // Pictures come through the launcher's disk cache, so they show at once and work offline.
 const media = (u) => { if (u && String(u).startsWith('local:')) return fileSrc(String(u).slice(6)); const w = webUrl(u); return !w || w.startsWith('data:') || !T.core.convertFileSrc ? w : T.core.convertFileSrc(w, 'rlimg'); };
+// A picture a mod store's plugin named: its address was checked against the plugin's sites
+// (stores.js storeUrl), so the core takes it from there and follows no redirect (?stay, lib.rs).
+const modMedia = (u) => { const s = media(u); return s && s !== webUrl(u) ? s + '?stay' : s; };
 const fmtN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n || 0));
 const SIZE_UNITS = [N_('{n} B'), N_('{n} KB'), N_('{n} MB'), N_('{n} GB'), N_('{n} TB')];
 const fmtB = (b) => { if (!b) return ''; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return tf(SIZE_UNITS[i], { n: i > 1 ? fmtNum(Number(b.toFixed(b >= 100 ? 0 : 1))) : fmtNum(Math.round(b)) }); };
@@ -709,13 +712,34 @@ async function checkLauncher(btn) {
   el.innerHTML = bad ? `<span>${esc(t('Couldn\'t check for updates right now.'))}</span>` : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>${esc(t('You have the newest RecompLauncher.'))}</span>`;
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, 3600);
 }
+// Smart App Control stopped a program because it isn't signed. What it stopped differs by place;
+// what the player can do about it is the same, except that the game's developer can't sign a program
+// the player put in the launch options.
+const UNSIGNED_SAID = {
+  GAME: N_('Smart App Control blocked {file}, because it isn\'t signed.'),
+  WRAPPER: N_('Smart App Control blocked {file}, because it isn\'t signed. It\'s set in this game\'s launch options: remove it there to play.'),
+  SETUP: N_('Smart App Control blocked {file}, this game\'s setup program, because it isn\'t signed.'),
+  CRASH: N_('Smart App Control (or an app policy on this PC) blocked this recomp, because it isn\'t signed.'),
+};
+const UNSIGNED_SIGN = N_('Ask the game\'s developer to sign it.');
+const UNSIGNED_OFF = N_('Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.');
+function unsignedText(place, file, say = tf) {
+  const said = say(UNSIGNED_SAID[place], { file });
+  if (place === 'WRAPPER') return `${said} ${say(UNSIGNED_OFF)}`;
+  return `${said} ${say(UNSIGNED_SIGN)} ${say(UNSIGNED_OFF)}`;
+}
+// The core's code for it (GAME_UNSIGNED|<file>, and the same for WRAPPER and SETUP) in words. ''
+// for any other error.
+function unsignedSaid(e, say = tf) {
+  const m = String(e && e.message ? e.message : e).match(/^(GAME|WRAPPER|SETUP)_UNSIGNED\|(.*)$/);
+  return m ? unsignedText(m[1], m[2], say) : '';
+}
 // The program the player starts the game through (launch options, before %command%) didn't start: the
 // core sends which way it failed, its name and the system's own words (wrapper_error in lib.rs).
-// '' for any other error.
+// '' for any other error, and for a block by Smart App Control (unsignedSaid).
 const WRAPPER_SAID = {
   MISSING: N_('{wrapper} isn\'t on this PC. It\'s set in this game\'s launch options: install it, or remove it there.'),
   BLOCKED: N_('Windows Security blocked {wrapper}: it thinks the file is harmful. It\'s set in this game\'s launch options: if you trust it, allow it in Windows Security, or remove it from the launch options.'),
-  UNSIGNED: N_('Smart App Control blocked {wrapper}, because the program isn\'t signed. It\'s set in this game\'s launch options: remove it there to play, or turn Smart App Control off in Windows Security.'),
   DENIED: N_('Windows didn\'t let {wrapper} start. It\'s set in this game\'s launch options. Your antivirus may be blocking it: allow it there, or remove it from the launch options.'),
   MEMORY: N_('Windows ran out of memory to start {wrapper}, which is set in this game\'s launch options. Close other games and apps, then press Play again.'),
   FAILED: N_('Couldn\'t start {wrapper}, which is set in this game\'s launch options: {error}'),
@@ -724,9 +748,9 @@ const WRAPPER_SAID = {
 const WRAPPER_STOPPED = N_('{wrapper} stopped with code {code} before the game started. It\'s set in this game\'s launch options: check them, or remove it there to play without it.');
 function wrapperSaid(e) {
   const m = String(e && e.message ? e.message : e).match(/^WRAPPER_([A-Z]+)\|([^|]*)(?:\|([^]*))?$/);
-  return m ? tf(WRAPPER_SAID[m[1]], { wrapper: m[2], error: m[3] || '' }) : '';
+  return m && WRAPPER_SAID[m[1]] ? tf(WRAPPER_SAID[m[1]], { wrapper: m[2], error: m[3] || '' }) : '';
 }
-const fail = (e) => toast(wrapperSaid(e) || t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '')), true);
+const fail = (e) => toast(unsignedSaid(e) || wrapperSaid(e) || t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '')), true);
 
 // Markdown from README sections and release notes, made safe: HTML tags dropped, everything escaped,
 // links opened in the browser. Tables come out as tables, and GitHub's note boxes ("> [!NOTE]") as
@@ -1515,17 +1539,24 @@ function conPopShow(line) {
   if (off) { if (pop) pop.remove(); return; }
   if (!pop) { pop = document.createElement('div'); pop.id = 'con-pop'; pop.className = 'con-pop'; pop.setAttribute('role', 'tooltip'); }
   pop.innerHTML = tip.innerHTML;
+  pop.classList.toggle('eds', tip.classList.contains('eds'));
   document.body.append(pop);
   pop.style.left = Math.max(8, r.left - 6) + 'px';
   pop.style.top = Math.max(8, r.top - pop.offsetHeight - 8) + 'px';
 }
-// The console line with a list on the tile that has keyboard or controller focus, if any.
+// The console line with a list on the tile that has keyboard or controller focus, if any, or the
+// game page's edition line when it has focus itself.
 function focusedConLine() {
-  const b = document.activeElement && document.activeElement.closest && document.activeElement.closest('.tile-b');
+  const el = document.activeElement;
+  if (!el || !el.closest) return null;
+  const own = el.closest('.gp-name .con-line.has-tip');
+  if (own) return own;
+  const b = el.closest('.tile-b');
   return b && b.querySelector('.con-line.has-tip');
 }
 // Off a tile's line, the focused tile (if any) keeps its list.
-document.addEventListener('mouseover', (e) => conPopShow((e.target.closest && e.target.closest('.tile .con-line.has-tip')) || focusedConLine()));
+const HOVER_LINES = '.tile .con-line.has-tip, .gp-name .con-line.has-tip';
+document.addEventListener('mouseover', (e) => conPopShow((e.target.closest && e.target.closest(HOVER_LINES)) || focusedConLine()));
 document.addEventListener('focusin', () => conPopShow(focusedConLine()));
 // Scrolling closes a list opened by the mouse; a focused tile's list moves with it (a controller
 // focuses a tile before it scrolls the tile into view).
@@ -3129,6 +3160,11 @@ function gameTitle(a, id) {
   const chips = [quiet ? '' : sp, inst && setUpByYou(id) ? setUpByYouPill(id) : easyTag(a) ? `<span class="tag cy">${DISC_S}${esc(t('Easy Setup'))}</span>` : '', greatOnDeck(a) ? `<span class="tag deck" title="${esc(t('Great on Deck: Steam Deck players say it plays great'))}">${DECK_ICON(14)}${esc(t('Great on Deck'))}</span>` : '', greatHandheld(a) ? `<span class="tag deck hh" title="${esc(tf('Handheld players say it runs well: {devices}', { devices: (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') }))}">${HH_ICON}${esc(t('Great on Handhelds'))}</span>` : '', su && su.copy ? `<span class="tag">${esc(t('Your copy is set up'))}</span>` : '', inst && inst.local ? `<span class="tag cy">${esc(inst.tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '', lookChip(inst), quiet ? sp : '', isAI(a) && (S.settings.ui || {}).show_ai_tag ? `<span class="ai-tag">${esc(t('AI-assisted'))}</span>` : ''].join('');
   return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tf('All recomps with {tag}', { tag: tg }))}">${featIcon(tg, 15)}<span>${esc(tg)}</span></button>`).join('')}</div>` : ''}`;
 }
+// A game page's kick for a game in several editions: its edition line, then the genre.
+function edKick(a, line) {
+  const genre = GENRES[a.genre] ? `<span class="kick-sep">·</span><span>${esc(t(GENRES[a.genre]))}</span>` : '';
+  return `<span class="kick ed-kick">${line}${genre}</span>`;
+}
 function pageGame(id) {
   wantCounts();
   let a = byId(id);
@@ -3139,13 +3175,17 @@ function pageGame(id) {
   if (inst && S.setup[id] === undefined) loadSetup(id);
   // Console first, with its colour dot, then the genre: the same line the website and Big Picture show.
   const con = consoleHTML(a, consolesOf(a)), kick = [con, GENRES[a.genre] ? esc(t(GENRES[a.genre])) : ''].filter(Boolean).join(' · ');
+  // A game in several editions has its edition line there instead (games.js editionConsoles), and
+  // until one is picked the recomp's own name as its title: the game name it carries is one edition's.
+  const edLine = consoleLine(a, 'con-line', '', { page: true });
+  const title = noEditionYet(a) ? recompName(a) : a.name;
   const wall = pageWall(a), four = packFour(a, tileThumb());
   return `<div class="gp${a.hero || a.cover || four ? '' : ' noart'}" data-gp="${esc(id)}">
     <div class="gp-amb">${pic(thumbOf(packWall(a)[0] || a.cover, 160))}</div>
     <div class="gp-backbar"><button type="button" class="btn glass gp-back" data-act="back">${CHEV_L}${esc(t('Back'))}</button></div>
     <div class="gp-hero">${wall || pic(a.hero || a.cover)}</div>
     <div class="gp-top"><div class="gp-cover">${four || pic(thumbOf(a.cover))}</div>
-      <div class="gp-name">${kick ? `<span class="kick">${con ? window.dropIcon('c:' + (manyConsoles(a) ? 'many' : oneConsole(a))) : ''}${kick}</span>` : ''}<h1 class="${a.name.length > 34 ? 'long' : ''}">${esc(a.name)}</h1></div>
+      <div class="gp-name">${edLine ? edKick(a, edLine) : kick ? `<span class="kick">${con ? window.dropIcon('c:' + (manyConsoles(a) ? 'many' : oneConsole(a))) : ''}${kick}</span>` : ''}<h1 class="${title.length > 34 ? 'long' : ''}">${esc(title)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
       <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
     ${includesBox(a)}
@@ -4984,15 +5024,11 @@ function setupFail(text) {
 }
 // Windows stopped the recomp's setup program from starting: the core sends a code
 // (SETUP_BLOCKED, or SETUP_UNSIGNED|<program>; setup_spawn_error in lib.rs) and this says it.
-const SETUP_SAID = {
-  BLOCKED: N_('Windows Security stopped its setup program.'),
-  UNSIGNED: N_('Smart App Control blocked {program}, this game\'s setup program, because it isn\'t signed. Windows can\'t allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.'),
-};
+const SETUP_BLOCKED = N_('Windows Security stopped its setup program.');
 // The code's sentence in the player's language, or with say = setupEnglish in English (for
 // Copy). '' for any other failure.
 function setupBlocked(head, say = tf) {
-  const m = /^SETUP_(BLOCKED|UNSIGNED)(?:\|(.*))?$/.exec(head);
-  return m ? say(SETUP_SAID[m[1]], { program: m[2] || '' }) : '';
+  return head === 'SETUP_BLOCKED' ? say(SETUP_BLOCKED) : unsignedSaid(head, say);
 }
 const setupEnglish = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 // The error screen's text, desktop and Big Picture alike: the reason, then (when the step printed
@@ -5623,11 +5659,18 @@ async function loadMods(id, force) {
 }
 // Which of a game's installed mods have a newer version, by `full` ({ version, file }). Asked once
 // per game and kept, so drawing the page never asks again; `force` after an update or the game
-// update check. The core keeps the stores' answers for an hour (Thunderstore) or six (GameBanana).
+// update check. Each store's plugin answers (stores.js keeps an answer six hours for the same mods).
 // A store that didn't answer isn't "no update": what was known stays, and the next look asks again.
 const modUpdAsk = {};
 const modUpdRetry = {};
 async function loadModUpdates(id, force) {
+  // Android has no store plugins yet: its Mods page shows the mods installed, and no updates.
+  if (S.os === 'android') return;
+  // The game's mods are read first; that read asks for their updates itself.
+  // One under way asks once it's in; a forced check then asks even with an answer kept.
+  if (S.mods[id] === 'loading' && force) modUpdRetry[id] = true;
+  if (S.mods[id] === 'loading') return;
+  if (S.mods[id] === undefined) return loadMods(id);
   if (!force && S.modUpd[id] !== undefined && !modUpdRetry[id]) return;
   if (!S.modUpd[id]) S.modUpd[id] = {};
   // Only the newest answer counts: one that asked before an update and answers after it would
@@ -5635,7 +5678,7 @@ async function loadModUpdates(id, force) {
   const ask = (modUpdAsk[id] || 0) + 1;
   modUpdAsk[id] = ask;
   let got;
-  try { got = (await invoke('mods_updates', { id })) || {}; } catch (e) { modUpdRetry[id] = true; return; }
+  try { got = await storeUpdates(id); } catch (e) { modUpdRetry[id] = true; return; }
   if (modUpdAsk[id] !== ask) return;
   const failed = got.failed || [];
   S.modUpd[id] = { ...stillNewer(id, failed), ...(got.found || {}) };
@@ -5650,6 +5693,28 @@ async function loadModUpdates(id, force) {
 function modsOpened(id) {
   if (modUpdRetry[id]) loadModUpdates(id);
 }
+// The store plugins that are on changed (one was turned on or off, or updated, stores.js): a list
+// that failed is read again when it next shows, and each game's mods are checked for updates again
+// when its Mods opens.
+function storesChanged() {
+  for (const id of Object.keys(S.modList)) {
+    if (S.modList[id].error) delete S.modList[id];
+  }
+  for (const st of Object.values(S.allSt)) {
+    if (st.error) Object.assign(st, { error: '', rows: null });
+  }
+  for (const g of Object.values(S.gb)) {
+    if (g.error) Object.assign(g, { error: '', tried: false });
+  }
+  for (const id of Object.keys(S.modUpd)) markModsUnchecked(id);
+}
+// A game's mods are checked again when its Mods opens. A check under way is out of date: it asked
+// only the stores that were on, so its answer mustn't clear this.
+function markModsUnchecked(id) {
+  modUpdRetry[id] = true;
+  modUpdAsk[id] = (modUpdAsk[id] || 0) + 1;
+}
+window.storesChanged = storesChanged;
 // What was known about the mods whose store didn't answer, while it still says something newer
 // than the version installed (not when that version is the one just installed).
 function stillNewer(id, fulls) {
@@ -5686,17 +5751,22 @@ function modsBusyHere(id) {
 async function loadModList(id) {
   if (S.modList[id]) return;
   S.modList[id] = { loading: true, list: [] };
-  try { S.modList[id] = { list: (await invoke('mods_online', { id })) || [] }; } catch (e) { S.modList[id] = { list: [], error: String(e) }; }
+  try { S.modList[id] = { list: await tsMods(id) }; } catch (e) { S.modList[id] = { list: [], error: storeWords('thunderstore', e) }; }
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+}
+// Try Again under a Thunderstore list that couldn't be read.
+function tsRetry(id) {
+  delete S.modList[id];
+  return loadModList(id);
 }
 const modBusy = {};
 async function installMod(id, full) {
   modBusy[full] = 'in';
   modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
-  try { const got = await invoke('mod_install', { id, full }); toast(got.length > 1 ? tf('Installed {name} and {n} it needs.', { name: got[0].name, n: got.length - 1 }) : got[0] ? tf('Installed {name}. Turn it on in the game\'s Mods menu if it isn\'t.', { name: got[0].name }) : t('Installed it. Turn it on in the game\'s Mods menu if it isn\'t.')); }
-  catch (e) { fail(e); }
+  try { const got = await tsInstall(id, full, false, true); toast(got.length > 1 ? tf('Installed {name} and {n} it needs.', { name: got[0].name, n: got.length - 1 }) : got[0] ? tf('Installed {name}. Turn it on in the game\'s Mods menu if it isn\'t.', { name: got[0].name }) : t('Installed it. Turn it on in the game\'s Mods menu if it isn\'t.')); }
+  catch (e) { storeFail('thunderstore', e); }
   delete modBusy[full];
   modWorkEnd(id);
   await loadMods(id, true);
@@ -5737,10 +5807,10 @@ async function updateMod(id, full) {
   modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
   try {
-    const got = await invoke('mod_install', { id, full, update: true });
+    const got = await tsInstall(id, full, true, true);
     const mine = got.find((r) => r.full === full);
     if (mine) toast(said(mine));
-  } catch (e) { fail(e); }
+  } catch (e) { storeFail('thunderstore', e); }
   delete modBusy[full];
   modWorkEnd(id);
   await loadMods(id, true);
@@ -5820,8 +5890,11 @@ async function autoModOne(id, full) {
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
   try {
-    if (full.startsWith('gb:')) return { rec: await invoke('gb_install', { id, modId: Number(full.slice(3)), fileId: up.file, variant: null }) };
-    const got = await invoke('mod_install', { id, full, update: true });
+    if (full.startsWith('gb:')) {
+      const { d, file } = await gbFileOf(id, full.slice(3), up.file, false);
+      return { rec: await gbInstall(id, d, file, null, false) };
+    }
+    const got = await tsInstall(id, full, true, false);
     return { rec: got.find((r) => r.full === full) || null };
   } catch (e) {
     return { error: String(e && e.message ? e.message : e) };
@@ -5857,18 +5930,26 @@ function gbChoose() {
 }
 // The mod store the Mods page lists: Thunderstore ('ts'), GameBanana ('gb'), or, when the game has
 // both, the one the player picked, else both in one list ('all'). '' when the game no longer names
-// one: only its installed mods are left.
+// one, and on Android, which has no store plugins yet: only its installed mods are left.
 function modStore(id, m) {
+  if (S.os === 'android') return '';
   if (!(m.community && m.gamebanana)) return m.community ? 'ts' : m.gamebanana ? 'gb' : '';
+  const choices = modStoreChoices(id, m);
   const picked = S.modSrc[id] || 'all';
-  // GameBanana has more mods than All stores takes: a pick of it falls back to the first store.
-  return picked === 'all' && allState(id).tooMany ? 'ts' : picked;
+  if (choices.includes(picked)) return picked;
+  // All Stores isn't offered (GameBanana has too many, or a store's plugin is off): the first store
+  // whose plugin is on.
+  return storePlugin('thunderstore') || !storePlugin('gamebanana') ? 'ts' : 'gb';
 }
-// What the store switch offers, in its order: All stores first, unless GameBanana has too many.
+// What the store switch offers, in its order: All Stores first, when both stores' plugins are on
+// and GameBanana doesn't have too many.
 function modStoreChoices(id, m) {
   if (!(m.community && m.gamebanana)) return [];
-  return allState(id).tooMany ? ['ts', 'gb'] : ['all', 'ts', 'gb'];
+  const both = storePlugin('thunderstore') && storePlugin('gamebanana');
+  return both && !allState(id).tooMany ? ['all', 'ts', 'gb'] : ['ts', 'gb'];
 }
+// The plugin each of the Mods page's stores comes from.
+const MOD_STORE_PLUGIN = { ts: 'thunderstore', gb: 'gamebanana' };
 // The store after the one shown, for Big Picture's X.
 function modStoreNext(id, m) {
   const list = modStoreChoices(id, m);
@@ -5915,7 +5996,7 @@ function modTab(id, m) {
 }
 const modIcon = (path) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 // A mod's small picture. The file icon sits under it, so it shows when the picture can't load.
-const modPic = (src) => `<span class="mod-pic">${modIcon(MI.file)}${src ? `<img src="${esc(media(src))}" alt="" loading="lazy">` : ''}</span>`;
+const modPic = (src) => `<span class="mod-pic">${modIcon(MI.file)}${src ? `<img src="${esc(modMedia(src))}" alt="" loading="lazy">` : ''}</span>`;
 function modsTab(a) {
   const id = a.id, m = S.mods[id], inst = S.library[id];
   if (!m || m === 'loading') return `<div class="loading" style="padding:40px">${esc(t('Loading…'))}</div>`;
@@ -5946,7 +6027,16 @@ function modsYours(id, m, inst, src, btn) {
   const rows = modsInOrder(m).map(row).join('') + (m.others || []).map(hand).join('');
   const none = `<p class="muted" style="margin:0">${esc(src ? t('No mods yet. Pick some in Browse.') : t('No mods yet.'))}</p>`;
   const note = src ? `<p class="muted" style="margin:12px 0 0;font-size:13px">${esc(m.gamebanana && !m.community ? t('Mods from GameBanana are turned on when they install. Take one out here to turn it off.') : t('Turn mods on and off, and change their options, in the game\'s own Mods menu.'))}</p>` : '';
-  return (rows || none) + note + (src ? modsAutoRow(id) : '');
+  return (rows || none) + note + (src ? modsUnchecked(m) + modsAutoRow(id) : '');
+}
+// Under the installed mods: a line for each store whose plugin isn't on, as their updates aren't checked.
+function modsUnchecked(m) {
+  const line = (store) => `<div class="set-row mod-noplug"><div class="k"><span>${esc(tf('Get the {store} plugin to check these mods for updates.', { store: storeName(store) }))}</span></div><button type="button" class="btn sm" data-act="open-plugins" data-tab="${storePlugTab(store)}">${esc(t('Open Plugins'))}</button></div>`;
+  return storesUnchecked(m).map(line).join('');
+}
+// Browse, for a store whose plugin isn't on: where its mods come from, and the way there.
+function modsNoPlugin(store) {
+  return `<div class="set-row mod-noplug"><div class="k"><span>${esc(tf('{store} mods come from the {store} plugin.', { store: storeName(store) }))}</span></div><button type="button" class="btn sm main" data-act="open-plugins" data-tab="${storePlugTab(store)}">${esc(t('Open Plugins'))}</button></div>`;
 }
 // The game's own Update This Game's Mods Automatically, under its mods.
 function modsAutoRow(id) {
@@ -5959,6 +6049,8 @@ function modsBrowse(a, m, btn) {
   const choice = (v) => `<button type="button" role="radio" aria-checked="${src === v}" data-act="mod-src" data-id="${esc(id)}" data-v="${v}">${esc(modStoreName(v))}</button>`;
   const choices = modStoreChoices(id, m);
   const pick = choices.length ? `<div class="seg mod-src" role="radiogroup" aria-label="${esc(t('Where mods come from'))}">${choices.map(choice).join('')}</div>` : '';
+  const plug = MOD_STORE_PLUGIN[src];
+  if (plug && !storePlugin(plug)) return pick + modsNoPlugin(plug);
   if (src === 'all') return pick + allList(a, m, btn);
   return pick + (src === 'ts' ? tsList(a, m, btn) : gbList(a, m, btn));
 }
@@ -5981,8 +6073,8 @@ function allState(id) {
   if (!S.allSt[id]) S.allSt[id] = { sort: 'popular', rows: null, loading: false, error: '', tooMany: false };
   return S.allSt[id];
 }
-// Both stores' mods in the order picked, from the core. It answers nothing (null) when GameBanana
-// has more than All stores takes, and the switch then goes without it.
+// Both stores' mods in the order picked, from their plugins (storesAll). Nothing (null) when
+// GameBanana has more than All stores takes, and the switch then goes without it.
 async function allLoad(id) {
   const st = allState(id);
   const busy = st.loading;
@@ -5994,10 +6086,10 @@ async function allLoad(id) {
   if (busy) return;
   const sort = st.sort;
   try {
-    const rows = await invoke('mods_all', { id, sort });
+    const rows = await storesAll(id, sort);
     st.rows = rows || [];
     st.tooMany = rows === null;
-  } catch (e) { st.error = String(e && e.message ? e.message : e); }
+  } catch (e) { st.error = storeWords(e.store || 'gamebanana', e); }
   st.loading = false;
   // A sort picked while this one was on its way.
   if (sort !== st.sort && !st.error) return allLoad(id);
@@ -6031,7 +6123,7 @@ function tsList(a, m, btn) {
   const list = ml && ml.list ? ml.list.filter((p) => !q || sMatch([p.name, p.owner, p.desc, ...(p.categories || [])].join(' '), q)).slice(0, 60) : [];
   const row = (p) => tsRow(p, btn, '');
   return `<div class="sec-h mod-subh"><h3>${esc(t('From Thunderstore'))}</h3><input class="field" type="search" placeholder="${esc(t('Search mods'))}" value="${esc(S.modQ)}" data-modq aria-label="${esc(t('Search mods'))}"></div>
-      ${!ml || ml.loading ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="err" style="margin:0">${esc(t(ml.error))}</p>`
+      ${!ml || ml.loading ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="err" style="margin:0">${esc(t(ml.error))} <button type="button" class="btn sm" data-act="ts-retry" data-id="${esc(id)}">${esc(t('Try again'))}</button></p>`
         : list.length ? list.map(row).join('') : `<p class="muted" style="margin:0">${esc(t('Nothing matches.'))}</p>`}
       <p class="muted" style="margin:12px 0 0;font-size:13px">${esc(t('Mods come from Thunderstore, made by the community. Most popular first.'))} <a href="#" data-url="https://thunderstore.io/c/${esc(m.community)}/">thunderstore.io</a></p>`;
 }
@@ -6048,14 +6140,14 @@ async function gbLoad(id, more) {
   modsRedraw(id);
   const ask = { sort: g.sort, q: g.q };
   try {
-    const r = await invoke('gb_mods', { id, sort: g.sort, page: g.page + 1, q: g.q });
+    const r = await gbModsPage(id, g.sort, g.page + 1, g.q);
     if (ask.sort !== g.sort || ask.q !== g.q) { g.loading = false; return gbLoad(id); }
     g.page += 1;
     const seen = new Set(g.mods.map((x) => x.id));
     g.mods = g.mods.concat(r.mods.filter((x) => !seen.has(x.id)));
     g.total = r.total;
     g.done = !r.mods.length || g.mods.length >= r.total;
-  } catch (e) { g.error = String(e && e.message ? e.message : e); }
+  } catch (e) { g.error = storeWords('gamebanana', e); }
   g.loading = false;
   modsRedraw(id);
   if (window.tvRefresh) window.tvRefresh();
@@ -6104,17 +6196,24 @@ async function gbInstallFile(id, d, fileId, choose, said) {
   let variant = null;
   try {
     for (;;) {
-      try { const rec = await invoke('gb_install', { id, modId: d.id, fileId, variant }); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
+      // The mod's page is read again before each go: GameBanana may have taken the file down, or
+      // its scan may say otherwise, while the mod's window or "Which version?" was open. The core
+      // refuses a file that's no longer ok.
+      const now = await gbFileOf(id, d.id, fileId, true);
+      try { const rec = await gbInstall(id, now.d, now.file, variant, true); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
       catch (err) {
         const msg = String(err && err.message ? err.message : err);
         if (msg.startsWith('MOD_LAYOUT|')) { toast(tf(MOD_LAYOUT, { game: (byId(id) || {}).name || (S.library[id] || {}).name || id }), true); break; }
-        if (!msg.startsWith('variants:') || variant) { fail(err); break; }
+        if (!msg.startsWith('variants:') || variant) { storeFail('gamebanana', err); break; }
         let list = [];
         try { list = JSON.parse(msg.slice(9)); } catch (e) { /* none */ }
-        variant = list.length ? await choose(list, d) : null;
+        variant = list.length ? await choose(list, now.d) : null;
         if (!variant) break;
       }
     }
+  } catch (err) {
+    // The mod's page couldn't be read again: said, and the row is drawn again below.
+    storeFail('gamebanana', err);
   } finally { delete modBusy[full]; delete modProg[full]; modWorkEnd(id); }
   await loadMods(id, true);
   // A newer file put in from the mod's window is an update too: its Update button goes.
@@ -6138,7 +6237,7 @@ async function gbOpen(id, modId, said) {
   const m = modal(`<div class="gb-detail"><p class="muted">${esc(t('Loading…'))}</p></div><button type="button" class="sr" data-x="no">${esc(t('Close'))}</button>`, null, t('Mod'));
   m.querySelector('.modal').classList.add('gb-modal');
   let d, img = 0;
-  try { d = await invoke('gb_mod', { modId: Number(modId) }); } catch (e) { m.remove(); return fail(e); }
+  try { d = await gbDetail(id, modId); } catch (e) { m.remove(); return storeFail('gamebanana', e); }
   if (!m.isConnected) return;
   const prog = () => (modProg['gb:' + d.id] ? tf('Installing… {pct}%', { pct: modProg['gb:' + d.id] }) : t('Installing…'));
   const draw = () => {
@@ -6149,8 +6248,8 @@ async function gbOpen(id, modId, said) {
     const sr = m.querySelector('.modal > .sr');
     if (sr) sr.remove();
     const had = box.contains(document.activeElement) ? document.activeElement.dataset.x + ':' + (document.activeElement.dataset.file || '') : '';
-    box.innerHTML = `<div class="gb-hero">${d.images[img] ? `<img src="${esc(media(d.images[img]))}" alt="">` : ''}</div>
-      ${d.images.length > 1 ? `<div class="gb-thumbs">${d.images.slice(0, 6).map((u, i) => `<button type="button" data-gbimg="${i}"${i === img ? ' class="on"' : ''}><img src="${esc(media(u))}" alt=""></button>`).join('')}</div>` : ''}
+    box.innerHTML = `<div class="gb-hero">${d.images[img] ? `<img src="${esc(modMedia(d.images[img]))}" alt="">` : ''}</div>
+      ${d.images.length > 1 ? `<div class="gb-thumbs">${d.images.slice(0, 6).map((u, i) => `<button type="button" data-gbimg="${i}"${i === img ? ' class="on"' : ''}><img src="${esc(modMedia(u))}" alt=""></button>`).join('')}</div>` : ''}
       <div class="gb-title"><h2 data-raw>${esc(d.name)}</h2><span>${esc(tf('By {who}', { who: d.author }))} · ${esc(tf('{n} downloads', { n: fmtN(d.downloads) }))}</span></div>
       ${d.text ? `<p class="gb-text">${esc(d.text)}</p>` : ''}
       <h3 class="gb-files-h">${esc(t('Files'))}</h3>
@@ -6169,7 +6268,7 @@ async function gbOpen(id, modId, said) {
   const watch = setInterval(() => { if (!m.isConnected) return clearInterval(watch); const b = m.querySelector('.gb-prog'); if (b) b.textContent = prog(); }, 250);
   m.addEventListener('click', async (e) => {
     const im = e.target.closest('[data-gbimg]');
-    if (im) { img = Number(im.dataset.gbimg); m.querySelector('.gb-hero').innerHTML = `<img src="${esc(media(d.images[img]))}" alt="">`; m.querySelectorAll('[data-gbimg]').forEach((b) => b.classList.toggle('on', b === im)); return; }
+    if (im) { img = Number(im.dataset.gbimg); m.querySelector('.gb-hero').innerHTML = `<img src="${esc(modMedia(d.images[img]))}" alt="">`; m.querySelectorAll('[data-gbimg]').forEach((b) => b.classList.toggle('on', b === im)); return; }
     const x = e.target.closest('[data-x]');
     if (!x) return;
     if (x.dataset.x === 'gb-page') return invoke('open_url', { url: d.page }).catch(fail);
@@ -9541,7 +9640,7 @@ function startSaid(e) {
 // a window the player closes with OK, not a toast that may be gone before they look. The same
 // window as a restore that failed (failedWindow in account.js).
 function shortcutFailed(msg) {
-  return failedWindow(t('Game Not Started'), wrapperSaid(msg) || startSaid(msg) || msg);
+  return failedWindow(t('Game Not Started'), unsignedSaid(msg) || wrapperSaid(msg) || startSaid(msg) || msg);
 }
 
 function updateFailedModal(f) {
@@ -10844,7 +10943,12 @@ async function crashModal(p) {
   // What players found for this crash, and whether the update before it is the likely cause.
   const fixSaid = knownFix(a, said + '\n' + String(p.said || ''), g.tag);
   // The line a recomp's runtime writes when it stops itself ("FATAL: …"): the cause, in its words.
-  const fatalLine = ((String((log && log[1]) || '').match(/^.*\bFATAL:.*$/gm) || []).pop() || '').trim().slice(0, 300);
+  // A bare "FATAL:" says nothing, so the line before it counts.
+  // Not the memory figures some runtimes print after every fatal error ("FATAL: memory: process N MiB
+  // resident"): the error is the line before them. A memory commit that failed is a cause and stays.
+  const memoryFigures = /\bFATAL: memory: (?:this )?process \d+ (?:MiB|MB)\b/;
+  const fatalLines = (String((log && log[1]) || '').match(/^.*\bFATAL:[ \t]*\S.*$/gm) || []).filter((l) => !memoryFigures.test(l));
+  const fatalLine = (fatalLines.pop() || '').trim().slice(0, 300);
   const bad = badVersion(a, g.tag);
   const goBack = !fix && !modName && (bad ? (bad.use || g.prev_tag) : updateBroke(g) ? g.prev_tag : '');
   const m = modal(`<h2>${esc(tf('{name} closed unexpectedly', { name: g.name }))}</h2>
@@ -10853,7 +10957,7 @@ async function crashModal(p) {
     ${fatalLine ? `<p class="fatal-line"><b>${esc(t('The game\'s last error'))}</b><code>${esc(fatalLine)}</code></p>` : ''}
     ${a && bootNote(a) && p.secs < 60 ? `<div class="known-fix" role="note"><b>${esc(t('What It Needs From You'))}</b><span dir="auto">${esc(bootNote(a))}</span></div>` : ''}
     ${goBack ? `<p class="go-back-note">${esc(bad ? tf('{version} is crashing for a lot of players. {old} works for most.', { version: g.tag, old: goBack }) : tf('It worked before its last update. {old}, the version you had, is one press away.', { old: goBack }))}</p>` : ''}
-    <p>${modName ? esc(tf('It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.', { mod: modName })) : sac ? esc(t('Windows blocked it. Smart App Control (or an app policy on this PC) stops programs that aren\'t signed yet, and this recomp isn\'t. You can turn Smart App Control off in Windows Security, under App & browser control. Windows may not let you turn it back on later, so it\'s your call; the other choice is to wait for the developer to sign their releases.')) : badOpts ? esc(tf('It didn\'t understand its Launch options ({options}). Clear them and play again.', { options: String(g.args).trim() })) : rootFlag && gone ? esc(tf('It\'s looking for your game files in {folder}, which isn\'t there anymore. Pick the folder with your copy of the game and it starts from there next time.', { folder: gone[1].trim() })) : rootFlag && miss ? esc(tf('It couldn\'t find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.', { file: miss[1] })) : rootFlag ? esc(t('It needs to know where your game files are. Pick the folder with your copy of the game and it starts from there next time.')) : noFiles ? esc(copySetup ? t('It started without your game files. Set up your copy of the game once, and it finds them from then on.') : t('It started without your game files: they aren\'t where it reads them. Its developer\'s instructions say where they go.')) : eboot ? esc(t('It needs the decrypted EBOOT.elf from the game\'s update, in the update\'s USRDIR folder. A decrypted one starts with the letters ELF; the normal EBOOT.BIN renamed won\'t work. It\'s made from your own update, for example with RPCS3.')) : needTU ? esc(t('It needs the game\'s title update (the last patch for the game) along with your disc. Its developer\'s instructions say which one and where it goes.')) : dotnet ? esc(t('It needs Microsoft .NET, and the version it needs isn\'t on this PC. Install it, then play again.')) : noWrite ? esc(t('It can\'t write to its own folder, which is somewhere Windows protects (like Program Files). Move it to your Recomp Library in its Manage tab, then play again.')) : blocked ? esc(t('It couldn\'t make a folder inside its own folder. Windows Security may be blocking it: in Virus & threat protection, Ransomware protection, turn off Controlled folder access or allow this game through it, then play again.')) : noRom ? esc(t('It asks for your ROM in its own window the first time it starts, and none was picked. Play again and choose your ROM when it asks.')) : gpuReset ? esc(t('Your graphics driver stopped responding while the game was drawing. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, try another graphics option in its Game settings.')) : lookOn && p.secs < 30 ? esc(t('It closed soon after starting with a shader on. Some games don\'t get along with ReShade: try it without the shader.')) : inPage ? esc(t('Windows couldn\'t read part of the game from its drive while it ran. That happens when a network folder or a USB drive drops out for a moment. Move it to a drive inside this PC (Move to another drive, in its menu), then play again.')) : gl ? esc(glSetting ? tf('Your graphics driver couldn\'t start OpenGL for it. Switch {setting} in its Game settings, or update your graphics driver, then play again.', { setting: glSetting.label }) : t('Your graphics driver couldn\'t start OpenGL for it. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : vram ? esc(t('Your graphics card ran out of memory for it. Close other games and apps using it, lower its resolution in Game settings, then play again.')) : armProton ? esc(pfxGone ? t('The Proton it ran through is missing the files it sets up a game with, so it can\'t start anything. Press Install GE-Proton to get a complete one, then play again.') : t('The Proton it ran through is built for a different kind of processor, so it can\'t run here. Press Install GE-Proton in Settings → General to get the right one, then play again.')) : umuRt ? esc(t('umu-launcher\'s Steam Linux Runtime didn\'t finish downloading, so it can\'t start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.')) : glibc ? esc(t('This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game\'s page, or update your system.')) : protonGap ? esc(t('The Proton it ran through is missing a part of Windows this game needs. Press Install GE-Proton in Settings → General and play again: the launcher uses the newest Proton it finds.')) : noLib ? esc(tf('It needs {file}, which isn\'t on this PC. Install it with your system\'s package manager, then play again.', { file: noLib[1] })) : oom ? esc(t('Your PC ran out of memory for it. Close other games and apps, check that Windows\' page file is on (it\'s under Advanced system settings → Performance → Virtual memory), then play again.')) : python ? esc(t('It needs Python 3, which isn\'t on this PC. Install it from python.org (tick Add python.exe to PATH in its installer), then play again.')) : noCmd ? esc(t('It runs a command that isn\'t installed on this PC. Its developer\'s instructions say what to install first.')) : vkLoader && !twoGpu ? esc(t('Vulkan couldn\'t use your graphics card. Update your graphics driver from NVIDIA, AMD or Intel, and close overlays and recorders (like RivaTuner, OBS or Overwolf), then play again.')) : (gpu || vkLoader) && twoGpu ? esc(t('This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won\'t start, update your graphics drivers.')) : gpu ? esc(t('Your graphics card or its driver can\'t run it: it needs DirectX 12 or Vulkan. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : oldCopies ? esc(tf('It came with older copies of {files} than Windows has, and uses those instead. Move them aside and it uses Windows\' newer ones.', { files: oldCopies.join(', ') })) : oldVulkan ? esc(tf('Your graphics driver is out of date (its Vulkan is {version}; recomps need 1.3 or newer). Update it from NVIDIA, AMD or Intel, then play again.', { version: dllf.vulkan_old })) : madeOnly ? esc(tf('It needs {files}, which it makes itself from your copy of the game. Set up your game copy (or run its setup), then play again.', { files: made.join(', ') })) : dllVC ? esc(t('Windows couldn\'t load a file it needs: a DLL that\'s missing or too old. Install the latest Microsoft Visual C++ Redistributable (x64), keep Windows up to date, then play again.')) : dllDX ? esc(tf('It needs the older DirectX runtime (June 2010), which Windows doesn\'t come with. Missing: {files}', { files: lacking.join(', ') })) : dllOwn ? esc(tf('It needs files that aren\'t on this PC: {files}. They should come with the game. Reinstall it; if they\'re still missing, its developer needs to know.', { files: lacking.join(', ') })) : toolRan ? esc(t('It printed how it\'s used and stopped. That\'s usually one of the game\'s tools, not the game. Choose the program that starts the game.')) : usage ? esc(t('It needs to be started with your game files. Its developer\'s instructions say what to add; put that in its Launch options.')) : wrongDisc ? esc(t('The disc image it was given isn\'t this game\'s, or it\'s missing the game\'s files. Pick your own disc image of the game this recomp is made for.')) : otherBuild ? esc(t('This recomp comes with a program for each version of the game, and the one it started isn\'t for your copy. Choose the program that matches your copy and play again.')) : wrongCopy ? esc(t('Your copy of the game isn\'t the version this recomp is made for. Its developer\'s instructions say which one to use (region and revision).')) : p.said ? esc(p.said) : miss ? esc(tf('It couldn\'t find {file}, part of your copy of the game. Put your game files where its developer\'s instructions say, then play again.', { file: miss[1] })) : esc(p.secs < 5 && !noInstruction ? tf('It stopped with code {code} right after it started. That usually means it couldn\'t find your game files or something it needs on this PC.', { code: codeShown }) : tf('It stopped with code {code}.', { code: codeShown }))}</p>
+    <p>${modName ? esc(tf('It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.', { mod: modName })) : sac ? esc(unsignedText('CRASH')) : badOpts ? esc(tf('It didn\'t understand its Launch options ({options}). Clear them and play again.', { options: String(g.args).trim() })) : rootFlag && gone ? esc(tf('It\'s looking for your game files in {folder}, which isn\'t there anymore. Pick the folder with your copy of the game and it starts from there next time.', { folder: gone[1].trim() })) : rootFlag && miss ? esc(tf('It couldn\'t find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.', { file: miss[1] })) : rootFlag ? esc(t('It needs to know where your game files are. Pick the folder with your copy of the game and it starts from there next time.')) : noFiles ? esc(copySetup ? t('It started without your game files. Set up your copy of the game once, and it finds them from then on.') : t('It started without your game files: they aren\'t where it reads them. Its developer\'s instructions say where they go.')) : eboot ? esc(t('It needs the decrypted EBOOT.elf from the game\'s update, in the update\'s USRDIR folder. A decrypted one starts with the letters ELF; the normal EBOOT.BIN renamed won\'t work. It\'s made from your own update, for example with RPCS3.')) : needTU ? esc(t('It needs the game\'s title update (the last patch for the game) along with your disc. Its developer\'s instructions say which one and where it goes.')) : dotnet ? esc(t('It needs Microsoft .NET, and the version it needs isn\'t on this PC. Install it, then play again.')) : noWrite ? esc(t('It can\'t write to its own folder, which is somewhere Windows protects (like Program Files). Move it to your Recomp Library in its Manage tab, then play again.')) : blocked ? esc(t('It couldn\'t make a folder inside its own folder. Windows Security may be blocking it: in Virus & threat protection, Ransomware protection, turn off Controlled folder access or allow this game through it, then play again.')) : noRom ? esc(t('It asks for your ROM in its own window the first time it starts, and none was picked. Play again and choose your ROM when it asks.')) : gpuReset ? esc(t('Your graphics driver stopped responding while the game was drawing. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, try another graphics option in its Game settings.')) : lookOn && p.secs < 30 ? esc(t('It closed soon after starting with a shader on. Some games don\'t get along with ReShade: try it without the shader.')) : inPage ? esc(t('Windows couldn\'t read part of the game from its drive while it ran. That happens when a network folder or a USB drive drops out for a moment. Move it to a drive inside this PC (Move to another drive, in its menu), then play again.')) : gl ? esc(glSetting ? tf('Your graphics driver couldn\'t start OpenGL for it. Switch {setting} in its Game settings, or update your graphics driver, then play again.', { setting: glSetting.label }) : t('Your graphics driver couldn\'t start OpenGL for it. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : vram ? esc(t('Your graphics card ran out of memory for it. Close other games and apps using it, lower its resolution in Game settings, then play again.')) : armProton ? esc(pfxGone ? t('The Proton it ran through is missing the files it sets up a game with, so it can\'t start anything. Press Install GE-Proton to get a complete one, then play again.') : t('The Proton it ran through is built for a different kind of processor, so it can\'t run here. Press Install GE-Proton in Settings → General to get the right one, then play again.')) : umuRt ? esc(t('umu-launcher\'s Steam Linux Runtime didn\'t finish downloading, so it can\'t start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.')) : glibc ? esc(t('This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game\'s page, or update your system.')) : protonGap ? esc(t('The Proton it ran through is missing a part of Windows this game needs. Press Install GE-Proton in Settings → General and play again: the launcher uses the newest Proton it finds.')) : noLib ? esc(tf('It needs {file}, which isn\'t on this PC. Install it with your system\'s package manager, then play again.', { file: noLib[1] })) : oom ? esc(t('Your PC ran out of memory for it. Close other games and apps, check that Windows\' page file is on (it\'s under Advanced system settings → Performance → Virtual memory), then play again.')) : python ? esc(t('It needs Python 3, which isn\'t on this PC. Install it from python.org (tick Add python.exe to PATH in its installer), then play again.')) : noCmd ? esc(t('It runs a command that isn\'t installed on this PC. Its developer\'s instructions say what to install first.')) : vkLoader && !twoGpu ? esc(t('Vulkan couldn\'t use your graphics card. Update your graphics driver from NVIDIA, AMD or Intel, and close overlays and recorders (like RivaTuner, OBS or Overwolf), then play again.')) : (gpu || vkLoader) && twoGpu ? esc(t('This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won\'t start, update your graphics drivers.')) : gpu ? esc(t('Your graphics card or its driver can\'t run it: it needs DirectX 12 or Vulkan. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : oldCopies ? esc(tf('It came with older copies of {files} than Windows has, and uses those instead. Move them aside and it uses Windows\' newer ones.', { files: oldCopies.join(', ') })) : oldVulkan ? esc(tf('Your graphics driver is out of date (its Vulkan is {version}; recomps need 1.3 or newer). Update it from NVIDIA, AMD or Intel, then play again.', { version: dllf.vulkan_old })) : madeOnly ? esc(tf('It needs {files}, which it makes itself from your copy of the game. Set up your game copy (or run its setup), then play again.', { files: made.join(', ') })) : dllVC ? esc(t('Windows couldn\'t load a file it needs: a DLL that\'s missing or too old. Install the latest Microsoft Visual C++ Redistributable (x64), keep Windows up to date, then play again.')) : dllDX ? esc(tf('It needs the older DirectX runtime (June 2010), which Windows doesn\'t come with. Missing: {files}', { files: lacking.join(', ') })) : dllOwn ? esc(tf('It needs files that aren\'t on this PC: {files}. They should come with the game. Reinstall it; if they\'re still missing, its developer needs to know.', { files: lacking.join(', ') })) : toolRan ? esc(t('It printed how it\'s used and stopped. That\'s usually one of the game\'s tools, not the game. Choose the program that starts the game.')) : usage ? esc(t('It needs to be started with your game files. Its developer\'s instructions say what to add; put that in its Launch options.')) : wrongDisc ? esc(t('The disc image it was given isn\'t this game\'s, or it\'s missing the game\'s files. Pick your own disc image of the game this recomp is made for.')) : otherBuild ? esc(t('This recomp comes with a program for each version of the game, and the one it started isn\'t for your copy. Choose the program that matches your copy and play again.')) : wrongCopy ? esc(t('Your copy of the game isn\'t the version this recomp is made for. Its developer\'s instructions say which one to use (region and revision).')) : p.said ? esc(p.said) : miss ? esc(tf('It couldn\'t find {file}, part of your copy of the game. Put your game files where its developer\'s instructions say, then play again.', { file: miss[1] })) : esc(p.secs < 5 && !noInstruction ? tf('It stopped with code {code} right after it started. That usually means it couldn\'t find your game files or something it needs on this PC.', { code: codeShown }) : tf('It stopped with code {code}.', { code: codeShown }))}</p>
     ${log ? `<div class="sec-h" style="margin:4px 0 6px"><span class="muted" style="font-size:13px">${esc(tf('From {file}', { file: log[0] }))}</span><button type="button" class="linkbtn" data-x="copy">${esc(t('Copy details'))}</button></div><pre class="logbox">${esc(log[1])}</pre>` : ''}
     ${noReports(a) ? `<div class="known-fix no-reports" role="note"><b>${esc(t('No Reports for This Game'))}</b><span dir="auto">${esc(t('Its developer doesn\'t take reports for games run from a launcher.'))}</span></div>` : `<textarea class="field" id="c-note" rows="2" placeholder="${esc(t('What were you doing when it closed? A sentence helps the developer find it.'))}" aria-label="${esc(t('What happened'))}"></textarea>`}
     <div class="acts grid2">${evenActs([`<button type="button" class="btn" data-x="folder">${esc(t('Open its folder'))}</button>`, `<button type="button" class="btn${!fix && p.secs < 5 && !goBack && !gameOwn ? ' main' : ''}" data-x="trouble">${esc(t('Troubleshoot'))}</button>`, noReports(a) || !ours ? '' : `<button type="button" class="btn${fix || p.secs < 5 || gameOwn || goBack ? '' : ' main'}" data-x="send">${esc(t('Send it to Ripalda'))}</button>`, noReports(a) ? '' : `<button type="button" class="btn" data-x="ghreport">${esc(t('Report on GitHub'))}</button>`,
@@ -11740,6 +11844,7 @@ async function act(el, e) {
     case 'version': return startInstall(id, undefined, el.dataset.tag);
     case 'versions': if (S.view === 'game' && S.arg === id) return showTab('updates'); S.nextTab = 'updates'; return go('game', id);
     case 'mod-install': return installMod(id, el.dataset.full);
+    case 'open-plugins': return window.plugOpen(el.dataset.tab);
     case 'mod-src': S.modSrc[id] = el.dataset.v; return refreshGame();
     case 'mod-tab': S.modTab[id] = el.dataset.v; return refreshGame();
     case 'all-sort': allState(id).sort = el.dataset.v; return allLoad(id);
@@ -11747,6 +11852,7 @@ async function act(el, e) {
     case 'gb-sort': { const g = gbState(id); g.sort = el.dataset.v; g.q = ''; return gbLoad(id); }
     case 'gb-more': return gbLoad(id, true);
     case 'gb-retry': return gbLoad(id);
+    case 'ts-retry': return tsRetry(id);
     case 'gb-open': return gbOpen(id, el.dataset.mod);
     case 'mod-remove': return removeMod(id, el.dataset.full);
     case 'mod-update': return updateMod(id, el.dataset.full);

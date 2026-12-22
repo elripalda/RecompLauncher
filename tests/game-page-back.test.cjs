@@ -16,9 +16,9 @@ function render(a, wall = []) {
       library: {}, mods: { game: [] }, settings: {}, setup: {} },
     packFour: () => '',
     T: { core: {} }, LOADED: new Set(), window: {}, GENRES: {}, CHEV_L: '', t: s => s, byId: () => a,
-    gameTabs: () => [], consolesOf: x => [x.origin], oneConsole: x => x.origin, manyConsoles: () => false, consoleHTML: () => '', packWall: () => wall, wallTiles: () => '<i></i>', WALL_W: 160, tileThumb: () => 400,
+    gameTabs: () => [], consolesOf: x => [x.origin], oneConsole: x => x.origin, manyConsoles: () => false, consoleHTML: () => '', noEditionYet: () => false, recompName: x => x.name, packWall: () => wall, wallTiles: () => '<i></i>', WALL_W: 160, tileThumb: () => 400,
     ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote', 'badNote',
-      'stateNote', 'soonNote', 'includesBox', 'gameBody', 'originName'].map(k => [k, () => '']))
+      'stateNote', 'soonNote', 'consoleLine', 'includesBox', 'gameBody', 'originName'].map(k => [k, () => '']))
   });
   for (const name of ['esc', 'webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'media', 'pic']) {
     vm.runInContext(app.match(new RegExp(`^const ${name} = .*`, 'm'))[0], c);

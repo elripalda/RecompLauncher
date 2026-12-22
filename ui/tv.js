@@ -486,8 +486,13 @@
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
   }
   const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
-  // A game's name as its logo when it has one (app.js logoOf), else as text.
-  const titleOf = (a, cls = 'tv-h1') => (logoOf(a) ? `<img class="tv-logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
+  // A game's name as its logo when it has one (app.js logoOf), else as text. A game in several
+  // editions, before one is picked, is the recomp's own name as text: its logo and game name are
+  // still one edition's.
+  const titleOf = (a, cls = 'tv-h1') => {
+    if (noEditionYet(a)) return `<h1 class="${cls}">${esc(recompName(a))}</h1>`;
+    return logoOf(a) ? `<img class="tv-logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`;
+  };
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
@@ -534,7 +539,7 @@
     const art = four || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '');
     const name = shownName(a);
     const conId = newConId();
-    const con = consoleLine(a, 'tv-con', conId);
+    const con = consoleLine(a, 'tv-con', conId, { tv: true });
     return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>
       <span class="ph">${esc(name)}</span>${art}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${con}${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
@@ -2273,8 +2278,7 @@
     const modsOk = !!(S.mods[id] && S.mods[id] !== 'loading');
     const dv = devOf(a);
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.
-    const conName = consoleHTML(a, consolesOf(a));
-    const chips = [conName ? `<span class="k k1${manyConsoles(a) ? ' many' : ''}" style="--c:${CONSOLE_COLORS[oneConsole(a)] || CONSOLE_COLORS.other}">${conName}</span>` : '', GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
+    const chips = [conChip(a), GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
     // Who made it, under "Based on" as on the desktop page: their picture, their name, Verified.
     const who = (dv && dv.name) || a.author;
     const face = devPic(a);
@@ -2366,7 +2370,7 @@
     const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? modBusyWord(full) : word(full))}</span>`;
     const newNote = (full) => (modNewer(id, full) ? ' · ' + tf('{v} is out', { v: modNewer(id, full) }) : '');
     // The file icon sits under the picture, so it shows when the picture can't load.
-    const pic = (img) => `<span class="tv-mpic sq"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.file}</svg>${img ? `<img src="${esc(media(img))}" alt="">` : ''}</span>`;
+    const pic = (img) => `<span class="tv-mpic sq"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.file}</svg>${img ? `<img src="${esc(modMedia(img))}" alt="">` : ''}</span>`;
     const isGb = (x) => String(x.full).startsWith('gb:');
     // Installed, in the order the desktop shows them: a needed mod right under the one that needs it.
     const mine = ready ? modsInOrder(m).map((r) => {
@@ -2379,35 +2383,45 @@
     const tsItem = (p, on) => `<button type="button" class="tv-item" data-f data-key="mo:${esc(p.full)}" data-mod="${esc(p.full)}">${pic(p.icon)}<span class="k"><span data-raw>${esc(p.name)}</span><small>${esc(tf('By {who} · {n} downloads', { who: p.owner, n: fmtN(p.downloads) }) + onStore(on) + ' · ' + p.desc)}</small></span>${pill(p.full)}</button>`;
     const gbItem = (x, on) => `<button type="button" class="tv-item" data-f data-key="go:${x.id}" data-gbmod="${x.id}">${pic(x.image)}<span class="k"><span data-raw>${esc(x.name)}</span><small>${esc(tf('By {who}', { who: x.author }) + (x.category ? ' · ' + x.category : '') + onStore(on))}</small></span>${pill('gb:' + x.id)}</button>`;
     let list = '', head;
-    if (src === 'all') {
+    // Try Again under a list that couldn't be read: `kind` is all-retry, ts-retry or gb-retry.
+    const retryItem = (kind) => `<button type="button" class="tv-item" data-f data-key="${kind}" data-${kind}="${esc(id)}"><span class="k">${esc(t('Try again'))}</span></button>`;
+    // A store whose plugin isn't on: where its mods come from, and the way to the Plugins page.
+    const openPlugins = (k) => `<button type="button" class="tv-item" data-f data-key="${k}" data-tvact="plugins"><span class="k">${esc(t('Open Plugins'))}</span>${svg('chevR', 30)}</button>`;
+    const plug = MOD_STORE_PLUGIN[src];
+    const noPlugin = plug && !storePlugin(plug) ? `<p class="tv-empty">${esc(tf('{store} mods come from the {store} plugin.', { store: storeName(plug) }))}</p>${openPlugins('mods-plugins')}` : '';
+    // Installed mods of a store whose plugin isn't on aren't checked for updates: one line says so.
+    const unchecked = src ? storesUnchecked(m).map((s) => `<p class="tv-empty">${esc(tf('Get the {store} plugin to check these mods for updates.', { store: storeName(s) }))}</p>${openPlugins('mods-unchecked:' + s)}`).join('') : '';
+    if (noPlugin) {
+      list = noPlugin;
+      head = '';
+    } else if (src === 'all') {
       const st = allState(id);
       if (!st.rows && !st.loading && !st.error) allLoad(id);
       const mine = (r) => have.has(r.ts ? r.ts.full : 'gb:' + r.gb.id);
       const item = (r) => (r.ts ? tsItem(r.ts, 'Thunderstore') : gbItem(r.gb, 'GameBanana'));
-      const retry = `<button type="button" class="tv-item" data-f data-key="all-retry" data-all-retry="${esc(id)}"><span class="k">${esc(t('Try again'))}</span></button>`;
-      list = st.error ? `<p class="tv-empty">${esc(t(st.error))}</p>${retry}` : !st.rows || st.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : st.rows.filter((r) => !mine(r)).slice(0, 30).map(item).join('');
+      list = st.error ? `<p class="tv-empty">${esc(t(st.error))}</p>${retryItem('all-retry')}` : !st.rows || st.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : st.rows.filter((r) => !mine(r)).slice(0, 30).map(item).join('');
       head = t('From GameBanana and Thunderstore');
     } else if (src === 'ts') {
       if (!S.modList[id]) loadModList(id);
       const ml = S.modList[id] || { loading: true, list: [] };
       const item = (p) => tsItem(p, '');
-      list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map(item).join('');
+      list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>${retryItem('ts-retry')}` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map(item).join('');
       head = t('From Thunderstore. Turn them on and off in the game\'s own Mods menu.');
     } else if (!src) {
-      const none = m === null ? t('This game doesn\'t take mods from the launcher.') : t('Loading the mods…');
+      const none = m === null ? t('This game doesn\'t take mods from the launcher.') : ready ? t('No mods yet.') : t('Loading the mods…');
       list = mine.length ? '' : `<p class="tv-empty">${esc(none)}</p>`;
       head = '';
     } else {
       const g = gbState(id);
       if (ready && !g.mods.length && !g.loading && !g.error && !g.tried) { g.tried = true; gbLoad(id); }
       const item = (x) => gbItem(x, '');
-      list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>` : !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : g.mods.filter((x) => !have.has('gb:' + x.id)).slice(0, 30).map(item).join('');
+      list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>${retryItem('gb-retry')}` : !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : g.mods.filter((x) => !have.has('gb:' + x.id)).slice(0, 30).map(item).join('');
       head = t('From GameBanana. Mods are turned on when they install.');
     }
     return `${backdrop(a, 'dim')}${gameBar()}
       ${region(`${pageHead(tf('{name}: mods', { name: a.name }), head)}
-        ${mine.length || hand.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.concat(hand).join('')}</div>` : ''}
-        ${src ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
+        ${mine.length || hand.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.concat(hand).join('')}${unchecked}</div>` : ''}
+        ${src && !noPlugin ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
         <div class="tv-list">${list}</div>${src && S.library[id] ? tvModsAutoRow(id) : ''}`, 'top')}
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', modStoreName(modStoreNext(id, m))]] : []))}`;
   }
@@ -2444,7 +2458,7 @@
   async function tvGbFiles(id, modId, said) {
     let d;
     TV.gbOpening = true;
-    try { d = await invoke('gb_mod', { modId: Number(modId) }); } catch (e) { return fail(e); } finally { TV.gbOpening = false; }
+    try { d = await gbDetail(id, modId); } catch (e) { return storeFail('gamebanana', e); } finally { TV.gbOpening = false; }
     const files = d.files.filter((f) => f.ok);
     if (!files.length) return toast(t('This mod can\'t be installed from here. Its page on GameBanana says how.'), true);
     const tick = () => { const tm = setInterval(soon, 400); return () => clearInterval(tm); };
@@ -3602,6 +3616,7 @@
     if (old && old !== el) old.classList.remove('f');
     el.classList.add('f');
     growGrid(el);
+    edBar(el);
     // Home: the backdrop and the hero follow the focused game.
     const hid = el.dataset.hero;
     if (hid && TV.view === 'home' && hid !== TV.hero && !el.closest('.tv-hero')) {
@@ -3618,13 +3633,42 @@
     keepInView(el, instant);
     conTipSide(el);
   }
-  // A focused cover's console list opens above its line. A short cover near the page's top (a Wide
-  // one in the first row) can leave too little room up there, and the region would cut the list
-  // off, so there it opens below the line. Measured in the page's own layout, where the scroll is
-  // going to, not where it is mid-glide.
+  // A game page's first chip: its console, or a game in several editions' edition line, a focus stop
+  // whose list opens above it.
+  function conChip(a) {
+    const edLine = consoleLine(a, 'tv-con', '', { page: true, tv: true });
+    if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-edition">${edLine}</span>`;
+    const conName = consoleHTML(a, consolesOf(a));
+    return conName ? `<span class="k k1${manyConsoles(a) ? ' many' : ''}" style="--c:${CONSOLE_COLORS[oneConsole(a)] || CONSOLE_COLORS.other}">${conName}</span>` : '';
+  }
+  // A game in several editions opens no list over the covers next to it: while it has focus, the
+  // bottom bar's free end names its editions (games.js editionBar). Gone again on the next game.
+  function edBar(el) {
+    const stage = el.closest('.tv-stage');
+    const bar = stage && stage.querySelector(':scope > .tv-hints');
+    if (!bar) return;
+    const old = bar.querySelector('.tv-edbar');
+    if (old) old.remove();
+    const html = el.dataset.hero ? editionBar(libAppOf(el.dataset.hero)) : '';
+    if (!html) return;
+    // Before "Hold for the quick menu" while a game runs, which keeps the far end.
+    const end = bar.querySelector(':scope > .end');
+    if (end) end.insertAdjacentHTML('beforebegin', html);
+    else bar.insertAdjacentHTML('beforeend', html);
+  }
+  // A focused cover's console list opens above its line, and so does a game page's edition chip's. A
+  // short cover near the page's top (a Wide one in the first row), or a long list over the chip, can
+  // leave too little room up there, and the region would cut the list off, so there it opens below
+  // the line. Measured in the page's own layout, where the scroll is going to, not where it is mid-glide.
   const REGION_FADE = 26;
+  // The line whose list a focused element opens: a cover's (beside it) or the chip's (inside it).
+  function tipLine(el) {
+    if (el.classList.contains('tv-poster')) return el.parentElement.querySelector('.tv-con.has-tip');
+    if (el.classList.contains('tv-edchip')) return el.querySelector('.tv-con.has-tip');
+    return null;
+  }
   function conTipSide(el) {
-    const con = el.classList.contains('tv-poster') && el.parentElement.querySelector('.tv-con.has-tip');
+    const con = tipLine(el);
     const sc = $('#tv-scroll', root);
     if (!con || !sc || !sc.contains(con)) return;
     con.classList.remove('down');
@@ -4108,6 +4152,8 @@
     if (el.dataset.gset) return cycleSetting(el, 1);
     if (el.dataset.gbmod) return tvGbMod(TV.arg, el.dataset.gbmod);
     if (el.dataset.allRetry) { sfx('select'); return allLoad(el.dataset.allRetry); }
+    if (el.dataset.tsRetry) { sfx('select'); return tsRetry(el.dataset.tsRetry); }
+    if (el.dataset.gbRetry) { sfx('select'); return gbLoad(el.dataset.gbRetry); }
     if (el.dataset.mod) {
       const full = el.dataset.mod, have = ((S.mods[TV.arg] || {}).installed || []).some((x) => x.full === full);
       if (modBusy[full]) return;
