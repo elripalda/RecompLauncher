@@ -44,8 +44,8 @@ For raw copies, put the file name after
    go on from step 5.
 3. **Write `recomplauncher.json`** with every part that fits. Start it with
    `"$schema": "https://recomplauncher.com/schema/recomplauncher.json"`.
-   - Easy Setup (`start`, and `game` or named inputs of role `game` or `disc`): the player picks
-     their copy, the launcher checks it, sets it up and starts the game. In DEVELOPERS.md:
+   - Easy Setup (`start`, and `inputs` with the player's copy: one input of role `game`, or one of
+     role `disc` for each disc): the player picks their copy, the launcher checks it, sets it up and starts the game. In DEVELOPERS.md:
      "Launch: plays from RecompLauncher". If it needs more than one file from the player:
      SETUP-INPUTS.md. A profile can ask for several files or folders (up to 32), one input each.
    - **A recomp for either Switch console accepts `.nup` first; for a Switch NSP or XCI, it asks
@@ -66,7 +66,7 @@ For raw copies, put the file name after
      it still work, read as this input. In SETUP-INPUTS.md: "Keys, only for XCI/NSP".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
-   - Setup step and verification (`prepare`, and `dumps` on the `game` input): a windowless setup step with
+   - Setup step and verification (`prepare`, and `dumps` on the copy's input): a windowless setup step with
      progress lines, and the known good copies of the game. In DEVELOPERS.md: "Preparation and
      verification", and "Vendor SDKs the build needs" for DLSS and the like.
    - **The setup step runs again after every new release.** When the game is already set up, it
@@ -190,7 +190,7 @@ For raw copies, put the file name after
 - **Keep the project's style**, keep the diff small, and use separate commits: the code changes,
   `recomplauncher.json`, the packaging changes and the badge.
 - **Don't change gameplay, graphics, saves or config formats.**
-- **Never invent values.** For `game.dumps`, only use sizes and CRC32s you can verify from
+- **Never invent values.** For an input's `dumps`, only use sizes and CRC32s you can verify from
   [Redump](http://redump.org), [No-Intro](https://no-intro.org) or the project's own docs. If you
   can't verify one, leave it out and say so in the report.
 - **`retroachievements` only when it's already true.** Set it only when the game already signs in
