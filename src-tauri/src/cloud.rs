@@ -866,6 +866,36 @@ async fn busy_for(wait: std::time::Duration) -> Res<tokio::sync::MutexGuard<'sta
         .map_err(|_| Error::Msg("Another save copy is still being made. Try again in a minute.".into()))
 }
 
+/// A cloud save is being put in place: a start that's cancelled lets it finish, so the player's saves
+/// are never half written.
+static WRITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn writing_a_save() -> bool {
+    WRITING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Only one at a time (BUSY), so it's a plain yes or no. Over on every way out.
+struct Writing;
+
+impl Writing {
+    fn begin() -> Self {
+        WRITING.store(true, std::sync::atomic::Ordering::Relaxed);
+        Self
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        WRITING.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Until no save step is running: a cancelled start waits for the last session's save to go up before
+/// the hidden launcher closes.
+pub(crate) async fn settled() {
+    let _ = busy().await;
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Res<T> {
     tokio::task::spawn_blocking(f).await.map_err(|e| Error::Msg(e.to_string()))
 }
@@ -965,6 +995,7 @@ fn first_time_paused(id: &str) -> bool {
 /// What a game's saves are doing right now, for its page: "check", "up" or "down", then "idle".
 /// The page asks saves_status for how it ended.
 fn phase(app: &AppHandle, id: &str, what: &str) {
+    crate::start_wait::doing(app, what);
     let _ = app.emit("save-sync", json!({"id": id, "phase": what}));
 }
 
@@ -1576,6 +1607,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
     if let Some(program) = open_outside(id, &g).await? {
         return Err(still_open(&program));
     }
+    let _writing = Writing::begin();
     let d = copies_dir(&st, id);
     let not_kept = |path: &Path, e: std::io::Error| Error::Msg(format!("{CLOUD_NOT_KEPT}\n{}: {e}", path.display()));
     tokio::fs::create_dir_all(&d).await.map_err(|e| not_kept(&d, e))?;

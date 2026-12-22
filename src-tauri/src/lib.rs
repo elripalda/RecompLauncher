@@ -93,6 +93,7 @@ pub mod phone_copies;
 pub mod saves;
 pub mod setup_temp;
 pub mod shortcuts;
+mod start_wait;
 pub mod steam_sync;
 pub mod swap;
 pub mod trail;
@@ -3220,6 +3221,25 @@ async fn art_entry(st: &App, id: &str, pk: Option<&GamePick>) -> Value {
     }
 }
 
+/// A game's name and pictures from what's on this PC, with no question to the site: for the window a
+/// slow start shows.
+pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art) {
+    let Ok(g) = installed_or_game(st, id) else { return (String::new(), Default::default()) };
+    let pick = game_of(st, id);
+    let cat = cached_catalog(st);
+    let entry = catalog::app(&cat, pick.as_ref().map_or(id, |p| p.recomp.as_str())).unwrap_or(&Value::Null);
+    let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
+    let game_only = game_names_on(st);
+    let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
+    // The player's own pictures are the recomp's, not one of its games'.
+    let own = if pick.is_some() { [None; 3] } else { [g.hero_file.as_ref(), g.cover_file.as_ref(), g.logo_file.as_ref()] };
+    let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
+    let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
+    let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
+    let name = typed.or(pick.map(|p| p.game.name)).or(games_name).unwrap_or(g.name);
+    (name, found)
+}
+
 /// Show Game Names: recomps show their game's pictures, not their project's (catalog::art_url).
 fn game_names_on(st: &App) -> bool {
     st.lib.lock().unwrap().settings.ui.get("game_names").and_then(Value::as_bool).unwrap_or(false)
@@ -3859,11 +3879,24 @@ impl ShortcutStart {
         starts.push(id.to_string());
         Some(Self(app.clone(), id.to_string()))
     }
+
+    /// Cancelled: its shortcut can be pressed again, while the launcher stays until this is dropped.
+    fn free(&mut self) {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if let Some(x) = starts.iter_mut().find(|x| **x == self.1) {
+            x.clear();
+        }
+        self.1.clear();
+    }
 }
 
 impl Drop for ShortcutStart {
     fn drop(&mut self) {
-        SHORTCUT_STARTS.lock().unwrap().retain(|x| x != &self.1);
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if let Some(at) = starts.iter().position(|x| *x == self.1) {
+            starts.remove(at);
+        }
+        drop(starts);
         close_after_shortcut(&self.0);
     }
 }
@@ -3872,7 +3905,7 @@ impl Drop for ShortcutStart {
 /// shortcut started go the same way. The window opens only when there's something to say.
 async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
     let rid = recomp_of(&app.state::<App>(), &id);
-    let Some(_start) = ShortcutStart::new(&app, &rid) else { return };
+    let Some(mut start) = ShortcutStart::new(&app, &rid) else { return };
     // Pressed again with the game open: it's there already, so nothing opens over it.
     if app.state::<App>().running.lock().unwrap().contains_key(&rid) {
         return;
@@ -3880,12 +3913,44 @@ async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
     if options_first(&app, &rid) {
         return;
     }
-    ready_look(&app, &rid).await;
-    let sync = cloud::sync_quiet(&app, &id).await;
+    let ready = async {
+        ready_look(&app, &rid).await;
+        cloud::sync_quiet(&app, &id).await
+    };
+    let cancel = start_wait::Cancel::new();
+    let open = || if window_away(&app) { start_wait::open(&app, &id, &cancel) } else { None };
+    let Some(sync) = start_wait::watched(ready, start_wait::SLOW, &cancel, cloud::writing_a_save, open, start_wait::close).await else {
+        start.free();
+        trail::note(format!("{id}: its shortcut's start was cancelled"));
+        note_cancelled(&app.state::<App>().dir, &rid);
+        cloud::settled().await;
+        return;
+    };
     if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
         show_main(&app);
         tell_when_ready(&app, e.to_string()).await;
     }
+}
+
+/// Tells the process that waits for this game (wait_for_play) that it isn't coming.
+fn note_cancelled(dir: &Path, id: &str) {
+    let file = cancelled_file(dir, id);
+    let _ = file.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(file, b"");
+}
+
+fn cancelled_file(dir: &Path, id: &str) -> PathBuf {
+    dir.join("playing").join(format!("{}.cancelled", library::folder_name(id)))
+}
+
+/// The player cancelled this game's start after `since`. An older cancel is another start's.
+fn cancelled_since(dir: &Path, id: &str, since: std::time::SystemTime) -> bool {
+    std::fs::metadata(cancelled_file(dir, id)).and_then(|m| m.modified()).is_ok_and(|at| at >= since)
+}
+
+/// The launcher's own window can't tell the player anything now: closed, in the tray or minimized.
+fn window_away(app: &AppHandle) -> bool {
+    app.state::<App>().headless.load(Ordering::Relaxed) || AWAY.load(Ordering::Relaxed)
 }
 
 /// Started from a shortcut with no window: once no game runs and none is on its way, the launcher's
@@ -4030,6 +4095,20 @@ mod steps_aside_tests {
     #[test]
     fn a_launcher_with_its_window_open_stays_after_the_shortcuts_game() {
         assert!(!shortcut_job_done(false, 0, 0));
+    }
+
+    /// Steam shows the game as running until the process it started ends.
+    #[test]
+    fn the_process_waiting_for_the_game_hears_that_its_start_was_cancelled() {
+        let dir = std::env::temp_dir().join(format!("rl-cancelled-{}", std::process::id()));
+        let pressed = std::time::SystemTime::now() - std::time::Duration::from_secs(5);
+        assert!(!cancelled_since(&dir, "example-game", pressed));
+        note_cancelled(&dir, "example-game");
+        assert!(cancelled_since(&dir, "example-game", pressed));
+        assert!(!cancelled_since(&dir, "other-game", pressed));
+        let pressed_again = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        assert!(!cancelled_since(&dir, "example-game", pressed_again));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -8416,6 +8495,7 @@ pub(crate) async fn ready_look(app: &AppHandle, id: &str) {
         cfg!(windows) && l.installed.get(id).map(|g| looks::find(&g.look).is_some()).unwrap_or(false)
     };
     if wants_look {
+        let _doing = start_wait::Doing::begin(app, "shader");
         let st = app.state::<App>();
         let mirror = reshade_mirror(&st);
         let app2 = app.clone();
@@ -13021,6 +13101,7 @@ fn wait_for_play(args: &[String]) -> bool {
     // One game of several: the recomp's marker is the one written.
     let id = games::split(&id).filter(|(r, _)| !lib.installed.contains_key(&id) && lib.installed.contains_key(*r)).map(|(r, _)| r.to_string()).unwrap_or(id);
     let Ok(exe) = std::env::current_exe() else { return false };
+    let pressed = std::time::SystemTime::now();
     let mut rest = sysenv::play_handoff_args(args, &|k| if cfg!(target_os = "linux") { std::env::var(k).ok() } else { None });
     let from_steam = sysenv::from_steam(&|k| std::env::var(k).ok());
     let host = play_host::hosts_game(cfg!(windows), from_steam).then(play_host::listen).flatten();
@@ -13038,7 +13119,7 @@ fn wait_for_play(args: &[String]) -> bool {
     // Setting a game up, a cloud save and a Look can come first: up to five minutes.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(300);
     while !fresh(&file) {
-        if std::time::Instant::now() > until {
+        if std::time::Instant::now() > until || cancelled_since(&dir, &id, pressed) {
             return true;
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
@@ -13676,7 +13757,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            start_wait::starting_info, start_wait::starting_cancel, take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
