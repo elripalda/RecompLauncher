@@ -1552,16 +1552,21 @@ async fn ask_release(http: &reqwest::Client, url: &str, wait: Duration, player: 
     Ok(Some(v))
 }
 
-/// Puts a release into a list that's newest first, where its date belongs: the update check reads
-/// what is newer from the order.
-fn put_by_date(list: &mut Vec<Value>, release: Value) {
-    let date = |r: &Value| r.get("published_at").and_then(Value::as_str).unwrap_or("").to_string();
-    let its = date(&release);
-    let at = list.iter().position(|r| date(r) < its).unwrap_or(list.len());
-    list.insert(at, release);
+/// Where a release from `its` date belongs in a list that's newest first (`dates`): the update check
+/// reads what is newer from the order. Read as moments, because a server can write its own time zone.
+/// Last when its date can't be read.
+fn place_by_date<'a>(mut dates: impl ExactSizeIterator<Item = Option<&'a str>>, its: Option<&str>) -> usize {
+    let moment = |d: Option<&str>| chrono::DateTime::parse_from_rfc3339(d?).ok();
+    let last = dates.len();
+    let Some(its) = moment(its) else { return last };
+    dates.position(|d| moment(d).is_some_and(|d| d < its)).unwrap_or(last)
 }
 
-/// The same in the project's list on disk, so everything that reads that list (the Updates tab, the
+fn published(release: &Value) -> Option<&str> {
+    release.get("published_at").and_then(Value::as_str)
+}
+
+/// Puts a release in the project's list on disk too, so everything that reads that list (the Updates tab, the
 /// scan label, an update started by name) finds the release too. The list stays as old as it was.
 fn keep_release(dir: &Path, repo: &str, release: &Value) {
     let file = releases_file(dir, repo);
@@ -1570,7 +1575,8 @@ fn keep_release(dir: &Path, repo: &str, release: &Value) {
     if list.iter().any(|r| r.get("tag_name") == release.get("tag_name")) {
         return;
     }
-    put_by_date(&mut list, release.clone());
+    let at = place_by_date(list.iter().map(published), published(release));
+    list.insert(at, release.clone());
     save(&file, &Value::Array(list));
     if let (Ok(at), Ok(f)) = (saved, std::fs::OpenOptions::new().append(true).open(&file)) {
         let _ = f.set_modified(at);
@@ -1595,13 +1601,14 @@ async fn find_release_at(http: &reqwest::Client, dir: &Path, repo: &str, rels: &
         return if offline { Err(Error::Net("The site couldn't be reached".into())) } else { Ok(false) };
     };
     let Some(found) = ask_release(http, &url, crate::net::QUICK, player).await? else { return Ok(false) };
-    keep_release(dir, repo, &found);
-    let mut list = Value::Array(rels.iter().filter_map(|r| serde_json::to_value(r).ok()).collect());
-    if let Some(l) = list.as_array_mut() {
-        put_by_date(l, found);
+    let mut readable = Value::Array(vec![found.clone()]);
+    forgejo_assets(repo, &mut readable);
+    // Read before it's kept: one that can't be read would spoil the whole list on disk.
+    for r in serde_json::from_value::<Vec<Release>>(readable)? {
+        let at = place_by_date(rels.iter().map(|r| r.published_at.as_deref()), r.published_at.as_deref());
+        rels.insert(at, r);
     }
-    forgejo_assets(repo, &mut list);
-    *rels = serde_json::from_value(list)?;
+    keep_release(dir, repo, &found);
     Ok(true)
 }
 
@@ -2843,6 +2850,32 @@ mod named_release_tests {
         assert!(!find(&api, &mut rels, "v2.1.0").await.unwrap());
         asked.join().unwrap();
         assert_eq!(rels.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_release_that_cant_be_read_isnt_kept() {
+        let dir = std::env::temp_dir().join(format!("rl-unreadable-release-{}", std::process::id()));
+        save(&releases_file(&dir, REPO), &json!([{ "tag_name": "v0.9" }]));
+        let (api, asked) = answers(200, json!({ "tag_name": "v0.7.6", "assets": null }));
+        let mut rels = list(&[("v0.9", "2026-12-02")]);
+        let found = find_release_at(&reqwest::Client::new(), &dir, REPO, &mut rels, "v0.7.6", false, true, &api).await;
+        asked.join().unwrap();
+        assert!(found.is_err());
+        assert_eq!(rels.len(), 1);
+        assert_eq!(releases_on_disk(&dir, REPO).unwrap().data.as_array().unwrap().len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_release_is_placed_by_its_moment_whatever_its_time_zone() {
+        let list = [Some("2026-11-19T01:00:00Z"), Some("2026-11-18T01:00:00Z")];
+        // 00:18 in UTC: older than the first, newer than the second.
+        assert_eq!(place_by_date(list.into_iter(), Some("2026-11-19T02:18:27+02:00")), 1);
+    }
+
+    #[test]
+    fn a_release_without_a_date_goes_last() {
+        assert_eq!(place_by_date([Some("2026-11-19T01:00:00Z"), None].into_iter(), None), 2);
     }
 
     // The website's mark for a project that moved, with nothing of the new one let out.
