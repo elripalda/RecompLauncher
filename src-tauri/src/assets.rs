@@ -179,15 +179,15 @@ fn dependency(n: &str, w: &[String]) -> bool {
 
 /// Words that tag a file as a build for a console or a phone: never a build for a PC.
 const PLATFORM_TAGS: [&str; 20] = ["switch", "switch2", "nx", "nsp", "xci", "nro", "android", "apk", "aab", "ios", "ipa", "ps4", "ps5", "vita", "psp", "3ds", "wiiu", "wii", "xbox", "vpk"];
-/// Files for a console or a phone by their ending.
-const PLATFORM_ENDS: [&str; 7] = [".apk", ".ipa", ".nsp", ".xci", ".nro", ".vpk", ".pkg"];
+/// Files for a console or a phone by their ending. Switch dumps are roms::SWITCH_DUMPS.
+const PLATFORM_ENDS: [&str; 5] = [".apk", ".ipa", ".nro", ".vpk", ".pkg"];
 
 /// A file built for a console or a phone (Game-0.5.3.1-switch.zip, Game-1.0-android-arm64.apk),
 /// never a build for this PC. Only the words after the version count: a game's own name can have
 /// console words in it ("Xbox 360", "Wii"), and with no version to go by the file is left in.
 fn for_other_platform(name: &str) -> bool {
     let n = name.to_lowercase();
-    if PLATFORM_ENDS.iter().any(|e| n.ends_with(e)) {
+    if PLATFORM_ENDS.iter().any(|e| n.ends_with(e)) || crate::roms::is_switch_dump(std::path::Path::new(&n)) {
         return true;
     }
     static VERSION: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();

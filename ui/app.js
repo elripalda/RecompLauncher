@@ -4295,7 +4295,7 @@ const SYSTEM_EXTS = [
   [/^(ds|nds)$/, ['nds', 'zip', '7z', 'rar']],
   [/^(3ds|n3ds)$/, ['3ds', 'cci', 'cia', 'cxi', 'app', 'zip', '7z', 'rar']],
   [/^(vb|virtualboy)$/, ['vb', 'vboy', 'zip', '7z', 'rar']],
-  [/^(switch|switch2|nx|nx2)$/, ['xci', 'nsp', 'nup', 'nca']],
+  [/^(switch|switch2|nx|nx2)$/, ['xci', 'nsp', 'xcz', 'nsz', 'nup', 'nca']],
   [/^(genesis|md|megadrive|gen)$/, ['md', 'gen', 'smd', 'bin', 'zip', '7z', 'rar']],
   [/^(32x|sega32x)$/, ['32x', 'bin', 'zip', '7z', 'rar']],
   [/^(gg|gamegear)$/, ['gg', 'zip', '7z', 'rar']],
@@ -10908,7 +10908,7 @@ async function crashModal(p) {
   const codeSent = meaningSent ? `${p.code}: ${meaningSent}` : String(p.code);
   const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
   // The game said it couldn't open one of its own files (the player's copy isn't where it looks).
-  const EXT = '(?:xex|rpx|rpl|elf|dol|iso|wbfs|rvz|gcm|xci|nsp|nca|z64|n64|v64|bin|cue|chd|cso|pbp|xbe|self|sprx|szs|arc|pak|rarc|cpk|afs)';
+  const EXT = '(?:xex|rpx|rpl|elf|dol|iso|wbfs|rvz|gcm|xci|nsp|xcz|nsz|nca|z64|n64|v64|bin|cue|chd|cso|pbp|xbe|self|sprx|szs|arc|pak|rarc|cpk|afs)';
   // ReXGlue recomps ask for the game's files with --game_data_root: the player picks the folder once.
   const needRoot = /--game_data_root was not provided/i.test(String((log && log[1]) || '') + ' ' + String(p.said || ''));
   // Or the folder it was told about isn't there anymore (moved, renamed or deleted).
