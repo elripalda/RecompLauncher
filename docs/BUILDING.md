@@ -363,6 +363,10 @@ The web view's own name (its user agent) is never asked: WebKitGTK on a Linux ha
 (no moving backdrop, no blurs), as a handheld PC does. The phone layout patches the page that's
 showing instead of rebuilding it, and each page keeps its place when you come back to it.
 
+On an iPhone or iPad `ui/spent-anims.js` also goes in `<head>`: WebKit keeps every animation ever
+started, with the page it moved, for as long as the launcher is open. The script lets go of each one
+once it's over, so nothing that calls `animate()` has to think of it.
+
 Android's web engine (Android System WebView) can be years old on a TV box, an emulator or a phone
 that isn't updated. Styles that an older engine doesn't know need a plain version beside them:
 `tv.css` ends with one for every colour-mixing rule (a test checks none is missing), and
