@@ -31,7 +31,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-sim-${{ github.ref }}
+  group: ios-sim-${{ github.sha }}
   cancel-in-progress: true
 
 env:

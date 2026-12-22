@@ -305,11 +305,11 @@ static RLGames *picking;
     dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     __block dispatch_source_t tick = nil;
     [info patchExecAndSignIfNeedWithCompletionHandler:^(bool success, NSString *why) {
+#if TARGET_OS_SIMULATOR
+        if ([why isEqualToString:@"lc.signer.latestCertificateInvalidErr"]) success = true;
+#endif
         dispatch_async(queue, ^{
             if (tick) dispatch_source_cancel(tick);
-#if TARGET_OS_SIMULATOR
-            if ([why isEqualToString:@"lc.signer.latestCertificateInvalidErr"]) { success = true; }
-#endif
             if (!success) {
                 NSLog(@"[RL] games: %@ isn't signed: %@", game, why);
                 if ([why containsString:@"encrypted"]) return done(nil, kLocked);
