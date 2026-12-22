@@ -1701,11 +1701,21 @@ Only a file with `dumps` is read whole on setup: the launcher compares its CRC32
 package isn't read just to set it up. Take the values from Redump. A copy that doesn't match still works; the player just doesn't get the badge.
 
 A `.cue`, `.gdi` or `.m3u` copy is read through its data tracks, in disc order, not as the sheet
-file: the size is their total and the CRC32 is of their bytes one after the other. On a disc
-with one data track (most PlayStation discs) those are Redump's values for the track. Redump
-lists each track by itself, so for a disc with several data tracks (Dreamcast), join them in disc
-order and take the size and CRC32 of the result. Audio tracks aren't part of it. A sheet whose
-tracks aren't beside it can't be read whole, so it can't be matched.
+file: the size is their total and the CRC32 is of their bytes one after the other. What you enter
+depends on how the copy is kept:
+
+- **One `.bin` per track:** audio tracks aren't part of it. On a disc with one data track (most
+  PlayStation discs), enter Redump's values for that track. Redump lists each track by itself, so
+  for a disc with several data tracks (Dreamcast), join them in disc order and take the size and
+  CRC32 of the result.
+- **Data and music in one `.bin`:** the whole `.bin` counts, music included, so Redump's values for
+  the data track never match it. Give such a copy an entry of its own, with the size and CRC32 of
+  the whole `.bin`. To get them, join all of Redump's tracks in disc order, music too.
+
+A sheet whose tracks aren't beside it can't be read whole, so it can't be matched.
+
+Here the first entry is for a copy with one `.bin` per track, and the second for the same disc in
+one `.bin`:
 
 ```json
 {
@@ -1713,7 +1723,10 @@ tracks aren't beside it can't be read whole, so it can't be matched.
   "label": "Your dump of the USA release: pick the .cue file, with its .bin tracks beside it.",
   "formats": [{ "type": "file" }],
   "check": { "iso9660": "SLUS_007.97" },
-  "dumps": [{ "name": "USA", "size": 516237312, "crc32": "d1c2e3f4" }]
+  "dumps": [
+    { "name": "USA", "size": 516237312, "crc32": "d1c2e3f4" },
+    { "name": "USA", "size": 729120000, "crc32": "a5b6c7d8" }
+  ]
 }
 ```
 

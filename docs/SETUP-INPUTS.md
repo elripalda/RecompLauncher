@@ -302,7 +302,9 @@ options `game` had, so anything `game` did, an input does too:
 - `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup; any other
   is checked by its shape and `check` only. A `.cue`, `.gdi` or `.m3u` copy is read through its
   data tracks, in disc order: `size` and `crc32` are theirs (Redump's values for a disc with one
-  data track). Launcher Support's Verified Copies counts `dumps`,
+  data track, kept as one `.bin` per track). When data and music share one `.bin`, the whole file
+  counts, so give such a copy an entry of its own
+  ([`dumps`](DEVELOPERS.md#dumps-known-good-copies)). Launcher Support's Verified Copies counts `dumps`,
   `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the game input (or the first disc); a
   `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
   [IDs for each console](DEVELOPERS.md#ids-for-each-console).
