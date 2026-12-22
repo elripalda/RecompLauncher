@@ -91,8 +91,9 @@ test('Big Picture: the same button text, and no Installed label in the pack\'s I
 });
 
 test('Big Picture names a pack in text, never with a logo; its games and single games keep their logos', () => {
-  const src = tv.match(/^ {2}const titleOf = .*$/m)[0];
-  const titleOf = new Function('isPackPage', 'esc', 'media', `${src.trim()} return titleOf;`)((a) => !!a.pack, same, same);
+  const at = tv.indexOf('  const titleOf = ');
+  const src = tv.slice(at, tv.indexOf('\n  };', at) + 5);
+  const titleOf = new Function('isPackPage', 'esc', 'media', 'noEditionYet', 'recompName', `${src.trim()} return titleOf;`)((a) => !!a.pack, same, same, () => false, same);
   assert.equal(titleOf({ name: 'COGBox', logo: 'gow2.png', pack: true }), '<h1 class="tv-h1">COGBox</h1>');
   assert.match(titleOf({ name: 'Gears of War', logo: 'gow1.png' }), /^<img class="tv-logo" src="gow1\.png"/);
   assert.equal(titleOf({ name: 'COGBox', pack: true }, 'tv-hero-t'), '<h1 class="tv-hero-t">COGBox</h1>');

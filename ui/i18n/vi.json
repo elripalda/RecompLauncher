@@ -4279,5 +4279,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plugin thêm trang, công cụ và cửa hàng mod. Mỗi plugin chạy tách biệt, chỉ làm được những gì nó đã xin, và hỏi bạn trước khi tải bất cứ thứ gì hoặc kết nối tới một trang mới.",
  "That isn't a Thunderstore mod.": "Đó không phải là mod của Thunderstore.",
  "That mod needs too many others to install from here.": "Mod đó cần quá nhiều mod khác để cài từ đây.",
- "That plugin doesn't add that mod store.": "Plugin đó không thêm cửa hàng mod đó."
+ "That plugin doesn't add that mod store.": "Plugin đó không thêm cửa hàng mod đó.",
+ "Editions": "Ấn bản",
+ "1 edition": "1 ấn bản",
+ "{n} editions": "{n} ấn bản",
+ "{console} edition": "Ấn bản {console}",
+ "Also on {consoles}": "Cũng có trên {consoles}",
+ "To play another, use Options → Change Edition…": "Để chơi ấn bản khác, vào Tùy chọn → Đổi ấn bản…",
+ "To play another, use \"…\" → Change Edition…": "Để chơi ấn bản khác, vào \"…\" → Đổi ấn bản…"
 }

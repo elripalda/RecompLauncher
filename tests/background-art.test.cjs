@@ -13,9 +13,9 @@ function render(a) {
       library: {}, mods: { game: [] }, settings: {}, setup: {}, slide: 0 },
     T: { core: {} }, LOADED: new Set(), window: {}, GENRES: {}, CHEV_L: '', CHEV_R: '',
     t: s => s, byId: () => a, bannerInfo: () => ({}), gameTabs: () => [],
-    fileSrc: p => 'asset:' + p, consolesOf: x => [x.origin], packWall: () => [],
+    fileSrc: p => 'asset:' + p, consolesOf: x => [x.origin], noEditionYet: () => false, recompName: x => x.name, packWall: () => [],
     ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote',
-      'reinstallNote', 'badNote', 'stateNote', 'soonNote', 'igCard', 'includesBox', 'gameBody',
+      'reinstallNote', 'badNote', 'stateNote', 'soonNote', 'consoleLine', 'igCard', 'includesBox', 'gameBody',
       'slideTitle', 'slideKick', 'based', 'slideActs', 'originName'].map(k => [k, () => '']))
   });
   for (const name of ['esc', 'webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'media', 'pic']) {

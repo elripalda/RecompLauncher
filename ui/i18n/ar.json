@@ -4279,5 +4279,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "تضيف الإضافات صفحات وأدوات ومتاجر تعديلات. تعمل كل واحدة منها معزولة، ولا تستطيع إلا ما طلبته، وتسألك قبل أن تنزّل أي شيء أو تتصل بموقع جديد.",
  "That isn't a Thunderstore mod.": "هذا ليس تعديلًا من Thunderstore.",
  "That mod needs too many others to install from here.": "يحتاج هذا التعديل إلى عدد كبير جدًا من التعديلات الأخرى بحيث لا يمكن تثبيته من هنا.",
- "That plugin doesn't add that mod store.": "هذه الإضافة لا تضيف متجر التعديلات هذا."
+ "That plugin doesn't add that mod store.": "هذه الإضافة لا تضيف متجر التعديلات هذا.",
+ "Editions": "الطبعات",
+ "1 edition": "طبعة واحدة",
+ "{n} editions": "طبعتان|{n} طبعات|{n} طبعة|{n} طبعة",
+ "{console} edition": "طبعة {console}",
+ "Also on {consoles}": "متوفرة أيضًا على {consoles}",
+ "To play another, use Options → Change Edition…": "لتلعب طبعة أخرى، استخدم الخيارات → تغيير الطبعة…",
+ "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…"
 }

@@ -4279,5 +4279,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Eklentiler sayfa, araç ve mod mağazası ekler. Her biri yalıtılmış çalışır, yalnızca istediğini yapabilir ve bir şey indirmeden ya da yeni bir siteye bağlanmadan önce size sorar.",
  "That isn't a Thunderstore mod.": "Bu bir Thunderstore modu değil.",
  "That mod needs too many others to install from here.": "Bu mod buradan kurulamayacak kadar çok başka moda ihtiyaç duyuyor.",
- "That plugin doesn't add that mod store.": "Bu eklenti o mod mağazasını eklemiyor."
+ "That plugin doesn't add that mod store.": "Bu eklenti o mod mağazasını eklemiyor.",
+ "Editions": "Baskılar",
+ "1 edition": "1 baskı",
+ "{n} editions": "{n} baskı",
+ "{console} edition": "{console} baskısı",
+ "Also on {consoles}": "Ayrıca {consoles} için",
+ "To play another, use Options → Change Edition…": "Başka birini oynamak için Seçenekler → Baskıyı değiştir…",
+ "To play another, use \"…\" → Change Edition…": "Başka birini oynamak için \"…\" → Baskıyı değiştir…"
 }
