@@ -785,15 +785,19 @@ fn merge_into(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A release file's name as names are compared: case doesn't tell files apart on Windows and Mac, so
+/// a file only renamed in case is still the same one.
+fn fold(p: &Path) -> String {
+    p.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
 /// For an update: the files the previous release put in the game's folder that this release no
 /// longer has, for the update to take away with the rest of the old release (see `swap`). Left
 /// behind, a source file or library an old version had can break a build or load in place of the
 /// new one (DKB Recomp 0.2.0's runtime/gfx_present.c broke 0.3.0's link with duplicate symbols). A
 /// file changed since that install (settings the game rewrote, a file the player edited) and
-/// `keep` (the program the player starts) stay.
+/// `keep` (the program the player picked) stay.
 pub fn dropped(target: &Path, old: &[PathBuf], new: &[PathBuf], installed_at: u64, keep: Option<&Path>) -> Vec<PathBuf> {
-    // Case doesn't tell files apart on Windows and Mac: a file only renamed in case is still there.
-    let fold = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
     let still_shipped: std::collections::HashSet<String> = new.iter().map(|p| fold(p)).collect();
     let kept = keep.map(fold);
     let mut gone = vec![];
@@ -823,7 +827,8 @@ pub fn dropped(target: &Path, old: &[PathBuf], new: &[PathBuf], installed_at: u6
 /// in: one the update takes away is gone. `picked`: the player chose it, so it stays while it's there.
 pub fn kept_exe(exe: Option<PathBuf>, game: &Path, os: &str, dropped: &[PathBuf], picked: bool, names: &[&str]) -> Option<PathBuf> {
     let exe = exe?;
-    if !game.join(&exe).is_file() || dropped.contains(&exe) {
+    let taken_away = dropped.iter().any(|d| fold(d) == fold(&exe));
+    if taken_away || !game.join(&exe).is_file() {
         return None;
     }
     if picked {
@@ -2055,6 +2060,14 @@ mod tests {
         let gone = dropped(&d, &paths(&["Game.exe"]), &[], later(), Some(Path::new("Game.exe")));
         assert!(gone.is_empty());
         assert!(d.join("Game.exe").exists());
+    }
+
+    #[test]
+    fn a_program_the_update_takes_away_is_found_again_whatever_its_case() {
+        let d = tmp("dropped-exe-case");
+        fs::write(d.join("game.exe"), b"exe").unwrap();
+        let exe = Some(PathBuf::from("game.exe"));
+        assert_eq!(kept_exe(exe, &d, "windows", &paths(&["Game.exe"]), false, &["Game"]), None);
     }
 
     #[test]
