@@ -3117,6 +3117,16 @@ pub(crate) fn own_program(g: &Installed) -> Res<PathBuf> {
     g.exe.clone().ok_or_else(|| Error::Msg("PICK_EXE|The launcher couldn't tell which program starts the game.".into()))
 }
 
+/// Set up, or for one that carries several games, any of them: its own menu starts that one, and
+/// the player may never want the others.
+fn something_set_up(st: &App, id: &str, g: &Installed) -> bool {
+    if plays_as_set_up(st, id, g, None) {
+        return true;
+    }
+    let all = games_of(st, id, g);
+    all.iter().any(|game| plays_as_set_up(st, id, g, Some((game, &all))))
+}
+
 /// What a shortcut straight to the game runs: its program and arguments, as the launcher would start
 /// it. None when only the launcher can start it for now: not set up yet, its copy still to pick or
 /// put in place, or settings it takes from the environment, or a download that's only an installer.
@@ -3124,7 +3134,7 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
     // A setup step still to run, or a build from another release or setup: Play sets it up first,
     // and a shortcut straight to the program would start the game without it. Same answer as a
     // Steam entry (steam_sync::ready).
-    if !plays_as_set_up(st, id, g, None) {
+    if !something_set_up(st, id, g) {
         return None;
     }
     let prof = profile_of(st, id, g);
