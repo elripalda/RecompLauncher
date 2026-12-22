@@ -535,6 +535,10 @@
         "type": "string"
       }
     },
+    "handles_discord_presence": {
+      "type": "boolean",
+      "description": "true when your game shows its own Discord status. RecompLauncher then shows none of its own while the game runs. Through Proton or Wine on Linux and Mac, a Windows game can't normally reach Discord, so the launcher's status shows there."
+    },
     "settings": {
       "type": "array",
       "items": {
