@@ -218,14 +218,65 @@ test('the phone\'s Big Picture keeps clear of an iPhone\'s Home bar, and the big
   // The big-screen one hides the clock and the Home bar, so nothing is kept clear above or below:
   // only the camera's side, as on Android. A strip kept at the bottom showed as a dark band.
   assert.doesNotMatch(css, /html\.ios #tv\{border/);
-  const set = {};
-  let fits = 0;
-  const c = vm.createContext({ window: { iosEdges: () => ({ top: 0, right: 59, bottom: 21, left: 59 }) }, CUT: { side: 0 }, root: { style: { setProperty: (k, v) => { set[k] = v; } } }, fit: () => { fits++; } });
-  vm.runInContext(fn(tv, 'iosCut', '  '), c);
-  c.iosCut();
-  assert.deepEqual(set, {});
-  assert.equal(c.CUT.side, 59);
-  assert.equal(fits, 1);
+  const c = bigStage('ios');
+  c.fit(c.st);
+  assert.equal(c.CUT.side, 59 / c.page.k);
+  assert.equal(c.set['--cut'], Math.ceil(59 / c.page.k) + 'px');
+});
+
+// The stage's sizing (tv.js fit) on `os`, on an iPhone 15 Pro Max held sideways. There iosStage makes
+// the page as big as the stage; anywhere else the page is the screen's size.
+function bigStage(os, { moved = false, bar = 0 } = {}) {
+  const set = {}, later = [];
+  const page = os === 'ios' ? { k: 0.477703, moved } : { k: 1, moved: false };
+  const w = os === 'ios' ? 1951 : 932, h = os === 'ios' ? 901 : 430;
+  const st = { style: { setProperty: (k, v) => { set[k] = v; } }, classList: { toggle() {} } };
+  const c = vm.createContext({
+    st, set, later, page, asked: [], TV: { on: true }, CUT: { side: 0 }, S: { settings: {} }, innerWidth: w, innerHeight: h,
+    root: { clientWidth: w, clientHeight: h - bar, style: { setProperty() {} } },
+    ios: () => os === 'ios', android: () => os === 'android', zoomed: () => os === 'android', stageSize: () => [1600, 900], stage: () => null,
+    requestAnimationFrame: (f) => later.push(f), setTimeout() {}, clearTimeout() {},
+  });
+  c.window = c;
+  c.iosStage = (...size) => { c.asked.push(size); return page; };
+  c.iosEdges = () => ({ top: 0, right: 59 / page.k, bottom: 21 / page.k, left: 59 / page.k });
+  vm.runInContext(`${fn(tv, 'iosPage', '  ')}\n${fn(tv, 'fit', '  ')}`, c);
+  return c;
+}
+
+test('an iPhone paints the big-screen Big Picture at the screen\'s own size: the page is as big as the stage, which isn\'t scaled', () => {
+  const c = bigStage('ios');
+  c.fit(c.st);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.asked)), [[1600, 900]]);
+  assert.equal(c.st.style.transform, 'none');
+  assert.deepEqual([c.st.style.width, c.st.style.height, c.st.style.left, c.st.style.top], ['1951px', '901px', '0', '0']);
+  // A press lands where it's drawn, and pictures are asked for by the size they show at.
+  assert.equal(c.TV.k, 1);
+  assert.equal(c.TV.shown, c.page.k);
+});
+
+test('sized again in the next frame when the page has just changed size', () => {
+  const still = bigStage('ios'), moved = bigStage('ios', { moved: true });
+  still.fit(still.st);
+  moved.fit(moved.st);
+  assert.deepEqual([still.later.length, moved.later.length], [0, 1]);
+});
+
+test('under the announcement bar the stage is scaled into the space that\'s left', () => {
+  const c = bigStage('ios', { bar: 92 });
+  c.fit(c.st);
+  assert.match(c.st.style.transform, /^translate\(-50%, -50%\) scale\(0\.8988/);
+  assert.equal(c.st.style.left, '');
+});
+
+test('everywhere else the stage is sized as before', () => {
+  const pc = bigStage('windows'), droid = bigStage('android');
+  pc.fit(pc.st);
+  assert.equal(pc.st.style.transform, `translate(-50%, -50%) scale(${430 / 900})`);
+  assert.equal(pc.TV.shown, 430 / 900);
+  assert.equal(pc.asked.length, 0);
+  droid.fit(droid.st);
+  assert.deepEqual([droid.st.style.transform, droid.st.style.zoom], ['none', String(430 / 900)]);
 });
 
 test('the page keeps its scale when the big-screen Big Picture takes over', () => {

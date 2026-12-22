@@ -14,6 +14,7 @@ const fn = (n) => phone.match(new RegExp(`^ {2}function ${n}\\(.*\\) \\{[^]*?^ {
 const line = (n) => phone.match(new RegExp(`^ {2}(?:const|let) ${n} = .*$`, 'm'))[0];
 const SRC = [...['SIZES', 'edges', 'PAGE', 'pt', 'safeBox', 'FRAME_ICON', 'iosBar', 'frameCall', 'BAR_PT', 'barRoom'].map(line),
   ...['paneCount', 'layout', 'screenSize', 'points', 'iosZoom', 'fit', 'iosInsets', 'barIs', 'barAsk', 'barDrop', 'accentHex', 'frameTabs', 'frameSync'].map(fn)].join('\n');
+const STAGE = phone.match(/^ {2}if \(IOS\) window\.iosStage = [^]*?^ {2}\};/m)[0];
 
 // A device: its window and screen in points, its safe area, and how its web engine rounds the page's
 // width (WebKit to the nearest pixel, Chromium down).
@@ -37,6 +38,7 @@ function device({ w, h, screen = [Math.min(w, h), Math.max(w, h)], safe = {}, ro
   c.window = c;
   c.iosScale = (k) => { dev.k = k; dev.writes++; };
   vm.runInContext(SRC, c);
+  vm.runInContext(STAGE, c);
   if (!ios) vm.runInContext(`edges = Object.assign(edges, ${JSON.stringify(dev.safe)})`, c);
   dev.run = (code) => vm.runInContext(code, c);
   dev.fit = () => { c.innerWidth = dev.w; c.innerHeight = dev.h; dev.run('fit()'); return dev; };
@@ -213,4 +215,21 @@ test('On iOS the page itself can\'t be zoomed, dragged or selected, and text to 
   assert.match(css, /html\.ios,html\.ios body\{overscroll-behavior:none\}/);
   assert.match(css, /html\.ios body\{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none\}/);
   assert.match(css, /html\.ios input,html\.ios textarea,html\.ios \[contenteditable\]\{-webkit-user-select:text;user-select:text/);
+});
+
+test('The big-screen Big Picture makes the page as big as its stage, and the phone layout takes its own size back', () => {
+  const d = device({ w: 932, h: 430, safe: SIDEWAYS }), own = d.page().k;
+  const first = d.run('JSON.stringify(window.iosStage(1600, 900))'), again = d.run('JSON.stringify(window.iosStage(1600, 900))');
+  const k = d.page().k;
+  assert.deepEqual([JSON.parse(first), JSON.parse(again)], [{ k, moved: true }, { k, moved: false }]);
+  assert.equal(d.page().cw, 1951);
+  assert.ok(Math.abs(430 / k - 900) < 1, 'as tall as the stage');
+  assert.equal(d.vars['--ipt'], (1 / k).toFixed(5));
+  assert.equal(d.fit().page().k, own);
+});
+
+test('An iPad\'s stage is as wide as its page', () => {
+  const d = device({ w: 1180, h: 820 });
+  d.run('window.iosStage(2133, 1200)');
+  assert.equal(d.page().cw, 2133);
 });

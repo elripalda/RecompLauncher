@@ -381,6 +381,16 @@ body.still .tv-stage *,body.still .tv-stage,body.still .tv-zoom{animation-durati
    (app.css); shifting .toasts as well pushed them right by half their own width. */
 body.tv-on .toast{max-width:760px;font-size:19px;padding:16px 24px;border-radius:16px;text-align:center}
 body.tv-on .modal{font-size:18px}
+/* An iPhone or iPad draws the whole page at the stage's scale (tv.js iosPage). These aren't part of
+   the stage: they keep the size they have on the rest of the app, a pixel to an iOS point (--ipt). */
+html.ios body.tv-on :is(.toasts,.isl,.scrim>.modal,.ios-start>.in){zoom:var(--ipt,1)}
+html.ios body.tv-on .scrim>.modal{max-height:calc(90vh / var(--ipt,1))}
+html.ios body.tv-on #anbar.anb-tv{min-height:calc(44px * var(--ipt,1));padding:calc(6px * var(--ipt,1)) calc(20px * var(--ipt,1));font-size:calc(15px * var(--ipt,1))}
+html.ios body.tv-on #anbar.anb-tv .anb-ic{width:1.3em;height:1.3em}
+html.ios body.tv-on #anbar.anb-tv .anb-btn{font-size:.9em;padding:.4em 1em;border-radius:.6em}
+html.ios body.tv-on #anbar.anb-tv .anb-tag{font-size:.75em;padding:.2em .7em;border-radius:.5em}
+html.ios body.tv-on #anbar.anb-tv .anb-x{width:2em;height:2em}
+html.ios body.tv-on #anbar.anb-tv .anb-x svg{width:1em;height:1em}
 /* What's New in TV mode: the desktop card is 480px wide, which on a TV wraps the notes into a tall
    narrow column and cuts most of them off. Here it's a window for the screen, the title its header
    and the notes scrolling below it (up and down on the controller scroll them, tv.js). */

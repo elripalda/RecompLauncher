@@ -90,12 +90,18 @@
         if (el.parentNode !== document.body) document.body.appendChild(el);
         document.body.classList.remove('anb-desk');
         document.body.classList.add('anb-fixed');
-        document.body.style.setProperty('--anh', el.offsetHeight + 'px');
+        measure();
       }
     }
     // Big Picture and the phone layout size themselves to the space left under it.
     if (wasFixed !== document.body.classList.contains('anb-fixed') || document.body.classList.contains('anb-fixed')) dispatchEvent(new Event('resize'));
   }
+  // The room it takes over Big Picture and the phone layout. An iPhone's Big Picture changes how the
+  // page is scaled, and the bar's height with it (tv.js iosPage).
+  function measure() {
+    if (document.body.classList.contains('anb-fixed')) document.body.style.setProperty('--anh', el.offsetHeight + 'px');
+  }
+  window.announceFit = measure;
   // On the desktop the window's own buttons (and the Offline or Update pills beside them) sit over
   // the bar's right end: it keeps that much room free.
   function reserve() {

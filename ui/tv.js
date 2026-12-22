@@ -219,34 +219,42 @@
   // sides, so the page stays centred whichever way the phone is turned).
   const CUT = { side: 0 };
   async function readCut() {
-    if (ios()) return iosCut();
+    if (ios()) return fit();
     if (!android()) return;
     try { const e = await invoke('android_insets'); CUT.side = Math.max(Number(e.left) || 0, Number(e.right) || 0); } catch (e) { return; }
     fit();
   }
-  // An iPhone or iPad: the camera's side in the same way, from iOS's safe area (phone.js iosEdges).
+  // An iPhone or iPad paints every layer at three times the page's pixels, however small it's scaled
+  // afterwards: a stage twice as wide as the page cost three and a half times the painting, on every
+  // page and in every move. So there the page itself takes the stage's size (phone.js iosStage), and
+  // nothing is painted bigger than it shows.
+  // The camera's side is kept clear as on Android, from iOS's safe area, which turns with the screen.
   // The clock and the Home bar are hidden while Big Picture is up (phone.js iosTurn), so the page
-  // fills the screen top to bottom, as it does on Android.
-  function iosCut() {
-    const e = window.iosEdges ? window.iosEdges() : null;
-    if (!e) return;
+  // fills the screen top to bottom. -> what one of the page's pixels comes out at, in points.
+  function iosPage(w, h) {
+    if (!ios() || !TV.on || !window.iosStage) return 1;
+    const page = window.iosStage(w, h);
+    // The page takes its new size at once. Should the web view need a moment, it's sized again then.
+    if (page.moved) requestAnimationFrame(() => fit());
+    if (window.announceFit) window.announceFit();
+    const e = window.iosEdges();
     CUT.side = Math.max(e.left, e.right);
-    fit();
+    return page.k;
   }
-  // The safe area turns with the screen, and nothing else says so. Read before the page is sized
-  // and drawn for the new shape (the listener below).
-  if (window.__RL_OS__ === 'ios') addEventListener('resize', () => { if (TV.on) iosCut(); });
   window.tvInsets = () => { if (TV.on) readCut(); };
   // The announcement bar's button, for a game the launcher has (announce.js).
   window.tvGame = (id) => { if (TV.on) go('game', id); };
   function fit(st = stage()) {
     if (!st) return;
     const [w, h] = stageSize();
+    const point = iosPage(w, h);
     // Scaled to fit the 16:9 size, then stretched to the screen's own shape, so a 16:10 Steam Deck
     // or an ultrawide is filled edge to edge instead of getting bands.
     // The space it has: the window, less the announcement bar over it when one's up (announce.js).
     const vw = root.clientWidth || innerWidth, vh = root.clientHeight || innerHeight;
-    const k = Math.min(vw / w, vh / h);
+    const fits = Math.min(vw / w, vh / h);
+    // A page of the stage's own size, a rounded pixel off at most, isn't scaled at all.
+    const k = ios() && Math.abs(fits - 1) < 0.01 ? 1 : fits;
     // Mid-switch to full screen the window can measure nothing for a moment: sized again shortly,
     // rather than drawn at no size (only the sound, nothing to see).
     if (!(k > 0) || !isFinite(k)) { clearTimeout(fit.again); fit.again = setTimeout(fit, 120); return; }
@@ -270,14 +278,15 @@
     const flowMax = ios() ? Math.max(1, H / h) : 1;
     st.style.setProperty('--fk', Math.min(flowMax, Math.max(0.5, (H - 256) / 800)).toFixed(3));
     TV.h = H;
-    if (zoomed()) {
-      // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
-      // page to stretch and draw again while it moves), as the phone layout is.
-      st.style.left = st.style.top = '0';
-      st.style.transform = 'none';
-      st.style.zoom = String(k);
-    } else st.style.transform = `translate(-50%, -50%) scale(${k})`;
+    const flat = zoomed() || (ios() && k === 1);
+    // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
+    // page to stretch and draw again while it moves), as the phone layout is.
+    st.style.left = st.style.top = flat ? '0' : '';
+    st.style.transform = flat ? 'none' : `translate(-50%, -50%) scale(${k})`;
+    if (zoomed()) st.style.zoom = String(k);
     TV.k = k;
+    // What the stage's pixels come out at on the screen, for how big a picture is worth getting.
+    TV.shown = k * point;
     TV.w = W;
     root.style.setProperty('--k', k);
   }
@@ -486,10 +495,10 @@
   const heroOf = (a) => (a && !packWall(a, 'hero').length ? media(a.hero || a.cover) : '');
   // A wide card's picture (420 wide on the stage). On a phone or tablet it's sized for the screen
   // as the stage is scaled (sharpOf), which is often a smaller copy that decodes far quicker.
-  const wideArt = (a) => (!a || !(a.hero || a.cover) ? '' : media(mobile() ? sharpOf(a.hero || a.cover, 460 * (TV.k || 1)) : thumbOf(a.hero || a.cover, 960)));
+  const wideArt = (a) => (!a || !(a.hero || a.cover) ? '' : media(mobile() ? sharpOf(a.hero || a.cover, 460 * (TV.shown || 1)) : thumbOf(a.hero || a.cover, 960)));
   // A game's Grid picture (the website's wide picture, made with the game's title in it), sized the
   // same way: on a wide tile it shows whole, with no name written over it.
-  const gridArt = (a) => { const grid = a ? gridOf(a) : ''; return !grid ? '' : media(mobile() ? sharpOf(grid, 460 * (TV.k || 1)) : thumbOf(grid, 960)); };
+  const gridArt = (a) => { const grid = a ? gridOf(a) : ''; return !grid ? '' : media(mobile() ? sharpOf(grid, 460 * (TV.shown || 1)) : thumbOf(grid, 960)); };
   // ---------- colour from the cover ----------
   // Each game's cover gives the page its colours: a light accent (buttons, the line over the
   // title, the glow) and a deep shade that tints the backdrop. Worked out once per cover from a
@@ -4227,7 +4236,7 @@
       lookPicture(id).then((img) => {
         const c = $('.tv-lkprev canvas', p);
         if (!img || !c) return;
-        const w = Math.round(c.clientWidth * (window.devicePixelRatio || 1) * (TV.k || 1));
+        const w = Math.round(c.clientWidth * (window.devicePixelRatio || 1) * (TV.shown || 1));
         if (c.width !== w) { c.width = w; c.height = Math.round(w * 9 / 16); }
         Looks.draw(c, img, li.look || '', li.amount, li.lines);
       });

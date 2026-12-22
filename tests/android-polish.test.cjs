@@ -41,7 +41,7 @@ const tv = fs.readFileSync(path.join(__dirname, '..', 'ui', 'tv.js'), 'utf8');
 
 test('Full Big Picture on a phone: the stage is zoomed, not scaled, so it is drawn at the screen\'s pixels', () => {
   assert.match(tv, /const zoomed = \(\) => android\(\) && engine >= 128;/);
-  assert.match(tv, /if \(zoomed\(\)\) \{[\s\S]*?st\.style\.zoom = String\(k\);/);
+  assert.match(tv, /if \(zoomed\(\)\) st\.style\.zoom = String\(k\);/);
 });
 
 test('Full Big Picture on a phone patches the page in place when something changes, so covers never blink', () => {

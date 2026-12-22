@@ -2863,9 +2863,18 @@
     // The page's new size belongs to the same screen (see screenSize).
     const d = document.documentElement;
     Object.assign(PAGE, { k, cw: d.clientWidth, ch: d.clientHeight });
+    // What isn't part of Big Picture's stage keeps its size by it: messages, windows (tv.css).
+    document.body.style.setProperty('--ipt', (1 / k).toFixed(5));
   }
   // iOS points (the safe area, the tab bar's height) in the page's pixels.
   const pt = (v) => v / PAGE.k;
+  // The big-screen Big Picture (tv.js iosPage): the page as big as its stage, `w` by `h` at least.
+  // k: what one of the page's pixels comes out at, in points. moved: that's new.
+  if (IOS) window.iosStage = (w, h) => {
+    const was = PAGE.k, scr = screenSize();
+    iosZoom(Math.min(scr.w / w, scr.h / h));
+    return { k: PAGE.k, moved: PAGE.k !== was };
+  };
   // The design is drawn 433 wide on a phone held upright. A narrower phone scales it down to fit, a
   // tablet keeps it at full size and shows more of everything; S and L are a step either side.
   function fit() {

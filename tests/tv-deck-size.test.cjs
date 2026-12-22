@@ -25,7 +25,7 @@ function screenOf(w, h, { dpr = 1, size, droid = false } = {}) {
     android: () => droid, ios: () => false, mobile: () => droid, zoomed: () => false, stage: () => st,
     setTimeout, clearTimeout,
   });
-  vm.runInContext(line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('fit'), c);
+  vm.runInContext(line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('iosPage') + fn('fit'), c);
   c.fit();
   return { size: JSON.parse(JSON.stringify(vm.runInContext('stageSize()', c))), k: c.TV.k, W: c.TV.w, H: c.TV.h, classes };
 }

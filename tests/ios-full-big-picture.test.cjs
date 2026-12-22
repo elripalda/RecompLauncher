@@ -26,7 +26,7 @@ function fitOn(os, w, h, dpr) {
     zoomed: () => false, stage: () => st,
     setTimeout, clearTimeout,
   });
-  vm.runInContext(OS + line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('fit'), c);
+  vm.runInContext(OS + line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('iosPage') + fn('fit'), c);
   c.fit();
   return { fk: Number(props['--fk']), H: c.TV.h, W: c.TV.w };
 }
@@ -54,7 +54,7 @@ test('an Android tablet and a 16:10 monitor keep Cover Flow at its own size', ()
 
 // What a line of tv.js picks on each system: the line is run as written, with S.os set.
 function pick(lineStart, os, more) {
-  const c = vm.createContext(Object.assign({ S: { os }, TV: { k: 0.5 } }, more));
+  const c = vm.createContext(Object.assign({ S: { os }, TV: { shown: 0.5 } }, more));
   vm.runInContext(OS + line(lineStart), c);
   return c;
 }
