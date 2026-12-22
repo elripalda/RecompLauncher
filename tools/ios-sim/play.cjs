@@ -216,7 +216,7 @@ async function back(id, ran, big = false) {
   if (!check(await start(), 'after a game the launcher starts as itself')) return;
   await sleep(2500);
   shot(`${name}-back`);
-  const s = await page('const g = S.library[args.id] || {}, tv = tvAt(); return { page: bigScreen() ? (tv.view === "game" ? tv.arg : "") : window.phoneTop(), big: bigScreen(), secs: g.played_secs || 0, last: g.last_played || 0, box: bigScreen() ? "" : squash((layer("gp").querySelector("[data-playbox]") || {}).innerText || ""), sheet: isOn("sheet") ? squash(layer("sheet").innerText).slice(0, 300) : "" };', { id });
+  const s = await page('const g = S.library[args.id] || {}, big = tvAt(); return { page: bigScreen() ? (big.view === "game" ? big.arg : "") : window.phoneTop(), big: bigScreen(), secs: g.played_secs || 0, last: g.last_played || 0, box: bigScreen() ? "" : squash((layer("gp").querySelector("[data-playbox]") || {}).innerText || ""), sheet: isOn("sheet") ? squash(layer("sheet").innerText).slice(0, 300) : "" };', { id });
   check(s.page === id && s.big === big, big ? 'in Big Picture, on the page Play was pressed on' : 'on the page Play was pressed on', s);
   const secs = s.secs - (time[id] || 0);
   time[id] = s.secs;
