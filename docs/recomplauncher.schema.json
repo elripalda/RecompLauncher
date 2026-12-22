@@ -1077,7 +1077,7 @@
     },
     "inputDumps": {
       "type": "array",
-      "description": "Known good dumps (from Redump). Only a file with these is read whole on setup, for the verified badge.",
+      "description": "Known good dumps (from Redump). Only a file with these is read whole on setup, for the verified badge. A .cue, .gdi or .m3u copy is read through its data tracks, in disc order: size/crc32 are theirs.",
       "items": {
         "type": "object",
         "required": [

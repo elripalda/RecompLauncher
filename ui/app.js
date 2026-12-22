@@ -3423,15 +3423,34 @@ async function loadCounts(force) {
   // An All Reviews window that's open takes the new score too.
   for (const w of document.querySelectorAll('.scrim')) if (w.rvaRedraw) w.rvaRedraw();
 }
+// Games whose kept reviews are from before the player's own review changed (reviewChanged): the
+// site itself is asked, whoever asks, until it has answered.
+const REVIEWS_OLD = new Set();
 async function loadReports(id, force) {
+  const fresh = !!force || REVIEWS_OLD.has(id);
   S.reports[id] = S.reports[id] && S.reports[id] !== 'loading' ? S.reports[id] : 'loading';
-  try { S.reports[id] = keepGoneOut(id, await invoke('play_reports', { id, force: !!force })); } catch (e) { S.reports[id] = { error: true, counts: {}, items: [] }; }
+  try {
+    const rep = await invoke('play_reports', { id, force: fresh });
+    S.reports[id] = keepGoneOut(id, rep);
+    if (fresh && !rep.offline) REVIEWS_OLD.delete(id);
+  } catch (e) {
+    // What the page already had stays: a failed ask doesn't take everyone's reviews off it.
+    if (!S.reports[id] || S.reports[id] === 'loading') S.reports[id] = { error: true, counts: {}, items: [] };
+  }
   if (S.view === 'game' && S.arg === id && S.tab === 'overview') refreshGame();
+  if (window.phoneRefresh) window.phoneRefresh();
 }
-// A review the player deleted stays off the screen. The website's lists can be a few minutes old
-// (its cache keeps reviews for up to 5, counts for up to 2), so a list fetched right after could
-// bring it back. For 10 minutes, or until a list comes without it, it's left out of what's fetched
-// and its answer counts one less than when it was deleted.
+// A game's page opens: reviews that couldn't be had after the player's own changed are asked for
+// again. Ones not here at all are asked for by the page itself.
+function retryReviews(id) {
+  const kept = S.reports[id];
+  if (REVIEWS_OLD.has(id) && kept && kept !== 'loading') loadReports(id);
+}
+// A review the player deleted stays off the screen. The website's lists can be old: Cloudflare keeps
+// reviews and counts for 5 minutes and can send an older copy while it gets a new one. The launcher
+// asks past that after a delete, but the ask can fail or a later one can get the old copy, which
+// would bring the review back. For 10 minutes, or until a list comes without it, it's left out of
+// what's fetched and its answer counts one less than when it was deleted.
 const GONE_MS = 10 * 60e3;
 function reviewGone(id) {
   const all = S.reviewGone || (S.reviewGone = {}), g = all[id];
@@ -4613,7 +4632,11 @@ async function closeSetup(quiet) {
   SU.el.remove();
   SU.el = null;
   setupClosed(closingId);
+  const upd = SU.upd;
   SU.upd = false;
+  // The update window closed while another file was chosen: that pick is dropped (setup_end), so the
+  // setup is read again after it, and the next Play has the window as it was.
+  if (!quiet && upd && closingStage === 'steps') setupClosing.then(() => { forgetSetup(closingId); loadSetup(closingId); });
   if (!quiet && closingStage !== 'steps' && closingId) { forgetSetup(closingId); loadSetup(closingId); }
 }
 // A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
@@ -5178,8 +5201,9 @@ function coverLabelPush(a) {
 }
 function suDraw() {
   if (!SU.el) return;
-  // The update window's run: drawn small (update-build.js).
-  if (SU.upd) return updDraw();
+  // The update window's own stages: drawn small (update-build.js). Any other is drawn here.
+  if (SU.upd && updDraws()) return updDraw();
+  if (SU.upd) $('.modal', SU.el).classList.replace('upd', 'su');
   if (SU.stage !== 'run') { suDrive.stop(); suTickStop(); }
   if (SU.stage === 'steps') return ssDraw();
   const id = SU.id, a = byId(id) || { name: (S.library[id] || {}).name || id }, su = S.setup[id] || {};
@@ -7680,6 +7704,7 @@ function go(view, arg, fromEl) {
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
   if (view === 'home') homeMaybe();
+  if (view === 'game') retryReviews(arg);
   if (view === 'saves' && window.loadSavesAll) window.loadSavesAll();
   if (view === S.view && arg === S.arg) { if (view === 'game' && S.nextTab) { S.tab = S.nextTab; S.nextTab = null; } return render(true); }
   // Another page: a menu of the one being left goes with it. Ctrl+F and "/" (Discover) and an
@@ -7727,6 +7752,7 @@ function back() {
   closeMenu();
   const b = S.back.pop();
   if (!b) return go('home');
+  if (b.view === 'game') retryReviews(b.arg);
   const main = $('#main'), cur = main.firstElementChild;
   const swap = () => {
     back.busy = false;
@@ -10824,7 +10850,48 @@ async function crashModal(p) {
   // one already given there that doesn't have the file it looked for (default.xex one folder
   // down): the player picks it, and the launcher finds the right folder inside.
   let rootFlag = needRoot || gone ? '--game_data_root' : '', need = needRoot || gone ? ['default.xex'] : [];
-  const ask = !rootFlag && said.match(/(--[a-z][\w-]*)[ =]<([^>]*\b(?:folder|dir|directory|path)\b[^>]*)>/i);
+  // The game asking for a folder through one of its own options: "specify --game-dir <directory>",
+  // or its usage line. Not an option of another program the line names ("run tools/x.py --firmware
+  // <dir>", "builder build --profile … --game <…>"), or one that wants a file ("--disc
+  // <path-to-iso>"): either would go into this game's launch options as a folder.
+  // Only the file name, without what each system or package adds to it: a game prints itself as
+  // "D:\Games\game.exe", "./game" or, inside Game-x86_64.AppImage, "game".
+  const fileName = (text) => text.trim().split(/[\\/]/).pop().replace(/\.(?:exe|appimage|sh|bin|cmd)$/i, '').replace(/[-_.]x86_64$/i, '').toLowerCase();
+  const exeFile = fileName(String(g.exe || ''));
+  // Without quotes, brackets, short options and <…> or […] placeholders, but "[game.exe]" stays.
+  const clean = (text) => text.replace(/<[^<>]*>|\[([^[\]]*)\]|[`'"()[\]|]|(?:^|\s)-\w,?(?=\s|$)/g, (m, inner) => (inner && fileName(inner) === exeFile ? inner : '')).replace(/:\s*$/, '').trim();
+  const exeName = fileName(clean(String(g.exe || '')));
+  const namesGame = (text) => !!exeName && ` ${fileName(text)}`.endsWith(` ${exeName}`);
+  // Whether an option is the game's, from the words between it and the option before it (`prev`:
+  // whose that one was, null for the line's first).
+  const ownOption = (before, prev) => {
+    if (/(?:^|\s)(?:specify|pass|use|set|give|provide|add)$/i.test(before)) return true;
+    if (namesGame(before.replace(/\s(?:with|via|using)$/i, ''))) return true;
+    if (!before) return prev !== false;
+    // "or --game-dir <dir>", "start it with --game-dir <dir>", not "run builder with --data <dir>".
+    if (prev === null) return /(?:^|\s)(?:or|and)$|(?:^|\s)(?:it|game|start|run|launch)\s(?:with|via|using)$/i.test(before);
+    // "--in <dir> and --out <dir>", or one word, the value of the option before: the same program's.
+    return prev && (/(?:^|\s)(?:with|or|and|via|using)$/i.test(before) || !/\s/.test(before));
+  };
+  const ownOptions = (line) => {
+    const options = [...line.matchAll(/(--[a-z][\w-]*)(?:[ =]<([^<>]*)>)?/gi)];
+    // A usage line is always the running program's, whatever name it prints.
+    if (/^\s*usage:/i.test(line)) return options;
+    let prev = null, end = 0;
+    return options.filter((m) => {
+      // A quoted value of the option before ('--profile "My Profile"') says nothing about whose this is.
+      const between = line.slice(end, m.index).replace(/^[ =](?:"[^"]*"|'[^']*')/, '');
+      prev = ownOption(clean(between), prev);
+      end = m.index + m[0].length;
+      return prev;
+    });
+  };
+  // <GAME_DIR> is how Rust programs (clap) print a folder. <file in GAME_DIR> is a file.
+  const folderWanted = ([, , what = '']) => {
+    if (/\b(?:iso|file|rom|image|disc)\b.*\b(?:in|inside|from)\b/i.test(what)) return false;
+    return /(?:\b|game_|data_)(?:folder|dir|directory)\b/i.test(what) || (/\bpath\b/i.test(what) && !/\b(?:iso|file|rom|image|disc)\b/i.test(what));
+  };
+  const ask = !rootFlag && said.split('\n').flatMap(ownOptions).find(folderWanted);
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);
   // The graphics card or its driver can't run it.
@@ -10927,9 +10994,13 @@ async function crashModal(p) {
   // Linux: a library the game needs isn't on this PC.
   const noLib = /error while loading shared libraries: ([^\s:]+)/i.exec(said);
   // It needs Python (its setup or a build step runs it), and there isn't one.
-  const python = /could not find python|python was not found|python3? is not recognized|python3?: (?:command )?not found|no python (?:interpreter|installation)|requires python ?3|install python ?3/i.test(said);
-  // A script it runs called a program that isn't installed (cmd's code 9009).
-  const noCmd = !python && (Number(p.code) === 9009 || /is not recognized as an internal or external command/i.test(said));
+  const python = /could not find python|python was not found|python3? is not recognized|python3?: (?:command )?not found|command not found: python3?(?![\w.-])|no python (?:interpreter|installation)|requires python ?3|install python ?3/i.test(said);
+  // A script it runs called a program that isn't installed: cmd's code 9009, or on Linux and Macs
+  // the shell's code 127 with its "command not found" (bash, zsh) or "N: name: not found" (sh).
+  // Only the last lines: a script can carry on after a command it lacks. Not a name with a slash:
+  // sh says "not found" for a missing file too ("run.sh: 1: ./game: not found").
+  const shellNoCmd = Number(p.code) === 127 && /(?:^|[\s:])[^\s:\/]+: command not found\b(?!:)|\bcommand not found: [^\s\/]+(?:\s|$)|: \d+: (?:exec: )?[^:\n\/]+: not found\b/i.test(tail);
+  const noCmd = !python && (Number(p.code) === 9009 || shellNoCmd || /is not recognized as an internal or external command/i.test(said));
   // Vulkan's loader couldn't use the graphics card: an old driver, or an overlay's Vulkan add-on
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);

@@ -59,7 +59,7 @@ test('a restore counts only once the game has the files', () => {
   const restore = saves.match(/pub fn restore\([^]*?\n}\n/)[0];
   const push = restore.indexOf('crate::door::push(g, &same)?;');
   assert.ok(push > 0);
-  assert.ok(push < restore.indexOf('st.last_hash = man.hash.clone();'));
+  assert.ok(push < restore.indexOf('s.put_back(&man.hash)'));
 });
 
 test('named Android save folders win over a door', () => {
