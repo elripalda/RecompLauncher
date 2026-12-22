@@ -3924,9 +3924,10 @@ async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
     let cancel = start_wait::Cancel::new();
     let open = || if window_away(&app) { start_wait::open(&app, &id, &cancel) } else { None };
     let Some(sync) = start_wait::watched(ready, start_wait::SLOW, &cancel, cloud::writing_a_save, open, start_wait::close).await else {
-        start.free();
         trail::note(format!("{id}: its shortcut's start was cancelled"));
+        // Before its shortcut can be pressed again: written later, it would end that start's wait too.
         note_cancelled(&app.state::<App>().dir, &rid);
+        start.free();
         cloud::settled().await;
         return;
     };
