@@ -3963,8 +3963,10 @@ fn window_away(app: &AppHandle) -> bool {
 /// closing then would lose that start.
 fn close_after_shortcut(app: &AppHandle) {
     let st = app.state::<App>();
-    let games = st.running.lock().unwrap().len();
+    // The starts first: a game runs before its start is over, so one that goes from the one to the
+    // other in between is still seen.
     let starts = SHORTCUT_STARTS.lock().unwrap().len();
+    let games = st.running.lock().unwrap().len();
     if shortcut_job_done(st.headless.load(Ordering::Relaxed), games, starts) {
         app.exit(0);
     }
