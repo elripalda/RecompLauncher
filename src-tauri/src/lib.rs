@@ -973,7 +973,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // build of another one picked (one region for another), so the new one is the one that starts.
     let mut dropped = vec![];
     if let Some(p) = prev.as_ref() {
-        dropped = install::dropped(&target, &p.files, &files, p.updated_at, p.exe.as_deref());
+        dropped = install::dropped(&target, &p.files, &files, p.updated_at, program_to_keep(p, os).as_deref());
         let low = p.asset.to_lowercase();
         let single_file = low.ends_with(".appimage") || low.ends_with(".exe");
         let other_build = PathBuf::from(&p.asset);
@@ -988,8 +988,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // (an AppImage carries its version in its name). Worked out before the files move, while the old
     // one is still there to follow.
     let names = [str_of(&entry, "name"), repo.rsplit(['/', ':']).next().unwrap_or(""), str_of(&entry, "game")];
-    let picked = prev.as_ref().map(|p| p.exe_rules == u8::MAX).unwrap_or(false);
-    let exe = install::kept_exe(prev.as_ref().and_then(|p| p.exe.clone()), &target, os, &dropped, picked, &names);
+    let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
+    let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
+    let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
     let (exe, replaced) = install::updated_exe(id, &target, exe, &files, picked);
     dropped.extend(replaced);
 
@@ -1085,7 +1086,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         icon_file: prev.as_ref().and_then(|p| p.icon_file.clone()),
         art_edit: prev.as_ref().map(|p| p.art_edit.clone()).unwrap_or_default(),
         setup_checked: true,
-        exe_rules: if prev.as_ref().map(|p| p.exe_rules == u8::MAX).unwrap_or(false) { u8::MAX } else { install::EXE_RULES },
+        exe_rules: if picked { u8::MAX } else { install::EXE_RULES },
         mode: prev.as_ref().map(|p| p.mode).unwrap_or_default(),
         // An update remembers the version it came from; installing the same version again keeps
         // what was remembered before.
@@ -10136,6 +10137,14 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
     Ok(out)
 }
 
+/// The program a game goes on starting when a build for `os` goes over it. None when that's another
+/// system than the build it has (Change Build): the old build's program goes with its files, or Play
+/// would start the old build. A program of the player's own, outside the game's folder, stays.
+fn program_to_keep(g: &Installed, os: &str) -> Option<PathBuf> {
+    let exe = g.exe.clone()?;
+    (build_os(g) == os || exe.is_absolute()).then_some(exe)
+}
+
 /// The system whose build an installed game plays: Windows for a game played through Proton.
 fn build_os(g: &Installed) -> &'static str {
     if g.proton { "windows" } else { assets::os_now() }
@@ -17400,6 +17409,34 @@ mod tests {
     fn one_file_for_every_system_is_one_build() {
         let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game.zip", "browser_download_url": "" }] })).unwrap();
         assert!(both_builds(&json!({ "id": "game", "systems": ["windows", "linux"] }), &rel.assets, "x64").is_none());
+    }
+
+    /// A game played through Proton, or on this PC's own system, that starts `exe`.
+    fn starting(exe: &str, proton: bool) -> Installed {
+        Installed { exe: Some(PathBuf::from(exe)), proton, ..Default::default() }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_windows_build_never_starts_the_linux_builds_program() {
+        assert_eq!(super::program_to_keep(&starting("game", false), "windows"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_linux_build_never_starts_the_windows_builds_program() {
+        assert_eq!(super::program_to_keep(&starting("game.exe", true), "linux"), None);
+    }
+
+    #[test]
+    fn an_update_on_the_same_system_keeps_the_program() {
+        assert_eq!(super::program_to_keep(&starting("game", false), assets::os_now()), Some(PathBuf::from("game")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_of_the_players_own_stays_when_the_system_changes() {
+        assert_eq!(super::program_to_keep(&starting("/opt/wrapper.sh", false), "windows"), Some(PathBuf::from("/opt/wrapper.sh")));
     }
 
     /// What an install falls back on when the AppImage of a release with `names` won't unpack.
