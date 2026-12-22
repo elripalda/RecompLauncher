@@ -9513,12 +9513,22 @@ fn webview2_version() -> Option<Result<String, String>> {
     asking.join().ok().map(|r| r.map_err(|e| e.to_string()))
 }
 
+/// The errors from creating WebView2 that installing or repairing its runtime fixes. "Access denied"
+/// (0x80070005) and "server execution failed" (0x80080005) stay out: a locked data folder or a busy
+/// PC gives them too.
+#[cfg(any(windows, test))]
+const WEBVIEW2_BROKEN: [&str; 4] = [
+    "0x80070002", // File not found: its runtime isn't where it should be.
+    "0x800700c1", // Not a valid Windows program: a file of its runtime is damaged.
+    "0x800700d8", // Made for another kind of processor: the wrong runtime for this PC.
+    "0x8007064e", // Product uninstalled: the version it was using is gone.
+];
+
 /// What the box says when the launcher stopped before its window opened. Every window that fails to
 /// open reads "failed to create webview: WebView2 error", so the text alone can't tell a missing
 /// WebView2 from anything else. WebView2 is missing or damaged when it says it isn't there (no
-/// version, or an empty one), or when creating it failed with 0x80070002, "file not found": its
-/// runtime isn't where it should be, even if the version question still answers. Anything else is
-/// for a report.
+/// version, or an empty one), or when creating it failed with one of WEBVIEW2_BROKEN, even if the
+/// version question still answers. Anything else is for a report.
 #[cfg(any(windows, test))]
 fn start_box_text(what: &str, version: Option<Result<String, String>>) -> String {
     let no_version = match &version {
@@ -9527,8 +9537,8 @@ fn start_box_text(what: &str, version: Option<Result<String, String>>) -> String
         None => false,
     };
     let said = what.to_lowercase();
-    let not_found = said.contains("webview") && said.contains("0x80070002");
-    if no_version || not_found {
+    let broken = said.contains("webview") && WEBVIEW2_BROKEN.iter().any(|code| said.contains(code));
+    if no_version || broken {
         return format!("RecompLauncher couldn't open its window, because Microsoft Edge WebView2 is missing or damaged on this PC.\n\nIf it's missing, install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/\n\nIf it's damaged, repair it in Settings > Apps > Installed apps > Microsoft Edge WebView2 Runtime > Modify > Repair. This needs the internet, and Windows may ask for administrator permission.\n\nThen open RecompLauncher again.\n\n{what}");
     }
     format!("RecompLauncher couldn't start.\n\n{what}\n\nPlease report this at https://github.com/elripalda/RecompLauncher/issues and attach launcher-trail.log from %APPDATA%\\com.recomplauncher.app.")
@@ -17491,16 +17501,40 @@ mod tests {
         assert_says_install_or_repair(&text);
     }
 
+    /// The box for a WebView2 that answers its version, but fails with this error when it's created.
+    fn start_box_for_error(code: &str) -> String {
+        let what = format!("Failed to setup app: runtime error: failed to create webview: WebView2 error: WindowsError(Error {{ code: HRESULT({code}), message: \"\" }})");
+        start_box_text(&what, Some(Ok("131.0.2903.70".into())))
+    }
+
+    #[test]
+    fn a_webview2_with_a_damaged_file_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x800700C1"));
+    }
+
+    #[test]
+    fn a_webview2_for_another_processor_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x800700D8"));
+    }
+
+    #[test]
+    fn a_webview2_that_was_uninstalled_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x8007064E"));
+    }
+
+    #[test]
+    fn errors_webview2_isnt_to_blame_for_ask_for_a_report() {
+        for code in ["0x80070578", "0x80080005", "0x80070005"] {
+            let text = start_box_for_error(code);
+            assert!(text.starts_with("RecompLauncher couldn't start."), "{text}");
+            assert!(text.contains("Please report this"), "{text}");
+        }
+    }
+
     #[test]
     fn a_webview2_without_a_version_says_to_install_or_repair_it() {
         assert_says_install_or_repair(&start_box_text("failed to create webview: WebView2 error", Some(Ok(String::new()))));
         assert_says_install_or_repair(&start_box_text("failed to create webview: WebView2 error", Some(Err("not found".into()))));
-    }
-
-    #[test]
-    fn another_start_failure_asks_for_a_report() {
-        let text = start_box_text("failed to create webview: WebView2 error 0x80070578", Some(Ok("131.0.2903.70".into())));
-        assert!(text.contains("Please report this"));
     }
 
     #[test]
