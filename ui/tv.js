@@ -103,6 +103,7 @@
   const audio = () => {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
+    restAudio();
     return ctx;
   };
   // An iPhone's web view can hold sound back: for a moment while it starts, until the player first
@@ -111,7 +112,16 @@
   // that was held. So there a sound waits for the web view's word that sound runs, and is left out
   // when that takes more than a moment. A touch or a key asks it to carry on again.
   const HELD_MS = 500;
-  const wakeAudio = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
+  const wakeAudio = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); restAudio(); };
+  // It also keeps the phone's sound hardware awake for as long as sound runs here, playing something
+  // or not. So a while after the last press it rests, and the next press picks it up again.
+  const REST_MS = 10000;
+  let restT = 0;
+  function restAudio() {
+    if (!ios() || !ctx) return;
+    clearTimeout(restT);
+    restT = setTimeout(() => { if (ctx.state === 'running') ctx.suspend().catch(() => {}); }, REST_MS);
+  }
   // -> true while sound is held on an iPhone. `again` runs if it's let go within a moment.
   function audioHeld(again) {
     if (!ios() || !ctx || ctx.state === 'running') return false;

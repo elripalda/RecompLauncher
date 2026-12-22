@@ -447,11 +447,12 @@ test('Play in the phone layout and its Big Picture opens the game on an iPhone, 
 // tv.js's sounds on an iPhone whose web view holds sound back until `letGo()`.
 function sounds(os = 'ios') {
   const seen = { started: [], resumes: 0, listened: [] };
-  let waiting = [];
+  let waiting = [], rest = null;
   let now = 1000;
   class Ctx {
     constructor() { this.state = 'suspended'; this.currentTime = 0; this.destination = {}; }
     resume() { seen.resumes++; return new Promise((ok) => waiting.push(ok)); }
+    suspend() { this.state = 'suspended'; return Promise.resolve(); }
     createGain() { return { gain: { value: 1 }, connect() {} }; }
     createBufferSource() { const src = { connect() {}, start() { seen.started.push(src.buffer.name); }, stop() {} }; return src; }
     decodeAudioData(b, ok) { ok({ name: b.name }); }
@@ -459,7 +460,8 @@ function sounds(os = 'ios') {
   const c = vm.createContext({
     S: { settings: {}, noSound: false }, ios: () => os === 'ios',
     Date: { now: () => now },
-    setTimeout: (f) => { f(); return 0; },
+    // The long one is the rest sound takes once nothing has played for a while.
+    setTimeout: (f, ms) => { if (ms > 5000) rest = f; else f(); return 0; }, clearTimeout: () => { rest = null; },
     window: { AudioContext: Ctx, __RL_OS__: os },
     addEventListener: (type) => seen.listened.push(type),
     document: { hidden: false, addEventListener: (type) => seen.listened.push(type) },
@@ -469,6 +471,7 @@ function sounds(os = 'ios') {
   return {
     sfx: c.sfx, seen,
     later(ms) { now += ms; },
+    quiet() { if (rest) rest(); return c.ctx().state; },
     letGo() { c.ctx().state = 'running'; const w = waiting; waiting = []; w.forEach((ok) => ok()); },
   };
 }
@@ -500,6 +503,27 @@ test('sounds asked for while it is held longer are left out, not played all at o
   p.sfx('move');
   await settled();
   assert.deepEqual(p.seen.started, ['move']);
+});
+
+test('an iPhone\'s sound rests a while after the last press, and the next press plays all the same', async () => {
+  const p = sounds();
+  p.sfx('move');
+  await settled();
+  p.letGo();
+  await settled();
+  assert.equal(p.quiet(), 'suspended');
+  p.sfx('back');
+  await settled();
+  p.later(60);
+  p.letGo();
+  await settled();
+  assert.deepEqual(p.seen.started, ['move', 'back']);
+  // Elsewhere sound is left running, as before.
+  const pc = sounds('windows');
+  pc.sfx('move');
+  await settled();
+  pc.letGo();
+  assert.equal(pc.quiet(), 'running');
 });
 
 test('a touch, a key and coming back to the launcher ask an iPhone for sound again, and only there', () => {
