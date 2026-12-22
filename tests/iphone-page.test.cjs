@@ -1,5 +1,5 @@
 'use strict';
-// Settings > iPhone and iPad (ui/iphone.js): what the page shows for what's on the cable and what
+// Settings > iPhone and iPad and My iPhone (ui/iphone.js): what the page shows for what's on the cable and what
 // Apple asks, the game files it sends, and the renewal before Apple's last day.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -20,6 +20,7 @@ const tick = () => new Promise((ok) => setImmediate(ok));
 
 function page({ ui = {}, view = 'settings', answer = async () => null, owned = {}, core = {} } = {}) {
   const orders = [], toasts = [], timers = [], hears = {}, clicks = [];
+  let sides = 0;
   const c = {
     S: { view, setTab: 'iphone', os: 'windows', settings: { ui }, owned },
     T: { event: { listen: (n, f) => { hears[n] = (payload) => f({ payload }); } } },
@@ -33,6 +34,7 @@ function page({ ui = {}, view = 'settings', answer = async () => null, owned = {
     t: (s) => s, N_: (s) => s, esc: (s) => String(s), curLocale: () => 'en-US',
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]),
     toast: (m) => toasts.push(m),
+    renderSide: () => { sides += 1; },
     saveUi: (patch) => Object.assign(ui, patch),
     setInterval: () => 1, clearInterval: () => {}, setTimeout: (f) => timers.push(f),
     document: { hidden: false, activeElement: null, querySelector: () => null, addEventListener: (n, f) => { if (n === 'click') clicks.push(f); } },
@@ -41,7 +43,7 @@ function page({ ui = {}, view = 'settings', answer = async () => null, owned = {
   c.window = c;
   vm.runInNewContext(CODE, c);
   const press = (ip, n) => clicks.forEach((f) => f({ target: { closest: () => ({ dataset: { ip, n } }) } }));
-  return { c, ui, orders, toasts, press, hear: (m) => hears.iphone(m), drop: (paths) => hears['tauri://drag-drop']({ paths }), html: () => c.iphoneSection(), minuteLater: () => timers.forEach((f) => f()) };
+  return { c, ui, orders, toasts, sides: () => sides, press, hear: (m) => hears.iphone(m), drop: (paths) => hears['tauri://drag-drop']({ paths }), html: () => c.iphoneSection(), minuteLater: () => timers.forEach((f) => f()) };
 }
 
 test('with no iPhone on the cable the page asks for one, and Install waits', () => {
@@ -245,4 +247,29 @@ test('only the iPhone it was put on is renewed', () => {
   p.minuteLater();
   p.hear({ phone: PHONE, email: 'a@example.com' });
   assert.deepStrictEqual(p.orders.map((o) => o.phone), ['p1', 'p1']);
+});
+
+test('My iPhone joins the menu once this computer has met an iPhone with RecompLauncher on it', () => {
+  const p = page();
+  assert.equal(p.c.iphoneMine(), false);
+  p.hear({ phone: PHONE });
+  p.hear({ games: null });
+  assert.equal(p.c.iphoneMine(), false, 'an iPhone without it');
+  p.hear({ games: [] });
+  assert.equal(p.c.iphoneMine(), true);
+  assert.equal(p.sides(), 1, 'the menu is drawn again, once');
+  p.hear({ games: [has('zelda')] });
+  assert.equal(p.sides(), 1);
+});
+
+test('My iPhone in the menu is the same page: it looks for the iPhone and takes a dropped file', async () => {
+  const p = page({ view: 'iphone', core: { games_of_file: () => ['zelda'] } });
+  assert.match(p.c.iphonePage(), /<h1>My iPhone<\/h1>/);
+  assert.ok(p.orders.some((o) => o.do === 'look'));
+  p.hear({ phone: PHONE });
+  p.hear({ games: [has('zelda')] });
+  p.drop(['/copies/tp.iso']);
+  await tick();
+  await tick();
+  assert.ok(p.orders.some((o) => o.do === 'send' && o.game === 'zelda'));
 });

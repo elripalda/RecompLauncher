@@ -2,12 +2,19 @@
 // Settings > iPhone and iPad: puts RecompLauncher on the player's iPhone over the cable, signed with
 // their own Apple ID, ready to play, and sends their own copies of games into the games on it. One
 // page from start to end: which iPhone there is, its games and their files, signing in to Apple, and
-// how far it is. The work is a program of its own (tools/iphone-install, iphone.rs).
+// how far it is. Once this computer has met an iPhone with RecompLauncher on it, the same page is in
+// the menu too, as My iPhone. The work is a program of its own (tools/iphone-install, iphone.rs).
 (() => {
   const LOOK_MS = 2000;
   const st = () => (S.iphone = S.iphone || { phone: undefined, email: '', keep: true, busy: false, step: '', pct: 0, ask: null, done: null, error: '',
     games: undefined, gamesOf: '', again: false, queue: [], sending: null, pick: null, wrong: null, why: {} });
-  const showing = () => S.view === 'settings' && S.setTab === 'iphone';
+  const showing = () => S.view === 'iphone' || (S.view === 'settings' && S.setTab === 'iphone');
+  window.iphoneMine = () => !!((S.settings || {}).ui || {}).iphone_mine;
+  function mine() {
+    if (window.iphoneMine()) return;
+    saveUi({ iphone_mine: true }, true);
+    renderSide();
+  }
   // An order that couldn't be given: said on the page, which stops asking until Try Again.
   const order = (o) => invoke('iphone_order', { order: o }).catch((e) => { Object.assign(st(), { busy: false, ask: null, broken: t(String(e && e.message ? e.message : e)) }); draw(); });
 
@@ -215,9 +222,12 @@
     const has = ready && installed(s) && !s.busy && !s.done && !s.broken;
     const again = `<div class="ip-foot"><span>${esc(t('RecompLauncher is on it.'))}</span><button type="button" class="btn sm" data-ip="install-again">${esc(t('Install or Renew It'))}</button></div>`;
     const inside = s.broken ? broken(s.broken) : s.done ? finished(s.done) : s.busy ? phoneRow() + working(s) : phoneRow() + why + (has ? again : signIn(s, ready && !s.sending));
-    const [head, tip] = has ? [t('Your iPhone'), ''] : [t('Put RecompLauncher on Your iPhone'), `<p class="set-tip">${esc(t('Installs it with everything set up, so you only press Get and Play. Works for iPad too.'))}</p>`];
-    return `<div class="ip-all" data-ip-page><section class="set-group"><div class="set-gh"><h3>${esc(head)}</h3></div>${tip}<div class="card ip">${inside}</div></section>${has ? filesCard(s) : ''}</div>`;
+    // My iPhone says so in its own title.
+    const [head, tip] = has ? [S.view === 'iphone' ? '' : t('Your iPhone'), ''] : [t('Put RecompLauncher on Your iPhone'), `<p class="set-tip">${esc(t('Installs it with everything set up, so you only press Get and Play. Works for iPad too.'))}</p>`];
+    return `<div class="ip-all" data-ip-page><section class="set-group">${head ? `<div class="set-gh"><h3>${esc(head)}</h3></div>` : ''}${tip}<div class="card ip">${inside}</div></section>${has ? filesCard(s) : ''}</div>`;
   };
+
+  window.iphonePage = () => `<div class="page"><div class="head"><div><h1>${esc(t('My iPhone'))}</h1><p>${esc(t('Send it your game files, and keep RecompLauncher on it up to date.'))}</p></div></div><div class="set-body">${window.iphoneSection()}</div></div>`;
 
   // Drawn in place, keeping what's typed: the page looks for the iPhone every two seconds.
   function draw() {
@@ -291,6 +301,7 @@
     const s = st(), seen = () => JSON.stringify([s.phone, s.step, s.pct, s.ask, s.error, s.done, s.games, s.sending, s.queue, s.why]), was = seen();
     if ('phone' in m) { s.phone = m.phone; if (m.email && !s.email) s.email = m.email; askGames(); }
     if ('games' in m) s.games = m.games;
+    if (Array.isArray(m.games) || m.done) mine();
     if (s.sending) heardSending(s, m);
     if (m.step) Object.assign(s, { step: m.step, pct: m.pct || 0, ask: null });
     if (m.ask) s.ask = m;
