@@ -55,7 +55,7 @@ The Windows launcher is code-signed, and every download comes from the developer
 
 If it shows a box instead of its window, the box says why:
 
-- **"RecompLauncher couldn't open its window, because Microsoft Edge WebView2 isn't installed on this PC."** Install the WebView2 Runtime from Microsoft (search for "WebView2 Runtime"), then open RecompLauncher again.
+- **"RecompLauncher couldn't open its window, because Microsoft Edge WebView2 is missing or damaged on this PC."** If it's missing, install it from [Microsoft's WebView2 page](https://developer.microsoft.com/microsoft-edge/webview2/consumer/). If it's damaged, repair it in **Settings > Apps > Installed apps > Microsoft Edge WebView2 Runtime > Modify > Repair**. This needs the internet, and Windows may ask for administrator permission. Then open RecompLauncher again.
 - **"RecompLauncher couldn't start."** Report it on [GitHub](https://github.com/elripalda/RecompLauncher/issues) and attach `launcher-trail.log` from `%APPDATA%\com.recomplauncher.app`.
 
 ## A game won't start
