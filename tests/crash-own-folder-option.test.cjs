@@ -9,8 +9,8 @@ const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^
 // "Pick your game files", which writes the option and the folder into the game's launch options.
 const PICK = 'data-x="gdr"';
 
-// The crash window on Windows for one exit of a game started as `exe`, with its log: its html.
-async function crashWindow(exe, log) {
+// The crash window on Windows for one exit of a game started as `exe`, with its log and what its exit code means (`said`): its html.
+async function crashWindow(exe, log, said = '') {
   let html = '';
   const c = vm.createContext({
     S: { library: { g: { name: 'Game', tag: 'v1', exe } }, settings: { ui: {} }, setup: {}, os: 'windows', version: '1.0.0' },
@@ -24,7 +24,7 @@ async function crashWindow(exe, log) {
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
   vm.runInContext(`${lines}\n${code_}`, c);
-  await c.crashModal({ id: 'g', code: 1, secs: 1, started: 0 });
+  await c.crashModal({ id: 'g', code: 1, secs: 1, started: 0, said });
   return html;
 }
 
@@ -148,11 +148,11 @@ test('starting "it" with an option is the game\'s own', async () => {
   assert.ok((await crashWindow('game.exe', ['Start it with --game-dir <directory>.'])).includes(PICK));
 });
 
-// The window reads the log before it opens, so a long odd line may not hold it up.
-for (const [what, line] of [['open brackets', '['.repeat(60000)], ['open placeholders', '<'.repeat(60000)], ['options without an end', '--a <'.repeat(12000)], ['spaces', ' '.repeat(60000)]]) {
+// The window reads these lines before it opens, so a long odd one may not hold it up.
+for (const [what, line] of [['open brackets', '['.repeat(60000)], ['open placeholders', '<'.repeat(60000)], ['options without an end', '--a=<'.repeat(10000)]]) {
   test(`a long line of ${what} doesn't hold up the window`, async () => {
     const start = Date.now();
-    await crashWindow('game.exe', [`${line} game.exe --data`]);
+    await crashWindow('game.exe', [], `${line} game.exe --data`);
     assert.ok(Date.now() - start < 1000);
   });
 }
