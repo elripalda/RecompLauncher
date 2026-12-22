@@ -1,0 +1,68 @@
+== com.apple.CoreSimulator.SimRuntime.iOS-26-2
+loader /usr/lib/dyld
+source 1335.0
+2201 symbols
+  __ZNK6mach_o6Header19loadableIntoProcessENS_8PlatformE7CStringb type 1e at +3afcc region 0 prot 5 max 7 share 1
+    raw protect rw+copy: 0
+    raw protect r+x: 0
+    libc protect rw+copy: 0
+    libc protect r+x: 0
+  __ZN5dyld3L11sVersionMapE
+  __ZN5dyld3L11sVersionMapE
+  __ZZNK6mach_o6Header19loadableIntoProcessENS_8PlatformE7CStringbE9macOSHost type e at +52de8 region 0 prot 3 max 7 share 1
+    raw protect rw+copy: 0
+    raw protect r+x: 0
+    libc protect rw+copy: 0
+    libc protect r+x: 0
+loader /usr/lib/dyld
+source 1387.2
+4386 symbols
+  __ZNK6mach_o12UnsafeHeader19loadableIntoProcessENS_8PlatformE7CStringb type 1e at +992f8 region 0 prot 5 max 5 share 1
+    raw protect rw+copy: 0
+    raw protect r+x: 0
+    libc protect rw+copy: 0
+    libc protect r+x: 0
+  __ZN5dyld3L11sVersionMapE
+  __ZN5dyld3L11sVersionMapE
+== com.apple.CoreSimulator.SimRuntime.iOS-26-4
+loader /usr/lib/dyld
+source 1376.8
+2273 symbols
+  __ZNK6mach_o12UnsafeHeader19loadableIntoProcessENS_8PlatformE7CStringb type 1e at +40c48 region 0 prot 5 max 7 share 1
+    raw protect rw+copy: 0
+    raw protect r+x: 0
+    libc protect rw+copy: 0
+    libc protect r+x: 0
+  __ZN5dyld3L11sVersionMapE
+  __ZN5dyld3L11sVersionMapE
+loader /usr/lib/dyld
+source 1387.2
+4386 symbols
+  __ZNK6mach_o12UnsafeHeader19loadableIntoProcessENS_8PlatformE7CStringb type 1e at +992f8 region 0 prot 5 max 5 share 1
+    raw protect rw+copy: 0
+    raw protect r+x: 0
+    libc protect rw+copy: 0
+    libc protect r+x: 0
+  __ZN5dyld3L11sVersionMapE
+  __ZN5dyld3L11sVersionMapE
+== com.apple.CoreSimulator.SimRuntime.iOS-26-5
+loader /usr/lib/dyld
+source 1378.0
+2274 symbols
+  __ZNK6mach_o12UnsafeHeader19loadableIntoProcessENS_8PlatformE7CStringb type 1e at +40d48 region 0 prot 5 max 7 share 1
+    raw protect rw+copy: 0
+    raw protect r+x: 0
+    libc protect rw+copy: 0
+    libc protect r+x: 0
+  __ZN5dyld3L11sVersionMapE
+  __ZN5dyld3L11sVersionMapE
+loader /usr/lib/dyld
+source 1387.2
+4386 symbols
+  __ZNK6mach_o12UnsafeHeader19loadableIntoProcessENS_8PlatformE7CStringb type 1e at +992f8 region 0 prot 5 max 5 share 1
+    raw protect rw+copy: 0
+    raw protect r+x: 0
+    libc protect rw+copy: 0
+    libc protect r+x: 0
+  __ZN5dyld3L11sVersionMapE
+  __ZN5dyld3L11sVersionMapE
