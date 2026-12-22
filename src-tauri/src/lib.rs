@@ -3258,10 +3258,26 @@ pub(crate) fn own_program(g: &Installed) -> Res<PathBuf> {
     g.exe.clone().ok_or_else(|| Error::Msg("PICK_EXE|The launcher couldn't tell which program starts the game.".into()))
 }
 
+/// Set up, or for one that carries several games, any of them: its own menu starts that one, and
+/// the player may never want the others.
+fn something_set_up(st: &App, id: &str, g: &Installed) -> bool {
+    if plays_as_set_up(st, id, g, None) {
+        return true;
+    }
+    let all = games_of(st, id, g);
+    all.iter().any(|game| plays_as_set_up(st, id, g, Some((game, &all))))
+}
+
 /// What a shortcut straight to the game runs: its program and arguments, as the launcher would start
-/// it. None when only the launcher can start it for now: its copy still to pick or put in place,
-/// or settings it takes from the environment, or a download that's only an installer.
+/// it. None when only the launcher can start it for now: not set up yet, its copy still to pick or
+/// put in place, or settings it takes from the environment, or a download that's only an installer.
 fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    // A setup step still to run, or a build from another release or setup: Play sets it up first,
+    // and a shortcut straight to the program would start the game without it. Same answer as a
+    // Steam entry (steam_sync::ready).
+    if !something_set_up(st, id, g) {
+        return None;
+    }
     let prof = profile_of(st, id, g);
     let dev_start = prof.as_ref().map(|p| p.start.is_some()).unwrap_or(false);
     // Set Up by You, or a program the player picked: Play starts the player's program (own_plan)
@@ -4079,9 +4095,20 @@ async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
         return;
     };
     if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
+        let why = e.to_string();
+        // The game as it was asked for, so one of several opens on its own page.
+        if is_not_set_up(&why) {
+            return play_in_window(&app, &id);
+        }
         show_main(&app);
-        tell_when_ready(&app, e.to_string()).await;
+        tell_when_ready(&app, why).await;
     }
+}
+
+/// Play's answer for a game that isn't set up (not_set_up): the window can do something about it,
+/// not only say it.
+fn is_not_set_up(why: &str) -> bool {
+    ["NEED_COPY|", "NEED_REBUILD|", "NEED_BUILD|"].iter().any(|tag| why.starts_with(tag))
 }
 
 /// Tells the process that waits for this game (wait_for_play) that it isn't coming.
@@ -12907,10 +12934,16 @@ pub(crate) fn options_first(app: &AppHandle, id: &str) -> bool {
     if !switch && new_prepare_options(&st, id).is_empty() {
         return false;
     }
+    play_in_window(app, id);
+    true
+}
+
+/// The window opens on the game's page and presses Play there, which asks what it has to: new
+/// setup options, Easy Setup, or Finish the Update.
+fn play_in_window(app: &AppHandle, id: &str) {
     *OPTIONS_ASKED.lock().unwrap() = Some(id.to_string());
     show_main(app);
     let _ = app.emit("options-new", id.to_string());
-    true
 }
 
 /// The player chose to switch completely to `id` when it was installed, and it hasn't started
@@ -12919,8 +12952,8 @@ fn switch_waits(ui: &Value, id: &str) -> bool {
     ui.get("switch_completely").and_then(|s| s.get(id)).and_then(Value::as_str).is_some_and(|from| !from.is_empty())
 }
 
-/// The game a shortcut wanted to play while it had new options, for a window that opened after the
-/// news went out.
+/// The game a shortcut wanted to play that the window has to ask about first (play_in_window), for
+/// a window that opened after the news went out.
 static OPTIONS_ASKED: Mutex<Option<String>> = Mutex::new(None);
 
 #[tauri::command(async)]
