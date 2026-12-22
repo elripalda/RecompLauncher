@@ -28,12 +28,15 @@ jobs:
         include:
           - { name: Linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, file: iphone-install-linux-x86_64 }
           - { name: Windows, os: windows-latest, target: x86_64-pc-windows-msvc, file: iphone-install-windows-x86_64.exe }
-          - { name: Mac, os: macos-15, target: aarch64-apple-darwin, file: iphone-install-macos-aarch64 }
-          - { name: Intel Mac, os: macos-15, target: x86_64-apple-darwin, file: iphone-install-macos-x86_64 }
+          - { name: Mac, os: macos-26, target: aarch64-apple-darwin, file: iphone-install-macos-aarch64 }
+          - { name: Intel Mac, os: macos-26, target: x86_64-apple-darwin, file: iphone-install-macos-x86_64 }
     defaults:
       run:
         shell: bash
         working-directory: tools/iphone-install
+    env:
+      # The oldest macOS the launcher runs on (tauri.macos.conf.json), whichever Mac builds this.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@v6
       - name: What the Linux keyring needs
