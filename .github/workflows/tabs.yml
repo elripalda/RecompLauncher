@@ -1,4 +1,4 @@
-name: Big Picture cost try-out
+name: In-game menu try-out
 on:
   push:
     branches: [claude/project-thread-anblte-ios-tabtry]
@@ -9,55 +9,26 @@ concurrency:
   cancel-in-progress: true
 jobs:
   try:
-    runs-on: ${{ matrix.image }}
+    runs-on: macos-26
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [macos-26]
     steps:
       - uses: actions/checkout@v6
-      - name: The pages to measure
+        with:
+          ref: claude/project-thread-anblte-ios-menu
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Play
         run: |
-          set -eu
-          while read -r name sha; do [ -n "$name" ] || continue
-            mkdir -p "src/$name"; curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$sha" | tar xz -C "src/$name" --strip-components 1; ls "src/$name/ui" | head -3
-          done < perf/pages.txt
-      - name: The simulators' own loader
-        continue-on-error: true
-        run: |
-          x=$(node "src/$(ls src | head -1)/tools/ios-sim/xcode.cjs" | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
-          sudo xcode-select -s "$x"; mkdir -p probe
-          xcrun -sdk iphonesimulator clang perf/probe.c -target arm64-apple-ios16.4-simulator -o probe/probe && codesign --force --sign - probe/probe
-          for rt in $(xcrun simctl list runtimes -j | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimes.filter(x=>x.isAvailable&&/iOS/.test(x.name)).map(x=>x.identifier).join(" ")'); do
-            id=$(xcrun simctl create probe com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max "$rt")
-            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" >/dev/null
-            { echo "== $rt"; xcrun simctl spawn "$id" "$PWD/probe/probe"; } 2>&1 | tee -a probe/found.txt
-            xcrun simctl shutdown "$id"
-          done
-          git config user.name tryout; git config user.email tryout@users.noreply.github.com
-          t=$(git hash-object -w probe/found.txt); t=$(printf '100644 blob %s\tfound.txt\n' "$t" | git mktree)
-          git push -f origin "$(git commit-tree "$t" -m Probe):refs/heads/claude/project-thread-anblte-ios-tabtry-probe"
-      - name: Measure
-        run: |
-          set -eu
-          first=$(ls src | head -1)
-          x=$(node "src/$first/tools/ios-sim/xcode.cjs" | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
+          x=$(node tools/ios-sim/xcode.cjs | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
           sudo xcode-select -s "$x"; xcodebuild -version
-          mkdir -p Perf.app out; cp perf/Info.plist Perf.app/
-          xcrun -sdk iphonesimulator swiftc -parse-as-library perf/main.swift -target "$(uname -m)-apple-ios16.4-simulator" -o Perf.app/Perf 2>/dev/null || xcrun -sdk iphonesimulator swiftc perf/main.swift -target "$(uname -m)-apple-ios16.4-simulator" -o Perf.app/Perf
-          codesign --force --sign - Perf.app
-          ver=$(xcrun -sdk iphonesimulator --show-sdk-version)
-          rt=$(xcrun simctl list runtimes -j | node -e 'const r=JSON.parse(require("fs").readFileSync(0)).runtimes.filter(x=>x.isAvailable&&/iOS/.test(x.name)),v=process.argv[1].split(".")[0];const p=r.filter(x=>x.version.split(".")[0]===v).pop()||r.pop();console.error(p.name);console.log(p.identifier)' "$ver")
-          id=$(xcrun simctl create perf com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max "$rt")
-          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
-          xcrun simctl install "$id" Perf.app
-          grep -v '^$' perf/plan.txt | while read -r name mode variants; do
-            perl -e "alarm 900; exec @ARGV" node perf/perf.cjs "src/$name" "$mode" out "$id" "$name" "$variants" </dev/null || true
-          done
+          bash src-tauri/ios/games/build.sh iphonesimulator "$RUNNER_TEMP/part-sim"
+          bash tools/ios-games/build.sh "$RUNNER_TEMP/part-sim/Frameworks" "$RUNNER_TEMP/test"
+          node tools/ios-games/test.cjs --built "$RUNNER_TEMP/test" --out "$RUNNER_TEMP/out"
       - name: Keep the results
         if: always()
         run: |
           git config user.name tryout; git config user.email tryout@users.noreply.github.com
-          git checkout --orphan pics; git rm -rq --cached . ; git add -f out; git commit -qm "Results" out
-          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-${{ matrix.image }}"
+          rm -rf out; mkdir out; cp "$RUNNER_TEMP"/out/result.txt "$RUNNER_TEMP"/out/*.png "$RUNNER_TEMP"/out/*-menu-opens.txt out/ || true
+          git checkout -q --orphan pics; git rm -rq --cached .; git add -f out; git commit -qm "Results" out
+          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-menu"
