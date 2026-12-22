@@ -61,10 +61,10 @@ jobs:
           # older iOS the bar that iOS has.
           - runner: xcode-27
             artifact: RecompLauncher-ios-test
-          # The same app from the runner every build before this one came from, with the newest
-          # Xcode it has: the one to install if Xcode 27's doesn't build or doesn't start.
-          - runner: macos-15
-            artifact: RecompLauncher-ios-test-macos-15
+          # The same app from a runner with Xcode 26: the one to install if Xcode 27's doesn't build,
+          # doesn't start, or GitHub has no Mac with it free (it gives up on a job after 15 minutes).
+          - runner: macos-26
+            artifact: RecompLauncher-ios-test-macos-26
     steps:
       - uses: actions/checkout@v6
 
