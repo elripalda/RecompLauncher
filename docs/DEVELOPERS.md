@@ -1815,7 +1815,7 @@ What makes a recomp easy to play, wherever players get it from. Nothing here is 
 | GameCube, Wii | RVZ, ISO, GCZ (and WBFS for Wii) |
 | N64 | .z64, .n64 and .v64 (any byte order), zipped |
 | NES, SNES, GB, GBA, DS | the ROM, or zipped |
-| Switch (both consoles) | NUP first, the preferred format (no keys needed; see below), and on the original Switch NSP and XCI with the player's keys, not only extracted exefs/romfs |
+| Switch (both consoles) | NUP first, the preferred format (no keys needed; see below), and for Switch, NSP and XCI with the player's keys (NSZ and XCZ too, if your recomp can read them), not only extracted exefs/romfs |
 | Xbox | ISO (XISO), or an extracted folder |
 | Xbox 360 | ISO, or an extracted folder with default.xex |
 
@@ -1828,6 +1828,8 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 - [Game Format Converter Enhanced](https://github.com/Xarishark/Game-Format-Converter-Enhanced), which also converts encrypted XCI/NSP files with the player's own keys
 
 Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you can read it.
+
+An `.nsz` is a compressed NSP and an `.xcz` a compressed XCI. If your recomp can read them, list them with the other two: `"extensions": ["xci", "nsp", "xcz", "nsz"]`. An input that lists only `xci` and `nsp` is never offered a player's `.nsz` or `.xcz`, and turns one away when it's picked.
 
 **Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP and XCI, for example; a `.nup` is unencrypted and needs none), read the player's own keys from a file they point to, with an option like `--prod-keys <path>`. Then a launcher can pass the keys file the player picked for your game (RecompLauncher asks for it only for the formats whose `requires` names it), instead of the player copying it into your folder. Never ship keys yourself.
 

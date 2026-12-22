@@ -55,7 +55,8 @@ For raw copies, put the file name after
      it's unencrypted, so no prod.keys or title.keys are needed; and a player makes one from what
      they already have, an extracted exefs/romfs folder or a Switch XCI/NSP with their own keys
      (DEVELOPERS.md: "Accept the formats people actually have" names the tools). Accept a Switch
-     XCI/NSP too where the project can read it, with the player's keys. List `nup` first in the
+     XCI/NSP too where the project can read it, with the player's keys, and list `xcz` and `nsz`
+     (the same files compressed) only when it can read those as well. List `nup` first in the
      game input and in its label:
      `"Your game (.nup, or .xci/.nsp with keys)"`.
      prod.keys and title.keys are two inputs of `"role": "key"` with
