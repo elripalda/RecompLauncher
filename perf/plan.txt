@@ -1,1 +1,2 @@
-cur full as-is,stage-scale
+new full as-is
+cur full as-is
