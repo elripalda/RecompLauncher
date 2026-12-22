@@ -184,7 +184,7 @@ test('Big Picture\'s cover rings the edition played, in front', () => {
 
 test('Big Picture\'s game page chip is a focus stop with the edition line, and its list names Options', () => {
   const html = run(tvCtx({ picked: true }), 'conChip(a)');
-  assert.match(html, /^<span class="k k1 tv-edchip" data-f data-key="g-edition"><span class="tv-con has-tip">/);
+  assert.match(html, /^<span class="k k1 tv-edchip" data-f data-key="g-consoles"><span class="tv-con has-tip">/);
   assert.equal(text(lineOnly(html, 'tv-con')), 'Nintendo Switch edition +1');
   assert.match(html, /To play another, use Options → Change Edition…/);
 });

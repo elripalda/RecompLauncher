@@ -3633,13 +3633,13 @@
     keepInView(el, instant);
     conTipSide(el);
   }
-  // A game page's first chip: its console, or a game in several editions' edition line, a focus stop
-  // whose list opens above it.
+  // A game page's first chip: its console, or the line of a game in several editions or a pack on
+  // several consoles, a focus stop whose list opens above it.
   function conChip(a) {
     const edLine = consoleLine(a, 'tv-con', '', { page: true, tv: true });
-    if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-edition">${edLine}</span>`;
+    if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-consoles">${edLine}</span>`;
     const conName = consoleHTML(a, consolesOf(a));
-    return conName ? `<span class="k k1${manyConsoles(a) ? ' many' : ''}" style="--c:${CONSOLE_COLORS[oneConsole(a)] || CONSOLE_COLORS.other}">${conName}</span>` : '';
+    return conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[oneConsole(a)] || CONSOLE_COLORS.other}">${conName}</span>` : '';
   }
   // A game in several editions opens no list over the covers next to it: while it has focus, the
   // bottom bar's free end names its editions (games.js editionBar). Gone again on the next game.

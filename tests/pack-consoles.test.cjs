@@ -152,6 +152,59 @@ test('the Home banner, tiles and Big Picture say a pack\'s count', () => {
   assert.match(vm.runInContext(`(() => { ${fn(tv, 'listPane')} return listPane(a); })()`, c), /2 Consoles/);
 });
 
+test('on the desktop, a pack\'s page opens its console names when its line has keyboard focus', () => {
+  const c = load([GDE]);
+  const kick = c.consoleLine(c.byId('gde'), 'con-line', '', { page: true });
+  assert.match(kick, /^<span class="con-line has-tip" tabindex="0">/);
+  const pop = { classList: { toggle() {} }, style: {}, setAttribute() {}, remove() {} };
+  const tip = { innerHTML: kick.slice(kick.indexOf('role="tooltip">')), classList: { contains: () => false } };
+  const focusedLine = { querySelector: () => tip, getBoundingClientRect: () => ({ top: 300, bottom: 320, left: 40 }) };
+  focusedLine.closest = (sel) => (sel === '.gp-name .con-line.has-tip' ? focusedLine : null);
+  const on = {};
+  const shown = [];
+  c.innerHeight = 900;
+  c.document = { activeElement: focusedLine, getElementById: () => null, createElement: () => pop, body: { append: (x) => shown.push(x) }, addEventListener: (name, f) => { on[name] = f; } };
+  vm.runInContext(app.slice(app.indexOf('function conPopShow('), app.indexOf('function tile(')), c);
+  on.focusin();
+  assert.deepEqual(shown, [pop]);
+  assert.match(pop.innerHTML, /PlayStation 2[^]*Xbox 360/);
+});
+
+test('on the desktop, a pack\'s page has that line above its name', () => {
+  const c = load([GDE]);
+  Object.assign(c, { wantCounts: none, loadMods: none, loadSetup: none, noEditionYet: () => false, pageWall: none, packFour: none, packWall: () => [], tileThumb: () => 0, pic: none, thumbOf: none });
+  for (const name of ['gameTitle', 'actions', 'soonNote', 'replacedNote', 'betterNote', 'badNote', 'stateNote', 'includesBox', 'gameBody']) c[name] = none;
+  Object.assign(c.S, { mods: {}, setup: {} });
+  c.gameTabs = () => [];
+  vm.runInContext(fn(app, 'edKick') + fn(app, 'pageGame'), c);
+  assert.match(c.pageGame('gde'), /<div class="gp-name"><span class="kick ed-kick"><span class="con-line has-tip" tabindex="0"><i class="con-dot pack"><\/i><span class="con-name">2 Consoles</);
+});
+
+test('in Big Picture, a controller reaches a pack\'s consoles on its page, and focus opens their names', () => {
+  const c = load([GDE]);
+  const chip = vm.runInContext(`(() => { ${fn(tv, 'conChip')} return conChip(byId('gde')); })()`, c);
+  assert.match(chip, /^<span class="k k1 tv-edchip" data-f data-key="g-consoles"><span class="tv-con has-tip">/);
+  assert.match(chip, /role="tooltip">[^]*PlayStation 2[^]*Xbox 360/);
+  // focus() gives the chip the class that the stylesheet opens the list for.
+  const classes = new Set(['tv-edchip']);
+  c.el = { dataset: {}, closest: () => null, classList: { add: (x) => classes.add(x), remove: (x) => classes.delete(x), contains: (x) => classes.has(x) } };
+  Object.assign(c, { TV: { view: 'game' }, focused: () => null, growGrid: none, edBar: none, keepInView: none, conTipSide: none, setView: () => false });
+  vm.runInContext(fn(tv, 'focus') + 'focus(el);', c);
+  assert.ok(classes.has('f'));
+  assert.match(read('tv.css'), /\.tv-g-chips \.tv-edchip:not\(\.f\) \.con-tip\{[^}]*clip-path:inset\(50%\)/);
+});
+
+test('a pack on one console has no list on its page', () => {
+  const c = load([pack('p', 'ps2', ['x360', 'x360'])]);
+  assert.equal(c.consoleLine(c.byId('p'), 'con-line', '', { page: true }), '');
+  assert.doesNotMatch(vm.runInContext(`(() => { ${fn(tv, 'conChip')} return conChip(byId('p')); })()`, c), /data-f|con-tip/);
+});
+
+test('a pack\'s page names every console, past the eight a tile\'s list stops at', () => {
+  const c = load([pack('p', '', Array.from({ length: 12 }, (_, i) => 'con' + i))]);
+  assert.equal(c.consoleLine(c.byId('p'), 'con-line', '', { page: true }).match(/class="con-row"/g).length, 12);
+});
+
 test('Console Labels on Covers: a pack on several consoles wears no one console\'s label', () => {
   const c = load([GDE, pack('p', 'ps2', ['x360', 'x360'])], { ui: { cover_labels: true } });
   vm.runInContext(fn(app, 'coverLabel'), c);
