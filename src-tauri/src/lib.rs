@@ -7194,12 +7194,8 @@ fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
 /// One recomp's entry as `cached_catalog` has it (Null when it isn't listed), without copying the
 /// whole list: a page of labels asks for one entry each.
 fn cached_entry(dir: &Path, id: &str) -> Value {
-    let only = |cat: &Value, key: &str| -> Vec<Value> {
-        let list = cat.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-        list.iter().filter(|a| str_of(a, "id") == id).cloned().collect()
-    };
-    let one = look_in_catalog(&dir.join("cache/pc-catalog.json"), |cat| json!({ "apps": only(cat, "apps"), "apps_min": only(cat, "apps_min") }));
-    let one = catalog::with_mine(dir, one);
+    let listed = look_in_catalog(&dir.join("cache/pc-catalog.json"), |list| catalog::app_in_list(list, id).cloned());
+    let one = catalog::with_mine(dir, json!({ "apps": Vec::from_iter(listed) }));
     catalog::app(&one, id).cloned().unwrap_or(Value::Null)
 }
 
@@ -17134,6 +17130,43 @@ mod tests {
             assert_eq!(Some(&cached_entry(&d, id)), catalog::app(&all, id), "{id}");
         }
         assert!(cached_entry(&d, "nope").is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A data folder whose games list on disk has one game in `apps` and two in `apps_min`: one in
+    /// a group for this launcher's version, one in a group for a later launcher.
+    fn grouped_list(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-grouped-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let ours = json!({ "min": env!("CARGO_PKG_VERSION"), "apps": [{ "id": "grouped", "repo": "g/p", "host": "gitlab" }] });
+        let later = json!({ "min": "99.0.0", "apps": [{ "id": "later", "repo": "me/later" }] });
+        let list = json!({ "apps": [{ "id": "plain", "repo": "me/plain" }], "apps_min": [later, ours] });
+        std::fs::write(d.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+        d
+    }
+
+    #[test]
+    fn one_entry_is_found_among_the_games_every_launcher_reads() {
+        let d = grouped_list("plain");
+        assert_eq!(cached_entry(&d, "plain")["repo"], "me/plain");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_entry_is_found_in_a_group_this_launcher_is_new_enough_for() {
+        let d = grouped_list("ours");
+        let all = cached_catalog(&app_in(&d, Library::default()));
+        let entry = cached_entry(&d, "grouped");
+        assert_eq!(entry["repo"], "gitlab:g/p");
+        assert_eq!(Some(&entry), catalog::app(&all, "grouped"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_entry_in_a_group_for_a_later_launcher_is_not_listed() {
+        let d = grouped_list("later");
+        assert!(cached_entry(&d, "later").is_null());
         let _ = std::fs::remove_dir_all(&d);
     }
 
