@@ -479,6 +479,12 @@ test('words laid out wider than their own element, which doesn\'t cut them, are 
   assert.deepEqual(got.textOut, [{ words: '3,528 PCs, last 90 days', element: 'span.name', runs: 'wider than its own box', by: 30 }]);
 });
 
+test('words for a screen reader, in a box cut down to a dot, are left alone', async () => {
+  const dot = panel({ left: 500, top: 50, right: 501, bottom: 51 }, { overflowX: 'hidden', overflowY: 'hidden' });
+  const got = await runCode(steps.FACTS_BIG, bigFactsPage([word('+7', { inside: dot, right: 520, width: 3, laidOut: 20 })]));
+  assert.deepEqual(got.textOut, []);
+});
+
 test('words their own element cuts off can\'t be seen running out, and are left alone', async () => {
   const around = panel({ left: 500, top: 50, right: 800, bottom: 300 });
   const cut = word('A long line that ends in dots', { inside: around, right: 900, width: 100, laidOut: 400, css: { overflowX: 'hidden', overflowY: 'hidden' } });

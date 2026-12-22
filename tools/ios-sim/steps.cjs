@@ -378,6 +378,11 @@ const boxAround = (el) => {
   }
   return null;
 };
+// In a box cut down to a dot: words for a screen reader, which nobody sees.
+const unseen = (el) => {
+  for (let up = el.parentElement; up && up !== st; up = up.parentElement) if (up.offsetWidth <= 1 && clips(getComputedStyle(up))) return true;
+  return false;
+};
 // The inside of a box (its padding box), on the screen: the stage is drawn scaled.
 const inside = (el) => {
   const r = el.getBoundingClientRect();
@@ -406,7 +411,7 @@ const textOut = () => {
     const words = ownWords(el);
     if (!words || !shown(el) || el.closest('.long, .glide, .tv-sheet, [aria-hidden="true"]')) continue;
     const cs = getComputedStyle(el);
-    if (clips(cs) || parseFloat(cs.opacity) === 0) continue;
+    if (clips(cs) || parseFloat(cs.opacity) === 0 || unseen(el)) continue;
     const wider = el.clientWidth > 0 ? el.scrollWidth - el.clientWidth : 0;
     if (wider > SLACK) { out.push({ words, element: named(el), runs: 'wider than its own box', by: wider }); continue; }
     const around = boxAround(el);
