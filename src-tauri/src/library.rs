@@ -171,6 +171,9 @@ pub struct Installed {
     /// Play opens it by. Kept here so Play works offline and for a game the list no longer has.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub bundle: String,
+    /// iOS: it's installed inside the launcher (ios_games.rs), not on the Home Screen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inside: bool,
     /// The player's own launch options, added after everything else.
     #[serde(default)]
     pub args: String,

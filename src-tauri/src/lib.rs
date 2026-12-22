@@ -11,6 +11,8 @@ pub mod ach;
 pub mod android;
 #[cfg(target_os = "ios")]
 pub mod ios;
+#[cfg(any(target_os = "ios", test))]
+mod ios_games;
 pub mod adopt;
 pub mod xex;
 mod appimage;
@@ -607,7 +609,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // Android installs the game's app through Android itself.
     #[cfg(target_os = "android")]
     return android::install(app, st, id, tag, cancel).await;
-    // iOS hands the game's app to AltStore or SideStore.
+    // iOS puts the game inside the launcher, or hands its app to AltStore or SideStore.
     #[cfg(target_os = "ios")]
     return ios::install(app, st, id, tag, cancel).await;
     let picked_tag = tag.is_some();
@@ -1068,6 +1070,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         slider_vals: prev.as_ref().map(|p| p.slider_vals.clone()).unwrap_or_default(),
         // Only a game on an iPhone has one (ios.rs).
         bundle: String::new(),
+        inside: false,
         args: prev.as_ref().map(|p| p.args.clone()).unwrap_or_default(),
         auto_update: prev.as_ref().map(|p| p.auto_update).unwrap_or(false),
         rebuild_after_update: prev.as_ref().map(|p| p.rebuild_after_update).unwrap_or(false),
@@ -1654,6 +1657,20 @@ fn ios_frame(app: AppHandle, cmd: String, args: Option<Value>) -> Res<Value> {
     }
 }
 
+/// The iPhone's games inside the launcher (ios_games.rs): whether they're set up, what happened to the
+/// last one played, setting them up, and a game's own files. Nothing anywhere else.
+#[tauri::command]
+#[cfg_attr(target_os = "ios", allow(unreachable_code))]
+async fn ios_games(app: AppHandle, cmd: String, args: Option<Value>) -> Res<Value> {
+    #[cfg(target_os = "ios")]
+    {
+        let st = app.state::<App>();
+        return ios_games::from_window(&app, &st, &cmd, args.unwrap_or_else(|| json!({}))).await;
+    }
+    let _ = (app, cmd, args);
+    Ok(Value::Null)
+}
+
 /// A phone, Settings > Copy Logs: the newest part of the launcher's own record of what it did
 /// (`trail`), for the player to paste to the developer. A test build writes nothing to the phone's
 /// own log, so this is what shows where something stopped. Never on a PC, whose reports carry it.
@@ -1818,7 +1835,13 @@ fn android_to_back() -> Res<()> {
 }
 
 #[tauri::command(async)]
-fn uninstall(st: State<'_, App>, id: String, delete_files: bool, keep_saves: Option<bool>) -> Res<Value> {
+#[cfg_attr(target_os = "ios", allow(unreachable_code, unused_variables))]
+fn uninstall(app: AppHandle, st: State<'_, App>, id: String, delete_files: bool, keep_saves: Option<bool>) -> Res<Value> {
+    // iOS: one inside the launcher goes, with its saves unless they're kept. One on the Home Screen
+    // only leaves the Library: iOS keeps the app until the player deletes it.
+    #[cfg(target_os = "ios")]
+    return ios::uninstall(&app, &st, &id, keep_saves.unwrap_or(true));
+    let _ = app;
     uninstall_game(&st, id, delete_files, keep_saves)
 }
 
@@ -1827,9 +1850,6 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     // Android uninstalls the game's app, after its own question.
     #[cfg(target_os = "android")]
     return android::uninstall(st, &id);
-    // iOS: the game only leaves the Library (the Home Screen keeps the app until the player deletes it).
-    #[cfg(target_os = "ios")]
-    return ios::uninstall(st, &id);
     // Marked first, so a second call (test control, another window) can't start on the same folder.
     let Some(_uninstalling) = start_uninstalling(st, &id) else { return Err(Error::Msg(UNINSTALLING.into())) };
     // Asked once it's marked: a mod that takes its turn from now on sees the uninstall
@@ -8314,8 +8334,8 @@ async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Op
         let id = recomp_of(&st, &id);
         return android::open(&app, &st, &id);
     }
-    // iOS opens the game's app when it lets the launcher; when not, the error says to open it from
-    // the Home Screen.
+    // iOS: a game inside the launcher starts in its place. One on the Home Screen is opened when iOS
+    // lets the launcher; when not, the error says to open it from there.
     #[cfg(target_os = "ios")]
     {
         let st = app.state::<App>();
@@ -13213,9 +13233,10 @@ pub fn run() {
     // Android: installing, opening and uninstalling the games through Android, and the window (android.rs).
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin()).plugin(android::screen_plugin());
-    // iPhone: the native frame, its Liquid Glass tab bar and haptics (plugins/ios-frame).
+    // iPhone: the native frame, its Liquid Glass tab bar and haptics (plugins/ios-frame), and the
+    // games inside the launcher (plugins/ios-games).
     #[cfg(target_os = "ios")]
-    let builder = builder.plugin(tauri_plugin_ios_frame::init());
+    let builder = builder.plugin(tauri_plugin_ios_frame::init()).plugin(tauri_plugin_ios_games::init());
     // Desktop only: a phone never starts a second copy of the launcher.
     #[cfg(desktop)]
     let builder = builder
@@ -13354,6 +13375,11 @@ pub fn run() {
             // Started by a link: the page opens that game, and asks about the rest, once it's ready.
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
+                // iOS: the certificate AltStore or SideStore sends for the games inside the launcher.
+                #[cfg(target_os = "ios")]
+                if let Some((cert, password)) = app.deep_link().get_current().ok().flatten().into_iter().flatten().find_map(|u| ios_games::certificate_link(u.as_str())) {
+                    ios_games::take_certificate(app.handle(), cert, password);
+                }
                 let first = app.deep_link().get_current().ok().flatten().into_iter().flatten().map(|u| u.to_string())
                     .chain(std::env::args().skip(1))
                     .find_map(|a| link_target(&a));
@@ -13365,7 +13391,12 @@ pub fn run() {
                 // A Mac hands links to the running launcher this way.
                 let h = app.handle().clone();
                 app.deep_link().on_open_url(move |ev| {
-                    if let Some(link) = ev.urls().iter().find_map(|u| link_target(u.as_str())) {
+                    let urls = ev.urls();
+                    #[cfg(target_os = "ios")]
+                    if let Some((cert, password)) = urls.iter().find_map(|u| ios_games::certificate_link(u.as_str())) {
+                        return ios_games::take_certificate(&h, cert, password);
+                    }
+                    if let Some(link) = urls.iter().find_map(|u| link_target(u.as_str())) {
                         open_link(&h, link);
                     }
                 });
@@ -13729,6 +13760,7 @@ pub fn run() {
             android_cloud_saves,
             android_log,
             ios_frame,
+            ios_games,
             add_github,
             github_lookup,
             github_art,

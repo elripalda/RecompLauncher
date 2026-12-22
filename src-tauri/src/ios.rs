@@ -1,6 +1,9 @@
 //! iOS: the games are iPhone apps (`.ipa`) from the release the website's iOS fields name
-//! (`ios` in each catalog entry, read as `catalog::ios_view`). iPhones don't let one app install
-//! or uninstall another, so Get hands the game's file to AltStore or SideStore, which install
+//! (`ios` in each catalog entry, read as `catalog::ios_view`). Get puts them inside the launcher and
+//! Play starts them there (ios_games.rs).
+//!
+//! The other way, for a player who picks it in Settings: iPhones don't let one app install or
+//! uninstall another, so Get hands the game's file to AltStore or SideStore, which install
 //! it with the player's own Apple ID. The game then lives on the Home Screen: the Library keeps the
 //! games sent from here, for their updates, and forgets one only when the player says so.
 //! Play asks iOS to open the game's app by its id (`open`). iOS has no public way to do that and
@@ -10,7 +13,7 @@
 use crate::catalog::{self, Release};
 use crate::install::Progress;
 use crate::library::{self, Installed};
-use crate::{str_of, App, Error, Res};
+use crate::{ios_games, str_of, App, Error, Res};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -23,11 +26,11 @@ const NO_IPA: &str = "Its release has no iPhone app in it anymore.";
 const NO_ALTSTORE: &str = "AltStore isn't on this iPhone. Install it first, or pick SideStore in Settings.";
 const NO_SIDESTORE: &str = "SideStore isn't on this iPhone. Install it first, or pick AltStore in Settings.";
 
-/// The store the player picked to install with (`ios_store` in the window's settings): AltStore
+/// The store the player picked to install with (`ios_get` in the window's settings): AltStore
 /// unless SideStore was picked.
 fn store_of(st: &App) -> String {
     let l = st.lib.lock().unwrap();
-    l.settings.ui.get("ios_store").and_then(Value::as_str).unwrap_or("altstore").to_string()
+    l.settings.ui.get("ios_get").and_then(Value::as_str).unwrap_or("altstore").to_string()
 }
 
 /// The Swift side (plugins/ios-frame), once the window is up.
@@ -85,6 +88,10 @@ async fn open_app(app: &AppHandle, st: &App, id: &str) -> Result<String, String>
 /// (not installed yet, deleted, or an iOS that won't open apps for the launcher) gets
 /// `OPEN_FROM_HOME`, and the window says where the game is.
 pub async fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
+    let inside = st.lib.lock().unwrap().installed.get(id).filter(|g| g.inside).cloned();
+    if let Some(g) = inside {
+        return ios_games::launch(app, st, &g).await;
+    }
     let opened = match open_app(app, st, id).await {
         Ok(bundle) => bundle,
         Err(why) => {
@@ -100,8 +107,9 @@ pub async fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
     Ok(())
 }
 
-/// Finds the game's iPhone app in its release and opens AltStore or SideStore on it. Called from
-/// `do_install` in place of the PC's download and unpacking: the store downloads the file itself.
+/// Finds the game's iPhone app in its release, and puts it inside the launcher or opens AltStore or
+/// SideStore on it (which downloads the file itself). Called from `do_install` in place of the PC's
+/// download and unpacking.
 /// `want`: an older release the player picked (Updates), else the one the list has.
 pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
     let report = |p: Progress| crate::tell_install(app, p);
@@ -127,6 +135,19 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         crate::trail::note(format!("Install {id} (iOS): {tag} has no file matching {pattern}"));
         return Err(Error::Msg(NO_IPA.into()));
     };
+    if ios_games::inside(app, st).await {
+        // As on a PC: only the project's own files, and SourceForge's only once the site checked them.
+        let checked = asset.digest.as_deref().is_some_and(|d| d.starts_with("sha256:"));
+        if catalog::is_sourceforge(&repo) && !checked {
+            crate::trail::note(format!("Install {id} (iOS): {} has no checked SHA-256 yet", asset.name));
+            return Err(Error::Msg("This file hasn't been checked yet. Try again later.".into()));
+        }
+        if !catalog::own_download(&repo, &asset.browser_download_url, rel.project_id) {
+            crate::trail::note(format!("Install {id} (iOS): {} isn't one of its own project's files", asset.name));
+            return Err(Error::Msg("That file isn't in this recomp's own releases, so it wasn't downloaded.".into()));
+        }
+        return ios_games::install(app, st, id, ios_games::Pick { entry, repo, tag, picked, asset }, cancel).await;
+    }
     let store = store_of(st);
     let link = catalog::ios_store_link(&store, &asset.browser_download_url);
     // Cancel pressed while the releases were read: the store never opens and nothing is kept.
@@ -179,16 +200,21 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     Ok(())
 }
 
-/// The game leaves the Library. The app itself stays on the Home Screen until the player deletes
-/// it there: nothing else can.
-pub fn uninstall(st: &App, id: &str) -> Res<Value> {
+/// A game inside the launcher is uninstalled, with or without its saves (`keep`). One on the Home
+/// Screen only leaves the Library: the app stays there until the player deletes it, as nothing else
+/// can.
+pub fn uninstall(app: &AppHandle, st: &App, id: &str, keep: bool) -> Res<Value> {
     // Being sent to the store right now: that install would put it back once it ends.
     if st.jobs.lock().unwrap().contains_key(id) {
         return Err(Error::Msg(crate::MOVING.into()));
+    }
+    let inside = st.lib.lock().unwrap().installed.get(id).is_some_and(|g| g.inside);
+    if inside {
+        ios_games::remove(app, id, keep)?;
     }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
         let _ = std::fs::remove_dir(&g.path);
     }
     st.save();
-    Ok(json!({ "left": 0, "ios": true }))
+    Ok(json!({ "left": 0, "ios": true, "inside": inside }))
 }

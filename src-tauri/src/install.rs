@@ -649,6 +649,14 @@ fn unzip(file: &Path, to: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// An iPhone app's file (`.ipa`), which is a zip with the app in its Payload folder, unpacked whole:
+/// its folders are what makes it an app, so none is unwrapped.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub fn unpack_ipa(file: &Path, to: &Path) -> Result<(), Error> {
+    fs::create_dir_all(to)?;
+    unzip(file, to)
+}
+
 #[cfg(unix)]
 fn safe_link(base: &Path, link: &Path, target: &str) -> bool {
     if target.is_empty() || target.contains('\\') {

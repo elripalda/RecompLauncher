@@ -4774,6 +4774,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-ios-frame",
+ "tauri-plugin-ios-games",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
@@ -5992,6 +5993,16 @@ dependencies = [
 name = "tauri-plugin-ios-frame"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-ios-games"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "serde_json",
  "tauri",
  "tauri-plugin",
