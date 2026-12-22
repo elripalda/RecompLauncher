@@ -10725,37 +10725,43 @@ async function crashModal(p) {
   // or its usage line. Not an option of another program the line names ("run tools/x.py --firmware
   // <dir>", "builder build --profile … --game <…>"), or one that wants a file ("--disc
   // <path-to-iso>"): either would go into this game's launch options as a folder.
-  const clean = (text) => text.replace(/<[^>]*>|\[[^\]]*\]|[`'"()[\]|]|(?:^|\s)-\w,?(?=\s|$)/g, '').replace(/:\s*$/, '').trim();
   // Only the file name, without what each system or package adds to it: a game prints itself as
   // "D:\Games\game.exe", "./game" or, inside Game-x86_64.AppImage, "game".
-  const programName = (text) => clean(text).split(/[\\/]/).pop().replace(/\.(?:exe|appimage|sh|bin|cmd)$/i, '').replace(/[-_.]x86_64$/i, '').toLowerCase();
-  const exeName = programName(String(g.exe || ''));
-  const namesGame = (text) => !!exeName && ` ${programName(text)}`.endsWith(` ${exeName}`);
+  const fileName = (text) => text.trim().split(/[\\/]/).pop().replace(/\.(?:exe|appimage|sh|bin|cmd)$/i, '').replace(/[-_.]x86_64$/i, '').toLowerCase();
+  const exeFile = fileName(String(g.exe || ''));
+  // Without quotes, brackets, short options and <…> or […] placeholders, but "[game.exe]" stays.
+  const clean = (text) => text.replace(/<[^<>]*>|\[([^[\]]*)\]|[`'"()[\]|]|(?:^|\s)-\w,?(?=\s|$)/g, (m, inner) => (inner && fileName(inner) === exeFile ? inner : '')).replace(/:\s*$/, '').trim();
+  const exeName = fileName(clean(String(g.exe || '')));
+  const namesGame = (text) => !!exeName && ` ${fileName(text)}`.endsWith(` ${exeName}`);
   // Whether an option is the game's, from the words between it and the option before it (`prev`:
   // whose that one was, null for the line's first).
   const ownOption = (before, prev) => {
     if (/(?:^|\s)(?:specify|pass|use|set|give|provide|add)$/i.test(before)) return true;
     if (namesGame(before.replace(/\s(?:with|via|using)$/i, ''))) return true;
     if (!before) return prev !== false;
-    const joined = /(?:^|\s)(?:with|or|and|via|using)$/i.test(before);
-    // "run tools/x.py with --firmware <dir>" is the script's.
-    if (prev === null) return joined && !/\.\w+\s(?:with|via|using)$/i.test(before);
+    // "or --game-dir <dir>", "start it with --game-dir <dir>", not "run builder with --data <dir>".
+    if (prev === null) return /(?:^|\s)(?:or|and)$|(?:^|\s)(?:it|game|start|run|launch)\s(?:with|via|using)$/i.test(before);
     // "--in <dir> and --out <dir>", or one word, the value of the option before: the same program's.
-    return prev && (joined || !/\s/.test(before));
+    return prev && (/(?:^|\s)(?:with|or|and|via|using)$/i.test(before) || !/\s/.test(before));
   };
   const ownOptions = (line) => {
-    const options = [...line.matchAll(/(--[a-z][\w-]*)(?:[ =]<([^>]*)>)?/gi)];
+    const options = [...line.matchAll(/(--[a-z][\w-]*)(?:[ =]<([^<>]*)>)?/gi)];
     // A usage line is always the running program's, whatever name it prints.
     if (/^\s*usage:/i.test(line)) return options;
     let prev = null, end = 0;
     return options.filter((m) => {
-      prev = ownOption(clean(line.slice(end, m.index)), prev);
+      // A quoted value of the option before ('--profile "My Profile"') says nothing about whose this is.
+      const between = line.slice(end, m.index).replace(/^[ =](?:"[^"]*"|'[^']*')/, '');
+      prev = ownOption(clean(between), prev);
       end = m.index + m[0].length;
       return prev;
     });
   };
-  // <GAME_DIR> is how Rust programs (clap) print a folder.
-  const folderWanted = ([, , what = '']) => /(?:\b|game_|data_)(?:folder|dir|directory)\b/i.test(what) || (/\bpath\b/i.test(what) && !/\b(?:iso|file|rom|image|disc)\b/i.test(what));
+  // <GAME_DIR> is how Rust programs (clap) print a folder. <file in GAME_DIR> is a file.
+  const folderWanted = ([, , what = '']) => {
+    if (/\b(?:iso|file|rom|image|disc)\b.*\b(?:in|inside|from)\b/i.test(what)) return false;
+    return /(?:\b|game_|data_)(?:folder|dir|directory)\b/i.test(what) || (/\bpath\b/i.test(what) && !/\b(?:iso|file|rom|image|disc)\b/i.test(what));
+  };
   const ask = !rootFlag && said.split('\n').flatMap(ownOptions).find(folderWanted);
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);

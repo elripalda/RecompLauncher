@@ -70,6 +70,8 @@ const ownNames = [
   ['the program inside an AppImage', '/home/x/Game-x86_64.AppImage', 'game --data <dir>'],
   ['a start script', '/home/x/game.sh', 'game --data <dir>'],
   ['another option before it', 'game.exe', 'game.exe [--fullscreen] --seconds S --data <dir>'],
+  ['brackets', 'game.exe', 'Run [game.exe] --data <dir>'],
+  ['a quoted value with spaces before it', 'game.exe', 'game.exe --profile "My Profile" --data <dir>'],
   ['another name in its usage line', '/home/x/Start.AppImage', 'usage: game --data <dir>'],
 ];
 for (const [what, exe, line] of ownNames) {
@@ -85,6 +87,8 @@ const otherPrograms = [
   ['a tool whose name starts with the game\'s', 'game-builder --data <dir>'],
   ['a tool whose name ends with the game\'s', 'build-game --data <dir>'],
   ['a script run "with" the option', 'run tools/extract.py with --firmware <dir>'],
+  ['a program run "with" the option', 'run builder with --data <dir>'],
+  ['a script with a quoted value', 'run tools/extract.py --name "My Game" --in <dir>'],
   ['a script\'s second option', 'run tools/extract.py --in <dir> and --out <dir>'],
   ['a tool named after the game\'s own option', 'specify --lang <code>, or run tools/extract.py --in <dir>'],
 ];
@@ -127,3 +131,28 @@ test('clap\'s <LOG_DIR> isn\'t the game files\' folder', async () => {
   const html = await crashWindow('game.exe', ['Options:', '      --logs <LOG_DIR>  Where logs go']);
   assert.ok(!html.includes(PICK));
 });
+
+for (const what of ['file in GAME_DIR', 'file in game directory']) {
+  test(`<${what}> is a file, not a folder`, async () => {
+    assert.ok(!(await crashWindow('game.exe', [`specify --disc <${what}>`])).includes(PICK));
+  });
+}
+
+for (const what of ['GAME_DIR', 'directory', 'folder']) {
+  test(`<${what}> is a folder`, async () => {
+    assert.ok((await crashWindow('game.exe', [`specify --data <${what}>`])).includes(PICK));
+  });
+}
+
+test('starting "it" with an option is the game\'s own', async () => {
+  assert.ok((await crashWindow('game.exe', ['Start it with --game-dir <directory>.'])).includes(PICK));
+});
+
+// The window reads the log before it opens, so a long odd line may not hold it up.
+for (const [what, line] of [['open brackets', '['.repeat(60000)], ['open placeholders', '<'.repeat(60000)], ['options without an end', '--a <'.repeat(12000)], ['spaces', ' '.repeat(60000)]]) {
+  test(`a long line of ${what} doesn't hold up the window`, async () => {
+    const start = Date.now();
+    await crashWindow('game.exe', [`${line} game.exe --data`]);
+    assert.ok(Date.now() - start < 1000);
+  });
+}
