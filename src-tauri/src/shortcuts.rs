@@ -7,6 +7,7 @@
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub fn launcher_exe() -> PathBuf {
@@ -926,6 +927,39 @@ pub fn is_handheld(cpu: &str) -> bool {
     is_steam_deck() || c.contains("custom apu 0405") || c.contains("custom apu 0932") || c.contains(" z1") || c.contains(" z2")
 }
 
+/// A file of Steam's: None when this account has none yet. One that's there but can't be read (another
+/// program holds it, its drive stopped answering) is an error, never "none": written then, it would
+/// hold only what the launcher adds, and everything the player had in it would be gone.
+pub fn steam_file(file: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match fs::read(file) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Write a file of Steam's through a temporary copy beside it, on the disk before it takes the file's
+/// place: Steam never finds half of one, and the old one stays when the writing breaks off.
+pub fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = file.with_extension("recomplauncher-tmp");
+    // Who may read it stays as it was.
+    let allowed = fs::metadata(file).ok().map(|m| m.permissions());
+    let made = write_new(&tmp, bytes, allowed).and_then(|_| fs::rename(&tmp, file));
+    if made.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    made
+}
+
+fn write_new(file: &Path, bytes: &[u8], allowed: Option<fs::Permissions>) -> std::io::Result<()> {
+    let mut out = fs::File::create(file)?;
+    out.write_all(bytes)?;
+    if let Some(p) = allowed {
+        out.set_permissions(p)?;
+    }
+    out.sync_all()
+}
+
 fn write_entry(steam: &Path, name: &str, launch: &str, icon: &str, art: &[(&str, Vec<u8>, &str)]) -> Result<usize, Error> {
     write_entry_with(steam, name, start_command(), launch, icon, art)
 }
@@ -945,17 +979,17 @@ fn write_entry_with(steam: &Path, name: &str, start: (PathBuf, Vec<String>), lau
         let cfg = u.join("config");
         fs::create_dir_all(&cfg)?;
         let file = cfg.join("shortcuts.vdf");
-        let old = fs::read(&file).ok();
+        // One that can't be read, or with something in it the launcher can't: leave the player's
+        // shortcuts alone rather than write a file with only this game in it.
+        let Ok(old) = steam_file(&file) else { continue };
         if let Some(o) = &old {
-            // Something in it the launcher can't read: leave the player's shortcuts alone rather
-            // than write a file with only this game in it.
             if !o.is_empty() && parse_vdf(o).is_none() {
                 continue;
             }
             keep_backup(&cfg, o);
         }
         let (bytes, app_id) = add_shortcut(old.as_deref(), name, &exe_s, &dir, launch, icon);
-        fs::write(&file, bytes)?;
+        write_whole(&file, &bytes)?;
         save_art(&cfg, app_id, art)?;
         done += 1;
     }
@@ -969,7 +1003,7 @@ fn write_entry_with(steam: &Path, name: &str, start: (PathBuf, Vec<String>), lau
 pub fn keep_backup(cfg: &Path, old: &[u8]) {
     let backup = cfg.join("shortcuts.vdf.recomplauncher-backup");
     if !backup.exists() {
-        let _ = fs::write(backup, old);
+        let _ = write_whole(&backup, old);
     }
 }
 
@@ -1032,6 +1066,116 @@ fn write_game_for_test(stem: &Path, target: &Path, game: Option<&str>) -> Made {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Steam folder where these accounts have signed in, with nothing in their lists.
+    fn steam_with(name: &str, accounts: &[&str]) -> PathBuf {
+        let d = shortcut_dir(name);
+        for a in accounts {
+            fs::create_dir_all(d.join("userdata").join(a).join("config")).unwrap();
+        }
+        d
+    }
+
+    fn list_of(steam: &Path, account: &str) -> PathBuf {
+        steam.join("userdata").join(account).join("config/shortcuts.vdf")
+    }
+
+    fn add_hopper(steam: &Path) -> Result<usize, Error> {
+        write_entry_with(steam, "Hopper", (PathBuf::from("/opt/recomplauncher"), vec![]), "--play hopper", "", &[])
+    }
+
+    fn names_in(file: &Path) -> Vec<String> {
+        let text = String::from_utf8_lossy(&fs::read(file).unwrap()).to_string();
+        ["Skyracer", "Hopper"].iter().filter(|n| text.contains(**n)).map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn a_steam_list_that_cant_be_read_is_not_taken_for_an_empty_one() {
+        let d = steam_with("unreadable", &["11"]);
+        // A folder where the list should be: reading it fails, and it's there.
+        fs::create_dir_all(list_of(&d, "11")).unwrap();
+        assert!(steam_file(&list_of(&d, "11")).is_err());
+        let said = add_hopper(&d).unwrap_err().to_string();
+        assert!(said.starts_with("Steam's list of non-Steam games has something in it the launcher can't read"), "{said}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_steam_list_the_launcher_may_not_read_keeps_the_players_games() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = steam_with("not-allowed", &["11", "22"]);
+        let file = list_of(&d, "11");
+        let had = add_shortcut(None, "Skyracer", "/opt/skyracer", "/opt", "", "").0;
+        fs::write(&file, &had).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o200)).unwrap();
+        // The administrator reads every file, so there is nothing to see there.
+        if fs::read(&file).is_err() {
+            assert_eq!(add_hopper(&d).unwrap(), 1, "the other account still gets it");
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(fs::read(&file).unwrap(), had);
+            assert_eq!(names_in(&list_of(&d, "22")), ["Hopper"]);
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_account_with_no_steam_list_yet_gets_one() {
+        let d = steam_with("first", &["11"]);
+        assert_eq!(add_hopper(&d).unwrap(), 1);
+        assert_eq!(names_in(&list_of(&d, "11")), ["Hopper"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_added_to_steam_goes_beside_the_ones_there() {
+        let d = steam_with("beside", &["11"]);
+        let file = list_of(&d, "11");
+        fs::write(&file, add_shortcut(None, "Skyracer", "/opt/skyracer", "/opt", "", "").0).unwrap();
+        add_hopper(&d).unwrap();
+        assert_eq!(names_in(&file), ["Skyracer", "Hopper"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn steams_list_is_swapped_whole_never_written_in_place() {
+        let d = steam_with("whole", &["11"]);
+        let file = list_of(&d, "11");
+        let had = add_shortcut(None, "Skyracer", "/opt/skyracer", "/opt", "", "").0;
+        fs::write(&file, &had).unwrap();
+        // A second name for the same file: written in place, it would change under this one too.
+        let same = d.join("same.vdf");
+        fs::hard_link(&file, &same).unwrap();
+        add_hopper(&d).unwrap();
+        assert_eq!(fs::read(&same).unwrap(), had);
+        let left = fs::read_dir(file.parent().unwrap()).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "recomplauncher-tmp")).count();
+        assert_eq!(left, 0);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_write_that_breaks_off_leaves_the_file_and_nothing_beside_it() {
+        let d = shortcut_dir("breaks-off");
+        // A folder with something in it can't be replaced by a file.
+        fs::create_dir_all(d.join("list.vdf/kept")).unwrap();
+        assert!(write_whole(&d.join("list.vdf"), b"new").is_err());
+        assert!(d.join("list.vdf/kept").is_dir());
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_written_whole_stays_as_private_as_it_was() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = shortcut_dir("private");
+        let file = d.join("list.vdf");
+        fs::write(&file, b"old").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        write_whole(&file, b"new").unwrap();
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     fn shortcut_dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rl-shortcuts-{name}-{}", std::process::id()));
