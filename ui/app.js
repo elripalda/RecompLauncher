@@ -6999,7 +6999,7 @@ function pageSettings() {
           more: row(t('Create Console Folders'), t('A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.'), `<button type="button" class="btn sm" data-act="rom-make">${esc(tc(N_('Create|folders')))}</button>`)
             + row(t('Add Found Games to the Library'), t('On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.'), sw('found_lib_off', !ui.found_lib_off, t('Add Found Games to the Library'), 'found-lib')),
         })
-        + group(t('Desktop shortcuts'), row(t('Shortcuts Go Through the Launcher'), t('Off: a game\'s desktop shortcut starts the game itself, for front ends like RetroBat. On: it opens the launcher, which brings your shader, cloud saves and play time along.'), sw('shortcut_launcher', ui.shortcut_launcher, t('Shortcuts Go Through the Launcher'), 'ui-toggle')))
+        + group(t('Desktop shortcuts'), row(t('Shortcuts Start the Game Directly'), t('Off: a game\'s shortcut starts it through RecompLauncher, which checks it\'s set up and brings your cloud saves, play time and shader along. On: the shortcut starts the game\'s own program without any of that, for front ends like RetroBat. Shortcuts you already have stay as they are. Some games still start through the launcher, like Windows games on Linux.'), sw('shortcut_direct', ui.shortcut_direct, t('Shortcuts Start the Game Directly'), 'ui-toggle')))
         + (S.steam ? steamSyncGroup(group, row, sw) : '')
         + (S.os === 'windows' ? group(t('Picking files'), row(t('Use the Launcher\'s Own File Browser'), t('Off: Windows\' own window for picking files and folders. On: the launcher\'s, which marks the games it knows and can unzip.'), sw('own_picker', ui.own_picker, t('Use the Launcher\'s Own File Browser'), 'ui-toggle'))) : '')
         + group(t('Recomps you already have'), row(t('Bring them into the Library'), t('Games from another launcher, Steam or a folder. They update from here after that, in the same folder.'), `<button type="button" class="btn sm" data-act="mig-open">${esc(t('Bring Your Games'))}</button>`))
@@ -7775,7 +7775,7 @@ async function refreshState() {
   if (!edited) S.settingsRead = settings;
   S.removedPlayHistory = st.removedPlayHistory || {};
   if (st.settings) S.settingsMissing = false;
-  Object.assign(S, { os: st.os, arch: st.arch, flatpak: !!st.flatpak, version: st.version, site: st.site, thumbs: st.thumbs || '', pictures: st.pictures || '', library: st.library || {}, arts: st.arts || {}, settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
+  Object.assign(S, { os: st.os, arch: st.arch, flatpak: !!st.flatpak, version: st.version, site: st.site, thumbs: st.thumbs || '', pictures: st.pictures || '', library: st.library || {}, arts: st.arts || {}, settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, noWindow: !!st.noWindow, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
   setClock((S.settings.ui || {}).clock);
   // Each game's mode came with it (a setup that worked hands it back to Easy Setup).
   applyEasySkip();
@@ -10189,12 +10189,13 @@ function padHere() { return typeof navigator !== 'undefined' && !!navigator.getG
 // A touch screen: a phone or a tablet, not a TV box.
 function touchHere() { return typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0; }
 
-// The update window at start: not during first-time setup, in Big Picture, with a game running
-// (started from a shortcut) or a window already open (a game link, a Set Up), and not for a
-// version the player put off with Later, unless that version is required or updates go in by
-// themselves.
+// The update window at start: not during first-time setup, in Big Picture, with a game running or a
+// window already open (a game link, a Set Up), nor when a shortcut started the launcher with no
+// window (an update would close it before the game starts). And not for a version the player put off
+// with Later, unless that version is required or updates go in by themselves.
 function startUpdateDue(v) {
   if (!v || !v.version || !S.settings.setup_done) return false;
+  if (S.noWindow) return false;
   if (document.body.classList.contains('tv-on') || startsInTV()) return false;
   if ((S.running && S.running.size) || $('.scrim') || $('.upd-start')) return false;
   return !!v.required || selfAuto() || (S.settings.ui || {}).upd_later !== v.version;

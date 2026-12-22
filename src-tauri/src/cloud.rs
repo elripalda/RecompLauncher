@@ -866,6 +866,60 @@ async fn busy_for(wait: std::time::Duration) -> Res<tokio::sync::MutexGuard<'sta
         .map_err(|_| Error::Msg("Another save copy is still being made. Try again in a minute.".into()))
 }
 
+/// A cloud save is being put in place: a start that's cancelled lets it finish, so the player's saves
+/// are never half written.
+static WRITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn writing_a_save() -> bool {
+    WRITING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Only one at a time (BUSY), so it's a plain yes or no. Over on every way out.
+struct Writing;
+
+impl Writing {
+    fn begin() -> Self {
+        WRITING.store(true, std::sync::atomic::Ordering::Relaxed);
+        Self
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        WRITING.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// How many saves of closed games aren't copied yet. A game with several saves takes BUSY once for
+/// each, so BUSY alone looks free between two of them.
+static AFTER_STEPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One of those, until it's dropped.
+struct AfterStep;
+
+impl AfterStep {
+    fn begin() -> Self {
+        AFTER_STEPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for AfterStep {
+    fn drop(&mut self) {
+        AFTER_STEPS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Until every closed game's saves are copied and no save step is running: a cancelled start waits
+/// for them before the hidden launcher closes. However long that takes (busy gives up after a
+/// while): closing earlier would cut them off.
+pub(crate) async fn settled() {
+    while AFTER_STEPS.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    drop(BUSY.lock().await);
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Res<T> {
     tokio::task::spawn_blocking(f).await.map_err(|e| Error::Msg(e.to_string()))
 }
@@ -965,6 +1019,7 @@ fn first_time_paused(id: &str) -> bool {
 /// What a game's saves are doing right now, for its page: "check", "up" or "down", then "idle".
 /// The page asks saves_status for how it ended.
 fn phase(app: &AppHandle, id: &str, what: &str) {
+    crate::start_wait::doing(app, what);
     let _ = app.emit("save-sync", json!({"id": id, "phase": what}));
 }
 
@@ -1491,8 +1546,14 @@ pub(crate) fn set_after_play(dir: &Path, id: &str, open: bool) {
 /// The step after a game closes, from its end to its save copied (and sent): the status above
 /// Play keeps saying "Syncs after you play" until then, instead of an "Up to date" that the
 /// session's save may already have made untrue. Ends (idle) on every way out.
-pub(crate) fn after_play_step(app: &AppHandle, id: &str) -> Working {
-    working(app, id, "after")
+pub(crate) fn after_play_step(app: &AppHandle, id: &str) -> AfterPlay {
+    AfterPlay { _status: working(app, id, "after"), _step: AfterStep::begin() }
+}
+
+/// Both end when it's dropped: the status, and what `settled` waits for.
+pub(crate) struct AfterPlay {
+    _status: Working,
+    _step: AfterStep,
 }
 
 /// Sessions the launcher didn't see to the end (it closed or crashed while a game ran, or before
@@ -1577,6 +1638,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     if let Some(program) = open_outside(id, &g).await? {
         return Err(still_open(&program));
     }
+    let _writing = Writing::begin();
     let d = copies_dir(&st, id);
     let not_kept = |path: &Path, e: std::io::Error| Error::Msg(format!("{CLOUD_NOT_KEPT}\n{}: {e}", path.display()));
     tokio::fs::create_dir_all(&d).await.map_err(|e| not_kept(&d, e))?;
@@ -3818,6 +3880,20 @@ mod ultra_tests {
         assert_eq!(ultra_names(&v), vec!["Ana".to_string(), "Bo".to_string()]);
         assert!(ultra_names(&json!({"tiers": {}})).is_empty());
         assert!(ultra_names(&json!(null)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod settled_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_cancelled_start_waits_between_two_saves_of_a_closed_game() {
+        let step = AfterStep::begin();
+        assert!(tokio::time::timeout(Duration::from_millis(200), settled()).await.is_err());
+        drop(step);
+        assert!(tokio::time::timeout(Duration::from_secs(10), settled()).await.is_ok());
     }
 }
 

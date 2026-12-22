@@ -71,6 +71,12 @@ test('a version put off with Later still goes in when the launcher updates itsel
   assert.equal(c.startUpdateDue({ version: '0.90.0-beta.67' }), true);
 });
 
+test('a launcher a shortcut started with no window doesn\'t update itself before the game starts', () => {
+  const c = dueContext({ self_auto_update: true });
+  c.S.noWindow = true;
+  assert.equal(c.startUpdateDue({ version: '0.90.0-beta.67' }), false);
+});
+
 test('a Flatpak never updates itself, whatever the setting says', () => {
   const c = dueContext({ self_auto_update: true });
   c.S.flatpak = true;
