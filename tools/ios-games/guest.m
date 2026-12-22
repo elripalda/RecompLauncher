@@ -134,7 +134,8 @@ static void begin(UIWindow *window) {
     [NSTimer scheduledTimerWithTimeInterval:.3 repeats:YES block:^(NSTimer *t) {
         NSString *ask = [docs() stringByAppendingPathComponent:@"do.txt"];
         NSString *what = [NSString stringWithContentsOfFile:ask encoding:NSUTF8StringEncoding error:nil];
-        if (!what) return;
+        // None, or one the test is still writing.
+        if (!what.length) return;
         [NSFileManager.defaultManager removeItemAtPath:ask error:nil];
         say([@"do " stringByAppendingString:what]);
         if ([what isEqualToString:@"crash"]) { volatile int *p = NULL; *p = 1; }

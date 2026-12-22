@@ -334,9 +334,13 @@ async function menuOver(game) {
   await wait(1100);
   say(`        ${game} by itself: ${await longest()} for a frame`);
   from = said(game).length;
+  // Where the game's time goes meanwhile, for when it's long.
+  const watch = spawn('sudo', ['sample', String(pid()), '3', '1', '-mayDie', '-file', path.join(out, `${game}-menu-opens.txt`)], { stdio: 'ignore' });
+  await wait(500);
   await make('hold view');
   await wait(2500);
   say(`        ${game} as its menu opens: ${await longest()} for a frame`);
+  watch.kill();
   shot(`${game}-menu`);
   check(heard().includes('paused\n'), 'holding View opens the menu, and the game is paused', heard());
   await make('free view', 'tap down');
@@ -359,8 +363,10 @@ async function menuOver(game) {
   }
   shot(`${game}-screenshot-said`);
   from = said(game).length;
+  await longest();
   await make('hold view');
   await wait(1100);
+  say(`        ${game} as its menu opens again: ${await longest()} for a frame`);
   await make('free view', 'tap down', 'tap down', 'tap a');
   check(await launcherUp(45), 'Quit Game opens the launcher', heard());
   check(heard().includes('away\n'), 'and the game was told, so it could save', heard());
