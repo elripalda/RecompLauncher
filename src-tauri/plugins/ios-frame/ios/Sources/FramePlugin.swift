@@ -171,7 +171,10 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
 
   private var bar: FrameBar?
   private weak var web: WKWebView?
-  private var keys: [String] = []
+  // The tabs as the page last gave them, and what the ones in the bar were made from.
+  private var list: [FrameTab] = []
+  private var drawn: [String] = []
+  private var keys: [String] { list.map { $0.key } }
   // Whether the page wants the bar, also before there is one. Not until it says so: the bar is made
   // while the start-up screen is still up, and would show over it for a moment.
   private var shown = false
@@ -360,7 +363,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
       }
     }
     bar?.tintColor = tint
-    bar?.items?.forEach { paint($0) }
+    if let bar = bar { fill(bar) }
     guard let root = manager.viewController else { return }
     root.view.backgroundColor = back
     root.view.window?.backgroundColor = back
@@ -545,20 +548,31 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     return UIImage(systemName: "circle.fill")
   }
 
-  private func fill(_ item: UITabBarItem, _ tab: FrameTab) {
-    item.title = tab.title
-    item.image = symbol(tab.icon)
-    paint(item)
-    item.badgeValue = (tab.badge ?? "").isEmpty ? nil : tab.badge
-  }
-
-  // The tab that's on in the launcher's colour. Said on each tab itself: a Liquid Glass bar leaves
-  // the bar's own tint aside and comes out system blue, and setting the bar's appearance would
-  // take its glass away.
-  private func paint(_ item: UITabBarItem) {
-    guard let tint = tint, let image = item.image else { return }
+  // A tab, with the launcher's colour for when it's on. Said on each tab itself: a Liquid Glass bar
+  // leaves the bar's own tint aside and comes out system blue, and setting the bar's appearance
+  // would take its glass away.
+  private func item(_ tab: FrameTab, _ tag: Int) -> UITabBarItem {
+    let item = UITabBarItem(title: tab.title, image: symbol(tab.icon), tag: tag)
+    guard let tint = tint, let image = item.image else { return item }
     item.selectedImage = image.withTintColor(tint, renderingMode: .alwaysOriginal)
     item.setTitleTextAttributes([.foregroundColor: tint], for: .selected)
+    return item
+  }
+
+  // The bar's tabs, made anew when a name, a picture or the launcher's colour changed: on iOS 26 a
+  // tab given another picture while it's in the bar loses its name until it's next opened. A badge
+  // changes where it is, so nothing blinks.
+  private func fill(_ bar: UITabBar) {
+    let look = list.map { "\($0.key)\n\($0.title)\n\($0.icon)" } + [tintHex]
+    if look != drawn {
+      drawn = look
+      let on = bar.selectedItem?.tag
+      bar.setItems(list.enumerated().map { (i, tab) in item(tab, i) }, animated: false)
+      bar.selectedItem = bar.items?.first { $0.tag == on }
+    }
+    for (item, tab) in zip(bar.items ?? [], list) {
+      item.badgeValue = (tab.badge ?? "").isEmpty ? nil : tab.badge
+    }
   }
 
   @objc public func tabs(_ invoke: Invoke) throws {
@@ -569,28 +583,12 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
         invoke.reject("The window isn't up yet.")
         return
       }
-      // Read before the keys change: the tab that was on stays on when the page doesn't name one.
-      let before: String? = bar.selectedItem.flatMap { self.keys.indices.contains($0.tag) ? self.keys[$0.tag] : nil }
-      let on = args.selected ?? before
-      let keys = args.tabs.map { $0.key }
-      if keys == self.keys, let items = bar.items, items.count == keys.count {
-        // The same tabs with new words or badges: changed where they stand, so nothing blinks.
-        for (item, tab) in zip(items, args.tabs) {
-          self.fill(item, tab)
-        }
-      } else {
-        self.keys = keys
-        let items = args.tabs.enumerated().map { (i, tab) -> UITabBarItem in
-          let item = UITabBarItem(title: tab.title, image: nil, tag: i)
-          self.fill(item, tab)
-          return item
-        }
-        bar.setItems(items, animated: false)
-      }
+      // Read before the tabs change: the one that was on stays on when the page doesn't name one.
+      let before = bar.selectedItem.flatMap { self.keys.indices.contains($0.tag) ? self.keys[$0.tag] : nil }
+      self.list = args.tabs
       self.dress()
-      if let key = on, let i = self.keys.firstIndex(of: key), let items = bar.items, i < items.count {
-        bar.selectedItem = items[i]
-      }
+      let on = (args.selected ?? before).flatMap { self.keys.firstIndex(of: $0) }
+      bar.selectedItem = on.flatMap { bar.items?[$0] }
       invoke.resolve(self.answer())
     }
   }
