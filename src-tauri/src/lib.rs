@@ -1101,6 +1101,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
         input_checks: prev.as_ref().map(|p| p.input_checks.clone()).unwrap_or_default(),
     };
+    if prev.as_ref().is_some_and(|p| build_os(p) != os) {
+        setup_state::set_up_for_other_system(&mut rec);
+    }
     {
         let mut l = st.lib.lock().unwrap();
         // Skip Easy Setup ticked before it was installed, or on for every game in Settings: from
