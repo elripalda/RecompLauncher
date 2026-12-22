@@ -101,7 +101,7 @@ test('Go to the newest can go to a newer pre-release for a game on one', () => {
   assert.match(c.pinnedCard('bb', { tag: 'linux-beta.1' }, list, 'windows-v1.9.8.6'), /data-tag="linux-beta\.2"/);
 });
 
-// pickBuild's own install, through Big Picture's picker (which calls back with the file).
+// pickBuild's own install, through Big Picture's picker (which calls back with the system).
 function pickedInstall(setup) {
   const sent = [];
   const c = context({
@@ -110,10 +110,12 @@ function pickedInstall(setup) {
     invoke: (cmd, args) => { sent.push([cmd, args]); return Promise.resolve(); },
     byId: () => null,
   });
-  c.window.tvPickBuild = (id, builds, current, go) => { go('Longshot.AppImage'); return true; };
+  c.buildPill = () => '';
+  c.window.tvPickBuild = (title, say, choices, go) => { go('windows'); return true; };
   setup(c.S);
   vm.runInContext(fn('pickBuild'), c);
-  c.pickBuild('longshot', [{ name: 'Longshot.AppImage' }], '');
+  c.pickBuild('longshot', { linux: 'Longshot.AppImage', windows: 'Longshot.zip' });
+  assert.deepEqual(c.S.dlArgs.longshot, sent[0][1], 'Resume carries on with the same build');
   return sent[0][1];
 }
 
@@ -121,6 +123,7 @@ test('changing the build keeps the version installed', () => {
   const args = pickedInstall((S) => { S.library.longshot = { tag: 'nightly-680' }; });
   assert.equal(args.tag, 'nightly-680');
   assert.equal(args.dir, null);
+  assert.equal(args.system, 'windows');
 });
 
 test('picking the build of a first install keeps its version and folder', () => {

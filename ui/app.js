@@ -3824,6 +3824,7 @@ function updatesTab(a, inst) {
 // beside every tab already add them.
 function manageTab(a) {
   const id = a.id, inst = S.library[id];
+  loadBuilds(id);
   const shots = S.shots[id];
   if (!shots) loadShots(id);
   const card = (title, rows) => `<div class="card"><div class="card-h"><h3>${esc(title)}</h3></div>${rows.join('')}</div>`;
@@ -3842,8 +3843,9 @@ function manageUpdateRows(id, inst) {
   const what = inst.asset ? `${esc(inst.tag)} · ${esc(inst.asset)}${inst.size ? ' · ' + fmtB(inst.size) : ''} · ${esc(checked)}` : esc(inst.tag || t('Not known. Updating puts the newest one in its folder.'));
   const held = heldIds().has(id);
   const autoSub = autoUpdateAll() ? t('Settings → Updates turns this on for every game. Off here: this game waits for you.') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.');
+  const change = twoBuilds(id) ? `<button type="button" class="btn" data-act="build" data-id="${esc(id)}">${esc(t('Change Build…'))}</button>` : '';
   return [
-    `<div class="set-row"><div class="k"><b>${esc(t('Installed version'))}</b><span>${what}</span></div><button type="button" class="btn" data-act="build" data-id="${esc(id)}">${esc(t('Change Build…'))}</button></div>`,
+    `<div class="set-row"><div class="k"><b>${esc(t('Installed version'))}</b><span>${what}</span></div>${change}</div>`,
     `<div class="set-row"><div class="k"><b>${esc(t('Update automatically'))}</b><span>${esc(autoSub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${autoUpdates(id)}" aria-label="${esc(t('Update automatically'))}" data-act="auto-up" data-id="${esc(id)}"></button></div>`,
     ...(S.easy.has(id) && (S.setup[id] || {}).rebuilds ? [`<div class="set-row"><div class="k"><b>${esc(t('Build Again After Updates'))}</b><span>${esc(t('A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!inst.rebuild_after_update}" aria-label="${esc(t('Build Again After Updates'))}" data-act="rebuild-up" data-id="${esc(id)}"></button></div>`] : []),
     `<div class="set-row"><div class="k"><b>${esc(t('Pause Updates'))}</b><span>${esc(t('It stays on the version it has until you turn this off.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${held}" aria-label="${esc(t('Pause Updates'))}" data-act="hold-up" data-id="${esc(id)}"></button></div>`,
@@ -6399,8 +6401,8 @@ function wasFile(h) {
   if (h.file || !g || g.tag !== h.tag) return h;
   return Object.assign({}, h, { file: g.asset || '', sha256: g.sha256 || '' });
 }
-// The file an install of the release `tag` gets. It follows the build the player has (`had`), so
-// what they have is part of the question.
+// The file an install of the release `tag` gets. It's for the system of the build the player has
+// (`had`), so what they have is part of the question.
 const nextFile = (id, tag, more) => Object.assign({ id, tag, next: true, had: (S.library[id] || {}).asset || '' }, more);
 // The file Install gets for a game that isn't installed: from the release the store let out.
 const relFile = (a, more) => nextFile(a.id, storeTag(a) || a.version || '', more);
@@ -9260,43 +9262,74 @@ function resumeDl(id) {
 
 // Play, closing another game first if one is running (after asking).
 const STARTING = new Set();
-// A release with more than one build for this PC (one per region, or an AppImage and a plain
-// folder, say): the player picks which. Each is {name, label (the kind of build), best}.
-const BUILD_KINDS = [N_('Flatpak'), N_('AppImage'), N_('Linux Folder'), N_('Installer'), N_('32-Bit Installer'), N_('Program'), N_('32-Bit Program'), N_('Portable'), N_('32-Bit Portable'), N_('Build'), N_('Windows Build')];
-// "PICK_BUILD|*name<tab>kind|name<tab>kind" from an install: the usual pick has the *.
-const buildList = (msg) => String(msg).split('|').slice(1).map((s) => { const best = s.startsWith('*'); const [name, label] = s.replace(/^\*/, '').split('\t'); return { name, label: label || '', best }; });
-// How the store checked one of the builds to choose from, beside its name. With no release named
-// yet (a first install), it's the one the store let out.
+// Change Build, on Linux with Proton: the Linux and the Windows file of the release a game is on,
+// { linux, windows }, or null when that release hasn't both. The Manage tab and Big Picture's
+// Options sheet are drawn at once, so it's asked before: once per version, and again after the
+// lists were read again (S.updInfo is a new object then) or Proton came in.
+const TWO_BUILDS = {};
+const buildsOf = (id) => [(S.library[id] || {}).tag, (S.protonNow || {}).runner].join('|');
+const canSwitchSystem = (id) => S.os === 'linux' && !!S.settings.proton && !!S.library[id] && !S.library[id].local;
+async function loadBuilds(id) {
+  if (!canSwitchSystem(id)) return;
+  const had = TWO_BUILDS[id], of = buildsOf(id);
+  if (had && had.of === of && had.lists === S.updInfo) return had.asked;
+  const now = { of, lists: S.updInfo, builds: had && had.of === of ? had.builds : null };
+  TWO_BUILDS[id] = now;
+  now.asked = invoke('release_builds', { id }).catch(() => null).then((builds) => {
+    const changed = !!builds !== !!now.builds;
+    now.builds = builds;
+    if (changed && S.view === 'game' && S.arg === id && S.tab === 'manage') showTab('manage');
+  });
+  return now.asked;
+}
+const twoBuilds = (id) => {
+  const had = canSwitchSystem(id) && TWO_BUILDS[id];
+  return had && had.of === buildsOf(id) ? had.builds : null;
+};
+// The question an install on Linux asks: "PICK_BUILD|<the Linux file>|<the Windows file>".
+const askedBuilds = (msg) => { const [, linux, windows] = String(msg).split('|'); return { linux, windows }; };
+// How the store checked one of the two builds, beside its name. With no release named yet (a first
+// install), it's the one the store let out.
 function buildPill(id, tag, file) {
   const more = { file, plain: true };
   return scanPill(tag ? nextFile(id, tag, more) : relFile(byId(id) || { id }, more));
 }
-function pickBuild(id, builds, current) {
-  const a = byId(id) || { name: id };
-  // The same version in another build (Change Build), or the first install's own version and
+// The Linux build or the Windows one through Proton, for a release with both. Never a list of its
+// files: each system has one, and the core picks it.
+function pickBuild(id, builds) {
+  const a = byId(id) || { name: id }, g = S.library[id];
+  // The same version in the other build (Change Build), or the first install's own version and
   // folder: with no version, the install would go to the one the store let out (#393).
   const was = (S.dlArgs || {})[id] || {};
-  const tag = S.library[id] ? S.library[id].tag || null : was.tag || null;
-  const dir = S.library[id] ? null : was.dir || null;
-  const go = (file) => { S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() }; render(true); dlArgs(id, { id, dir, tag, file }); invoke('install', { id, dir, tag, file }).catch((e) => { delete S.jobs[id]; fail(e); render(true); }); };
-  if (window.tvPickBuild && window.tvPickBuild(id, builds, current, go, tag)) return;
-  // Kinds of build to choose from (a portable zip, an installer): each shows its kind, and the usual
-  // one is marked. Builds of one kind (one per region): just their names, none suggested.
-  const kinds = new Set(builds.map((b) => b.label)).size > 1;
-  const lit = builds.some((b) => b.name === current) ? (b) => b.name === current : (b) => kinds && b.best;
-  const pill = (b) => buildPill(id, tag, b.name);
-  const btns = builds.map((b) => `<button type="button" class="btn bld${lit(b) ? ' main' : ''}" data-x="b" data-f="${esc(b.name)}" title="${esc(b.name)}">${kinds ? `<b>${esc(t(b.label))}${b.best ? ` <span class="bld-tag">${esc(t('Usual'))}</span>` : ''}</b><small dir="ltr">${esc(b.name)}</small>` : `<b dir="ltr">${esc(b.name)}</b>`}${pill(b)}</button>`);
-  if (btns.length % 2) btns[0] = btns[0].replace('class="btn', 'class="span2 btn');
-  const say = kinds ? t('This release comes in more than one kind of build. The usual one works for most players. You can switch later in its Manage tab.') : t('This release comes in more than one build, often one for each region. Pick the one that matches your copy of the game. You can switch later in its Manage tab.');
-  modal(`<h2>${esc(tf('Which Version of {name}?', { name: a.name }))}</h2><p>${esc(say)}</p>
-    <div class="acts grid2 builds">${btns.join('')}</div>`, (x, close) => { if (x.dataset.x === 'b') { close(); go(x.dataset.f); } }, t('Pick a build'));
+  const tag = g ? g.tag || null : was.tag || null;
+  const dir = g ? null : was.dir || null;
+  const go = (system) => {
+    const args = { id, dir, tag, system };
+    S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
+    render(true);
+    dlArgs(id, args);
+    invoke('install', args).catch((e) => { delete S.jobs[id]; fail(e); render(true); });
+  };
+  // The one it has now is lit, else the Linux one, the usual pick.
+  const onWindows = !!(g && g.proton);
+  const choices = [
+    { system: 'linux', label: t('Linux Build'), tag: t('Usual'), sub: '', lit: !onWindows, pill: buildPill(id, tag, builds.linux) },
+    { system: 'windows', label: t('Windows Build'), tag: '', sub: t('Through Proton'), lit: onWindows, pill: buildPill(id, tag, builds.windows) },
+  ];
+  const title = tf('Which Version of {name}?', { name: a.name });
+  const say = t('This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.');
+  if (window.tvPickBuild && window.tvPickBuild(title, say, choices, go)) return;
+  const btn = (c) => {
+    const usual = c.tag ? ` <span class="bld-tag">${esc(c.tag)}</span>` : '';
+    const sub = c.sub ? `<small>${esc(c.sub)}</small>` : '';
+    return `<button type="button" class="btn bld${c.lit ? ' main' : ''}" data-x="b" data-system="${c.system}"><b>${esc(c.label)}${usual}</b>${sub}${c.pill}</button>`;
+  };
+  modal(`<h2>${esc(title)}</h2><p>${esc(say)}</p>
+    <div class="acts grid2 builds">${choices.map(btn).join('')}</div>`, (x, close) => { if (x.dataset.x === 'b') { close(); go(x.dataset.system); } }, t('Pick a build'));
 }
-async function changeBuild(id) {
-  try {
-    const r = await invoke('release_builds', { id });
-    if (!r || (r.builds || []).length < 2) return toast(t('Its release has one build for your PC.'));
-    pickBuild(id, r.builds, r.current);
-  } catch (e) { fail(e); }
+function changeBuild(id) {
+  const builds = twoBuilds(id);
+  if (builds) pickBuild(id, builds);
 }
 
 // A game whose folder can't be found: on a drive that isn't connected, moved, or deleted. It stays
@@ -12591,7 +12624,7 @@ onInstall(({ payload: p }) => {
       if (wasInstalled) S.afterUpd.add(id);
       read.then(next, next).then(() => pumpUpdates());
     }
-    else if (p.phase === 'error' && String(p.msg || '').startsWith('PICK_BUILD|')) { S.recent = S.recent.filter((r) => r !== p); pickBuild(id, buildList(p.msg)); }
+    else if (p.phase === 'error' && String(p.msg || '').startsWith('PICK_BUILD|')) { S.recent = S.recent.filter((r) => r !== p); pickBuild(id, askedBuilds(p.msg)); }
     else if (p.phase === 'error') { if (!blocked(id, p.msg)) toast(tf('{name}: {msg}', { name, msg: cleanMsg(p.msg) }), true); p.msg = cleanMsg(p.msg); }
     return;
   }

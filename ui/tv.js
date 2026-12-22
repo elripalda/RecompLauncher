@@ -570,24 +570,15 @@
     sheet(title, items, 'where', `<h3>${esc(title)}</h3><p class="tv-sreq-p dim">${esc(t('Each game gets its own folder in your Recomp Library. Updates always go to the same place, and you can move a game to another drive later.'))}</p>`);
     return true;
   };
-  // Which build of a release to install (app.js pickBuild), as a sheet: the desktop's dialog has
-  // no way to move between its buttons with a controller, so only the highlighted one could be picked.
-  window.tvPickBuild = (id, builds, current, go, tag) => {
+  // The Linux build or the Windows one (app.js pickBuild), as a sheet: the desktop's dialog has no
+  // way to move between its buttons with a controller, so only the highlighted one could be picked.
+  // Starts on the one the desktop lights.
+  window.tvPickBuild = (title, say, choices, go) => {
     if (!TV.on) return false;
-    const a = byId(id) || { name: id };
-    // Kinds of build (a Linux folder, a Windows zip): each says its kind, the usual one marked.
-    // Builds of one kind (one per region): just their names.
-    const kinds = new Set(builds.map((b) => b.label)).size > 1;
-    const pick = (name) => { go(name); draw(true); };
-    const items = builds.map((b) => ({ label: kinds ? t(b.label) : b.name, sub: kinds ? b.name : '', tag: kinds && b.best ? t('Usual') : '', pill: buildPill(id, tag, b.name), icon: 'down', run: () => pick(b.name) }));
+    const pick = (system) => { go(system); draw(true); };
+    const items = choices.map((c) => ({ label: c.label, sub: c.sub, tag: c.tag, pill: c.pill, icon: 'down', focus: c.lit, run: () => pick(c.system) }));
     items.push({ label: t('Cancel'), icon: 'chevL', gap: true, run: () => {} });
-    const say = kinds ? t('This release comes in more than one kind of build. The usual one works for most players. You can switch later in its Manage tab.') : t('This release comes in more than one build, often one for each region. Pick the one that matches your copy of the game. You can switch later in its Manage tab.');
-    const title = tf('Which Version of {name}?', { name: a.name });
     sheet(title, items, 'where', `<h3>${esc(title)}</h3><p class="tv-sreq-p dim">${esc(say)}</p>`);
-    // Start on the build it has now (Change Build), else the usual one, as the desktop lights it.
-    const lit = builds.findIndex((b) => b.name === current);
-    const start = lit >= 0 ? lit : kinds ? builds.findIndex((b) => b.best) : -1;
-    if (start > 0) focus($(`[data-sheet="${start}"]`, root), true);
     return true;
   };
   // A game whose folder isn't there (app.js missingModal), as a sheet for the controller.
@@ -2666,6 +2657,13 @@
     const under = [scoreFrom(s), scoreSub(s), scoreTrend(s)].filter(Boolean).join(' · ');
     return `<div class="tv-runs"><span class="k">${esc(t('Reviews'))}</span><div class="tv-runs-l"><b class="${scoreTone(s.score)}">${scoreOf100(s)}</b><small>${esc(under)}</small></div>${runBar(runTally(s.verdicts))}<p class="tv-runs-how">${esc(t(SCORE_HOW))}</p></div>`;
   }
+  // The sheet is drawn at once, so what it lists is loaded first. The release list can take a while
+  // with no connection: the sheet opens without Change Build then, and has it the next time.
+  function openGameSheet(id) {
+    sfx('open');
+    const soon = new Promise((done) => setTimeout(done, 400));
+    return Promise.all([loadStartWith(id), Promise.race([loadBuilds(id), soon])]).then(() => gameSheet(id));
+  }
   // X on any game: everything you can do with it, in a sheet from the side.
   function gameSheet(id) {
     const a = libAppOf(id), g = S.library[id];
@@ -2703,6 +2701,7 @@
         ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
         ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? ((S.held || {})[id] ? tf('{v} is out', { v: S.held[id] }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
+        ...(twoBuilds(id) ? [{ label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
         { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: t('Its play time on this PC starts again from zero'), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
@@ -4198,7 +4197,7 @@
           { label: t('Clear it'), sub: a.help, icon: 'bin', run },
         ]);
       }
-      case 'more': sfx('open'); return loadStartWith(id).then(() => gameSheet(id));
+      case 'more': return openGameSheet(id);
       case 'about': sfx('open'); return go('about');
       case 'support': sfx('select'); return invoke('open_url', { url: SUPPORT }).catch(fail);
       case 'star': return starSheet();
@@ -4430,7 +4429,7 @@
         if (!TV.sheet) {
           // Options for the game in focus, or the page's game.
           const gid = (cur && (cur.dataset.hero || cur.dataset.goGame || (cur.dataset.tvact === 'stor' && cur.dataset.id))) || (GAMEVIEWS.includes(TV.view) && TV.arg);
-          if (gid) { sfx('open'); loadStartWith(gid).then(() => gameSheet(gid)); }
+          if (gid) openGameSheet(gid);
         }
         break;
       case 'y': {

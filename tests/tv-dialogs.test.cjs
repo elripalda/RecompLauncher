@@ -223,7 +223,7 @@ test('without the desktop\'s controller handling, up and down still scroll a dia
 });
 
 test('Big Picture picks a build with the controller, in a sheet of its own', () => {
-  assert.match(tvJs, /window\.tvPickBuild = \(id, builds, current, go, tag\) => \{/);
+  assert.match(tvJs, /window\.tvPickBuild = \(title, say, choices, go\) => \{/);
 });
 
 test('every Big Picture hook the desktop asks for is there in tv.js', () => {

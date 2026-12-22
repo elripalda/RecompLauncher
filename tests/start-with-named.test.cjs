@@ -54,5 +54,6 @@ test('holding Play no longer opens Start With', () => {
 
 test('Big Picture has Start With at the top of the Options sheet, by the same rule', () => {
   assert.match(tv, /\.\.\.setupItem,\n.*\n.*\n\s+\.\.\.\(startWithList\(id\)\.length \? \[\{ label: t\('Start With'\)/);
-  assert.match(tv, /case 'more': sfx\('open'\); return loadStartWith\(id\)\.then\(\(\) => gameSheet\(id\)\);/);
+  assert.match(tv, /case 'more': return openGameSheet\(id\);/);
+  assert.match(tv, /function openGameSheet\(id\) {[^]*?loadStartWith\(id\)[^]*?\.then\(\(\) => gameSheet\(id\)\);/);
 });
