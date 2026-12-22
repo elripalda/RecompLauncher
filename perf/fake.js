@@ -21,7 +21,7 @@
     step('done', 1, 1);
   }
   const answers = {
-    get_state: () => ({ os: 'ios', arch: 'aarch64', version: '0.95.0-beta.2', site: 'https://recomplauncher.com', library: lib, settings, running: [], jobs: [] }),
+    get_state: () => ({ os: 'ios', arch: 'aarch64', version: '0.95.0-beta.2', site: 'https://recomplauncher.com', thumbs: 'https://recompstore.com/api/thumb.php', library: lib, settings, running: [], jobs: [] }),
     get_catalog: async () => { if (!cat) cat = await (await fetch('/rig/ios-catalog.json')).json(); return { data: cat, offline: false }; },
     save_settings: (a) => { if (a && a.settings) Object.assign(settings, a.settings); localStorage.setItem('rig-ui', JSON.stringify(settings.ui)); return settings; },
     save_ui: (a) => { Object.assign(settings.ui, (a && (a.ui || a.patch)) || {}); localStorage.setItem('rig-ui', JSON.stringify(settings.ui)); return settings; },

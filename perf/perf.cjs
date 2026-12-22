@@ -47,6 +47,13 @@ function memory(p) {
   for (const k of ['web', 'gpu', 'app', 'screen']) { if (!p[k]) continue; const r = spawnSync('sudo', ['footprint', String(p[k].pid)], { encoding: 'utf8', timeout: 30000 }); const t = (r.stdout || '') + (r.stderr || ''); const m = /[Ff]ootprint:\s*([\d.]+)\s*(KB|MB|GB)/.exec(t); all[k] = m ? Math.round(+m[1] * ({ KB: 1 / 1024, MB: 1, GB: 1024 })[m[2]]) : t.slice(0, 80); if (k !== 'screen') all[k + 'Top'] = t.split('\n').filter((l) => /^\s*[\d.]+ (MB|GB)/.test(l)).slice(0, 9).map((l) => l.trim().replace(/\s+/g, ' ')).join(' | '); }
   return all;
 }
+// What the web process holds, by size: a picture's and a layer's show in how big each piece is.
+function pieces(p) {
+  if (!p.web) return '';
+  const t = spawnSync('sudo', ['vmmap', '--wide', String(p.web.pid)], { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 27 }).stdout || '', by = {};
+  for (const l of t.split('\n')) { const m = /^(\S.*?)\s+[0-9a-f]+-[0-9a-f]+\s+\[\s*([\d.]+)([KMG])\s+([\d.]+)([KMG])/.exec(l); if (!m) continue; const kb = m[2] * { K: 1, M: 1024, G: 1048576 }[m[3]], res = m[4] * { K: 1, M: 1024, G: 1048576 }[m[5]]; if (kb < 200 || !res || !/ALLOCATE|IOSurface|IOAccel|CoreAnim|CG|Image|shared/i.test(m[1])) continue; const k = `${m[1].trim()} ${Math.round(kb)}K`; (by[k] = by[k] || { n: 0, kb: 0 }).n++; by[k].kb += res; }
+  return Object.entries(by).sort((a, b) => b[1].kb - a[1].kb).slice(0, 16).map(([k, v]) => `${v.n}x ${k} = ${Math.round(v.kb / 1024)} MB`).join(' | ');
+}
 const memLine = (m) => `web ${m.web} MB  gpu ${m.gpu} MB  app ${m.app} MB  screen ${m.screen} MB`;
 const g = (id, name) => { const now = Date.now() / 1000; return { id, name, repo: 'x/y', tag: 'v1', version: '1', path: '/x', inside: true, installed_at: now - 9e4, updated_at: now - 9e4, played_secs: 5400, last_played: now - 500, size: 35e6 }; };
 const lib = { techmino: g('techmino', 'Techmino'), dusklight: g('dusklight', 'Dusklight'), gen1recomp: g('gen1recomp', 'G1R Deluxe'), devilutionx: g('devilutionx', 'DevilutionX'), vcmi: g('vcmi', 'VCMI') };
@@ -92,10 +99,16 @@ async function one(name, v) {
     if (v.sample && /open a game/.test(what)) for (const k of ['web', 'app', 'gpu']) if (a[k]) spawn('sudo', ['sample', String(a[k].pid), '5', '-mayDie', '-file', path.join(path.resolve(out), `${tag}-${mode}-${k}.sample`)], { stdio: 'ignore' });
     try { await page(code, { n: times }, 90000); } catch (e) { trouble = '  STOPPED: ' + e.message; }
     b = procs(); const f = await page('return window.__watched();');
-    log(`${what} x${times}, ms each: ${cost(a, b, times)}   frames ${f.frames} in ${((Date.now() - t) / 1000).toFixed(1)} s, late ${f.late}, lost ${Math.round(f.lost / times)} ms each, worst ${f.worst.join(' ')}${trouble}`);
+    const after = memory(procs());
+    log(`${what} x${times}, ms each: ${cost(a, b, times)}   frames ${f.frames} in ${((Date.now() - t) / 1000).toFixed(1)} s, late ${f.late}, lost ${Math.round(f.lost / times)} ms each, worst ${f.worst.join(' ')}  -> web ${after.web} MB${trouble}`);
   }
   if (v.film) { const file = path.join(out, `${tag}-${mode}.mp4`); const rec = spawn('xcrun', ['simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', file], { stdio: 'ignore' }); await sleep(2500); await page(MOVES[mode][1][2], { n: 2 }).catch(() => {}); await page(MOVES[mode][2][2], { n: 1 }).catch(() => {}); rec.kill('SIGINT'); await sleep(2500); }
+  log('pieces: ' + pieces(procs()));
+  // Once more round: what stays the same the second time isn't piling up.
+  for (const [what, times, code] of MOVES[mode].slice(0, 3)) { try { await page(code, { n: times }, 90000); } catch (e) { log('STOPPED: ' + e.message); } const x = memory(procs()); log(`again, ${what}: web ${x.web} MB`); }
   await sleep(3000);
+  log('pieces: ' + pieces(procs()));
+  log('page: ' + JSON.stringify(await page('const im = [...document.images]; return { nodes: document.getElementsByTagName("*").length, images: im.length, loaded: im.filter((i) => i.naturalWidth).length, different: new Set(im.map((i) => i.currentSrc)).size, mb: Math.round(im.reduce((n, i) => n + i.naturalWidth * i.naturalHeight * 4, 0) / 1048576) };')));
   m = memory(procs()); log(`memory, after the moves: ${memLine(m)}`);
   for (const k of ['web', 'gpu', 'app']) log(`   ${k}: ${m[k + 'Top']}`);
   spawnSync('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=jpeg', path.join(out, `${tag}-${mode}-${name}.jpg`)], { timeout: 40000 });

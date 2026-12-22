@@ -1,2 +1,4 @@
-now bp as-is,phone-gone,no-shade-blur,no-copy,no-width
+now bp as-is
+new bp as-is
 now full as-is
+new full as-is

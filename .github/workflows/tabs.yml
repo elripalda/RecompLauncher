@@ -5,12 +5,12 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: tryout
+  group: tryout-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   try:
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
