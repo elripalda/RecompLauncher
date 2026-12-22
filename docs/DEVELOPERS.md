@@ -78,7 +78,9 @@ through us, and every release you publish reaches players the next time the laun
   plays the game from a plain folder (see [AppImages](#appimages)), so it has to run from wherever
   it's unpacked: see [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
   A tarball (`.tar.gz`, `.tar.xz` or `.tar.zst`) is only a backup, for when there's no AppImage or
-  it won't unpack.
+  it won't unpack. If you ship one, put `recomplauncher.json` at its top too, and list its program
+  after the AppImage in `start.program` and `prepare.program`:
+  `["MyRecomp-x86_64.AppImage", "MyRecomp"]`.
 - **One folder on top is fine.** A zip with everything inside `MyRecomp-v1.2.0/` is unwrapped, so
   your program lands in the game's folder either way.
 - **Keep extras out of the way.** Files with `debug`, `symbols`, `pdb` or `source` in the name, and
