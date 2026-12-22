@@ -3208,6 +3208,10 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
     if !exe.is_file() {
         return None;
     }
+    // A Windows game on Linux: only the launcher starts it through Proton, with its prefix and saves.
+    if proton::needed_for(&exe) {
+        return None;
+    }
     // A shortcut can only carry arguments: variables or a wrapper command in the launch options need the launcher.
     let player = launch_options::parse(&g.args).ok()?;
     if !player.env.is_empty() || !player.wrapper.is_empty() {
@@ -4355,7 +4359,7 @@ fn start_game_with_monitor_context(
             flatpak::command(&app_id)
         }
         // A Windows program (or script) on Linux: through Proton (or Wine).
-        "exe" | "cmd" | "bat" if !cfg!(windows) => match proton::runner() {
+        _ if proton::needed_for(&exe) => match proton::runner() {
             Some(r) => proton::command(&r, &st.dir, &exe),
             None => return Err(Error::Msg("This is a Windows version, and it needs Proton to play on Linux. Settings → General → GE-Proton installs it in one press, then press Play again.".into())),
         },
@@ -4375,7 +4379,7 @@ fn start_game_with_monitor_context(
     // Started from a Steam shortcut: Steam's overlay goes back for the game, so Steam Link and
     // Remote Play can stream its window.
     #[cfg(target_os = "linux")]
-    if !matches!(ext.as_str(), "exe" | "cmd" | "bat") {
+    if !proton::needed_for(&exe) {
         sysenv::steam_overlay_for_game(&mut cmd, from.steam.as_ref());
     }
     cmd.args(&args).current_dir(&cwd).kill_on_drop(false);
@@ -4400,8 +4404,7 @@ fn start_game_with_monitor_context(
     if let Some(data) = profile_of(&st, id, &g).map(|_| profile::data_dir(&g.path)) {
         let _ = std::fs::create_dir_all(&data);
         let shown = data.to_string_lossy().to_string();
-        let through_proton = !cfg!(windows) && matches!(ext.as_str(), "exe" | "cmd" | "bat");
-        cmd.env("RECOMPLAUNCHER_DATA", if through_proton { profile::wine_path(&shown) } else { shown });
+        cmd.env("RECOMPLAUNCHER_DATA", if proton::needed_for(&exe) { profile::wine_path(&shown) } else { shown });
     }
     // The PC is older than the game says it needs: said, so a game that won't start isn't a mystery,
     // but it still starts (the developer may be wrong, or the PC may manage).
@@ -9591,13 +9594,7 @@ fn say_why_it_stopped() {
         }
         let what = info.payload().downcast_ref::<String>().cloned().or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
         trail::note(format!("The launcher stopped: {what}"));
-        // Every window that fails to open reads "failed to create webview: WebView2 error", so the
-        // text can't tell a missing WebView2 from anything else: ask WebView2 for its version.
-        let text = if webview2_missing() {
-            format!("RecompLauncher couldn't open its window, because Microsoft Edge WebView2 isn't installed on this PC.\n\nInstall the WebView2 Runtime from Microsoft (search for \"WebView2 Runtime\"), then open RecompLauncher again.\n\n{what}")
-        } else {
-            format!("RecompLauncher couldn't start.\n\n{what}\n\nPlease report this at https://github.com/elripalda/RecompLauncher/issues and attach launcher-trail.log from %APPDATA%\\com.recomplauncher.app.")
-        };
+        let text = start_box_text(&what, webview2_version());
         #[link(name = "user32")]
         extern "system" {
             fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
@@ -9610,15 +9607,44 @@ fn say_why_it_stopped() {
     }));
 }
 
-/// True only when WebView2 says for sure it isn't there. It asks from a thread of its own: a panic
-/// inside the panic hook would end the launcher without the box, and a helper's panic only fails
-/// the join. Anything it can't tell counts as not missing.
+/// WebView2's answer to which version it is, or None when it gave none. It asks from a thread of
+/// its own: a panic inside the panic hook would end the launcher without the box, and a helper's
+/// panic only fails the join.
 #[cfg(windows)]
-fn webview2_missing() -> bool {
-    let Ok(asking) = std::thread::Builder::new().spawn(tauri::webview_version) else {
-        return false;
+fn webview2_version() -> Option<Result<String, String>> {
+    let asking = std::thread::Builder::new().spawn(tauri::webview_version).ok()?;
+    asking.join().ok().map(|r| r.map_err(|e| e.to_string()))
+}
+
+/// The errors from creating WebView2 that installing or repairing its runtime fixes. "Access denied"
+/// (0x80070005) and "server execution failed" (0x80080005) stay out: a locked data folder or a busy
+/// PC gives them too.
+#[cfg(any(windows, test))]
+const WEBVIEW2_BROKEN: [&str; 4] = [
+    "0x80070002", // File not found: its runtime isn't where it should be.
+    "0x800700c1", // Not a valid Windows program: a file of its runtime is damaged.
+    "0x800700d8", // Made for another kind of processor: the wrong runtime for this PC.
+    "0x8007064e", // Product uninstalled: the version it was using is gone.
+];
+
+/// What the box says when the launcher stopped before its window opened. Every window that fails to
+/// open reads "failed to create webview: WebView2 error", so the text alone can't tell a missing
+/// WebView2 from anything else. WebView2 is missing or damaged when it says it isn't there (no
+/// version, or an empty one), or when creating it failed with one of WEBVIEW2_BROKEN, even if the
+/// version question still answers. Anything else is for a report.
+#[cfg(any(windows, test))]
+fn start_box_text(what: &str, version: Option<Result<String, String>>) -> String {
+    let no_version = match &version {
+        Some(Ok(v)) => v.trim().is_empty(),
+        Some(Err(_)) => true,
+        None => false,
     };
-    matches!(asking.join(), Ok(Err(_)))
+    let said = what.to_lowercase();
+    let broken = said.contains("webview") && WEBVIEW2_BROKEN.iter().any(|code| said.contains(code));
+    if no_version || broken {
+        return format!("RecompLauncher couldn't open its window, because Microsoft Edge WebView2 is missing or damaged on this PC.\n\nIf it's missing, install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/\n\nIf it's damaged, repair it in Settings > Apps > Installed apps > Microsoft Edge WebView2 Runtime > Modify > Repair. If it isn't listed there, download it from the address above, right-click the file and choose Run as administrator. This needs the internet, and Windows may ask for administrator permission.\n\nThen open RecompLauncher again.\n\n{what}");
+    }
+    format!("RecompLauncher couldn't start.\n\n{what}\n\nPlease report this at https://github.com/elripalda/RecompLauncher/issues and attach launcher-trail.log from %APPDATA%\\com.recomplauncher.app.")
 }
 
 /// Where what a game printed on its last start is kept.
@@ -17805,6 +17831,57 @@ mod tests {
     #[test]
     fn a_setup_step_that_printed_nothing_shows_only_its_code() {
         assert_eq!(step_failed("2", ""), "Its setup step stopped with code 2.");
+    }
+
+    fn assert_says_install_or_repair(text: &str) {
+        assert!(text.contains("install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/"), "{text}");
+        assert!(text.contains("Settings > Apps > Installed apps > Microsoft Edge WebView2 Runtime > Modify > Repair"), "{text}");
+        assert!(text.contains("If it isn't listed there, download it from the address above, right-click the file and choose Run as administrator."), "{text}");
+        assert!(!text.contains("Please report this"), "{text}");
+    }
+
+    // #866: creating WebView2 failed with "file not found", while its version still answered.
+    #[test]
+    fn a_webview2_that_cant_be_found_says_to_install_or_repair_it() {
+        let what = "Failed to setup app: runtime error: failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x80070002), message: \"The system cannot find the file specified.\" })";
+        let text = start_box_text(what, Some(Ok("131.0.2903.70".into())));
+        assert_says_install_or_repair(&text);
+    }
+
+    /// The box for a WebView2 that answers its version, but fails with this error when it's created.
+    fn start_box_for_error(code: &str) -> String {
+        let what = format!("Failed to setup app: runtime error: failed to create webview: WebView2 error: WindowsError(Error {{ code: HRESULT({code}), message: \"\" }})");
+        start_box_text(&what, Some(Ok("131.0.2903.70".into())))
+    }
+
+    #[test]
+    fn a_webview2_with_a_damaged_file_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x800700C1"));
+    }
+
+    #[test]
+    fn a_webview2_for_another_processor_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x800700D8"));
+    }
+
+    #[test]
+    fn a_webview2_that_was_uninstalled_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x8007064E"));
+    }
+
+    #[test]
+    fn errors_webview2_isnt_to_blame_for_ask_for_a_report() {
+        for code in ["0x80070578", "0x80080005", "0x80070005"] {
+            let text = start_box_for_error(code);
+            assert!(text.starts_with("RecompLauncher couldn't start."), "{text}");
+            assert!(text.contains("Please report this"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_webview2_without_a_version_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_text("failed to create webview: WebView2 error", Some(Ok(String::new()))));
+        assert_says_install_or_repair(&start_box_text("failed to create webview: WebView2 error", Some(Err("not found".into()))));
     }
 
     #[test]
