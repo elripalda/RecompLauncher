@@ -18,7 +18,7 @@ test('the shortcut-failed event opens the window', () => {
 test('the window is failedWindow, titled Game Not Started, with the whole message', () => {
   const calls = [];
   const failedWindow = (...args) => { calls.push(args); return Promise.resolve('ok'); };
-  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow, wrapperSaid: () => '', startSaid: () => '' });
+  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow, unsignedSaid: () => '', wrapperSaid: () => '', startSaid: () => '' });
   shortcutFailed('Your cloud save couldn\'t be put in place.\nThe game is running from its folder.');
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'Game Not Started');
@@ -28,9 +28,17 @@ test('the window is failedWindow, titled Game Not Started, with the whole messag
 test('a shortcut whose wrapper didn\'t start names the wrapper', () => {
   const calls = [];
   const wrapperSaid = (msg) => (msg === 'WRAPPER_MISSING|gamemoderun' ? 'gamemoderun isn\'t on this PC.' : '');
-  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow: (...args) => calls.push(args), wrapperSaid, startSaid: () => '' });
+  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow: (...args) => calls.push(args), unsignedSaid: () => '', wrapperSaid, startSaid: () => '' });
   shortcutFailed('WRAPPER_MISSING|gamemoderun');
   assert.deepEqual(calls, [['Game Not Started', 'gamemoderun isn\'t on this PC.']]);
+});
+
+test('a shortcut whose game Smart App Control blocked says so in words, not the code', () => {
+  const calls = [];
+  const unsignedSaid = (msg) => (msg === 'GAME_UNSIGNED|hopper.exe' ? 'Smart App Control blocked hopper.exe.' : '');
+  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow: (...args) => calls.push(args), unsignedSaid, wrapperSaid: () => '', startSaid: () => '' });
+  shortcutFailed('GAME_UNSIGNED|hopper.exe');
+  assert.deepEqual(calls, [['Game Not Started', 'Smart App Control blocked hopper.exe.']]);
 });
 
 // A start that wasn't set up, or couldn't run, answers with a tag and its details (play in lib.rs:
@@ -45,7 +53,7 @@ const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
 function windowSays(msg) {
   const shown = [];
   const ask = (title, text) => { shown.push(text); return Promise.resolve('ok'); };
-  const page = { t: String, tf: fill, N_: String, esc: String, ask, wrapperSaid: () => '', BUILD_CUT: 'Its last build didn\'t finish. Set it up again before you play.', cleanMsg: (m) => m.replace(/^BLOCKED\|[^|]*\|/, '') };
+  const page = { t: String, tf: fill, N_: String, esc: String, ask, unsignedSaid: () => '', wrapperSaid: () => '', BUILD_CUT: 'Its last build didn\'t finish. Set it up again before you play.', cleanMsg: (m) => m.replace(/^BLOCKED\|[^|]*\|/, '') };
   runInNewContext(`${windowSrc}\n${saidSrc}\n${src}\nshortcutFailed(${JSON.stringify(msg)})`, page);
   return shown[0].match(/^<p>(.*?)<\/p>/)[1];
 }

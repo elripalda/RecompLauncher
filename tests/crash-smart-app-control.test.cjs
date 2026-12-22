@@ -34,3 +34,9 @@ test('another Windows error number is not a block', () => {
 test('a longer number that starts the same is not a block', () => {
   assert.ok(!blockedByWindows(1, 'game: request failed (os error 45512)'));
 });
+
+test('the crash window says the recomp was blocked, then what to do about it', () => {
+  const said = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
+  const text = new Function('N_', 'tf', `${said}\nreturn unsignedText('CRASH');`)(String, String);
+  assert.ok(text.startsWith('Smart App Control (or an app policy on this PC) blocked this recomp, because it isn\'t signed. Ask the game\'s developer to sign it. '));
+});
