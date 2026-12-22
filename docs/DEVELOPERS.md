@@ -922,7 +922,8 @@ are the pack's project art: they show with Show Game Names on too, and only a pi
 picked goes before them.
 
 When fewer than two of a pack's games have a cover, there's no collage and the website's ordinary
-cover shows. A game with no picture of its own shows its name, not the pack's cover.
+cover shows. A game with no cover of its own shows the one you made for the pack. Without that, or
+with Show Game Names on, it shows its name.
 
 **One game in several editions.** List each console's copy as an entry, give every entry its own
 `console`, and name the first entry in the others' `edition_of`:
