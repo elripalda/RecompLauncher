@@ -4278,5 +4278,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "I plugin aggiungono pagine, strumenti e negozi di mod. Ognuno gira isolato, può fare solo ciò che ha chiesto e ti chiede il permesso prima di scaricare qualcosa o di collegarsi a un sito nuovo.",
  "That isn't a Thunderstore mod.": "Quella non è una mod di Thunderstore.",
  "That mod needs too many others to install from here.": "Quella mod ha bisogno di troppe altre per installarla da qui.",
- "That plugin doesn't add that mod store.": "Quel plugin non aggiunge quel negozio di mod."
+ "That plugin doesn't add that mod store.": "Quel plugin non aggiunge quel negozio di mod.",
+ "Editions": "Edizioni",
+ "1 edition": "1 edizione",
+ "{n} editions": "{n} edizioni",
+ "{console} edition": "Edizione {console}",
+ "Also on {consoles}": "Anche su {consoles}",
+ "To play another, use Options → Change Edition…": "Per giocarne un'altra, usa Opzioni → Cambia edizione…",
+ "To play another, use \"…\" → Change Edition…": "Per giocarne un'altra, usa «…» → Cambia edizione…"
 }

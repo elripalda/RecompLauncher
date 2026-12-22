@@ -266,6 +266,20 @@ input.sw:disabled{opacity:.45;cursor:default}
 .con-row.con-rest{opacity:.7;font-weight:700}
 body.light .con-pop{background:#fff;color:#0C1420;border-color:rgba(14,22,38,.12);box-shadow:0 12px 28px rgba(14,22,38,.18)}
 body.nonames .tile .con-line{display:none}
+/* A game in several editions: the edition played has its dot in front of the stack with a thin ring
+   in the text colour, so it reads without telling the colours apart. Its list has room for a
+   console's whole name, and ends with where to change it. */
+.con-dot.played,.con-dots .con-dot.played{box-shadow:0 0 0 1px var(--ink)}
+.con-pop.eds{max-width:400px}
+.con-pop.eds .con-row b{flex:none}
+.con-row.con-hint{font-weight:600;white-space:normal;padding-top:6px;margin-top:2px;border-top:1px solid rgba(244,248,252,.12)}
+body.light .con-row.con-hint{border-top-color:rgba(14,22,38,.1)}
+/* The game page's kick holds that line in the kick's own type. */
+.gp-name .kick.ed-kick{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gp-name .ed-kick .con-line{position:relative;display:inline-flex;align-items:center;gap:7px;min-width:0;cursor:default;border-radius:6px}
+.gp-name .ed-kick .con-more{color:inherit;opacity:.75}
+.gp-name .ed-kick .con-line:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.gp-name .kick-sep{opacity:.8}
 .badge{position:absolute;height:24px;padding:0 9px;border-radius:8px;display:flex;align-items:center;gap:5px;font:700 11px Figtree,sans-serif;letter-spacing:.01em;z-index:2}
 .badge.tr{top:9px;right:9px;color:var(--bg);background:var(--cyan)}
 .badge.tl{top:9px;left:9px;color:var(--ink);background:rgba(6,11,21,.72);backdrop-filter:blur(8px);border:1px solid rgba(244,248,252,.14)}

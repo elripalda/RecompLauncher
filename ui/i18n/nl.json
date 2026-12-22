@@ -4278,5 +4278,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plug-ins voegen pagina's, tools en modwinkels toe. Elke plug-in draait afgeschermd, kan alleen doen waar hij om vroeg, en vraagt het je voordat hij iets downloadt of verbinding maakt met een nieuwe site.",
  "That isn't a Thunderstore mod.": "Dat is geen Thunderstore-mod.",
  "That mod needs too many others to install from here.": "Die mod heeft te veel andere mods nodig om hier te installeren.",
- "That plugin doesn't add that mod store.": "Die plug-in voegt die modwinkel niet toe."
+ "That plugin doesn't add that mod store.": "Die plug-in voegt die modwinkel niet toe.",
+ "Editions": "Edities",
+ "1 edition": "1 editie",
+ "{n} editions": "{n} edities",
+ "{console} edition": "{console}-editie",
+ "Also on {consoles}": "Ook op {consoles}",
+ "To play another, use Options → Change Edition…": "Om een andere te spelen: Opties → Editie wisselen…",
+ "To play another, use \"…\" → Change Edition…": "Om een andere te spelen: \"…\" → Editie wisselen…"
 }

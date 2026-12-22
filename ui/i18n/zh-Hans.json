@@ -4278,5 +4278,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "插件可添加页面、工具和模组商店。每个插件都在隔离环境中运行，只能做它申请过的事，并且在下载任何内容或连接新网站之前都会先问你。",
  "That isn't a Thunderstore mod.": "这不是 Thunderstore 的模组。",
  "That mod needs too many others to install from here.": "该模组需要的其他模组太多，无法从这里安装。",
- "That plugin doesn't add that mod store.": "该插件不添加该模组商店。"
+ "That plugin doesn't add that mod store.": "该插件不添加该模组商店。",
+ "Editions": "版本",
+ "1 edition": "1 个版本",
+ "{n} editions": "{n} 个版本",
+ "{console} edition": "{console} 版",
+ "Also on {consoles}": "也有 {consoles} 版",
+ "To play another, use Options → Change Edition…": "要玩其他版本，请用 选项 → 更换版本…",
+ "To play another, use \"…\" → Change Edition…": "要玩其他版本，请用“…”→ 更换版本…"
 }

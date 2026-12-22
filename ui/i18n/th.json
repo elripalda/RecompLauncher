@@ -4278,5 +4278,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "ปลั๊กอินเพิ่มหน้า เครื่องมือ และร้านม็อด แต่ละตัวทำงานแยกส่วน ทำได้เฉพาะสิ่งที่ขอไว้ และจะถามคุณก่อนดาวน์โหลดอะไรหรือเชื่อมต่อกับเว็บไซต์ใหม่",
  "That isn't a Thunderstore mod.": "นั่นไม่ใช่ม็อดจาก Thunderstore",
  "That mod needs too many others to install from here.": "ม็อดนั้นต้องใช้ม็อดอื่นมากเกินไปจนติดตั้งจากที่นี่ไม่ได้",
- "That plugin doesn't add that mod store.": "ปลั๊กอินนั้นไม่ได้เพิ่มร้านม็อดนั้น"
+ "That plugin doesn't add that mod store.": "ปลั๊กอินนั้นไม่ได้เพิ่มร้านม็อดนั้น",
+ "Editions": "ฉบับ",
+ "1 edition": "1 ฉบับ",
+ "{n} editions": "{n} ฉบับ",
+ "{console} edition": "ฉบับ {console}",
+ "Also on {consoles}": "มีบน {consoles} ด้วย",
+ "To play another, use Options → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ ตัวเลือก → เปลี่ยนฉบับ…",
+ "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…"
 }

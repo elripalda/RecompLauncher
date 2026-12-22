@@ -4028,5 +4028,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Τα πρόσθετα προσθέτουν σελίδες, εργαλεία και καταστήματα mod. Το καθένα τρέχει απομονωμένο, μπορεί να κάνει μόνο ό,τι ζήτησε και σε ρωτά πριν κατεβάσει οτιδήποτε ή συνδεθεί σε νέο ιστότοπο.",
  "That isn't a Thunderstore mod.": "Αυτό δεν είναι mod του Thunderstore.",
  "That mod needs too many others to install from here.": "Αυτό το mod χρειάζεται πάρα πολλά άλλα για να εγκατασταθεί από εδώ.",
- "That plugin doesn't add that mod store.": "Αυτό το πρόσθετο δεν προσθέτει αυτό το κατάστημα mod."
+ "That plugin doesn't add that mod store.": "Αυτό το πρόσθετο δεν προσθέτει αυτό το κατάστημα mod.",
+ "Editions": "Εκδόσεις",
+ "1 edition": "1 έκδοση",
+ "{n} editions": "{n} εκδόσεις",
+ "{console} edition": "Έκδοση {console}",
+ "Also on {consoles}": "Επίσης για {consoles}",
+ "To play another, use Options → Change Edition…": "Για να παίξεις άλλη, πήγαινε Επιλογές → Αλλαγή έκδοσης…",
+ "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…"
 }

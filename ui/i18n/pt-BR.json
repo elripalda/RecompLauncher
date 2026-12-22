@@ -4263,5 +4263,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins adicionam páginas, ferramentas e lojas de mods. Cada um roda isolado, só pode fazer o que pediu e pergunta a você antes de baixar qualquer coisa ou se conectar a um site novo.",
  "That isn't a Thunderstore mod.": "Isso não é um mod do Thunderstore.",
  "That mod needs too many others to install from here.": "Esse mod precisa de outros demais para ser instalado daqui.",
- "That plugin doesn't add that mod store.": "Esse plugin não adiciona essa loja de mods."
+ "That plugin doesn't add that mod store.": "Esse plugin não adiciona essa loja de mods.",
+ "To play another, use Options → Change Edition…": "Para jogar outra, use Opções → Trocar edição…",
+ "To play another, use \"…\" → Change Edition…": "Para jogar outra, use \"…\" → Trocar edição…"
 }
