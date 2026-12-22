@@ -120,6 +120,15 @@ mod tests {
         assert_eq!(check(&scan("green"), None, "from-the-backup.zip", &TOOLS.to_uppercase()).0, Verdict::Ok);
     }
 
+    /// Dusklight v2.0.3: the site scanned only the Windows zip. A Linux or Mac player gets another file.
+    #[test]
+    fn a_build_for_a_system_the_store_never_scanned_is_not_checked() {
+        let link = format!("https://www.virustotal.com/gui/file/{TOOLS}");
+        let scan = json!({ "files": [{ "name": "Dusklight-v2.0.3-win32-x86_64.zip", "for": ["windows"], "verdict": "green", "link": link }] });
+        assert_eq!(check(&scan, None, "Dusklight-v2.0.3-linux-x86_64.AppImage", GAME), (Verdict::None, String::new()));
+        assert_eq!(check(&scan, None, "Dusklight-v2.0.3-linux-x86_64.AppImage", "").0, Verdict::None);
+    }
+
     #[test]
     fn a_file_scanned_without_a_report_takes_its_sha_from_the_games_list() {
         let scan = json!({ "files": [{ "name": "Big.zip", "verdict": "green", "scanner": "clamav" }] });
