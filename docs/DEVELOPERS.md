@@ -964,7 +964,7 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   `<recomp id>--<id>`, used for its achievements, play time and links
   (`recomplauncher://game/<recomp id>--<id>`). Once players have it, keep each id: a changed id
   is a new game to them. When recomplauncher.com already lists your games, use the ids it shows.
-- `name`: shown on its tile.
+- `name`: shown on its tile. Keep it to 120 characters: recomplauncher.com cuts off the rest.
 - `args`: added after `start.args` when this game is played. Without them Play opens your own
   menu, and the tile says to pick the game there. They can carry this game's files with
   `{input:id}`, and the [paths](#paths) like `{data}` and `{install}`, as `start.args` can; an
@@ -994,11 +994,9 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 - `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
   another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
-With one game or none, the release shows as one game, as before. Put the list in your own file:
-recomplauncher.com reads it from your release, and the launcher uses that list. While a release
-has no list, recomplauncher.com may keep one for it, but only as a stopgap. That list can't make
-a game an edition of another (`edition_of` counts only in your own file), and it can fall behind
-your releases. Launchers older than 0.90 Beta 36 skip the list and show one tile.
+With one game or none, the release shows as one game, as before. Put the list in
+the file in your release: a pack's games come only from there. Launchers older than 0.90 Beta 36
+skip the list and show one tile.
 
 #### Editions: one game for several consoles
 
@@ -1023,9 +1021,8 @@ another edition), and each edition has its own `console`, a different one each. 
 stands for the whole game: the launcher keeps the player's pick under it. Once the game is out, keep
 that id: don't rename or drop the first entry, and add new editions after it. An `edition_of` that
 doesn't fit (an id that isn't in your list, a missing `console`, two editions for the same console)
-is left out, and its entry shows as a game of its own; the developer tools say why. Only
-your own list groups editions, never the one on recomplauncher.com. Launchers older than 0.95 Beta 2
-show each edition as a game of its own.
+is left out, and its entry shows as a game of its own; the developer tools say why. Launchers older
+than 0.95 Beta 2 show each edition as a game of its own.
 
 ### `system`: what your game needs from the PC
 
@@ -1968,9 +1965,9 @@ The launcher has tools for this. In Settings, open Developers and turn on Develo
 Add `"name"` to your file and the local build goes by that name.
 
 If you'd rather check a release the way players get it, install it from the Catalog and open its
-page. A file the launcher can't read is skipped, and the built-in one (if any) is used instead.
+page. A file the launcher can't read is skipped whole, and the Launcher Support box says so.
 
-Stuck, or want us to write the file with you? Open an issue, or send us your file.
+Stuck? Open an issue and we'll help.
 
 ## Achievements
 
