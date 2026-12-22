@@ -4270,5 +4270,12 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "스토어에서 이 파일을 스캔하지 않았습니다. 파일에 문제가 있다는 뜻은 아닙니다.",
  "Linux Build": "Linux 빌드",
  "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "이 릴리스에는 Linux 빌드와 Windows 빌드가 있습니다. 대부분의 플레이어에게는 Linux 빌드가 가장 좋고, Windows 빌드는 Proton으로 실행됩니다. 나중에 빌드 변경에서 바꿀 수 있습니다.",
- "The Linux build, or the Windows one through Proton": "Linux 빌드 또는 Proton으로 실행하는 Windows 빌드"
+ "The Linux build, or the Windows one through Proton": "Linux 빌드 또는 Proton으로 실행하는 Windows 빌드",
+ "Editions": "에디션",
+ "1 edition": "에디션 1개",
+ "{n} editions": "에디션 {n}개",
+ "{console} edition": "{console} 에디션",
+ "Also on {consoles}": "{consoles}에도 있음",
+ "To play another, use Options → Change Edition…": "다른 에디션을 플레이하려면 옵션 → 에디션 변경…",
+ "To play another, use \"…\" → Change Edition…": "다른 에디션을 플레이하려면 \"…\" → 에디션 변경…"
 }

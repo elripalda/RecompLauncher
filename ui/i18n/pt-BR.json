@@ -4255,5 +4255,7 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "A loja não analisou este arquivo. Isso não significa que haja algo errado com ele.",
  "Linux Build": "Versão para Linux",
  "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Este lançamento tem uma versão para Linux e outra para Windows. A de Linux é a melhor para a maioria dos jogadores, e a de Windows roda pelo Proton. Dá para trocar depois em Trocar build.",
- "The Linux build, or the Windows one through Proton": "A versão para Linux, ou a de Windows pelo Proton"
+ "The Linux build, or the Windows one through Proton": "A versão para Linux, ou a de Windows pelo Proton",
+ "To play another, use Options → Change Edition…": "Para jogar outra, use Opções → Trocar edição…",
+ "To play another, use \"…\" → Change Edition…": "Para jogar outra, use \"…\" → Trocar edição…"
 }

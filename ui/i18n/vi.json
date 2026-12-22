@@ -4270,5 +4270,12 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Cửa hàng chưa quét tệp này. Điều đó không có nghĩa là tệp có vấn đề.",
  "Linux Build": "Bản dựng Linux",
  "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Bản phát hành này có một bản dựng Linux và một bản dựng Windows. Bản dựng Linux phù hợp nhất với hầu hết người chơi, còn bản dựng Windows chạy qua Proton. Bạn có thể đổi sau bằng Đổi bản dựng.",
- "The Linux build, or the Windows one through Proton": "Bản dựng Linux, hoặc bản dựng Windows qua Proton"
+ "The Linux build, or the Windows one through Proton": "Bản dựng Linux, hoặc bản dựng Windows qua Proton",
+ "Editions": "Ấn bản",
+ "1 edition": "1 ấn bản",
+ "{n} editions": "{n} ấn bản",
+ "{console} edition": "Ấn bản {console}",
+ "Also on {consoles}": "Cũng có trên {consoles}",
+ "To play another, use Options → Change Edition…": "Để chơi ấn bản khác, vào Tùy chọn → Đổi ấn bản…",
+ "To play another, use \"…\" → Change Edition…": "Để chơi ấn bản khác, vào \"…\" → Đổi ấn bản…"
 }

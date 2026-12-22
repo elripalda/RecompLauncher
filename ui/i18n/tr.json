@@ -4270,5 +4270,12 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Mağaza bu dosyayı taramadı. Bu, dosyada bir sorun olduğu anlamına gelmez.",
  "Linux Build": "Linux derlemesi",
  "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Bu sürümün bir Linux derlemesi ve bir Windows derlemesi var. Linux derlemesi çoğu oyuncu için en iyisidir, Windows derlemesi ise Proton ile çalışır. Daha sonra Derlemeyi değiştir ile geçiş yapabilirsiniz.",
- "The Linux build, or the Windows one through Proton": "Linux derlemesi veya Proton ile Windows derlemesi"
+ "The Linux build, or the Windows one through Proton": "Linux derlemesi veya Proton ile Windows derlemesi",
+ "Editions": "Baskılar",
+ "1 edition": "1 baskı",
+ "{n} editions": "{n} baskı",
+ "{console} edition": "{console} baskısı",
+ "Also on {consoles}": "Ayrıca {consoles} için",
+ "To play another, use Options → Change Edition…": "Başka birini oynamak için Seçenekler → Baskıyı değiştir…",
+ "To play another, use \"…\" → Change Edition…": "Başka birini oynamak için \"…\" → Baskıyı değiştir…"
 }

@@ -4270,5 +4270,12 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "ร้านค้ายังไม่ได้สแกนไฟล์นี้ แต่ไม่ได้หมายความว่าไฟล์มีปัญหา",
  "Linux Build": "บิลด์ Linux",
  "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "รุ่นนี้มีทั้งบิลด์ Linux และบิลด์ Windows บิลด์ Linux เหมาะกับผู้เล่นส่วนใหญ่ที่สุด ส่วนบิลด์ Windows เล่นผ่าน Proton เปลี่ยนภายหลังได้ด้วยเปลี่ยนบิลด์",
- "The Linux build, or the Windows one through Proton": "บิลด์ Linux หรือบิลด์ Windows ผ่าน Proton"
+ "The Linux build, or the Windows one through Proton": "บิลด์ Linux หรือบิลด์ Windows ผ่าน Proton",
+ "Editions": "ฉบับ",
+ "1 edition": "1 ฉบับ",
+ "{n} editions": "{n} ฉบับ",
+ "{console} edition": "ฉบับ {console}",
+ "Also on {consoles}": "มีบน {consoles} ด้วย",
+ "To play another, use Options → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ ตัวเลือก → เปลี่ยนฉบับ…",
+ "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…"
 }

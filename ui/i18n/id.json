@@ -4270,5 +4270,12 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Toko belum memindai file ini. Itu tidak berarti ada yang salah dengannya.",
  "Linux Build": "Build Linux",
  "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Rilis ini punya build Linux dan build Windows. Build Linux paling cocok untuk kebanyakan pemain, dan build Windows berjalan lewat Proton. Kamu bisa menggantinya nanti dengan Ganti build.",
- "The Linux build, or the Windows one through Proton": "Build Linux, atau build Windows lewat Proton"
+ "The Linux build, or the Windows one through Proton": "Build Linux, atau build Windows lewat Proton",
+ "Editions": "Edisi",
+ "1 edition": "1 edisi",
+ "{n} editions": "{n} edisi",
+ "{console} edition": "Edisi {console}",
+ "Also on {consoles}": "Juga di {consoles}",
+ "To play another, use Options → Change Edition…": "Untuk memainkan yang lain, buka Opsi → Ganti edisi…",
+ "To play another, use \"…\" → Change Edition…": "Untuk memainkan yang lain, buka \"…\" → Ganti edisi…"
 }
