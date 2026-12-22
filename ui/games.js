@@ -306,19 +306,20 @@ function editionConsoles(a, { page = false, tv = false } = {}) {
 }
 
 // What a tile's console line says, only from what the catalog sends: a game's console, every
-// edition's, every version's (the Catalog's Games view) or, for a pack's own tile, its games'.
-// { pack, cons, label, head, rows }: `rows` is the list its hover or focus opens ([] when the line
-// already says it all), `head` that list's heading. null when the line is off or there's no console.
+// edition's, every version's (the Catalog's Games view) or, for a pack's own tile, its games': the
+// one they share, or "5 Consoles" with their names as the list.
+// { pack, cons, label, head, rows }: `pack` is a pack on several consoles, `rows` the list its hover
+// or focus opens ([] when the line already says it all), `head` that list's heading. null when the
+// line is off or there's no console.
 // A game in several editions adds `edition` (see editionConsoles). `where`: { page } for the game
 // page's line, { tv } in Big Picture.
 function tileConsoles(a, where = {}) {
   if (!a || !conLineOn()) return null;
   // A row per console: a game or version in several editions has one for each of its consoles.
   const rowsOf = (x, name, fallback) => { const cs = x ? consolesOf(x) : []; return (cs.length ? cs : [fallback]).map((con) => ({ con, name })); };
-  if (isPackPage(a)) {
-    const games = gamesOf(a.id, a);
-    const rows = games.flatMap((g) => rowsOf(byId(a.id + GAME_SEP + g.id), g.name, a.origin));
-    return { pack: true, cons: [], label: tn(games.length, 'Pack · 1 game', 'Pack · {n} games'), head: '', rows };
+  if (manyConsoles(a)) {
+    const rows = shownConsoles(a).map((con) => ({ con, name: '' }));
+    return { pack: true, cons: [], label: consoleWords(a), head: '', rows };
   }
   const vg = a._game ? verGroup(a) : null;
   // A game in several editions names them, unless the Games view's tile lists its versions.
@@ -335,15 +336,13 @@ function tileConsoles(a, where = {}) {
 
 // A console's dot; `played`: the edition the player plays, ringed so it reads without its colour.
 const conDot = (o, played = false) => (conIdOk(o) ? `<i class="con-dot${played ? ' played' : ''}" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>` : '<i class="con-dot pack"></i>');
-// One row of the list: a pack's game then its console, or a console then the version's name.
-function conRow(m, r) {
-  const main = m.pack ? r.name : originName(r.con);
-  const side = m.pack ? originName(r.con) : r.name;
-  return `<span class="con-row">${conDot(r.con, !!r.played)}<b>${esc(main)}</b>${side ? `<small>${esc(side)}</small>` : ''}</span>`;
+// One row of the list: a console, then the version's or edition's name if it has one.
+function conRow(r) {
+  return `<span class="con-row">${conDot(r.con, !!r.played)}<b>${esc(originName(r.con))}</b>${r.name ? `<small>${esc(r.name)}</small>` : ''}</span>`;
 }
 // The line itself: a dot per console (three at most), the first one's name and "+N" for the rest,
-// or a pack's hollow dot. `cls`: con-line on the desktop, tv-con in Big Picture. `id`: for the tile's
-// aria-describedby, so a screen reader reads the line and its list with the game's name. `where`:
+// or a hollow dot for a pack on several consoles. `cls`: con-line on the desktop, tv-con in Big
+// Picture. `id`: for the tile's aria-describedby, so a screen reader reads the line and its list with the game's name. `where`:
 // { page } for a game page's line (only a game in several editions has one), { tv } in Big Picture.
 function consoleLine(a, cls = 'con-line', id = '', where = {}) {
   const m = where.page ? editionConsoles(a, where) : tileConsoles(a, where);
@@ -357,9 +356,9 @@ function consoleLine(a, cls = 'con-line', id = '', where = {}) {
   const more = m.cons.length > 1 && !counted ? `<span class="con-more">${esc(tf('+{n}', { n: m.cons.length - 1 }))}</span>` : '';
   const head = m.head ? `<span class="con-head">${esc(m.head)}</span>` : '';
   // A long list stops at CON_ROWS and says how many more, so it fits on the screen over the tile;
-  // a pack's page lists every game.
+  // a pack's page names every console.
   const rest = m.rows.length - CON_ROWS;
-  const shown = m.rows.slice(0, rest > 1 ? CON_ROWS : m.rows.length).map((r) => conRow(m, r)).join('');
+  const shown = m.rows.slice(0, rest > 1 ? CON_ROWS : m.rows.length).map(conRow).join('');
   const tail = rest > 1 ? `<span class="con-row con-rest">${esc(tf('+{n}', { n: m.rows.length - CON_ROWS }))}</span>` : '';
   const hint = ed && ed.hint ? `<span class="con-row con-hint">${esc(ed.hint)}</span>` : '';
   // An editions list ("eds") gets room for a console's whole name: the game's name is what shortens.

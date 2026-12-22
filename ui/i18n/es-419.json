@@ -4167,8 +4167,6 @@
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} desbloqueos están guardados en esta PC, pero el sitio web aún no conoce este juego, así que no están en tu perfil.",
  "{ready} of {total} ready": "{ready} de {total} listos",
  "Choose another file for {name}, or remove it.": "Elige otro archivo para {name} o quítalo.",
- "Pack · 1 game": "Pack · 1 juego",
- "Pack · {n} games": "Pack · {n} juegos",
  "+{n}": "+{n}",
  "Consoles Under Names": "Consolas bajo los nombres",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Una línea bajo el nombre de cada juego con su consola. Pasa el mouse por encima, o ve al juego, para ver cada edición, versión o juego de un pack. Desactivado mientras \"Etiquetas de Consola en las Portadas\" está activado.",

@@ -1527,7 +1527,7 @@ function tileBasedOn(a, conShown) {
   if (a.game) return `${DISC_S}<span>${esc(a.game)}</span>`;
   return conShown ? '' : `<span>${consoleHTML(a)}</span>`;
 }
-// The console line's list on the desktop (each edition, version or pack game): one floating box at
+// The console line's list on the desktop (each edition, version or pack console): one floating box at
 // the line, as a tile clips what spills out of it. On hover, and on keyboard focus of the tile, so
 // the versions count the Games view's line gave up stays in reach without a mouse.
 function conPopShow(line) {

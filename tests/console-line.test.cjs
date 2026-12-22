@@ -23,7 +23,7 @@ function fnTv(name) {
 const ORIGINS = [['n64', 'Nintendo 64'], ['switch', 'Nintendo Switch'], ['ps4', 'PlayStation 4'], ['ps2', 'PlayStation 2'], ['x360', 'Xbox 360']];
 const soh = { id: 'soh', name: 'Ship of Harkinian', game: 'Ocarina of Time', origin: 'n64' };
 const d3 = { id: 'd3', name: 'D3 Eternal Recomp', game: 'Diablo III', origin: 'switch', _consoles: ['switch', 'ps4'] };
-const pack = { id: 'gh', name: 'GHClassic', game: 'Guitar Hero', origin: 'ps2', games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II (Xbox 360)' }] };
+const pack = { id: 'gh', name: 'GHClassic', game: 'Guitar Hero', origin: 'ps2', games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II (Xbox 360)', origin: 'x360' }] };
 const gh2x = { id: 'gh--gh2x', name: 'Guitar Hero II (Xbox 360)', game: 'Guitar Hero II (Xbox 360)', parent: 'gh', parentName: 'GHClassic', origin: 'x360' };
 const gh1 = { id: 'gh--gh1', name: 'Guitar Hero', game: 'Guitar Hero', parent: 'gh', parentName: 'GHClassic', origin: 'ps2' };
 // The Catalog's Games view tile for a game with three versions, on two consoles.
@@ -52,6 +52,8 @@ function ctx(ui = {}) {
   vm.runInContext(disc, c);
   return c;
 }
+// The names in a line's list, in order.
+const rowsOf = (html) => [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b>/g)].map((m) => m[1]);
 const run = (code, vars, ui) => vm.runInContext(code, Object.assign(ctx(ui), vars));
 // A tile's text in order (name, console line, its own line), tags dropped.
 const lineOf = (html, cls) => {
@@ -90,16 +92,26 @@ test('a game of a pack shows its own console, not the pack\'s', () => {
   assert.match(html, /<span class="s"><span>Part of GHClassic<\/span>/);
 });
 
-test('a pack\'s own tile says Pack with its number of games', () => {
+test('a pack on several consoles says how many, with a hollow dot', () => {
   const html = run('tile(pack, { sub: "By Noah" })', { pack });
-  assert.match(html, /<i class="con-dot pack"><\/i><span class="con-name">Pack · 2 games<\/span>/);
+  assert.match(html, /<i class="con-dot pack"><\/i><span class="con-name">2 Consoles<\/span>/);
   assert.match(html, /<span class="s">By Noah/);
 });
 
-test('a pack\'s own tile lists each game with its own console', () => {
-  const html = run('tile(pack, {})', { pack });
-  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => `${m[1]} / ${m[2]}`);
-  assert.deepEqual(rows, ['Guitar Hero / PlayStation 2', 'Guitar Hero II (Xbox 360) / Xbox 360']);
+test('a pack on several consoles lists their names on hover or focus', () => {
+  assert.deepEqual(rowsOf(run('tile(pack, {})', { pack })), ['PlayStation 2', 'Xbox 360']);
+});
+
+test('a pack whose games share one console says its name, with no list', () => {
+  const same = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2', name: 'Guitar Hero II' }] };
+  const html = run('tile(same, {})', { same });
+  assert.equal(lineOf(html, 'con-line'), 'PlayStation 2');
+  assert.doesNotMatch(html, /con-tip|has-tip|con-dot pack/);
+});
+
+test('a pack with no known console has no console line', () => {
+  const none = { ...pack, origin: '', games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2', name: 'Guitar Hero II' }] };
+  assert.doesNotMatch(run('tile(none, {})', { none }), /con-line|con-dot/);
 });
 
 test('a pack\'s own tile names its games where a tile says what it is based on', () => {
@@ -237,21 +249,19 @@ test('Big Picture leaves the line off with the setting off', () => {
 });
 
 test('a long list stops at eight rows and says how many more', () => {
-  const big = { id: 'big', name: 'Big Pack', origin: 'ps2', games: Array.from({ length: 12 }, (_, i) => ({ id: `g${i}`, name: `Game ${i}` })) };
+  const big = { id: 'big', name: 'Big Pack', origin: 'ps2', games: Array.from({ length: 12 }, (_, i) => ({ id: `g${i}`, name: `Game ${i}`, origin: `con${i}` })) };
   const html = run('tile(big, {})', { big });
   assert.equal((html.match(/<span class="con-row">/g) || []).length, 8);
   assert.match(html, /<span class="con-row con-rest">\+4<\/span>/);
-  assert.match(html, /Pack · 12 games/);
+  assert.match(html, /12 Consoles/);
 });
 
-test('a pack\'s game in two editions lists both consoles, and the pack still counts one game', () => {
-  const both = Object.assign({}, gh2x, { _consoles: ['x360', 'ps2'] });
-  const c = ctx();
-  c.byId = (id) => ({ 'gh--gh1': gh1, 'gh--gh2x': both }[id]);
-  const html = vm.runInContext('tile(pack, {})', Object.assign(c, { pack }));
-  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => `${m[1]} / ${m[2]}`);
-  assert.deepEqual(rows, ['Guitar Hero / PlayStation 2', 'Guitar Hero II (Xbox 360) / Xbox 360', 'Guitar Hero II (Xbox 360) / PlayStation 2']);
-  assert.match(html, /Pack · 2 games/);
+test('a pack\'s game in two editions counts both consoles, each once', () => {
+  const editions = [{ id: 'x', console: 'x360' }, { id: 'p', console: 'ps2' }];
+  const mixed = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II', editions }] };
+  const html = run('tile(mixed, {})', { mixed });
+  assert.deepEqual(rowsOf(html), ['PlayStation 2', 'Xbox 360']);
+  assert.match(html, /2 Consoles/);
 });
 
 test('a tile\'s button is described by its console line, for screen readers', () => {

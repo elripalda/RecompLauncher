@@ -4181,8 +4181,6 @@
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} 项解锁已保存在这台电脑上，但网站还不认识这款游戏，所以它们不在你的个人资料中。",
  "{ready} of {total} ready": "{ready}/{total} 已就绪",
  "Choose another file for {name}, or remove it.": "为 {name} 选择另一个文件，或将其移除。",
- "Pack · 1 game": "合集 · 1 款游戏",
- "Pack · {n} games": "合集 · {n} 款游戏",
  "+{n}": "+{n}",
  "Consoles Under Names": "名称下显示主机",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "在每款游戏名称下用一行显示其主机。指向该行或移到游戏上，可查看每个版本或合集中的每款游戏。开启“封面主机标签”时此项关闭。",
