@@ -75,11 +75,11 @@ function tvPage(more = {}) {
     verName: (v) => v, thumbOf: String,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
     libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: '', progress: () => '', cleanMsg: String,
-    scanInfo: () => ({ cls: 'ok', ic: '✓', text: 'Safe' }),
+    scanPill: () => '', wasFile: (h) => h, haveFile: (g) => g, nextFile: (id, tag, more) => ({ id, tag, ...more }),
     // The Check for Updates line has its own tests in tv-downloads.test.cjs.
     checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
   });
-  vm.runInContext(topFn('latestPerGame') + topFn('buildsNow') + topFn('buildPct') + topFn('setupWaits') + topFn('buildLine') + topFn('buildBar') + tvFn('scanTag') + tvFn('pageDownloads'), c);
+  vm.runInContext(topFn('latestPerGame') + topFn('buildsNow') + topFn('buildPct') + topFn('setupWaits') + topFn('buildLine') + topFn('buildBar') + tv.match(/^  const scanTag = .*$/m)[0] + tvFn('pageDownloads'), c);
   return c.pageDownloads();
 }
 
@@ -129,7 +129,7 @@ function desktopPage(hist, library, more = {}) {
   const c = vm.createContext({
     ...helpers,
     S: { jobs: {}, paused: {}, recent: [], updates: {}, library, dlHist: hist, settings: { ui: {} }, launcherUpd: null, building: null, buildQ: [], setupJobs: {}, ...more },
-    fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update ? `[safe ${h.tag}]` : ''), pic: () => '', thumbOf: String, N_: (s) => s,
+    fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update && h.tag ? `[safe ${h.tag}]` : ''), wasFile: (h) => h, haveFile: (g) => ({ tag: g.tag }), nextFile: (id, tag, more) => ({ id, tag, ...more }), pic: () => '', thumbOf: String, N_: (s) => s,
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });

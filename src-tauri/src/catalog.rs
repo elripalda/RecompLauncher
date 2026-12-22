@@ -773,17 +773,29 @@ pub fn name_from_repo(repo: &str) -> String {
         .join(" ")
 }
 
+/// The address of something players' reviews change. `force`: the player's own review just changed,
+/// so the address gets a part Cloudflare hasn't seen and the site itself answers. Cloudflare's copy
+/// can still be from before the review, and saved as new it would hide the change for another hour.
+fn reviews_url(call: &str, force: bool) -> String {
+    let url = format!("{}/api/{call}", base());
+    if !force {
+        return url;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    format!("{url}&fresh={now}")
+}
+
 /// What players say about each recomp, in counts: { id: { runs, issues, broken } }.
 pub async fn report_counts(http: &reqwest::Client, dir: &Path, force: bool) -> Result<Fetched, Error> {
     let fresh = if force { 0 } else { COUNTS_FRESH };
-    cached(http, &format!("{}/api/pc.php?a=counts", base()), dir.join("cache/pc-counts.json"), fresh, crate::net::QUICK, force, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
+    cached(http, &reviews_url("pc.php?a=counts", force), dir.join("cache/pc-counts.json"), fresh, crate::net::QUICK, force, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
 }
 
 /// How each recomp plays, by where it was played (the site's scores): Steam Deck players' score
 /// and how many of them said, for "Great on Deck". Kept an hour, like the counts.
 pub async fn play_scores(http: &reqwest::Client, dir: &Path, force: bool) -> Result<Fetched, Error> {
     let fresh = if force { 0 } else { COUNTS_FRESH };
-    cached(http, &format!("{}/api/play.php?a=scores", base()), dir.join("cache/play-scores.json"), fresh, crate::net::QUICK, force, |v| v.get("pc").is_some_and(|p| p.is_object() || p.as_array().is_some_and(Vec::is_empty))).await
+    cached(http, &reviews_url("play.php?a=scores", force), dir.join("cache/play-scores.json"), fresh, crate::net::QUICK, force, |v| v.get("pc").is_some_and(|p| p.is_object() || p.as_array().is_some_and(Vec::is_empty))).await
 }
 
 /// The one player score each recomp shows, as the site works it out and picks it (newer reports
@@ -1009,7 +1021,7 @@ pub async fn reports(http: &reqwest::Client, dir: &Path, id: &str, force: bool) 
         return Err(Error::Msg("That isn't a recomp.".into()));
     }
     let fresh = if force { 0 } else { COUNTS_FRESH };
-    cached(http, &format!("{}/api/pc.php?a=feedback&id={id}", base()), dir.join("cache/reports").join(format!("{id}.json")), fresh, crate::net::QUICK, true, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
+    cached(http, &reviews_url(&format!("pc.php?a=feedback&id={id}"), force), dir.join("cache/reports").join(format!("{id}.json")), fresh, crate::net::QUICK, true, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
 }
 
 /// How many people want a recomp: everyone who saved it (Add to Library, signed in) or is waiting for
@@ -2651,6 +2663,103 @@ mod slow_list_tests {
         assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
         let Err(Error::Net(msg)) = got else { panic!("expected a network error, got {:?}", got.map(|f| f.data)) };
         assert!(msg.contains("took too long"), "{msg}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A site on this PC that answers every review call, and says which addresses were asked for.
+    fn review_site() -> (String, std::sync::mpsc::Receiver<String>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        let (tell, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut request = [0u8; 4096];
+                let n = c.read(&mut request).unwrap_or(0);
+                let address = String::from_utf8_lossy(&request[..n]).split(' ').nth(1).unwrap_or("").to_string();
+                let _ = tell.send(address);
+                let body = r#"{"counts":{},"pc":{}}"#;
+                let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (site, asked)
+    }
+
+    async fn ask_reviews(dir: &Path, force: bool) {
+        let http = client();
+        report_counts(&http, dir, force).await.unwrap();
+        play_scores(&http, dir, force).await.unwrap();
+        reports(&http, dir, "zelda", force).await.unwrap();
+    }
+
+    const REVIEW_CALLS: [&str; 3] = ["/api/pc.php?a=counts", "/api/play.php?a=scores", "/api/pc.php?a=feedback&id=zelda"];
+
+    #[test]
+    fn a_normal_ask_for_reviews_keeps_the_plain_address() {
+        if isolated("a_normal_ask_for_reviews_keeps_the_plain_address") {
+            return;
+        }
+        let (site, asked) = review_site();
+        std::env::set_var("RL_API", &site);
+        let dir = temp("reviews-plain");
+        runtime().block_on(ask_reviews(&dir, false));
+        assert_eq!(asked.try_iter().collect::<Vec<_>>(), REVIEW_CALLS);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_forced_ask_for_reviews_gets_past_cloudflare() {
+        if isolated("a_forced_ask_for_reviews_gets_past_cloudflare") {
+            return;
+        }
+        let (site, asked) = review_site();
+        std::env::set_var("RL_API", &site);
+        let dir = temp("reviews-forced");
+        runtime().block_on(ask_reviews(&dir, true));
+        let asked: Vec<String> = asked.try_iter().collect();
+        assert_eq!(asked.len(), REVIEW_CALLS.len());
+        for (address, plain) in asked.iter().zip(REVIEW_CALLS) {
+            let fresh = address.strip_prefix(&format!("{plain}&fresh=")).unwrap_or_else(|| panic!("{address}"));
+            assert!(fresh.parse::<u64>().is_ok(), "{address}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn forced_asks_for_reviews_use_the_same_files() {
+        if isolated("forced_asks_for_reviews_use_the_same_files") {
+            return;
+        }
+        let (site, _asked) = review_site();
+        std::env::set_var("RL_API", &site);
+        let dir = temp("reviews-files");
+        runtime().block_on(ask_reviews(&dir, true));
+        runtime().block_on(ask_reviews(&dir, true));
+        assert!(dir.join("cache/pc-counts.json").is_file());
+        assert!(dir.join("cache/play-scores.json").is_file());
+        assert_eq!(std::fs::read_dir(dir.join("cache")).unwrap().count(), 3);
+        assert_eq!(std::fs::read_dir(dir.join("cache/reports")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_forced_ask_that_fails_leaves_the_old_copy_its_age() {
+        if isolated("a_forced_ask_that_fails_leaves_the_old_copy_its_age") {
+            return;
+        }
+        // Nothing listens there any more, so the site can't be reached.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        std::env::set_var("RL_API", format!("http://{}", l.local_addr().unwrap()));
+        drop(l);
+        let dir = temp("reviews-failed");
+        let file = dir.join("cache/play-scores.json");
+        save(&file, &json!({"pc": {"zelda": {"score": 72}}}));
+        let two_hours_ago = SystemTime::now() - Duration::from_secs(7200);
+        std::fs::OpenOptions::new().append(true).open(&file).unwrap().set_modified(two_hours_ago).unwrap();
+        let f = runtime().block_on(play_scores(&client(), &dir, true)).unwrap();
+        assert!(f.offline);
+        assert_eq!(f.data["pc"]["zelda"]["score"], 72);
+        // Still past its hour, so the next normal ask goes to the site.
+        assert!(age_of(&file).unwrap() >= 7200);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

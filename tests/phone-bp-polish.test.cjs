@@ -207,7 +207,7 @@ test('a game\'s menu says what the phone layout\'s says on an iPhone', () => {
 function updates(how) {
   const c = vm.createContext({
     IOS: !!how, hands: () => how === 'store', S: { jobs: {}, paused: {} }, t: String, tf, esc: String, ic: () => '', dlIds: () => [], appOf: () => null,
-    updatesList: () => [{ id: 'a' }, { id: 'b' }], lrow: (a) => `<row ${a.id}>`, verText: String, sizeOf: () => '', dlRow: () => '',
+    updatesList: () => [{ id: 'a' }, { id: 'b' }], lrow: (a) => `<row ${a.id}>`, verText: String, sizeOf: () => '', scanOf: () => '', dlRow: () => '',
   });
   vm.runInContext(fn('bpDownloads'), c);
   return c.bpDownloads();

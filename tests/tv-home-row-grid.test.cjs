@@ -21,7 +21,7 @@ function home(dock, games) {
   const same = (x) => x;
   const c = vm.createContext({
     S: { settings: { ui: { tv_dock: dock } }, jobs: {}, library: {} }, TV: { w: 1920, h: 1080 }, SX: 96,
-    esc: same, t: same, svg: () => '', media: same, thumbOf: same, sharpOf: same, mobile: () => false, preload: () => {},
+    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', esc: same, t: same, svg: () => '', media: same, thumbOf: same, sharpOf: same, mobile: () => false, preload: () => {},
     dockList: () => ({ list: games, kind: 'mine' }), withGames: same, pool: () => [], tvHomeRows: () => [], status: () => 'installed',
     backdrop: () => '', bar: () => '', region: same, tvNotes: () => '', heroText: () => '', hints: () => '', libAppOf: () => null,
     wantCounts: () => {}, coversOnly: () => false, homeHints: () => [],

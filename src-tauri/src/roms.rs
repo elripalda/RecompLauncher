@@ -29,8 +29,24 @@ const N64: [&str; 3] = ["z64", "n64", "v64"];
 const DISC: [&str; 7] = ["iso", "gcm", "rvz", "wia", "wbfs", "ciso", "chd"];
 /// Cartridge ROMs and game files of the other consoles recomps come from (Atari 2600, NES, Game Boy,
 /// DS, 3DS, Switch, Virtual Boy, Genesis, 32X, Game Gear, Master System, SNES, Amiga). Matched to a
-/// recomp by name; which console is left open, as their ids in the catalog vary.
-const CART: [&str; 29] = ["a26", "nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "xci", "nsp", "nup"];
+/// recomp by name; which console is left open, as their ids in the catalog vary. Switch dumps are in
+/// SWITCH_DUMPS.
+const CART: [&str; 27] = ["a26", "nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "nup"];
+/// Switch game dumps: an NSP or XCI, and the NSZ or XCZ the nsz tool compresses one into. What's
+/// inside any of them needs keys; only their outer layout and their names are ever read. The one
+/// list every place that knows these files uses.
+pub(crate) const SWITCH_DUMPS: [&str; 4] = ["nsp", "xci", "nsz", "xcz"];
+
+/// A Switch NSP, XCI, NSZ or XCZ, by its name.
+pub(crate) fn is_switch_dump(p: &Path) -> bool {
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    SWITCH_DUMPS.contains(&ext.as_str())
+}
+
+/// A cartridge ROM's or console game file's type (lower case), CART's or a Switch dump's.
+fn cart_ext(ext: &str) -> bool {
+    CART.contains(&ext) || SWITCH_DUMPS.contains(&ext)
+}
 
 fn n64_header(p: &Path) -> Option<(String, String)> {
     let mut f = fs::File::open(p).ok()?;
@@ -82,7 +98,7 @@ fn system_for(ext: &str) -> &'static str {
         "sms" => "sms",
         "sfc" | "smc" => "snes",
         "adf" | "hdf" | "ipf" | "lha" => "amiga",
-        "xci" | "nsp" => "switch",
+        e if SWITCH_DUMPS.contains(&e) => "switch",
         // A .nup package is a Switch or Switch 2 dump; `fits` lets it serve either console.
         "nup" => "switch2",
         _ => "",
@@ -275,12 +291,14 @@ pub fn copy_id(p: &Path) -> Option<String> {
     if ext == "wua" {
         return wua_title_id(p);
     }
-    // A Switch dump: its ticket's name, or else the title ID its own name carries. An XCI's header
-    // has no plain title ID, and a Switch 2 .nup isn't read, so only their names can say.
-    if ext == "nsp" {
+    // A Switch dump: its ticket's name, or else the title ID its own name carries. An NSZ keeps the
+    // NSP's outer list of files with its tickets as they were (only the .nca files inside are
+    // compressed), so it's read the same way. An XCI's header has no plain title ID, nor has an
+    // XCZ's (the XCI's own header, kept), and a Switch 2 .nup isn't read, so only their names can say.
+    if ext == "nsp" || ext == "nsz" {
         return nsp_title_id(&mut f).or_else(|| name_title_id(p));
     }
-    if ext == "xci" || ext == "nup" {
+    if ext == "xci" || ext == "xcz" || ext == "nup" {
         return name_title_id(p);
     }
     if N64.contains(&ext.as_str()) || matches!([head[0], head[1], head[2], head[3]], [0x80, 0x37, 0x12, 0x40] | [0x37, 0x80, 0x40, 0x12] | [0x40, 0x12, 0x37, 0x80]) {
@@ -982,6 +1000,17 @@ pub fn sheet_data_tracks(p: &Path) -> Option<Vec<PathBuf>> {
     folded(p).map(|set| set.data)
 }
 
+/// The files a copy's bytes are in: a sheet's data tracks, in disc order, or the file itself.
+/// Empty for a sheet whose data tracks aren't beside it.
+pub fn data_files(p: &Path) -> Vec<PathBuf> {
+    sheet_data_tracks(p).unwrap_or_else(|| vec![p.to_path_buf()])
+}
+
+/// Said when a sheet's data tracks aren't beside it: there's nothing of the disc to read.
+pub fn no_tracks_said(sheet: &Path) -> String {
+    format!("The disc's track files (.bin) aren't beside that .{}. Keep them in the same folder, with the names it lists.", ext_of(sheet))
+}
+
 /// Every file a .cue, .gdi or .m3u names that's there: its tracks (and an .m3u's discs with theirs).
 /// None for any other file.
 pub fn sheet_files(p: &Path) -> Option<Vec<PathBuf>> {
@@ -1097,7 +1126,7 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
     let atari_folder_rom = matches!(ext.as_str(), "bin" | "rom") && cartridge_folder_kind(p) == "atari2600";
     // .md is also Markdown, and READMEs and licenses sit in every recomp's folder: one only counts
     // when it has a Mega Drive header. Generic .bin and .rom files need an Atari 2600 folder.
-    let is_cart = (CART.contains(&ext.as_str()) || atari_folder_rom) && (ext != "md" || mega_drive_file(p));
+    let is_cart = (cart_ext(&ext) || atari_folder_rom) && (ext != "md" || mega_drive_file(p));
     if !is_n64 && !is_disc && !is_cart && ext != "xex" {
         return None;
     }
@@ -1294,7 +1323,7 @@ fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
 fn rom_ext(name: &str, atari_folder: bool) -> Option<String> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
     let is_atari_file = matches!(ext.as_str(), "bin" | "rom") && atari_folder;
-    let is_rom = N64.contains(&ext.as_str()) || CART.contains(&ext.as_str()) || is_atari_file;
+    let is_rom = N64.contains(&ext.as_str()) || cart_ext(&ext) || is_atari_file;
     is_rom.then_some(ext)
 }
 
@@ -1848,7 +1877,9 @@ pub fn known_dump(app: &Value, p: &Path) -> bool {
     !want.is_empty() && copy_id(p).map(|id| want.iter().any(|w| id.starts_with(w.as_str()))).unwrap_or(false)
 }
 
-pub fn match_catalog(cat: &Value, roms: &[RomFile]) -> HashMap<String, RomFile> {
+/// `takes`: whether the game (its catalog entry) takes that file's type; a name match it doesn't take
+/// is never picked, so another one of the same name still can be (lib.rs CopyTypes).
+pub fn match_catalog(cat: &Value, roms: &[RomFile], takes: &dyn Fn(&Value, &RomFile) -> bool) -> HashMap<String, RomFile> {
     let mut out = HashMap::new();
     let Some(apps) = cat.get("apps").and_then(Value::as_array) else { return out };
     // Looked at once, not once per game: an update or DLC is named for its game but can't be played.
@@ -1867,6 +1898,7 @@ pub fn match_catalog(cat: &Value, roms: &[RomFile]) -> HashMap<String, RomFile> 
             .filter(|r| matches(game, r) || listed_set(a, r) || listed_playstation(a, r))
             // Its catalog entry lists the discs or cartridges it's made for: one with another ID isn't it.
             .filter(|r| fits_copy_ids(a, &r.path).is_ok())
+            .filter(|r| takes(a, r))
             // The first disc of a set before the others (they share its ID), then a US dump: most
             // recomps are built against it.
             .max_by_key(|r| (disc_number(&r.path).map_or(true, |n| n == 1), r.region == "US"));
@@ -1880,6 +1912,11 @@ pub fn match_catalog(cat: &Value, roms: &[RomFile]) -> HashMap<String, RomFile> 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// For tests of the name match itself: every game takes every type.
+    fn any_type(_: &Value, _: &RomFile) -> bool {
+        true
+    }
 
     /// A tiny XEX2 header with an execution info carrying this title ID.
     fn xex(title: u32) -> Vec<u8> {
@@ -2122,7 +2159,7 @@ pub(crate) mod tests {
         assert_eq!(part_of_file(&game).kind, "game");
         assert_eq!(copy_id(&game).as_deref(), Some("4D5307E6"));
         let cat = serde_json::json!({ "apps": [{ "id": "skyracer", "game": "SkyRacer", "origin": "x360" }] });
-        assert_eq!(match_catalog(&cat, &found).get("skyracer").map(|r| r.path.clone()), Some(game));
+        assert_eq!(match_catalog(&cat, &found, &any_type).get("skyracer").map(|r| r.path.clone()), Some(game));
         assert_eq!(files_of(&cat["apps"][0], &found).len(), 3);
         let _ = fs::remove_dir_all(&d);
     }
@@ -2160,7 +2197,7 @@ pub(crate) mod tests {
         fs::write(d.join("0123456789ABCDEF"), stfs(0x000B_0000, "SkyRacer", "")).unwrap();
         let found = scan(&[d.clone()]);
         let cat = serde_json::json!({ "apps": [{ "id": "skyracer", "game": "SkyRacer", "origin": "x360" }] });
-        assert!(match_catalog(&cat, &found).is_empty());
+        assert!(match_catalog(&cat, &found, &any_type).is_empty());
         assert_eq!(files_of(&cat["apps"][0], &found).len(), 1);
         let _ = fs::remove_dir_all(&d);
     }
@@ -2431,7 +2468,7 @@ pub(crate) mod tests {
         let set = |name: &str| RomFile { path: PathBuf::from(format!("D:/ROMS/ARCADE/{name}.zip")), system: "arcade".into(), title: name.into(), region: String::new(), size: 1 };
         let found = vec![set("hopr2"), set("hopr")];
         let cat = serde_json::json!({ "apps": [{ "id": "hopper-port", "game": "Hopper Arcade", "origin": "arcade", "copy_ids": ["hopr"] }] });
-        let picked = match_catalog(&cat, &found);
+        let picked = match_catalog(&cat, &found, &any_type);
         assert_eq!(picked["hopper-port"].title, "hopr");
         assert_eq!(files_of(&cat["apps"][0], &found).len(), 1);
     }
@@ -2474,7 +2511,7 @@ pub(crate) mod tests {
         let found = scan(&[d.clone()]);
         let _ = fs::remove_dir_all(&d);
         let cat = serde_json::json!({ "apps": [{ "id": "skyracerhd", "game": "SkyRacer HD", "origin": "wiiu" }] });
-        assert!(match_catalog(&cat, &found).contains_key("skyracerhd"));
+        assert!(match_catalog(&cat, &found, &any_type).contains_key("skyracerhd"));
     }
 
     #[test]
@@ -2785,6 +2822,66 @@ pub(crate) mod tests {
         let p = d.join("ASTRAL CHAIN [01007300020FA800][v65536].nsp");
         fs::write(&p, pfs0(&["edf3faff382e616118adb122a78d9a9f.cnmt.nca"])).unwrap();
         assert_eq!(copy_id(&p).as_deref(), Some("01007300020FA800"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A tiny NSZ: the nsz tool keeps the NSP's PFS0 and its tickets, and only the .nca files inside
+    /// become .ncz. Padded to a size the scan takes for a game file.
+    fn nsz(files: &[&str]) -> Vec<u8> {
+        let mut b = pfs0(files);
+        b.resize(0x4000, 0);
+        b
+    }
+
+    #[test]
+    fn scans_a_switch_nsz_and_xcz() {
+        let d = tmp("switch-nsz-scan");
+        fs::write(d.join("Zelda [0100F2C0115B6000][v0].nsz"), nsz(&["f37d68f25842223eaf7bcca5ffea058b.cnmt.ncz"])).unwrap();
+        fs::write(d.join("Zelda [0100F2C0115B6000][v0].xcz"), [0u8; 0x4000]).unwrap();
+        let found = scan(&[d.clone()]);
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|r| r.system == "switch"), "{found:?}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn scans_a_switch_nsz_and_xcz_with_upper_case_endings() {
+        let d = tmp("switch-nsz-upper");
+        fs::write(d.join("GAME.NSZ"), nsz(&[&tik(LM3)])).unwrap();
+        fs::write(d.join("GAME [0100DCA0064A6000].XCZ"), [0u8; 0x4000]).unwrap();
+        assert_eq!(scan(&[d.clone()]).len(), 2);
+        assert_eq!(copy_id(&d.join("GAME.NSZ")).as_deref(), Some("0100DCA0064A6000"));
+        assert_eq!(copy_id(&d.join("GAME [0100DCA0064A6000].XCZ")).as_deref(), Some("0100DCA0064A6000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_nsz_ticket_says_its_title_id() {
+        let d = tmp("switch-nsz-tik");
+        let p = d.join("game.nsz");
+        fs::write(&p, nsz(&[&cert(LM3), &tik(LM3), "f37d68f25842223eaf7bcca5ffea058b.cnmt.ncz"])).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_xcz_goes_by_its_name() {
+        let d = tmp("switch-xcz-name");
+        let p = d.join("Luigi's Mansion 3 [0100DCA0064A6000][v0].xcz");
+        fs::write(&p, [0u8; 0x4000]).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_nsz_isnt_its_game() {
+        let d = tmp("switch-nsz-update");
+        let p = d.join("Luigi's Mansion 3 [0100DCA0064A6800][v65536].nsz");
+        fs::write(&p, nsz(&[&tik(LM3_UPDATE)])).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6800"));
+        let game = serde_json::json!({ "id": "lm3", "copy_ids": ["0100DCA0064A6000"] });
+        assert_eq!(fits_copy_ids(&game, &p), Err("0100DCA0064A6800".to_string()));
+        assert_eq!(part_of_file(&p).kind, "update");
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -3170,9 +3267,9 @@ pub(crate) mod tests {
         assert_eq!(found[0].system, "3ds");
         let matching = serde_json::json!({ "apps": [{ "id": "skyracer3d", "game": "SkyRacer 3D", "origin": "3ds", "copy_ids": ["00040000000ABC00"] }] });
         let wrong = serde_json::json!({ "apps": [{ "id": "skyracer3d", "game": "SkyRacer 3D", "origin": "3ds", "copy_ids": ["00040000000DEF00"] }] });
-        assert_eq!(match_catalog(&matching, &found).get("skyracer3d").map(|r| r.path.clone()), Some(p.clone()));
+        assert_eq!(match_catalog(&matching, &found, &any_type).get("skyracer3d").map(|r| r.path.clone()), Some(p.clone()));
         assert!(known_dump(&matching["apps"][0], &p));
-        assert!(match_catalog(&wrong, &found).is_empty());
+        assert!(match_catalog(&wrong, &found, &any_type).is_empty());
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -3348,9 +3445,9 @@ pub(crate) mod tests {
         // The scan leaves out a copy with another ID.
         let cat = serde_json::json!({ "apps": [{ "id": "mm", "game": "Zelda Majora's Mask", "origin": "n64", "copy_ids": ["NZSP"] }] });
         let found = vec![RomFile { path: d.join("mm.z64"), system: "n64".into(), title: "ZELDA MAJORA'S MASK".into(), region: "US".into(), size: 0 }];
-        assert!(match_catalog(&cat, &found).is_empty());
+        assert!(match_catalog(&cat, &found, &any_type).is_empty());
         let cat = serde_json::json!({ "apps": [{ "id": "mm", "game": "Zelda Majora's Mask", "origin": "n64", "copy_ids": ["NZSE"] }] });
-        assert!(match_catalog(&cat, &found).contains_key("mm"));
+        assert!(match_catalog(&cat, &found, &any_type).contains_key("mm"));
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -3713,7 +3810,7 @@ pub(crate) mod tests {
             {"id": "sm64", "game": "Super Mario 64", "origin": "n64"},
             {"id": "skate-wrong-system", "game": "Skate 3", "origin": "n64"}
         ]});
-        let m = match_catalog(&cat, &roms);
+        let m = match_catalog(&cat, &roms, &any_type);
         assert!(m.contains_key("zelda64recomp"));
         assert!(m.contains_key("banjo"));
         assert!(m.contains_key("skate3"));
@@ -3788,7 +3885,7 @@ pub(crate) mod tests {
             {"id": "wrong-platform", "game": "The Order: 1886", "origin": "ps3"},
             {"id": "wrong-title", "game": "Bloodborne", "origin": "ps4"}
         ]});
-        let matched = match_catalog(&catalog, &found);
+        let matched = match_catalog(&catalog, &found, &any_type);
         assert_eq!(matched.len(), 1);
         assert_eq!(matched["order"].path, game);
 
@@ -3859,11 +3956,11 @@ pub(crate) mod tests {
         let found = scan(&[root.clone()]);
         // "Diablo III" is 2 of the title's 7 words: too few to match by name.
         let by_name = serde_json::json!({"apps": [{"id": "sanctuary", "game": "Diablo III", "origin": "ps4"}]});
-        assert!(match_catalog(&by_name, &found).is_empty());
+        assert!(match_catalog(&by_name, &found, &any_type).is_empty());
         let by_id = serde_json::json!({"apps": [
             {"id": "sanctuary", "game": "Diablo III", "origin": "ps4", "copy_ids": ["CUSA00243", "CUSA00242"]}
         ]});
-        assert_eq!(match_catalog(&by_id, &found)["sanctuary"].path, game);
+        assert_eq!(match_catalog(&by_id, &found, &any_type)["sanctuary"].path, game);
         assert_eq!(files_of(&by_id["apps"][0], &found).len(), 1);
         fs::remove_dir_all(root).unwrap();
     }
@@ -3874,7 +3971,7 @@ pub(crate) mod tests {
         ps4_folder(&root.join("PS4/CUSA00242"), DIABLO, "CUSA00242");
         let found = scan(&[root.clone()]);
         let cat = serde_json::json!({"apps": [{"id": "sanctuary", "game": DIABLO, "origin": "ps4", "copy_ids": ["CUSA00433"]}]});
-        assert!(match_catalog(&cat, &found).is_empty());
+        assert!(match_catalog(&cat, &found, &any_type).is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -4134,7 +4231,7 @@ pub(crate) mod tests {
         fs::write(d.join("Some Game (USA).cue"), cue("track.bin", None)).unwrap();
         let cat = serde_json::json!({ "apps": [{ "id": "some", "game": "Some Game", "origin": "ps1" }] });
         let found = scan(&[d.clone()]);
-        assert_eq!(match_catalog(&cat, &found).get("some").map(|r| r.path.clone()), Some(d.join("Some Game (USA).cue")));
+        assert_eq!(match_catalog(&cat, &found, &any_type).get("some").map(|r| r.path.clone()), Some(d.join("Some Game (USA).cue")));
         let _ = fs::remove_dir_all(&d);
     }
 

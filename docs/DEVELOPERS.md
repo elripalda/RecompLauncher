@@ -94,6 +94,8 @@ through us, and every release you publish reaches players the next time the laun
   release has counts as your game's name. `launcher` isn't a tool word: many games ship as
   `MyGame-Launcher.exe` or `MyGame-launcher.zip`, so the launcher takes those for the game. Don't
   name a tool only `launcher`; give it one of the tool words.
+  Which file the launcher takes from a release, case by case, is in
+  [release-file-cases.json](release-file-cases.json), which it tests against.
 - **Checked on the way in.** GitHub keeps a SHA-256 of every file you upload, and the launcher
   checks the download against it before installing. You don't have to do anything.
 - **Updates keep what the game made.** An update unpacks over the game's folder, so saves,
@@ -525,7 +527,7 @@ Which input for which file:
     file only, never the whole package, and a folder with `exefs/main` is read the same way. The
     file is recognised by its contents, not its extension. This is a content check only: it needs
     and adds no keys, and nothing is copied. A wrong build is refused with the build it found. Give
-    it both formats, file and folder. A Switch NSP or XCI isn't read for it (see below).
+    it both formats, file and folder. A Switch NSP, XCI, NSZ or XCZ isn't read for it (see below).
   - `ids`: the IDs your game reads, as on the copy (see [IDs for each console](#ids-for-each-console)
     below). Another game's copy is refused with the ID it has. For an Xbox 360 game, use this
     rather than `file: "default.xex"`: every Xbox 360 disc has that file, so only the ID tells the
@@ -539,7 +541,10 @@ Which input for which file:
   checked only on a folder and a `.nup` file, the copies a build can be read from without keys.
   A Switch NSP or XCI is checked by `ids` and `dumps` instead, never refused for its build, so an
   input that takes a folder or an NSP/XCI can have both: `nup_build_id` tells the base game's
-  folder from an update's, and `ids` and `dumps` check the NSP/XCI. Any other file is refused
+  folder from an update's, and `ids` and `dumps` check the NSP/XCI. A Switch NSZ or XCZ isn't
+  refused for its build either, and `ids` checks it the same way (from an NSZ's ticket, else the
+  title ID in its name). `dumps` of an NSP or XCI never match its compressed copy, which is only
+  noted at setup, never refused. Any other file is refused
   with it set, and every folder is read as a Switch build, so don't set it on an input that also
   takes another console's copy.
 
@@ -556,7 +561,7 @@ For an installed Mac application, use the exact, case-sensitive `check.mac_bundl
 | --- | --- | --- | --- |
 | GameCube, Wii | The disc ID, or its first 3 letters for every region | `"GZ2E01"`, `"GZ2"` | The first 6 bytes of the disc; Dolphin shows it as the game's ID |
 | Wii U | The title ID of a `.wua` (16 hex digits, `00050000…`) | `"00050000101C9400"` | Cemu's game list (not read from `.wux` or `.wud`) |
-| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the title ID in brackets in an XCI's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
+| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's or NSZ's ticket, or the title ID in brackets in an XCI's, XCZ's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
 | N64 | The cartridge's 4-letter game code; `n64_id` instead takes only its 2-letter cartridge ID | `"NSME"` (`n64_id`: `"SM"`) | The ROM header, at 0x3B |
 | 3DS | The title ID (16 hex digits, `00040000…`) | `"0004000000030100"` | The header of the `.3ds`, `.cci`, `.cxi` or `.cia` |
 | DS, Game Boy Advance | The 4-letter game code with its region letter | `"ACVE"`, `"BPEE"` | The ROM header of the `.nds` or `.gba` |
@@ -888,11 +893,9 @@ Installing, updating and removing stay one thing for the whole release.
 
 The release's own page lists its games under **Includes**. Its main button reads **Install** until
 the release is installed, then **Installed · Choose a Game**. The release keeps its own name, even
-with Show Game Names on (each game still shows its game's name), and Big Picture shows that name as
-text rather than a logo. A release with no cover or hero of its own (on the RecompLauncher website,
-or as project art) shows its games' covers instead. Its page shows an About only when the website
-sets one for the release, never a Wikipedia article, which would be about one of its games; each game
-has its own About on its page.
+with Show Game Names on (each game still shows its game's name). Its page shows an About only when
+the website sets one for it, never a Wikipedia article, which would be about one of its games; each
+game has its own About on its page.
 
 ```json
 "games": [
@@ -900,6 +903,30 @@ has its own About on its page.
   { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "title_id": "4D530906", "inputs": ["disc3"] }
 ]
 ```
+
+**Make artwork for the pack itself.** Without its own, a pack shows a collage of its games' covers,
+since the art the website finds for it is often one of its games'. Its games need no artwork from
+you, unless you want to make some: each game gets its art from the game it's paired with on the
+website.
+
+| Picture | Size | Where it shows | Without it |
+| --- | --- | --- | --- |
+| Cover | Upright, 600×900 (at least 300×450) | Its tile and its page | Four of its games' covers |
+| Backdrop (the background) | Wide, 1920×620 or bigger (at least 1280×400); 3840 or more across also fits a 4K TV | Behind its page and on Home | A dim wall of its games' covers |
+| Logo | PNG with a see-through background, at least 200×60 | In place of its name, in Big Picture, on the phone and on Home | Its name as text |
+| Icon | Square, 512×512 (at least 128×128) | Its desktop shortcut and in Steam | The website's ordinary icon for it |
+| Grid (the wide picture) | Wide, 920×430 (at least 460×215), with the pack's title in it | Wide tiles | Its backdrop with its logo or name, else four of its games' covers |
+
+Use PNG, JPG or WebP, up to 8 MB each. You add them on the website, not in `recomplauncher.json`:
+open your recomp in the [developer hub](https://recomplauncher.com/dev), press **Add Image** on each
+picture under **Your Project's Pictures**, then **Save Changes**. You can send pictures with the
+submit form too, and add or change any of them in the hub once your recomp is listed. These pictures
+are the pack's project art: they show with Show Game Names on too, and only a picture the player
+picked goes before them.
+
+When fewer than two of a pack's games have a cover, there's no collage and the website's ordinary
+cover shows. A game with no cover of its own shows the one you made for the pack. Without that, or
+with Show Game Names on, it shows its name.
 
 **One game in several editions.** List each console's copy as an entry, give every entry its own
 `console`, and name the first entry in the others' `edition_of`:
@@ -912,8 +939,11 @@ has its own About on its page.
 ```
 
 This release is one game, not a pack: one tile, one page under your release's name. Until the player
-picks an edition, the page shows every edition's console and "Based on My Game or My Game: Complete
-Edition". See [Editions](#editions-one-game-for-several-consoles) for what happens after.
+picks an edition, its tiles and page say "2 editions" with each edition's console (pointing at it
+lists them), the page's title is your release's name, and it says "Based on My Game or My Game:
+Complete Edition". Once one is picked, they say "Nintendo Switch +1" (the page "Nintendo Switch
+edition +1"), and the list marks it as the player's edition. See
+[Editions](#editions-one-game-for-several-consoles) for what happens after.
 
 **A pack with one game in editions.** The same rules, inside a pack's list. Here the pack has two
 games, and the first one has a Switch and a PS4 edition:
@@ -953,9 +983,12 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
-- `console`: this game's console when it isn't the release's: `"switch"`, `"ps4"`, `"n64"`,
-  `"x360"` and so on, the short names recomplauncher.com uses. Shown on its tile and page. Without
-  it the game shows the release's. Every edition of a game needs its own, the first one too.
+- `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
+  recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
+  game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
+  360" when they're all on one, "2 Consoles" for a PS2 game and an Xbox 360 one), and the console
+  filters find the pack under each. It's optional: without it the game shows the release's. Every
+  edition of a game needs its own, the first one too.
 - `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
   another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
@@ -1301,7 +1334,10 @@ alone.
 
 Names the mod stores your game has a page on. Its page in the launcher then gets a Mods tab: it
 lists the most popular mods, installs them with a click and takes them out again. Thunderstore and
-GameBanana are supported, and you can name one or both in `stores`.
+GameBanana are supported, and you can name one or both in `stores`. The lists come from
+RecompLauncher's Thunderstore and GameBanana plugins, which players get in Settings > Plugins >
+Get Plugins; without a store's plugin, the Mods tab says so and links there. On Android the Mods
+tab shows only the mods already installed, with nothing to browse and no link to a store.
 
 ```json
 "mods": {
@@ -1384,6 +1420,24 @@ the launcher. For the rest, the player gets a link to the mod's page.
 ```json
 "exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
 ```
+
+### `handles_discord_presence`: your own Discord status
+
+RecompLauncher shows the game being played on Discord, for players who have Discord Status on. When
+your game sets a Discord status itself, on every system you release it for, say so. The launcher
+then shows none of its own while your game runs. Without this, players can see two:
+
+```json
+"handles_discord_presence": true
+```
+
+- The launcher's status comes back when your game closes.
+- In a release with several games (`games`), it counts for all of them.
+- It holds with Easy Setup skipped too, and on Windows for a game started outside the launcher.
+- A Windows build played through Proton or Wine can't normally reach Discord, so the launcher's
+  status shows there.
+- It's for every game with a Discord status of its own, on or off by default. While it's off in your
+  game, Discord shows nothing for it. Leave this out if your game has no Discord status.
 
 ## Preparation and verification
 
@@ -1643,6 +1697,23 @@ the player agrees to the vendor's license:
 Only a file with `dumps` is read whole on setup: the launcher compares its CRC32 and shows
 "Matches the verified USA disc". Any other file is checked by its `check` only, so a 20 GB
 package isn't read just to set it up. Take the values from Redump. A copy that doesn't match still works; the player just doesn't get the badge.
+
+A `.cue`, `.gdi` or `.m3u` copy is read through its data tracks, in disc order, not as the sheet
+file: the size is their total and the CRC32 is of their bytes one after the other. On a disc
+with one data track (most PlayStation discs) those are Redump's values for the track. Redump
+lists each track by itself, so for a disc with several data tracks (Dreamcast), join them in disc
+order and take the size and CRC32 of the result. Audio tracks aren't part of it. A sheet whose
+tracks aren't beside it can't be read whole, so it can't be matched.
+
+```json
+{
+  "id": "game",
+  "label": "Your dump of the USA release: pick the .cue file, with its .bin tracks beside it.",
+  "formats": [{ "type": "file" }],
+  "check": { "iso9660": "SLUS_007.97" },
+  "dumps": [{ "name": "USA", "size": 516237312, "crc32": "d1c2e3f4" }]
+}
+```
 
 ## Controllers and Big Picture mode
 

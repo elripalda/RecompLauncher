@@ -21,7 +21,7 @@ function library(view, games) {
   const same = (x) => x;
   const c = vm.createContext({
     S: { settings: { ui: { tv_view: view } }, jobs: {}, library: {} }, TV: { w: 1920, h: 1080, view: 'library' }, SX: 96, LAZY: new Map(), lazyN: 0,
-    esc: same, t: same, svg: () => '', media: same, thumbOf: same, sharpOf: same, mobile: () => false, cssUrl: same,
+    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', esc: same, t: same, svg: () => '', media: same, thumbOf: same, sharpOf: same, mobile: () => false, cssUrl: same,
     status: () => 'installed', verGroup: () => null, sreqBadge: () => '', savedSoon: () => false, fmtNum: same, easyTag: () => false,
     coverLabelPush: () => '', coverLabel: () => '[label]', devOf: () => null, TICK: () => '', pct: () => 0, shownName: (a) => a.name, consoleLine: () => '', newConId: () => 'con-1',
     stageSize: () => [1920, 1080], evenCols: (n, w, min, gap) => Math.max(1, Math.floor((w + gap) / (min + gap))),

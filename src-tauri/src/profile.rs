@@ -45,6 +45,10 @@ pub struct Profile {
     /// Exit codes and what they mean, said to the player.
     #[serde(default)]
     pub exit_codes: BTreeMap<String, String>,
+    /// The game shows its own Discord status, so the launcher shows none while it runs. Left out of
+    /// the profile when it isn't given, so setups fingerprinted before it existed stay as they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handles_discord_presence: bool,
     #[serde(default)]
     pub settings: Vec<Setting>,
     /// Groups of settings, next to "settings": a whole group can be advanced (hidden until the
@@ -523,6 +527,21 @@ impl GameCopy {
     /// "it checks out" means something; otherwise the copy only has to be there.
     pub fn checks_anything(&self) -> bool {
         !self.check.is_empty() || !self.dumps.is_empty()
+    }
+
+    /// `checks_anything` for this copy. A Switch NSP, XCI, NSZ or XCZ (not a .nup by its content)
+    /// isn't read for its build, so `nup_build_id` says nothing about it, and `ids` only do when
+    /// its title ID could be read: one with neither is only there, not checked.
+    pub fn checks_copy(&self, p: &Path) -> bool {
+        let unread_build = !p.is_dir() && crate::roms::is_switch_dump(p) && !nup::is_package(p);
+        if !unread_build {
+            return self.checks_anything();
+        }
+        let id_read = !self.check.ids.is_empty() && crate::roms::copy_id(p).is_some();
+        let mut others = self.check.clone();
+        others.nup_build_id.clear();
+        others.ids.clear();
+        id_read || !others.is_empty() || !self.dumps.is_empty()
     }
 
     /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
@@ -2856,9 +2875,9 @@ impl GameCopy {
     }
 
     /// The same for one copy. A build ID is read only from a folder or a .nup, so it says nothing
-    /// about a Switch NSP or XCI.
+    /// about a Switch NSP, XCI, NSZ or XCZ.
     pub fn identifies_copy(&self, p: &Path, folder: bool) -> bool {
-        self.identifies_as(folder, folder || !switch_dump(p) || nup::is_package(p))
+        self.identifies_as(folder, folder || !crate::roms::is_switch_dump(p) || nup::is_package(p))
     }
 
     fn identifies_as(&self, folder: bool, build: bool) -> bool {
@@ -2964,11 +2983,10 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     }
     // A .cue, .gdi or .m3u: what's on the disc is in its data tracks, so those are what's checked.
     // A sheet whose tracks aren't beside it is said now, rather than read as the wrong game.
-    let tracks = crate::roms::sheet_data_tracks(p);
-    if tracks.as_ref().is_some_and(Vec::is_empty) {
-        return Err(format!("The disc's track files (.bin) aren't beside that .{ext}. Keep them in the same folder, with the names it lists."));
+    let on_disc = crate::roms::data_files(p);
+    if on_disc.is_empty() {
+        return Err(crate::roms::no_tracks_said(p));
     }
-    let on_disc = tracks.unwrap_or_else(|| vec![p.to_path_buf()]);
     if !g.check.iso9660.is_empty() && !on_disc.iter().any(|d| iso9660_has(d, &g.check.iso9660)) {
         return Err("That disc image isn't the release this recomp reads.".into());
     }
@@ -2988,9 +3006,10 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         if nup::is_package(p) {
             return check_nup_build(&g.check.nup_build_id, nup::build_id_of_package(p));
         }
-        // A Switch NSP or XCI keeps its build encrypted, so it can't be read without keys: like a
-        // copy whose ID can't be read, it isn't refused for it. Its ids and dumps check it.
-        if !switch_dump(p) {
+        // A Switch NSP, XCI, NSZ or XCZ keeps its build encrypted, so it can't be read without keys:
+        // like a copy whose ID can't be read, it isn't refused for it. Its ids check it instead
+        // (roms::copy_id reads an NSP's or NSZ's ticket, else the title ID in any of their names).
+        if !crate::roms::is_switch_dump(p) {
             return Err("That isn't a Nintendo Switch .nup package.".into());
         }
     }
@@ -3020,11 +3039,6 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// A Switch NSP or XCI, by its name: a build ID can't be read from one without keys.
-fn switch_dump(p: &Path) -> bool {
-    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("nsp") || e.eq_ignore_ascii_case("xci"))
 }
 
 /// The build a package or folder is, against the one the recomp needs.
@@ -5255,6 +5269,108 @@ mod tests {
     }
 
     #[test]
+    fn nup_build_id_leaves_a_switch_nsz_or_xcz_to_its_other_checks() {
+        // xcx-recomp takes .nup, .nsp, .xci, .nsz and .xcz on one input. An NSZ or XCZ is a
+        // compressed NSP or XCI, so its build can't be read without keys either.
+        let d = tmp("nup-compressed");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        };
+        for name in ["Game [01002DA013484000][v0].nsz", "Game [01002DA013484000][v0].xcz", "GAME.NSZ", "GAME.XCZ"] {
+            std::fs::write(d.join(name), [0u8; 0x200]).unwrap();
+            assert!(check_copy(&g, &d.join(name)).is_ok(), "{name}");
+            // Nothing was read from it, so it doesn't tell this game's copy from another's.
+            assert!(!g.identifies_copy(&d.join(name), false), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A Switch game checked by its build and its title ID, as most Switch recomps' files are.
+    fn switch_copy() -> GameCopy {
+        GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_cant_be_read_isnt_counted_as_checked() {
+        let d = tmp("checks-unread-dump");
+        let p = d.join("GAME.XCZ");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(switch_copy().checks_anything());
+        assert!(!checked);
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_was_read_is_counted_as_checked() {
+        let d = tmp("checks-read-dump");
+        let p = d.join("Game [01002DA013484000][v0].nsz");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(checked);
+    }
+
+    #[test]
+    fn ids_refuse_an_nsz_or_xcz_of_the_games_update() {
+        let d = tmp("ids-compressed-update");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        };
+        for name in ["Game [01002DA013484800][v65536].nsz", "Game [01002DA013484800][v65536].XCZ"] {
+            std::fs::write(d.join(name), [0u8; 0x200]).unwrap();
+            assert!(check_copy(&g, &d.join(name)).is_err(), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_reads_a_nup_named_nsz_by_its_content() {
+        use crate::nup::tests::{nso, package};
+        let d = tmp("nup-as-nsz");
+        let mut id = [0u8; 32];
+        id[..4].copy_from_slice(&[0xe0, 0xf3, 0xcc, 0xfa]);
+        std::fs::write(d.join("game.nsz"), package(&[(0, vec![("main", nso(&id), 0)])])).unwrap();
+        let g = |build: &str| GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: build.into(), ..Default::default() },
+            ..Default::default()
+        };
+        assert!(check_copy(&g("e0f3ccfa"), &d.join("game.nsz")).is_ok());
+        assert!(check_copy(&g("11223344"), &d.join("game.nsz")).unwrap_err().contains("11223344"));
+        assert!(g("e0f3ccfa").identifies_copy(&d.join("game.nsz"), false));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_still_refuses_a_file_that_isnt_a_switch_dump() {
+        let d = tmp("nup-other-file");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ..Default::default() },
+            ..Default::default()
+        };
+        std::fs::write(d.join("game.iso"), [0u8; 0x200]).unwrap();
+        assert!(check_copy(&g, &d.join("game.iso")).unwrap_err().contains("isn't a Nintendo Switch .nup"));
+        std::fs::write(d.join("game.zip"), b"PK\x03\x04").unwrap();
+        assert!(check_copy(&g, &d.join("game.zip")).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_games_own_build_folder_is_not_a_copy() {
         // Hookshot's and Longshot's builders keep what they built from in their output folder, in a
         // hidden folder of their own. That's the builder's private layout, not the player's copy:
@@ -5702,5 +5818,18 @@ mod listed_program_tests {
         assert_eq!(step(true).through_proton(&d), !cfg!(windows));
         assert_eq!(step(false).program_in(&d), Some(d.join("setup.sh")));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_says_its_game_shows_its_own_discord_status() {
+        let p: Profile = serde_json::from_str(r#"{"format":1,"handles_discord_presence":true}"#).unwrap();
+        assert!(p.handles_discord_presence);
+    }
+
+    #[test]
+    fn a_profile_without_the_discord_field_stays_as_it_was() {
+        let p: Profile = serde_json::from_str(r#"{"format":1}"#).unwrap();
+        assert!(!p.handles_discord_presence);
+        assert!(serde_json::to_value(&p).unwrap().get("handles_discord_presence").is_none());
     }
 }

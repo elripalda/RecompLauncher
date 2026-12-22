@@ -1,0 +1,178 @@
+// The label for how the store checked a file: about the exact file the player has or is about to
+// get, as the core answers for it (scans.rs), and drawn by one function on every screen.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { scanCode } = require('./scan-context.cjs');
+
+const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
+const app = read('app.js'), tv = read('tv.js'), phone = read('phone.js');
+const REPORT = 'https://www.virustotal.com/gui/file/ba0b';
+
+// The window with one game in its Library; `answer` is what the core says about a file asked for.
+function page(answer = () => null, library = {}) {
+  const asked = [];
+  const c = vm.createContext({
+    S: { library, updates: {} }, asked, t: (s) => s, esc: String, CSS: { escape: String }, window: {},
+    document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
+    storeTag: (a) => a.tag || '', byId: (id) => ({ id, tag: 'v1.7.0' }),
+    invoke: async (cmd, args) => { asked.push(args); return answer(args); },
+  });
+  vm.runInContext(scanCode, c);
+  c.run = (code) => vm.runInContext(code, c);
+  // The label once the core has answered.
+  c.label = async (h) => { c.h = h; c.run('scanPill(h)'); await new Promise(setImmediate); return c.run('scanPill(h)'); };
+  return c;
+}
+
+test('the scanned file is Safe and opens its own report', async () => {
+  const html = await page(() => ({ check: 'ok', link: REPORT })).label({ id: 'g', tag: 'v1', file: 'g.zip', sha256: 'aa' });
+  assert.match(html, /^<button[^>]*class="scan-pill ok"[^>]*data-act="scan-report" data-url="https:\/\/www\.virustotal\.com\/gui\/file\/ba0b"/);
+  assert.match(html, /<\/i>Safe<\/button>$/);
+});
+
+test('a file the store never scanned says so, with no report and no warning', async () => {
+  const html = await page(() => ({ check: 'none', link: '' })).label({ id: 'g', tag: 'v1', file: 'other.zip', sha256: 'bb' });
+  assert.match(html, /class="scan-pill none"/);
+  assert.match(html, /Not Scanned/);
+  assert.doesNotMatch(html, /Safe|scan-report|Not verified/);
+});
+
+test('a bad file is Not verified', async () => {
+  const html = await page(() => ({ check: 'bad', link: REPORT })).label({ id: 'g', tag: 'v1', file: 'g.zip', sha256: 'aa' });
+  assert.match(html, /scan-pill bad.*Not verified/);
+  assert.doesNotMatch(html, /scan-report/);
+});
+
+test('a file still being checked is Checking', async () => {
+  assert.match(await page(() => ({ check: 'wait', link: '' })).label({ id: 'g', tag: 'v1', file: 'g.zip' }), /scan-pill wait.*Checking/);
+});
+
+test('with nobody to ask there is no label, and never a Safe one', async () => {
+  const html = await page(() => { throw new Error('offline'); }).label({ id: 'g', tag: 'v1', file: 'g.zip' });
+  assert.equal(html.replace(/ data-scan="[^"]*"/, ''), '<span></span>');
+});
+
+test('an update\'s scanned file is a Safe Update', async () => {
+  const c = page(() => ({ check: 'ok', link: '' }));
+  assert.match(await c.label(c.run("nextFile('g', 'v2', { update: true })")), /Safe Update/);
+});
+
+test('inside a row that is pressed as a whole the label is no button', async () => {
+  assert.match(await page(() => ({ check: 'ok', link: REPORT })).label({ id: 'g', tag: 'v1', file: 'g.zip', plain: true }), /^<span class="scan-pill ok"/);
+});
+
+test('an installed game asks about the file it has, by name and SHA-256', async () => {
+  const c = page(() => ({ check: 'ok', link: '' }), { g: { id: 'g', tag: 'v1', asset: 'g.zip', sha256: 'aa' } });
+  await c.label(c.run('haveFile(S.library.g)'));
+  assert.deepEqual({ ...c.asked[0] }, { id: 'g', tag: 'v1', file: 'g.zip', sha256: 'aa', next: false, force: false });
+});
+
+test('another build of the same release is asked about anew, never the last one\'s Safe', async () => {
+  const c = page((a) => ({ check: a.sha256 === 'aa' ? 'ok' : 'none', link: '' }), { g: { id: 'g', tag: 'v1', asset: 'g.zip', sha256: 'aa' } });
+  assert.match(await c.label(c.run('haveFile(S.library.g)')), /Safe/);
+  Object.assign(c.S.library.g, { asset: 'g-jp.zip', sha256: 'bb' });
+  assert.doesNotMatch(c.run('scanPill(haveFile(S.library.g))'), /Safe/);
+  assert.match(await c.label(c.run('haveFile(S.library.g)')), /Not Scanned/);
+});
+
+test('a finished download is about the file its record names', () => {
+  const c = page(undefined, { g: { id: 'g', tag: 'v1', asset: 'now.zip', sha256: 'bb' } });
+  assert.equal(c.run("wasFile({ id: 'g', tag: 'v1', file: 'then.zip', sha256: 'aa' }).file"), 'then.zip');
+});
+
+test('a record from before the file was kept uses the file the game still has from that release', () => {
+  const c = page(undefined, { g: { id: 'g', tag: 'v1', asset: 'g.zip', sha256: 'aa' } });
+  c.S.dlHist = [{ id: 'g', tag: 'v1' }];
+  assert.equal(c.run('wasFile(S.dlHist[0]).sha256'), 'aa');
+});
+
+test('an older download of the same release is not taken for the build the game has now', () => {
+  const c = page(undefined, { g: { id: 'g', tag: 'v1', asset: 'g.zip', sha256: 'aa' } });
+  c.S.dlHist = [{ id: 'g', tag: 'v1', file: 'g.zip', sha256: 'aa' }, { id: 'g', tag: 'v1' }];
+  assert.equal(c.run('wasFile(S.dlHist[1]).sha256'), undefined);
+});
+
+test('a record from before with no such game asks with no file, which the core answers Not Scanned', async () => {
+  const c = page((a) => ({ check: a.file ? 'ok' : 'none', link: '' }), { g: { id: 'g', tag: 'v2', asset: 'g.zip', sha256: 'aa' } });
+  assert.match(await c.label(c.run("wasFile({ id: 'g', tag: 'v1' })")), /Not Scanned/);
+});
+
+// ---- the question that asks which build to install ----
+const builds = [{ name: 'reincomp-1.7.0-windows.zip', label: 'Portable', best: true }, { name: 'reincomp-toolchain-1.7.0-windows.zip', label: 'Portable' }];
+const onlyToolchain = (a) => ({ check: a.file === builds[1].name ? 'ok' : 'none', link: REPORT });
+
+test('the build question labels each build by its own file', async () => {
+  const c = page(onlyToolchain);
+  const labels = () => builds.map((b) => { c.file = b.name; return c.run("buildPill('reincomp', null, file)"); });
+  labels();
+  await new Promise(setImmediate);
+  const [game, tools] = labels();
+  assert.match(game, /Not Scanned/);
+  assert.match(tools, /^<span class="scan-pill ok".*Safe/);
+  assert.deepEqual(c.asked.map((a) => [a.tag, a.next]), [['v1.7.0', true], ['v1.7.0', true]]);
+});
+
+test('Change Build labels the builds of the release that is installed', () => {
+  const c = page(onlyToolchain);
+  c.run("buildPill('reincomp', 'v1.6.0', 'a.zip')");
+  assert.equal(c.asked[0].tag, 'v1.6.0');
+});
+
+test('the desktop\'s question shows each build\'s label', () => {
+  const c = page();
+  Object.assign(c, { S: { library: {} }, tf: (s) => s, buildPill: (id, tag, file) => `[label ${file}]`, modal: (html) => { c.html = html; } });
+  vm.runInContext(app.match(/^function pickBuild\([^]*?^}/m)[0], c);
+  c.pickBuild('reincomp', builds);
+  for (const b of builds) assert.ok(c.html.includes(`[label ${b.name}]</button>`));
+});
+
+test('Big Picture\'s question shows each build\'s label', () => {
+  const c = page();
+  Object.assign(c, { TV: { on: true }, tf: (s) => s, buildPill: (id, tag, file) => `[label ${tag} ${file}]`, sheet: (title, items) => { c.items = items; }, focus: () => {}, $: () => null, root: null });
+  vm.runInContext(tv.match(/^ {2}window\.tvPickBuild = [^]*?^ {2}};/m)[0], c);
+  c.window.tvPickBuild('reincomp', builds, '', () => {}, 'v1.7.0');
+  assert.deepEqual([...c.items].slice(0, 2).map((x) => x.pill), builds.map((b) => `[label v1.7.0 ${b.name}]`));
+});
+
+// ---- the phone ----
+function phoneLabel(a, library = {}, updates = {}, installed = false) {
+  const c = page(undefined, library);
+  c.S.updates = updates;
+  c.scanPill = (h) => h;
+  vm.runInContext(phone.match(/^ {2}function scanOf\([^]*?^ {2}}/m)[0], c);
+  return c.scanOf(a, installed);
+}
+
+test('the phone labels the file a game has, else the one Install gets', () => {
+  const g = { id: 'g', tag: 'v1', asset: 'g.apk', sha256: 'aa' };
+  assert.equal(phoneLabel({ id: 'g', tag: 'v1' }, { g }).sha256, 'aa');
+  assert.equal(phoneLabel({ id: 'g', tag: 'v1' }).next, true);
+});
+
+test('the phone labels an update by the file the update gets', () => {
+  const got = phoneLabel({ id: 'g', tag: 'v2' }, { g: { id: 'g', tag: 'v1', asset: 'g.apk' } }, { g: 'v2' });
+  assert.deepEqual([got.tag, got.next, got.update, got.plain], ['v2', true, true, true]);
+});
+
+test('the phone\'s game page labels the file the game has, with an update ready too', () => {
+  const got = phoneLabel({ id: 'g', tag: 'v2' }, { g: { id: 'g', tag: 'v1', asset: 'g.apk' } }, { g: 'v2' }, true);
+  assert.deepEqual([got.tag, got.file, got.next], ['v1', 'g.apk', undefined]);
+});
+
+test('a local build has no label', () => {
+  assert.equal(phoneLabel({ id: 'g' }, { g: { id: 'g', tag: 'own', local: true } }), '');
+});
+
+test('Big Picture says how the store checked the file of a game that isn\'t installed', () => {
+  const c = vm.createContext({
+    window: { verText: String }, t: (s) => s, esc: String, date: () => '', fmtN: String, playersText: () => '',
+    storeVersion: (a) => a.version, starsLabel: () => 'Stars', starsText: () => '',
+  });
+  vm.runInContext(tv.match(/^  function storeFacts\([\s\S]*?^  \}$/m)[0], c);
+  const rows = (label) => JSON.parse(JSON.stringify(c.storeFacts({ version: '1.7.0', downloads: 10 }, label)));
+  assert.deepEqual(rows('<b>Not Scanned</b>'), [['Version', '1.7.0'], ['Safety', '<b>Not Scanned</b>'], ['Downloads', '10']]);
+  assert.deepEqual(rows(''), [['Version', '1.7.0'], ['Downloads', '10']]);
+});

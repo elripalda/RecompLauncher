@@ -9,7 +9,7 @@ const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8')
 
 // The real listLine, with the few helpers it calls stood in.
 const body = phone.match(/^  function listLine\([\s\S]*?^  \}$/m)[0];
-const lineOn = (IOS) => new Function('IOS', 'pref', 'tn', 'tf', 'fmtN', 'conDot', 'conName', 'esc', `${body} return listLine;`)(
+const lineOn = (IOS) => new Function('IOS', 'pref', 'tn', 'tf', 'fmtN', 'conMark', 'consoleHTML', 'esc', `${body} return listLine;`)(
   IOS, { sort: () => 'dl' }, (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), (s, v) => s.replace('{n}', v.n), String, () => '', (a) => a.con, String);
 const game = { con: 'N64', players: 30, downloads: 1200 };
 

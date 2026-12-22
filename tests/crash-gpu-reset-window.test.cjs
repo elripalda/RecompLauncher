@@ -26,7 +26,8 @@ async function crashWindow(code, secs, log, app_ = null) {
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
-  vm.runInContext(`${lines}\n${code_}`, c);
+  const unsigned = app.match(/^\/\/ Smart App Control stopped a program[^]*?^function unsignedText[^]*?^}/m)[0];
+  vm.runInContext(`${lines}\n${unsigned}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs, started: 0 });
   await onClick({ dataset: { x: 'trouble' } }, () => {});
   return { html, shown };
@@ -157,5 +158,32 @@ test('a GPU hang setting before running out of memory still says memory', async 
 
 test('a driver reset after a long run with a usage line earlier in the log is still one', async () => {
   const w = await crashWindow(1, 300, ['usage: game [--fullscreen]', 'DXGI_ERROR_DEVICE_REMOVED']);
+  assert.ok(w.html.includes(DRIVER));
+});
+
+// Windows words its message in the player's language, so only its error number is sure to be there.
+test('a program Smart App Control blocked says to ask its developer, or to turn it off', async () => {
+  const w = await crashWindow(121, 0, ['Die Datei wurde blockiert. (os error 4551)']);
+  assert.ok(w.html.includes('Ask the game\'s developer to sign it.'));
+  assert.ok(w.html.includes('Or turn Smart App Control off'));
+});
+
+test('a "vk:" call that failed with -4 (#1662) is the graphics driver', async () => {
+  const w = await crashWindow(70, 1358, ['FATAL: vk: upload submit failed (-4)']);
+  assert.ok(w.html.includes(DRIVER));
+});
+
+test('a "vk:" call that failed with another number isn\'t the graphics driver', async () => {
+  const w = await crashWindow(70, 1358, ['FATAL: vk: upload submit failed (-45)']);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a GPU hang limit printed at the start (#1375) isn\'t the graphics driver', async () => {
+  const w = await crashWindow(1, 32, ['ico_pc: GPU hang limit 15.0 s (half the watchdog\'s 30 s, at least 2 s; 0 = off): one wait for the GPU this long ends the run as a GPU hang']);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a GPU hang after its limit was printed is still the graphics driver', async () => {
+  const w = await crashWindow(1, 300, ['GPU hang limit 15.0 s: ends the run as a GPU hang', 'vk: GPU hang: the timeline at 369509']);
   assert.ok(w.html.includes(DRIVER));
 });
