@@ -55,6 +55,8 @@ const ANSWERS = {
   library: () => { if (how === 'step-fails') throw new Error('waited 15 s for the library tab to be drawn'); return said({ games: 0 }); },
   achievements: () => said(),
   settings: () => said({ groups: ['look', 'about'] }),
+  learn: () => said({ lessons: 7 }),
+  lesson: () => said({ title: 'Your First Game' }),
   'settings-group': (args) => said({ title: args.group }),
   search: () => said({ typingIn: true }),
   'search-results': (args) => said({ word: args.word, results: 1 }),

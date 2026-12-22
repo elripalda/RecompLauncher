@@ -20,7 +20,7 @@ test('a stable version, or none yet, shows nothing', () => {
 });
 
 test('it sits beside the logo at the top of Home, also before the games come in', () => {
-  assert.match(phone, /alt="RecompLauncher" draggable="false">\$\{betaTag\(\)\}<span class="ph-grow">/);
+  assert.match(phone, /\$\{P\.rail \? '' : logo\(\) \+ betaTag\(\)\}<span class="ph-grow">/);
   assert.match(phone, /<h1 class="ph-disp ph-vt">RecompLauncher\$\{betaTag\(\)\}<\/h1>/);
   assert.match(css, /\.ph-betatag\{/);
 });

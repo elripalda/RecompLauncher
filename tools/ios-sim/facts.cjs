@@ -56,16 +56,17 @@ function envNotes(facts, edges) {
   return [`CSS env() gives the page a safe area of ${list(css)} points where iOS says ${list(edges)}`];
 }
 
-// iOS's tab bar: away in Big Picture mode; up, with the room the page leaves for it, when nothing
-// is over the tabs. Under a game's page, a sheet, Search or first-time setup it may be either.
+// iOS's tab bar: away in Big Picture mode, and where the launcher's own menu stands down the side (an
+// iPad, an open Duo); up, with the room the page leaves for it, when nothing is over the tabs. Under
+// a game's page, a sheet, Search or first-time setup it may be either.
 function barFailures(facts, room, k) {
   const at = facts.at || {};
   const height = number(room.height);
   if (at.bigPicture && height > 0) return [`iOS's tab bar is up (${height} points tall) in Big Picture mode, where it should be hidden`];
-  if (at.bigPicture) return [];
-  // Side by side (a tablet) a game's page is always open, beside the tabs and not over them.
-  const beside = /\bph-panes\b/.test(facts.phoneClass || '');
-  const covered = (at.game && !beside) || at.page || at.search || at.sheet || at.wall || facts.inFront;
+  const sideMenu = /\bph-rail\b/.test(facts.phoneClass || '');
+  if (sideMenu && height > 0) return [`iOS's tab bar is up (${height} points tall) though the menu is down the side`];
+  if (at.bigPicture || sideMenu) return [];
+  const covered = at.game || at.page || at.search || at.sheet || at.wall || facts.inFront;
   if (covered) return [];
   if (height <= 0) return ['iOS\'s tab bar is hidden (its height is 0) though nothing is over the tabs'];
   const have = number((facts.page || {}).bar);

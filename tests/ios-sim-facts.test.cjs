@@ -111,11 +111,9 @@ test('under a game\'s page the tab bar may be away', () => {
   assert.deepEqual(check(facts({ at: { game: true }, room: { answer: { height: 0 } } })).failures, []);
 });
 
-test('side by side, a game\'s page is beside the tabs: the tab bar still has to be up', () => {
-  const tablet = { at: { game: true }, phoneClass: 'ph-two ph-panes' };
-  assert.deepEqual(check(facts(tablet)).failures, []);
-  const hidden = check(facts(Object.assign({ room: { answer: { height: 0 } } }, tablet)));
-  assert.deepEqual(hidden.failures, ['iOS\'s tab bar is hidden (its height is 0) though nothing is over the tabs']);
+test('with the menu down the side, iOS\'s tab bar has to be away', () => {
+  assert.deepEqual(check(facts({ phoneClass: 'ph-rail', room: { answer: { height: 0 } } })).failures, []);
+  assert.deepEqual(check(facts({ phoneClass: 'ph-rail' })).failures, ['iOS\'s tab bar is up (83 points tall) though the menu is down the side']);
 });
 
 test('under a sheet, Search or a page of Settings the tab bar may be away', () => {

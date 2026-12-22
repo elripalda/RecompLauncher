@@ -27,7 +27,7 @@ function head(os, then = '') {
 }
 
 test('index.html has no phone styles of its own: only droid.js puts them in, on Android', () => {
-  assert.doesNotMatch(html, /phone\.css/);
+  assert.doesNotMatch(html, /phone\.css|ios\.css/);
   const at = html.indexOf('<script src="droid.js"></script>');
   assert.ok(at > 0 && at < html.indexOf('</head>'), 'droid.js runs from <head>');
   assert.deepEqual(head('android'), { droid: true, written: '<link rel="stylesheet" href="phone.css">', viewport: 'width=device-width' });
@@ -57,7 +57,7 @@ test('phone.js still starts on Android', () => {
 });
 
 test('an iPhone gets the phone layout too, drawn under the clock and the Home bar', () => {
-  assert.deepEqual(head('ios'), { droid: true, written: '<link rel="stylesheet" href="phone.css">', viewport: 'initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,shrink-to-fit=no' });
+  assert.deepEqual(head('ios'), { droid: true, written: '<link rel="stylesheet" href="phone.css"><link rel="stylesheet" href="ios.css">', viewport: 'initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,shrink-to-fit=no' });
   assert.ok(runPhone('ios').touched.includes('document.getElementById'));
 });
 

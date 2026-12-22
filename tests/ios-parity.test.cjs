@@ -304,7 +304,7 @@ test('and while the sign-in window is over the page', () => {
 });
 
 test('first-time setup on iOS: setting games up, what\'s shared, the account', () => {
-  const line = phone.match(/\n  const FTS = (.*);\n/);
+  const line = phone.match(/\n  let FTS = (.*);\n/);
   assert.ok(line);
   const steps = (ios) => new Function('IOS', `return ${line[1]};`)(ios);
   assert.deepEqual(steps(true), ['hello', 'games', 'share', 'account', 'done']);
@@ -317,7 +317,7 @@ test('first-time setup on iOS: setting games up, what\'s shared, the account', (
 });
 
 test('first-time setup on iOS doesn\'t promise cloud saves with the account', () => {
-  const step = cut(phone, "    else if (k === 'account') {", "    } else body = ");
+  const step = cut(phone, "    else if (k === 'account') {", "    } else if (ftsCard(k))");
   assert.match(step, /IOS \? t\('Your saved games and reviews follow you\. It opens in your browser\.'\) : t\('Your saved games and reviews follow you, and cloud saves keep your progress\. It opens in your browser\.'\)/);
 });
 

@@ -25,6 +25,9 @@
   // launcher can't see those: not their downloads, when they're played, or whether they're there.
   const hands = () => IOS && window.iosGames.hands();
   const inside = (id) => IOS && !!(S.library[id] || {}).inside;
+  // What the launcher teaches there (ios-learn.js), while it's how games work on this device.
+  const LEARN = IOS ? window.iosLearn : null;
+  const teaches = () => !!LEARN && LEARN.on();
 
   // ---------- what the player chose (kept with the settings) ----------
   const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), ach: N_('Achievements'), soon: N_('Coming Soon'), settings: N_('Settings') };
@@ -112,7 +115,7 @@
   const HOME_STEP = 3;
   // The Library's last pane: with a store installing the games there's no Downloads pane.
   const libLast = () => (hands() ? 1 : 2);
-  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP, panes: 1, short: false, flex: false, auto: false, quiet: '' };
+  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP, panes: 1, short: false, flex: false, rail: false, cols: false, fold: false, auto: false, quiet: '' };
   let el = {};
   // Big Picture mode, while it's open (its own section, further down).
   let bp = null;
@@ -181,6 +184,7 @@
   const ic = (k, cls = '') => `<svg class="ph-ic ${cls}${k === 'back' || k === 'chev' ? ' ph-dir' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const MARK = '<svg width="W" height="W" viewBox="0 0 256 256" role="img" aria-label="RecompLauncher"><defs><linearGradient id="ph-mg" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#ph-mg)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const mark = (w) => MARK.replace(/W/g, w);
+  const logo = () => `${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false">`;
   // A pre-release (0.95.0-beta.2) says so beside the logo at the top, so players know it's an early
   // build. A stable version shows none.
   const preTag = () => /-(alpha|beta|rc)\b/i.test(String(S.version || ''));
@@ -549,6 +553,31 @@
     if (kind === 'bp') { if (bp) bpDraw(); } else drawView('home');
     rowsSheet(kind, at);
   }
+  // iOS: Learn, offered on Home until it's opened or put away.
+  function learnOffer() {
+    if (!LEARN || !LEARN.offer()) return '';
+    return `<section class="ph-sec ph-learnoffer" data-key="learn"><button type="button" class="ph-panel ph-note ph-press" data-sub="learn"><span class="ib">${ic('spark', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('New Here?'))}</b><small>${esc(t('Short lessons: your first game, your own copies, controllers and more.'))}</small></span></button><button type="button" class="ph-ibtn ph-press" data-act="learn-away" aria-label="${esc(t('Not Now'))}">${ic('x', 's')}</button></section>`;
+  }
+  // The Learn page, and one lesson in a sheet.
+  function learnHTML() {
+    const row = (x) => `<button type="button" class="ph-panel ph-set link ph-press ph-lesson" data-act="lesson" data-k="${x.k}" data-key="ls:${x.k}"><span class="ib">${ic(x.icon)}</span><span class="ph-col ph-grow"><b>${esc(x.title)}</b><small>${esc(x.line)}</small></span>${x.read ? `<span class="ph-lessondone" role="img" aria-label="${esc(t('Done'))}">${ic('check', 's')}</span>` : `<span class="ph-mut">${ic('chev', 's')}</span>`}</button>`;
+    return subHead(t('Learn'), t('Short lessons, about 20 seconds each.')) + `<div class="ph-in ph-lessons">${LEARN.lessons().map(row).join('')}</div>`;
+  }
+  function lessonSheet(k) {
+    const x = LEARN.lessons().find((l) => l.k === k);
+    if (!x) return;
+    sheet(`<div class="ph-igsheet"><span class="ph-ei">${ic(x.icon)}</span><h2 class="ph-disp">${esc(x.title)}</h2><ol class="ph-igs">${x.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><button type="button" class="ph-btn pri wide ph-press" data-close="1" style="margin-top:18px">${esc(t('Got It'))}</button></div>`);
+    LEARN.read(k).then(soon);
+  }
+  // A tip under a game's main button: about its file while it's still to get, about the way back
+  // once it can be played.
+  function tipBox(a) {
+    if (!LEARN) return '';
+    const kind = inside(a.id) && !isBusy(a) ? 'back' : needsCopy(a) && stateOf(a) === 'get' ? 'copy' : '';
+    const tip = kind && LEARN.tip(kind);
+    if (!tip) return '';
+    return `<div class="ph-tip" data-key="tip:${kind}"><b>${esc(tip.title)}</b><p>${esc(tip.text)}</p><div class="ph-row"><button type="button" class="ph-tipoff ph-press" data-act="tips-off">${esc(t('Don\'t Show Tips'))}</button><span class="ph-grow"></span><button type="button" class="ph-tipok ph-press" data-act="tip-got" data-k="${kind}">${esc(t('Got It'))}</button></div></div>`;
+  }
   function viewHome() {
     const all = pool();
     if (!all.length) {
@@ -562,10 +591,11 @@
     // Each row's See All opens that row's whole list.
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
-    return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false">${betaTag()}<span class="ph-grow"></span>
+    return `<div class="ph-hhd" data-key="hd"><div>${P.rail ? '' : logo() + betaTag()}<span class="ph-grow"></span>
       <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
+      ${learnOffer()}
       ${shownRows('home').map((k) => {
         if (k === 'continue') return hubShown() ? '' : continueRow();
         if (k === 'trend') return `<section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>`;
@@ -982,6 +1012,7 @@
     const byK = Object.fromEntries(SET_GROUPS.map((g) => [g.k, g]));
     return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Settings'))}</h1></header>
       <button type="button" class="ph-panel ph-set link ph-press" data-sub="account" data-key="acc"><span class="ph-ibtn ph-avatar big">${face}</span><span class="ph-col ph-grow"><b>${esc(user ? user.username : t('Sign In'))}</b><small>${esc(user ? t('Signed in. Your saved games follow you.') : t('Keep your saved games with your account.'))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button>
+      ${teaches() ? `<button type="button" class="ph-panel ph-set link ph-press" data-sub="learn" data-key="learn"><span class="ph-settile" style="--c:#12b5c9">${ic('spark', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Learn'))}</b><small>${esc(t('Your first game, your own copies, controllers and more'))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button>` : ''}
       <div class="ph-setcols ph-setgroups" data-key="cols">${setSplit().map((ks, i) => `<div class="ph-panel ph-set" data-key="sgp${i}">${ks.map((k) => row(byK[k])).join('')}</div>`).join('')}</div>`;
   }
   // One group's page: its rows, in one panel or a few with their own headings.
@@ -1035,6 +1066,7 @@
         ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}`),
       help: () => panel('help', '', `${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
         ${link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
+        ${teaches() ? srow(t('Show Tips'), t('A short hint the first time something comes up'), sw('tips', LEARN.tipsOn())) : ''}
         ${srow(t('Share Usage and Diagnostics'), usageLine(), sw('usage', !!S.settings.share_usage))}
         ${srow(t('Share Anonymous Usage Stats'), statsLine(), sw('stats', !!S.settings.share_stats))}`),
       about: () => panel('about', '', `${link('lang', t('Language'), lang, 'data-act="lang"')}
@@ -1083,6 +1115,8 @@
   }
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;
+    // With room for two columns: the game and Play in one, everything to read in the other.
+    const part = (cls) => (P.cols ? `<div class="${cls}">` : ''), end = P.cols ? '</div>' : '', next = (cls) => end + part(cls);
     const stats = [
       // "1 Player", not "1 Players", under a game only one person has played yet.
       [Number(a.players) > 0 ? fmtN(Number(a.players)) : '', Number(a.players) === 1 ? t('Player') : t('Players')],
@@ -1098,19 +1132,20 @@
     return `<div class="ph-ptop"><button type="button" class="ph-ibtn glass ph-press" data-act="back" aria-label="${esc(t('Back'))}">${ic('back')}</button><button type="button" class="ph-ibtn glass ph-press" data-menu="${id}" aria-label="${esc(t('More Options'))}">${ic('more', 's')}</button></div>
       <div class="ph-gph">${pageWall(a) || img(pageArt(a), wide ? '' : 'blur', 'id="ph-gphimg"')}<div class="tint"></div></div>
       <div class="ph-gpb">
-        <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${conMark(a) ? `<span class="ph-tag">${conMark(a)}${consoleHTML(a)}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
+        ${part('ph-gpl')}<div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${conMark(a) ? `<span class="ph-tag">${conMark(a)}${consoleHTML(a)}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
         ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
+        ${LEARN ? `<div class="ph-tipbox" data-tipbox="${id}">${tipBox(a)}</div>` : ''}
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
         <div class="ph-playbox" data-playbox="${id}">${playBox(a)}</div>
-        <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
+        <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>${next('ph-gpr')}
         ${gameAbout(a)}
         ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(x)}</span></span>`).join('')}</div></div>` : ''}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
         ${pageRows(a)}
-        ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v, html]) => `<div><span>${esc(k)}</span><b>${html || esc(v)}</b></div>`).join('')}${safetyFact(a)}</div>` : ''}
+        ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v, html]) => `<div><span>${esc(k)}</span><b>${html || esc(v)}</b></div>`).join('')}${safetyFact(a)}</div>` : ''}${end}
         ${more.length ? `<div class="ph-more full">${secHead(t('More Like This'))}<div class="ph-hs">${more.map((x) => card(x)).join('')}</div></div>` : ''}
       </div>`;
   }
@@ -1169,9 +1204,16 @@
     if (!on) { if (el.hub.childNodes.length) el.hub.innerHTML = ''; return; }
     paint(el.hub, hubHTML(false));
   }
+  // An iPad, and an iPhone Duo opened: one page over the whole screen, with the menu standing down
+  // the left edge. Never two pages at once there. A window an iPad shares with another app can be as
+  // narrow as a phone, and gets the phone's layout. Sizes are in iOS's points.
+  const RAIL_FROM = 600, RAIL_NAMES = 1080, RAIL_COLS = 900;
+  const railFits = (w, h) => IOS && !bp && Math.min(w, h) >= RAIL_FROM;
+  // The Duo folds down its middle when it's held sideways: nothing to read or press sits there.
+  const foldFits = (w, h) => railFits(w, h) && DEVICE === 'iPhone' && w > h;
   // How many pages fit side by side.
   function paneCount(w, h) {
-    if (bp || P.flex || h < 540) return 1;
+    if (IOS || bp || P.flex || h < 540) return 1;
     if (w >= 1180 && edges.folds >= 2) return 3;
     if (w >= 740) return 2;
     return 1;
@@ -1180,11 +1222,15 @@
   // screen, two pages side by side (an open Fold, a tablet), three on a TriFold opened all the way
   // (two folds: a tablet stays at two), or split at the fold when a phone stands half-open (Flex mode).
   function layout(w = innerWidth, h = innerHeight) {
-    const was = P.panes, flexWas = P.flex, shortWas = P.short;
+    const said = () => [P.panes, P.flex, P.short, P.rail, P.cols, P.fold].join();
+    const was = said();
+    P.rail = railFits(w, h);
+    P.cols = P.rail && w >= RAIL_COLS;
+    P.fold = foldFits(w, h);
     P.flex = !bp && edges.foldTop > 0 && edges.foldBottom >= edges.foldTop && h > 600;
     P.panes = paneCount(w, h);
     P.short = !bp && !P.flex && P.panes === 1 && w < 480 && h < 480;
-    return was !== P.panes || flexWas !== P.flex || shortWas !== P.short;
+    return was !== said();
   }
   // After the layout changed: the page beside the list comes or goes, and the corner is drawn.
   function relayout() {
@@ -1195,6 +1241,8 @@
     drawView(P.tab);
     drawHub();
     picked();
+    // An open game's page has its reading beside it or under it, by the room there is.
+    if (IOS && !bp && P.stack.length) el.gp.innerHTML = gameHTML(appOf(P.stack[P.stack.length - 1]));
     // A game's page that was beside the tabs is over them now, or the other way round.
     frameSync();
   }
@@ -1516,6 +1564,7 @@
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
     if (s.t === 'set') return setGroupHTML(s.k);
+    if (s.t === 'learn') return learnHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     if (s.t === 'player') return playerHTML(s.k);
     if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in" style="padding-bottom:40px">${viewSaves(true)}</div>`;
@@ -2203,7 +2252,8 @@
   // Picture): installing games, saves, recomps already on the phone, what's shared, the account.
   // iOS has none of Android's permissions to ask for and can't see other apps: its steps are
   // what signs its games (or the store that installs them), what's shared and the account.
-  const FTS = IOS ? ['hello', 'games', 'share', 'account', 'done'] : ['hello', 'installs', 'saves', 'found', 'share', 'account', 'done'];
+  // iOS: it ends on three cards that show how games are got, set up and left (ios-learn.js).
+  let FTS = IOS ? ['hello', 'games', 'share', 'account', 'done'] : ['hello', 'installs', 'saves', 'found', 'share', 'account', 'done'];
   function ftsOpen() {
     if (P.fts != null || bp) return;
     const box = document.createElement('div');
@@ -2228,9 +2278,11 @@
     P.fts = Math.max(0, Math.min(FTS.length - 1, P.fts + by));
     return ftsDraw();
   }
+  const ftsCard = (k) => teaches() && LEARN.cards.includes(k);
   async function ftsDraw() {
     const box = el.fts;
     if (!box || P.fts == null) return;
+    if (teaches()) FTS = ['hello', 'games', 'share', 'account', ...LEARN.cards];
     const k = FTS[P.fts], info = P.ftsInfo;
     if (k === 'installs' || k === 'saves') await ftsLook();
     if (k === 'found' && info.found == null) {
@@ -2254,9 +2306,27 @@
     else if (k === 'account') {
       const user = (S.account || {}).signedIn && S.account.user;
       body = `<span class="ph-ei">${ic('user')}</span><h1 class="ph-disp">${esc(user ? tf('Signed in as {name}', { name: user.username }) : t('Create an Account'))}</h1><p>${esc(IOS ? t('Your saved games and reviews follow you. It opens in your browser.') : t('Your saved games and reviews follow you, and cloud saves keep your progress. It opens in your browser.'))}</p>${user ? nav(t('Continue'), 'fts-next') : nav(t('Sign In or Create an Account'), 'signin', t('Maybe Later'))}`;
-    } else body = `<span class="ph-ei">${ic('check')}</span><h1 class="ph-disp">${esc(t('You\'re all set'))}</h1><p>${esc(t('Everything here can be changed in Settings, and first-time setup can run again from there.'))}</p>${nav(t('Start Playing'), 'fts-done')}`;
+    } else if (ftsCard(k)) body = learnCard(k);
+    else body = `<span class="ph-ei">${ic('check')}</span><h1 class="ph-disp">${esc(t('You\'re all set'))}</h1><p>${esc(t('Everything here can be changed in Settings, and first-time setup can run again from there.'))}</p>${nav(t('Start Playing'), 'fts-done')}`;
     const dots = FTS.map((_, n) => `<i class="${n === P.fts ? 'on' : n < P.fts ? 'done' : ''}"></i>`).join('');
     box.innerHTML = `<div class="ph-ftstop">${P.fts ? `<button type="button" class="ph-ibtn ph-press" data-act="fts-back" aria-label="${esc(t('Back'))}">${ic('back')}</button>` : '<span></span>'}<div class="ph-ftsdots">${dots}</div><span></span></div><div class="ph-ftsbody" data-step="${k}">${body}</div>`;
+  }
+  // One of the cards: its picture, its words, and the way on.
+  function learnCard(k) {
+    const c = LEARN.card(k), last = k === LEARN.cards[LEARN.cards.length - 1];
+    const go = last ? `<button type="button" class="ph-btn pri wide ph-press" data-act="fts-done">${esc(t('Start Playing'))}</button>`
+      : `<button type="button" class="ph-btn pri wide ph-press" data-act="fts-next">${esc(t('Next'))}</button><button type="button" class="ph-btn sec wide ph-press" data-act="fts-done">${esc(t('Skip'))}</button>`;
+    return `<div class="ph-ltart ${c.art}" aria-hidden="true">${learnArt(c.art)}</div><h1 class="ph-disp">${esc(c.title)}</h1><p>${esc(c.text)}</p><div class="ph-ftsacts">${go}</div>`;
+  }
+  function learnArt(art) {
+    if (art === 'back') {
+      const row = (icon, word, on) => `<span class="r${on ? ' on' : ''}">${ic(icon, 's')}${esc(word)}</span>`;
+      return `<span class="lt-pad">${ic('pad')}<i></i></span><span class="lt-menu">${row('play', t('Resume'), true)}${row('image', t('Take a Screenshot'))}${row('x', t('Quit Game'))}</span>`;
+    }
+    const a = featured().find((x) => x.cover) || ranked()[0];
+    const cover = a ? coverBox(a) : `<span class="ph-cover">${ic('library')}</span>`;
+    if (art === 'copy') return `<span class="lt-file">${ic('file')}</span><span class="lt-to">${ic('chev')}</span>${cover}`;
+    return `${cover}<span class="lt-acts"><span class="lt-get">${esc(t('Get'))}</span>${ic('chev', 's')}<span class="lt-play">${ic('play', 's')}${esc(t('Play'))}</span></span>`;
   }
   // iOS: setting games up. It can wait for the first Get.
   function ftsGames() {
@@ -2601,7 +2671,7 @@
   function placeInd(at) {
     const b = $('button', el.nav), ind = $('.ph-ind', el.nav);
     if (!b || !ind) return;
-    ind.style.transform = P.land ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth * sx()}px)`;
+    ind.style.transform = P.land || P.rail ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth * sx()}px)`;
   }
   // A tab out of sight for a minute or more (more than one swipe away, or under Big Picture) lets go
   // of its page and its pictures: kept, every tab the player opened held all its covers for good, and
@@ -2630,9 +2700,30 @@
     placeInd(idx());
     hideUnder();
   }
+  // The menu down the side (P.rail): the logo, the tabs, then the player and Big Picture.
+  function railHTML(tabs) {
+    return `<span class="ph-raillogo">${logo()}</span>
+      <div class="ph-railtabs"><span class="ph-ind"></span>${tabs}</div><div class="ph-railend">${railEnd()}</div>`;
+  }
+  function railEnd() {
+    const u = S.account && S.account.signedIn ? S.account.user : null;
+    const face = u && u.avatar ? `<span class="ph-railme">${img(u.avatar)}</span>` : ic('user');
+    const line = (what, icon, word) => `<button type="button" ${what} aria-label="${esc(word)}">${icon}<span>${esc(word)}</span></button>`;
+    return line('data-sub="account"', face, u ? u.username || t('Player') : t('Sign In')) + line('data-act="tv"', ic('tv'), t('Big Picture'));
+  }
+  // That menu is there over every page, so a game's page or the search closes when something else is
+  // picked in it (the pages inside a tab close with the tab). Whether anything was over the tabs.
+  function railClear() {
+    const over = P.search || P.stack.length > 0 || P.subs.length > 0;
+    if (P.search) closeSearch();
+    closeGame(true);
+    return over;
+  }
+  const tabBtn = (k) => `<button type="button" class="${P.tab === k ? 'on' : ''}" data-tab="${k}" aria-label="${esc(t(TABS[k]))}">${ic(k)}<span>${esc(t(P.rail ? TABS[k] : TAB_SHORT[k] || TABS[k]))}</span></button>`;
   function drawNav() {
-    el.nav.classList.toggle('nolab', !pref.labels());
-    el.nav.innerHTML = '<span class="ph-ind"></span>' + pref.tabs().map((k) => `<button type="button" class="${P.tab === k ? 'on' : ''}" data-tab="${k}" aria-label="${esc(t(TABS[k]))}">${ic(k)}<span>${esc(t(TAB_SHORT[k] || TABS[k]))}</span></button>`).join('');
+    el.nav.classList.toggle('nolab', !P.rail && !pref.labels());
+    const tabs = pref.tabs().map(tabBtn).join('');
+    el.nav.innerHTML = P.rail ? railHTML(tabs) : '<span class="ph-ind"></span>' + tabs;
     placeInd(idx());
     frameTabs();
   }
@@ -2650,7 +2741,8 @@
   const BAR_PT = 49;
   // The room the bar takes at the bottom of the tabs' pages, in the page's pixels. The pages keep it
   // while the bar is away too (under a game's page they'd jump as it came and went).
-  const barRoom = () => (iosBar.h ? pt(iosBar.h) : pt(BAR_PT) + edges.bottom);
+  // With the menu down the side there's no bar: only the Home indicator's room.
+  const barRoom = () => (P.rail ? edges.bottom : iosBar.h ? pt(iosBar.h) : pt(BAR_PT) + edges.bottom);
   // iOS's answer to `tabs` and `show`: the bar's height. Hidden, it answers 0, which says nothing
   // about the room it takes when it's up.
   function barIs(room) {
@@ -2706,7 +2798,7 @@
     const covered = P.fts != null || P.ftsDue || !!document.querySelector('body > .scrim');
     // Hidden too once this layout has closed for the big-screen Big Picture (leave), which has no
     // bar of its own to step aside.
-    const shown = P.on && !starting() && !covered && !bp && !iosBar.hold && !P.sheet && !P.search && !over && !P.subs.length;
+    const shown = P.on && !P.rail && !starting() && !covered && !bp && !iosBar.hold && !P.sheet && !P.search && !over && !P.subs.length;
     if (shown === iosBar.shown) return;
     iosBar.shown = shown;
     frameCall('show', { visible: shown }).then(barIs);
@@ -2768,7 +2860,9 @@
     const changed = P.tab !== k;
     P.tab = k;
     fresh(k);
-    setPager(anim);
+    // With the menu down the side a page comes in where it is, as on a computer: pages that slide
+    // past sideways belong to a bar of tabs under them.
+    setPager(anim && !P.rail);
     drawLater();
     for (const b of el.nav.querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === k);
     if (IOS && changed) frameCall('select', { key: k });
@@ -2805,6 +2899,7 @@
     const s = P.subs[P.subs.length - 1];
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
+    for (const box of root.querySelectorAll('[data-tipbox]')) { const a = appOf(box.dataset.tipbox); if (a) paint(box, tipBox(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     // Back from a game, or after an uninstall: the time played is another, or gone.
@@ -2813,6 +2908,7 @@
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
     easyPaint();
     drawMini();
+    if (P.rail) paint($('.ph-railend', el.nav), railEnd());
     applyLook();
   }
   let later = 0;
@@ -2886,12 +2982,13 @@
     // Side by side each page is drawn at a phone's size for its own width; split at the fold, each
     // half is as wide as the phone.
     const short = P.panes > 1 ? scr.w / P.panes : Math.min(scr.w, scr.h);
-    const base = short <= 433 ? short / 433 : short < 560 ? 1 : Math.min(P.panes > 1 ? 1.3 : 1.7, short / 560);
+    // An iPad and an open Duo have the room to show more, not only bigger.
+    const base = P.rail ? Math.max(1, Math.min(1.25, short / 620)) : short <= 433 ? short / 433 : short < 560 ? 1 : Math.min(P.panes > 1 ? 1.3 : 1.7, short / 560);
     const z = base * SIZES[bp ? pref.bpSize() : pref.size()];
     // Android zooms the layout; an iPhone scales the page, so its layout stays at the design's size.
     if (IOS) iosZoom(z);
     P.z = IOS ? 1 : z;
-    P.land = P.panes === 1 && !P.flex && scr.w > scr.h;
+    P.land = P.panes === 1 && !P.flex && !P.rail && scr.w > scr.h;
     if (IOS) edges = Object.assign({}, edges, iosInsets());
     const px = (v) => (v / P.z).toFixed(2) + 'px';
     // Big Picture mode hides the system's bars. It draws under the camera hole like the phone layout
@@ -2915,6 +3012,12 @@
     root.classList.toggle('ph-three', P.panes === 3);
     root.classList.toggle('ph-short', P.short);
     root.classList.toggle('ph-flex', P.flex);
+    root.classList.toggle('ph-rail', P.rail);
+    root.classList.toggle('ph-rail-names', P.rail && scr.w >= RAIL_NAMES);
+    root.classList.toggle('ph-cols', P.cols);
+    root.classList.toggle('ph-folds', P.fold);
+    // The middle of the screen, where the Duo folds.
+    if (P.fold) root.style.setProperty('--mid', px(pt(scr.w / 2)));
     // Where the fold runs, in the design's pixels: the half above it and the half below.
     root.style.setProperty('--fold', P.flex ? px(edges.foldTop) : '0px');
     root.style.setProperty('--foldb', P.flex ? px(innerHeight - edges.foldBottom) : '0px');
@@ -3024,6 +3127,7 @@
     root.dataset.theme = theme;
     if (S.os === 'android') invoke('android_edges', { phone: true, light: theme === 'light' }).catch(() => {});
     if (IOS) iosLook(theme);
+    if (P.booted && P.rail) drawNav();
   }
 
   // ---------- starting up ----------
@@ -3229,6 +3333,10 @@
         if (k === 'bp') return toTV();
         return padNav('start');
       }
+      case 'learn-away': buzz(); return LEARN.seen().then(() => drawView('home'));
+      case 'lesson': buzz(); return lessonSheet(b.dataset.k);
+      case 'tip-got': buzz(); return LEARN.got(b.dataset.k).then(refresh);
+      case 'tips-off': buzz(); return LEARN.setTips(false).then(() => { refresh(); toast(t('Tips are off. Settings > Help and Privacy turns them on again.')); });
       case 'fts-next': buzz(); return ftsStep(1);
       case 'fts-back': buzz(); return ftsStep(-1);
       case 'fts-done': return ftsDone();
@@ -3338,6 +3446,7 @@
     if (key === 'labels') { await save('phone_labels', on); return drawNav(); }
     if (key === 'haptics') return save('phone_haptics', on);
     if (key === 'sounds') return saveSettings({ sounds: on }, true);
+    if (key === 'tips') return LEARN.setTips(on);
     // A handheld's second screen (second.js): on unless turned off.
     if (key === 'second') return saveUi({ second_screen: on ? '' : 'off' }, true);
     if (key === 'padtv') return save('pad_tv', on);
@@ -3421,6 +3530,7 @@
     // tab bar stays away from the first of the two, rather than coming back in between.
     if (d.act === 'pad-bp') iosBar.hold = true;
     if (d.close) closeSheet();
+    const over = P.rail && el.nav.contains(b) && railClear();
     if (d.bp) return bpAct(b);
     // A row of Big Picture's game menu closes it as it does its thing.
     if (d.bpm && bp) { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); }
@@ -3433,6 +3543,9 @@
     if (d.sub) {
       if (P.stack.length) closeGame(true);
       if (d.sub === 'copies') copyWant();
+      if (d.sub === 'learn') { LEARN.seen(); stale.add('home'); }
+      // (Picked again in the menu down the side while its page is open.)
+      if (over && P.subs.length && P.subs[P.subs.length - 1].t === d.sub) return;
       return openSub(d.k ? { t: d.sub, k: d.k } : { t: d.sub });
     }
     if (d.con) { closeSearch(); return openSub({ t: 'con', k: d.con }); }
@@ -3443,6 +3556,7 @@
       // Off the menu: a page over the one it was opened from, so Back goes there.
       if (asPage(d.tab)) return openSub({ t: d.tab });
       closeSub(true);
+      if (over && d.tab === P.tab) return;
       // The tab already showing: back to its top, as phone apps do.
       if (d.tab === P.tab) { const v = viewEl(P.tab); if (v) v.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       return go(d.tab);
@@ -3599,6 +3713,7 @@
         const to = P.libi - Math.sign(lx);
         // Inside the Library, a swipe moves between its panes first, then on to the next tab.
         if (G.inLib && to >= 0 && to <= libLast()) { G.ax = 'lib'; $('#ph-lp', root).classList.remove('anim'); }
+        else if (P.rail) G.ax = 'none';
         else { G.ax = 'pager'; neighbours().forEach(fresh); el.pager.classList.remove('anim'); el.nav.classList.add('drag'); }
       } else G.ax = 'none';
       dragged = G.ax !== 'none';

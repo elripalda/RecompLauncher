@@ -48,7 +48,7 @@ jobs:
       # One Mac's trouble (a new Xcode the build doesn't know yet) mustn't lose the other's pictures.
       fail-fast: false
       matrix:
-        image: [macos-15, xcode-27]
+        image: [macos-26, xcode-27]
     defaults:
       run:
         # Named, so a step ends where a command in a pipe fails.

@@ -1,0 +1,177 @@
+/* iPhone and iPad only (droid.js loads this there alone): the layout of a big screen, and what the
+   launcher teaches. It comes after phone.css, which it builds on. */
+
+/* ---------- iPad, and the iPhone Duo opened (phone.js railFits) ---------- */
+/* One page over the whole screen, beside a menu that stands down the left edge and stays there over
+   every page. --rail: the menu's width, the camera's side included. Everything else starts to the
+   right of it, so a page's own gutters are the plain ones. */
+#phone.ph-rail{--rail:calc(80px + var(--pnl));--pb:calc(var(--sb) + 40px);--gl:28px;--gr:calc(28px + var(--pnr));--ol:28px;--or:calc(28px + var(--pnr))}
+#phone.ph-rail.ph-rail-names{--rail:calc(216px + var(--pnl))}
+.ph-rail :is(.ph-base,.ph-gp,.ph-sp,.ph-so){left:var(--rail)}
+html.ios .ph-rail .ph-nav{display:flex;flex-direction:column;left:0;top:0;bottom:0;width:var(--rail);z-index:32;border-radius:0;gap:18px;transform:none;padding:calc(var(--pt) + 18px) 14px calc(var(--sb) + 16px) calc(14px + var(--pnl));background:var(--p1);border:0;border-right:1px solid var(--edge);box-shadow:none}
+html.ios body .ph-rail .ph-nav{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+.ph-rail :is(.ph-deep,.ph-side) .ph-nav{transform:none;opacity:1;pointer-events:auto}
+.ph-raillogo{display:flex;align-items:center;justify-content:center;gap:10px;height:34px;flex:none}
+.ph-raillogo svg{flex:none}
+.ph-raillogo .ph-wm{display:none;height:13.5px;width:auto}
+.ph-railtabs{position:relative;display:flex;flex-direction:column}
+.ph-railend{display:flex;flex-direction:column;margin-top:auto;padding-top:14px;border-top:1px solid var(--edge)}
+.ph-rail .ph-nav button{width:100%;height:52px;border-radius:16px;flex-direction:row;justify-content:center;gap:14px;font:600 14.5px var(--ff);transition:color 240ms,background 160ms}
+.ph-rail .ph-nav button>span:not(.ph-railme){display:none}
+.ph-rail .ph-nav button:active{background:var(--indic)}
+.ph-rail .ph-nav button.on .ph-ic{transform:none}
+.ph-rail .ph-ind{left:0;top:0;width:100%;height:52px;border-radius:16px;background:var(--accbg);box-shadow:none}
+.ph-railme{width:28px;height:28px;border-radius:99px;overflow:hidden;flex:none}
+.ph-railme img{width:100%;height:100%;object-fit:cover}
+.ph-rail-names .ph-raillogo{justify-content:flex-start;gap:9px;padding:0 8px}
+.ph-rail-names .ph-raillogo .ph-wm{display:block}
+.ph-rail-names .ph-nav button{justify-content:flex-start;padding:0 14px;height:48px}
+.ph-rail-names .ph-ind{height:48px}
+.ph-rail-names .ph-nav button>span:not(.ph-railme){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+.ph-rail .ph-hero>button{height:460px}
+.ph-rail .ph-hero .hl{width:300px;max-height:150px}
+.ph-rail .ph-hero .hb{font-size:15px;max-width:480px}
+.ph-rail .ph-gcard{width:136px}
+.ph-rail .ph-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:22px 18px}
+.ph-rail .ph-grid .ph-gcard{width:auto}
+.ph-rail .ph-rk .ph-cover{width:124px}
+.ph-rail .ph-rk .num{font-size:112px}
+.ph-rail .ph-wide{width:290px;height:158px}
+.ph-rail .ph-hs{gap:16px}
+.ph-rail .ph-cons{gap:14px}
+.ph-cols .ph-cons{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ph-rail .ph-cons.list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ph-rail .ph-jump{height:220px}
+/* Settings and the account in two columns where there's room. */
+.ph-cols .ph-setcols{columns:2;column-gap:16px;padding:0 var(--gr) 0 var(--gl);margin-top:14px}
+.ph-cols .ph-setcols>.ph-set{width:100%;margin:0 0 16px;break-inside:avoid;display:inline-block}
+.ph-cols .ph-accgrid{display:grid;grid-template-columns:minmax(260px,340px) 1fr;grid-template-rows:auto 1fr;grid-template-areas:'me main' 'out main';column-gap:16px;align-items:start;padding:0 var(--gr) 30px var(--gl)}
+.ph-cols .ph-accside{grid-area:me;padding:0}
+.ph-cols .ph-accmain{grid-area:main}
+.ph-cols .ph-accout{grid-area:out;padding:6px 0 0}
+.ph-cols .ph-accmain>.ph-set{width:100%;margin:0 0 14px}
+
+/* Lists of games in two columns too: what a search found, a console's list. */
+.ph-cols :is(.ph-so,.ph-sp) .ph-in:has(>.ph-lrow){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ph-cols .ph-in:has(>.ph-lrow)>:not(.ph-lrow){grid-column:1/-1}
+.ph-rail :is(.ph-view,.ph-sp) .ph-btn.wide{max-width:420px}
+.ph-rail .ph-padx:has(>.ph-acct:not(.has-card)){max-width:600px}
+
+/* A game's page: its picture across the top; the game and Play, and beside them everything to read. */
+.ph-rail .ph-gph{height:440px}
+.ph-rail .ph-gpb{margin-top:-190px;padding-bottom:calc(60px + var(--sb))}
+.ph-rail .ph-gpt{gap:22px}
+.ph-rail .ph-gpt .ph-cover{width:150px}
+.ph-rail .ph-gpt h1{font-size:30px}
+.ph-rail .ph-gpt p{font-size:14.5px}
+.ph-cols .ph-gpb{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:26px 28px;align-items:start}
+.ph-gpl,.ph-gpr{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ph-cols .ph-gpr{padding-top:150px}
+.ph-cols .ph-gpb>.full{grid-column:1/-1}
+
+/* A sheet is a card in the middle, not a strip as wide as the screen. */
+.ph-rail .ph-sheet{left:50%;right:auto;width:520px;margin-left:-260px;bottom:calc(var(--sb) + 20px);border-radius:30px;border:1px solid var(--edge2);padding-bottom:22px}
+.ph-rail .ph-mini{left:calc(50% + var(--rail) / 2)}
+html.ios .ph-rail .ph-mini{bottom:calc(var(--sb) + 20px)}
+
+/* The Duo's fold (--mid, the middle of the screen): nothing to read or press sits on it. --fx: where
+   it runs in a page. --half: the room to the left of it, --rest: to the right. */
+#phone.ph-folds{--fgap:18px;--fx:calc(var(--mid) - var(--rail));--gl:36px;--ol:36px;--gr:calc(22px + var(--pnr));--or:calc(22px + var(--pnr));--half:calc(var(--fx) - var(--fgap) - var(--gl));--rest:calc(var(--mid) - var(--fgap) - var(--gr))}
+/* Covers: three to the left of it and four to the right, all one size. The last four of every seven
+   step over it. */
+.ph-folds .ph-grid{--cg:14px;--cw:min(calc((var(--half) - 2 * var(--cg)) / 3),calc((var(--rest) - 3 * var(--cg)) / 4));grid-template-columns:repeat(7,var(--cw));gap:22px var(--cg)}
+.ph-folds .ph-grid>:is(:nth-child(7n+4),:nth-child(7n+5),:nth-child(7n+6),:nth-child(7n)){position:relative;left:calc(var(--fx) + var(--fgap) - var(--gl) - 3 * (var(--cw) + var(--cg)))}
+.ph-folds .ph-cons{--cg:14px;grid-template-columns:repeat(2,calc((var(--half) - var(--cg)) / 2)) repeat(2,calc((var(--rest) - var(--cg)) / 2));gap:var(--cg)}
+.ph-folds .ph-cons>:nth-child(4n+3),.ph-folds .ph-cons>:nth-child(4n){left:calc(2 * var(--fgap) - var(--cg))}
+.ph-folds .ph-cons.list{grid-template-columns:var(--half) var(--rest);gap:12px calc(2 * var(--fgap))}
+.ph-folds .ph-cons.list>*{left:0}
+.ph-folds .ph-vhd>*{max-width:var(--half)}
+.ph-folds #ph-v-catalog>[data-key="find"]{position:absolute;top:calc(var(--pt) + 18px);left:calc(var(--fx) + var(--fgap));right:var(--gr);padding:0}
+.ph-folds .ph-hero .info{right:auto;width:var(--half)}
+.ph-folds .ph-hero .hl{width:260px}
+.ph-folds .ph-dots{justify-content:flex-start;padding-left:var(--gl)}
+/* Rows that swipe sideways: a whole number of cards to a half, so at rest the fold runs between two. */
+.ph-folds .ph-hs{--step:calc(var(--half) + var(--fgap) + 8px)}
+.ph-folds .ph-hs .ph-gcard{width:calc(var(--step) / 3 - 16px)}
+.ph-folds .ph-hs .ph-wide{width:calc(var(--step) - 16px);height:180px}
+.ph-folds .ph-hs .ph-rk{width:calc((var(--half) + 16px) / 2 - 6px);justify-content:flex-end}
+.ph-folds .ph-rk .ph-cover{width:102px;flex:none}
+.ph-folds .ph-rk .num{font-size:84px}
+/* Two columns: as wide as each other, so they end as far from the fold on both sides. */
+.ph-folds .ph-setcols{column-gap:calc(2 * var(--fgap));padding-right:calc(var(--rail) + var(--gl))}
+.ph-folds .ph-accgrid{grid-template-columns:var(--half) var(--rest);column-gap:calc(2 * var(--fgap))}
+/* A game's page: its picture, its name and Play to the left, everything to read to the right. */
+.ph-folds .ph-gp .ph-ptop{padding-right:calc(var(--rest) + var(--gr) + 2 * var(--fgap))}
+.ph-folds .ph-gph{position:absolute;left:0;top:0;width:var(--fx);height:470px}
+.ph-folds .ph-gpb{margin-top:0;grid-template-columns:var(--half) var(--rest);column-gap:calc(2 * var(--fgap))}
+.ph-folds .ph-gpl{padding-top:270px}
+.ph-folds .ph-gpr{padding-top:calc(var(--pt) + 18px)}
+.ph-folds .ph-gpt .ph-cover{width:118px}
+.ph-folds .ph-gpt h1{font-size:25px}
+.ph-folds :is(.ph-so,.ph-sp) .ph-in:has(>.ph-lrow){grid-template-columns:var(--fx) minmax(0,1fr)}
+.ph-folds .ph-padx:has(>.ph-acct:not(.has-card)){max-width:calc(var(--fx) - var(--fgap) + var(--gr))}
+.ph-folds :is(.ph-view,.ph-sp) .ph-btn.wide{max-width:var(--half)}
+/* A sheet comes up on the right half. */
+.ph-folds .ph-sheet{left:calc(var(--mid) + var(--fgap));width:calc(var(--rest));margin-left:0}
+.ph-folds .ph-mini{left:calc(var(--mid) + var(--fgap) + var(--rest) / 2)}
+
+/* ---------- what the launcher teaches (ios-learn.js) ---------- */
+/* Home's way in, until Learn has been opened or put away. */
+.ph-learnoffer{position:relative;margin:26px var(--gr) 0 var(--gl)}
+.ph-dots+.ph-learnoffer{margin-top:0}
+.ph-learnoffer .ph-note{padding:14px 52px 14px 14px;text-align:start}
+.ph-learnoffer .ph-ibtn{position:absolute;inset-inline-end:6px;top:50%;margin-top:-22px;color:var(--mut)}
+/* The Learn page. */
+.ph-lessons{padding-bottom:40px}
+.ph-lessons .ph-set{margin-top:12px}
+.ph-lesson .ib{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--accbg);color:var(--acc);flex:none}
+.ph-lesson small{display:block;margin-top:2px;line-height:1.35}
+.ph-lessondone{width:26px;height:26px;border-radius:99px;display:grid;place-items:center;background:#34F2E8;color:#06202a;flex:none}
+.ph-cols .ph-lessons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:6px var(--gr) 40px var(--gl)}
+.ph-cols .ph-lessons .ph-set{width:auto;margin:0}
+.ph-folds .ph-lessons{grid-template-columns:var(--half) var(--rest);column-gap:calc(2 * var(--fgap))}
+/* A tip, pointing at the button above it: light on the dark themes, so it reads as said and not as
+   part of the page. */
+.ph-tipbox:empty{display:none}
+.ph-tip{position:relative;padding:16px 16px 12px;border-radius:20px;background:#F4F8FC;color:#0B1220;box-shadow:0 18px 40px -18px var(--shadow);animation:ph-rise 420ms var(--ease) both}
+.ph-tip::before{content:"";position:absolute;left:44%;top:-7px;width:16px;height:16px;border-radius:4px;background:inherit;transform:rotate(45deg)}
+.ph-tip b{display:block;font:800 16.5px/1.25 var(--ff)}
+.ph-tip p{margin:5px 0 10px;font-size:14px;line-height:1.5;color:#42526b}
+.ph-tip .ph-tipoff{min-height:44px;font:600 13.5px var(--ff);color:#5b6b84}
+.ph-tip .ph-tipok{height:40px;padding:0 20px;border-radius:99px;font:700 14px var(--ff);background:#0B1220;color:#F4F8FC}
+#phone[data-theme="light"] .ph-tip{background:#0B1220;color:#F4F8FC}
+#phone[data-theme="light"] .ph-tip p{color:#b4c0d2}
+#phone[data-theme="light"] .ph-tip .ph-tipoff{color:#a7b3c4}
+#phone[data-theme="light"] .ph-tip .ph-tipok{background:#F4F8FC;color:#0B1220}
+/* First-time setup's cards: a picture of it, then the words. */
+.ph-ltart{position:relative;flex:none;height:300px;margin-bottom:8px;border-radius:28px;border:1px solid var(--edge2);background:radial-gradient(90% 80% at 50% 40%,rgba(52,242,232,.17),transparent 72%),var(--p1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden}
+.ph-ltart .ph-cover{width:124px;flex:none;place-items:center}
+.ph-ltart .lt-acts{display:flex;align-items:center;gap:12px;color:var(--mut)}
+.ph-ltart .lt-get,.ph-ltart .lt-play{display:flex;align-items:center;gap:7px;height:42px;padding:0 20px;border-radius:99px;font:700 14.5px var(--ff);background:var(--p3);color:var(--fg)}
+.ph-ltart .lt-play{background:#34F2E8;color:#06202a;animation:ph-ltplay 2.4s ease-out infinite}
+@keyframes ph-ltplay{0%,45%{box-shadow:0 0 0 0 rgba(52,242,232,.45)}80%,100%{box-shadow:0 0 0 16px rgba(52,242,232,0)}}
+.ph-ltart.copy{flex-direction:row;gap:20px}
+.ph-ltart .lt-file{width:78px;height:96px;border-radius:16px;display:grid;place-items:center;background:var(--p3);color:var(--acc);box-shadow:0 14px 30px -14px var(--shadow);animation:ph-ltfile 2.8s var(--ease) infinite}
+.ph-ltart .lt-file .ph-ic{width:38px;height:38px}
+.ph-ltart .lt-to{color:var(--mut)}
+@keyframes ph-ltfile{0%,45%{transform:none;opacity:1}68%{transform:translateX(74px) scale(.72);opacity:0}69%{transform:translateX(-14px);opacity:0}82%,100%{transform:none;opacity:1}}
+.ph-ltart .lt-pad{position:relative;color:var(--fg)}
+.ph-ltart .lt-pad .ph-ic{width:86px;height:86px;stroke-width:1.1}
+/* View, where it is on the controller, held down. */
+.ph-ltart .lt-pad i{position:absolute;left:38px;top:24px;width:9px;height:9px;border-radius:99px;background:#34F2E8;animation:ph-ltplay 2.4s ease-out infinite}
+.ph-ltart .lt-menu{width:230px;padding:8px;border-radius:20px;background:var(--p2);border:1px solid var(--edge2);display:flex;flex-direction:column;gap:2px}
+.ph-ltart .lt-menu .r{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:12px;font:600 14px var(--ff);color:var(--mut)}
+.ph-ltart .lt-menu .r.on{background:var(--accbg);color:var(--fg)}
+#phone:is(.ph-still,.ph-lite) .ph-ltart *{animation:none}
+@media (prefers-reduced-motion:reduce){.ph-ltart *{animation:none}}
+/* Sideways and on a big screen, a step's picture is on the left and its words on the right, with the
+   Duo's fold between them. */
+:is(.ph-land,.ph-cols) .ph-ftsbody:has(>.ph-ltart){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px;row-gap:12px;align-content:center;max-width:860px}
+:is(.ph-land,.ph-cols) .ph-ftsbody>.ph-ltart{grid-row:1/span 4;height:auto;min-height:280px;margin:0}
+.ph-rail .ph-ftsbody{max-width:560px}
+.ph-folds .ph-ftsbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:calc(2 * var(--fgap));row-gap:14px;align-content:center;max-width:860px}
+.ph-folds .ph-ftsbody>*{grid-column:2}
+.ph-folds .ph-ftsbody>:first-child{grid-column:1;grid-row:1/span 12;place-self:center}
+.ph-folds .ph-ftsbody>.ph-ltart{place-self:stretch}
+.ph-folds .ph-fts{--or:var(--ol)}

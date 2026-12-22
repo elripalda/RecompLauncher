@@ -39,7 +39,7 @@ const STEP_WAIT = 60000;
 const GIVE_UP_AFTER = 3;
 // A fresh install opens first-time setup about half a second after its start-up screen goes.
 const SETUP_WAIT = 4000 / hurry;
-// Setup has five pages on an iPhone. One that never ends mustn't keep its simulator for good.
+// Setup has seven pages on an iPhone. One that never ends mustn't keep its simulator for good.
 const SETUP_PAGES = 10;
 // The parts iOS draws (the tab bar coming back) move on their own clock: the page can't say when
 // they've stopped, so each picture waits this long after the page's answer.

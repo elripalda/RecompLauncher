@@ -16,6 +16,8 @@ if (window.__RL_OS__ === 'android' || window.__RL_OS__ === 'ios') {
 if (window.__RL_OS__ === 'ios') {
   // The tab bar is iOS's own on an iPhone (phone.js frameTabs), so the page's own one stays hidden.
   document.documentElement.classList.add('ios');
+  // What only an iPhone or iPad draws: the layout of their big screens, and the Learn page.
+  document.write('<link rel="stylesheet" href="ios.css">');
   // An iPhone sizes the page itself: one scale for the whole page, held there, so nothing can zoom it
   // (a pinch, a double tap, a text field taking the keyboard, or iOS shrinking a page it thinks is too
   // wide). The phone layout says how big it wants to be drawn (phone.js fit); until then it's 1.

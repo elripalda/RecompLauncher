@@ -32,7 +32,7 @@ On each Mac (the one the test app is built on, and the one with the next Xcode):
 
 The steps: the start-up (first moment, after a second, the start-up screen, what shows once it has
 gone), each page of first-time setup, Home, Home scrolled, Catalog, the first game's page, its Get
-sheet, Library, Achievements, Settings, each of Settings' pages, Search, Search with a few letters
+sheet, Library, Achievements, Settings, Learn and one of its lessons, each of Settings' pages, Search, Search with a few letters
 typed, Home sideways, Big Picture mode, and the big-screen Big Picture (below). The Get sheet is
 only looked at: nothing on it is pressed. The data is real: the
 catalog comes from recomplauncher.com.

@@ -566,6 +566,24 @@ const STEPS = {
     v.scrollTop = 0;
     return await done({ groups: rows().map((b) => b.dataset.k) });
   `,
+  // Settings > Learn, and the first of its lessons.
+  learn: `
+    await toTabs();
+    const v = await openTab('settings');
+    const row = v.querySelector('[data-sub="learn"]');
+    if (!row) return await done({ skipped: 'Settings has no Learn page: a store installs the games here' });
+    row.click();
+    const sp = layer('sp');
+    await until(() => isOn('sp') && sp.querySelector('[data-act="lesson"]'), 8000, 'the Learn page');
+    return await done({ lessons: sp.querySelectorAll('[data-act="lesson"]').length });
+  `,
+  lesson: `
+    const first = layer('sp').querySelector('[data-act="lesson"]');
+    if (!isOn('sp') || !first) return await done({ skipped: 'the Learn page is not open' });
+    first.click();
+    await until(() => isOn('sheet') && layer('sheet').querySelector('li'), 6000, 'the lesson to open');
+    return await done({ title: squash(layer('sheet').querySelector('h1, h2, h3').innerText) });
+  `,
   'settings-group': `
     await toTabs();
     const v = await openTab('settings');
@@ -833,7 +851,7 @@ const SETUP_PAGE = { name: 'setup', step: 'setup-page', nameOf: (got) => 'setup-
 
 // The steps once the app has started and setup is out of the way, in order, up to Settings: its
 // groups are only known then.
-const FIRST = ['home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings'].map((name) => ({ name, step: name }));
+const FIRST = ['home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'learn', 'lesson'].map((name) => ({ name, step: name }));
 
 // The pages of the big-screen Big Picture, in the order they're pictured. Cover Flow comes before
 // Settings, which puts back what it changed. The page changes are timed (full-bp-motion) once the
@@ -854,6 +872,9 @@ function rest(groups, word) {
   list.push({ name: 'big-picture', step: 'big-picture', sideways: true, facts: 'big-picture' });
   const last = BIG_SCREEN.length - 1;
   BIG_SCREEN.forEach((name, i) => list.push(Object.assign({ name, step: name, sideways: true, stays: i < last, facts: name, bigScreen: true }, name === 'full-bp-motion' ? { keep: 'motion-full-bp.json' } : {})));
+  // Home once more: the big-screen Big Picture gives the page another size, and it has to come back
+  // to the phone's.
+  list.push({ name: 'home-again', step: 'home', facts: 'home-again' });
   return list;
 }
 

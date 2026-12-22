@@ -109,7 +109,7 @@ test('every step is code a page can run, and the steps come in the order the tou
   for (const name of Object.keys(steps.STEPS)) assert.doesNotThrow(() => new AsyncFunction('args', steps.code(name)), name);
   for (const code of [steps.PROBE, steps.STUCK, steps.FACTS, steps.FACTS_BIG, steps.UPRIGHT, steps.SETUP_SHOWS, steps.SETUP_NEXT]) assert.doesNotThrow(() => new AsyncFunction('args', code));
   const order = [...steps.FIRST, ...steps.rest(['look', 'about'], 'son')];
-  assert.deepEqual(order.map((s) => s.name), ['home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings']);
+  assert.deepEqual(order.map((s) => s.name), ['home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'learn', 'lesson', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings', 'home-again']);
   assert.ok(order.every((s) => steps.STEPS[s.step]));
   // Only the steps that turn the screen have it turned back after them. The pages of the
   // big-screen Big Picture stay in it until the last.

@@ -12,17 +12,17 @@ const vm = require('node:vm');
 const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8');
 const fn = (n) => phone.match(new RegExp(`^ {2}function ${n}\\(.*\\) \\{[^]*?^ {2}\\}`, 'm'))[0];
 const line = (n) => phone.match(new RegExp(`^ {2}(?:const|let) ${n} = .*$`, 'm'))[0];
-const SRC = [...['SIZES', 'edges', 'PAGE', 'pt', 'safeBox', 'FRAME_ICON', 'iosBar', 'frameCall', 'BAR_PT', 'barRoom'].map(line),
+const SRC = [...['SIZES', 'edges', 'PAGE', 'pt', 'safeBox', 'FRAME_ICON', 'iosBar', 'frameCall', 'BAR_PT', 'barRoom', 'RAIL_FROM', 'railFits', 'foldFits'].map(line),
   ...['paneCount', 'layout', 'screenSize', 'points', 'iosZoom', 'fit', 'iosInsets', 'barIs', 'barAsk', 'barDrop', 'accentHex', 'frameTabs', 'frameSync'].map(fn)].join('\n');
 const STAGE = phone.match(/^ {2}if \(IOS\) window\.iosStage = [^]*?^ {2}\};/m)[0];
 
 // A device: its window and screen in points, its safe area, and how its web engine rounds the page's
 // width (WebKit to the nearest pixel, Chromium down).
-function device({ w, h, screen = [Math.min(w, h), Math.max(w, h)], safe = {}, round = Math.round, ios = true, size = 'm', bp = null }) {
+function device({ w, h, screen = [Math.min(w, h), Math.max(w, h)], safe = {}, round = Math.round, ios = true, size = 'm', bp = null, name = Math.min(w, h) < 600 ? 'iPhone' : 'iPad' }) {
   const dev = { w, h, k: 1, writes: 0, safe: Object.assign({ top: 0, right: 0, bottom: 0, left: 0 }, safe), vars: {}, cls: new Set(), calls: [], answer: null, size };
   const style = { setProperty: (k, v) => { dev.vars[k] = v; } };
   const c = vm.createContext({
-    IOS: ios, bp, innerWidth: w, innerHeight: h,
+    IOS: ios, DEVICE: ios ? name : '', bp, innerWidth: w, innerHeight: h,
     P: { on: true, tab: 'home', panes: 1, short: false, flex: false, booted: true, stack: [], subs: [], sheet: false, search: false },
     pref: { size: () => dev.size, bpSize: () => dev.size, tabs: () => ['home', 'catalog', 'library'] },
     TABS: { home: 'Home', catalog: 'Catalog', library: 'Library' }, TAB_SHORT: {}, t: (x) => x,
@@ -86,18 +86,23 @@ test('Every iPhone and iPad, at 90%, 100% and 110%: the page is whole pixels wid
 });
 
 test('A screen as wide as the page it gets is drawn as it is, at 1', () => {
-  for (const [w, h] of [[440, 956], [1024, 1366], [507, 1366]]) {
+  for (const [w, h] of [[440, 956], [620, 1366], [507, 1366]]) {
     const d = device({ w, h, screen: [1024, 1366] });
     assert.deepEqual([d.page().k, d.page().cw, d.writes], [1, w, 0], `${w}x${h}`);
   }
 });
 
-test('The design keeps its width on a phone and grows on a tablet, as on Android', () => {
+test('The design keeps its width on a phone and has more room on an iPad', () => {
   const wide = (w, h, size = 'm') => device({ w, h, size }).page().cw;
   assert.deepEqual([wide(375, 667), wide(393, 852), wide(430, 932), wide(440, 956)], [433, 433, 433, 440]);
   assert.deepEqual([wide(393, 852, 's'), wide(393, 852, 'l')], [481, 394]);
-  // Two pages side by side on an iPad, each as wide as a phone.
-  assert.deepEqual([device({ w: 820, h: 1180 }).page().panes, wide(820, 1180), wide(1366, 1024)], [2, 866, 1120]);
+  // One page over the whole screen, at most a quarter bigger than life.
+  assert.deepEqual([device({ w: 820, h: 1180 }).page().panes, wide(744, 1133), wide(820, 1180), wide(1366, 1024)], [1, 620, 656, 1093]);
+});
+
+test('An Android tablet keeps its two pages, each as wide as a phone', () => {
+  const p = device({ w: 820, h: 1180, ios: false }).page();
+  assert.deepEqual([p.panes, p.z], [2, 410 / 433]);
 });
 
 test('Turning the phone settles in one step, on the same numbers a fresh start gives', () => {
@@ -132,7 +137,7 @@ test('An iPad window that changes width settles in one step, within a point of i
       const p = d.page();
       assert.ok(wrote <= 1 && d.writes === before + wrote, `${w}x${h}, rounding ${how}: at most one new scale`);
       assert.ok(Math.abs(p.w - w) <= 1 && Math.abs(p.h - h) <= 2, `${w}x${h}, rounding ${how}: measured ${p.w}x${p.h}`);
-      assert.ok(Math.abs(p.cw * p.k - w) < 0.7, `${w}x${h}, rounding ${how}: the page ends within a pixel of the window's edge`);
+      assert.ok(Math.abs(p.cw * p.k - w) < p.k, `${w}x${h}, rounding ${how}: the page ends within a pixel of the window's edge`);
     }
     assert.deepEqual(d.page(), device({ w: 1366, h: 1024, safe: { top: 24, bottom: 20 }, round }).page());
   }
@@ -149,10 +154,11 @@ test('The tab bar\'s room: 49 points above the Home indicator until iOS says, th
   // A hidden bar answers 0, and a build without the bar answers nothing: the room stays.
   for (const none of ['{ height: 0 }', 'null', '{}']) d.run(`barIs(${none})`);
   assert.equal(d.vars['--bar'], '99.16px');
-  // On an iPad the page is drawn bigger than life, so the same bar takes fewer of its pixels.
+});
+
+test('An iPad has no tab bar to make room for, only the Home indicator', () => {
   const pad = device({ w: 1366, h: 1024, safe: { top: 24, bottom: 20 } });
-  pad.run('barIs({ height: 70 })');
-  assert.equal(pad.vars['--bar'], '57.39px');
+  assert.equal(pad.vars['--bar'], '16.00px');
 });
 
 test('Big Picture on an iPhone keeps clear of the clock, the camera and the Home bar; on Android it runs to the edges', () => {
@@ -168,10 +174,10 @@ test('The tab bar is up on a tab\'s page only: not under the start-up screen, a 
   for (const set of ['P.booted = false', 'el.boot.hidden = false', 'P.stack = ["dusklight"]', 'P.subs = [{ t: "set" }]', 'P.search = true', 'P.sheet = true', 'bp = {}']) assert.equal(shown(set), 'show:false', set);
   // The start-up screen fading away.
   assert.equal(shown('el.boot = { hidden: false, classList: { contains: () => true } }'), 'show:true');
-  // Side by side the game's page sits beside the tabs, so the bar stays.
+  // An iPad's menu stands down the side instead, over every page: no bar there.
   const pad = device({ w: 1024, h: 1366 });
-  pad.run('P.stack = ["dusklight"]; barAsk()');
-  assert.equal(pad.calls.pop(), 'show:true');
+  pad.run('barAsk()');
+  assert.equal(pad.calls.pop(), 'show:false');
 });
 
 test('The bar is told whether it is wanted right after it gets its tabs, and only when that changes', () => {

@@ -54,7 +54,7 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const steps = stepsOf(r, 'iPhone 17');
     // The picture a second into the start-up is only there when the start-up took that long.
     const names = steps.map((s) => s.step).filter((n) => n !== 'boot-1s');
-    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-games', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings']);
+    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-games', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'learn', 'lesson', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings', 'home-again']);
     // Each step's picture is there, numbered in the order it was taken.
     for (const s of steps) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     const home = steps.find((s) => s.step === 'home').file;
