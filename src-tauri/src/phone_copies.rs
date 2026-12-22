@@ -60,10 +60,11 @@ pub fn look(root: &Path) -> Vec<RomFile> {
 }
 
 /// The files the list's games can use, each with its games, by name. Only files: a game kept as a
-/// folder (an extracted disc) can't be handed over in a file picker.
-pub fn copies(cat: &Value, found: &[RomFile], root: &Path) -> Vec<Copy> {
+/// folder (an extracted disc) can't be handed over in a file picker. `types`: only the file types each
+/// game takes, as on the desktop.
+pub(crate) fn copies(cat: &Value, found: &[RomFile], root: &Path, types: &crate::CopyTypes) -> Vec<Copy> {
     let files: Vec<RomFile> = found.iter().filter(|r| r.path.is_file() && !roms::is_extra_package(r)).cloned().collect();
-    let mut picks: Vec<(String, RomFile)> = roms::match_catalog(cat, &files).into_iter().collect();
+    let mut picks: Vec<(String, RomFile)> = roms::match_catalog(cat, &files, &|a, r| types.takes(a, r)).into_iter().collect();
     picks.sort_by(|a, b| a.0.cmp(&b.0));
     let mut out: Vec<Copy> = vec![];
     for (id, r) in picks {
@@ -134,7 +135,8 @@ mod tests {
             { "id": "banjo-android", "game": "Banjo-Kazooie", "origin": "n64" },
             { "id": "sm64-android", "game": "Super Mario 64", "origin": "n64" }
         ] });
-        let list = copies(&cat, &found, &root);
+        let none = std::collections::HashMap::new();
+        let list = copies(&cat, &found, &root, &crate::CopyTypes::new(&none, false));
         assert_eq!(list.len(), 2);
         // Sorted by name; one file serves every game it's for.
         assert_eq!(list[0].name, "Banjo-Kazooie (USA).z64");
@@ -154,7 +156,8 @@ mod tests {
         fs::create_dir_all(&x).unwrap();
         let found = vec![RomFile { path: x, system: "x360".into(), title: "Skate 3".into(), region: String::new(), size: 0 }];
         let cat = serde_json::json!({ "apps": [{ "id": "skate3", "game": "Skate 3", "origin": "x360" }] });
-        assert!(copies(&cat, &found, &root).is_empty());
+        let none = std::collections::HashMap::new();
+        assert!(copies(&cat, &found, &root, &crate::CopyTypes::new(&none, false)).is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 

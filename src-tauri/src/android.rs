@@ -386,9 +386,13 @@ pub async fn copies(st: &App, look: bool) -> Res<Value> {
         return Ok(json!({ "access": access, "looked": files.is_some(), "files": files.unwrap_or_else(|| json!([])) }));
     };
     let cat = list_on_disk(st);
+    let (installed, proton) = {
+        let l = st.lib.lock().unwrap();
+        (crate::by_id(&l), l.settings.proton)
+    };
     let files = tokio::task::spawn_blocking(move || {
         let found = crate::phone_copies::look(&root);
-        crate::phone_copies::copies(&cat, &found, &root)
+        crate::phone_copies::copies(&cat, &found, &root, &crate::CopyTypes::new(&installed, proton))
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;

@@ -542,8 +542,9 @@ Which input for which file:
   A Switch NSP or XCI is checked by `ids` and `dumps` instead, never refused for its build, so an
   input that takes a folder or an NSP/XCI can have both: `nup_build_id` tells the base game's
   folder from an update's, and `ids` and `dumps` check the NSP/XCI. A Switch NSZ or XCZ isn't
-  refused for its build either, but it isn't read for its ID, so the launcher takes it without
-  telling which game it is, and your own setup has to check it. Any other file is refused
+  refused for its build either, and `ids` checks it the same way (from an NSZ's ticket, else the
+  title ID in its name). `dumps` of an NSP or XCI never match its compressed copy, which is only
+  noted at setup, never refused. Any other file is refused
   with it set, and every folder is read as a Switch build, so don't set it on an input that also
   takes another console's copy.
 
@@ -560,7 +561,7 @@ For an installed Mac application, use the exact, case-sensitive `check.mac_bundl
 | --- | --- | --- | --- |
 | GameCube, Wii | The disc ID, or its first 3 letters for every region | `"GZ2E01"`, `"GZ2"` | The first 6 bytes of the disc; Dolphin shows it as the game's ID |
 | Wii U | The title ID of a `.wua` (16 hex digits, `00050000…`) | `"00050000101C9400"` | Cemu's game list (not read from `.wux` or `.wud`) |
-| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the title ID in brackets in an XCI's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
+| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's or NSZ's ticket, or the title ID in brackets in an XCI's, XCZ's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
 | N64 | The cartridge's 4-letter game code; `n64_id` instead takes only its 2-letter cartridge ID | `"NSME"` (`n64_id`: `"SM"`) | The ROM header, at 0x3B |
 | 3DS | The title ID (16 hex digits, `00040000…`) | `"0004000000030100"` | The header of the `.3ds`, `.cci`, `.cxi` or `.cia` |
 | DS, Game Boy Advance | The 4-letter game code with its region letter | `"ACVE"`, `"BPEE"` | The ROM header of the `.nds` or `.gba` |
@@ -1419,6 +1420,24 @@ the launcher. For the rest, the player gets a link to the mod's page.
 ```json
 "exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
 ```
+
+### `handles_discord_presence`: your own Discord status
+
+RecompLauncher shows the game being played on Discord, for players who have Discord Status on. When
+your game sets a Discord status itself, on every system you release it for, say so. The launcher
+then shows none of its own while your game runs. Without this, players can see two:
+
+```json
+"handles_discord_presence": true
+```
+
+- The launcher's status comes back when your game closes.
+- In a release with several games (`games`), it counts for all of them.
+- It holds with Easy Setup skipped too, and on Windows for a game started outside the launcher.
+- A Windows build played through Proton or Wine can't normally reach Discord, so the launcher's
+  status shows there.
+- It's for every game with a Discord status of its own, on or off by default. While it's off in your
+  game, Discord shows nothing for it. Leave this out if your game has no Discord status.
 
 ## Preparation and verification
 
