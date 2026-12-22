@@ -12,7 +12,7 @@ We make these projects because we love the games, and we share them for free. Op
 
 ## Players can see what they run
 
-A recomp is a program that strangers run on their own PC. We scan files, but not every one, and a scan can miss things. When the code is public, anyone can look at what the program does.
+A recomp is a program that strangers run on their own PC. We scan the files, but a scan can miss things. When the code is public, anyone can look at what the program does.
 
 We don't check the code of every project ourselves, and a listing doesn't mean that we did.
 
