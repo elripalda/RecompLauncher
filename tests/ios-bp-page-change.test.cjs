@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'clearTone', 'wearTone', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -23,7 +23,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // Just enough of an element for draw(): classes, style, a place among its parent's children, and
 // the animations started on it.
 class El {
-  constructor(page) { this.page = page; this.kids = []; this.up = null; this.style = { setProperty() {}, removeProperty() {} }; this.cls = new Set(); this.imgs = []; this.blocks = []; this.anims = []; this.html = ''; }
+  constructor(page) { this.page = page; this.kids = []; this.up = null; this.style = { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' }; this.cls = new Set(); this.imgs = []; this.blocks = []; this.anims = []; this.html = ''; }
   set className(v) { this.cls = new Set(v.split(/\s+/).filter(Boolean)); }
   get className() { return [...this.cls].join(' '); }
   get classList() { const c = this.cls; return { add: (...k) => k.forEach((x) => c.add(x)), remove: (...k) => k.forEach((x) => c.delete(x)), contains: (k) => c.has(k), toggle: (k, on) => (on ? c.add(k) : c.delete(k)) }; }
@@ -210,6 +210,7 @@ function tones(el) {
   const now = {}, all = [];
   el.style.setProperty = (k, v) => { now[k] = v; all.push([k, v]); };
   el.style.removeProperty = (k) => { delete now[k]; };
+  el.style.getPropertyValue = (k) => now[k] || '';
   return { now, all };
 }
 
@@ -233,28 +234,48 @@ test('an iPhone\'s new page has its colours before it shows, and the page on scr
   await later(20);
   assert.equal(around.all.length, 0, 'not while it fades in either');
   pane(fresh).anims[0].finish();
-  assert.equal(around.now['--acc'], 'hsl(200 60% 64%)', 'once it\'s in, all of Big Picture has them');
-  assert.deepEqual(fresh.tones.now, {}, 'and the page takes them from there again');
+  assert.equal(around.all.length, 0, 'nor once it\'s in: only the page wears them');
+  assert.equal(fresh.tones.all.length, 3, 'each of the three was given to it once');
+});
+
+test('colours an iPhone knows already are on the new page before it goes in', () => {
+  const { c, P, stages } = page('ios', [picture(true)]);
+  let worn = null;
+  c.document.createElement = () => { const el = new El(P); el.imgs = []; el.tones = tones(el); return el; };
+  c.toneNow = () => ({ h: 200, s: 60 });
+  c.fitAll = () => { worn = Object.assign({}, stages()[1].tones.now); };
+  c.pageGame = () => '<p>Game</p>';
+  c.byId = (id) => ({ id });
+  c.TV.view = 'game';
+  c.TV.arg = 'a-game';
+  c.draw();
+  assert.equal(worn['--acc'], 'hsl(200 60% 64%)', 'the first time it\'s measured');
+  assert.equal(stages()[1].tones.all.length, 3);
+});
+
+test('colours that change on the page that\'s up change on that page alone', () => {
+  const { c, P, home } = page('ios');
+  const around = tones(P.root), on = tones(home);
+  c.byId = (id) => ({ id });
+  c.S.settings.ui.tv_accent = 'purple';
+  c.setTone('a-game');
+  assert.equal(on.now['--acc'], 'hsl(268 80% 64%)');
+  assert.equal(around.all.length, 0);
 });
 
 test('an iPhone\'s new page without colours of its own doesn\'t borrow the last page\'s', async () => {
   const { c, P, stages } = page('ios', [picture(true)]);
-  const around = tones(P.root);
-  around.now['--acc'] = 'hsl(10 60% 64%)';
   c.TV.view = 'soon';
   c.draw();
   const fresh = stages()[1];
   assert.ok(fresh.cls.has('tv-plain'));
-  assert.equal(around.now['--acc'], 'hsl(10 60% 64%)');
   await later(300);
   pane(fresh).anims[0].finish();
-  assert.equal(around.now['--acc'], undefined);
-  assert.ok(!fresh.cls.has('tv-plain'));
+  assert.ok(fresh.cls.has('tv-plain'), 'and keeps asking for the launcher\'s own');
 });
 
 test('colours that come while an iPhone\'s page fades in wait until it\'s in', async () => {
-  const { c, P, stages } = page('ios');
-  const around = tones(P.root);
+  const { c, stages } = page('ios');
   let known;
   c.byId = (id) => ({ id });
   c.toneOf = () => new Promise((ok) => { known = ok; });
@@ -264,11 +285,12 @@ test('colours that come while an iPhone\'s page fades in wait until it\'s in', a
   c.draw();
   await later(300);
   assert.ok(c.TV.revealing);
+  const on = tones(stages()[1]);
   known({ h: 200, s: 60 });
   await tick();
-  assert.equal(around.all.length, 0);
+  assert.equal(on.all.length, 0);
   pane(stages()[1]).anims[0].finish();
-  assert.equal(around.now['--acc'], 'hsl(200 60% 64%)');
+  assert.equal(on.now['--acc'], 'hsl(200 60% 64%)');
 });
 
 // flyLight as far as the page it opens: the cover's lift, then go().

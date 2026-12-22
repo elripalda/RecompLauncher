@@ -75,7 +75,7 @@ function bigPicture() {
   let onClick;
   const c = vm.createContext({ sponsAccountOff: () => false,
     S: { os: 'linux', settings: { ui: {} }, libs: [], library: {}, owned: {}, monitors: [] },
-    TV: {},
+    TV: {}, ios: () => false,
     t: (s) => s, N_: (s) => s, tc: (s) => s.split('|')[0], esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     curLocale: () => 'en-US', LANGS: [['en', 'English']], systemLang: () => 'en',

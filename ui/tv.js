@@ -504,6 +504,8 @@
   // title, the glow) and a deep shade that tints the backdrop. Worked out once per cover from a
   // tiny copy of it.
   const TONES = {};
+  // The ones worked out already, for a page that wants its colours before it's drawn (toneNow).
+  const TONED = {};
   const lighter = () => document.body.classList.contains('lighter');
   function toneOf(a) {
     if (!a) return Promise.resolve(null);
@@ -549,6 +551,7 @@
       img.onerror = () => res(null);
       img.src = media(thumbOf(cover, 400));
     });
+    TONES[a.id].then((tn) => { TONED[a.id] = tn; });
     return TONES[a.id];
   }
   // Settings: Accent Color picked in place of each game's. Teal is the launcher's own (tv.css).
@@ -557,40 +560,42 @@
   window.tvToneOf = toneOf;
   // The colours for the game in view (none: the launcher's own).
   const TONE_VARS = ['--acc', '--accd', '--accink'];
-  function clearTone(el) {
-    for (const k of TONE_VARS) el.style.removeProperty(k);
-    el.classList.remove('tv-plain');
-  }
   // No tone (`tn` null) is the launcher's own colours: what `root` has without any, and what a page
-  // on its own asks for by name (tv.css), as `root` may still have the last page's.
+  // that wears its own asks for by name (tv.css). Only what's new is
+  // written: everything in `el` takes its colours from it, so each write restyles all of that.
   function wearTone(el, tn) {
-    clearTone(el);
-    if (!tn) { if (el !== root) el.classList.add('tv-plain'); return; }
     const light = document.body.classList.contains('light');
-    el.style.setProperty('--acc', light ? `hsl(${tn.h} ${Math.min(tn.s, 75)}% 38%)` : `hsl(${tn.h} ${tn.s}% 64%)`);
-    el.style.setProperty('--accd', light ? `hsl(${tn.h} 40% 90%)` : `hsl(${tn.h} ${Math.round(tn.s * 0.55)}% 13%)`);
-    el.style.setProperty('--accink', light ? '#FFFFFF' : '#08101C');
+    const is = !tn ? ['', '', ''] : light ? [`hsl(${tn.h} ${Math.min(tn.s, 75)}% 38%)`, `hsl(${tn.h} 40% 90%)`, '#FFFFFF']
+      : [`hsl(${tn.h} ${tn.s}% 64%)`, `hsl(${tn.h} ${Math.round(tn.s * 0.55)}% 13%)`, '#08101C'];
+    TONE_VARS.forEach((k, i) => {
+      if (el.style.getPropertyValue(k) === is[i]) return;
+      if (is[i]) el.style.setProperty(k, is[i]); else el.style.removeProperty(k);
+    });
+    if (el !== root) el.classList.toggle('tv-plain', !tn);
+  }
+  // The colours for a game, if they're known without waiting for its cover (else undefined).
+  function toneNow(id) {
+    const pick = (S.settings.ui || {}).tv_accent;
+    if (pick === 'teal' || (!id && !ACCENTS[pick])) return null;
+    if (ACCENTS[pick]) return ACCENTS[pick];
+    const tn = TONED[id];
+    return tn && tn.grey ? null : tn;
   }
   function setTone(id) {
     TV.toneWant = id || null;
     const paint = (tn) => {
       if (TV.toneWant !== (id || null)) return;
-      // An iPhone or iPad changing page: the page being got ready takes the colours by itself, before
-      // it's painted for the first time, and Big Picture around it once it's in. Set around both pages
-      // at once, each was painted again, its shade and its lights over the whole screen, in the
-      // middle of the change. Colours that come while the page fades in wait until it's in.
-      const R = ios() && TV.reveal;
-      if (R) {
-        if (!R.started) wearTone(R.st, tn);
-        TV.afterReveal = () => { if (TV.toneWant === (id || null)) wearTone(root, tn); clearTone(R.st); };
-        return;
-      }
-      wearTone(root, tn);
+      if (!ios()) return wearTone(root, tn);
+      // An iPhone or iPad: each page wears its own colours, only they need them, and the page being
+      // got ready has them before it's painted for the first time. Around both pages at once, each
+      // was restyled and painted again, its shade and its lights over the whole screen, in the middle
+      // of the change. Colours that come while the page fades in wait until it's in.
+      const R = TV.reveal, st = R ? R.st : stage();
+      const wear = () => { if (st && TV.toneWant === (id || null)) wearTone(st, tn); };
+      if (R && R.started) TV.afterReveal = wear; else wear();
     };
-    const pick = (S.settings.ui || {}).tv_accent;
-    if (pick === 'teal') return paint(null);
-    if (ACCENTS[pick]) return paint(ACCENTS[pick]);
-    if (!id) return paint(null);
+    const now = toneNow(id);
+    if (now !== undefined) return paint(now);
     const a = byId(id) || (S.library[id] && libApp(S.library[id]));
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
   }
@@ -1603,7 +1608,9 @@
     preload(src);
     const im = src && PRE.get(src);
     const ready = im && im.decode ? im.decode().catch(() => {}) : Promise.resolve();
-    old.style.pointerEvents = 'none';
+    // An iPhone or iPad: taps are turned away while it flies (the click below). Taking them off the
+    // page restyled all of it, just as the cover starts to move.
+    if (!ios()) old.style.pointerEvents = 'none';
     const turned = el.matches('.tv-fcase');
     const card = shelfCard(el, r) || tileCard(el, r);
     // A third of the way to the middle of the screen, a little bigger.
@@ -3833,6 +3840,10 @@
     // Sized before it goes on the page: the space there is doesn't depend on it, and asking for that
     // with the new page in had all of it laid out once at the wrong size.
     else { fresh.innerHTML = html; fit(fresh); }
+    const toneId = GAMEVIEWS.includes(v) ? TV.arg : v === 'home' ? TV.hero : v === 'library' ? libTone() : null;
+    // An iPhone or iPad: in its own colours from the start, where they're known, so it's styled once.
+    const dress = !keep && ios() ? toneNow(toneId) : undefined;
+    if (dress !== undefined) wearTone(fresh, dress);
     // A screenshot or a sheet that's open stays open across a redraw, and so does the prompt of a
     // control waiting for its key (bindSheet): the next key is still taken for it.
     const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet, :scope > .tv-capture', old) : [];
@@ -3853,7 +3864,6 @@
       // four frames for the whole change, the two pages showing through each other, and covers that
       // came in empty. The page you were on keeps its bar and hints until then (tv.css).
       old.classList.add('leaving');
-      old.style.pointerEvents = 'none';
       for (const e of $$('[id]', old)) e.removeAttribute('id');
       for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
       const pane = document.createElement('div');
@@ -3892,7 +3902,7 @@
     requestAnimationFrame(() => window.tvRails && window.tvRails());
     movePill();
     moveTabPill(!keep);
-    const tone = () => { if (!keep || TV.view !== 'home') setTone(GAMEVIEWS.includes(v) ? TV.arg : v === 'home' ? TV.hero : v === 'library' ? libTone() : null); };
+    const tone = () => { if (!keep || TV.view !== 'home') setTone(toneId); };
     if (!hold) tone();
     const pick = (k) => k && $(`.tv-stage:not(.leaving) > :not(.tv-sheet) [data-key="${CSS.escape(k)}"]`, root);
     // Where focus goes: back where it was, else the page's main button, its first item, or the
@@ -4289,9 +4299,12 @@
     y = Math.max(0, Math.min(max, y));
     TV.scrollY = y;
     if (heldMax != null) instant = false;
-    if (instant) sc.style.transition = 'none';
-    sc.style.transform = `translateY(${-y}px)`;
+    // Measured before the page is moved: measured after, all of it was laid out again for this.
     rail(y);
+    // A page that's at its top already isn't moved to it.
+    const moves = !!y || !!sc.style.transform;
+    if (instant && moves) sc.style.transition = 'none';
+    if (moves) sc.style.transform = `translateY(${-y}px)`;
     // The panel beside a long list (Settings', the Library's List) stays in view as the list moves:
     // the page is moved by a transform, where position:sticky does nothing.
     const sp = $('#tv-setpanel, #tv-lpane', sc);
@@ -4304,7 +4317,7 @@
       sp.style.transform = `translateY(${Math.round(Math.min(room, Math.max(0, y - wt + 24)))}px)`;
       if (instant) requestAnimationFrame(() => { sp.style.transition = ''; });
     }
-    if (instant) requestAnimationFrame(() => { if (heldMax == null) sc.style.transition = ''; });
+    if (instant && moves) requestAnimationFrame(() => { if (heldMax == null) sc.style.transition = ''; });
     const hero = $('#tv-hero', root);
     if (hero) hero.style.opacity = y > 60 ? '0' : '1';
     const down = $('.tv-down', root);
@@ -5376,6 +5389,7 @@
     // it, just as B or Esc do, so a mouse or a finger alone can always get out of one, as on the
     // desktop. Only when pressed there too: a press on a choice, dragged off to call it off, isn't one.
     // And only beside a panel: the setup screen and the file browser fill the screen.
+    if (ios() && TV.flying) return e.stopPropagation();
     const beside = TV.sheet && e.target === topSheet() && TV.pressedOn === e.target;
     if (beside && $(':scope > .tv-sheet-in', e.target)) { e.stopPropagation(); return press('b'); }
     const fk = e.target.closest('.tv-fake[data-hact]');

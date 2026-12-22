@@ -18,12 +18,12 @@ function bigPicture(ui, light = false) {
     S: { settings: { ui }, library: {} },
     TV: {}, ios: () => false,
     document: { body: { classList: { contains: (k) => k === 'light' && light } } },
-    root: { style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; } }, classList: { remove() {} } },
+    root: { style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; }, getPropertyValue: (k) => props[k] || '' }, classList: { remove() {} } },
     byId: (id) => ({ id, cover: id + '.jpg' }),
     libApp: () => null,
     toneOf: (a) => { asked.push(a.id); return { then: (f) => f({ h: 5, s: 70 }) }; },
   });
-  vm.runInContext(line('const ACCENTS =') + line('const TONE_VARS =') + fnTv('clearTone') + fnTv('wearTone') + fnTv('setTone'), c);
+  vm.runInContext(line('const ACCENTS =') + line('const TONE_VARS =') + line('const TONED =') + fnTv('wearTone') + fnTv('toneNow') + fnTv('setTone'), c);
   return { setTone: c.setTone, props, asked };
 }
 

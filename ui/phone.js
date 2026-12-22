@@ -1704,6 +1704,8 @@
   }
 
   // ---------- sheets ----------
+  // iPhone: what the launcher says goes above an open sheet, whose buttons are at the bottom.
+  const sayAbove = (on) => { if (IOS) document.getElementById('toasts').classList.toggle('ph-up', on); };
   function sheet(html) {
     P.igs = false;
     el.sheet.innerHTML = '<div class="ph-grab"></div>' + html;
@@ -1711,6 +1713,7 @@
     el.sheet.scrollTop = 0;
     el.scrim.classList.add('on');
     P.sheet = true;
+    sayAbove(true);
     P.sheetN = (P.sheetN || 0) + 1;
     requestAnimationFrame(() => el.sheet.classList.add('on'));
     frameSync();
@@ -1720,6 +1723,7 @@
   function closeSheet() {
     if (P.igs) { P.igs = false; window.iosGames.closed(); }
     P.sheet = false;
+    sayAbove(false);
     P.asking = false;
     P.easy = '';
     P.rv = P.rvAll = null;

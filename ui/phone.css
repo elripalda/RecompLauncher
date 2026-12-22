@@ -1454,8 +1454,10 @@ html.ios .ph-side .ph-mini{bottom:calc(var(--sb) + 26px)}
 /* Side by side the bar runs under the game's page too. */
 html.ios #phone.ph-panes .ph-gpb{padding-bottom:calc(var(--bar) + 30px)}
 
-/* A sheet's buttons are at the bottom of the screen: what the launcher says meanwhile goes at the top. */
-html.ios body.phone-on:has(.ph-sheet.on) #toasts{top:calc(var(--anb-pt,0px) + 14px);bottom:auto}
+/* A sheet's buttons are at the bottom of the screen: what the launcher says meanwhile goes at the top.
+   phone.js marks it (sayAbove). Never body:has(...): a rule that looks inside the whole page has the
+   web view restyle all of it each time anything in it changes, the full Big Picture's pages too. */
+html.ios body.phone-on #toasts.ph-up{top:calc(var(--anb-pt,0px) + 14px);bottom:auto}
 
 /* Setting games up (ios.js): its text, and the steps with their numbers in the launcher's colour. */
 html.ios .ph-igsheet{padding-top:10px}

@@ -23,11 +23,12 @@ function sheetEl({ panel = true } = {}) {
   return sheet;
 }
 
-function bigPicture({ sheet = null, open = true } = {}) {
+function bigPicture({ sheet = null, open = true, ios = false, flying = false } = {}) {
   const pressed = [], activated = [];
   const on = {};
   const c = vm.createContext({
-    TV: { sheet: open ? { items: [] } : null },
+    TV: { sheet: open ? { items: [] } : null, flying },
+    ios: () => ios,
     window: {},
     root: { addEventListener: (type, fn) => { on[type] = fn; } },
     $: (s, r) => r.querySelector(s),
@@ -102,4 +103,17 @@ test('with no pop-up open, a click on the page does nothing new', () => {
   const bp = bigPicture({ sheet, open: false });
   bp.click(sheet);
   assert.deepEqual(bp.pressed, []);
+});
+
+// Turning taps off for the page a cover flies from restyled all of it on an iPhone, just as the
+// cover set off. So there the taps are turned away here.
+test('on an iPhone a tap does nothing while a cover flies to its game\'s page', () => {
+  const card = { dataset: {}, classList: { contains: () => true }, matches: () => false };
+  card.closest = (sel) => (sel === '[data-f]' ? card : null);
+  const flying = bigPicture({ open: false, ios: true, flying: true });
+  assert.equal(flying.click(card), true);
+  assert.deepEqual(flying.activated, []);
+  const still = bigPicture({ open: false, ios: true });
+  still.click(card);
+  assert.deepEqual(still.activated, [card]);
 });

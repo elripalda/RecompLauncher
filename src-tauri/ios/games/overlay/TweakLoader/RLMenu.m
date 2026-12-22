@@ -60,7 +60,7 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
 @property (nonatomic, copy) dispatch_block_t act;
 @property (nonatomic) UIColor *color, *on;
 @property (nonatomic) UIImageView *icon;
-@property (nonatomic) UILabel *label, *tag;
+@property (nonatomic) UILabel *label, *shortcut; // not "tag": every view has one, a number
 @property (nonatomic) BOOL lit;
 @end
 
@@ -77,12 +77,12 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
     it.icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:icon withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]]];
     it.icon.contentMode = UIViewContentModeCenter;
     it.label = text(name, [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], it.color);
-    it.tag = [UILabel new];
-    it.tag.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    it.tag.attributedText = keys;
-    [it.tag setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [it.tag setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *row = stack(@[it.icon, it.label, it.tag], UILayoutConstraintAxisHorizontal, 12);
+    it.shortcut = [UILabel new];
+    it.shortcut.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    it.shortcut.attributedText = keys;
+    [it.shortcut setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [it.shortcut setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *row = stack(@[it.icon, it.label, it.shortcut], UILayoutConstraintAxisHorizontal, 12);
     row.userInteractionEnabled = NO;
     [it addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
@@ -107,7 +107,7 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
     _lit = lit;
     UIColor *ink = lit ? rgb(kInk, 1) : self.color;
     self.icon.tintColor = self.label.textColor = ink;
-    self.tag.textColor = [ink colorWithAlphaComponent:.7];
+    self.shortcut.textColor = [ink colorWithAlphaComponent:.7];
 }
 
 @end

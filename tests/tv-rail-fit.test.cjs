@@ -32,7 +32,7 @@ test('Cover Flow (a page exactly as tall as its region) doesn\'t scroll and show
   const p = page(864, 864);
   p.c.setScroll(200, true);
   assert.equal(p.c.TV.scrollY, 0);
-  assert.equal(p.sc.style.transform, 'translateY(0px)');
+  assert.ok(!p.sc.style.transform, 'it stays where it is');
   assert.equal(p.rail(), null, 'no rail made');
 });
 
@@ -78,3 +78,10 @@ for (const [id, what] of [['tv-lpane', "the Library's List"], ['tv-setpanel', 'S
     assert.equal(panel.style.transform, 'translateY(800px)', 'never past the end of the list');
   });
 }
+
+test('a page that was scrolled goes back to its top', () => {
+  const p = page(864, 1500);
+  p.c.setScroll(300, true);
+  p.c.setScroll(0, true);
+  assert.equal(p.sc.style.transform, 'translateY(0px)');
+});
