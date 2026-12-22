@@ -118,3 +118,7 @@ If it's the game itself, its developer. Every game page links to the developer's
 ## I make recomps. How do I get mine listed?
 
 Submit it on [recomplauncher.com](https://recomplauncher.com). To get one-click setup, your settings inside the launcher and Big Picture mode support, add a `recomplauncher.json` to your release. The guide is in [DEVELOPERS.md](DEVELOPERS.md), and [How Recommended is picked](DEVELOPERS.md#how-recommended-is-picked) explains the Recommended tag on a game with several versions.
+
+## Is recomplauncher.json only for RecompLauncher?
+
+No. The format is open, and any launcher may use the file. Quiver already does. [DEVELOPERS.md](DEVELOPERS.md#any-launcher-can-use-this-file) says more.
