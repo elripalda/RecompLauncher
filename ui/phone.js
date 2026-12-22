@@ -855,9 +855,11 @@
     if (P.copies !== id || !P.sheet) return;
     const line = (c, cloud) => `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" ${cloud ? `data-v="${esc(c.v)}"` : `data-name="${esc(c.name)}"`}>${ic(cloud ? 'cloud' : 'saves', 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(cloud ? c.made : c.when))}</b><small class="ph-mut">${esc([c.device, fmtB(c.size)].filter(Boolean).join(' · '))}</small></span><span class="ph-mut" style="font-size:12.5px">${esc(t('Restore'))}</span></button>`;
     const local = info.local || [], cloud = (info.cloud || []).filter(() => (S.account || {}).signedIn);
+    // Without a word, a cloud that couldn't be asked looks like one without copies.
+    const away = info.offline ? `<p class="ph-mut" style="margin-top:14px">${esc(t('Cloud saves can\'t be reached right now.'))}</p>` : '';
     const body = (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map((c) => line(c, false)).join('')}` : '')
       + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map((c) => line(c, true)).join('')}` : '')
-      + (!local.length && !cloud.length ? `<p class="ph-mut">${esc(t('No copies yet. One is made after you play.'))}</p>` : '');
+      + away + (!local.length && !cloud.length && !away ? `<p class="ph-mut">${esc(t('No copies yet. One is made after you play.'))}</p>` : '');
     paint(el.sheet, '<div class="ph-grab"></div>' + sheetHead(a) + body);
   }
   function restoreAsk(b) {
