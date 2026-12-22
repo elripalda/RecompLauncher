@@ -174,9 +174,23 @@ jobs:
         id: play
         timeout-minutes: 40
         continue-on-error: true
-        run: node tools/ios-sim/play.cjs --app "${{ steps.app.outputs.path }}" --out "$OUT/play" --games "dusklight,techmino,gen1recomp"
+        run: node tools/ios-sim/play.cjs --app "${{ steps.app.outputs.path }}" --out "$RUNNER_TEMP/play" --games "dusklight,techmino,gen1recomp"
 
+      # Right away: the tour takes an hour.
+      - name: Publish how the games went
+        if: always() && steps.play.outcome != 'skipped'
+        run: |
+          node tools/ios-sim/publish.cjs --from "$RUNNER_TEMP/play" --branch "$RESULTS_BRANCH" --sha "$SHORT" --name "play-${{ matrix.image }}" --keep "$KEEP" --run "$RUN_URL"
+          {
+            echo "### Games in the app on ${{ matrix.image }}"
+            grep -E '^[0-9:]+ (OK|NOT OK|----)' "$RUNNER_TEMP/play/result.txt" | sed 's/^/- /'
+            echo
+            echo "Pictures and logs: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$RESULTS_BRANCH/$SHORT/play-${{ matrix.image }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # "[no tour]" in the commit's message: only the games, while that part is being worked on.
       - name: Tour the app on simulators
+        if: ${{ !contains(github.event.head_commit.message, '[no tour]') }}
         timeout-minutes: 60
         env:
           IOS_SIM_DEVICES: ${{ inputs.devices }}
@@ -199,7 +213,6 @@ jobs:
           {
             echo "### Simulator tour on ${{ matrix.image }}"
             cat "$OUT/result.txt"
-            if [ -f "$OUT/play/result.txt" ]; then grep -E '^[0-9:]+ (OK|NOT OK|----)' "$OUT/play/result.txt" | sed 's/^/- /'; fi
             echo
             echo "Pictures and logs: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$RESULTS_BRANCH/$SHORT/${{ matrix.image }}"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -207,7 +220,7 @@ jobs:
       - name: Say when the games didn't work
         if: steps.play.outcome == 'failure'
         run: |
-          grep 'NOT OK' "$OUT/play/result.txt" || true
+          grep 'NOT OK' "$RUNNER_TEMP/play/result.txt" || true
           exit 1
 
       - uses: actions/upload-artifact@v4
