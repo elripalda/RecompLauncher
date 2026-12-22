@@ -103,34 +103,53 @@ test('Updates comes before Safety', () => {
   assert.ok(html.indexOf('data-group="Updates"') < html.indexOf('data-group="Safety"'));
 });
 
+const settled = () => new Promise((ok) => setImmediate(ok));
+
 // The plugin pages in the window, as plugins.js tells the launcher about them: `frames` changes, then
 // `redrawn()` is the window noticing.
-function pages(frames) {
+function pages(frames, answer = async () => null) {
   const told = [];
   const ears = {};
   const watcher = class { constructor(f) { ears.redrawn = f; } observe() {} };
-  const say = (cmd, args) => { if (cmd === 'plugin_pages_open') told.push([...args.ids]); return new Promise(() => {}); };
+  const say = (cmd, args) => { if (cmd !== 'plugin_pages_open') return new Promise(() => {}); told.push([...args.ids]); return answer(); };
   load({ os: 'linux', view: 'home', settings: { ui: {} } }, { invoke: say, MutationObserver: watcher, document: Object.assign({}, emptyDoc, { getElementsByClassName: () => frames }) });
   return { told, redrawn: () => ears.redrawn() };
 }
 
-test('the launcher is told at start that no plugin page is open', () => {
-  assert.deepEqual(pages([]).told, [[]]);
+test('the launcher is told at start that no plugin page is open', async () => {
+  const p = pages([]);
+  await settled();
+  assert.deepEqual(p.told, [[]]);
 });
 
-test('the launcher is told when a plugin page opens and closes', () => {
+test('the launcher is told of a page closing only once it has taken in the one before', async () => {
+  const frames = [{ dataset: { id: 'saves-sync' } }];
+  let taken;
+  const p = pages(frames, () => new Promise((ok) => { taken = ok; }));
+  frames.pop();
+  p.redrawn();
+  await settled();
+  assert.deepEqual(p.told, [['saves-sync']]);
+  taken();
+  await settled();
+  assert.deepEqual(p.told, [['saves-sync'], []]);
+});
+
+test('the launcher is told when a plugin page opens and closes', async () => {
   const frames = [];
   const p = pages(frames);
   frames.push({ dataset: { id: 'saves-sync' } });
   p.redrawn();
   frames.pop();
   p.redrawn();
+  await settled();
   assert.deepEqual(p.told, [[], ['saves-sync'], []]);
 });
 
-test('a redraw with the same plugin pages tells the launcher nothing', () => {
+test('a redraw with the same plugin pages tells the launcher nothing', async () => {
   const p = pages([{ dataset: { id: 'saves-sync' } }]);
   p.redrawn();
+  await settled();
   assert.deepEqual(p.told, [['saves-sync']]);
 });
 

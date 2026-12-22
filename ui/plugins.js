@@ -86,12 +86,15 @@ function plugSend(id, msg) {
 // (plugin_pages_open). Pages come and go with every redraw, so what's in the window is watched.
 const plugFrames = document.getElementsByClassName('plug-frame');
 let plugOpenTold = null;
+// One after the other: two sent at once could reach the core in the wrong order, and a closed page
+// would count as open.
+let plugTelling = Promise.resolve();
 function plugTellOpen() {
   const ids = [...new Set([...plugFrames].map((f) => f.dataset.id))].sort();
   const now = ids.join(' ');
   if (now === plugOpenTold) return;
   plugOpenTold = now;
-  invoke('plugin_pages_open', { ids }).catch(() => {});
+  plugTelling = plugTelling.then(() => invoke('plugin_pages_open', { ids })).catch(() => {});
 }
 new MutationObserver(plugTellOpen).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-id'] });
 plugTellOpen();
