@@ -10188,6 +10188,10 @@ pub(crate) fn not_a_program(p: &Path) -> Option<&'static str> {
 fn not_a_program_on(p: &Path, os: &str) -> Option<&'static str> {
     let not_a_program = if os == "macos" { NOT_A_PROGRAM_MAC } else { NOT_A_PROGRAM };
     let disc_image = if os == "macos" { DISC_IMAGE_MAC } else { DISC_IMAGE };
+    // "._Play Hopper.bat": what a Mac leaves beside the script when it packs a release.
+    if install::mac_metadata(p) {
+        return Some(not_a_program);
+    }
     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
         e if roms::SWITCH_DUMPS.contains(&e) => Some(disc_image),
@@ -14372,6 +14376,13 @@ mod tests {
         for os in ["windows", "linux"] {
             assert_eq!(super::not_a_program_on(std::path::Path::new("Game/notes.txt"), os), old, "{os}");
         }
+    }
+
+    #[test]
+    fn a_macs_metadata_file_isnt_a_program() {
+        let said = |name: &str| super::not_a_program_on(std::path::Path::new(name), "windows");
+        assert!(said("Game/._Play Hopper.bat").is_some());
+        assert!(said("Game/Play Hopper.bat").is_none());
     }
 
     #[test]
