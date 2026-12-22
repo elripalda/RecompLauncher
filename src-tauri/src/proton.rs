@@ -37,6 +37,11 @@ pub fn windows_user() -> Option<PathBuf> {
     windows_user_in(&DATA.get()?.join("proton"), runner().as_ref())
 }
 
+/// The same, only when it's there already.
+pub fn windows_user_made() -> Option<PathBuf> {
+    windows_user_in(&DATA.get()?.join("proton"), None)
+}
+
 fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
     let pfx = base.join("pfx/drive_c/users/steamuser");
     if pfx.is_dir() {

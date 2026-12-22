@@ -1942,7 +1942,7 @@ fn rex_candidates(w: &RexWatch) -> Vec<PathBuf> {
 /// Every ReXGlue unlock file where a game may keep its user data, whichever game's it is.
 fn unlock_files_near(w: &RexWatch) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = vec![];
-    if let Some(f) = w.catalog_folder.as_deref().map(|f| expand(f, &w.install)) {
+    for f in w.catalog_folder.iter().flat_map(|f| expand(f, &w.install)) {
         out.extend(unlock_files_in(&f));
         // A folder that's the achievements folder itself.
         out.extend(std::fs::read_dir(&f).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)));
@@ -1954,9 +1954,9 @@ fn unlock_files_near(w: &RexWatch) -> Vec<PathBuf> {
             stack.extend(std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).map(|e| (e.path(), depth + 1)).take(200));
         }
     }
-    let home = dirs::home_dir();
+    let homes = [dirs::home_dir(), prefix_user()];
     for r in search_roots() {
-        out.extend(files_under(&r, home.as_deref() == Some(r.as_path())));
+        out.extend(files_under(&r, homes.iter().flatten().any(|h| *h == r)));
     }
     // One file reached two ways (the game's folder inside AppData, or a short 8.3 name on Windows
     // beside the long one) is one file: the first path found for it is kept.
@@ -1989,10 +1989,38 @@ thread_local! {
     /// Tests keep to their own folders: on Windows the temporary folder is inside %LOCALAPPDATA%,
     /// so other tests' files would turn up as fresh unlock files.
     static NO_ROOTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A made-up prefix's user folder, for tests.
+    static PREFIX_USER: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The player's folders a game may keep its user data in, each looked in two levels down.
+/// The Windows user folder of the games played here through Proton or Wine, once there is one: a
+/// Windows game on Linux or Mac keeps its user data there, not in the player's own folders.
+fn prefix_user() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(user) = PREFIX_USER.with_borrow(Clone::clone) {
+        return Some(user);
+    }
+    crate::proton::windows_user_made()
+}
+
+/// A Windows user folder's places, as a folder from the catalog names them.
+fn windows_places(user: &Path) -> [(&'static str, PathBuf); 4] {
+    let data = user.join("AppData");
+    [("%LOCALAPPDATA%", data.join("Local")), ("%APPDATA%", data.join("Roaming")), ("%DOCUMENTS%", user.join("Documents")), ("%USERPROFILE%", user.to_path_buf())]
+}
+
+/// The folders a game may keep its user data in, each looked in two levels down.
 fn search_roots() -> Vec<PathBuf> {
+    let mut roots = own_roots();
+    if let Some(user) = prefix_user() {
+        let data = user.join("AppData");
+        roots.extend(roots_for(vec![data.join("Roaming"), data.join("Local")], Some(user), None));
+    }
+    roots
+}
+
+/// The player's own ones.
+fn own_roots() -> Vec<PathBuf> {
     #[cfg(test)]
     if NO_ROOTS.with(|c| c.get()) {
         return vec![];
@@ -2040,7 +2068,7 @@ fn roots_for(env: Vec<PathBuf>, home: Option<PathBuf>, documents: Option<PathBuf
 fn unlock_file_since(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let mut all = unlock_files_near(w);
     if let Some(f) = remembered {
-        all.extend(unlock_files_in(&expand(f, &w.install)));
+        all.extend(unlock_files_at(f, &w.install));
     }
     let fresh: Vec<PathBuf> = one_each(all).into_iter().filter(|p| changed_since(p, w.started)).collect();
     if fresh.len() == 1 { fresh.into_iter().next() } else { None }
@@ -2064,9 +2092,9 @@ fn one_each(mut files: Vec<PathBuf>) -> Vec<PathBuf> {
 fn lone_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let mut files = vec![];
     if let Some(f) = remembered {
-        files.extend(unlock_files_in(&expand(f, &w.install)));
+        files.extend(unlock_files_at(f, &w.install));
     }
-    if let Some(f) = w.catalog_folder.as_deref().map(|f| expand(f, &w.install)) {
+    for f in w.catalog_folder.iter().flat_map(|f| expand(f, &w.install)) {
         files.extend(unlock_files_in(&f));
         files.extend(std::fs::read_dir(&f).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)));
     }
@@ -2074,34 +2102,49 @@ fn lone_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     if files.len() == 1 { files.into_iter().next() } else { None }
 }
 
-/// A folder from the catalog: {game} is the game's folder; %APPDATA%, %LOCALAPPDATA%,
-/// %USERPROFILE% and %DOCUMENTS% the player's own.
-fn expand(f: &str, install: &Path) -> PathBuf {
-    let mut s = f.replace("{game}", &install.to_string_lossy());
-    let pairs: Vec<(&str, Option<PathBuf>)> = vec![
+/// Where a folder from the catalog (or one `unexpand` wrote) can be on this PC: {game} is the
+/// game's folder; %APPDATA%, %LOCALAPPDATA%, %USERPROFILE% and %DOCUMENTS% are the player's own,
+/// or those of the prefix Windows games play in here.
+fn expand(f: &str, install: &Path) -> Vec<PathBuf> {
+    // One remembered on a Windows PC has Windows' separators.
+    let f = if cfg!(windows) { f.to_string() } else { f.replace('\\', "/") };
+    let f = f.replace("{game}", &install.to_string_lossy());
+    let own: Vec<(&str, Option<PathBuf>)> = vec![
         ("%APPDATA%", std::env::var_os("APPDATA").map(PathBuf::from).or_else(dirs::config_dir)),
         ("%LOCALAPPDATA%", std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(dirs::data_local_dir)),
         ("%USERPROFILE%", dirs::home_dir()),
         ("%DOCUMENTS%", dirs::document_dir()),
     ];
-    for (k, v) in pairs {
-        if let Some(v) = v {
-            s = s.replace(k, &v.to_string_lossy());
-        }
+    let mut out = vec![with_places(&f, own.into_iter().filter_map(|(k, v)| Some((k, v?))))];
+    if let Some(user) = prefix_user() {
+        out.push(with_places(&f, windows_places(&user)));
     }
-    PathBuf::from(s)
+    out.dedup();
+    out
+}
+
+fn with_places(f: &str, places: impl IntoIterator<Item = (&'static str, PathBuf)>) -> PathBuf {
+    let named = |s: String, (k, v): (&'static str, PathBuf)| s.replace(k, &v.to_string_lossy());
+    PathBuf::from(places.into_iter().fold(f.to_string(), named))
+}
+
+/// The unlock files in such a folder.
+fn unlock_files_at(f: &str, install: &Path) -> Vec<PathBuf> {
+    expand(f, install).iter().flat_map(|d| unlock_files_in(d)).collect()
 }
 
 /// The other way: a folder written for the catalog, without the player's name in it.
 fn unexpand(p: &Path, install: &Path) -> String {
     let s = p.to_string_lossy().to_string();
-    let pairs: Vec<(Option<PathBuf>, &str)> = vec![
-        (Some(install.to_path_buf()), "{game}"),
+    let mut pairs: Vec<(Option<PathBuf>, &str)> = vec![(Some(install.to_path_buf()), "{game}")];
+    // Before the player's own folders: the prefix is inside one of them, and nowhere on another PC.
+    pairs.extend(prefix_user().iter().flat_map(|u| windows_places(u)).map(|(k, v)| (Some(v), k)));
+    pairs.extend([
         (std::env::var_os("LOCALAPPDATA").map(PathBuf::from), "%LOCALAPPDATA%"),
         (std::env::var_os("APPDATA").map(PathBuf::from), "%APPDATA%"),
         (dirs::document_dir(), "%DOCUMENTS%"),
         (dirs::home_dir(), "%USERPROFILE%"),
-    ];
+    ]);
     for (k, v) in pairs {
         if let Some(k) = k.filter(|k| !k.as_os_str().is_empty()) {
             if let Ok(rest) = p.strip_prefix(&k) {
@@ -2146,7 +2189,7 @@ fn is_title_file(p: &Path, title: &str) -> bool {
 fn find_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let Some(title) = w.title.as_deref() else { return lone_unlock_file(w, remembered) };
     if let Some(f) = remembered {
-        let files: Vec<PathBuf> = unlock_files_in(&expand(f, &w.install)).into_iter().filter(|x| is_title_file(x, title)).collect();
+        let files: Vec<PathBuf> = unlock_files_at(f, &w.install).into_iter().filter(|x| is_title_file(x, title)).collect();
         if let Some(x) = newest(files) {
             return Some(x);
         }
@@ -3014,9 +3057,9 @@ pub fn ach_reset(app: AppHandle, id: String) {
 /// The game's own unlock file where this PC last found it: in that folder, named after the title
 /// id its latest session had (else the only one there). Pure, for tests.
 fn known_unlock_file(found: &str, install: &Path, title: Option<&str>) -> Option<PathBuf> {
-    let files = unlock_files_in(&expand(found, install));
+    let files = unlock_files_at(found, install);
     match title {
-        Some(t) => files.into_iter().find(|f| is_title_file(f, t)),
+        Some(t) => newest(files.into_iter().filter(|f| is_title_file(f, t)).collect()),
         None if files.len() == 1 => files.into_iter().next(),
         None => None,
     }
@@ -3985,7 +4028,74 @@ mod tests {
     fn folders_are_written_without_the_players_name() {
         let install = Path::new("/games/x");
         assert_eq!(unexpand(Path::new("/games/x/user"), install), format!("{{game}}{}user", std::path::MAIN_SEPARATOR));
-        assert_eq!(expand("{game}/user", install), PathBuf::from("/games/x/user"));
+        assert_eq!(expand("{game}/user", install), [PathBuf::from("/games/x/user")]);
+    }
+
+    /// A made-up prefix with a game's folder beside it, gone again at the end of the test.
+    struct MadePrefix { base: PathBuf, install: PathBuf, user: PathBuf }
+
+    impl Drop for MadePrefix {
+        fn drop(&mut self) {
+            PREFIX_USER.set(None);
+            let _ = std::fs::remove_dir_all(&self.base);
+        }
+    }
+
+    fn made_prefix(name: &str) -> MadePrefix {
+        let base = tmp(name);
+        let (install, user) = (base.join("game"), base.join("proton/pfx/drive_c/users/steamuser"));
+        std::fs::create_dir_all(&install).unwrap();
+        std::fs::create_dir_all(&user).unwrap();
+        PREFIX_USER.set(Some(user.clone()));
+        MadePrefix { base, install, user }
+    }
+
+    #[test]
+    fn a_windows_games_unlock_file_is_found_in_its_prefix() {
+        let p = made_prefix("pfx");
+        for place in ["AppData/Roaming", "AppData/Local", "AppData/LocalLow", "Saved Games", "Documents", ""] {
+            let f = unlock(&p.user.join(place).join("Harbor"), "4D5307E6", "[unlocked.1]\n");
+            let found = find_unlock_file(&watch(&p.install, Some("4D5307E6")), None);
+            std::fs::remove_file(&f).unwrap();
+            assert_eq!(found, Some(f), "{place}");
+        }
+    }
+
+    #[test]
+    fn another_games_unlock_file_in_the_prefix_isnt_taken() {
+        let p = made_prefix("pfx-other");
+        unlock(&p.user.join("AppData/Roaming/Racer"), "454108D2", "[unlocked.1]\n");
+        let found = find_unlock_file(&watch(&p.install, Some("4D5307E6")), None);
+        assert_eq!(found, None);
+    }
+
+    #[test]
+    fn a_folder_in_the_prefix_is_remembered_by_its_windows_place() {
+        let p = made_prefix("pfx-rem");
+        let sep = std::path::MAIN_SEPARATOR;
+        for (place, name) in [("AppData/Roaming", "%APPDATA%"), ("AppData/Local", "%LOCALAPPDATA%"), ("Documents", "%DOCUMENTS%"), ("Saved Games", "%USERPROFILE%")] {
+            let folder = p.user.join(place).join("Harbor");
+            let remembered = unexpand(&folder, &p.install);
+            let inner = if name == "%USERPROFILE%" { format!("Saved Games{sep}Harbor") } else { "Harbor".to_string() };
+            assert_eq!(remembered, format!("{name}{sep}{inner}"));
+            assert!(expand(&remembered, &p.install).contains(&folder), "{remembered}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_folder_remembered_on_a_windows_pc_is_found_in_the_prefix() {
+        let p = made_prefix("pfx-win");
+        let f = unlock(&p.user.join("AppData/Roaming/Harbor/user"), "4D5307E6", "[unlocked.1]\n");
+        let found = find_unlock_file(&watch(&p.install, None), Some(r"%APPDATA%\Harbor\user"));
+        assert_eq!(found, Some(f));
+    }
+
+    #[test]
+    fn without_a_prefix_a_folder_is_only_the_players_own() {
+        assert_eq!(expand("%APPDATA%/Harbor", Path::new("/games/x")).len(), 1);
+        NO_ROOTS.set(true);
+        assert!(search_roots().is_empty());
     }
 
     #[test]
