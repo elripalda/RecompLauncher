@@ -129,15 +129,16 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
     self.backgroundColor = rgb(kInk, .38);
     self.accessibilityViewIsModal = YES;
 
-    UIVisualEffectView *panel = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterialDark]];
+    // As on a computer, and not iOS's glass: that blurs the game anew for each picture it draws.
+    UIView *panel = [UIView new];
     panel.translatesAutoresizingMaskIntoConstraints = NO;
-    panel.contentView.backgroundColor = rgb(0x090e18, .62);
+    panel.backgroundColor = rgb(0x090e18, .92);
     self.panel = panel;
     [self addSubview:panel];
     UIView *edge = [UIView new];
     edge.backgroundColor = rgb(kPaper, .14);
     edge.translatesAutoresizingMaskIntoConstraints = NO;
-    [panel.contentView addSubview:edge];
+    [panel addSubview:edge];
 
     __weak RLMenuView *me = self;
     self.choices = @[
@@ -154,9 +155,9 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
     [list insertSubview:self.light atIndex:0];
 
     UIView *top = [self top], *hints = [self hints:pad];
-    [panel.contentView addSubview:top];
-    [panel.contentView addSubview:list];
-    [panel.contentView addSubview:hints];
+    [panel addSubview:top];
+    [panel addSubview:list];
+    [panel addSubview:hints];
     UILayoutGuide *safe = self.safeAreaLayoutGuide;
     NSLayoutConstraint *wide = [panel.trailingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:360];
     wide.priority = UILayoutPriorityDefaultHigh;
