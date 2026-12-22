@@ -3,6 +3,7 @@
 import UIKit
 
 let kind = ProcessInfo.processInfo.environment["VARIANT"] ?? "a"
+if let out = ProcessInfo.processInfo.environment["OUT"] { freopen(out, "w", stdout) }
 let tint = UIColor(red: 0.2, green: 0.95, blue: 0.91, alpha: 1)
 
 func image(_ name: String) -> UIImage? { UIImage(systemName: name) }

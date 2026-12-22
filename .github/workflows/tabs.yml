@@ -7,7 +7,7 @@ permissions:
 jobs:
   try:
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 40
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -27,9 +27,9 @@ jobs:
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" Tabs.app
           for v in a e h i j k l m n o p q r; do
-            (SIMCTL_CHILD_VARIANT=$v xcrun simctl launch --console-pty --terminate-running-process "$id" test.tabs > "out/$v.txt" 2>&1 & )
+            SIMCTL_CHILD_OUT="$PWD/out/$v.txt" SIMCTL_CHILD_VARIANT=$v perl -e "alarm 60; exec @ARGV" xcrun simctl launch --terminate-running-process "$id" test.tabs || continue
             sleep 7
-            xcrun simctl io "$id" screenshot --type=jpeg "out/$v.jpg"
+            perl -e "alarm 40; exec @ARGV" xcrun simctl io "$id" screenshot --type=jpeg "out/$v.jpg" || true
           done
       - name: Keep the pictures
         if: always()
