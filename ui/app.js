@@ -4612,7 +4612,7 @@ async function ssAct(b) {
   if (go.copy) return suBegin(go.copy);
   Object.assign(SU, { stage: 'run', step: 'read', steps: {}, q: [], at: Date.now(), path: '', kept: false });
   suDraw();
-  try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { SU.stage = 'error'; SU.err = String(e && e.message ? e.message : e); suDraw(); } }
+  try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { setupFailed(SU, e); suDraw(); } }
 }
 async function closeSetup(quiet) {
   if (!SU.el) { suDrive.stop(); suTickStop(); return; }
@@ -4714,6 +4714,8 @@ async function suAct(b) {
     case 'fail-open': return setupFailAct('open', SU.id, SU.err);
     // Back to the steps, with the copy that didn't work taken out of its box.
     case 'again': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { copy: '', busy: false }); return suDraw();
+    // Back to the steps with everything as picked: what stopped it wasn't the copy.
+    case 'retry': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { busy: false }); return suDraw();
     case 'anyway': return suBegin(SU.path, true);
     case 'convert': return suConvert();
     case 'convert-stop': invoke('convert_cancel').catch(() => {}); return;
@@ -4815,7 +4817,7 @@ async function suConvert() {
   const src = SU.path, id = SU.id;
   if (!src) return;
   let plan = null;
-  try { plan = await invoke('convert_plan', { path: src }); } catch (e) { SU.err = String(e && e.message ? e.message : e); return suDraw(); }
+  try { plan = await invoke('convert_plan', { path: src }); } catch (e) { setupFailed(SU, e); return suDraw(); }
   if (plan.exists) return suBegin(plan.dest);
   Object.assign(SU, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
   suDraw();
@@ -4828,7 +4830,7 @@ async function suConvert() {
     if (SU.id !== id || !SU.el) return;
     const msg = String(e && e.message ? e.message : e);
     if (/^Stopped\.?$/.test(msg)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
-    SU.stage = 'error'; SU.err = msg; suDraw();
+    setupFailed(SU, e); suDraw();
   }
 }
 T.event.listen('convert', ({ payload: p }) => {
@@ -4873,7 +4875,7 @@ async function suBegin(path, anyway) {
   Object.assign(SU, { stage: 'run', path, kept: !path && !named, step: 'read', steps: {}, ev: {}, q: [], at: Date.now(), result: null, err: '' });
   suDraw();
   const run = named ? invoke('setup_inputs_run', { id: SU.id, copy: path || null }) : invoke('setup_copy', { id: SU.id, path });
-  try { await run; } catch (e) { SU.stage = 'error'; SU.err = String(e && e.message ? e.message : e); suDraw(); }
+  try { await run; } catch (e) { setupFailed(SU, e); suDraw(); }
 }
 // Builds after an update: a game whose new release builds again. Each one waits in a queue and
 // builds in the background, one at a time (two builds at once would fight over the drive and the
@@ -5069,11 +5071,11 @@ function setupFail(text) {
   if (wrong) return Object.assign(setupFail(wrong.rest), wrong.reason ? { head: wrong.reason } : {});
   const [head, ...printed] = String(text || '').split('\n');
   const blocked = setupBlocked(head);
-  if (blocked) return { head: blocked, printed, step: false, blocked: true };
+  if (blocked) return { head: blocked, printed, blocked: true };
   const coded = /^Its setup step stopped with code (.+?)\.(?: (.+))?$/.exec(head);
-  if (!coded) return { head: stepsSaid(head), printed, step: false };
+  if (!coded) return { head: stepsSaid(head), printed };
   const said = tf('Its setup step stopped with code {code}.', { code: coded[1] });
-  return { head: coded[2] ? `${said} ${t(coded[2])}` : said, printed, step: true };
+  return { head: coded[2] ? `${said} ${t(coded[2])}` : said, printed };
 }
 // Windows stopped the recomp's setup program from starting: the core sends a code
 // (SETUP_BLOCKED, or SETUP_UNSIGNED|<program>; setup_spawn_error in lib.rs) and this says it.
@@ -5120,15 +5122,13 @@ async function setupFailAct(act, id, text) {
     try { await invoke('open_setup_log', { id }); } catch (e) { toast(t(String(e && e.message ? e.message : e)), true); }
   }
 }
-// The error screen's heading: a setup step that stopped, or one Windows blocked, didn't fail
-// because of the copy.
-function setupFailTitle(text) {
-  const f = setupFail(text);
-  if (f.blocked) return t('Windows Blocked Its Setup Program');
-  return f.step ? t('Setup Didn\'t Finish') : t('That copy didn\'t work');
+// The error screen's heading: the copy is blamed only when the core says it's the reason.
+function setupFailTitle(text, badCopy) {
+  if (setupFail(text).blocked) return t('Windows Blocked Its Setup Program');
+  return badCopy ? t('That copy didn\'t work') : t('Setup Didn\'t Finish');
 }
-// Whether the error screen offers Try Another Copy: not when Windows blocked the setup program, as
-// every copy would fail the same. Close instead.
+// Whether the error screen offers another go (Try Another Copy, or Try Again with the same one):
+// not when Windows blocked the setup program, as it would fail the same. Close instead.
 function setupFailRetry(text) {
   return !setupFail(text).blocked;
 }
@@ -5137,6 +5137,15 @@ function setupFailShort(text) {
   const f = setupFail(text);
   const last = f.printed[f.printed.length - 1];
   return last ? `${f.head} ${last}` : f.head;
+}
+// A setup that didn't work, on its window (`w`: SU here, TS in Big Picture). `e` is what the core
+// said, as its `error` event or as the command's refusal. The core also says whether the player's
+// copy is why (SetupFail in lib.rs): the words alone don't tell.
+function setupFailed(w, e) {
+  const said = e && typeof e === 'object' ? e.text || e.message : e;
+  w.stage = 'error';
+  w.err = String(said || '');
+  w.badCopy = !!(e && e.bad_copy);
 }
 // Steps that finish quickly still show for a moment, so each one can be seen.
 function suPump() {
@@ -5147,7 +5156,7 @@ function suPump() {
       SU.q = [];
       // Its step said one of the files is wrong: back to that row, to choose another.
       if (SU.named && stepsMarkWrong(SU.id, SU.named, ev.text)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
-      SU.stage = 'error'; SU.err = ev.text;
+      setupFailed(SU, ev);
       return suDraw();
     }
     const cur = SU_ORDER.indexOf(SU.step), next = SU_ORDER.indexOf(ev.step);
@@ -5275,10 +5284,12 @@ function suDraw() {
       <p class="muted">${esc(t('The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.'))}</p>
       <div class="picks" style="margin-top:auto"><button type="button" class="btn main big" data-su="convert">${esc(t('Make a Plain Copy'))}</button><button type="button" class="btn big" data-su="again">${esc(t('Try another copy'))}</button></div>`;
   } else {
+    const main = (act, label) => `<button type="button" class="btn main big" data-su="${act}">${esc(label)}</button>`;
+    const retry = SU.badCopy ? main('again', t('Try another copy')) : main('retry', t('Try Again'));
+    const again = `${retry}<button type="button" class="btn big" data-su="close">${esc(t('Close'))}</button>`;
     // Windows blocked its setup program: Close is the only way on, so it's the main button.
-    const again = `<button type="button" class="btn main big" data-su="again">${esc(t('Try another copy'))}</button><button type="button" class="btn big" data-su="close">${esc(t('Close'))}</button>`;
-    const close = `<button type="button" class="btn main big" data-su="close">${esc(t('Close'))}</button>`;
-    right = `<span class="kick">${esc(t('Easy Setup'))} · ${esc(a.name)}</span><h2>${esc(setupFailTitle(SU.err))}</h2>${setupFailHtml(SU.err, SU_FAIL)}
+    const close = main('close', t('Close'));
+    right = `<span class="kick">${esc(t('Easy Setup'))} · ${esc(a.name)}</span><h2>${esc(setupFailTitle(SU.err, SU.badCopy))}</h2>${setupFailHtml(SU.err, SU_FAIL)}
       <div class="picks" style="margin-top:auto">${setupFailRetry(SU.err) ? again : close}</div>`;
   }
   const keepDisc = $('.su-media .mdisc', box);
@@ -5292,7 +5303,7 @@ function suDraw() {
     const xLabel = run ? t('Cancel Setup') : t('Close');
     box.innerHTML = `${cov ? `<div class="su-glow" style="background-image:url('${cssUrl(cov)}')"></div>` : ''}${min}<button type="button" class="su-x" data-su="close" aria-label="${esc(xLabel)}" title="${esc(xLabel)}">${XMARK}</button>
       <div class="su-in"><div class="su-stage">${stageHtml}<div class="drive" aria-hidden="true"><i></i></div></div><div class="su-r">${right}</div></div>`;
-    // A failed setup: Try Another Copy, not the log's Copy above it.
+    // A failed setup: its main button, not the log's Copy above it.
     const retry = SU.stage === 'error' ? $('.su-r .btn.main', box) : null;
     const f = retry || $('.su-r .btn.main, .su-r .pick, .su-r .btn', box) || $('.su-x', box);
     if (f) f.focus({ preventScroll: true });
