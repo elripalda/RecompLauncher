@@ -660,6 +660,10 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
             }
         }
     }
+    let games = p.games.as_ref().map(crate::games::parse).unwrap_or_default();
+    for id in crate::games::unknown_settings(&games, &p.settings) {
+        items.push(warn(format!("\"games\" lists the setting \"{id}\", which isn't in \"settings\""), "Use the setting's \"id\". A setting no game lists shows on every game's page."));
+    }
     if level >= 1 && !p.settings.is_empty() {
         level = 2;
     }
@@ -1251,7 +1255,7 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "settings", "saves", "console", "edition_of"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
         }
     }

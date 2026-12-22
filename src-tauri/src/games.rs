@@ -31,6 +31,9 @@ pub struct Game {
     /// The setup inputs this game needs. Inputs no game lists are shared by all.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inputs: Vec<String>,
+    /// The settings this game's page shows. Settings no game lists are shared by all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<String>,
     /// Where this game keeps its own saves (same shape as the top-level "saves"). None: shared.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub saves: Vec<String>,
@@ -284,14 +287,26 @@ pub fn of(own: Option<&Value>, entry: &Value) -> Vec<Game> {
         .collect()
 }
 
-/// The inputs one game asks for: its own, and the ones no game lists (shared by all).
-pub fn inputs_for(game: &Game, all: &[Game], inputs: &[crate::inputs::Input]) -> Vec<crate::inputs::Input> {
-    let listed: BTreeSet<&str> = all.iter().flat_map(|g| g.inputs.iter().map(String::as_str)).collect();
-    inputs.iter().filter(|i| game.inputs.contains(&i.id) || !listed.contains(i.id.as_str())).cloned().collect()
+/// Whether an input or a setting is one game's: it lists it, or no game does (shared by all).
+/// `listed` is the list a game names them in.
+fn is_for(id: &str, game: &Game, all: &[Game], listed: fn(&Game) -> &[String]) -> bool {
+    let names = |g: &Game| listed(g).iter().any(|x| x == id);
+    names(game) || !all.iter().any(names)
 }
 
-/// A profile for playing one game: only its inputs, and its saves in place of the shared ones
-/// when it has its own.
+/// The inputs one game asks for: its own, and the ones no game lists (shared by all).
+pub fn inputs_for(game: &Game, all: &[Game], inputs: &[crate::inputs::Input]) -> Vec<crate::inputs::Input> {
+    inputs.iter().filter(|i| is_for(&i.id, game, all, |g| &g.inputs)).cloned().collect()
+}
+
+/// The ids the games list in `settings` that aren't settings: for the developer's check.
+pub fn unknown_settings(all: &[Game], settings: &[crate::profile::Setting]) -> BTreeSet<String> {
+    let known = |id: &String| settings.iter().any(|s| s.id == *id);
+    all.iter().flat_map(|g| &g.settings).filter(|id| !known(id)).cloned().collect()
+}
+
+/// A profile for playing one game: only its inputs and settings, and its saves in place of the
+/// shared ones when it has its own.
 pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
     let mut kept: BTreeSet<String> = inputs_for(game, all, &p.inputs).into_iter().map(|i| i.id).collect();
     // What this game's formats require comes too, even when another game lists it: a key one
@@ -307,6 +322,7 @@ pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
     // arguments are left out of this game's command line instead of failing it as unknown.
     let dropped: Vec<String> = p.inputs.iter().filter(|i| !kept.contains(&i.id)).map(|i| i.id.clone()).collect();
     crate::inputs::leave_out(p, &dropped);
+    p.settings.retain(|s| is_for(&s.id, game, all, |g| &g.settings));
     if !game.saves.is_empty() {
         p.saves = game.saves.clone();
     }
@@ -543,6 +559,63 @@ mod tests {
         scope(&mut p, &own_saves, &all);
         assert_eq!(ids(p.inputs.clone()), ["disc3", "dlc"]);
         assert_eq!(p.saves, ["{install}/gow3/save"]);
+    }
+
+    // Two games with a settings file each, one setting both have, and one on the command line.
+    fn settings_per_game() -> (crate::profile::Profile, Vec<Game>) {
+        let choices = json!([{ "label": "Off", "args": [] }, { "label": "On", "args": ["--fast"] }]);
+        let p = serde_json::from_value(json!({ "settings": [
+            { "id": "one-window", "label": "Window", "in": "one" },
+            { "id": "two-window", "label": "Window", "in": "two" },
+            { "id": "language", "label": "Language", "in": "one" },
+            { "id": "two-fast", "label": "Fast", "in": "args", "choices": choices }
+        ] })).unwrap();
+        let all = parse(&json!([
+            { "id": "one", "name": "One", "settings": ["one-window"] },
+            { "id": "two", "name": "Two", "settings": ["two-window", "two-fast"] }
+        ]));
+        (p, all)
+    }
+
+    #[test]
+    fn each_game_shows_its_own_settings_and_the_shared_ones() {
+        let (p, all) = settings_per_game();
+        let shown = |i: usize| {
+            let mut mine = p.clone();
+            scope(&mut mine, &all[i], &all);
+            mine.settings.into_iter().map(|s| s.id).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(0), ["one-window", "language"]);
+        assert_eq!(shown(1), ["two-window", "language", "two-fast"]);
+    }
+
+    #[test]
+    fn a_setting_on_the_command_line_goes_only_to_the_game_that_shows_it() {
+        let (p, all) = settings_per_game();
+        let picks = BTreeMap::from([("two-fast".to_string(), 1)]);
+        let args = |i: usize| {
+            let mut mine = p.clone();
+            scope(&mut mine, &all[i], &all);
+            mine.setting_args(std::path::Path::new("/none"), &picks)
+        };
+        assert!(args(0).is_empty());
+        assert_eq!(args(1), ["--fast"]);
+    }
+
+    #[test]
+    fn without_a_settings_list_every_game_shows_every_setting() {
+        let (mut p, mut all) = settings_per_game();
+        all.iter_mut().for_each(|g| g.settings.clear());
+        scope(&mut p, &all[0], &all);
+        assert_eq!(p.settings.len(), 4);
+    }
+
+    #[test]
+    fn a_listed_setting_that_isnt_one_is_named() {
+        let (p, mut all) = settings_per_game();
+        assert!(unknown_settings(&all, &p.settings).is_empty());
+        all[0].settings.push("one-widnow".into());
+        assert_eq!(unknown_settings(&all, &p.settings).into_iter().collect::<Vec<_>>(), ["one-widnow"]);
     }
 
     // Gen1Recomp's shape: every game's ROM argument in the recomp's start.args.

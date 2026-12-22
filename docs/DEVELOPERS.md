@@ -985,6 +985,17 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 - `title_id` (Xbox 360): this game's title id. Only its own unlock file, `<title_id>.toml`, is read.
 - `inputs`: the ids of the setup inputs this game needs. Inputs no game lists are shared by all.
   Easy Setup for a game asks only for its own and the shared ones.
+- `settings`: the ids of the [settings](#settings-what-the-player-can-change) this game's page shows, for a release whose games
+  each have their own settings file. Settings no game lists are shared by all, and show on every
+  game's page. One that's `"in": "args"` is added to the command line only for the games that show it:
+
+  ```json
+  { "id": "one", "name": "My Game", "inputs": ["one"], "settings": ["one-window"] },
+  { "id": "two", "name": "My Game 2", "inputs": ["two"], "settings": ["two-window"] }
+  ```
+
+  Launchers from before this was added show every setting on every page, so keep the game's name in
+  the label while players still use those.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
 - `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names

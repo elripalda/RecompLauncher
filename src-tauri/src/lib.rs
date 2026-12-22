@@ -4379,9 +4379,10 @@ fn start_game_with_monitor_context(
         return Err(Error::Msg("Easy Setup is skipped for this game, and it doesn't have a program to start yet. Pick it with Set Game Executable in its Manage menu.".into()));
     }
     // Settings on Match My Screen: the monitor's size now, when the monitor changed since it was
-    // last written (a size picked in the game's own menu stays otherwise).
+    // last written (a size picked in the game's own menu stays otherwise). Every game's in a release
+    // with several, not only this one's: the size is remembered once for the release.
     let monitor = screen_now().map(|(w, h)| format!("{w}x{h}")).unwrap_or_default();
-    if let (Some(p), false, false) = (prof.as_ref(), g.screen_fit.is_empty(), monitor.is_empty() || monitor == g.screen_size) {
+    if let (Some(p), false, false) = (whole.as_ref(), g.screen_fit.is_empty(), monitor.is_empty() || monitor == g.screen_size) {
         for k in p.follow_screen(&g.path, &g.screen_fit) {
             trail::note(&format!("Settings: {k} set to this screen ({monitor})"));
         }

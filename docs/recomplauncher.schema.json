@@ -805,6 +805,13 @@
             },
             "description": "The setup inputs this game needs. Inputs no game lists are shared by all."
           },
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the settings this game's page shows. Settings no game lists are shared by all and show on every game's page. A setting with \"in\": \"args\" is added to the command line only for the games whose page shows it."
+          },
           "console": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,12}$",
