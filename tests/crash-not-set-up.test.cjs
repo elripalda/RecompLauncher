@@ -110,6 +110,21 @@ test('what its developer says its exit code means counts after a long session to
   assert.ok(html.includes(SET_UP));
 });
 
+// The same crash can end with its real code or with a plain one.
+for (const words of ['access violation', 'Segmentation fault', 'Exception 0xC0000005']) {
+  test(`"${words}" with a plain code counts as a crash, not as a game not set up`, async () => {
+    const html = await crashWindow(1, 2, ['No ROM was given', words]);
+    assert.ok(!html.includes(NOT_SET_UP));
+    assert.ok(!html.includes(SET_UP));
+  });
+}
+
+test('a missing copy it calls a fatal error still offers Easy Setup', async () => {
+  const html = await crashWindow(1, 2, ['Fatal error: No ROM was given']);
+  assert.ok(html.includes(NOT_SET_UP));
+  assert.ok(html.includes(SET_UP));
+});
+
 // Each of these has its own message, so a missing file or a setup line may not take its button.
 const OTHER_CAUSES = [
   ['.NET', 'You must install .NET to run this application.', 'data-x="dotnet"'],
