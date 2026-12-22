@@ -9,6 +9,7 @@ const fn = (src, name) => src.match(new RegExp(`^  (?:async )?function ${name}\\
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const appFn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 // What the desktop Check for Updates button says, shared with Big Picture's Downloads line.
+const { scanCode } = require('./scan-context.cjs');
 const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 
 function downloadsContext(launcherUpd) {
@@ -20,16 +21,16 @@ function downloadsContext(launcherUpd) {
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
-    Date,
+    Date, CSS: { escape: String }, invoke: async () => null, storeTag: (a) => a.tag, byId: () => null, N_: (s) => s,
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     hints: (list) => `<footer>${list.map(([k, l]) => `[${k}] ${l}`).join(' · ')}</footer>`,
-    libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', scanInfo: () => null, progress: () => '', cleanMsg: String,
+    libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
     sfx: () => {}, calls: [],
   });
   c.selfUpdate = () => c.calls.push('selfUpdate');
   const latestPerGame = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8').match(/^function latestPerGame\([^]*?^}/m)[0];
-  vm.runInContext(looks + latestPerGame + fn(tv, 'scanTag') + fn(tv, 'pageDownloads'), c);
+  vm.runInContext(looks + latestPerGame + scanCode + tv.match(/^  const scanTag = .*$/m)[0] + fn(tv, 'pageDownloads'), c);
   vm.runInContext(fn(tv, 'activate'), c);
   return c;
 }
@@ -53,17 +54,17 @@ test('pressing A on the launcher row starts the same selfUpdate as the desktop',
   assert.deepEqual(c.calls, ['selfUpdate']);
 });
 
-function checkedRow(info) {
+function checkedRow(check) {
   const c = downloadsContext(null);
-  c.S.dlHist = [{ id: 'prime', tag: 'v0.0.11' }];
-  c.scanInfo = () => info;
+  c.S.dlHist = [{ id: 'prime', tag: 'v0.0.11', file: 'prime.zip', sha256: 'aa' }];
+  c.S.scans['prime@v0.0.11|have|prime.zip|aa'] = { check, link: 'https://www.virustotal.com/gui/file/aa' };
   c.thumbOf = String;
   return c.pageDownloads();
 }
 
 test('a checked download shows the Safe pill and opens the game', () => {
-  const html = checkedRow({ cls: 'ok', ic: '✓', text: 'Safe' });
-  assert.match(html, /<span class="scan-pill ok" title="Scanned before release and checked by the RecompStore team\."><i>✓<\/i>Safe<\/span><\/button>/);
+  const html = checkedRow('ok');
+  assert.match(html, /<span class="scan-pill ok"[^>]*title="Checked by the RecompStore team"><i>.*?<\/i>Safe<\/span><\/button>/);
   assert.match(html, /<small>Installed v0\.0\.11<\/small>/);
   assert.match(html, /data-go-game="prime"/);
   assert.doesNotMatch(html, /data-tvact="scan"/);
@@ -73,11 +74,10 @@ test('an update-ready row shows how the new version was checked', () => {
   const c = downloadsContext(null);
   c.S.library = { prime: { tag: 'v0.0.10' } };
   c.S.updates = { prime: 'v0.0.11' };
-  const asked = [];
-  c.scanInfo = (h) => { asked.push(h.tag + (h.update ? ' update' : '')); return { cls: 'ok', ic: '✓', text: 'Safe Update' }; };
+  c.S.library.prime.asset = 'prime-0.0.10.zip';
+  c.S.scans['prime@v0.0.11|next||prime-0.0.10.zip'] = { check: 'ok', link: '' };
   const html = c.pageDownloads();
-  assert.deepEqual(asked, ['v0.0.11 update']);
-  assert.match(html, /Update ready: v0\.0\.10 → v0\.0\.11<\/small><\/span><span class="scan-pill ok" title="[^"]+">/);
+  assert.match(html, /Update ready: v0\.0\.10 → v0\.0\.11<\/small><\/span><span class="scan-pill ok"[^>]*><i>.*?<\/i>Safe Update</);
 });
 
 // The Check for Updates line under the title: the same state and words as the desktop button.

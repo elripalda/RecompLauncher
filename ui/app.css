@@ -598,6 +598,10 @@ body.light .known-fix b{color:#127a45}
 .acts.grid2 .span2{grid-column:span 2}
 .builds .bld{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center}
 .builds .bld small{font-size:11px;opacity:.7;overflow-wrap:anywhere;font-weight:400}
+/* The usual build is filled with the theme colour, where the label's own colours can't be read: it
+   sits on the window's colour there. */
+.builds .bld .scan-pill{margin-top:4px}
+.builds .bld.main .scan-pill{background:var(--card)}
 .bld-tag{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,currentColor 16%,transparent);vertical-align:1px}
 .blurb{margin:0;font-size:17px;color:#d6dce5;line-height:1.55}
 .feat{display:flex;flex-wrap:wrap;gap:8px}
@@ -1821,13 +1825,14 @@ body.light .scan-pill.built{color:#5b3fd1!important}
 .dl-row .btn.sq.sm{width:34px;height:34px;border-radius:10px}
 .dl-sub{display:flex!important;align-items:center;gap:10px;min-width:0}
 .dl-sub>span:first-child{flex:none}
-.dl-check{color:var(--dim)}
 .scan-pill{display:inline-flex!important;align-items:center;gap:6px;height:22px;padding:0 9px 0 4px;border-radius:999px;font-size:11.5px!important;font-weight:700;border:1px solid var(--line2);background:var(--fill2);color:var(--muted)!important;flex:none}
 .scan-pill i{width:15px;height:15px;border-radius:50%;display:grid;place-items:center;font:800 9.5px/1 Figtree,sans-serif;font-style:normal;background:var(--fill2)}
 .scan-pill.ok{color:#5FE3A1!important;border-color:rgba(95,227,161,.32);background:rgba(95,227,161,.08)}
 /* Safe shows VirusTotal's mark in the pill's own green, not a filled dot. */
 .scan-pill.ok{padding-left:7px}
 .scan-pill.ok i{background:none;color:inherit;border-radius:0}
+/* The green above is made for a dark page: on the light theme it was too pale to read. */
+body.light .scan-pill.ok{color:var(--ok)!important;border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .scan-pill i svg{width:13px;height:13px;display:block}
 .scan-pill.warn{color:#FFC861!important;border-color:rgba(255,200,97,.32);background:rgba(255,200,97,.08)}
 .scan-pill.warn i{background:#FFC861;color:#1d1300}

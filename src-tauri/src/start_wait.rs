@@ -5,6 +5,9 @@
 //! The wait, the window and Cancel are one task (`watched`), so the window can't open after the game
 //! started or outlive the start.
 
+#[cfg(mobile)]
+#[allow(unused_imports)]
+use crate::mobile::*;
 use crate::App;
 use serde_json::{json, Value};
 use std::future::Future;

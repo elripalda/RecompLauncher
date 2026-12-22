@@ -530,6 +530,21 @@ mod tests {
         names.iter().map(|n| Asset { name: (*n).into(), size: 1, digest: None, browser_download_url: String::new(), url: None }).collect()
     }
 
+    /// The cases the website's own rule runs too, so the file it scans is the file installed here.
+    #[test]
+    fn the_pick_matches_the_shared_cases() {
+        let all: serde_json::Value = serde_json::from_str(include_str!("../../docs/release-file-cases.json")).unwrap();
+        for c in all["cases"].as_array().unwrap() {
+            let files: Vec<&str> = c["files"].as_array().unwrap().iter().map(|n| n.as_str().unwrap()).collect();
+            let rel = release(&files);
+            let system = c["system"].as_str().unwrap();
+            let arch = if system == "macos" { "arm64" } else { "x64" };
+            let picked = pick(&rel, system, arch, c["pattern"].as_str()).map(|a| a.name.as_str());
+            let expected = c.get("picks").expect("a case says what is picked, null for nothing");
+            assert_eq!(picked, expected.as_str(), "{}", c["name"]);
+        }
+    }
+
     #[test]
     fn a_tool_archive_isnt_the_games_build() {
         let rel = release(&["Harbor-1.0-windows-x64.zip", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);

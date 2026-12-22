@@ -91,6 +91,7 @@ mod emus;
 pub mod roms;
 pub mod phone_copies;
 pub mod saves;
+mod scans;
 pub mod setup_temp;
 pub mod shortcuts;
 mod start_wait;
@@ -601,6 +602,102 @@ fn replacement<'a>(fresh: &'a [Release], was_pre: bool, have: &str, fits: impl F
     (!same_tag(&r.tag_name, have)).then_some(r)
 }
 
+/// The file an install downloads from a release (see `pick_build`).
+struct BuildPick {
+    os: &'static str,
+    /// The file it gets, or the usual one while the player still has to choose (`ask`).
+    asset: assets::Asset,
+    /// Every build of the release that can run here.
+    all: Vec<assets::Asset>,
+    /// The question to ask first, when several builds fit: "PICK_BUILD|…", as the window reads it.
+    ask: Option<String>,
+}
+
+/// Which file of `rel` an install or update of `id` downloads. The one place that decides it, so
+/// the store's check shown before a download (`scan_info`) is about the file that comes.
+/// `file`: the one the player picked.
+fn pick_build(st: &App, entry: &Value, rels: &[Release], rel: &Release, id: &str, file: Option<&str>) -> Res<BuildPick> {
+    let (mut os, arch) = (os_for(st, entry, id), assets::arch_now());
+    // On Linux with Proton, a release with a Linux build and a Windows one: the player picks the
+    // first time (the Linux one is the usual pick), and updates keep the system they picked. A
+    // Windows file picked is played through Proton.
+    let (lin, win) = linux_and_windows(st, entry, rel, arch);
+    if let Some(f) = file {
+        if win.iter().any(|a| a.name == f) {
+            os = "windows";
+        } else if lin.iter().any(|a| a.name == f) {
+            os = "linux";
+        }
+    }
+    let first_time = !st.lib.lock().unwrap().installed.contains_key(id);
+    if file.is_none() && first_time && !lin.is_empty() && !win.is_empty() {
+        let best = assets::pick(&lin, "linux", arch, None).unwrap_or(&lin[0]).clone();
+        let mut names: Vec<String> = vec![format!("*{}\t{}", best.name, assets::describe(&best.name, "linux"))];
+        names.extend(lin.iter().filter(|a| a.name != best.name).map(|a| format!("{}\t{}", a.name, assets::describe(&a.name, "linux"))));
+        names.extend(win.iter().map(|a| format!("{}\tWindows Build", a.name)));
+        let ask = Some(format!("PICK_BUILD|{}", names.join("|")));
+        return Ok(BuildPick { os, asset: best, all: vec![], ask });
+    }
+    let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
+    let os_name = match os {
+        "windows" => "Windows",
+        "macos" => "Mac",
+        _ => "Linux",
+    };
+    // The list says which systems a recomp is for: one that isn't for this one isn't installed, even
+    // when its release has a file that looks like it could be. A build the list doesn't know about
+    // yet (the developer just added one): the release itself says so, when its file names the
+    // system. The list stays the source of truth for Windows; for Linux and macOS the release's own
+    // file names decide, since listings often lag behind a new build.
+    let named = named_for(&rel.assets, os);
+    let os_new = os != "windows" && !runs_here(entry, os) && assets::pick(&named, os, arch, None).is_some();
+    if !runs_here(entry, os) && !os_new {
+        return Err(Error::Msg(format!("This recomp has no {os_name} version yet.")));
+    }
+    let mut asset = (if os_new { assets::pick(&named, os, arch, None) } else { assets::pick(&rel.assets, os, arch, pattern) })
+        .ok_or_else(|| Error::Msg(format!("The latest release ({}) has no {os_name} version.", rel.tag_name)))?
+        .clone();
+    // Several builds that fit this PC equally (one per region, say), or in different forms (an
+    // AppImage and a plain folder, a portable zip and an installer): the one the player picked, the
+    // one most like what they had, or they're asked once, with the usual pick first.
+    let choices = if os_new { assets::choices(&named, os, arch, None) } else { assets::choices(&rel.assets, os, arch, pattern) };
+    let all = if os_new { assets::all_for(&named, os, arch, None) } else { assets::all_for(&rel.assets, os, arch, pattern) };
+    let forms = assets::forms(&all, os);
+    let (had, had_tag) = st.lib.lock().unwrap().installed.get(id).map(|g| (Some(g.asset.clone()).filter(|a| !a.is_empty()), g.tag.clone())).unwrap_or_default();
+    let mut ask = None;
+    match (file, had) {
+        (Some(f), _) => {
+            asset = all.iter().find(|a| a.name == f).map(|a| (*a).clone()).ok_or_else(|| Error::Msg(format!("{f} isn't in this release.")))?;
+        }
+        (None, Some(h)) => {
+            // Updates follow the build the player had: the same one again first, then of the same
+            // kind, the closest name. One the launcher picked itself (the usual pick of the release
+            // they had) isn't followed on its own; one they chose over it is. Their release gone
+            // from the list: not followed on its own.
+            let by_hand = release_on(rels, &had_tag).is_some_and(|r| {
+                if os_new {
+                    assets::picked_by_hand(&named_for(&r.assets, os), os, arch, None, &h)
+                } else {
+                    assets::picked_by_hand(&r.assets, os, arch, pattern, &h)
+                }
+            });
+            if let Some(a) = assets::for_update(&all, choices.len(), forms, by_hand, &h, os) {
+                asset = a.clone();
+            }
+        }
+        (None, None) if choices.len() > 1 || forms > 1 => {
+            // Each as "name<tab>kind of build"; the usual pick is marked with a * and listed first.
+            let tag = |n: &str| format!("{n}\t{}", assets::describe(n, os));
+            let mut names: Vec<String> = vec![format!("*{}", tag(&asset.name))];
+            names.extend(all.iter().filter(|a| a.name != asset.name).map(|a| tag(&a.name)));
+            ask = Some(format!("PICK_BUILD|{}", names.join("|")));
+        }
+        _ => {}
+    }
+    let all = all.into_iter().cloned().collect();
+    Ok(BuildPick { os, asset, all, ask })
+}
+
 #[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables))]
 async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, tag: Option<String>, file: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
     // Android installs the game's app through Android itself.
@@ -684,81 +781,13 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let have_pinned = st.lib.lock().unwrap().installed.get(id).is_some_and(|g| g.pinned);
     let store = listed.map(|r| r.tag_name.as_str());
     let pinned = picked_by_player(&rel.tag_name, &newest.tag_name, fell_back, store, (have.as_str(), have_pinned));
-    let (mut os, arch) = (os_for(st, &entry, id), assets::arch_now());
-    // On Linux with Proton, a release with a Linux build and a Windows one: the player picks the
-    // first time (the Linux one is the usual pick), and updates keep the system they picked. A
-    // Windows file picked is played through Proton.
-    let (lin, win) = linux_and_windows(st, &entry, rel, arch);
-    if let Some(f) = file.as_deref() {
-        if win.iter().any(|a| a.name == f) {
-            os = "windows";
-        } else if lin.iter().any(|a| a.name == f) {
-            os = "linux";
-        }
+    let arch = assets::arch_now();
+    let BuildPick { os, asset: picked_asset, all, ask } = pick_build(st, &entry, &rels, rel, id, file.as_deref())?;
+    if let Some(question) = ask {
+        return Err(Error::Msg(question));
     }
-    let first_time = !st.lib.lock().unwrap().installed.contains_key(id);
-    if file.is_none() && first_time && !lin.is_empty() && !win.is_empty() {
-        let best = assets::pick(&lin, "linux", arch, None).map(|a| a.name.clone()).unwrap_or_else(|| lin[0].name.clone());
-        let mut names: Vec<String> = vec![format!("*{best}\t{}", assets::describe(&best, "linux"))];
-        names.extend(lin.iter().filter(|a| a.name != best).map(|a| format!("{}\t{}", a.name, assets::describe(&a.name, "linux"))));
-        names.extend(win.iter().map(|a| format!("{}\tWindows Build", a.name)));
-        return Err(Error::Msg(format!("PICK_BUILD|{}", names.join("|"))));
-    }
+    let mut asset = picked_asset;
     let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-    let os_name = match os {
-        "windows" => "Windows",
-        "macos" => "Mac",
-        _ => "Linux",
-    };
-    // The list says which systems a recomp is for: one that isn't for this one isn't installed, even
-    // when its release has a file that looks like it could be. A build the list doesn't know about
-    // yet (the developer just added one): the release itself says so, when its file names the
-    // system. The list stays the source of truth for Windows; for Linux and macOS the release's own
-    // file names decide, since listings often lag behind a new build.
-    let named = named_for(&rel.assets, os);
-    let os_new = os != "windows" && !runs_here(&entry, os) && assets::pick(&named, os, arch, None).is_some();
-    if !runs_here(&entry, os) && !os_new {
-        return Err(Error::Msg(format!("This recomp has no {os_name} version yet.")));
-    }
-    let mut asset = (if os_new { assets::pick(&named, os, arch, None) } else { assets::pick(&rel.assets, os, arch, pattern) })
-        .ok_or_else(|| Error::Msg(format!("The latest release ({}) has no {os_name} version.", rel.tag_name)))?
-        .clone();
-    // Several builds that fit this PC equally (one per region, say), or in different forms (an
-    // AppImage and a plain folder, a portable zip and an installer): the one the player picked, the
-    // one most like what they had, or they're asked once, with the usual pick first.
-    let choices = if os_new { assets::choices(&named, os, arch, None) } else { assets::choices(&rel.assets, os, arch, pattern) };
-    let all = if os_new { assets::all_for(&named, os, arch, None) } else { assets::all_for(&rel.assets, os, arch, pattern) };
-    let forms = assets::forms(&all, os);
-    let had = st.lib.lock().unwrap().installed.get(id).map(|g| g.asset.clone()).filter(|a| !a.is_empty());
-    match (file.as_deref(), had) {
-        (Some(f), _) => {
-            asset = all.iter().find(|a| a.name == f).map(|a| (*a).clone()).ok_or_else(|| Error::Msg(format!("{f} isn't in this release.")))?;
-        }
-        (None, Some(h)) => {
-            // Updates follow the build the player had: the same one again first, then of the same
-            // kind, the closest name. One the launcher picked itself (the usual pick of the release
-            // they had) isn't followed on its own; one they chose over it is. Their release gone
-            // from the list: not followed on its own.
-            let by_hand = release_on(&rels, &have).is_some_and(|r| {
-                if os_new {
-                    assets::picked_by_hand(&named_for(&r.assets, os), os, arch, None, &h)
-                } else {
-                    assets::picked_by_hand(&r.assets, os, arch, pattern, &h)
-                }
-            });
-            if let Some(a) = assets::for_update(&all, choices.len(), forms, by_hand, &h, os) {
-                asset = a.clone();
-            }
-        }
-        (None, None) if choices.len() > 1 || forms > 1 => {
-            // Each as "name<tab>kind of build"; the usual pick is marked with a * and listed first.
-            let tag = |n: &str| format!("{n}\t{}", assets::describe(n, os));
-            let mut names: Vec<String> = vec![format!("*{}", tag(&asset.name))];
-            names.extend(all.iter().filter(|a| a.name != asset.name).map(|a| tag(&a.name)));
-            return Err(Error::Msg(format!("PICK_BUILD|{}", names.join("|"))));
-        }
-        _ => {}
-    }
 
     let (lib_dir, keep, backup_first, prev) = {
         let l = st.lib.lock().unwrap();
@@ -952,7 +981,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         // release's tarball, when it has one. Never the AppImage as it is.
         Err(Error::Msg(m)) if m.starts_with(install::APPIMAGE_UNPACK) => {
             trail::note(format!("Install {id}: {}", m.trim_start_matches(install::APPIMAGE_UNPACK)));
-            let tarball = all.iter().copied().find(|a| plain_fallback(a, &repo, rel.project_id, sf)).cloned().ok_or_else(|| Error::Msg(NO_PLAIN_BUILD.into()))?;
+            let tarball = all.iter().find(|a| plain_fallback(a, &repo, rel.project_id, sf)).cloned().ok_or_else(|| Error::Msg(NO_PLAIN_BUILD.into()))?;
             trail::note(format!("Install {id}: its AppImage didn't unpack, so {} instead", tarball.name));
             let _ = std::fs::remove_file(&got.file);
             asset = tarball;
@@ -1021,6 +1050,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // from the one it was set up on, and builds again on the next Play.
     let new_profile = profile::find(&target, &tag_got, &entry, os);
     let set_up = prev.as_ref().map(|p| setup_state::set_up_after_update(p, new_profile.as_ref())).unwrap_or_default();
+    let file_sha = got.sha256.clone();
     let mut rec = Installed {
         id: id.into(),
         name: str_of(&entry, "name").into(),
@@ -1126,7 +1156,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     }
     note_download(
         &st.dir,
-        json!({"id": id, "name": str_of(&entry, "name"), "tag": tag_got, "from": prev.as_ref().map(|p| p.tag.clone()).unwrap_or_default(), "repo": str_of(&entry, "repo"), "size": asset.size, "secs": started.elapsed().as_secs(), "when": now(), "update": prev.is_some(), "verified": got.verified}),
+        json!({"id": id, "name": str_of(&entry, "name"), "tag": tag_got, "from": prev.as_ref().map(|p| p.tag.clone()).unwrap_or_default(), "repo": str_of(&entry, "repo"), "file": asset.name, "sha256": file_sha, "size": asset.size, "secs": started.elapsed().as_secs(), "when": now(), "update": prev.is_some(), "verified": got.verified}),
     );
     let mut p = Progress::new(id, "done", 1, 1);
     let gh = !catalog::site_only(str_of(&entry, "repo"));
@@ -1298,10 +1328,67 @@ async fn ig_view(st: State<'_, App>, id: String, variant: String, round: u64) ->
     Ok(())
 }
 
-/// How a finished download's files were checked (Downloads shows it beside each one).
+/// How the store checked one exact file of a release: `{check, link}` (see scans.rs), for the label
+/// beside it everywhere. `file` and `sha256`: the file the player has, as its record says. With
+/// `next`, the file an install of that release would get (or `file`, one of the builds to choose
+/// from), looked up in the release itself. An error when it can't be told (offline with nothing
+/// kept): the window shows no label then.
 #[tauri::command]
-async fn scan_info(st: State<'_, App>, id: String, tag: String, force: Option<bool>) -> Res<Value> {
-    Ok(catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await?.data)
+async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Value> {
+    let said = |v: scans::Verdict, link: String| json!({ "check": v.word(), "link": link });
+    // Off the async side: the first look after a new list reads the whole file.
+    let (dir, wanted) = (st.dir.clone(), id.clone());
+    let entry = tokio::task::spawn_blocking(move || cached_entry(&dir, &wanted)).await.unwrap_or_default();
+    // Added by the player from a link: the store doesn't know it, so there's nothing to ask.
+    if entry.get("custom").and_then(Value::as_bool).unwrap_or(false) {
+        return Ok(said(scans::Verdict::None, String::new()));
+    }
+    let scan = catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await?.data;
+    let (mut name, mut sha) = (file.unwrap_or_default(), sha256.unwrap_or_default());
+    if next.unwrap_or(false) {
+        let named = Some(name.as_str()).filter(|n| !n.is_empty());
+        let coming = next_file(&st, &entry, &id, &tag, named).await;
+        // One of the builds to choose from still has its name when its release can't be read.
+        if named.is_none() || coming.is_ok() {
+            let coming = coming?;
+            sha = coming.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").to_string();
+            name = coming.name;
+        }
+    }
+    // The list's `files` are its own release's.
+    let listed = entry.get("files").filter(|_| catalog_tag(&entry).is_some_and(|t| same_tag(&t, &tag)));
+    let (verdict, link) = scans::check(&scan, listed, &name, &sha);
+    Ok(said(verdict, link))
+}
+
+/// The file an install of the release `tag` would download, or the one named `file` in it. Read
+/// from the kept release list when there is one: the label never makes a page wait for it.
+async fn next_file(st: &App, entry: &Value, id: &str, tag: &str, file: Option<&str>) -> Res<assets::Asset> {
+    let backup = if catalog::backup_on(entry) { catalog::backup_release(&st.http, id, os_for(st, entry, id)).await.ok() } else { None };
+    let rels: Vec<Release> = match backup.filter(|r| same_tag(&r.tag_name, tag)) {
+        Some(r) => vec![r],
+        None => serde_json::from_value(catalog::releases(&st.http, &st.dir, str_of(entry, "repo"), false).await?.data)?,
+    };
+    file_of_release(st, entry, &rels, id, tag, file).ok_or_else(|| Error::Msg(format!("{tag} isn't one of its releases.")))
+}
+
+fn file_of_release(st: &App, entry: &Value, rels: &[Release], id: &str, tag: &str, file: Option<&str>) -> Option<assets::Asset> {
+    let rel = release_on(rels, tag)?;
+    if let Some(name) = file {
+        return rel.assets.iter().find(|a| a.name == name).cloned();
+    }
+    usual_file(st, entry, rels, rel, id)
+}
+
+#[cfg(target_os = "android")]
+fn usual_file(_: &App, entry: &Value, _: &[Release], rel: &Release, _: &str) -> Option<assets::Asset> {
+    let pattern = entry.pointer("/assets/android").and_then(Value::as_str)?;
+    catalog::android_asset(&rel.assets, pattern).cloned()
+}
+
+#[cfg(not(target_os = "android"))]
+fn usual_file(st: &App, entry: &Value, rels: &[Release], rel: &Release, id: &str) -> Option<assets::Asset> {
+    pick_build(st, entry, rels, rel, id, None).ok().map(|p| p.asset)
 }
 
 /// One recomp's player reports, for its page: those from PCs like this one first (pc_like).
@@ -3940,9 +4027,10 @@ async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
     let cancel = start_wait::Cancel::new();
     let open = || if window_away(&app) { start_wait::open(&app, &id, &cancel) } else { None };
     let Some(sync) = start_wait::watched(ready, start_wait::SLOW, &cancel, cloud::writing_a_save, open, start_wait::close).await else {
-        start.free();
         trail::note(format!("{id}: its shortcut's start was cancelled"));
+        // Before its shortcut can be pressed again: written later, it would end that start's wait too.
         note_cancelled(&app.state::<App>().dir, &rid);
+        start.free();
         cloud::settled().await;
         return;
     };
@@ -3989,8 +4077,10 @@ fn window_away(app: &AppHandle) -> bool {
 /// closing then would lose that start.
 fn close_after_shortcut(app: &AppHandle) {
     let st = app.state::<App>();
-    let games = st.running.lock().unwrap().len();
+    // The starts first: a game runs before its start is over, so one that goes from the one to the
+    // other in between is still seen.
     let starts = SHORTCUT_STARTS.lock().unwrap().len();
+    let games = st.running.lock().unwrap().len();
     if shortcut_job_done(st.headless.load(Ordering::Relaxed), games, starts) {
         app.exit(0);
     }
@@ -5308,7 +5398,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     // 1. Each file with known good dumps, read whole and compared with them. A game on several
     // discs: one bar for all of them, each line naming the disc it's on, and a result for every disc.
     let to_read: Vec<(&inputs::Input, PathBuf)> = p.inputs.iter().filter(|i| i.picked() && !i.dumps.is_empty()).filter_map(|i| inputs::picked(g, &i.id).filter(|x| x.is_file()).map(|x| (i, x))).collect();
-    let all: u64 = to_read.iter().map(|(_, x)| std::fs::metadata(x).map(|m| m.len()).unwrap_or(0)).sum();
+    let all: u64 = to_read.iter().map(|(_, x)| whole_files(x).map_or(0, |f| whole_size(&f))).sum();
     let several = to_read.len() > 1;
     let mut before = 0u64;
     let mut results: Vec<(String, Option<String>)> = vec![];
@@ -5509,48 +5599,72 @@ fn and_list(items: &[String]) -> String {
     }
 }
 
-/// A file read whole to check it's all there, its CRC32 for the known dumps: the one read before,
+/// The files a copy is read from when it's checked whole: a sheet's data tracks, in disc order,
+/// or the file itself. None when a sheet has no data track beside it to read.
+fn whole_files(path: &Path) -> Option<Vec<PathBuf>> {
+    let files = roms::data_files(path);
+    (!files.is_empty()).then_some(files)
+}
+
+/// The bytes those files hold together, as they are now.
+fn whole_size(files: &[PathBuf]) -> u64 {
+    files.iter().map(|f| std::fs::metadata(f).map(|m| m.len()).unwrap_or(0)).sum()
+}
+
+/// A copy read whole to check it's all there, its CRC32 for the known dumps: the one read before,
 /// unchanged since (Set Up Again for a new option, say), isn't read again. What was read is kept
-/// straight away: it's a fact about the file, not a choice a failed setup takes back.
+/// straight away: it's a fact about the files, not a choice a failed setup takes back.
+///
+/// A .cue, .gdi or .m3u is read through its data tracks, one after the other: that's the copy's
+/// data, which `dumps` names, not the sheet that lists it.
 fn read_whole(st: &App, rid: &str, i: &inputs::Input, path: &Path, g: &Installed, part: &ReadPart, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, u64), String> {
-    let total = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    let file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // Which disc couldn't be read, when there are several.
     let which = if part.label.is_empty() { String::new() } else { format!("{}: ", part.label) };
-    if let Some(crc) = g.input_checks.get(&i.id).and_then(|c| c.still(path)) {
+    let Some(files) = whole_files(path) else { return Err(format!("{which}{}", roms::no_tracks_said(path))) };
+    let total = whole_size(&files);
+    if let Some(crc) = g.input_checks.get(&i.id).and_then(|c| c.still(&files)) {
         trail::note(format!("Set up {rid}: {} is the one read whole before, unchanged; not read again", i.id));
         return Ok((crc.to_string(), total));
     }
-    let mut f = std::fs::File::open(path).map_err(|_| format!("{which}Couldn't open it."))?;
-    let mut h = crc32fast::Hasher::new();
-    let mut buf = vec![0u8; 4 << 20];
-    let (mut done, mut last) = (0u64, Instant::now());
-    loop {
-        if stopped() {
-            return Err("Stopped.".into());
-        }
-        let n = match std::io::Read::read(&mut f, &mut buf) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) => return Err(format!("{which}Part of it couldn't be read ({e}). The copy may be damaged.")),
-        };
-        h.update(&buf[..n]);
-        done += n as u64;
-        if last.elapsed().as_millis() >= 80 {
-            last = Instant::now();
-            // The bar is for every file read whole; done and total are this one's.
-            let pct = (part.before + done) as f32 / part.all.max(total).max(1) as f32;
-            emit(SetupEv { step: "verify".into(), pct, done, total, part: part.label.clone(), file: file.clone(), ..Default::default() });
-        }
-    }
-    let crc = format!("{:08x}", h.finalize());
-    remember_check(st, rid, &i.id, path, &crc);
+    let (crc, _) = hash_whole(&files, part, total, &which, emit, stopped)?;
+    remember_check(st, rid, &i.id, &files, &crc);
     Ok((crc, total))
 }
 
-fn remember_check(st: &App, rid: &str, input: &str, path: &Path, crc32: &str) {
-    let Some((size, modified)) = library::CopyCheck::stamp(path) else { return };
-    let check = library::CopyCheck { path: path.to_path_buf(), size, modified, crc32: crc32.to_string() };
+/// Reads files whole, one after the other as one stream, its CRC32 for the known dumps: hashing
+/// as it goes and saying where the read is. Gives back the CRC32 and the bytes read.
+fn hash_whole(files: &[PathBuf], part: &ReadPart, total: u64, which: &str, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, u64), String> {
+    let mut h = crc32fast::Hasher::new();
+    let mut buf = vec![0u8; 4 << 20];
+    let (mut done, mut last) = (0u64, Instant::now());
+    for file in files {
+        let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let mut f = std::fs::File::open(file).map_err(|_| format!("{which}Couldn't open it."))?;
+        loop {
+            if stopped() {
+                return Err("Stopped.".into());
+            }
+            let n = match std::io::Read::read(&mut f, &mut buf) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) => return Err(format!("{which}Part of it couldn't be read ({e}). The copy may be damaged.")),
+            };
+            h.update(&buf[..n]);
+            done += n as u64;
+            if last.elapsed().as_millis() >= 80 {
+                last = Instant::now();
+                // The bar is for every file read whole; done and total are this copy's.
+                let pct = (part.before + done) as f32 / part.all.max(total).max(1) as f32;
+                emit(SetupEv { step: "verify".into(), pct, done, total, part: part.label.clone(), file: name.clone(), ..Default::default() });
+            }
+        }
+    }
+    Ok((format!("{:08x}", h.finalize()), done))
+}
+
+fn remember_check(st: &App, rid: &str, input: &str, files: &[PathBuf], crc32: &str) {
+    let Some(read) = files.iter().map(|f| library::CheckFile::stamp(f)).collect::<Option<Vec<_>>>() else { return };
+    let check = library::CopyCheck { files: read, crc32: crc32.to_string() };
     if let Some(x) = st.lib.lock().unwrap().installed.get_mut(rid) {
         x.input_checks.insert(input.to_string(), check);
     }
@@ -6915,6 +7029,7 @@ pub fn unpack(z: &[u8]) -> String {
 /// the looks and each language's text.
 const UI_LANGS: &[(&str, &[u8])] = &[
     ("ar", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-ar.json.z"))),
+    ("bg", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-bg.json.z"))),
     ("de", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-de.json.z"))),
     ("en-GB", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-en-GB.json.z"))),
     ("el", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-el.json.z"))),
@@ -7010,18 +7125,36 @@ pub(crate) fn cached_catalog(st: &App) -> Value {
 /// The list on disk, read again only when the file changed (its size or time): a game page, the
 /// Library and the scans as the window opens each ask for it, and it's a big file.
 fn catalog_on_disk(file: &Path) -> Value {
+    look_in_catalog(file, Value::clone)
+}
+
+/// `look` at the list on disk (Null when there isn't one) without copying it.
+fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
     static READ: Mutex<Option<(PathBuf, std::time::SystemTime, u64, Value)>> = Mutex::new(None);
-    let Some((time, len)) = std::fs::metadata(file).ok().and_then(|m| Some((m.modified().ok()?, m.len()))) else { return Value::Null };
+    let Some((time, len)) = std::fs::metadata(file).ok().and_then(|m| Some((m.modified().ok()?, m.len()))) else { return look(&Value::Null) };
     if let Some((p, t, l, v)) = READ.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if p == file && *t == time && *l == len {
-            return v.clone();
+            return look(v);
         }
     }
-    let cat = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let cat: Value = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let out = look(&cat);
     if !cat.is_null() {
-        *READ.lock().unwrap_or_else(|e| e.into_inner()) = Some((file.to_path_buf(), time, len, cat.clone()));
+        *READ.lock().unwrap_or_else(|e| e.into_inner()) = Some((file.to_path_buf(), time, len, cat));
     }
-    cat
+    out
+}
+
+/// One recomp's entry as `cached_catalog` has it (Null when it isn't listed), without copying the
+/// whole list: a page of labels asks for one entry each.
+fn cached_entry(dir: &Path, id: &str) -> Value {
+    let only = |cat: &Value, key: &str| -> Vec<Value> {
+        let list = cat.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        list.iter().filter(|a| str_of(a, "id") == id).cloned().collect()
+    };
+    let one = look_in_catalog(&dir.join("cache/pc-catalog.json"), |cat| json!({ "apps": only(cat, "apps"), "apps_min": only(cat, "apps_min") }));
+    let one = catalog::with_mine(dir, one);
+    catalog::app(&one, id).cloned().unwrap_or(Value::Null)
 }
 
 /// Said for a link that isn't a project the launcher can read, or one with no release to install.
@@ -16751,6 +16884,68 @@ mod tests {
         assert_eq!(for_reshade, None);
     }
 
+    /// Re[in]comp 1.7.0 and 1.6.0 as GitHub lists them, less what the label doesn't read. Its list
+    /// pattern names the game's file here, and the store scanned the toolchain.
+    fn reincomp() -> (Value, Vec<Release>) {
+        let a = |n: &str, sha: &str| json!({ "name": n, "size": 1, "digest": format!("sha256:{}", sha.repeat(64)), "browser_download_url": format!("https://example.com/{n}") });
+        let rel = |v: &str, game: &str, tools: &str| json!({ "tag_name": format!("v{v}"), "assets": [a(&format!("reincomp-{v}-windows-x86_64.zip"), game), a(&format!("reincomp-toolchain-{v}-windows-x86_64.zip"), tools), a(&format!("reincomp-linux-x86_64-{v}.tar.gz"), "c")] });
+        let entry = json!({ "id": "reincomp", "systems": ["windows", "linux"], "assets": { "windows": "reincomp-?.?.?-windows-x86_64.zip", "linux": "reincomp-linux-x86_64-*.tar.gz" } });
+        (entry, serde_json::from_value(json!([rel("1.7.0", "a", "b"), rel("1.6.0", "d", "e")])).unwrap())
+    }
+
+    /// What the store's check says about the file `file_of_release` finds.
+    fn label_of(got: &assets::Asset, scanned: &str, sha: &str) -> scans::Verdict {
+        let link = format!("https://www.virustotal.com/gui/file/{}", sha.repeat(64));
+        let scan = json!({ "files": [{ "name": scanned, "verdict": "green", "link": link }] });
+        let digest = got.digest.as_deref().unwrap().trim_start_matches("sha256:");
+        scans::check(&scan, None, &got.name, digest).0
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_file_an_install_gets_is_the_one_its_label_is_about() {
+        let st = app_in(&std::env::temp_dir(), Library::default());
+        let (entry, rels) = reincomp();
+        let got = file_of_release(&st, &entry, &rels, "reincomp", "1.7.0", None).unwrap();
+        assert_eq!(got.name, "reincomp-1.7.0-windows-x86_64.zip");
+        assert_eq!(label_of(&got, "reincomp-toolchain-1.7.0-windows-x86_64.zip", "b"), scans::Verdict::None);
+        assert_eq!(label_of(&got, "reincomp-1.7.0-windows-x86_64.zip", "a"), scans::Verdict::Ok);
+    }
+
+    #[test]
+    fn a_build_to_choose_from_is_looked_up_in_its_own_release() {
+        let st = app_in(&std::env::temp_dir(), Library::default());
+        let (entry, rels) = reincomp();
+        let got = file_of_release(&st, &entry, &rels, "reincomp", "v1.6.0", Some("reincomp-toolchain-1.6.0-windows-x86_64.zip")).unwrap();
+        assert_eq!(got.digest, Some(format!("sha256:{}", "e".repeat(64))));
+        assert!(file_of_release(&st, &entry, &rels, "reincomp", "v1.7.0", Some("reincomp-toolchain-1.6.0-windows-x86_64.zip")).is_none());
+    }
+
+    #[test]
+    fn the_same_name_in_another_release_is_not_the_scanned_file() {
+        let st = app_in(&std::env::temp_dir(), Library::default());
+        let (entry, mut rels) = reincomp();
+        rels.iter_mut().for_each(|r| r.assets[0].name = "Game-windows.zip".into());
+        let of = |tag: &str| file_of_release(&st, &entry, &rels, "reincomp", tag, Some("Game-windows.zip")).unwrap();
+        assert_eq!(label_of(&of("v1.7.0"), "Game-windows.zip", "a"), scans::Verdict::Ok);
+        assert_eq!(label_of(&of("v1.6.0"), "Game-windows.zip", "a"), scans::Verdict::None);
+    }
+
+    #[test]
+    fn one_entry_reads_as_the_whole_list_has_it() {
+        let d = std::env::temp_dir().join(format!("rl-one-entry-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "a", "repo": "me/a" }, { "id": "lab", "repo": "g/p", "host": "gitlab" }] }).to_string()).unwrap();
+        catalog::save_mine(&d, json!([{ "id": "gh-me-game", "repo": "me/game", "custom": true }]).as_array().unwrap()).unwrap();
+        let st = app_in(&d, Library::default());
+        let all = cached_catalog(&st);
+        for id in ["a", "lab", "gh-me-game"] {
+            assert_eq!(Some(&cached_entry(&d, id)), catalog::app(&all, id), "{id}");
+        }
+        assert!(cached_entry(&d, "nope").is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     pub(crate) fn app_in(dir: &Path, lib: Library) -> App {
         App {
             dir: dir.to_path_buf(),
@@ -19151,5 +19346,86 @@ mod new_listings_tests {
         assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
         let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
         assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
+    }
+}
+
+#[cfg(test)]
+mod whole_check_tests {
+    use super::*;
+
+    fn crc_of(bytes: &[u8]) -> String {
+        let mut h = crc32fast::Hasher::new();
+        h.update(bytes);
+        format!("{:08x}", h.finalize())
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-whole-check-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_cue_copy_is_read_through_its_data_track_not_the_cue() {
+        let d = scratch("cue");
+        let cue = d.join("game.cue");
+        let data = d.join("game (Track 1).bin");
+        let music = d.join("game (Track 2).bin");
+        std::fs::write(&cue, "FILE \"game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"game (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n").unwrap();
+        std::fs::write(&data, b"the disc's data").unwrap();
+        std::fs::write(&music, b"the music").unwrap();
+
+        let files = whole_files(&cue).unwrap();
+        assert_eq!(files, vec![data.clone()]);
+        let total = whole_size(&files);
+        let (crc, read) = hash_whole(&files, &ReadPart { label: String::new(), before: 0, all: total }, total, "", &|_| {}, &|| false).unwrap();
+        assert_eq!((crc.as_str(), read), (crc_of(b"the disc's data").as_str(), total));
+        assert_ne!(crc, crc_of(&std::fs::read(&cue).unwrap()), "the .cue itself isn't hashed");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_gdi_copy_reads_its_data_tracks_in_disc_order_and_leaves_the_audio_out() {
+        let d = scratch("gdi");
+        let gdi = d.join("game.gdi");
+        let low = d.join("track01.bin");
+        let audio = d.join("track02.raw");
+        let high = d.join("track03.bin");
+        std::fs::write(&gdi, "3\n1 0 4 2352 track01.bin 0\n2 450 0 2352 track02.raw 0\n3 45000 4 2352 track03.bin 0\n").unwrap();
+        std::fs::write(&low, b"low density data").unwrap();
+        std::fs::write(&audio, b"music, not data").unwrap();
+        std::fs::write(&high, b"high density data").unwrap();
+
+        let files = whole_files(&gdi).unwrap();
+        assert_eq!(files, vec![low.clone(), high.clone()]);
+        let total = whole_size(&files);
+        let (crc, read) = hash_whole(&files, &ReadPart { label: String::new(), before: 0, all: total }, total, "", &|_| {}, &|| false).unwrap();
+        let mut both = std::fs::read(&low).unwrap();
+        both.extend(std::fs::read(&high).unwrap());
+        assert_eq!((crc, read), (crc_of(&both), total));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_disc_image_is_read_as_its_own_file() {
+        let d = scratch("iso");
+        let iso = d.join("game.iso");
+        std::fs::write(&iso, b"disc image bytes").unwrap();
+        assert_eq!(whole_files(&iso), Some(vec![iso.clone()]));
+        let total = whole_size(&[iso.clone()]);
+        let (crc, read) = hash_whole(&[iso.clone()], &ReadPart { label: String::new(), before: 0, all: total }, total, "", &|_| {}, &|| false).unwrap();
+        assert_eq!((crc.as_str(), read), (crc_of(b"disc image bytes").as_str(), total));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cue_without_its_track_has_nothing_to_read() {
+        let d = scratch("gone");
+        let cue = d.join("game.cue");
+        std::fs::write(&cue, "FILE \"missing.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n").unwrap();
+        assert_eq!(whole_files(&cue), None);
+        assert_eq!(roms::data_files(&cue), Vec::<PathBuf>::new());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

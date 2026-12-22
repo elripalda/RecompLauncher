@@ -2964,11 +2964,10 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     }
     // A .cue, .gdi or .m3u: what's on the disc is in its data tracks, so those are what's checked.
     // A sheet whose tracks aren't beside it is said now, rather than read as the wrong game.
-    let tracks = crate::roms::sheet_data_tracks(p);
-    if tracks.as_ref().is_some_and(Vec::is_empty) {
-        return Err(format!("The disc's track files (.bin) aren't beside that .{ext}. Keep them in the same folder, with the names it lists."));
+    let on_disc = crate::roms::data_files(p);
+    if on_disc.is_empty() {
+        return Err(crate::roms::no_tracks_said(p));
     }
-    let on_disc = tracks.unwrap_or_else(|| vec![p.to_path_buf()]);
     if !g.check.iso9660.is_empty() && !on_disc.iter().any(|d| iso9660_has(d, &g.check.iso9660)) {
         return Err("That disc image isn't the release this recomp reads.".into());
     }

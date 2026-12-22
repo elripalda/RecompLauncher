@@ -890,10 +890,34 @@ impl Drop for Writing {
     }
 }
 
-/// Until no save step is running: a cancelled start waits for the last session's save to go up before
-/// the hidden launcher closes.
+/// How many saves of closed games aren't copied yet. A game with several saves takes BUSY once for
+/// each, so BUSY alone looks free between two of them.
+static AFTER_STEPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One of those, until it's dropped.
+struct AfterStep;
+
+impl AfterStep {
+    fn begin() -> Self {
+        AFTER_STEPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for AfterStep {
+    fn drop(&mut self) {
+        AFTER_STEPS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Until every closed game's saves are copied and no save step is running: a cancelled start waits
+/// for them before the hidden launcher closes. However long that takes (busy gives up after a
+/// while): closing earlier would cut them off.
 pub(crate) async fn settled() {
-    let _ = busy().await;
+    while AFTER_STEPS.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    drop(BUSY.lock().await);
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Res<T> {
@@ -1522,8 +1546,14 @@ pub(crate) fn set_after_play(dir: &Path, id: &str, open: bool) {
 /// The step after a game closes, from its end to its save copied (and sent): the status above
 /// Play keeps saying "Syncs after you play" until then, instead of an "Up to date" that the
 /// session's save may already have made untrue. Ends (idle) on every way out.
-pub(crate) fn after_play_step(app: &AppHandle, id: &str) -> Working {
-    working(app, id, "after")
+pub(crate) fn after_play_step(app: &AppHandle, id: &str) -> AfterPlay {
+    AfterPlay { _status: working(app, id, "after"), _step: AfterStep::begin() }
+}
+
+/// Both end when it's dropped: the status, and what `settled` waits for.
+pub(crate) struct AfterPlay {
+    _status: Working,
+    _step: AfterStep,
 }
 
 /// Sessions the launcher didn't see to the end (it closed or crashed while a game ran, or before
@@ -3850,6 +3880,20 @@ mod ultra_tests {
         assert_eq!(ultra_names(&v), vec!["Ana".to_string(), "Bo".to_string()]);
         assert!(ultra_names(&json!({"tiers": {}})).is_empty());
         assert!(ultra_names(&json!(null)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod settled_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_cancelled_start_waits_between_two_saves_of_a_closed_game() {
+        let step = AfterStep::begin();
+        assert!(tokio::time::timeout(Duration::from_millis(200), settled()).await.is_err());
+        drop(step);
+        assert!(tokio::time::timeout(Duration::from_secs(10), settled()).await.is_ok());
     }
 }
 
