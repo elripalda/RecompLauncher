@@ -87,3 +87,10 @@ test('another X error in the crash window is not OpenGL', async () => {
   const html = await crashWindow(1, 0, ['X Error of failed request:  BadWindow (invalid Window parameter)']);
   assert.ok(!html.includes(OPENGL));
 });
+
+// #1710: SDL couldn't make its window for OpenGL, and the game crashed on the way out.
+test('a GL context that could not be initialised is OpenGL, not missing game files', async () => {
+  const html = await crashWindow(139, 1, ['[Renderer] Failed to initialise SDL window!', '[Renderer] Failed to Initialise GL Context!']);
+  assert.ok(html.includes(OPENGL));
+  assert.ok(!html.includes(NO_FILES));
+});
