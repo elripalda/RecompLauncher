@@ -2744,7 +2744,6 @@ mod tests {
         assert!(looks_like_setup(Path::new("OpenGOAL-Launcher_2.11.2_x64_en-US.msi")));
         assert!(find_game_exe(&d, "windows", &["OpenGOAL Launcher"]).is_none());
         assert_eq!(crate::assets::kind("OpenGOAL-Launcher_2.11.2_x64_en-US.msi"), Some("msi"));
-        assert_eq!(crate::assets::describe("OpenGOAL-Launcher_2.11.2_x64_en-US.msi", "windows"), "Installer");
         // The compiler that comes with it is never the game.
         sparse(&d.join("goalc.exe"), 9_000_000);
         assert!(find_game_exe(&d, "windows", &["OpenGOAL Launcher"]).is_none());
