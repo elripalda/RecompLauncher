@@ -105,7 +105,7 @@ async function one(name, v) {
   if (v.film) { const file = path.join(out, `${tag}-${mode}.mp4`); const rec = spawn('xcrun', ['simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', file], { stdio: 'ignore' }); await sleep(2500); await page(MOVES[mode][1][2], { n: 2 }).catch(() => {}); await page(MOVES[mode][2][2], { n: 1 }).catch(() => {}); rec.kill('SIGINT'); await sleep(2500); }
   log('pieces: ' + pieces(procs()));
   // Once more round: what stays the same the second time isn't piling up.
-  for (const [what, times, code] of MOVES[mode].slice(0, 3)) { try { await page(code, { n: times }, 90000); } catch (e) { log('STOPPED: ' + e.message); } const x = memory(procs()); log(`again, ${what}: web ${x.web} MB`); }
+  for (const [what, times, code] of MOVES[mode].slice(0, 3)) { try { await page(code, { n: times }, 90000); } catch (e) { log("STOPPED: " + e.message); } const x = memory(procs()); log(`again, ${what}: web ${x.web} MB`); }
   await sleep(3000);
   log('pieces: ' + pieces(procs()));
   log('page: ' + JSON.stringify(await page('const im = [...document.images]; return { nodes: document.getElementsByTagName("*").length, images: im.length, loaded: im.filter((i) => i.naturalWidth).length, different: new Set(im.map((i) => i.currentSrc)).size, mb: Math.round(im.reduce((n, i) => n + i.naturalWidth * i.naturalHeight * 4, 0) / 1048576) };')));
