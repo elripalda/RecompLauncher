@@ -12947,6 +12947,8 @@ T.event.listen('unpacked', async ({ payload }) => {
 // or Finish the Update, asks, or switches).
 function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
+  // Big Picture still starting up draws its first page over anything opened before it.
+  if (window.tvWhere && window.tvWhere().starting) return setTimeout(() => newOptsFromShortcut(id), 200);
   if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);
   else go('game', id);
   forgetSetup(id);

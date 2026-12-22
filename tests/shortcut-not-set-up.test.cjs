@@ -13,13 +13,14 @@ const fromShortcut = between('function newOptsFromShortcut(', 'T.event.listen(\'
 const play = between('async function playGame2(', 'async function askProgram(');
 
 // The page, with the launcher answering Play with `answer`. -> what it did, in order.
-async function shortcutTo(id, answer, { tv = false, updateDue = false } = {}) {
+async function shortcutTo(id, answer, { tv = false, updateDue = false, startsFor = 0 } = {}) {
   const did = [];
   const note = (what) => (...args) => { did.push([what, ...args]); };
   const page = {
     S: { running: new Set(), library: {} },
     document: { body: { classList: { contains: (c) => tv && c === 'tv-on' } } },
-    window: { tvGoto: note('tvGoto') },
+    window: { tvGoto: note('tvGoto'), tvWhere: () => ({ starting: startsFor-- > 0 }) },
+    setTimeout: (f) => { did.push(['wait']); f(); },
     go: note('go'),
     invoke: async (cmd) => { if (cmd === 'play') throw answer; },
     forgetSetup: () => {},
@@ -56,4 +57,8 @@ test('an update that needs a new build opens Finish the Update', async () => {
 
 test('one game of several opens as itself, not as the whole pack', async () => {
   assert.deepEqual(await shortcutTo('pack--two', 'NEED_COPY|Two'), [['go', 'game', 'pack--two'], ['easy setup', 'pack--two']]);
+});
+
+test('while Big Picture starts up it waits, or its first page would be drawn over Easy Setup', async () => {
+  assert.deepEqual(await shortcutTo('hopper', 'NEED_COPY|Game disc', { tv: true, startsFor: 2 }), [['wait'], ['wait'], ['tvGoto', 'game', 'hopper'], ['easy setup', 'hopper']]);
 });
