@@ -459,8 +459,9 @@ pub fn picked_by_hand(old: &[Asset], os: &str, arch: &str, pattern: Option<&str>
 /// It follows what they had when there's a choice to follow: several builds fit equally
 /// (`choices`), they come in different forms (`forms`), or they picked theirs by hand (`by_hand`,
 /// see picked_by_hand) and it's here again, which the usual pick would quietly trade for another.
-/// A build for one region is followed to that region's build, renamed or not, when the release has
-/// another region's too: the usual pick can be that one, which doesn't fit their copy of the game.
+/// When only the region is at stake (the release has another region's build too, which doesn't fit
+/// their copy of the game), it's the usual pick of their region: a playtest build the launcher took
+/// because it was the only one isn't kept over the plain one.
 /// Their build again (the same name but the version) first; else for the same region, of the same
 /// kind, the closest name.
 pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: bool, had: &str, os: &str) -> Option<&'a Asset> {
@@ -470,7 +471,12 @@ pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: 
     let region_here = !had_regions.is_empty() && all.iter().any(|a| regions(&a.name) == had_regions);
     let other_region = all.iter().any(|a| regions(&a.name) != had_regions);
     let region_at_stake = region_here && other_region;
-    if choices < 2 && forms < 2 && !region_at_stake && !(by_hand && again.is_some()) {
+    let follows = choices > 1 || forms > 1 || (by_hand && again.is_some());
+    if !follows && region_at_stake {
+        // Lists come best first.
+        return same_region(all, had).first().copied();
+    }
+    if !follows {
         return None;
     }
     again.or_else(|| {
@@ -943,6 +949,13 @@ mod tests {
         let new = release(&["Game-1.1-windows-x64.zip", "Game-Japan-1.1-windows.zip"]);
         assert_eq!(update_from(&old, &new, "Game-JP-1.0-windows-x64.zip"), "Game-Japan-1.1-windows.zip");
         assert_eq!(update_from(&old, &new, "Game-1.0-windows-x64.zip"), "Game-1.1-windows-x64.zip");
+    }
+
+    #[test]
+    fn an_update_takes_the_regions_plain_build_over_the_playtest_one() {
+        let old = release(&["Game-USA-1.0-playtest-windows-x64.zip"]);
+        let new = release(&["Game-USA-1.1-playtest-windows-x64.zip", "Game-USA-1.1-windows-x64.zip", "Game-Europe-1.1-playtest-windows-x64.zip"]);
+        assert_eq!(update_from(&old, &new, "Game-USA-1.0-playtest-windows-x64.zip"), "Game-USA-1.1-windows-x64.zip");
     }
 
     #[test]
