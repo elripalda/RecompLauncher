@@ -195,7 +195,7 @@ fn is_blocked(e: &std::io::Error) -> bool {
 
 /// Smart App Control (or a work or school app control policy) stopped a program because it isn't
 /// signed: ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION (4551), or 4556 from an app control policy.
-/// Windows has no list of allowed programs for it: the player can only turn it off.
+/// Windows has no list of allowed programs for it: its developer signs it, or the player turns it off.
 fn is_unsigned_block(e: &std::io::Error) -> bool {
     cfg!(windows) && matches!(e.raw_os_error(), Some(4551) | Some(4556))
 }
@@ -4545,7 +4545,8 @@ fn start_game_with_monitor_context(
             // A Python game, and Python isn't on this PC (Windows' py launcher comes with it).
             Error::Msg(format!("{shown} is a Python program, and Python 3 isn't on this PC. Install it from python.org (on Windows, tick \"Add python.exe to PATH\" in its installer), then press Play again."))
         } else if is_unsigned_block(&e) {
-            Error::Msg(format!("Smart App Control blocked {shown}, because the program isn't signed. Windows can't allow one game at a time: to play it, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it."))
+            // A code: the window says it in the player's language (unsignedSaid in app.js).
+            Error::Msg(format!("GAME_UNSIGNED|{shown}"))
         } else if e.raw_os_error() == Some(1455) && cfg!(windows) {
             // ERROR_COMMITMENT_LIMIT: memory and the page file together are full.
             Error::Msg(format!("Windows ran out of memory to start {shown}. Close other games and apps, and check that the page file is on (Advanced system settings → Performance → Virtual memory), then press Play again."))
