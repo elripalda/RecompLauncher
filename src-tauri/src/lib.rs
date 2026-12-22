@@ -10515,7 +10515,7 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         // launcher): saved as the release spells it, so every place that compares tags after
         // this, in the launcher and its window, sees the release it's on.
         let mut g = g;
-        let found = if g.tag.is_empty() { version_from_files(&g, &rels) } else { exact_tag(&rels, &g.tag) };
+        let found = if version_unknown(&g, &rels) { version_from_files(&g, &rels) } else { exact_tag(&rels, &g.tag) };
         if let Some(tag) = found {
             keep_tag(st, &mut g, tag);
         }
@@ -10662,6 +10662,14 @@ fn retag(g: &mut Installed, old: &str, new: &str) {
     fix(&mut g.set_up);
     fix(&mut g.prev_tag);
     g.games.values_mut().for_each(|p| fix(&mut p.set_up));
+}
+
+/// Whether nothing says which release a game brought in is. Another launcher's 0.0.0 is the same as
+/// no version, unless the project really released one. A game installed here (`asset`) keeps its
+/// release's own tag.
+fn version_unknown(g: &Installed, rels: &[Release]) -> bool {
+    let placeholder = same_tag(&g.tag, "0.0.0") && g.asset.is_empty() && release_on(rels, &g.tag).is_none();
+    g.tag.is_empty() || placeholder
 }
 
 /// Which release a game added from the player's folder is: the newest one published by the day its

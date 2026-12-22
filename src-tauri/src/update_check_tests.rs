@@ -197,6 +197,72 @@ fn manual_checks_keep_cached_approval_when_the_site_fails() {
     });
 }
 
+/// What a check makes of a game that came with the version `tag` and whose program was written on
+/// `made`: the release it's on after it, and the update offered. Its project's releases are `out`,
+/// newest first, (tag, day). The list and the catalog are on disk, so nothing is asked of the network.
+fn checked_game(test: &str, tag: &str, asset: &str, made: &str, out: &[(&str, &str)]) -> (String, Option<String>) {
+    let dir = std::env::temp_dir().join(format!("rl-version-zero-{}-{test}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("cache/releases")).unwrap();
+    std::fs::create_dir_all(dir.join("game")).unwrap();
+    std::fs::write(dir.join("cache/pc-catalog.json"), json!({"apps": [{"id": "game", "repo": "dev-a/SkyRacer"}]}).to_string()).unwrap();
+    let release = |(tag, day): &(&str, &str)| {
+        let mut r = hookshot_release(tag, false, &["game-windows-x64.zip", "game-linux-x64.tar.gz", "game-linux-arm64.tar.gz", "game-macos-arm64.zip", "game-macos-x64.zip"]);
+        r["published_at"] = json!(format!("{day}T12:00:00Z"));
+        r
+    };
+    let list: Vec<Value> = out.iter().map(release).collect();
+    std::fs::write(dir.join("cache/releases/dev-a__SkyRacer.json"), json!(list).to_string()).unwrap();
+    let program = std::fs::File::create(dir.join("game/program")).unwrap();
+    let secs = released_secs(&format!("{made}T12:00:00Z")).unwrap() as u64;
+    program.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+    let mut lib = Library::default();
+    let game = Installed { id: "game".into(), repo: "dev-a/SkyRacer".into(), tag: tag.into(), asset: asset.into(), path: dir.join("game"), exe: Some("program".into()), ..Default::default() };
+    lib.installed.insert("game".into(), game);
+    let app = App {
+        dir, http: reqwest::Client::new(), lib: Mutex::new(lib),
+        jobs: Mutex::default(), running: Mutex::default(), pids: Mutex::default(), started: Mutex::default(),
+        download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Mutex::default(), uninstalling: Mutex::default(), overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false), saving: Default::default(),
+    };
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&app, None, false)).unwrap();
+    let on = app.lib.lock().unwrap().installed["game"].tag.clone();
+    let _ = std::fs::remove_dir_all(&app.dir);
+    (on, updates.get("game").cloned())
+}
+
+const TWO_RELEASES: &[(&str, &str)] = &[("v2.0.0", "2026-10-01"), ("v1.0.0", "2026-09-01")];
+
+#[test]
+fn a_game_brought_over_as_0_0_0_is_on_the_release_its_program_is_from() {
+    let (on, update) = checked_game("newest", "v0.0.0", "", "2026-10-10", TWO_RELEASES);
+    assert_eq!((on.as_str(), update), ("v2.0.0", None));
+}
+
+#[test]
+fn an_older_game_brought_over_as_0_0_0_still_gets_its_update() {
+    let (on, update) = checked_game("older", "0.0.0", "", "2026-09-10", TWO_RELEASES);
+    assert_eq!((on.as_str(), update.as_deref()), ("v1.0.0", Some("v2.0.0")));
+}
+
+#[test]
+fn a_game_on_a_0_0_0_its_project_released_stays_on_it() {
+    let out = [TWO_RELEASES, &[("v0.0.0", "2026-08-01")]].concat();
+    let (on, update) = checked_game("released", "0.0.0", "", "2026-10-10", &out);
+    assert_eq!((on.as_str(), update.as_deref()), ("v0.0.0", Some("v2.0.0")));
+}
+
+#[test]
+fn a_game_installed_here_from_a_0_0_0_thats_gone_keeps_its_version() {
+    let (on, update) = checked_game("installed", "v0.0.0", "game.zip", "2026-10-10", TWO_RELEASES);
+    assert_eq!((on.as_str(), update.as_deref()), ("v0.0.0", Some("v2.0.0")));
+}
+
+#[test]
+fn a_game_brought_over_with_another_version_thats_gone_keeps_it() {
+    let (on, update) = checked_game("other", "v0.0.1", "", "2026-10-10", TWO_RELEASES);
+    assert_eq!((on.as_str(), update.as_deref()), ("v0.0.1", Some("v2.0.0")));
+}
+
 /// Hookshot installed from its GitHub project at v2.1.0, after the catalog moved it to its own
 /// Forgejo server, where v2.3.2 came out. Both projects' release lists are on disk and fresh, so
 /// nothing is asked of the network.
