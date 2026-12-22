@@ -276,6 +276,15 @@ fn plain_fallback(a: &assets::Asset, repo: &str, project_id: Option<u64>, sf: bo
     tarball && (!sf || checked) && catalog::own_download(repo, &a.browser_download_url, project_id)
 }
 
+/// The tarball an install takes when the release's AppImage won't unpack. The list's name isn't
+/// used: it names the AppImage, so it matches no tarball. Which files are the game's tools (its
+/// server) is told by the whole release: a lone server tarball would look like the game.
+fn plain_build(rel: &Release, repo: &str, arch: &str, sf: bool) -> Option<assets::Asset> {
+    let games = assets::guessable(&rel.assets).into_iter();
+    let tarballs: Vec<assets::Asset> = games.filter(|a| plain_fallback(a, repo, rel.project_id, sf)).cloned().collect();
+    assets::pick(&tarballs, "linux", arch, None).cloned()
+}
+
 pub struct App {
     dir: PathBuf,
     http: reqwest::Client,
@@ -609,101 +618,79 @@ fn replacement<'a>(fresh: &'a [Release], was_pre: bool, have: &str, fits: impl F
 /// The file an install downloads from a release (see `pick_build`).
 struct BuildPick {
     os: &'static str,
-    /// The file it gets, or the usual one while the player still has to choose (`ask`).
+    /// The file it gets, or the Linux one while the player still has to choose (`ask`).
     asset: assets::Asset,
-    /// Every build of the release that can run here.
-    all: Vec<assets::Asset>,
-    /// The question to ask first, when several builds fit: "PICK_BUILD|…", as the window reads it.
+    /// The question to ask first, when the release has a build for Linux and one for Windows:
+    /// "PICK_BUILD|<release>|<the Linux file>|<the Windows file>", as the window reads it.
     ask: Option<String>,
 }
 
-/// Which file of `rel` an install or update of `id` downloads. The one place that decides it, so
-/// the store's check shown before a download (`scan_info`) is about the file that comes.
-/// `file`: the one the player picked.
-fn pick_build(st: &App, entry: &Value, rels: &[Release], rel: &Release, id: &str, file: Option<&str>) -> Res<BuildPick> {
-    let (mut os, arch) = (os_for(st, entry, id), assets::arch_now());
-    // On Linux with Proton, a release with a Linux build and a Windows one: the player picks the
-    // first time (the Linux one is the usual pick), and updates keep the system they picked. A
-    // Windows file picked is played through Proton.
-    let (lin, win) = linux_and_windows(st, entry, rel, arch);
-    if let Some(f) = file {
-        if win.iter().any(|a| a.name == f) {
-            os = "windows";
-        } else if lin.iter().any(|a| a.name == f) {
-            os = "linux";
-        }
-    }
+/// Which file of `rel` an install or update of `id` downloads: the one for this system, never a
+/// list to choose from (one file per system is the developer's job). The one place that decides
+/// it, so the store's check shown before a download (`scan_info`) is about the file that comes.
+/// `system`: "linux" or "windows", the player's answer on Linux when the release has both.
+fn pick_build(st: &App, entry: &Value, rel: &Release, id: &str, system: Option<&str>) -> Res<BuildPick> {
     let first_time = !st.lib.lock().unwrap().installed.contains_key(id);
-    if file.is_none() && first_time && !lin.is_empty() && !win.is_empty() {
-        let best = assets::pick(&lin, "linux", arch, None).unwrap_or(&lin[0]).clone();
-        let mut names: Vec<String> = vec![format!("*{}\t{}", best.name, assets::describe(&best.name, "linux"))];
-        names.extend(lin.iter().filter(|a| a.name != best.name).map(|a| format!("{}\t{}", a.name, assets::describe(&a.name, "linux"))));
-        names.extend(win.iter().map(|a| format!("{}\tWindows Build", a.name)));
-        let ask = Some(format!("PICK_BUILD|{}", names.join("|")));
-        return Ok(BuildPick { os, asset: best, all: vec![], ask });
+    if let Some(picked) = linux_or_windows(linux_and_windows(st, entry, rel), &rel.tag_name, system, first_time) {
+        return Ok(picked);
     }
-    let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
+    // An answer about a release that hasn't both anymore still means that system: never the other one.
+    let os = match system {
+        Some("linux") => "linux",
+        Some("windows") => "windows",
+        _ => os_for(st, entry, id),
+    };
     let os_name = match os {
         "windows" => "Windows",
         "macos" => "Mac",
         _ => "Linux",
     };
-    // The list says which systems a recomp is for: one that isn't for this one isn't installed, even
-    // when its release has a file that looks like it could be. A build the list doesn't know about
-    // yet (the developer just added one): the release itself says so, when its file names the
-    // system. The list stays the source of truth for Windows; for Linux and macOS the release's own
-    // file names decide, since listings often lag behind a new build.
-    let named = named_for(&rel.assets, os);
-    let os_new = os != "windows" && !runs_here(entry, os) && assets::pick(&named, os, arch, None).is_some();
-    if !runs_here(entry, os) && !os_new {
+    if let Some(asset) = file_for(entry, &rel.assets, os, assets::arch_now()) {
+        return Ok(BuildPick { os, asset, ask: None });
+    }
+    if !runs_here(entry, os) {
         return Err(Error::Msg(format!("This recomp has no {os_name} version yet.")));
     }
-    let mut asset = (if os_new { assets::pick(&named, os, arch, None) } else { assets::pick(&rel.assets, os, arch, pattern) })
-        .ok_or_else(|| Error::Msg(format!("The latest release ({}) has no {os_name} version.", rel.tag_name)))?
-        .clone();
-    // Several builds that fit this PC equally (one per region, say), or in different forms (an
-    // AppImage and a plain folder, a portable zip and an installer): the one the player picked, the
-    // one most like what they had, or they're asked once, with the usual pick first.
-    let choices = if os_new { assets::choices(&named, os, arch, None) } else { assets::choices(&rel.assets, os, arch, pattern) };
-    let all = if os_new { assets::all_for(&named, os, arch, None) } else { assets::all_for(&rel.assets, os, arch, pattern) };
-    let forms = assets::forms(&all, os);
-    let (had, had_tag) = st.lib.lock().unwrap().installed.get(id).map(|g| (Some(g.asset.clone()).filter(|a| !a.is_empty()), g.tag.clone())).unwrap_or_default();
-    let mut ask = None;
-    match (file, had) {
-        (Some(f), _) => {
-            asset = all.iter().find(|a| a.name == f).map(|a| (*a).clone()).ok_or_else(|| Error::Msg(format!("{f} isn't in this release.")))?;
+    Err(Error::Msg(format!("The latest release ({}) has no {os_name} version.", rel.tag_name)))
+}
+
+/// What a release with a build for Linux and one for Windows (`both`) comes to: the one the player
+/// answered, or the question, asked the first time only. Updates and Reinstall stay on the system
+/// they picked (`os_for`): None.
+fn linux_or_windows(both: Option<(assets::Asset, assets::Asset)>, tag: &str, system: Option<&str>, first_time: bool) -> Option<BuildPick> {
+    let (linux, windows) = both?;
+    match system {
+        Some("linux") => Some(BuildPick { os: "linux", asset: linux, ask: None }),
+        Some("windows") => Some(BuildPick { os: "windows", asset: windows, ask: None }),
+        _ if first_time => {
+            let ask = Some(format!("PICK_BUILD|{tag}|{}|{}", linux.name, windows.name));
+            Some(BuildPick { os: "linux", asset: linux, ask })
         }
-        (None, Some(h)) => {
-            // Updates follow the build the player had: the same one again first, then of the same
-            // kind, the closest name. One the launcher picked itself (the usual pick of the release
-            // they had) isn't followed on its own; one they chose over it is. Their release gone
-            // from the list: not followed on its own.
-            let by_hand = release_on(rels, &had_tag).is_some_and(|r| {
-                if os_new {
-                    assets::picked_by_hand(&named_for(&r.assets, os), os, arch, None, &h)
-                } else {
-                    assets::picked_by_hand(&r.assets, os, arch, pattern, &h)
-                }
-            });
-            if let Some(a) = assets::for_update(&all, choices.len(), forms, by_hand, &h, os) {
-                asset = a.clone();
-            }
-        }
-        (None, None) if choices.len() > 1 || forms > 1 => {
-            // Each as "name<tab>kind of build"; the usual pick is marked with a * and listed first.
-            let tag = |n: &str| format!("{n}\t{}", assets::describe(n, os));
-            let mut names: Vec<String> = vec![format!("*{}", tag(&asset.name))];
-            names.extend(all.iter().filter(|a| a.name != asset.name).map(|a| tag(&a.name)));
-            ask = Some(format!("PICK_BUILD|{}", names.join("|")));
-        }
-        _ => {}
+        _ => None,
     }
-    let all = all.into_iter().cloned().collect();
-    Ok(BuildPick { os, asset, all, ask })
+}
+
+/// The one file of a release for `os`, or None when it has none.
+/// The list says which systems a recomp is for: one that isn't for this one isn't installed, even
+/// when its release has a file that looks like it could be. A build the list doesn't know about yet
+/// (the developer just added one): the release itself says so, when its file names the system. The
+/// list stays the source of truth for Windows; for Linux and macOS the release's own file names
+/// decide, since listings often lag behind a new build.
+fn file_for(entry: &Value, files: &[assets::Asset], os: &str, arch: &str) -> Option<assets::Asset> {
+    if runs_here(entry, os) {
+        let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
+        return assets::pick(files, os, arch, pattern).cloned();
+    }
+    if os == "windows" {
+        return None;
+    }
+    // Told apart from the whole release: alone, a server's file would look like the game.
+    let games: Vec<assets::Asset> = assets::guessable(files).into_iter().cloned().collect();
+    assets::pick(&named_for(&games, os), os, arch, None).cloned()
 }
 
 #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unreachable_code, unused_variables))]
-async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, tag: Option<String>, file: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
+async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, tag: Option<String>, system: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
     // Android installs the game's app through Android itself.
     #[cfg(target_os = "android")]
     return android::install(app, st, id, tag, cancel).await;
@@ -789,12 +776,11 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let store = listed.map(|r| r.tag_name.as_str());
     let pinned = picked_by_player(&rel.tag_name, &newest.tag_name, fell_back, store, (have.as_str(), have_pinned));
     let arch = assets::arch_now();
-    let BuildPick { os, asset: picked_asset, all, ask } = pick_build(st, &entry, &rels, rel, id, file.as_deref())?;
+    let BuildPick { os, asset: picked_asset, ask } = pick_build(st, &entry, rel, id, system.as_deref())?;
     if let Some(question) = ask {
         return Err(Error::Msg(question));
     }
     let mut asset = picked_asset;
-    let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
 
     let (lib_dir, keep, backup_first, prev) = {
         let l = st.lib.lock().unwrap();
@@ -911,7 +897,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
             let same = fresh.iter().find(|r| r.tag_name == rel.tag_name);
             let have_tag = st.lib.lock().unwrap().installed.get(id).map(|g| g.tag.clone()).unwrap_or_default();
             let newest_now = if same.is_none() && !pinned && !fresh.is_empty() {
-                replacement(&fresh, rel.prerelease, &have_tag, |r| assets::pick(&r.assets, os, arch, pattern).is_some())
+                replacement(&fresh, rel.prerelease, &have_tag, |r| file_for(&entry, &r.assets, os, arch).is_some())
             } else {
                 None
             };
@@ -921,10 +907,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
             let again = same
                 .or(newest_now)
                 .inspect(|r| tag_got = r.tag_name.clone())
-                .and_then(|r| {
-                    let all = assets::all_for(&r.assets, os, arch, pattern);
-                    all.iter().copied().find(|a| a.name == asset.name).or_else(|| assets::most_like(&all, &asset.name)).or_else(|| assets::pick(&r.assets, os, arch, pattern)).cloned()
-                });
+                .and_then(|r| file_for(&entry, &r.assets, os, arch));
             match again {
                 Some(a) => {
                     asset = a;
@@ -945,8 +928,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         Err(e) if backup_ok && !from_backup && !install::paused(id) => {
             trail::note(format!("Install {id}: {} didn't download ({e}), trying the RecompLauncher backup", asset.name));
             let bk = catalog::backup_release(&st.http, id, os).await.map_err(|_| e)?;
-            let all = assets::all_for(&bk.assets, os, arch, pattern);
-            let a = all.iter().copied().find(|a| a.name == asset.name).or_else(|| assets::most_like(&all, &asset.name)).or_else(|| assets::pick(&bk.assets, os, arch, pattern)).or_else(|| assets::pick(&bk.assets, os, arch, None)).cloned()
+            // The backup can hold the file under another name than the list's.
+            let a = file_for(&entry, &bk.assets, os, arch).or_else(|| assets::pick(&bk.assets, os, arch, None).cloned())
                 .ok_or_else(|| Error::Msg("The RecompLauncher backup has no file for this PC.".into()))?;
             asset = a;
             tag_got = bk.tag_name.clone();
@@ -988,7 +971,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         // release's tarball, when it has one. Never the AppImage as it is.
         Err(Error::Msg(m)) if m.starts_with(install::APPIMAGE_UNPACK) => {
             trail::note(format!("Install {id}: {}", m.trim_start_matches(install::APPIMAGE_UNPACK)));
-            let tarball = all.iter().find(|a| plain_fallback(a, &repo, rel.project_id, sf)).cloned().ok_or_else(|| Error::Msg(NO_PLAIN_BUILD.into()))?;
+            let tarball = plain_build(rel, &repo, arch, sf).ok_or_else(|| Error::Msg(NO_PLAIN_BUILD.into()))?;
             trail::note(format!("Install {id}: its AppImage didn't unpack, so {} instead", tarball.name));
             let _ = std::fs::remove_file(&got.file);
             asset = tarball;
@@ -1005,7 +988,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // build of another one picked (one region for another), so the new one is the one that starts.
     let mut dropped = vec![];
     if let Some(p) = prev.as_ref() {
-        dropped = install::dropped(&target, &p.files, &files, p.updated_at, p.exe.as_deref());
+        dropped = install::dropped(&target, &p.files, &files, p.updated_at, program_to_keep(p, os).as_deref());
         let low = p.asset.to_lowercase();
         let single_file = low.ends_with(".appimage") || low.ends_with(".exe");
         let other_build = PathBuf::from(&p.asset);
@@ -1020,8 +1003,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // (an AppImage carries its version in its name). Worked out before the files move, while the old
     // one is still there to follow.
     let names = [str_of(&entry, "name"), repo.rsplit(['/', ':']).next().unwrap_or(""), str_of(&entry, "game")];
-    let picked = prev.as_ref().map(|p| p.exe_rules == u8::MAX).unwrap_or(false);
-    let exe = install::kept_exe(prev.as_ref().and_then(|p| p.exe.clone()), &target, os, &dropped, picked, &names);
+    let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
+    let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
+    let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
     let (exe, replaced) = install::updated_exe(id, &target, exe, &files, picked);
     dropped.extend(replaced);
 
@@ -1120,7 +1104,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         icon_file: prev.as_ref().and_then(|p| p.icon_file.clone()),
         art_edit: prev.as_ref().map(|p| p.art_edit.clone()).unwrap_or_default(),
         setup_checked: true,
-        exe_rules: if prev.as_ref().map(|p| p.exe_rules == u8::MAX).unwrap_or(false) { u8::MAX } else { install::EXE_RULES },
+        exe_rules: if picked { u8::MAX } else { install::EXE_RULES },
         mode: prev.as_ref().map(|p| p.mode).unwrap_or_default(),
         // An update remembers the version it came from; installing the same version again keeps
         // what was remembered before.
@@ -1135,6 +1119,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
         input_checks: prev.as_ref().map(|p| p.input_checks.clone()).unwrap_or_default(),
     };
+    if prev.as_ref().is_some_and(|p| build_os(p) != os) {
+        setup_state::set_up_for_other_system(&mut rec);
+    }
     {
         let mut l = st.lib.lock().unwrap();
         // Skip Easy Setup ticked before it was installed, or on for every game in Settings: from
@@ -1257,24 +1244,26 @@ fn folder_with(dir: &Path, want: &[String], depth: usize) -> Option<PathBuf> {
     None
 }
 
-/// On Linux with Proton: the release's Linux builds and its Windows builds, when it has both (else
-/// two empty lists). A Linux build the list doesn't name yet counts when its file says Linux.
-fn linux_and_windows(st: &App, entry: &Value, rel: &Release, arch: &str) -> (Vec<assets::Asset>, Vec<assets::Asset>) {
-    if assets::os_now() != "linux" || !st.lib.lock().unwrap().settings.proton || proton::runner().is_none() || !runs_here(entry, "windows") {
-        return (vec![], vec![]);
+/// On Linux with Proton: the release's Linux build and its Windows one, when it has both. Each is
+/// the file an install for that system takes.
+fn linux_and_windows(st: &App, entry: &Value, rel: &Release) -> Option<(assets::Asset, assets::Asset)> {
+    if assets::os_now() != "linux" || !st.lib.lock().unwrap().settings.proton || proton::runner().is_none() {
+        return None;
     }
-    let pat = |os: &str| entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-    let lin: Vec<assets::Asset> = if runs_here(entry, "linux") {
-        assets::all_for(&rel.assets, "linux", arch, pat("linux")).into_iter().cloned().collect()
-    } else {
-        let named = named_for(&rel.assets, "linux");
-        assets::all_for(&named, "linux", arch, None).into_iter().cloned().collect()
-    };
-    let win: Vec<assets::Asset> = assets::all_for(&rel.assets, "windows", arch, pat("windows")).into_iter().cloned().collect();
-    if lin.is_empty() || win.is_empty() {
-        return (vec![], vec![]);
+    both_builds(entry, &rel.assets, assets::arch_now())
+}
+
+/// The Linux file and the Windows file of a release, or None when it hasn't both. One file that
+/// names no system (Game.zip) can be the pick for each: that's one build, not two.
+/// A Windows installer (Game-Setup.exe, an .msi) is no build to choose either: it's never run here,
+/// so the player would get nothing to play.
+fn both_builds(entry: &Value, files: &[assets::Asset], arch: &str) -> Option<(assets::Asset, assets::Asset)> {
+    let linux = file_for(entry, files, "linux", arch)?;
+    let windows = file_for(entry, files, "windows", arch)?;
+    if install::is_installer_file(Path::new(&windows.name)) {
+        return None;
     }
-    (lin, win)
+    (linux.name != windows.name).then_some((linux, windows))
 }
 
 /// The files of a release whose names (or kinds) say they are for `os`.
@@ -1340,8 +1329,8 @@ async fn ig_view(st: State<'_, App>, id: String, variant: String, round: u64) ->
 
 /// How the store checked one exact file of a release: `{check, link}` (see scans.rs), for the label
 /// beside it everywhere. `file` and `sha256`: the file the player has, as its record says. With
-/// `next`, the file an install of that release would get (or `file`, one of the builds to choose
-/// from), looked up in the release itself. An error when it can't be told (offline with nothing
+/// `next`, the file an install of that release would get (or `file`, the Linux or the Windows build
+/// to choose from), looked up in the release itself. An error when it can't be told (offline with nothing
 /// kept): the window shows no label then.
 #[tauri::command]
 async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Value> {
@@ -1387,24 +1376,24 @@ fn file_of_release(st: &App, entry: &Value, rels: &[Release], id: &str, tag: &st
     if let Some(name) = file {
         return rel.assets.iter().find(|a| a.name == name).cloned();
     }
-    usual_file(st, entry, rels, rel, id)
+    usual_file(st, entry, rel, id)
 }
 
 #[cfg(target_os = "android")]
-fn usual_file(_: &App, entry: &Value, _: &[Release], rel: &Release, _: &str) -> Option<assets::Asset> {
+fn usual_file(_: &App, entry: &Value, rel: &Release, _: &str) -> Option<assets::Asset> {
     let pattern = entry.pointer("/assets/android").and_then(Value::as_str)?;
     catalog::android_asset(&rel.assets, pattern).cloned()
 }
 
 #[cfg(target_os = "ios")]
-fn usual_file(_: &App, entry: &Value, _: &[Release], rel: &Release, _: &str) -> Option<assets::Asset> {
+fn usual_file(_: &App, entry: &Value, rel: &Release, _: &str) -> Option<assets::Asset> {
     let pattern = entry.pointer("/assets/ios").and_then(Value::as_str)?;
     catalog::ios_asset(&rel.assets, pattern).cloned()
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn usual_file(st: &App, entry: &Value, rels: &[Release], rel: &Release, id: &str) -> Option<assets::Asset> {
-    pick_build(st, entry, rels, rel, id, None).ok().map(|p| p.asset)
+fn usual_file(st: &App, entry: &Value, rel: &Release, id: &str) -> Option<assets::Asset> {
+    pick_build(st, entry, rel, id, None).ok().map(|p| p.asset)
 }
 
 /// One recomp's player reports, for its page: those from PCs like this one first (pc_like).
@@ -1487,7 +1476,7 @@ fn install_jobs(st: State<'_, App>) -> Vec<Progress> {
 }
 
 #[tauri::command]
-async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<String>, tag: Option<String>, file: Option<String>) -> Res<()> {
+async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<String>, tag: Option<String>, system: Option<String>) -> Res<()> {
     if let Some(why) = files_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
@@ -1520,7 +1509,7 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
             let (app3, id) = (app2.clone(), id.clone());
             tauri::async_runtime::spawn(async move {
                 let st = app3.state::<App>();
-                do_install(&app3, &st, &id, dir, tag.filter(|t| !t.is_empty()), file.filter(|f| !f.is_empty()), cancel).await
+                do_install(&app3, &st, &id, dir, tag.filter(|t| !t.is_empty()), system.filter(|s| !s.is_empty()), cancel).await
             })
         };
         let r = inner.await.unwrap_or_else(|e| {
@@ -1591,29 +1580,20 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
     Ok(())
 }
 
-/// The builds of a recomp's newest release that fit this PC, when there's more than one (one per
-/// region, say), and the one installed now.
+/// Change Build, on Linux with Proton: the Linux and the Windows file of the release a game is on,
+/// or null when that release hasn't both (the window shows no Change Build then).
 #[tauri::command]
 async fn release_builds(st: State<'_, App>, id: String) -> Res<Value> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let entry = catalog::app(&cat, &id).ok_or_else(|| Error::Msg("This recomp isn't listed anymore.".into()))?.clone();
-    let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, str_of(&entry, "repo"), false).await?.data)?;
-    let have = st.lib.lock().unwrap().installed.get(&id).map(|g| (g.tag.clone(), g.asset.clone())).unwrap_or_default();
-    let rel = release_on(&rels, &have.0).or_else(|| catalog::latest(&rels)).ok_or_else(|| Error::Msg("It has no releases yet.".into()))?;
-    let os = os_for(&st, &entry, &id);
-    let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-    let arch = assets::arch_now();
-    let best = assets::pick(&rel.assets, os, arch, pattern).map(|a| a.name.clone()).unwrap_or_default();
-    let mut builds: Vec<Value> = assets::all_for(&rel.assets, os, arch, pattern).iter().map(|a| json!({"name": a.name, "label": assets::describe(&a.name, os), "best": a.name == best})).collect();
-    // On Linux with Proton, the release's builds for the other system too.
-    let (lin, win) = linux_and_windows(st.inner(), &entry, rel, arch);
-    let others = if os == "linux" { win.iter().map(|a| json!({"name": a.name, "label": "Windows Build", "best": false})).collect::<Vec<_>>() } else { lin.iter().map(|a| json!({"name": a.name, "label": assets::describe(&a.name, "linux"), "best": false})).collect() };
-    for o in others {
-        if !builds.iter().any(|b| b["name"] == o["name"]) {
-            builds.push(o);
-        }
+    let Some(tag) = st.lib.lock().unwrap().installed.get(&id).filter(|g| !g.local).map(|g| g.tag.clone()) else { return Ok(Value::Null) };
+    // The release list is only read where there can be a choice.
+    if assets::os_now() != "linux" || !st.lib.lock().unwrap().settings.proton {
+        return Ok(Value::Null);
     }
-    Ok(json!({"tag": rel.tag_name, "builds": builds, "current": have.1}))
+    let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
+    let Some(entry) = catalog::app(&cat, &id) else { return Ok(Value::Null) };
+    let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, str_of(entry, "repo"), false).await?.data)?;
+    let both = release_on(&rels, &tag).and_then(|rel| linux_and_windows(&st, entry, rel));
+    Ok(both.map(|(linux, windows)| json!({ "linux": linux.name, "windows": windows.name })).unwrap_or(Value::Null))
 }
 
 #[tauri::command(async)]
@@ -3316,10 +3296,26 @@ pub(crate) fn own_program(g: &Installed) -> Res<PathBuf> {
     g.exe.clone().ok_or_else(|| Error::Msg("PICK_EXE|The launcher couldn't tell which program starts the game.".into()))
 }
 
+/// Set up, or for one that carries several games, any of them: its own menu starts that one, and
+/// the player may never want the others.
+fn something_set_up(st: &App, id: &str, g: &Installed) -> bool {
+    if plays_as_set_up(st, id, g, None) {
+        return true;
+    }
+    let all = games_of(st, id, g);
+    all.iter().any(|game| plays_as_set_up(st, id, g, Some((game, &all))))
+}
+
 /// What a shortcut straight to the game runs: its program and arguments, as the launcher would start
-/// it. None when only the launcher can start it for now: its copy still to pick or put in place,
-/// or settings it takes from the environment, or a download that's only an installer.
+/// it. None when only the launcher can start it for now: not set up yet, its copy still to pick or
+/// put in place, or settings it takes from the environment, or a download that's only an installer.
 fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    // A setup step still to run, or a build from another release or setup: Play sets it up first,
+    // and a shortcut straight to the program would start the game without it. Same answer as a
+    // Steam entry (steam_sync::ready).
+    if !something_set_up(st, id, g) {
+        return None;
+    }
     let prof = profile_of(st, id, g);
     let dev_start = prof.as_ref().map(|p| p.start.is_some()).unwrap_or(false);
     // Set Up by You, or a program the player picked: Play starts the player's program (own_plan)
@@ -4137,9 +4133,20 @@ async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
         return;
     };
     if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
+        let why = e.to_string();
+        // The game as it was asked for, so one of several opens on its own page.
+        if is_not_set_up(&why) {
+            return play_in_window(&app, &id);
+        }
         show_main(&app);
-        tell_when_ready(&app, e.to_string()).await;
+        tell_when_ready(&app, why).await;
     }
+}
+
+/// Play's answer for a game that isn't set up (not_set_up): the window can do something about it,
+/// not only say it.
+fn is_not_set_up(why: &str) -> bool {
+    ["NEED_COPY|", "NEED_REBUILD|", "NEED_BUILD|"].iter().any(|tag| why.starts_with(tag))
 }
 
 /// Tells the process that waits for this game (wait_for_play) that it isn't coming.
@@ -4660,12 +4667,12 @@ fn start_game_with_monitor_context(
         // time (with what it needs from Flathub), then started through Flatpak.
         "flatpak" if !cfg!(windows) => {
             if flatpak::host_flatpak_blocked() {
-                return Err(Error::Msg("This build comes as a Flatpak, and the RecompLauncher Flatpak is not allowed to install it. Allow it with: flatpak override --user --talk-name=org.freedesktop.Flatpak com.recomplauncher.RecompLauncher. Or switch to another build on the game page.".into()));
+                return Err(Error::Msg("This build comes as a Flatpak, and the RecompLauncher Flatpak is not allowed to install it. Allow it with: flatpak override --user --talk-name=org.freedesktop.Flatpak com.recomplauncher.RecompLauncher.".into()));
             }
             if !flatpak::available() {
-                return Err(Error::Msg("This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center, or switch to another build on the game's page.".into()));
+                return Err(Error::Msg("This build comes as a Flatpak, and Flatpak isn't on this PC. Install Flatpak from your system's software center.".into()));
             }
-            let app_id = flatpak::app_id(&exe).ok_or_else(|| Error::Msg("This Flatpak file doesn't say which app it holds, so it can't be installed. Switch to another build on the game's page.".into()))?;
+            let app_id = flatpak::app_id(&exe).ok_or_else(|| Error::Msg("This Flatpak file doesn't say which app it holds, so it can't be installed. Tell its developer.".into()))?;
             if !flatpak::installed(&app_id) {
                 trail::note(format!("Play {id}: installing its Flatpak ({app_id})"));
                 let _ = app.emit("note", "Installing its Flatpak for the first time. It can take a few minutes; the game starts when it's done.");
@@ -7245,12 +7252,8 @@ fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
 /// One recomp's entry as `cached_catalog` has it (Null when it isn't listed), without copying the
 /// whole list: a page of labels asks for one entry each.
 fn cached_entry(dir: &Path, id: &str) -> Value {
-    let only = |cat: &Value, key: &str| -> Vec<Value> {
-        let list = cat.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-        list.iter().filter(|a| str_of(a, "id") == id).cloned().collect()
-    };
-    let one = look_in_catalog(&dir.join("cache/pc-catalog.json"), |cat| json!({ "apps": only(cat, "apps"), "apps_min": only(cat, "apps_min") }));
-    let one = catalog::with_mine(dir, one);
+    let listed = look_in_catalog(&dir.join("cache/pc-catalog.json"), |list| catalog::app_in_list(list, id).cloned());
+    let one = catalog::with_mine(dir, json!({ "apps": Vec::from_iter(listed) }));
     catalog::app(&one, id).cloned().unwrap_or(Value::Null)
 }
 
@@ -10470,7 +10473,10 @@ fn lacks_store_release(dir: &Path, repo: &str, data: &Value, age: u64) -> bool {
     if age < 600 {
         return false;
     }
-    let Some(cat) = catalog::list_on_disk(dir) else { return false };
+    let Some(mut cat) = catalog::list_on_disk(dir) else { return false };
+    // The list as the site sends it: its groups opened, and its repos written as the page asks for them.
+    catalog::take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
+    catalog::mark_hosts(&mut cat);
     let rels: Vec<Release> = serde_json::from_value(data.clone()).unwrap_or_default();
     behind_store(&rels, &store_tags(&cat, repo), age)
 }
@@ -10595,6 +10601,14 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         return Err(Error::Msg("Can't reach GitHub right now, so updates can't be checked. Check your connection (some networks block GitHub), then try again.".into()));
     }
     Ok(out)
+}
+
+/// The program a game goes on starting when a build for `os` goes over it. None when that's another
+/// system than the build it has (Change Build): the old build's program goes with its files, or Play
+/// would start the old build. A program of the player's own, outside the game's folder, stays.
+fn program_to_keep(g: &Installed, os: &str) -> Option<PathBuf> {
+    let exe = g.exe.clone()?;
+    (build_os(g) == os || exe.is_absolute()).then_some(exe)
 }
 
 /// The system whose build an installed game plays: Windows for a game played through Proton.
@@ -11304,6 +11318,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
+    let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
     if let Some(why) = mods_blocked(&st, &id) {
@@ -11464,6 +11479,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
+    let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
     if let Some(why) = mods_blocked(&st, &id) {
@@ -12284,7 +12300,7 @@ fn update_retry(app: AppHandle) -> Res<()> {
 }
 
 #[tauri::command(async)]
-fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
+fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<()> {
     if settings.library_dir.as_os_str().is_empty() || !settings.library_dir.is_absolute() {
         return Err(Error::Msg("Pick a folder for the library.".into()));
     }
@@ -12294,6 +12310,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     let mut l = st.lib.lock().unwrap();
     let told = l.settings.tray_told;
     let discord_was = l.settings.discord;
+    let plugins_auto_was = l.settings.plugins_auto;
     let libs_were = l.settings.all_libraries();
     // The saves and screenshots folders change only through their own buttons (files move with them).
     let save_dir = l.settings.save_dir.clone();
@@ -12317,6 +12334,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     ech::set_mode(&l.settings.hide_name);
     saves::use_chosen_device(&l.settings.ui);
     let discord_now = l.settings.discord;
+    let plugins_auto_now = l.settings.plugins_auto;
     st.save_held(&l)?;
     usage::forget_unshared(&st.dir, &l.settings);
     // A library added or taken off the list: the backups of the games in it go where they belong
@@ -12331,6 +12349,10 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
     if discord_now != discord_was {
         discord_idle(&st, discord_now);
+    }
+    // Update Plugins Automatically turned on: the updates already out go in now, not at the next check.
+    if plugins_auto_now && !plugins_auto_was {
+        get_plugins::update_now(&app);
     }
     Ok(())
 }
@@ -12980,10 +13002,16 @@ pub(crate) fn options_first(app: &AppHandle, id: &str) -> bool {
     if !switch && new_prepare_options(&st, id).is_empty() {
         return false;
     }
+    play_in_window(app, id);
+    true
+}
+
+/// The window opens on the game's page and presses Play there, which asks what it has to: new
+/// setup options, Easy Setup, or Finish the Update.
+fn play_in_window(app: &AppHandle, id: &str) {
     *OPTIONS_ASKED.lock().unwrap() = Some(id.to_string());
     show_main(app);
     let _ = app.emit("options-new", id.to_string());
-    true
 }
 
 /// The player chose to switch completely to `id` when it was installed, and it hasn't started
@@ -12992,8 +13020,8 @@ fn switch_waits(ui: &Value, id: &str) -> bool {
     ui.get("switch_completely").and_then(|s| s.get(id)).and_then(Value::as_str).is_some_and(|from| !from.is_empty())
 }
 
-/// The game a shortcut wanted to play while it had new options, for a window that opened after the
-/// news went out.
+/// The game a shortcut wanted to play that the window has to ask about first (play_in_window), for
+/// a window that opened after the news went out.
 static OPTIONS_ASKED: Mutex<Option<String>> = Mutex::new(None);
 
 #[tauri::command(async)]
@@ -13901,6 +13929,9 @@ pub fn run() {
                     let _ = std::fs::remove_dir_all(d.join("cache/gamebanana"));
                 });
             }
+            // A plugin update cut off by the launcher closing: the old version is put back before the
+            // window asks which plugins there are.
+            plugins::restore_aside(&dir);
             saves::use_chosen_device(&lib.settings.ui);
             let play = play_arg(&std::env::args().collect::<Vec<_>>()).map(|id| lib.resolve_project_id(&id));
             app.manage(App {
@@ -14162,6 +14193,7 @@ pub fn run() {
             plugins::plugin_list,
             get_plugins::plugin_catalog,
             get_plugins::plugin_catalog_refresh,
+            get_plugins::plugin_pages_open,
             get_plugins::plugin_get,
             plugins::plugin_enable,
             plugins::plugin_all_off,
@@ -15370,6 +15402,24 @@ mod tests {
     fn a_game_page_asks_again_when_the_games_list_on_disk_names_a_newer_release() {
         let (d, f) = page_releases("newer", Some(serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }] })), 3600);
         assert!(super::lacks_store_release(&d, "a/b", &f.data, f.age));
+    }
+
+    /// A games list whose one game, at v1.1.0, is in a group for launchers from `min` on.
+    fn list_with_group(min: &str) -> serde_json::Value {
+        let game = serde_json::json!({ "id": "g", "host": "forgejo", "repo": "git.example.dev/a/b", "tag": "v1.1.0" });
+        serde_json::json!({ "apps": [], "apps_min": [{ "min": min, "apps": [game] }] })
+    }
+
+    #[test]
+    fn a_game_page_asks_again_for_a_game_in_a_group_this_launcher_is_new_enough_for() {
+        let (d, f) = page_releases("group-ours", Some(list_with_group(env!("CARGO_PKG_VERSION"))), 3600);
+        assert!(super::lacks_store_release(&d, "forgejo:git.example.dev/a/b", &f.data, f.age));
+    }
+
+    #[test]
+    fn a_game_page_does_not_ask_again_for_a_game_in_a_group_for_a_later_launcher() {
+        let (d, f) = page_releases("group-later", Some(list_with_group("99.0.0")), 3600);
+        assert!(!super::lacks_store_release(&d, "forgejo:git.example.dev/a/b", &f.data, f.age));
     }
 
     #[test]
@@ -17193,6 +17243,43 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A data folder whose games list on disk has one game in `apps` and two in `apps_min`: one in
+    /// a group for this launcher's version, one in a group for a later launcher.
+    fn grouped_list(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-grouped-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let ours = json!({ "min": env!("CARGO_PKG_VERSION"), "apps": [{ "id": "grouped", "repo": "g/p", "host": "gitlab" }] });
+        let later = json!({ "min": "99.0.0", "apps": [{ "id": "later", "repo": "me/later" }] });
+        let list = json!({ "apps": [{ "id": "plain", "repo": "me/plain" }], "apps_min": [later, ours] });
+        std::fs::write(d.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+        d
+    }
+
+    #[test]
+    fn one_entry_is_found_among_the_games_every_launcher_reads() {
+        let d = grouped_list("plain");
+        assert_eq!(cached_entry(&d, "plain")["repo"], "me/plain");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_entry_is_found_in_a_group_this_launcher_is_new_enough_for() {
+        let d = grouped_list("ours");
+        let all = cached_catalog(&app_in(&d, Library::default()));
+        let entry = cached_entry(&d, "grouped");
+        assert_eq!(entry["repo"], "gitlab:g/p");
+        assert_eq!(Some(&entry), catalog::app(&all, "grouped"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_entry_in_a_group_for_a_later_launcher_is_not_listed() {
+        let d = grouped_list("later");
+        assert!(cached_entry(&d, "later").is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     pub(crate) fn app_in(dir: &Path, lib: Library) -> App {
         App {
             dir: dir.to_path_buf(),
@@ -17887,6 +17974,212 @@ mod tests {
         assert_eq!(named_for(&rel, "linux").iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["Game-linux-x86_64.tar.gz"]);
         assert_eq!(named_for(&rel, "macos").iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["Game-macOS.zip"]);
         assert_eq!(named_for(&rel, "windows").iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["Game-windows-x64.zip"]);
+    }
+
+    /// A release with two regions' builds for each system, and the list's entry for it.
+    fn two_regions() -> (Value, Release) {
+        let names = ["Game-JP-linux.tar.gz", "Game-JP-macos.zip", "Game-JP-windows.zip", "Game-US-linux.tar.gz", "Game-US-macos.zip", "Game-US-windows.zip"];
+        let files: Vec<Value> = names.iter().map(|n| json!({ "name": n, "browser_download_url": "" })).collect();
+        let entry = json!({ "id": "game", "repo": "me/game", "systems": ["windows", "linux", "macos"] });
+        (entry, serde_json::from_value(json!({ "tag_name": "v2.0", "assets": files })).unwrap())
+    }
+
+    fn installed_file(asset: &str) -> Library {
+        let mut lib = Library::default();
+        lib.installed.insert("game".into(), Installed { id: "game".into(), tag: "v1.0".into(), asset: asset.into(), ..Default::default() });
+        lib
+    }
+
+    /// The build of `two_regions` for this PC, from one region.
+    fn region_here(region: &str) -> String {
+        let end = match assets::os_now() {
+            "windows" => "windows.zip",
+            "macos" => "macos.zip",
+            _ => "linux.tar.gz",
+        };
+        format!("Game-{region}-{end}")
+    }
+
+    #[test]
+    fn a_first_install_never_lists_the_builds_of_one_system() {
+        let mut lib = Library::default();
+        lib.settings.proton = false;
+        let st = app_in(&std::env::temp_dir(), lib);
+        let (entry, rel) = two_regions();
+        let got = pick_build(&st, &entry, &rel, "game", None).unwrap();
+        assert_eq!((got.asset.name, got.ask), (region_here("US"), None));
+    }
+
+    #[test]
+    fn an_update_takes_the_usual_file_whatever_file_was_picked_before() {
+        let st = app_in(&std::env::temp_dir(), installed_file(&region_here("JP")));
+        let (entry, rel) = two_regions();
+        let got = pick_build(&st, &entry, &rel, "game", None).unwrap();
+        assert_eq!((got.asset.name, got.ask), (region_here("US"), None));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_update_on_linux_stays_on_the_windows_build_played_through_proton() {
+        let mut lib = installed_file("Game-JP-windows.zip");
+        lib.installed.get_mut("game").unwrap().proton = true;
+        let st = app_in(&std::env::temp_dir(), lib);
+        let (entry, rel) = two_regions();
+        let got = pick_build(&st, &entry, &rel, "game", None).unwrap();
+        assert_eq!((got.os, got.asset.name.as_str()), ("windows", "Game-US-windows.zip"));
+    }
+
+    #[test]
+    fn a_release_for_linux_and_windows_has_one_build_of_each() {
+        let (entry, rel) = two_regions();
+        let (linux, windows) = both_builds(&entry, &rel.assets, "x64").unwrap();
+        assert_eq!((linux.name.as_str(), windows.name.as_str()), ("Game-US-linux.tar.gz", "Game-US-windows.zip"));
+    }
+
+    #[test]
+    fn a_linux_build_the_list_does_not_know_yet_counts_beside_the_windows_one() {
+        let (_, rel) = two_regions();
+        let entry = json!({ "id": "game", "systems": ["windows"] });
+        assert!(both_builds(&entry, &rel.assets, "x64").is_some());
+    }
+
+    #[test]
+    fn a_server_for_linux_beside_a_windows_game_is_no_linux_build() {
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game-windows.zip", "browser_download_url": "" }, { "name": "Game-server-linux.tar.gz", "browser_download_url": "" }] })).unwrap();
+        assert!(file_for(&json!({ "id": "game", "systems": ["windows"] }), &rel.assets, "linux", "x64").is_none());
+    }
+
+    #[test]
+    fn an_answer_the_release_no_longer_has_is_refused() {
+        let st = app_in(&std::env::temp_dir(), Default::default());
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game-linux.tar.gz", "browser_download_url": "" }] })).unwrap();
+        let entry = json!({ "id": "game", "systems": ["windows", "linux"] });
+        assert!(pick_build(&st, &entry, &rel, "game", Some("windows")).is_err());
+    }
+
+    #[test]
+    fn a_windows_file_the_list_does_not_name_is_no_second_build() {
+        let (_, rel) = two_regions();
+        assert!(both_builds(&json!({ "id": "game", "systems": ["linux"] }), &rel.assets, "x64").is_none());
+    }
+
+    /// A release with `files`, for a recomp listed for Windows and Linux.
+    fn windows_and_linux(files: &[&str]) -> (Value, Release) {
+        let files: Vec<Value> = files.iter().map(|n| json!({ "name": n, "browser_download_url": "" })).collect();
+        let rel = serde_json::from_value(json!({ "tag_name": "v1", "assets": files })).unwrap();
+        (json!({ "id": "game", "systems": ["windows", "linux"] }), rel)
+    }
+
+    #[test]
+    fn a_windows_setup_program_is_no_second_build() {
+        let (entry, rel) = windows_and_linux(&["vera20k-0.5.2-windows-x64-setup.exe", "vera20k-0.5.2-linux-x64.AppImage"]);
+        assert!(both_builds(&entry, &rel.assets, "x64").is_none());
+    }
+
+    #[test]
+    fn a_windows_installer_package_is_no_second_build() {
+        let (entry, rel) = windows_and_linux(&["Game-1.0-windows-x64.msi", "Game-1.0-linux-x86_64.AppImage"]);
+        assert!(both_builds(&entry, &rel.assets, "x64").is_none());
+    }
+
+    #[test]
+    fn the_linux_build_beside_a_windows_installer_is_the_one_installed() {
+        let (entry, rel) = windows_and_linux(&["vera20k-0.5.2-windows-x64-setup.exe", "vera20k-0.5.2-linux-x64.AppImage"]);
+        let linux = file_for(&entry, &rel.assets, "linux", "x64").unwrap();
+        assert_eq!(linux.name, "vera20k-0.5.2-linux-x64.AppImage");
+    }
+
+    #[test]
+    fn a_windows_zip_beside_an_installer_is_still_a_second_build() {
+        let (entry, rel) = windows_and_linux(&["Game-1.0-windows-x64-setup.exe", "Game-1.0-windows-x64.zip", "Game-1.0-linux-x86_64.AppImage"]);
+        let (_, windows) = both_builds(&entry, &rel.assets, "x64").unwrap();
+        assert_eq!(windows.name, "Game-1.0-windows-x64.zip");
+    }
+
+    #[test]
+    fn one_file_for_every_system_is_one_build() {
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game.zip", "browser_download_url": "" }] })).unwrap();
+        assert!(both_builds(&json!({ "id": "game", "systems": ["windows", "linux"] }), &rel.assets, "x64").is_none());
+    }
+
+    /// A game played through Proton, or on this PC's own system, that starts `exe`.
+    fn starting(exe: &str, proton: bool) -> Installed {
+        Installed { exe: Some(PathBuf::from(exe)), proton, ..Default::default() }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_windows_build_never_starts_the_linux_builds_program() {
+        assert_eq!(super::program_to_keep(&starting("game", false), "windows"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_linux_build_never_starts_the_windows_builds_program() {
+        assert_eq!(super::program_to_keep(&starting("game.exe", true), "linux"), None);
+    }
+
+    #[test]
+    fn an_update_on_the_same_system_keeps_the_program() {
+        assert_eq!(super::program_to_keep(&starting("game", false), assets::os_now()), Some(PathBuf::from("game")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_of_the_players_own_stays_when_the_system_changes() {
+        assert_eq!(super::program_to_keep(&starting("/opt/wrapper.sh", false), "windows"), Some(PathBuf::from("/opt/wrapper.sh")));
+    }
+
+    /// What an install falls back on when the AppImage of a release with `names` won't unpack.
+    fn tarball_of(names: &[&str]) -> Option<String> {
+        let url = |n: &str| format!("https://github.com/me/game/releases/download/v1/{n}");
+        let files: Vec<Value> = names.iter().map(|n| json!({ "name": n, "browser_download_url": url(n) })).collect();
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": files })).unwrap();
+        plain_build(&rel, "me/game", "x64", false).map(|a| a.name)
+    }
+
+    #[test]
+    fn an_appimage_that_does_not_unpack_gives_way_to_the_linux_tarball() {
+        let names = ["Game-1.0-x86_64.AppImage", "Game-1.0-linux-x64.tar.gz", "Game-server-1.0-linux-x64.tar.gz", "Game-1.0-windows-x64.tar.gz"];
+        assert_eq!(tarball_of(&names).as_deref(), Some("Game-1.0-linux-x64.tar.gz"));
+    }
+
+    #[test]
+    fn a_windows_tarball_never_stands_in_for_the_appimage() {
+        assert_eq!(tarball_of(&["Game-1.0-x86_64.AppImage", "Game-1.0-windows-x64.tar.gz"]), None);
+    }
+
+    #[test]
+    fn a_server_tarball_never_stands_in_for_the_appimage() {
+        assert_eq!(tarball_of(&["Game-1.0-x86_64.AppImage", "Game-server-1.0-linux-x64.tar.gz"]), None);
+    }
+
+    fn both_of_two_regions() -> Option<(assets::Asset, assets::Asset)> {
+        let (entry, rel) = two_regions();
+        both_builds(&entry, &rel.assets, "x64")
+    }
+
+    #[test]
+    fn a_first_install_of_a_release_with_both_asks_with_two_choices() {
+        let ask = linux_or_windows(both_of_two_regions(), "v1", None, true).unwrap().ask;
+        assert_eq!(ask.as_deref(), Some("PICK_BUILD|v1|Game-US-linux.tar.gz|Game-US-windows.zip"));
+    }
+
+    #[test]
+    fn the_answered_system_is_the_build_that_comes() {
+        let of = |system: &str| linux_or_windows(both_of_two_regions(), "v1", Some(system), true).map(|b| (b.os, b.asset.name, b.ask)).unwrap();
+        assert_eq!(of("linux"), ("linux", "Game-US-linux.tar.gz".into(), None));
+        assert_eq!(of("windows"), ("windows", "Game-US-windows.zip".into(), None));
+    }
+
+    #[test]
+    fn an_installed_game_is_not_asked_again() {
+        assert!(linux_or_windows(both_of_two_regions(), "v1", None, false).is_none());
+    }
+
+    #[test]
+    fn a_release_for_one_system_asks_nothing() {
+        assert!(linux_or_windows(None, "v1", None, true).is_none());
     }
 
     #[test]

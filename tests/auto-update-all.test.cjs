@@ -105,7 +105,7 @@ test('a game turned off in its Manage tab waits, even with the Settings switch o
 // The Updates card of a game's Manage tab, for a game with neither its own switch nor Pause on.
 function manageUpdates(settings, setup) {
   const c = switchContext(settings, { g: { repo: 'dev/hydro', tag: 'v1', auto_update: false } });
-  Object.assign(c, { isLab: () => false, isSF: () => false, fmtB: String, heldIds: () => new Set() });
+  Object.assign(c, { isLab: () => false, isSF: () => false, fmtB: String, heldIds: () => new Set(), twoBuilds: () => null });
   Object.assign(c.S, { easy: new Set(setup ? ['g'] : []), setup: setup ? { g: setup } : {} });
   vm.runInContext(fn(app, 'manageUpdateRows'), c);
   return c.manageUpdateRows('g', c.S.library.g).join('');

@@ -1393,6 +1393,7 @@ body.light .tv-badge.soon{color:#1a1400}
 .tv-sbadge small::before{content:"· "}
 /* A short green mark after a sheet item's label: "Newer" on the save made later when both changed, and "New option" on Setup Options. */
 .tv-newer{margin-left:12px;font-style:normal;font-size:19px;font-weight:700;color:#3ee08f}
+body.light .tv-newer{color:var(--ok)}
 /* A game's Saves page: the status leads it in its colour, then every save marked by where it's
    kept (account.js). */
 .tv-svs{--c:#8B97AA}

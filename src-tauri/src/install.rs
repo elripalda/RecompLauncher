@@ -1547,7 +1547,7 @@ pub fn find_installer(dir: &Path) -> Option<PathBuf> {
 
 /// An installer's file: a Windows Installer package, or a program (a Windows one too, on Linux)
 /// named like a setup that isn't a runtime's installer or an uninstaller.
-fn is_installer_file(p: &Path) -> bool {
+pub fn is_installer_file(p: &Path) -> bool {
     if mac_metadata(p) {
         return false;
     }
@@ -2752,7 +2752,6 @@ mod tests {
         assert!(looks_like_setup(Path::new("OpenGOAL-Launcher_2.11.2_x64_en-US.msi")));
         assert!(find_game_exe(&d, "windows", &["OpenGOAL Launcher"]).is_none());
         assert_eq!(crate::assets::kind("OpenGOAL-Launcher_2.11.2_x64_en-US.msi"), Some("msi"));
-        assert_eq!(crate::assets::describe("OpenGOAL-Launcher_2.11.2_x64_en-US.msi", "windows"), "Installer");
         // The compiler that comes with it is never the game.
         sparse(&d.join("goalc.exe"), 9_000_000);
         assert!(find_game_exe(&d, "windows", &["OpenGOAL Launcher"]).is_none());
