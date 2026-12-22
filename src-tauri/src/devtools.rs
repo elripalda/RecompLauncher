@@ -507,6 +507,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
             Ok(()) => items.push(ok(format!("{} named setup inputs; multidisc hashing deferred", p.inputs.len()))),
             Err(why) => items.push(err("Invalid named setup inputs", why)),
         }
+        items.extend(unread_sha256(&p.inputs));
     }
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
@@ -811,6 +812,15 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
         out.push(warn("\"prepare.keeps_copy\" without \"prepare.done\"", "List the files a finished build has, so the launcher can tell when it has to build again."));
     }
     out
+}
+
+/// An input's sha256 that nothing reads: only an update is checked against one (take_pick).
+fn unread_sha256(inputs: &[crate::inputs::Input]) -> Option<Item> {
+    let unread: Vec<String> = inputs.iter().filter(|i| i.role != "update" && !i.sha256.is_empty()).map(|i| format!("\"{}\"", i.id)).collect();
+    if unread.is_empty() {
+        return None;
+    }
+    Some(warn(format!("\"sha256\" isn't checked on {}", unread.join(", ")), "Only an input with role \"update\" is checked against it, so any file is taken here. For a copy of a game, list the known ones in \"dumps\"."))
 }
 
 /// prepare.version: ignored now. Every new release builds again by itself.
@@ -1154,6 +1164,16 @@ mod tests {
     fn a_check_by_a_games_own_file_needs_no_ids() {
         let c = crate::profile::Check { file: "data/sanctuary.pak".into(), ..Default::default() };
         assert_eq!(super::check_item(&c).level, "ok");
+    }
+
+    #[test]
+    fn a_sha256_nothing_reads_is_said() {
+        let input = |role: &str, sha: &str| serde_json::from_value::<crate::inputs::Input>(serde_json::json!({ "id": role, "label": role, "role": role, "sha256": sha })).unwrap();
+        let sha = "a".repeat(64);
+        let item = super::unread_sha256(&[input("update", &sha), input("dlc", &sha), input("game", "")]).unwrap();
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("\"dlc\"") && !item.text.contains("\"update\""), "{}", item.text);
+        assert!(super::unread_sha256(&[input("update", &sha), input("dlc", "")]).is_none());
     }
 
     #[test]

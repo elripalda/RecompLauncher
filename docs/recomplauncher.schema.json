@@ -130,7 +130,7 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{64}$",
-            "description": "The one known file (a title update): any other file is refused when it's picked."
+            "description": "With role update: the one known file, any other is refused when it's picked. With another role nothing checks it: use dumps for a copy of a game."
           }
         },
         "allOf": [
@@ -530,7 +530,7 @@
     },
     "exit_codes": {
       "type": "object",
-      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault).",
+      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault), and a code over 255 never arrives: the system keeps only its last 8 bits (252968961 comes in as 1). A Windows game played through Proton is told the same way.",
       "additionalProperties": {
         "type": "string"
       }
