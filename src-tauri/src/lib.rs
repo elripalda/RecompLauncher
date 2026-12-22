@@ -13295,34 +13295,71 @@ fn drive_of(p: &Path) -> String {
     }
 }
 
-/// A portable launcher started from a drive with another letter than last time (E: at home, F:
-/// at a friend's): every path in its library on that drive moves to the new letter.
+/// A portable launcher started somewhere else than last time: on a drive with another letter (E: at
+/// home, F: at a friend's), or from its folder moved elsewhere. The paths in its library follow it.
 fn portable_remap(dir: &Path) {
-    let Some(now) = exe_dir().map(|d| drive_of(&d)).filter(|d| !d.is_empty()) else { return };
+    let Some(now) = exe_dir() else { return };
+    follow_portable(dir, &now.to_string_lossy());
+}
+
+fn follow_portable(dir: &Path, now: &str) {
+    // Where the launcher was: its whole folder, or only its drive ("E:") from an older version.
     let mark = dir.join("portable-drive.txt");
-    let was = std::fs::read_to_string(&mark).map(|s| s.trim().to_ascii_uppercase()).unwrap_or_default();
-    if was.len() == 2 && was != now {
+    let was = std::fs::read_to_string(&mark).map(|s| s.trim().to_string()).unwrap_or_default();
+    if !was.is_empty() && was != now {
         let file = dir.join("library.json");
         if let Some(mut v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-            remap_drive(&mut v, &was, &now);
+            if was.len() > 2 {
+                remap_folder(&mut v, &was, now, &|p| Path::new(p).exists());
+            }
+            let (from, to) = (drive_of(Path::new(&was)), drive_of(Path::new(now)));
+            if !from.is_empty() && !to.is_empty() && from != to {
+                remap_drive(&mut v, &from, &to);
+            }
             if let Ok(b) = serde_json::to_vec_pretty(&v) {
                 let _ = std::fs::write(&file, b);
             }
         }
     }
-    let _ = std::fs::write(&mark, &now);
+    let _ = std::fs::write(&mark, now);
+}
+
+/// Every path in the launcher's old folder that's in its new one now. One that isn't there stayed
+/// behind, and is left as it is.
+fn remap_folder(v: &mut Value, was: &str, now: &str, there: &dyn Fn(&str) -> bool) {
+    each_text(v, &|s| {
+        if let Some(moved) = in_moved_folder(s, was, now).filter(|p| there(p)) {
+            *s = moved;
+        }
+    });
+}
+
+/// `path` as it is once the folder `was` has become `now`. None when it isn't in that folder.
+fn in_moved_folder(path: &str, was: &str, now: &str) -> Option<String> {
+    // Windows' paths go by either slash and in any case, others by exactly what they say.
+    let windows = !drive_of(Path::new(was)).is_empty() || was.starts_with(r"\\");
+    let slashes: &[char] = if windows { &['\\', '/'] } else { &['/'] };
+    let plain = |s: &str| if windows { s.replace('/', "\\").to_ascii_lowercase() } else { s.to_string() };
+    let (was, now) = (was.trim_end_matches(slashes), now.trim_end_matches(slashes));
+    let (folder, rest) = (path.get(..was.len())?, path.get(was.len()..)?);
+    let inside = plain(folder) == plain(was) && (rest.is_empty() || rest.starts_with(slashes));
+    inside.then(|| format!("{now}{rest}"))
 }
 
 fn remap_drive(v: &mut Value, was: &str, now: &str) {
-    match v {
-        Value::String(s) => {
-            // Game names and settings are strings too; two bytes can split a Unicode character.
-            if s.get(..2).is_some_and(|drive| drive.eq_ignore_ascii_case(was)) && (s.len() == 2 || matches!(s.as_bytes()[2], b'\\' | b'/')) {
-                *s = format!("{now}{}", &s[2..]);
-            }
+    each_text(v, &|s| {
+        // Game names and settings are strings too; two bytes can split a Unicode character.
+        if s.get(..2).is_some_and(|drive| drive.eq_ignore_ascii_case(was)) && (s.len() == 2 || matches!(s.as_bytes()[2], b'\\' | b'/')) {
+            *s = format!("{now}{}", &s[2..]);
         }
-        Value::Array(a) => a.iter_mut().for_each(|x| remap_drive(x, was, now)),
-        Value::Object(o) => o.values_mut().for_each(|x| remap_drive(x, was, now)),
+    });
+}
+
+fn each_text(v: &mut Value, change: &dyn Fn(&mut String)) {
+    match v {
+        Value::String(s) => change(s),
+        Value::Array(a) => a.iter_mut().for_each(|x| each_text(x, change)),
+        Value::Object(o) => o.values_mut().for_each(|x| each_text(x, change)),
         _ => {}
     }
 }
@@ -13371,7 +13408,7 @@ fn make_portable(st: State<'_, App>, target: String) -> Res<String> {
     if st.dir != data {
         copy(&st.dir, &data)?;
     }
-    let _ = std::fs::write(data.join("portable-drive.txt"), drive_of(&to));
+    let _ = std::fs::write(data.join("portable-drive.txt"), to.to_string_lossy().as_bytes());
     *PORTABLE_MADE.lock().unwrap() = Some(to.clone());
     Ok(to.to_string_lossy().into())
 }
@@ -14651,6 +14688,76 @@ mod tests {
         let mut paths = json!(["E:", "e:\\Games\\Game.exe", "E:/Games/data", "D:\\Games", "E:relative", "E::label", "Elsewhere", {"folder": "E:/nested", "number": 2}]);
         super::remap_drive(&mut paths, "E:", "F:");
         assert_eq!(paths, json!(["F:", "F:\\Games\\Game.exe", "F:/Games/data", "D:\\Games", "E:relative", "E::label", "Elsewhere", {"folder": "F:/nested", "number": 2}]));
+    }
+
+    #[test]
+    fn portable_folder_remap_only_changes_paths_inside_the_folder() {
+        let mut paths = json!(["E:\\Recomp\\Library\\harbor", "e:/recomp/Library", "E:\\Recomp", "E:\\Recomp2\\x", "E:\\Other", "D:\\Recomp\\x", "E:\\Recom", "ゼルダの伝説", {"folder": "E:\\Recomp\\遊ぶ"}]);
+        super::remap_folder(&mut paths, "E:\\Recomp", "D:\\Games\\Recomp", &|_| true);
+        let moved = json!(["D:\\Games\\Recomp\\Library\\harbor", "D:\\Games\\Recomp/Library", "D:\\Games\\Recomp", "E:\\Recomp2\\x", "E:\\Other", "D:\\Recomp\\x", "E:\\Recom", "ゼルダの伝説", {"folder": "D:\\Games\\Recomp\\遊ぶ"}]);
+        assert_eq!(paths, moved);
+    }
+
+    #[test]
+    fn portable_folder_remap_knows_a_whole_drive_and_a_linux_folder() {
+        assert_eq!(super::in_moved_folder("E:\\Library\\harbor", "E:\\", "F:\\").as_deref(), Some("F:\\Library\\harbor"));
+        assert_eq!(super::in_moved_folder("/media/a/Recomp/Library", "/media/a/Recomp", "/media/b/Recomp").as_deref(), Some("/media/b/Recomp/Library"));
+        assert_eq!(super::in_moved_folder("/media/a/recomp/Library", "/media/a/Recomp", "/media/b/Recomp"), None);
+    }
+
+    /// A portable launcher in `base/old` that has started there, with a game in its folder and one
+    /// outside it. Gives `base`.
+    fn portable_launcher(name: &str) -> std::path::PathBuf {
+        let base = std::env::temp_dir().join(format!("rl-portable-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let old = base.join("old");
+        for folder in [old.join("data"), old.join("Library/harbor"), base.join("elsewhere")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let library = json!({"harbor": old.join("Library/harbor"), "racer": base.join("elsewhere")});
+        std::fs::write(old.join("data/library.json"), library.to_string()).unwrap();
+        super::follow_portable(&old.join("data"), &old.to_string_lossy());
+        base
+    }
+
+    fn library_after_a_start_in(folder: &std::path::Path) -> Value {
+        super::follow_portable(&folder.join("data"), &folder.to_string_lossy());
+        serde_json::from_slice(&std::fs::read(folder.join("data/library.json")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_portable_launcher_moved_to_another_folder_keeps_its_games() {
+        let base = portable_launcher("moved");
+        let new = base.join("new place");
+        std::fs::rename(base.join("old"), &new).unwrap();
+        let library = library_after_a_start_in(&new);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(library, json!({"harbor": new.join("Library/harbor"), "racer": base.join("elsewhere")}));
+    }
+
+    #[test]
+    fn a_game_left_in_the_portable_launchers_old_folder_is_still_known_there() {
+        let base = portable_launcher("left");
+        let (old, new) = (base.join("old"), base.join("new"));
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::rename(old.join("data"), new.join("data")).unwrap();
+        let library = library_after_a_start_in(&new);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(library["harbor"], json!(old.join("Library/harbor")));
+    }
+
+    #[test]
+    fn a_portable_launcher_that_only_noted_its_drive_still_follows_the_letter() {
+        let d = std::env::temp_dir().join(format!("rl-portable-letter-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("library.json"), json!(["E:\\Recomp Library\\harbor"]).to_string()).unwrap();
+        std::fs::write(d.join("portable-drive.txt"), "E:").unwrap();
+        super::follow_portable(&d, "F:\\Tools\\RecompLauncher");
+        let library = std::fs::read_to_string(d.join("library.json")).unwrap();
+        let mark = std::fs::read_to_string(d.join("portable-drive.txt")).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(serde_json::from_str::<Value>(&library).unwrap(), json!(["F:\\Recomp Library\\harbor"]));
+        assert_eq!(mark, "F:\\Tools\\RecompLauncher");
     }
 
 
