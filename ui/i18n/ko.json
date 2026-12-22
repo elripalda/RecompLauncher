@@ -4286,5 +4286,7 @@
  "{console} edition": "{console} 에디션",
  "Also on {consoles}": "{consoles}에도 있음",
  "To play another, use Options → Change Edition…": "다른 에디션을 플레이하려면 옵션 → 에디션 변경…",
- "To play another, use \"…\" → Change Edition…": "다른 에디션을 플레이하려면 \"…\" → 에디션 변경…"
+ "To play another, use \"…\" → Change Edition…": "다른 에디션을 플레이하려면 \"…\" → 에디션 변경…",
+ "Update Plugins Automatically": "플러그인 자동 업데이트",
+ "New versions install on their own. One that asks to do more waits for you.": "새 버전이 자동으로 설치됩니다. 더 많은 일을 하려는 버전은 사용자의 확인을 기다립니다."
 }

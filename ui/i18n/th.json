@@ -4286,5 +4286,7 @@
  "{console} edition": "ฉบับ {console}",
  "Also on {consoles}": "มีบน {consoles} ด้วย",
  "To play another, use Options → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ ตัวเลือก → เปลี่ยนฉบับ…",
- "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…"
+ "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…",
+ "Update Plugins Automatically": "อัปเดตปลั๊กอินอัตโนมัติ",
+ "New versions install on their own. One that asks to do more waits for you.": "เวอร์ชันใหม่จะติดตั้งเอง เวอร์ชันที่ขอทำมากกว่าเดิมจะรอคุณ"
 }

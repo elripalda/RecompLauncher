@@ -4286,5 +4286,7 @@
  "{console} edition": "Edição {console}",
  "Also on {consoles}": "Também em {consoles}",
  "To play another, use Options → Change Edition…": "Para jogar outra, usa Opções → Mudar de edição…",
- "To play another, use \"…\" → Change Edition…": "Para jogar outra, usa \"…\" → Mudar de edição…"
+ "To play another, use \"…\" → Change Edition…": "Para jogar outra, usa \"…\" → Mudar de edição…",
+ "Update Plugins Automatically": "Atualizar plugins automaticamente",
+ "New versions install on their own. One that asks to do more waits for you.": "As novas versões instalam-se sozinhas. Uma que pede para fazer mais espera por ti."
 }

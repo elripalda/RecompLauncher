@@ -4036,5 +4036,7 @@
  "{console} edition": "Έκδοση {console}",
  "Also on {consoles}": "Επίσης για {consoles}",
  "To play another, use Options → Change Edition…": "Για να παίξεις άλλη, πήγαινε Επιλογές → Αλλαγή έκδοσης…",
- "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…"
+ "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…",
+ "Update Plugins Automatically": "Αυτόματη ενημέρωση πρόσθετων",
+ "New versions install on their own. One that asks to do more waits for you.": "Οι νέες εκδόσεις εγκαθίστανται μόνες τους. Όποια ζητά να κάνει περισσότερα σε περιμένει."
 }

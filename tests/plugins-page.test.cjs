@@ -12,9 +12,12 @@ const tf = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
 // test puts in place stay.
 const invoke = () => new Promise(() => {});
 
+const emptyDoc = { addEventListener() {}, getElementsByClassName: () => [] };
+
 // plugins.js loaded in a sandbox of its own, with S and the window's other parts it uses.
 function load(S, extra = {}) {
-  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, document: { addEventListener() {} }, T: { event: { listen() {} } }, addEventListener() {} }, extra));
+  const watcher = class { observe() {} };
+  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, MutationObserver: watcher, document: emptyDoc, T: { event: { listen() {} } }, addEventListener() {} }, extra));
   vm.runInContext(src, ctx);
   return ctx;
 }
@@ -22,14 +25,14 @@ function load(S, extra = {}) {
 const plugin = { enabled: true, here: true, sites: [], manifest: { id: 'saves-sync', name: 'Saves Sync', version: '1.0.0', author: 'Ada', permissions: ['notify'] } };
 const group = (title, inner, extra = '') => `<section data-group="${title}"><h3>${title}</h3>${extra}${inner}</section>`;
 const row = (b, s, ctl) => `<div class="set-row"><b>${b}</b><span>${s}</span>${ctl}</div>`;
-const sw = () => '<button class="switch"></button>';
+const sw = (k, on, label, act = 'toggle') => `<button class="switch" aria-checked="${on}" data-act="${act}" data-k="${k}"></button>`;
 
 // The page drawn, and the fold's toggle, with this document behind them.
 // `installed`: the plugins installed; `cat`: the signed list as kept; `tab`, `kind`, `q`: what the
-// player picked on the page.
-function settings(doc = {}, { installed = [plugin], cat = { state: 'ok', plugins: [] }, tab = 'inst', kind = '', q = '' } = {}) {
-  const S = { os: 'linux', view: 'home', settings: { ui: {}, library_dir: '/games' } };
-  const ctx = load(S, { document: Object.assign({ addEventListener() {} }, doc) });
+// player picked on the page; `auto`: Update Plugins Automatically.
+function settings(doc = {}, { installed = [plugin], cat = { state: 'ok', plugins: [] }, tab = 'inst', kind = '', q = '', auto = false } = {}) {
+  const S = { os: 'linux', view: 'home', settings: { ui: {}, library_dir: '/games', plugins_auto: auto } };
+  const ctx = load(S, { document: Object.assign({}, emptyDoc, doc) });
   S.plugins = { all_off: false, plugins: installed };
   S.plugCat = cat;
   vm.runInContext(`plugTab = ${JSON.stringify(tab)}; plugKind = ${JSON.stringify(kind)}; plugQ = ${JSON.stringify(q)};`, ctx);
@@ -84,6 +87,51 @@ test('Safety holds only Turn Off Every Plugin', () => {
   const safety = section(settings().draw(), 'Safety');
   assert.equal(safety.match(/class="set-row"/g).length, 1);
   assert.match(safety, /Turn Off Every Plugin/);
+});
+
+test('Updates has Update Plugins Automatically, off at first', () => {
+  const updates = section(settings().draw(), 'Updates');
+  assert.match(updates, /Update Plugins Automatically[^]*aria-checked="false" data-act="toggle" data-k="plugins_auto"/);
+});
+
+test('Update Plugins Automatically shows on once it is on', () => {
+  assert.match(section(settings({}, { auto: true }).draw(), 'Updates'), /aria-checked="true" data-act="toggle" data-k="plugins_auto"/);
+});
+
+test('Updates comes before Safety', () => {
+  const html = settings().draw();
+  assert.ok(html.indexOf('data-group="Updates"') < html.indexOf('data-group="Safety"'));
+});
+
+// The plugin pages in the window, as plugins.js tells the launcher about them: `frames` changes, then
+// `redrawn()` is the window noticing.
+function pages(frames) {
+  const told = [];
+  const ears = {};
+  const watcher = class { constructor(f) { ears.redrawn = f; } observe() {} };
+  const say = (cmd, args) => { if (cmd === 'plugin_pages_open') told.push([...args.ids]); return new Promise(() => {}); };
+  load({ os: 'linux', view: 'home', settings: { ui: {} } }, { invoke: say, MutationObserver: watcher, document: Object.assign({}, emptyDoc, { getElementsByClassName: () => frames }) });
+  return { told, redrawn: () => ears.redrawn() };
+}
+
+test('the launcher is told at start that no plugin page is open', () => {
+  assert.deepEqual(pages([]).told, [[]]);
+});
+
+test('the launcher is told when a plugin page opens and closes', () => {
+  const frames = [];
+  const p = pages(frames);
+  frames.push({ dataset: { id: 'saves-sync' } });
+  p.redrawn();
+  frames.pop();
+  p.redrawn();
+  assert.deepEqual(p.told, [[], ['saves-sync'], []]);
+});
+
+test('a redraw with the same plugin pages tells the launcher nothing', () => {
+  const p = pages([{ dataset: { id: 'saves-sync' } }]);
+  p.redrawn();
+  assert.deepEqual(p.told, [['saves-sync']]);
 });
 
 test('For Developers comes after Safety', () => {

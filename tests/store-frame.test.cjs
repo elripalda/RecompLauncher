@@ -22,6 +22,7 @@ function launcher(pageCode, invoke = () => new Promise(() => {})) {
   const document = {
     addEventListener() {},
     createElement: () => frameFor(),
+    getElementsByClassName: () => frames,
     body: { append(f) { f.isConnected = true; frames.push(f); f.start(); } },
   };
   // A frame whose page is the SDK and pageCode, in a context of its own.
@@ -43,7 +44,7 @@ function launcher(pageCode, invoke = () => new Promise(() => {})) {
   const later = (f, ms) => { const h = setTimeout(f, ms); if (ms >= 10000) h.unref(); return h; };
   const ctx = vm.createContext({
     S, window: {}, t: String, tf, esc, N_: String, URL, setTimeout: later, clearTimeout, document, invoke,
-    T: { event: { listen() {} } }, $$: () => frames,
+    T: { event: { listen() {} } }, $$: () => frames, MutationObserver: class { observe() {} },
     addEventListener: (type, h) => { if (type === 'message') hostHears.push(h); },
   });
   vm.runInContext(read('ui/stores.js'), ctx);
