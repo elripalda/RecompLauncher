@@ -16,9 +16,9 @@ const BOTH = { linux: 'Game-linux.tar.gz', windows: 'Game-windows.zip' };
 function page({ os = 'linux', proton = true, game = {}, both = BOTH } = {}) {
   const c = vm.createContext({
     S: { os, settings: { proton }, library: { g: Object.assign({ id: 'g', name: 'Game', repo: 'dev/game', tag: 'v1' }, game) }, updInfo: {}, easy: new Set(), setup: {}, jobs: {} },
-    asked: [], sent: [], modals: [], window: {},
+    shown: [], asked: [], sent: [], modals: [], window: {},
     t: (x) => x, tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String,
-    byId: () => null, buildPill: () => '', render: () => {}, dlArgs: () => {}, showTab: () => {},
+    byId: () => null, buildPill: () => '', render: () => {}, dlArgs: () => {}, showTab: (k) => { c.shown.push(k); },
     isLab: () => false, isSF: () => false, fmtB: String, heldIds: () => new Set(), autoUpdateAll: () => false, autoUpdates: () => false,
     modal: (html, onClick) => { c.modals.push({ html, onClick }); },
   });
@@ -39,6 +39,14 @@ test('Change Build is there on Linux when the release has both builds', async ()
   const c = page();
   await c.loadBuilds('g');
   assert.match(c.rows(), /data-act="build"/);
+});
+
+test('the open Manage tab is drawn again when the answer comes', async () => {
+  const manage = app.match(/\['(\w+)', t\('Manage'\)/)[1];
+  const c = page();
+  Object.assign(c.S, { view: 'game', arg: 'g', tab: manage });
+  await c.loadBuilds('g');
+  assert.deepEqual([...c.shown], [manage]);
 });
 
 test('Change Build is gone when the release has a build for one system', async () => {

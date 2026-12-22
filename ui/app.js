@@ -9278,7 +9278,7 @@ async function loadBuilds(id) {
   now.asked = invoke('release_builds', { id }).catch(() => null).then((builds) => {
     const changed = !!builds !== !!now.builds;
     now.builds = builds;
-    if (changed && S.view === 'game' && S.arg === id && S.tab === 'manage') showTab('manage');
+    if (changed && S.view === 'game' && S.arg === id && S.tab === 'installed') showTab('installed');
   });
   return now.asked;
 }
