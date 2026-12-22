@@ -91,6 +91,11 @@ For raw copies, put the file name after
    - **Several games, or one game for several consoles: `games`.** A release that plays more
      than one game lists each in `games`, with the `args` that start it straight into that game,
      and each game's own `console`: the pack's consoles are worked out from them.
+     Tell the developer to make artwork for the pack itself and add it in the developer hub on
+     recomplauncher.com: a cover (600×900), a backdrop (1920×620 or bigger), a logo (PNG with a
+     see-through background), an icon (512×512) and a grid, the wide picture (920×430). Its games
+     need none: each gets its art from the game it's paired with. Without its own art, the pack
+     shows a collage of its games' covers. In DEVELOPERS.md: "Make artwork for the pack itself".
      When it's the same game from different consoles' copies, it's one game in editions: every
      entry gets a `console`, and the others name the first one in `edition_of`. Keep the ids
      recomplauncher.com already shows for the release's games: installs, saves and play time
