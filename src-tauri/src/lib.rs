@@ -2997,7 +2997,7 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
 // ---------- shortcuts and Steam ----------
 
 /// What a game's shortcut is made of: its name, icon, and the program it starts straight away
-/// (None: through the launcher).
+/// (None: through the launcher, the default).
 struct ShortcutParts {
     name: String,
     icon: Option<PathBuf>,
@@ -3009,12 +3009,20 @@ async fn shortcut_parts(st: &App, id: &str) -> Res<ShortcutParts> {
     // The player's icon (Customize) or the list's, else the game's program.
     let icon = game_art(st, id, &g).await.icon;
     let name = shown_name(st, id, &g).await;
-    // Straight to the game unless the player asked for shortcuts through the launcher (Settings),
-    // or the game can only be started by the launcher for now.
-    let direct_on = !st.lib.lock().unwrap().settings.ui.get("shortcut_launcher").and_then(Value::as_bool).unwrap_or(false);
-    // One game of several always goes through the launcher (it picks the game, and counts its time).
-    let direct = if direct_on && game_of(st, id).is_none() { direct_start(st, id, &g) } else { None };
+    let direct = shortcut_program(st, id, &g);
     Ok(ShortcutParts { name, icon, direct })
+}
+
+/// The program a new shortcut starts by itself. None, the default: it goes through the launcher, so
+/// the game gets its setup check, cloud saves, play time and shader. Settings can make shortcuts
+/// direct, for front ends like RetroBat.
+fn shortcut_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    let direct_on = st.lib.lock().unwrap().settings.ui.get("shortcut_direct").and_then(Value::as_bool).unwrap_or(false);
+    // One game of several always goes through the launcher (it picks the game, and counts its time).
+    if !direct_on || game_of(st, id).is_some() {
+        return None;
+    }
+    direct_start(st, id, g)
 }
 
 fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool, menu_too: bool) -> Result<Vec<shortcuts::Made>, Error> {
