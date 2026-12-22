@@ -30,11 +30,12 @@ async function crashWindow(code, secs, log, os = 'windows') {
   return { html, error: m ? m[1] : '' };
 }
 
-// How games mark an error: the shapes in the logs of the crash reports.
+// How games mark an error: the shapes in the logs of the crash reports. What they say here is
+// nothing the window explains in words of its own.
 for (const line of [
-  '[ERROR] The runtime can\'t find the game\'s disc files in:',
-  '2026-12-08 14:21:33.523 ERROR: This is not a disc image.',
-  '[2026-12-15 01:14:39.675] [error] [core] [t59493] Cannot read rom/default.xex',
+  '[ERROR] The runtime ended before its first frame',
+  '2026-12-08 14:21:33.523 ERROR: Bad number in line 12.',
+  '[2026-12-15 01:14:39.675] [error] [core] [t59493] Unknown opcode 1f at 82004a10',
   '[   0.273318] Core <Critical> core/core.cpp:Load:412: Failed to obtain loader',
   'ninja: error: loading \'build.ninja\': The system cannot find the file specified.',
   'STOP: this CPU lacks instruction sets the game\'s code uses: AVX',
