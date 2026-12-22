@@ -48,6 +48,27 @@ test('the player\'s games first, last played first, then Catalog games with 4K a
   assert.ok(!list.some((x) => x.a.id === 'd'));
 });
 
+// Its clock at half past three in the afternoon, with the real i18n.js: the player's Clock setting
+// (Settings > Appearance), and the language the launcher is in.
+function saverClock(setting) {
+  const c = { navigator: { languages: ['en'] }, document: { documentElement: { lang: 'en' }, querySelectorAll: () => [] }, Date: class extends Date { constructor() { super(2000, 0, 1, 15, 30); } } };
+  c.window = c;
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui/i18n.js'), 'utf8'), c);
+  c.setClock(setting);
+  vm.runInContext(phone.match(/^  const psClock = .*$/m)[0] + ';this.psClock = psClock;', c);
+  return c.psClock();
+}
+
+test('its clock follows the 24-hour setting', () => {
+  assert.equal(saverClock('24'), '15:30');
+});
+
+test('and the 12-hour one, or the language\'s own', () => {
+  assert.match(saverClock('12'), /^3:30.PM$/);
+  assert.match(saverClock(''), /^3:30.PM$/);
+});
+
 test('a button, Back, a key or a touch wakes it and does nothing else', () => {
   assert.match(phone, /function bpPad\(b, kind\) \{\n    if \(!bp\) return false;\n    if \(psStir\(\)\) return true;/);
   assert.match(phone, /function bpSysBack\(\) \{\n    if \(psStir\(\)\) return;/);

@@ -4199,7 +4199,7 @@
     }
     return null;
   }
-  const psClock = () => new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' });
+  const psClock = () => new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' }));
   function psShow(item, im) {
     const box = PS.el, calm = still();
     const pics = box.querySelector('.ps-pics');
