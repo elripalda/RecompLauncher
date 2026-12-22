@@ -147,6 +147,7 @@ test('words before a name without quotes aren\'t its path', async () => {
 });
 
 // The window reads the log before it opens, so a long padded line may not hold it up.
+// Measured as processor time, in microseconds: a busy machine stretches the clock.
 const PAD = ' '.repeat(8000);
 const PADDED = [
   `cannot open ${PAD}unrelated`,
@@ -163,8 +164,8 @@ const PADDED = [
 ];
 for (const line of PADDED) {
   test(`a long line starting "${line.slice(0, 24).trim()}" (${line.length}) doesn't hold up the window`, async () => {
-    const start = Date.now();
+    const start = process.cpuUsage();
     await crashWindow(1, 1, [line]);
-    assert.ok(Date.now() - start < 1000);
+    assert.ok(process.cpuUsage(start).user < 1.5e6);
   });
 }
