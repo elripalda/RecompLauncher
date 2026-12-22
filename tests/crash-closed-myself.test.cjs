@@ -52,3 +52,25 @@ test('running out of video memory isn\'t offered as closed by the player', async
   const html = await crashWindow(1, 300, ['vk: allocation failed: VK_ERROR_OUT_OF_DEVICE_MEMORY']);
   assert.ok(!html.includes(MINE));
 });
+
+const CRASHES = [
+  ['#437', '12:40:01 [crash] The game stopped at one of its own checks (svcBreak(reason=0, info=722c6ae77c, size=4) at 700817018c'],
+  ['#497', '[hos BaseProcExecutor1] CRASH: beside it, thread 12'],
+  ['#1116', '[2026-12-06 08:54:08.911] [critical] [core] [t17108] [FATAL] Call to invalid or unregistered function at guest address 0x80000000'],
+  ['#1130', '[recomp FATAL] call to 00040000: no function starts there (lr=801C0B34)'],
+  ['#592', '[crash] ReTri stopped because of an error'],
+  ['a fatal error', 'FATAL ERROR: Can\'t open texsheet \'mtl/global.tsh\''],
+  ['a failed assertion', 'assertion failed: x > 0'],
+  ['Vulkan\'s loader', '[vulkan loader] error: Invalid physicalDevice'],
+];
+for (const [what, line] of CRASHES) {
+  test(`${what} isn't offered as closed by the player`, async () => {
+    assert.ok(!(await crashWindow(3, 141, [line])).includes(MINE));
+  });
+}
+
+for (const line of ['non-fatal: could not read the controller', 'NON-FATAL: no controller', 'a non-fatal error was skipped', 'memory  32690 MB of RAM; commit limit 37554 MB (RAM and page file)', '[crash] handler installed']) {
+  test(`"${line}" is no crash, so it can be how the game closes`, async () => {
+    assert.ok((await crashWindow(1, 40, [line])).includes(MINE));
+  });
+}
