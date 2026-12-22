@@ -460,6 +460,48 @@ test('the open game\'s achievements and boards are asked for again, the others w
   assert.equal(stripAsk.size, 0);
 });
 
+// refreshState with the core's answer held back, to change things while it's on its way.
+function stateRead() {
+  const answers = [];
+  const names = ['setClock', 'applyEasySkip', 'libraryUnsaved', 'gameSetKey', 'loadGameSets', 'expandLib', 'renewSupport'];
+  const c = vm.createContext({
+    S: { settings: { theme: 'old' }, settingsMissing: false, library: {}, jobs: {} }, ENDED: {},
+    document: { body: { classList: { toggle() {} } } },
+    invoke: () => new Promise((ok) => answers.push((theme) => ok({ settings: { theme } }))),
+    ...Object.fromEntries(names.map((n) => [n, () => {}])),
+  });
+  vm.runInContext(fn('refreshState'), c);
+  return { c, S: c.S, answers };
+}
+
+test('a setting changed while the state is read stays changed', async () => {
+  const { c, S, answers } = stateRead();
+  const run = c.refreshState();
+  S.settings = { theme: 'new' };
+  answers[0]('old');
+  await run;
+  assert.equal(S.settings.theme, 'new');
+});
+
+test('a setting changed during two state reads stays changed after both', async () => {
+  const { c, S, answers } = stateRead();
+  const runs = [c.refreshState(), c.refreshState()];
+  S.settings = { theme: 'new' };
+  answers.forEach((answer) => answer('old'));
+  await Promise.all(runs);
+  assert.equal(S.settings.theme, 'new');
+});
+
+test('of two state reads at once, the later answer still counts', async () => {
+  const { c, S, answers } = stateRead();
+  const runs = [c.refreshState(), c.refreshState()];
+  answers[0]('first');
+  await runs[0];
+  answers[1]('second');
+  await runs[1];
+  assert.equal(S.settings.theme, 'second');
+});
+
 test('F5 while a folder opens in the file browser doesn\'t call it off', async () => {
   const opened = [];
   const c = vm.createContext({ FB: { path: 'old', sel: -1, loading: true }, fbRows: () => [], fbGo: async (p) => { opened.push(p); } });
