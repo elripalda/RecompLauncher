@@ -1,39 +1,48 @@
-name: Tab bar try-out
+name: Big Picture cost try-out
 on:
   push:
     branches: [claude/project-thread-anblte-ios-tabtry]
 permissions:
   contents: write
+concurrency:
+  group: tryout
+  cancel-in-progress: true
 jobs:
   try:
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-15]
+        image: [macos-15, xcode-27]
     steps:
       - uses: actions/checkout@v6
-      - name: Build and picture each variant
+      - name: The pages to measure
         run: |
           set -eu
-          case "${{ matrix.image }}" in macos-15) x=$(ls -d /Applications/Xcode_26.3*.app | head -1);; *) x=$(ls -d /Applications/Xcode_27*.app | grep -vi beta | tail -1);; esac
+          while read -r name sha; do [ -n "$name" ] || continue
+            mkdir -p "src/$name"; curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$sha" | tar xz -C "src/$name" --strip-components 1; ls "src/$name/ui" | head -3
+          done < perf/pages.txt
+      - name: Measure
+        run: |
+          set -eu
+          first=$(ls src | head -1)
+          x=$(node "src/$first/tools/ios-sim/xcode.cjs" | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
           sudo xcode-select -s "$x"; xcodebuild -version
-          mkdir -p Tabs.app out; cp Info.plist Tabs.app/
-          xcrun -sdk iphonesimulator swiftc main.swift -target "$(uname -m)-apple-ios16.4-simulator" -o Tabs.app/Tabs
+          mkdir -p Perf.app out; cp perf/Info.plist Perf.app/
+          xcrun -sdk iphonesimulator swiftc -parse-as-library perf/main.swift -target "$(uname -m)-apple-ios16.4-simulator" -o Perf.app/Perf 2>/dev/null || xcrun -sdk iphonesimulator swiftc perf/main.swift -target "$(uname -m)-apple-ios16.4-simulator" -o Perf.app/Perf
+          codesign --force --sign - Perf.app
           ver=$(xcrun -sdk iphonesimulator --show-sdk-version)
-          xcrun simctl list runtimes
-          id=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices,v=process.argv[1].split(".")[0];const all=Object.entries(d).filter(([k])=>k.includes("iOS-"+v+"-")).flatMap(([k,l])=>l.map(x=>({...x,k})));const p=all.find(x=>/^iPhone 1[67]$/.test(x.name))||all.find(x=>/^iPhone/.test(x.name));console.error(p.name,p.k);console.log(p.udid)' "$ver")
+          rt=$(xcrun simctl list runtimes -j | node -e 'const r=JSON.parse(require("fs").readFileSync(0)).runtimes.filter(x=>x.isAvailable&&/iOS/.test(x.name)),v=process.argv[1].split(".")[0];const p=r.filter(x=>x.version.split(".")[0]===v).pop()||r.pop();console.error(p.name);console.log(p.identifier)' "$ver")
+          id=$(xcrun simctl create perf com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max "$rt")
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
-          xcrun simctl install "$id" Tabs.app
-          for v in a e h i j k l m n o p q r; do
-            SIMCTL_CHILD_OUT="$PWD/out/$v.txt" SIMCTL_CHILD_VARIANT=$v perl -e "alarm 60; exec @ARGV" xcrun simctl launch --terminate-running-process "$id" test.tabs || continue
-            sleep 7
-            perl -e "alarm 40; exec @ARGV" xcrun simctl io "$id" screenshot --type=jpeg "out/$v.jpg" || true
+          xcrun simctl install "$id" Perf.app
+          grep -v '^$' perf/plan.txt | while read -r name mode variants; do
+            perl -e "alarm 900; exec @ARGV" node perf/perf.cjs "src/$name" "$mode" out "$id" "$name" "$variants" </dev/null || true
           done
-      - name: Keep the pictures
+      - name: Keep the results
         if: always()
         run: |
-          git config user.name tabs; git config user.email tabs@users.noreply.github.com
-          git checkout --orphan pics; git add -f out; git commit -qm "Pictures" out
+          git config user.name tryout; git config user.email tryout@users.noreply.github.com
+          git checkout --orphan pics; git rm -rq --cached . ; git add -f out; git commit -qm "Results" out
           git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-${{ matrix.image }}"
