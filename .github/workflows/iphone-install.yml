@@ -53,7 +53,10 @@ jobs:
           ls -la out
       - name: It starts and answers
         if: matrix.name != 'Intel Mac'
-        run: echo '{"do":"look"}' | "out/${{ matrix.file }}" | tee /dev/stderr | grep -q '"phone"'
+        run: |
+          echo '{"do":"look"}' | "out/${{ matrix.file }}" > out/said.txt
+          cat out/said.txt
+          grep -q '"phone"' out/said.txt
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.file }}
