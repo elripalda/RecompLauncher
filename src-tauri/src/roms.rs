@@ -982,6 +982,17 @@ pub fn sheet_data_tracks(p: &Path) -> Option<Vec<PathBuf>> {
     folded(p).map(|set| set.data)
 }
 
+/// The files a copy's bytes are in: a sheet's data tracks, in disc order, or the file itself.
+/// Empty for a sheet whose data tracks aren't beside it.
+pub fn data_files(p: &Path) -> Vec<PathBuf> {
+    sheet_data_tracks(p).unwrap_or_else(|| vec![p.to_path_buf()])
+}
+
+/// Said when a sheet's data tracks aren't beside it: there's nothing of the disc to read.
+pub fn no_tracks_said(sheet: &Path) -> String {
+    format!("The disc's track files (.bin) aren't beside that .{}. Keep them in the same folder, with the names it lists.", ext_of(sheet))
+}
+
 /// Every file a .cue, .gdi or .m3u names that's there: its tracks (and an .m3u's discs with theirs).
 /// None for any other file.
 pub fn sheet_files(p: &Path) -> Option<Vec<PathBuf>> {

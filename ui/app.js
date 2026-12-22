@@ -3347,15 +3347,34 @@ async function loadCounts(force) {
   // An All Reviews window that's open takes the new score too.
   for (const w of document.querySelectorAll('.scrim')) if (w.rvaRedraw) w.rvaRedraw();
 }
+// Games whose kept reviews are from before the player's own review changed (reviewChanged): the
+// site itself is asked, whoever asks, until it has answered.
+const REVIEWS_OLD = new Set();
 async function loadReports(id, force) {
+  const fresh = !!force || REVIEWS_OLD.has(id);
   S.reports[id] = S.reports[id] && S.reports[id] !== 'loading' ? S.reports[id] : 'loading';
-  try { S.reports[id] = keepGoneOut(id, await invoke('play_reports', { id, force: !!force })); } catch (e) { S.reports[id] = { error: true, counts: {}, items: [] }; }
+  try {
+    const rep = await invoke('play_reports', { id, force: fresh });
+    S.reports[id] = keepGoneOut(id, rep);
+    if (fresh && !rep.offline) REVIEWS_OLD.delete(id);
+  } catch (e) {
+    // What the page already had stays: a failed ask doesn't take everyone's reviews off it.
+    if (!S.reports[id] || S.reports[id] === 'loading') S.reports[id] = { error: true, counts: {}, items: [] };
+  }
   if (S.view === 'game' && S.arg === id && S.tab === 'overview') refreshGame();
+  if (window.phoneRefresh) window.phoneRefresh();
 }
-// A review the player deleted stays off the screen. The website's lists can be a few minutes old
-// (its cache keeps reviews for up to 5, counts for up to 2), so a list fetched right after could
-// bring it back. For 10 minutes, or until a list comes without it, it's left out of what's fetched
-// and its answer counts one less than when it was deleted.
+// A game's page opens: reviews that couldn't be had after the player's own changed are asked for
+// again. Ones not here at all are asked for by the page itself.
+function retryReviews(id) {
+  const kept = S.reports[id];
+  if (REVIEWS_OLD.has(id) && kept && kept !== 'loading') loadReports(id);
+}
+// A review the player deleted stays off the screen. The website's lists can be old: Cloudflare keeps
+// reviews and counts for 5 minutes and can send an older copy while it gets a new one. The launcher
+// asks past that after a delete, but the ask can fail or a later one can get the old copy, which
+// would bring the review back. For 10 minutes, or until a list comes without it, it's left out of
+// what's fetched and its answer counts one less than when it was deleted.
 const GONE_MS = 10 * 60e3;
 function reviewGone(id) {
   const all = S.reviewGone || (S.reviewGone = {}), g = all[id];
@@ -7626,6 +7645,7 @@ function go(view, arg, fromEl) {
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
   if (view === 'home') homeMaybe();
+  if (view === 'game') retryReviews(arg);
   if (view === 'saves' && window.loadSavesAll) window.loadSavesAll();
   if (view === S.view && arg === S.arg) { if (view === 'game' && S.nextTab) { S.tab = S.nextTab; S.nextTab = null; } return render(true); }
   // Another page: a menu of the one being left goes with it. Ctrl+F and "/" (Discover) and an
@@ -7673,6 +7693,7 @@ function back() {
   closeMenu();
   const b = S.back.pop();
   if (!b) return go('home');
+  if (b.view === 'game') retryReviews(b.arg);
   const main = $('#main'), cur = main.firstElementChild;
   const swap = () => {
     back.busy = false;

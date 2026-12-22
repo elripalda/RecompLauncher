@@ -98,6 +98,8 @@ through us, and every release you publish reaches players the next time the laun
   release has counts as your game's name. `launcher` isn't a tool word: many games ship as
   `MyGame-Launcher.exe` or `MyGame-launcher.zip`, so the launcher takes those for the game. Don't
   name a tool only `launcher`; give it one of the tool words.
+  Which file the launcher takes from a release, case by case, is in
+  [release-file-cases.json](release-file-cases.json), which it tests against.
 - **Checked on the way in.** GitHub keeps a SHA-256 of every file you upload, and the launcher
   checks the download against it before installing. You don't have to do anything.
 - **Updates keep what the game made.** An update unpacks over the game's folder, so saves,
@@ -1655,6 +1657,23 @@ the player agrees to the vendor's license:
 Only a file with `dumps` is read whole on setup: the launcher compares its CRC32 and shows
 "Matches the verified USA disc". Any other file is checked by its `check` only, so a 20 GB
 package isn't read just to set it up. Take the values from Redump. A copy that doesn't match still works; the player just doesn't get the badge.
+
+A `.cue`, `.gdi` or `.m3u` copy is read through its data tracks, in disc order, not as the sheet
+file: the size is their total and the CRC32 is of their bytes one after the other. On a disc
+with one data track (most PlayStation discs) those are Redump's values for the track. Redump
+lists each track by itself, so for a disc with several data tracks (Dreamcast), join them in disc
+order and take the size and CRC32 of the result. Audio tracks aren't part of it. A sheet whose
+tracks aren't beside it can't be read whole, so it can't be matched.
+
+```json
+{
+  "id": "game",
+  "label": "Your dump of the USA release: pick the .cue file, with its .bin tracks beside it.",
+  "formats": [{ "type": "file" }],
+  "check": { "iso9660": "SLUS_007.97" },
+  "dumps": [{ "name": "USA", "size": 516237312, "crc32": "d1c2e3f4" }]
+}
+```
 
 ## Controllers and Big Picture mode
 
