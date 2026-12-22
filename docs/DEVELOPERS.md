@@ -1410,9 +1410,8 @@ then shows none of its own while your game runs. Without this, players can see t
 - It holds with Easy Setup skipped too, and on Windows for a game started outside the launcher.
 - A Windows build played through Proton or Wine can't normally reach Discord, so the launcher's
   status shows there.
-- When a player turns your status off in your game, Discord shows nothing for it. Leave this out if
-  your game has no Discord status of its own, or has it off by default: most
-  players would then see nothing.
+- It's for every game with a Discord status of its own, on or off by default. While it's off in your
+  game, Discord shows nothing for it. Leave this out if your game has no Discord status.
 
 ## Preparation and verification
 
