@@ -131,13 +131,13 @@ test('every console the Library offers keeps when picked, and finds a game', () 
   }
 });
 
-test('the phone groups a pack under each of its consoles, with a hollow dot before its count', () => {
+test('the phone groups a pack under each of its consoles, with their dots before its count', () => {
   const c = load([GDE, SOLO]);
   c.list = [c.byId('gde'), c.byId('solo')];
   c.byDl = () => 0;
   const at = vm.runInContext(`(() => { ${['conColor', 'conDot', 'conMark'].map((name) => line(phone, name)).join('\n')} ${fn(phone, 'consoles')} return { groups: consoles(list), marks: list.map(conMark) }; })()`, c);
   assert.deepEqual([...at.groups].map((g) => [g.k, g.list.length]).sort(), [['n64', 1], ['ps2', 1], ['x360', 1]]);
-  assert.equal(at.marks[0], '<i class="ph-dot many"></i>');
+  assert.match(at.marks[0], /^<span class="con-dots"><i class="con-dot" style="--c:#3d7dd8"><\/i><i class="con-dot" style="--c:#5dc21e"><\/i><\/span>$/);
   assert.match(at.marks[1], /--c:#e2453c/);
 });
 
@@ -177,7 +177,7 @@ test('on the desktop, a pack\'s page has that line above its name', () => {
   Object.assign(c.S, { mods: {}, setup: {} });
   c.gameTabs = () => [];
   vm.runInContext(fn(app, 'edKick') + fn(app, 'pageGame'), c);
-  assert.match(c.pageGame('gde'), /<div class="gp-name"><span class="kick ed-kick"><span class="con-line has-tip" tabindex="0"><i class="con-dot pack"><\/i><span class="con-name">2 Consoles</);
+  assert.match(c.pageGame('gde'), /<div class="gp-name"><span class="kick ed-kick"><span class="con-line has-tip" tabindex="0"><span class="con-dots">(?:<i class="con-dot" [^>]+><\/i>){2}<\/span><span class="con-name">2 Consoles</);
 });
 
 test('in Big Picture, a controller reaches a pack\'s consoles on its page, and focus opens their names', () => {
@@ -203,6 +203,14 @@ test('a pack on one console has no list on its page', () => {
 test('a pack\'s page names every console, past the eight a tile\'s list stops at', () => {
   const c = load([pack('p', '', Array.from({ length: 12 }, (_, i) => 'con' + i))]);
   assert.equal(c.consoleLine(c.byId('p'), 'con-line', '', { page: true }).match(/class="con-row"/g).length, 12);
+});
+
+test('a pack on many consoles shows three dots, and its count has no "+N"', () => {
+  const c = load([pack('p', '', Array.from({ length: 12 }, (_, i) => 'con' + i))]);
+  const line = c.consoleLine(c.byId('p'));
+  const dots = line.match(/<span class="con-dots">(.*?)<\/span>/)[1];
+  assert.equal(dots.match(/class="con-dot"/g).length, 3);
+  assert.match(line, /<span class="con-name">12 Consoles<\/span><span class="con-tip"/);
 });
 
 test('Console Labels on Covers: a pack on several consoles wears no one console\'s label', () => {

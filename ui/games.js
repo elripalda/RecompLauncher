@@ -302,23 +302,24 @@ function editionConsoles(a, { page = false, tv = false } = {}) {
   const tvHint = t('To play another, use Options → Change Edition…');
   const hint = !shown ? '' : tv ? tvHint : t('To play another, use "…" → Change Edition…');
   const list = tv && !page ? [] : rows;
-  return { pack: false, cons, label, head: t('Editions'), rows: list, edition: { played: mine, hint } };
+  return { cons, counted: !mine, label, head: t('Editions'), rows: list, edition: { played: mine, hint } };
 }
 
-// The console line of a pack on several consoles: how many, with their names as its list. null for
-// any other game.
+// The console line of a pack on several consoles: their dots and how many, with their names as its
+// list. null for any other game.
 function packConsoles(a) {
   if (!manyConsoles(a)) return null;
-  const rows = shownConsoles(a).map((con) => ({ con, name: '' }));
-  return { pack: true, cons: [], label: consoleWords(a), head: '', rows };
+  const cons = shownConsoles(a);
+  const rows = cons.map((con) => ({ con, name: '' }));
+  return { cons, counted: true, label: consoleWords(a), head: '', rows };
 }
 
 // What a tile's console line says, only from what the catalog sends: a game's console, every
 // edition's, every version's (the Catalog's Games view) or, for a pack's own tile, its games': the
 // one they share, or "5 Consoles" with their names as the list.
-// { pack, cons, label, head, rows }: `pack` is a pack on several consoles, `rows` the list its hover
-// or focus opens ([] when the line already says it all), `head` that list's heading. null when the
-// line is off or there's no console.
+// { cons, counted, label, head, rows }: `counted` when the label already says how many, `rows` the
+// list its hover or focus opens ([] when the line already says it all), `head` that list's heading.
+// null when the line is off or there's no console.
 // A game in several editions adds `edition` (see editionConsoles). `where`: { page } for the game
 // page's line, { tv } in Big Picture.
 function tileConsoles(a, where = {}) {
@@ -337,17 +338,21 @@ function tileConsoles(a, where = {}) {
   // The Games view's tile drops its "N versions" line, so the list keeps the count and every version.
   const versions = !!vg && vg.list.length > 1;
   const head = versions ? tn(vg.list.length, '1 version', '{n} versions') : '';
-  return { pack: false, cons, label: originName(cons[0]), head, rows: versions || cons.length > 1 ? rows : [] };
+  return { cons, counted: false, label: originName(cons[0]), head, rows: versions || cons.length > 1 ? rows : [] };
 }
 
 // A console's dot; `played`: the edition the player plays, ringed so it reads without its colour.
-const conDot = (o, played = false) => (conIdOk(o) ? `<i class="con-dot${played ? ' played' : ''}" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>` : '<i class="con-dot pack"></i>');
+const conDot = (o, played = false) => `<i class="con-dot${played ? ' played' : ''}" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>`;
+// The dots of several consoles, overlapping a little; `played` as above.
+const conDots = (cons, played = '') => `<span class="con-dots">${cons.map((o) => conDot(o, !!played && o === played)).join('')}</span>`;
+// The most dots a line shows.
+const CON_DOTS = 3;
 // One row of the list: a console, then the version's or edition's name if it has one.
 function conRow(r) {
   return `<span class="con-row">${conDot(r.con, !!r.played)}<b>${esc(originName(r.con))}</b>${r.name ? `<small>${esc(r.name)}</small>` : ''}</span>`;
 }
-// The line itself: a dot per console (three at most), the first one's name and "+N" for the rest,
-// or a hollow dot for a pack on several consoles. `cls`: con-line on the desktop, tv-con in Big
+// The line itself: a dot per console (CON_DOTS at most), then the first one's name and "+N" for the
+// rest, or how many there are. `cls`: con-line on the desktop, tv-con in Big
 // Picture. `id`: for the tile's aria-describedby, so a screen reader reads the line and its list with the game's name. `where`:
 // { page } for a game page's line (only a game in several editions and a pack on several consoles
 // have one), { tv } in Big Picture.
@@ -356,11 +361,9 @@ function consoleLine(a, cls = 'con-line', id = '', where = {}) {
   if (!m) return '';
   const ed = m.edition;
   // The edition played is the last of its stack, so it keeps its dot when there are more than three.
-  const cons = ed ? m.cons.slice(-3) : m.cons.slice(0, 3);
-  const dots = m.pack ? conDot('') : `<span class="con-dots">${cons.map((o) => conDot(o, !!ed && o === ed.played)).join('')}</span>`;
-  // Before an edition is picked, "2 editions" already counts them.
-  const counted = !!ed && !ed.played;
-  const more = m.cons.length > 1 && !counted ? `<span class="con-more">${esc(tf('+{n}', { n: m.cons.length - 1 }))}</span>` : '';
+  const cons = ed ? m.cons.slice(-CON_DOTS) : m.cons.slice(0, CON_DOTS);
+  const dots = conDots(cons, ed ? ed.played : '');
+  const more = m.cons.length > 1 && !m.counted ? `<span class="con-more">${esc(tf('+{n}', { n: m.cons.length - 1 }))}</span>` : '';
   const head = m.head ? `<span class="con-head">${esc(m.head)}</span>` : '';
   // A long list stops at CON_ROWS and says how many more, so it fits on the screen over the tile;
   // a pack's page names every console.
@@ -383,7 +386,7 @@ function editionBar(a) {
   const m = conLineOn() ? editionConsoles(a) : null;
   if (!m) return '';
   const played = m.edition.played;
-  const dots = `<span class="con-dots">${m.cons.map((o) => conDot(o, o === played)).join('')}</span>`;
+  const dots = conDots(m.cons, played);
   const others = m.cons.filter((o) => o !== played).map(originName);
   const named = played ? `<b>${esc(tf('{console} edition', { console: originName(played) }))}</b>` : '';
   const also = played && others.length ? `<em>·</em>${esc(tf('Also on {consoles}', { consoles: listOf(others) }))}` : '';

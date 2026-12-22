@@ -92,9 +92,10 @@ test('a game of a pack shows its own console, not the pack\'s', () => {
   assert.match(html, /<span class="s"><span>Part of GHClassic<\/span>/);
 });
 
-test('a pack on several consoles says how many, with a hollow dot', () => {
+test('a pack on several consoles says how many, with their dots as a game in several editions has', () => {
   const html = run('tile(pack, { sub: "By Noah" })', { pack });
-  assert.match(html, /<i class="con-dot pack"><\/i><span class="con-name">2 Consoles<\/span>/);
+  assert.match(html, /<span class="con-dots"><i class="con-dot" style="--c:#3d7dd8"><\/i><i class="con-dot" style="--c:#5dc21e"><\/i><\/span><span class="con-name">2 Consoles<\/span>/);
+  assert.doesNotMatch(html, /con-more/);
   assert.match(html, /<span class="s">By Noah/);
 });
 
@@ -106,7 +107,7 @@ test('a pack whose games share one console says its name, with no list', () => {
   const same = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2', name: 'Guitar Hero II' }] };
   const html = run('tile(same, {})', { same });
   assert.equal(lineOf(html, 'con-line'), 'PlayStation 2');
-  assert.doesNotMatch(html, /con-tip|has-tip|con-dot pack/);
+  assert.doesNotMatch(html, /con-tip|has-tip/);
 });
 
 test('a pack with no known console has no console line', () => {

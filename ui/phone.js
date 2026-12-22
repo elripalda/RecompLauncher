@@ -301,8 +301,8 @@
   const ownApp = (id) => String(id).startsWith('android:');
   const conColor = (k) => CONSOLE_COLORS[k] || CONSOLE_COLORS.other;
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${conColor(k)}"></i>`;
-  // The dot before a game's console: its colour, or a hollow one for a pack on several.
-  const conMark = (a) => (manyConsoles(a) ? '<i class="ph-dot many"></i>' : oneConsole(a) ? conDot(oneConsole(a)) : '');
+  // What stands before a game's console: its dot, or a pack's several (games.js conDots).
+  const conMark = (a) => (manyConsoles(a) ? conDots(shownConsoles(a).slice(0, CON_DOTS)) : oneConsole(a) ? conDot(oneConsole(a)) : '');
   const sizeOf = (a) => a.android_size || '';
   const devName = (a) => (devOf(a) || {}).name || a.author || '';
   const stateOf = (a) => status(a);
