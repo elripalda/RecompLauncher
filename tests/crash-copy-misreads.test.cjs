@@ -123,3 +123,48 @@ for (const line of NOT_WRONG) {
     assert.ok(!html.includes(WRONG_COPY));
   });
 }
+
+for (const line of ['game.z64 failed validation', 'main.dol failed validation', 'ROM header validation failed', 'disc image failed validation', 'validation failed: \'game.z64\'']) {
+  test(`"${line}" is a wrong copy`, async () => {
+    assert.ok((await crashWindow(1, 1, [line])).includes(WRONG_COPY));
+  });
+}
+
+for (const line of ['image shader validation failed', 'save.bin failed validation', 'shader_cache.bin failed validation', 'textures.pak failed validation', 'validation failed: C:\\g\\save.bin']) {
+  test(`"${line}" isn't about the copy`, async () => {
+    assert.ok(!(await crashWindow(1, 1, [line])).includes(WRONG_COPY));
+  });
+}
+
+for (const line of ['failed to open "My Games/game.iso"', 'failed to open file "My Games/The Game/game.iso"', 'cannot open "The game.iso"', 'cannot open C:\\game.iso']) {
+  test(`${line} is a missing file`, async () => {
+    assert.ok((await crashWindow(1, 1, [line])).includes(couldntFind('game.iso')));
+  });
+}
+
+test('words before a name without quotes aren\'t its path', async () => {
+  assert.ok(!(await crashWindow(1, 1, ['failed to open a socket for game.iso'])).includes('part of your copy of the game.'));
+});
+
+// The window reads the log before it opens, so a long padded line may not hold it up.
+const PAD = ' '.repeat(30000);
+const PADDED = [
+  `cannot open ${PAD}unrelated`,
+  `cannot open the${PAD}disc${PAD}image${PAD}unrelated`,
+  `cannot open ${':'.repeat(30000)}unrelated`,
+  `cannot open ${'/'.repeat(30000)}unrelated`,
+  `game.iso${PAD}unrelated`,
+  `game.iso file${PAD}is${PAD}unrelated`,
+  `ROM${PAD}file${PAD}unrelated`,
+  `validation failed: ${PAD}unrelated`,
+  'validation failed: '.repeat(3000),
+  'cannot open '.repeat(5000),
+  'a'.repeat(60000),
+];
+for (const line of PADDED) {
+  test(`a long line starting "${line.slice(0, 24).trim()}" (${line.length}) doesn't hold up the window`, async () => {
+    const start = Date.now();
+    await crashWindow(1, 1, [line]);
+    assert.ok(Date.now() - start < 1000);
+  });
+}
