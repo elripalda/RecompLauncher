@@ -453,3 +453,25 @@ test('the lifted cover is drawn together with its picture, not dark first', () =
   assert.deepEqual(when, { loading: 'eager', decoding: 'sync', el: made }, 'asked for before it goes on the page');
   assert.equal(made.style.left + made.style.top + made.style.width + made.style.height, '1px2px3px4px');
 });
+
+// A grid of 100 games, seven to a row, five rows drawn; the one at `at` is on.
+function growing(os, at, list = 100) {
+  const { c } = page(os);
+  const el = {}, drawn = Array.from({ length: 35 }, (_, i) => ({ contains: (x) => x === el && i === at }));
+  const g = { dataset: { lazy: 'z1' }, children: drawn, added: 0, insertAdjacentHTML(_, html) { this.added = html.split('|').length - 1; }, removeAttribute() {} };
+  el.closest = () => g;
+  c.TV.gridShown = {};
+  c.poster = () => '|';
+  c.games = Array.from({ length: list }, (_, i) => ({ id: 'g' + i }));
+  vm.runInContext(fn('growGrid') + "\nLAZY.set('z1', { list: games, key: 'k', opts: {}, shown: 35, cols: 7, sig: 's' });", c);
+  c.growGrid(el);
+  return g.added;
+}
+
+test('on an iPhone a step down a long list builds one row, and three always follow', () => {
+  assert.equal(growing('ios', 13), 0, 'three rows follow already');
+  assert.equal(growing('ios', 14), 7);
+  assert.equal(growing('ios', 34), 21, 'a jump to the last row');
+  assert.equal(growing('ios', 14, 38), 3, 'no more than there are');
+  assert.equal(growing('android', 14), 42);
+});

@@ -1222,7 +1222,10 @@
     if (!L) return;
     const i = [...g.children].findIndex((c) => c.contains(el));
     if (i < L.shown - L.cols * 3) return;
-    const from = L.shown, next = L.list.slice(from, from + L.cols * 6);
+    // An iPhone or iPad takes just enough for three to follow: one for each step down, so no single
+    // step has six rows to build.
+    const rows = ios() ? Math.ceil((i + 1 + L.cols * 3 - L.shown) / L.cols) : 6;
+    const from = L.shown, next = L.list.slice(from, from + L.cols * rows);
     L.shown += next.length;
     TV.gridShown[L.sig] = L.shown;
     g.insertAdjacentHTML('beforeend', next.map((a, j) => (L.opts.item ? L.opts.item(a, from + j) : poster(a, L.key + ':' + a.id))).join(''));
