@@ -429,6 +429,7 @@ test('the players\' leaderboard on screen is asked for again', async () => {
   const A = { by: 'points', region: '', country: '', places: {}, pboards: { 'points||': { total: 1 }, 'score||': { total: 1 } } };
   const c = vm.createContext({
     A, window: {}, redraw() {}, loadStatus() {}, same: () => false,
+    uniq: (l) => [...new Set(l)], gamesOnScreen: () => [], forgetGames() {}, stripAsk: new Set(),
     invoke: async (cmd) => { asked.push(cmd); return { total: 2 }; },
   });
   const indented = (name) => ach.match(new RegExp(`^  async function ${name}\\([^]*?^  }`, 'm'))[0];
@@ -439,6 +440,24 @@ test('the players\' leaderboard on screen is asked for again', async () => {
   assert.deepEqual(asked, ['prof_board']);
   assert.deepEqual(Object.keys(A.pboards), ['points||']);
   assert.equal(A.pboards['points||'].total, 2);
+});
+
+test('the open game\'s achievements and boards are asked for again, the others when they open', async () => {
+  const asked = [];
+  const A = { by: 'points', region: '', country: '', bgame: 'board', pboards: {}, games: { open: {}, board: {}, other: {} }, web: { open: {}, other: {} } };
+  const stripAsk = new Set(['other']);
+  const c = vm.createContext({
+    A, window: {}, stripAsk, loadStatus() {}, uniq: (l) => [...new Set(l)], gamesOnScreen: () => ['open'],
+    load: (id, fresh) => asked.push(`list:${id}:${fresh}`), loadWeb: (id) => asked.push(`web:${id}`),
+  });
+  const again = ach.match(/^ {2}window\.achStatusAgain = [^]*?(?=^ {2}\/\/)/m)[0];
+  const forget = refresh.match(/^function forgetGames\([^]*?^}/m)[0];
+  vm.runInContext([ach.match(/^ {2}const pkey = .*$/m)[0], forget, again].join('\n'), c);
+  c.window.achStatusAgain();
+  assert.deepEqual(asked, ['list:open:true', 'web:open', 'list:board:true']);
+  assert.deepEqual(Object.keys(A.games), ['open', 'board']);
+  assert.deepEqual(Object.keys(A.web), ['open']);
+  assert.equal(stripAsk.size, 0);
 });
 
 test('F5 while a folder opens in the file browser doesn\'t call it off', async () => {
