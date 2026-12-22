@@ -12,7 +12,11 @@ Some recomps also need keys or other files from your own console. The launcher n
 
 ## Does it cost anything?
 
-No. The launcher is free and open source under the GPL v3, and so is every recomp listed on it. Accounts are free and optional.
+No. The launcher is free and open source under the GPL v3. The recomps listed on it are free too, and each developer picks the license for their own code. Accounts are free and optional.
+
+## Why are only open source recomps listed?
+
+Recomps are built on work that other people shared, and when the code is in a public git repo as normal files, not in a source zip, anyone can look at what a program does before running it. We don't check every project's code ourselves, so a listing doesn't mean we did: see [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 
 ## What systems does it run on?
 
