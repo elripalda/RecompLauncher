@@ -129,6 +129,11 @@ struct Device: Encodable {
   let model: String
 }
 
+struct Heat: Encodable {
+  let heat: String
+  let low: Bool
+}
+
 // The bar says when its size changed without anyone asking (the phone turned, an iPad's window was
 // resized), so the page can be told its new room.
 final class FrameBar: UITabBar {
@@ -874,6 +879,21 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
       let now = UIDevice.current
       invoke.resolve(Device(system: "\(now.systemName) \(now.systemVersion)", model: model))
     }
+  }
+
+  // How warm the device is, in Apple's four steps, and whether it saves power: both slow it down,
+  // so the record of how Big Picture keeps up carries them (ui/ios-pace.js).
+  @objc public func heat(_ invoke: Invoke) throws {
+    let now = ProcessInfo.processInfo
+    let word: String
+    switch now.thermalState {
+    case .nominal: word = "normal"
+    case .fair: word = "warm"
+    case .serious: word = "hot"
+    case .critical: word = "too hot"
+    @unknown default: word = "not known"
+    }
+    invoke.resolve(Heat(heat: word, low: now.isLowPowerModeEnabled))
   }
 }
 

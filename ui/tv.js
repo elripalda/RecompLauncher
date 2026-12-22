@@ -3801,7 +3801,7 @@
     if (!keep) TV.inUntil = mobile() && !calm() ? performance.now() + 600 : 0;
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
     const prevScroll = keep ? TV.scrollY || 0 : 0;
-    const v = TV.view;
+    const v = TV.view, began = performance.now();
     // An iPhone or iPad: a page opened anew has its first rows again, or those up to the game you go
     // back to (backTo). With every row ever scrolled past, the Catalog took longer to open each time.
     if (!keep && ios()) TV.gridShown = {};
@@ -3903,7 +3903,7 @@
     if (v === 'home') sponsWatch();
     dropLazy();
     // Its colours after, so they're the new page's own until it's in (setTone).
-    if (hold) { revealOver(fresh, hold); tone(); }
+    if (hold) { revealOver(fresh, hold, began); tone(); }
   }
   // An iPhone or iPad: each page sits in a pane of its own, the screen's size and not scaled, which
   // the graphics chip keeps as one picture at the screen's own pixels. The page in it is laid out
@@ -3935,8 +3935,10 @@
   // painted while it waits. At no opacity its pane wasn't painted until it began to show, a whole
   // screen of painting in the first frame of its fade.
   const HELD = 0.001;
-  function revealOver(st, old) {
+  function revealOver(st, old, began) {
     const R = { st, pane: paneOf(st), old, under: paneOf(old), started: false };
+    // How long it takes goes in the launcher's record (ios-pace.js).
+    R.pace = window.iosPace ? window.iosPace(TV.view, began) : null;
     R.shown = new Promise((ok) => { R.onShown = ok; });
     R.done = new Promise((ok) => { R.onDone = ok; });
     TV.reveal = R;
@@ -3955,6 +3957,7 @@
       if (!R.pane.isConnected) { revealEnd(R); return; }
       R.started = true;
       TV.revealing = true;
+      if (R.pace) R.pace.in();
       // A refresh of the page waits until it's in (draw).
       TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + CLEAR_LEAD + REVEAL_MS + 60);
       R.pane.style.opacity = '';
@@ -3974,6 +3977,7 @@
     if (TV.reveal !== R) return;
     TV.reveal = null;
     TV.revealing = false;
+    if (R.pace) R.pace.end();
     const after = TV.afterReveal;
     TV.afterReveal = null;
     if (after) after();
