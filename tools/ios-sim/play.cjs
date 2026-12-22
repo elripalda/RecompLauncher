@@ -111,6 +111,9 @@ function standInStore() {
   run('xcrun', ['clang', '-target', 'arm64-apple-ios16.4-simulator', '-isysroot', sdk, '-fobjc-arc', '-fmodules', path.join(__dirname, 'store.m'), '-o', path.join(store, 'Store')]);
   run('codesign', ['--force', '--sign', '-', store]);
   sim(['install', udid, store], { timeout: 300000 });
+  // iOS asks the player before one app opens another. There's no hand here to say yes, so it's said
+  // up front, both ways.
+  for (const [from, scheme, to] of [[bundle, 'altstore-classic', 'test.store'], ['test.store', 'recomplauncher', bundle]]) sim(['spawn', udid, 'defaults', 'write', 'com.apple.launchservices.schemeapproval', `${from}-->${scheme}`, to], { mayFail: true });
 }
 
 // First-time setup, up to its page about games.
