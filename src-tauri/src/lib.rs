@@ -10566,7 +10566,7 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
             failed += 1;
             continue;
         };
-        let (age, offline) = (f.age, f.offline);
+        let (age, mut offline) = (f.age, f.offline);
         let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
         // The store let out a release the list on disk doesn't have yet (behind_store): the release
         // checked for the build this game plays (a Linux or Mac build can have its own), as the
@@ -10574,8 +10574,10 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         let approved = checked_tag(&g, entry);
         let behind = behind_store(&rels, approved.as_slice(), age);
         if behind && !force {
-            if let Some(newer) = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()) {
+            let fresh = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok();
+            if let Some((newer, still_offline)) = fresh.and_then(|f| Some((serde_json::from_value(f.data).ok()?, f.offline))) {
                 rels = newer;
+                offline = still_offline;
                 if let Some(app) = app {
                     let _ = app.emit("releases-fresh", json!({ "repo": repo }));
                 }
@@ -11082,6 +11084,11 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
 /// age); only recomps never looked at before are asked for, a few per launch, one at a time.
 #[tauri::command]
 async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String, bool>> {
+    builds_here(&st, ids).await
+}
+
+/// What build_check answers. Its own function so tests can ask it without a window.
+async fn builds_here(st: &App, ids: Vec<String>) -> Res<HashMap<String, bool>> {
     const NEW_PER_LAUNCH: usize = 5;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let (os, arch) = (assets::os_now(), assets::arch_now());
@@ -11102,7 +11109,19 @@ async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String
             }
             None => continue,
         };
-        let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        // A list that's old by now can't say a release is gone.
+        let old = f.offline || f.age >= catalog::RELEASES_FRESH;
+        let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        // The store's release can be older than the list. Unknown until the project has answered.
+        if let (StorePick::Missing, Some(t)) = (store_pick(entry, os, &rels), catalog_tag_for(entry, os)) {
+            if asked >= NEW_PER_LAUNCH || net::offline() {
+                continue;
+            }
+            asked += 1;
+            if catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, old, false).await.is_err() {
+                continue;
+            }
+        }
         let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
         let has = match store_pick(entry, os, &rels) {
             StorePick::Release(_) => Some(true),
