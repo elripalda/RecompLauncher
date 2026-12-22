@@ -12,7 +12,7 @@ const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { compareVersions } = require('../ios-sim/devices.cjs');
+const devices = require('../ios-sim/devices.cjs');
 const { certificate: makeCertificate } = require('./cert.cjs');
 
 const arg = (name, or = '') => { const at = process.argv.indexOf('--' + name); return at >= 0 ? process.argv[at + 1] || '' : or; };
@@ -92,15 +92,10 @@ function unpacked(from, game) {
 const certificate = (name, team, pass) => makeCertificate(path.join(out, 'work'), name, team, pass);
 
 async function main() {
-  const types = JSON.parse(sim(['list', 'devicetypes', '--json'])).devicetypes;
-  const sdk = execFileSync('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-version'], { encoding: 'utf8' }).trim();
-  const runtimes = JSON.parse(sim(['list', 'runtimes', '--json'])).runtimes.filter((r) => r.isAvailable && /iOS/.test(r.name));
-  const runtime = runtimes.sort((a, b) => compareVersions(b.version, a.version)).find((r) => compareVersions(r.version, sdk) <= 0) || runtimes[0];
-  const can = new Set((runtime.supportedDeviceTypes || []).map((t) => t.identifier));
-  const phones = types.filter((t) => (!can.size || can.has(t.identifier)) && /^iPhone \d+$/.test(t.name)).sort((a, b) => Number(b.name.slice(7)) - Number(a.name.slice(7)));
-  const type = types.find((t) => t.name === arg('device')) || phones[0];
-  say(`${type.name}, ${runtime.name} ${runtime.version} (SDK ${sdk})`);
-  udid = sim(['create', 'games', type.identifier, runtime.identifier]);
+  const types = devices.offered(JSON.parse(sim(['list', 'runtimes', '--json'])), JSON.parse(sim(['list', 'devicetypes', '--json'])), devices.readSize);
+  const type = types.find((t) => t.name === arg('device')) || devices.pick(types)[0];
+  say(`${type.name}, iOS ${type.os}`);
+  udid = sim(['create', 'games', type.id, type.runtime]).split('\n').pop();
   sim(['boot', udid], { timeout: 300000 });
   sim(['bootstatus', udid, '-b'], { timeout: 900000 });
   const log = fs.openSync(path.join(out, 'log.txt'), 'w');
