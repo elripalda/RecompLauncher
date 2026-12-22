@@ -10,6 +10,8 @@ opens it from there. This folder is the part that does it. It's built on
 1. **Set up, once.** iOS only opens code signed with the player's own Apple ID. AltStore or SideStore
    signed the launcher with a certificate, and hands it over when asked
    (`recomplauncher://certificate?...`). It stays in the iPhone's keychain.
+   `status` says until when iOS opens the launcher (`opens`, 7 days with a free Apple ID), so it can
+   ask for a refresh in time.
 2. **Get.** The launcher downloads the game's `.ipa` and unpacks it (`src/ios_games.rs`). `RLGames.m`
    changes its program into something another app can load, signs all of it, and moves it to
    `Documents/Applications/<game>.app`. Its saves go in `Documents/Data/Application/<game>`.
