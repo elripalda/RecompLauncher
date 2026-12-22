@@ -73,13 +73,12 @@ through us, and every release you publish reaches players the next time the laun
   and then runs it, and what players start never changes ([Ship one program](#releases), like
   [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
   Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
-- **On Linux, a tarball and an AppImage of the same folder.** A `.tar.gz`, `.tar.xz` or `.tar.zst`
-  (for example `MyRecomp-v1.2.0-Linux-x64.tar.xz`). Build it once, portably, so it runs on older
-  systems too: in a GitHub Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK.
-  Then pack that one folder both ways. Either way the game plays from a plain folder (see
-  [AppImages](#appimages)), and players who want a single file to keep get the AppImage. So both
-  have to run from wherever they're unpacked: see
-  [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
+- **On Linux, one AppImage.** Build it portably, so it runs on older systems too: in a GitHub
+  Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK. The launcher unpacks it and
+  plays the game from a plain folder (see [AppImages](#appimages)), so it has to run from wherever
+  it's unpacked: see [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
+  A tarball (`.tar.gz`, `.tar.xz` or `.tar.zst`) is only a backup, for when there's no AppImage or
+  it won't unpack.
 - **One folder on top is fine.** A zip with everything inside `MyRecomp-v1.2.0/` is unwrapped, so
   your program lands in the game's folder either way.
 - **Keep extras out of the way.** Files with `debug`, `symbols`, `pdb` or `source` in the name, and
@@ -185,7 +184,7 @@ These workarounds keep coming up. Each one breaks something for players, so a re
 `recomplauncher.json` that uses one is sent back. The way to do it instead is next to each.
 
 - **An installer, or a separate setup program the player has to run.** The launcher never runs an
-  `.msi` or a setup `.exe`, so the game doesn't play by itself. Ship a zip (on Linux, a tarball and
+  `.msi` or a setup `.exe`, so the game doesn't play by itself. Ship a zip or a `.7z` (on Linux,
   an AppImage) with one program that builds from the player's copy if it needs to and then runs
   the game, declared as [`prepare`](#prepare-your-own-setup-step), like LostOdysseyRecomp and
   Longshot. See [Releases that install cleanly](#releases-that-install-cleanly) and
@@ -282,8 +281,7 @@ a game a launcher looks after:
 - **A mount is read-only and moves.** Every start mounts the image at a new `/tmp/.mount_*` path,
   and nothing can be written there. A game or setup step that writes next to itself (a settings
   file, a cache, a downloaded SDK) stops with "Read-only file system", and a path saved during one
-  run points nowhere the next time. An unpacked folder stays put and can be written to, like your
-  tarball's.
+  run points nowhere the next time. An unpacked folder stays put and can be written to.
 - **Updates, saves and mods need files they can reach.** The launcher updates a game file by file
   and all at once (an update that's cut off leaves the game exactly as it was), keeps a game's
   `{data}`, settings and saves with it, backs saves up and syncs them, and installs mods into the
@@ -291,8 +289,7 @@ a game a launcher looks after:
 - **Nothing to mount, nothing left behind.** Play starts the game straight away, with no mount
   first, and a crash never leaves a mount hanging.
 
-So your AppImage is, for the launcher, a way to ship the same folder as your tarball. It has to run
-from that folder: see [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
+So your AppImage is, for the launcher, a way to ship a folder. It has to run from that folder: see [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
 
 - The AppImage's contents (`AppRun`, `usr/`, the `.desktop` file, an embedded
   `recomplauncher.json`) become the game's folder.
@@ -362,8 +359,7 @@ says they're the same.
 
 #### Your AppImage has to run unpacked
 
-Pack the same folder as your tarball, and make sure it runs from wherever it's unpacked. If your
-tarball does, the AppImage made from the same folder does too.
+Make sure the folder you pack into your AppImage runs from wherever it's unpacked.
 
 Try it the way the launcher runs it, from a terminal in some other folder:
 
@@ -1831,7 +1827,7 @@ Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you c
 
 - **Tag every release with a version** (`v1.2.0`) and attach the builds to the GitHub release, not just to the README or Actions.
 - **Ship one program, and keep it the one players start.** Don't ship a builder that makes the game's program. If the game has to be built on the player's PC, the program you ship (`MyRecomp.exe`) builds it and then runs it, and the player never sees the built binary. Don't name it "builder", "compiler" or the like, and never change what the player starts after the build: `start.program`, their shortcut and their Steam entry stay on the program you shipped. [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json) works this way: `LostOdysseyRecomp.exe --prepare-content` is its setup step, and the same `LostOdysseyRecomp.exe` is the game.
-- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
+- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux AppImage that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
 - **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck.
 - **Say what changed** in the release notes, even in one line.
 
