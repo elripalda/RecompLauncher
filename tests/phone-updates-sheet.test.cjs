@@ -23,7 +23,7 @@ function updatesSheet(rels) {
     P, S: { library: {}, os: 'android', rels: { [repo]: rels } },
     appOf: () => ({ id, repo, name: 'Mario Kart World' }),
     relsFor: () => rels, relPickOn: () => false, relChipsNeeded: () => false,
-    shownRels: (list) => list, sameTag: (x, y) => x === y, apkIn: () => true,
+    shownRels: (list) => list, scanPill: () => '', haveFile: (g) => g, nextFile: () => ({}), sameTag: (x, y) => x === y, apkIn: () => true,
     esc: String, t: (x) => x, md: (x) => x, date: (x) => x || '', ic: () => '',
     sheet: (html) => { P.sheet = true; P.sheetN++; drawn.push(html); },
   });

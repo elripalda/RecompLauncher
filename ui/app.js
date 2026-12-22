@@ -3844,18 +3844,17 @@ function gameDisk(id) {
 const featIcon = (name, size) => (window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(name), size) : '');
 function gameStatBoxes(a, inst) {
   const id = a.id, boxes = [];
-  // Version, and how the store checked that release (a player's own game has none). Before installing
-  // it's the latest release; with an update ready, the update's check, next to where it goes.
+  // Version, and how the store checked its file (a player's own game has none). Before installing
+  // it's the file Install gets; with an update ready, the update's file, next to where it goes.
   // Scans are filed under the release's tag ("v1.0.1"), which the list gives apart from its version ("1.0.1").
   const up = inst && !inst.local ? S.updates[id] : '';
   let ver;
   if (inst) {
     const have = inst.tag || t('Not known');
-    ver = up ? `${esc(have)}<span class="gs-to" aria-label="${esc(t('Update ready'))}">→</span><span class="gs-new">${esc(up)}</span>${scanPill({ id, tag: up, update: true })}`
-      : esc(have) + (inst.local || !inst.tag ? '' : scanPill({ id, tag: inst.tag })) + ((S.held || {})[id] ? `<small>${esc(t('updates paused'))}</small>` : '');
+    ver = up ? `${esc(have)}<span class="gs-to" aria-label="${esc(t('Update ready'))}">→</span><span class="gs-new">${esc(up)}</span>${scanPill(nextFile(id, up, { update: true }))}`
+      : esc(have) + (inst.local ? '' : scanPill(haveFile(inst))) + ((S.held || {})[id] ? `<small>${esc(t('updates paused'))}</small>` : '');
   } else {
-    const tag = storeTag(a) || a.version;
-    ver = esc(storeVersion(a) || '—') + (tag ? scanPill({ id, tag }) : '');
+    ver = esc(storeVersion(a) || '—') + scanPill(relFile(a));
   }
   boxes.push([GS_IC.ver, t('Version'), ver, 'gs-ver']);
   const n = Number(a.players) || 0;
@@ -4015,16 +4014,17 @@ function askUpdInfo(id) {
 // installed one: the list is newest first, so a release above it is an update, below a downgrade.
 function relState(id, inst, list, x) {
   if (!inst) return '';
-  if (inst.tag === x.tag_name) return `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+  if (inst.tag === x.tag_name) return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
   const info = (S.updInfo || {})[id];
   if (info === undefined) askUpdInfo(id);
   if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return `<span class="pre">${esc(t('No build for your system'))}</span>`;
-  if (S.jobs[id] || S.running.has(id)) return '';
-  const btn = (label, main) => `<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
+  const pill = scanPill(nextFile(id, x.tag_name));
+  if (S.jobs[id] || S.running.has(id)) return pill;
+  const btn = (label, main) => `${pill}<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
   // The update the page's own Update button installs: the tab takes the player to that button, so
   // an update always starts one way (asked about a crashing release, waiting for another build).
   const pageUpdate = info && info.offered === x.tag_name && (S.updates || {})[id] === x.tag_name;
-  if (pageUpdate) return `<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
+  if (pageUpdate) return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
   if (info && info.offered === x.tag_name) return btn(t('Update'), true);
   const ci = info && info.checked ? list.findIndex((y) => y.tag_name.replace(/^v/i, '').toLowerCase() === info.checked.replace(/^v/i, '').toLowerCase()) : -1;
   const li = list.indexOf(x);
@@ -6521,58 +6521,77 @@ function dlPhase(id) {
   if (!S.jobs[id]) return t('Paused');
   return j.phase === 'download' && j.total ? tf('Downloading · {pct}%', { pct: pct(j) }) : progLabel(j)[0] || t('Getting ready');
 }
-// How the store checked a release's files, as one plain label: Safe (or Safe Update), Checking,
-// or Not verified. Safe carries VirusTotal's mark, the scanner the store uses; how many engines
-// looked stays out of what players see.
+// How the store checked one exact file, as one plain label: Safe (or Safe Update), Checking,
+// Not verified, or Not Scanned for a file it never scanned. The store scans one file per system of a
+// release, so the label is about the file the player has or is about to get, never the release: the
+// core compares them (scans.rs). Safe carries VirusTotal's mark, the scanner the store uses; how many
+// engines looked stays out of what players see.
+// What's asked about (h): `id` and `tag`, the release; `file` and `sha256`, the file as its record
+// has it (haveFile, wasFile), or `next: true` for the file an install would get (nextFile).
 S.scans = S.scans || {};
 const VT_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.87 12 0 22.68h24V1.32H0zm10.73 8.52H5.28l8.637-8.448L5.28 3.48H21.6z"/></svg>';
 const scanAsk = new Map();
 const SCAN_TIP = N_('Scanned before release and checked by the RecompStore team.');
-// The label for a release's scan: { cls, ic, text }, or null while it isn't known (asked once; a
-// release still being checked is asked again at most every 10 minutes, so an okay shows up).
-function scanVerdict(files) {
-  const mine = (files || []).filter((f) => (f.for || []).includes(S.os));
-  const use = mine.length ? mine : files || [];
-  if (!use.length) return null;
-  if (use.some((f) => f.verdict === 'red')) return 'bad';
-  if (use.some((f) => f.verdict === 'grey' || (f.verdict === 'yellow' && !f.reviewed) || !['green', 'yellow'].includes(f.verdict))) return 'wait';
-  return 'ok';
+const NOT_SCANNED_TIP = N_('The store hasn\'t scanned this file. That doesn\'t mean anything is wrong with it.');
+const SCAN_AGAIN = 600e3;
+// The file an installed game has.
+const haveFile = (g) => ({ id: g.id, tag: g.tag, file: g.asset || '', sha256: g.sha256 || '' });
+// The file a finished download got (a line of the history). One from before the history kept the
+// file: the game's own when this was its newest download, else none, which reads Not Scanned (an
+// older one may have been another build of the same release).
+function wasFile(h) {
+  const g = S.library[h.id];
+  if (h.file || !g || g.tag !== h.tag) return h;
+  const newest = (S.dlHist || []).find((x) => x.id === h.id);
+  if (newest !== h) return h;
+  return Object.assign({}, h, { file: g.asset || '', sha256: g.sha256 || '' });
 }
+// The file an install of the release `tag` gets. It follows the build the player has (`had`), so
+// what they have is part of the question.
+const nextFile = (id, tag, more) => Object.assign({ id, tag, next: true, had: (S.library[id] || {}).asset || '' }, more);
+// The file Install gets for a game that isn't installed: from the release the store let out.
+const relFile = (a, more) => nextFile(a.id, storeTag(a) || a.version || '', more);
+const scanKey = (h) => [h.id + '@' + h.tag, h.next ? 'next' : 'have', h.file || '', h.sha256 || h.had || ''].join('|');
+// The label: { cls, ic, text, tip }, or null while it isn't known. Asked once; again at most every
+// 10 minutes while the store is still checking (so an okay shows up), when it couldn't be asked, and
+// for a file still to come (its developer may replace it).
 function scanInfo(h) {
-  const key = h.id + '@' + h.tag, files = S.scans[key];
-  const last = scanAsk.get(key) || 0;
-  const again = files !== undefined && scanVerdict(files) === 'wait' && Date.now() - last > 600e3;
-  if (h.tag && ((files === undefined && !last) || again)) {
+  const key = scanKey(h), got = S.scans[key], last = scanAsk.get(key) || 0;
+  const waiting = !!got && got.check === 'wait';
+  const again = (!got || waiting || h.next) && Date.now() - last > SCAN_AGAIN;
+  if (again) {
     scanAsk.set(key, Date.now());
-    invoke('scan_info', { id: h.id, tag: h.tag, force: again }).then((r) => (r && r.files) || []).catch(() => files || []).then((f) => {
-      S.scans[key] = f;
-      for (const el of document.querySelectorAll(`[data-scan="${CSS.escape(key)}"]`)) el.outerHTML = scanPill(h);
-      if (document.body.classList.contains('tv-on') && window.tvRedraw) window.tvRedraw();
-    });
+    askScan(h, key, waiting);
   }
-  const v = scanVerdict(files);
-  if (!v) return null;
-  return v === 'ok' ? { cls: 'ok', ic: VT_MARK, text: h.update ? t('Safe Update') : t('Safe') }
-    : v === 'wait' ? { cls: 'wait', ic: '…', text: t('Checking') }
-      : { cls: 'bad', ic: '✕', text: t('Not verified') };
+  if (!got) return null;
+  switch (got.check) {
+    case 'ok': return { cls: 'ok', ic: VT_MARK, text: h.update ? t('Safe Update') : t('Safe'), tip: t(SCAN_TIP) };
+    case 'wait': return { cls: 'wait', ic: '…', text: t('Checking'), tip: t(SCAN_TIP) };
+    case 'bad': return { cls: 'bad', ic: '✕', text: t('Not verified'), tip: t(SCAN_TIP) };
+    default: return { cls: 'none', ic: '–', text: t('Not Scanned'), tip: t(NOT_SCANNED_TIP) };
+  }
 }
-// A verified release's report: the file for this system first, else any file, that has one.
-// (A file checked only by the store's own scanner, the last resort, has none.)
-function scanLink(files) {
-  const has = (f) => typeof f.link === 'string' && /^https:\/\//.test(f.link);
-  const all = (files || []).filter(has);
-  const mine = all.find((f) => (f.for || []).includes(S.os));
-  return (mine || all[0] || {}).link || '';
+async function askScan(h, key, force) {
+  const ask = { id: h.id, tag: h.tag, file: h.file || null, sha256: h.sha256 || null, next: !!h.next, force };
+  const got = await invoke('scan_info', ask).catch(() => null);
+  if (!got || !got.check) return;
+  const was = S.scans[key];
+  S.scans[key] = got;
+  if (was && was.check === got.check && was.link === got.link) return;
+  for (const el of document.querySelectorAll(`[data-scan="${CSS.escape(key)}"]`)) el.outerHTML = scanPill(Object.assign({}, h, { plain: 'plain' in el.dataset, update: 'update' in el.dataset }));
+  if (document.body.classList.contains('tv-on') && window.tvRefresh) window.tvRefresh();
 }
+// `plain`: never a button of its own, for a label inside something that's pressed as a whole.
 function scanPill(h) {
-  const key = h.id + '@' + h.tag, info = scanInfo(h);
-  if (!info) return h.verified ? `<span class="dl-check" data-scan="${esc(key)}">${esc(t('Checksum matched'))}</span>` : `<span data-scan="${esc(key)}"></span>`;
-  if (info.cls === 'ok') {
-    const link = scanLink(S.scans[key]);
-    if (link) return `<button type="button" class="scan-pill ok" data-scan="${esc(key)}" data-act="scan-report" data-url="${esc(link)}" title="${esc(t('Open the VirusTotal report'))}"><i>${info.ic}</i>${esc(info.text)}</button>`;
-    return `<span class="scan-pill ok" data-scan="${esc(key)}" title="${esc(t('Checked by the RecompStore team'))}"><i>${info.ic}</i>${esc(info.text)}</span>`;
-  }
-  return `<span class="scan-pill ${info.cls}" data-scan="${esc(key)}" title="${esc(t(SCAN_TIP))}"><i>${info.ic}</i>${esc(info.text)}</span>`;
+  if (!h.tag) return '';
+  const key = scanKey(h), info = scanInfo(h);
+  const at = `data-scan="${esc(key)}"${h.plain ? ' data-plain' : ''}${h.update ? ' data-update' : ''}`;
+  if (!info) return `<span ${at}></span>`;
+  const link = info.cls === 'ok' && !h.plain ? String(S.scans[key].link || '') : '';
+  const inner = `<i>${info.ic}</i>${esc(info.text)}`;
+  if (/^https:\/\//.test(link)) return `<button type="button" class="scan-pill ok" ${at} data-act="scan-report" data-url="${esc(link)}" title="${esc(t('Open the VirusTotal report'))}">${inner}</button>`;
+  const tip = info.cls === 'ok' ? t('Checked by the RecompStore team') : info.tip;
+  return `<span class="scan-pill ${info.cls}" ${at} title="${esc(tip)}">${inner}</span>`;
 }
 // A Completed row's way to its patch notes: a quiet "i", so the list stays calm.
 const INFO_I = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
@@ -6659,19 +6678,19 @@ function pageDownloads() {
     return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${j.phase === 'unpack' ? ' disabled' : ''}>${XS}</button>`; };
   // The store's check of the version a row is getting (an update's new one; a build's, the one it
   // just downloaded), as on Updates ready. A first install doesn't know its version here yet.
-  const pillOf = (id, tag) => (tag ? scanPill({ id, tag, update: true }) : '');
-  const nameLine = (id, tag) => `<div class="dl-name"><b>${esc(appOf(id).name)}</b>${pillOf(id, tag)}</div>`;
+  const pillOf = (id, tag) => scanPill(nextFile(id, tag, { update: true }));
+  const nameLine = (id, tag, pill = pillOf(id, tag)) => `<div class="dl-name"><b>${esc(appOf(id).name)}</b>${pill}</div>`;
   const nextTag = (id) => (S.library[id] ? S.updates[id] : '');
   const movingRow = (id) => { const held = !S.jobs[id];
     const two = held ? `<button type="button" class="btn main sm" data-act="dl-resume" data-id="${esc(id)}">${esc(t('Resume'))}</button>` : canPause(id) ? `<button type="button" class="btn sm" data-act="dl-pause" data-id="${esc(id)}">${esc(t('Pause'))}</button>` : '';
     return `<div class="dl-row dl-moving">${wide(id)}<div class="mid">${nameLine(id, nextTag(id))}<span class="dl-phase" data-dl-phase="${esc(id)}">${dlLine(id)}</span>${progress(id)}</div>${two}${xBtn(id)}</div>`; };
-  // A build for an update has the pill of the version it builds; a first Easy Setup has none.
-  const buildTag = (id) => (id === S.building || updateBuildDue(id) ? (S.library[id] || {}).tag : '');
+  // A build for an update has the pill of the file it builds from; a first Easy Setup has none.
+  const builtFile = (id) => (S.library[id] && (id === S.building || updateBuildDue(id)) ? scanPill(Object.assign(haveFile(S.library[id]), { update: true })) : '');
   // Only a build that has sent its first step has Open: before that (waiting its turn, or a build
   // after an update just starting) it has no window to show. That first step redraws the row.
   const openBtn = (id) => (!(S.setupJobs || {})[id] ? '' : `<button type="button" class="btn sm sq" data-act="build-open" data-id="${esc(id)}" aria-label="${esc(t('Open'))}" title="${esc(t('Open'))}">${OPEN_I}</button>`);
   const buildRow = (id) => { const p = buildPct(id);
-    return `<div class="dl-row dl-moving">${wide(id)}<div class="mid">${nameLine(id, buildTag(id))}<span class="dl-phase" data-build-line="${esc(id)}">${esc(buildLine(id))}</span><div class="prog" data-build-prog="${esc(id)}"><div class="track${p ? '' : ' busy'}"><i style="width:${p}%"></i></div></div></div>${openBtn(id)}${xBtn(id, 'build-cancel')}</div>`; };
+    return `<div class="dl-row dl-moving">${wide(id)}<div class="mid">${nameLine(id, '', builtFile(id))}<span class="dl-phase" data-build-line="${esc(id)}">${esc(buildLine(id))}</span><div class="prog" data-build-prog="${esc(id)}"><div class="track${p ? '' : ' busy'}"><i style="width:${p}%"></i></div></div></div>${openBtn(id)}${xBtn(id, 'build-cancel')}</div>`; };
   const quietRow = (id, sub, act) => { const a = appOf(id);
     return `<div class="dl-row dl-q">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${sub}</span>${pillOf(id, nextTag(id))}</span></div><span class="dl-state">${esc(t('Queued'))}</span>${xBtn(id, act)}</div>`; };
   // An update held back for the build before it says so; any other waiting download says what
@@ -6687,7 +6706,7 @@ function pageDownloads() {
   const pauseBtn = Object.keys(S.jobs).some(canPause) ? `<button type="button" class="btn sm" data-act="dl-pause-all">${esc(t('Pause all'))}</button>` : '';
   const upRows = ups.map((id) => { const a = appOf(id);
     // The pill is the new version's check, so the player sees it before they download it.
-    return `<div class="dl-row link" data-act="open" data-id="${esc(id)}">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to')}</span>${scanPill({ id, tag: S.updates[id], update: true })}</span></div><button type="button" class="btn main sm" data-act="install" data-id="${esc(id)}">${DOWN}${esc(t('Update'))}</button></div>`; }).join('');
+    return `<div class="dl-row link" data-act="open" data-id="${esc(id)}">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to')}</span>${pillOf(id, S.updates[id])}</span></div><button type="button" class="btn main sm" data-act="install" data-id="${esc(id)}">${DOWN}${esc(t('Update'))}</button></div>`; }).join('');
   const failRows = fails.map((r) => { const a = appOf(r.id);
     return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${S.updates[r.id] && S.library[r.id] ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="install" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
   // Recent: each game once, with its newest install or update, under the day it happened. Its
@@ -6705,9 +6724,9 @@ function pageDownloads() {
     const hasNotes = !!(byId(h.id) || {}).repo && !(inst && inst.local);
     const notes = hasNotes ? `<button type="button" class="dl-notes" data-act="upd-game" data-id="${esc(h.id)}" aria-label="${esc(t('Patch Notes'))}" title="${esc(t('Patch Notes'))}">${INFO_I}</button>` : '<span class="dl-notes" aria-hidden="true"></span>';
     const link = byId(h.id) || inst ? ` link" data-act="open" data-id="${esc(h.id)}` : '';
-    // Only the store's Safe pill: every download is checked against its checksum, so saying so on
-    // each row is noise.
-    return `<div class="dl-row${link}">${wide(h.id)}<div class="mid"><b>${esc(a.name || h.name)}</b><span class="dl-sub"><span>${didWhat(h)}</span>${scanPill({ ...h, verified: false })}${builtPill(h)}</span></div><span class="dl-time">${esc(clockOf(h.when))}</span>${notes}</div>`;
+    // Only the store's check of the file: every download is checked against its checksum, so saying
+    // so on each row is noise.
+    return `<div class="dl-row${link}">${wide(h.id)}<div class="mid"><b>${esc(a.name || h.name)}</b><span class="dl-sub"><span>${didWhat(h)}</span>${scanPill(wasFile(h))}${builtPill(h)}</span></div><span class="dl-time">${esc(clockOf(h.when))}</span>${notes}</div>`;
   };
   let day = '';
   const recentRows = shown.map((h) => {
@@ -6721,7 +6740,7 @@ function pageDownloads() {
   const shelf = (title, count, extra, rows) => `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}${n(count)}</h2>${extra}</div><div class="dl-list">${rows}</div></section>`;
   const updateAll = ups.length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
   const clear = shown.length ? `<button type="button" class="btn sm" data-act="dl-clear" data-k="dl_cleared">${esc(t('Clear history'))}</button>` : '';
-  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum, and the store checks releases for viruses before offering them.'))}</p></div>${checkAllBtn()}</div>
+  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum. The label says how the store checked that file.'))}</p></div>${checkAllBtn()}</div>
     ${dlRows ? shelf(dlTitle(building, buildWaiting), dlCount, pauseBtn, dlRows) : ''}
     ${upRows ? shelf(t('Updates ready'), ups.length, updateAll, upRows) : ''}
     ${failRows ? shelf(t('Didn\'t finish'), fails.length, '', failRows) : ''}
@@ -9419,6 +9438,12 @@ const STARTING = new Set();
 const BUILD_KINDS = [N_('Flatpak'), N_('AppImage'), N_('Linux Folder'), N_('Installer'), N_('32-Bit Installer'), N_('Program'), N_('32-Bit Program'), N_('Portable'), N_('32-Bit Portable'), N_('Build'), N_('Windows Build')];
 // "PICK_BUILD|*name<tab>kind|name<tab>kind" from an install: the usual pick has the *.
 const buildList = (msg) => String(msg).split('|').slice(1).map((s) => { const best = s.startsWith('*'); const [name, label] = s.replace(/^\*/, '').split('\t'); return { name, label: label || '', best }; });
+// How the store checked one of the builds to choose from, beside its name. With no release named
+// yet (a first install), it's the one the store let out.
+function buildPill(id, tag, file) {
+  const more = { file, plain: true };
+  return scanPill(tag ? nextFile(id, tag, more) : relFile(byId(id) || { id }, more));
+}
 function pickBuild(id, builds, current) {
   const a = byId(id) || { name: id };
   // The same version in another build (Change Build), or the first install's own version and
@@ -9427,12 +9452,13 @@ function pickBuild(id, builds, current) {
   const tag = S.library[id] ? S.library[id].tag || null : was.tag || null;
   const dir = S.library[id] ? null : was.dir || null;
   const go = (file) => { S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() }; render(true); dlArgs(id, { id, dir, tag, file }); invoke('install', { id, dir, tag, file }).catch((e) => { delete S.jobs[id]; fail(e); render(true); }); };
-  if (window.tvPickBuild && window.tvPickBuild(id, builds, current, go)) return;
+  if (window.tvPickBuild && window.tvPickBuild(id, builds, current, go, tag)) return;
   // Kinds of build to choose from (a portable zip, an installer): each shows its kind, and the usual
   // one is marked. Builds of one kind (one per region): just their names, none suggested.
   const kinds = new Set(builds.map((b) => b.label)).size > 1;
   const lit = builds.some((b) => b.name === current) ? (b) => b.name === current : (b) => kinds && b.best;
-  const btns = builds.map((b) => `<button type="button" class="btn bld${lit(b) ? ' main' : ''}" data-x="b" data-f="${esc(b.name)}" title="${esc(b.name)}">${kinds ? `<b>${esc(t(b.label))}${b.best ? ` <span class="bld-tag">${esc(t('Usual'))}</span>` : ''}</b><small dir="ltr">${esc(b.name)}</small>` : `<b dir="ltr">${esc(b.name)}</b>`}</button>`);
+  const pill = (b) => buildPill(id, tag, b.name);
+  const btns = builds.map((b) => `<button type="button" class="btn bld${lit(b) ? ' main' : ''}" data-x="b" data-f="${esc(b.name)}" title="${esc(b.name)}">${kinds ? `<b>${esc(t(b.label))}${b.best ? ` <span class="bld-tag">${esc(t('Usual'))}</span>` : ''}</b><small dir="ltr">${esc(b.name)}</small>` : `<b dir="ltr">${esc(b.name)}</b>`}${pill(b)}</button>`);
   if (btns.length % 2) btns[0] = btns[0].replace('class="btn', 'class="span2 btn');
   const say = kinds ? t('This release comes in more than one kind of build. The usual one works for most players. You can switch later in its Manage tab.') : t('This release comes in more than one build, often one for each region. Pick the one that matches your copy of the game. You can switch later in its Manage tab.');
   modal(`<h2>${esc(tf('Which Version of {name}?', { name: a.name }))}</h2><p>${esc(say)}</p>

@@ -65,17 +65,18 @@ test('the Library passes the installed release to its tiles only with the settin
 
 test('a game page before install shows the latest version with its scan right after it', () => {
   const strip = fn('gameStatBoxes');
-  assert.match(strip, /ver = esc\(storeVersion\(a\) \|\| '—'\) \+ \(tag \? scanPill\(\{ id, tag \}\) : ''\)/);
+  assert.match(strip, /ver = esc\(storeVersion\(a\) \|\| '—'\) \+ scanPill\(relFile\(a\)\)/);
 });
 
 test('a game page before install looks up the scan by the release tag, not the version', () => {
-  const strip = fn('gameStatBoxes');
-  assert.match(strip, /const tag = storeTag\(a\) \|\| a\.version;/);
+  const c = vm.createContext({ S: { library: {} }, storeTag: (a) => a.tag || '' });
+  vm.runInContext(['nextFile', 'relFile'].map((n) => app.match(new RegExp(`^const ${n} = .*$`, 'm'))[0]).join('\n'), c);
+  assert.equal(vm.runInContext("relFile({ id: 'g', tag: 'v1.0.1', version: '1.0.1' }).tag", c), 'v1.0.1');
 });
 
 test('with an update ready, the strip shows where it goes and the update\'s own check', () => {
   const strip = fn('gameStatBoxes');
-  assert.match(strip, /scanPill\(\{ id, tag: up, update: true \}\)/);
+  assert.match(strip, /scanPill\(nextFile\(id, up, \{ update: true \}\)\)/);
 });
 
 test('a Library game that is only saved shows its latest version', () => {

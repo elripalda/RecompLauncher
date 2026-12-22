@@ -477,6 +477,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-facts span{font-size:11.5px;color:var(--mut)}
 /* Long values (a developer's full name) wrap rather than being cut off with no way to read them. */
 .ph-facts b{font-size:14px;overflow-wrap:anywhere}
+/* The Safety label keeps its own size and colours beside the plain facts. */
+.ph-safety .scan-pill{align-self:flex-start}
 .ph-more{margin:0 calc(-1 * var(--or)) 0 calc(-1 * var(--ol))}
 .ph-more .ph-sech{margin:0 var(--or) 12px var(--ol)}
 .ph-more .ph-hs{padding:0 var(--or) 6px var(--ol);scroll-padding-left:var(--ol)}
