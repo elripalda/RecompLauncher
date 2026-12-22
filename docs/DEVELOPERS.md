@@ -546,8 +546,9 @@ Which input for which file:
   A Switch NSP or XCI is checked by `ids` and `dumps` instead, never refused for its build, so an
   input that takes a folder or an NSP/XCI can have both: `nup_build_id` tells the base game's
   folder from an update's, and `ids` and `dumps` check the NSP/XCI. A Switch NSZ or XCZ isn't
-  refused for its build either, but it isn't read for its ID, so the launcher takes it without
-  telling which game it is, and your own setup has to check it. Any other file is refused
+  refused for its build either, and `ids` checks it the same way (from an NSZ's ticket, else the
+  title ID in its name). `dumps` of an NSP or XCI never match its compressed copy, which is only
+  noted at setup, never refused. Any other file is refused
   with it set, and every folder is read as a Switch build, so don't set it on an input that also
   takes another console's copy.
 
@@ -564,7 +565,7 @@ For an installed Mac application, use the exact, case-sensitive `check.mac_bundl
 | --- | --- | --- | --- |
 | GameCube, Wii | The disc ID, or its first 3 letters for every region | `"GZ2E01"`, `"GZ2"` | The first 6 bytes of the disc; Dolphin shows it as the game's ID |
 | Wii U | The title ID of a `.wua` (16 hex digits, `00050000…`) | `"00050000101C9400"` | Cemu's game list (not read from `.wux` or `.wud`) |
-| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the title ID in brackets in an XCI's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
+| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's or NSZ's ticket, or the title ID in brackets in an XCI's, XCZ's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
 | N64 | The cartridge's 4-letter game code; `n64_id` instead takes only its 2-letter cartridge ID | `"NSME"` (`n64_id`: `"SM"`) | The ROM header, at 0x3B |
 | 3DS | The title ID (16 hex digits, `00040000…`) | `"0004000000030100"` | The header of the `.3ds`, `.cci`, `.cxi` or `.cia` |
 | DS, Game Boy Advance | The 4-letter game code with its region letter | `"ACVE"`, `"BPEE"` | The ROM header of the `.nds` or `.gba` |
@@ -896,11 +897,9 @@ Installing, updating and removing stay one thing for the whole release.
 
 The release's own page lists its games under **Includes**. Its main button reads **Install** until
 the release is installed, then **Installed · Choose a Game**. The release keeps its own name, even
-with Show Game Names on (each game still shows its game's name), and Big Picture shows that name as
-text rather than a logo. A release with no cover or hero of its own (on the RecompLauncher website,
-or as project art) shows its games' covers instead. Its page shows an About only when the website
-sets one for the release, never a Wikipedia article, which would be about one of its games; each game
-has its own About on its page.
+with Show Game Names on (each game still shows its game's name). Its page shows an About only when
+the website sets one for it, never a Wikipedia article, which would be about one of its games; each
+game has its own About on its page.
 
 ```json
 "games": [
@@ -908,6 +907,30 @@ has its own About on its page.
   { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "title_id": "4D530906", "inputs": ["disc3"] }
 ]
 ```
+
+**Make artwork for the pack itself.** Without its own, a pack shows a collage of its games' covers,
+since the art the website finds for it is often one of its games'. Its games need no artwork from
+you, unless you want to make some: each game gets its art from the game it's paired with on the
+website.
+
+| Picture | Size | Where it shows | Without it |
+| --- | --- | --- | --- |
+| Cover | Upright, 600×900 (at least 300×450) | Its tile and its page | Four of its games' covers |
+| Backdrop (the background) | Wide, 1920×620 or bigger (at least 1280×400); 3840 or more across also fits a 4K TV | Behind its page and on Home | A dim wall of its games' covers |
+| Logo | PNG with a see-through background, at least 200×60 | In place of its name, in Big Picture, on the phone and on Home | Its name as text |
+| Icon | Square, 512×512 (at least 128×128) | Its desktop shortcut and in Steam | The website's ordinary icon for it |
+| Grid (the wide picture) | Wide, 920×430 (at least 460×215), with the pack's title in it | Wide tiles | Its backdrop with its logo or name, else four of its games' covers |
+
+Use PNG, JPG or WebP, up to 8 MB each. You add them on the website, not in `recomplauncher.json`:
+open your recomp in the [developer hub](https://recomplauncher.com/dev), press **Add Image** on each
+picture under **Your Project's Pictures**, then **Save Changes**. You can send pictures with the
+submit form too, and add or change any of them in the hub once your recomp is listed. These pictures
+are the pack's project art: they show with Show Game Names on too, and only a picture the player
+picked goes before them.
+
+When fewer than two of a pack's games have a cover, there's no collage and the website's ordinary
+cover shows. A game with no cover of its own shows the one you made for the pack. Without that, or
+with Show Game Names on, it shows its name.
 
 **One game in several editions.** List each console's copy as an entry, give every entry its own
 `console`, and name the first entry in the others' `edition_of`:
@@ -964,9 +987,12 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
-- `console`: this game's console when it isn't the release's: `"switch"`, `"ps4"`, `"n64"`,
-  `"x360"` and so on, the short names recomplauncher.com uses. Shown on its tile and page. Without
-  it the game shows the release's. Every edition of a game needs its own, the first one too.
+- `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
+  recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
+  game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
+  360" when they're all on one, "2 Consoles" for a PS2 game and an Xbox 360 one), and the console
+  filters find the pack under each. It's optional: without it the game shows the release's. Every
+  edition of a game needs its own, the first one too.
 - `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
   another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
@@ -1398,6 +1424,24 @@ the launcher. For the rest, the player gets a link to the mod's page.
 ```json
 "exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
 ```
+
+### `handles_discord_presence`: your own Discord status
+
+RecompLauncher shows the game being played on Discord, for players who have Discord Status on. When
+your game sets a Discord status itself, on every system you release it for, say so. The launcher
+then shows none of its own while your game runs. Without this, players can see two:
+
+```json
+"handles_discord_presence": true
+```
+
+- The launcher's status comes back when your game closes.
+- In a release with several games (`games`), it counts for all of them.
+- It holds with Easy Setup skipped too, and on Windows for a game started outside the launcher.
+- A Windows build played through Proton or Wine can't normally reach Discord, so the launcher's
+  status shows there.
+- It's for every game with a Discord status of its own, on or off by default. While it's off in your
+  game, Discord shows nothing for it. Leave this out if your game has no Discord status.
 
 ## Preparation and verification
 

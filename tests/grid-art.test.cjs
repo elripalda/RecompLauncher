@@ -73,6 +73,7 @@ function childOf(a, g) {
   const start = games.indexOf('function childArt(');
   const end = games.indexOf('// The games of every recomp with several');
   assert.ok(start >= 0 && end > start);
+  vm.runInContext(games.match(/^const conIdOk = .*$/m)[0] + games.match(/^function gameConsole\([^]*?^}/m)[0], c);
   vm.runInContext(games.slice(start, end), c);
   c.a = a; c.g = g;
   return vm.runInContext('childApp(a, g)', c);
@@ -83,10 +84,10 @@ test('A game of a multi-game recomp takes its own Grid picture from the catalog'
   assert.equal(childOf(a, { id: 'one', name: 'One' }).grid, 'one-grid');
 });
 
-test('A game with no Grid picture of its own shows the recomp\'s', () => {
+test('A game with no Grid picture of its own shows its project\'s, never the recomp\'s', () => {
   const a = { id: 'pack', name: 'Pack', grid: 'pack-grid', project_grid: 'pack-proj', games: [] };
   const c = childOf(a, { id: 'two', name: 'Two' });
-  assert.equal(c.grid, 'pack-grid');
+  assert.equal(c.grid, '');
   assert.equal(c.project_grid, 'pack-proj');
 });
 
@@ -98,7 +99,7 @@ function tile(a, wide) {
   const same = (x) => x;
   const c = vm.createContext({
     S: { library: {}, owned: {}, jobs: {}, missing: new Set() }, status: () => 'none', esc: same, t: same, tf: same, tn: same,
-    media: same, thumbOf: same, pct: () => 0, verGroup: () => null, easyTag: () => false, needsSetup: () => false, setupDone: () => true,
+    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', media: same, thumbOf: same, pct: () => 0, verGroup: () => null, easyTag: () => false, needsSetup: () => false, setupDone: () => true,
     isSaved: () => false, savedSoon: () => false, favMark: () => '', coverLabelPush: () => '', coverLabel: () => '', pic: (u) => `<img src="${u}">`,
     tileThumb: () => 160, fmtNum: same,
   });

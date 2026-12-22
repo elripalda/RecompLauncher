@@ -535,6 +535,10 @@
         "type": "string"
       }
     },
+    "handles_discord_presence": {
+      "type": "boolean",
+      "description": "true when your game shows its own Discord status. RecompLauncher then shows none of its own while the game runs. Through Proton or Wine on Linux and Mac, a Windows game can't normally reach Discord, so the launcher's status shows there."
+    },
     "settings": {
       "type": "array",
       "items": {
@@ -804,7 +808,7 @@
           "console": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,12}$",
-            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page. Each edition of a game (edition_of) needs its own, a different one each."
+            "description": "This game's console: switch, ps4, n64, x360 and so on, as recomplauncher.com names them. In a release with several games, name each game's own, because the release's consoles are worked out from its games. Optional: without it, the game shows the release's. Shown on its tile and page. Each edition of a game (edition_of) needs its own, a different one each."
           },
           "edition_of": {
             "type": "string",
@@ -1052,7 +1056,7 @@
         "nup_build_id": {
           "type": "string",
           "pattern": "^[0-9A-Fa-f]{8,64}$",
-          "description": "The build ID of a .nup package (both Switch consoles; hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way, so give the input both formats, file and folder. Judged by the file's content, never its name. Needs no keys. On the game input it counts as accepting .nup. Checked only on a folder and a .nup: a Switch NSP, XCI, NSZ or XCZ isn't read for it (its build needs keys) and isn't refused for it. An NSP or XCI is checked by ids and dumps instead. An NSZ or XCZ isn't read for its ID either, so the launcher takes it without telling which game it is, and the recomp's own setup has to check it. Any other file picked for the input is refused (\"That isn't a Nintendo Switch .nup package.\"), so never set it on an input that takes copies from another console."
+          "description": "The build ID of a .nup package (both Switch consoles; hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way, so give the input both formats, file and folder. Judged by the file's content, never its name. Needs no keys. On the game input it counts as accepting .nup. Checked only on a folder and a .nup: a Switch NSP, XCI, NSZ or XCZ isn't read for it (its build needs keys) and isn't refused for it. It's checked by ids instead (an NSP's or NSZ's ticket, else the title ID in the file's name), and an NSP or XCI by dumps too: a compressed copy never matches those, which is only noted at setup. Any other file picked for the input is refused (\"That isn't a Nintendo Switch .nup package.\"), so never set it on an input that takes copies from another console."
         },
         "n64_id": {
           "type": "string",

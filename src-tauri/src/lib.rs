@@ -94,6 +94,7 @@ pub mod saves;
 mod scans;
 pub mod setup_temp;
 pub mod shortcuts;
+mod start_wait;
 pub mod steam_sync;
 pub mod swap;
 pub mod trail;
@@ -2714,6 +2715,59 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
     .map_err(|e| Error::Msg(e.to_string()))
 }
 
+/// The profile a game's found copy is judged by: an installed game's own release, as its setup
+/// reads it, else the build it would install first.
+fn copy_profile(a: &Value, games: &HashMap<String, Installed>, proton: bool) -> Option<profile::Profile> {
+    let id = a.get("id").and_then(Value::as_str).unwrap_or("");
+    match games.get(id) {
+        Some(g) => profile::find_for(g, a),
+        None => profile::find(&PathBuf::new(), "", a, setup_os(None, proton, a)),
+    }
+}
+
+/// A found file of a type the game's copy box takes, as a pick by hand is (set_game_copy). A file
+/// of another type (an .nsz for a game that takes .nsp) would only be refused once it's put there.
+/// An archive is unpacked before that check, so it's judged by what's inside it then.
+fn box_takes_type(i: &inputs::Input, need: &profile::GameCopy, p: &Path, is_dir: impl Fn(&Path) -> bool) -> bool {
+    i.takes_file_named(p) || profile::packed_by_name(need, p).is_some() || is_dir(p)
+}
+
+/// Which found files each game's copy box takes, worked out once per game. The scan's matches
+/// (copies_for), the owned-games notice and the phone's copies all go through it, so none of them
+/// offers a file the game would refuse. A game without a box of its own (a `game` block, or no
+/// copy at all) takes any type.
+pub(crate) struct CopyTypes<'a> {
+    games: &'a HashMap<String, Installed>,
+    proton: bool,
+    boxes: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<(inputs::Input, profile::GameCopy)>>>>,
+}
+
+impl<'a> CopyTypes<'a> {
+    pub(crate) fn new(games: &'a HashMap<String, Installed>, proton: bool) -> Self {
+        CopyTypes { games, proton, boxes: Default::default() }
+    }
+
+    fn copy_box(&self, a: &Value) -> Option<std::rc::Rc<(inputs::Input, profile::GameCopy)>> {
+        let id = a.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        if let Some(b) = self.boxes.borrow().get(&id) {
+            return b.clone();
+        }
+        let prof = copy_profile(a, self.games, self.proton);
+        let found = prof.and_then(|p| {
+            let need = p.main_copy()?;
+            let main = p.main_input().filter(|_| p.game.is_none())?.clone();
+            Some(std::rc::Rc::new((main, need)))
+        });
+        self.boxes.borrow_mut().insert(id, found.clone());
+        found
+    }
+
+    pub(crate) fn takes(&self, a: &Value, r: &roms::RomFile) -> bool {
+        let Some(b) = self.copy_box(a) else { return true };
+        box_takes_type(&b.0, &b.1, &r.path, |p| p.is_dir())
+    }
+}
+
 /// The player's games that have recomps: by name, and for recomps the launcher sets up, by
 /// looking inside each disc image or game folder for the files that game has. `games` are the
 /// installed ones, `proton` as in support_for.
@@ -2724,8 +2778,10 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
     let installed = |r: &roms::RomFile| games.values().any(|g| !g.path.as_os_str().is_empty() && r.path == g.path);
     let found: Vec<roms::RomFile> = found.iter().filter(|r| !installed(r) && !roms::is_extra_package(r)).cloned().collect();
     let found = &found[..];
-    let mut out = roms::match_catalog(cat, found);
-    let none = PathBuf::new();
+    // A name match is offered only when the game takes its type, so another file of the same name
+    // (the .nsp beside an .nsz) is still found for a game that takes only that one.
+    let types = CopyTypes::new(games, proton);
+    let mut out = roms::match_catalog(cat, found, &|a, r| types.takes(a, r));
     // Each file's disc ID and kind, read once: every game with a disc ID would otherwise open every
     // disc image the player has, again for each game.
     let (dirs_seen, ids_seen): (std::cell::RefCell<HashMap<PathBuf, bool>>, std::cell::RefCell<HashMap<PathBuf, Option<String>>>) = Default::default();
@@ -2740,21 +2796,19 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
     };
     for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = a.get("id").and_then(Value::as_str) else { continue };
-        // An installed game's copy is the one its own release takes, as its setup reads it.
-        let found_profile = match games.get(id) {
-            Some(g) => profile::find_for(g, a),
-            None => profile::find(&none, "", a, setup_os(None, proton, a)),
-        };
-        let Some(prof) = found_profile else { continue };
+        let Some(prof) = copy_profile(a, games, proton) else { continue };
         let Some(need) = prof.main_copy() else { continue };
         // The copy box of a game on several discs is Disc 1's: another disc of the set has the
-        // same ID, so its number keeps it out.
+        // same ID, so its number keeps it out. And it takes only its own types (box_takes_type).
         let main_box = prof.main_input().filter(|_| prof.game.is_none());
-        let disc_ok = |p: &Path| main_box.map_or(true, |i| i.takes_disc(p).is_ok());
+        let box_ok = |p: &Path| {
+            let Some(i) = main_box else { return true };
+            box_takes_type(i, &need, p, is_dir) && i.takes_disc(p).is_ok()
+        };
         // A check that can't tell games apart (default.xex, which every game of its console has,
         // or just "a disc image"): matched by name only, unless the catalog lists its disc IDs.
         let want: Vec<String> = need.check.ids.iter().map(|i| roms::id_key(i)).filter(|i| i.len() >= 3).chain(roms::copy_ids(a)).collect();
-        let named_ok = out.get(id).map(|r| profile::check_copy(&need, &r.path).is_ok() && disc_ok(&r.path)).unwrap_or(false);
+        let named_ok = out.get(id).map(|r| profile::check_copy(&need, &r.path).is_ok() && box_ok(&r.path)).unwrap_or(false);
         if !need.identifies() && want.is_empty() {
             // Found by its name only: kept when its own check passes.
             if !named_ok {
@@ -2793,7 +2847,7 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
             let matched_by_title = !by_build
                 && !by_title_id
                 && (matches!(r.system.as_str(), "ps3" | "ps4" | "ps5" | "switch2") || (r.system == "switch" && r.size == 0));
-            !matched_by_title && id_fits(&r.path) && profile::check_copy(&need, &r.path).is_ok() && disc_ok(&r.path)
+            !matched_by_title && id_fits(&r.path) && profile::check_copy(&need, &r.path).is_ok() && box_ok(&r.path)
         }) {
             out.insert(id.to_string(), r.clone());
         }
@@ -2968,7 +3022,7 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if ids.is_empty() {
         return;
     }
-    let (first_time, new_ids, notify, notify_owned, found, news, out_now) = {
+    let (first_time, new_ids, notify, notify_owned, found, news, out_now, installed, proton) = {
         let mut l = st.lib.lock().unwrap();
         let first = l.seen_apps.is_empty();
         let new_ids = new_listings(cat, &mut l.seen_apps, &ids);
@@ -2976,7 +3030,7 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
         let saved: Vec<String> = l.settings.ui.get("saved").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
         let out_now = saved_out_now(cat, &saved, &l.seen_soon);
         l.seen_soon = soon_ids(cat);
-        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now)
+        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now, by_id(&l), l.settings.proton)
     };
     st.save();
     if notify {
@@ -2995,7 +3049,8 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if first_time || new_ids.is_empty() || !notify || !notify_owned {
         return;
     }
-    let owned = roms::match_catalog(cat, &found);
+    let types = CopyTypes::new(&installed, proton);
+    let owned = roms::match_catalog(cat, &found, &|a, r| types.takes(a, r));
     let fresh: Vec<&Value> = new_ids.iter().filter(|i| owned.contains_key(*i)).filter_map(|id| catalog::app(cat, id)).collect();
     if let Some((title, body)) = owned_news(&fresh) {
         ingame::notify(app, &title, &body);
@@ -3064,7 +3119,7 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
 // ---------- shortcuts and Steam ----------
 
 /// What a game's shortcut is made of: its name, icon, and the program it starts straight away
-/// (None: through the launcher).
+/// (None: through the launcher, the default).
 struct ShortcutParts {
     name: String,
     icon: Option<PathBuf>,
@@ -3076,12 +3131,20 @@ async fn shortcut_parts(st: &App, id: &str) -> Res<ShortcutParts> {
     // The player's icon (Customize) or the list's, else the game's program.
     let icon = game_art(st, id, &g).await.icon;
     let name = shown_name(st, id, &g).await;
-    // Straight to the game unless the player asked for shortcuts through the launcher (Settings),
-    // or the game can only be started by the launcher for now.
-    let direct_on = !st.lib.lock().unwrap().settings.ui.get("shortcut_launcher").and_then(Value::as_bool).unwrap_or(false);
-    // One game of several always goes through the launcher (it picks the game, and counts its time).
-    let direct = if direct_on && game_of(st, id).is_none() { direct_start(st, id, &g) } else { None };
+    let direct = shortcut_program(st, id, &g);
     Ok(ShortcutParts { name, icon, direct })
+}
+
+/// The program a new shortcut starts by itself. None, the default: it goes through the launcher, so
+/// the game gets its setup check, cloud saves, play time and shader. Settings can make shortcuts
+/// direct, for front ends like RetroBat.
+fn shortcut_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    let direct_on = st.lib.lock().unwrap().settings.ui.get("shortcut_direct").and_then(Value::as_bool).unwrap_or(false);
+    // One game of several always goes through the launcher (it picks the game, and counts its time).
+    if !direct_on || game_of(st, id).is_some() {
+        return None;
+    }
+    direct_start(st, id, g)
 }
 
 fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool, menu_too: bool) -> Result<Vec<shortcuts::Made>, Error> {
@@ -3112,7 +3175,7 @@ async fn move_shortcuts(st: State<'_, App>, from: String, to: String) -> Res<usi
     let parts = shortcut_parts(&st, &to).await?;
     let to2 = to.clone();
     // Shortcut folders can be slow (a synced desktop): not on the async workers.
-    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, |menu| make_shortcut(&to2, &parts, menu, false)))
+    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, &to2, |menu| make_shortcut(&to2, &parts, menu, false)))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
     let all_gone = st.lib.lock().unwrap().note_moved_shortcuts(&from, &to, &moved.new, &moved.left);
@@ -3175,10 +3238,26 @@ pub(crate) fn own_program(g: &Installed) -> Res<PathBuf> {
     g.exe.clone().ok_or_else(|| Error::Msg("PICK_EXE|The launcher couldn't tell which program starts the game.".into()))
 }
 
+/// Set up, or for one that carries several games, any of them: its own menu starts that one, and
+/// the player may never want the others.
+fn something_set_up(st: &App, id: &str, g: &Installed) -> bool {
+    if plays_as_set_up(st, id, g, None) {
+        return true;
+    }
+    let all = games_of(st, id, g);
+    all.iter().any(|game| plays_as_set_up(st, id, g, Some((game, &all))))
+}
+
 /// What a shortcut straight to the game runs: its program and arguments, as the launcher would start
-/// it. None when only the launcher can start it for now: its copy still to pick or put in place,
-/// or settings it takes from the environment, or a download that's only an installer.
+/// it. None when only the launcher can start it for now: not set up yet, its copy still to pick or
+/// put in place, or settings it takes from the environment, or a download that's only an installer.
 fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    // A setup step still to run, or a build from another release or setup: Play sets it up first,
+    // and a shortcut straight to the program would start the game without it. Same answer as a
+    // Steam entry (steam_sync::ready).
+    if !something_set_up(st, id, g) {
+        return None;
+    }
     let prof = profile_of(st, id, g);
     let dev_start = prof.as_ref().map(|p| p.start.is_some()).unwrap_or(false);
     // Set Up by You, or a program the player picked: Play starts the player's program (own_plan)
@@ -3283,9 +3362,34 @@ async fn art_entry(st: &App, id: &str, pk: Option<&GamePick>) -> Value {
     }
 }
 
+/// A game's name and pictures from what's on this PC, with no question to the site: for the window a
+/// slow start shows.
+pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art) {
+    let Ok(g) = installed_or_game(st, id) else { return (String::new(), Default::default()) };
+    let pick = game_of(st, id);
+    let cat = cached_catalog(st);
+    let entry = catalog::app(&cat, pick.as_ref().map_or(id, |p| p.recomp.as_str())).unwrap_or(&Value::Null);
+    let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
+    let game_only = game_names_on(st);
+    let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
+    // The player's own pictures are the recomp's, not one of its games'.
+    let own = if pick.is_some() { [None; 3] } else { [g.hero_file.as_ref(), g.cover_file.as_ref(), g.logo_file.as_ref()] };
+    let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
+    let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
+    let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
+    let name = typed.or(pick.map(|p| p.game.name)).or(games_name).unwrap_or(g.name);
+    (name, found)
+}
+
 /// Show Game Names: recomps show their game's pictures, not their project's (catalog::art_url).
 fn game_names_on(st: &App) -> bool {
     st.lib.lock().unwrap().settings.ui.get("game_names").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// Whether an installed recomp, or one game of a pack (`pk`), shows only its game's pictures: with Show
+/// Game Names on, unless it's a pack, which keeps its project's (as ui/app.js catalogArt).
+fn game_art_only(st: &App, id: &str, g: &Installed, pk: Option<&GamePick>) -> bool {
+    game_names_on(st) && (pk.is_some() || !games::is_pack(&games_of(st, id, g)))
 }
 
 /// The catalog's icon for a game, kept in the covers folder: the file its desktop shortcut and Steam
@@ -3320,7 +3424,7 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
     // (Customize) are the recomp's, so they're left for the recomp.
     let sel = game_of(st, id);
     let a = art_entry(st, id, sel.as_ref()).await;
-    let game_only = game_names_on(st);
+    let game_only = game_art_only(st, id, g, sel.as_ref());
     let url = |kind: &str| catalog::art_url(&a, kind, game_only).to_string();
     let plain;
     let g = match &sel {
@@ -3424,21 +3528,21 @@ async fn steam_art(st: &App, id: &str, g: &Installed) -> (Vec<(&'static str, Vec
 /// folders. How many Steam entries changed.
 #[tauri::command]
 async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
-    let game_only = game_names_on(&st);
     let installed: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(k, g)| (k.clone(), g.clone())).collect();
     let mut ids = vec![];
     for (rid, g) in &installed {
-        ids.push(rid.clone());
-        ids.extend(games_of(&st, rid, g).iter().map(|x| games::full(rid, &x.id)));
+        ids.push((rid.clone(), g));
+        ids.extend(games_of(&st, rid, g).iter().map(|x| (games::full(rid, &x.id), g)));
     }
-    for id in &ids {
+    for (id, g) in &ids {
         // Only the games with a kept icon: the ones a shortcut or Steam entry was made for.
         let kept = st.dir.join("covers").join(format!("{}-icon-list.png", folder_name(id)));
         if !kept.is_file() {
             continue;
         }
-        let a = art_entry(&st, id, game_of(&st, id).as_ref()).await;
-        let url = catalog::art_url(&a, "icon", game_only);
+        let sel = game_of(&st, id);
+        let a = art_entry(&st, id, sel.as_ref()).await;
+        let url = catalog::art_url(&a, "icon", game_art_only(&st, id, g, sel.as_ref()));
         if !url.is_empty() {
             list_icon(&st, id, url).await;
         }
@@ -3905,6 +4009,127 @@ fn shortcut_start_in_tv() -> bool {
     LAUNCHER_IN_TV.load(Ordering::Relaxed)
 }
 
+/// Games whose shortcut was pressed and that haven't started yet: the cloud save is looked at first,
+/// which waits while the last session's save goes up.
+static SHORTCUT_STARTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// One of those, from the press until its game runs or the window says why it doesn't.
+struct ShortcutStart(AppHandle, String);
+
+impl ShortcutStart {
+    /// None when the game is on its way already: a shortcut pressed twice starts it once.
+    fn new(app: &AppHandle, id: &str) -> Option<Self> {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if starts.iter().any(|x| x == id) {
+            return None;
+        }
+        starts.push(id.to_string());
+        Some(Self(app.clone(), id.to_string()))
+    }
+
+    /// Cancelled: its shortcut can be pressed again, while the launcher stays until this is dropped.
+    fn free(&mut self) {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if let Some(x) = starts.iter_mut().find(|x| **x == self.1) {
+            x.clear();
+        }
+        self.1.clear();
+    }
+}
+
+impl Drop for ShortcutStart {
+    fn drop(&mut self) {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if let Some(at) = starts.iter().position(|x| *x == self.1) {
+            starts.remove(at);
+        }
+        drop(starts);
+        close_after_shortcut(&self.0);
+    }
+}
+
+/// A shortcut's game, from the press until it runs: the launcher that was open and the one the
+/// shortcut started go the same way. The window opens only when there's something to say.
+async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
+    let rid = recomp_of(&app.state::<App>(), &id);
+    let Some(mut start) = ShortcutStart::new(&app, &rid) else { return };
+    // Pressed again with the game open: it's there already, so nothing opens over it.
+    if app.state::<App>().running.lock().unwrap().contains_key(&rid) {
+        return;
+    }
+    if options_first(&app, &rid) {
+        return;
+    }
+    let ready = async {
+        ready_look(&app, &rid).await;
+        cloud::sync_quiet(&app, &id).await
+    };
+    let cancel = start_wait::Cancel::new();
+    let open = || if window_away(&app) { start_wait::open(&app, &id, &cancel) } else { None };
+    let Some(sync) = start_wait::watched(ready, start_wait::SLOW, &cancel, cloud::writing_a_save, open, start_wait::close).await else {
+        trail::note(format!("{id}: its shortcut's start was cancelled"));
+        // Before its shortcut can be pressed again: written later, it would end that start's wait too.
+        note_cancelled(&app.state::<App>().dir, &rid);
+        start.free();
+        cloud::settled().await;
+        return;
+    };
+    if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
+        let why = e.to_string();
+        // The game as it was asked for, so one of several opens on its own page.
+        if is_not_set_up(&why) {
+            return play_in_window(&app, &id);
+        }
+        show_main(&app);
+        tell_when_ready(&app, why).await;
+    }
+}
+
+/// Play's answer for a game that isn't set up (not_set_up): the window can do something about it,
+/// not only say it.
+fn is_not_set_up(why: &str) -> bool {
+    ["NEED_COPY|", "NEED_REBUILD|", "NEED_BUILD|"].iter().any(|tag| why.starts_with(tag))
+}
+
+/// Tells the process that waits for this game (wait_for_play) that it isn't coming.
+fn note_cancelled(dir: &Path, id: &str) {
+    let file = cancelled_file(dir, id);
+    let _ = file.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(file, b"");
+}
+
+fn cancelled_file(dir: &Path, id: &str) -> PathBuf {
+    dir.join("playing").join(format!("{}.cancelled", library::folder_name(id)))
+}
+
+/// The player cancelled this game's start after `since`. An older cancel is another start's.
+fn cancelled_since(dir: &Path, id: &str, since: std::time::SystemTime) -> bool {
+    std::fs::metadata(cancelled_file(dir, id)).and_then(|m| m.modified()).is_ok_and(|at| at >= since)
+}
+
+/// The launcher's own window can't tell the player anything now: closed, in the tray or minimized.
+fn window_away(app: &AppHandle) -> bool {
+    app.state::<App>().headless.load(Ordering::Relaxed) || AWAY.load(Ordering::Relaxed)
+}
+
+/// Started from a shortcut with no window: once no game runs and none is on its way, the launcher's
+/// job is done and it closes. A shortcut pressed again while the last save goes up is on its way:
+/// closing then would lose that start.
+fn close_after_shortcut(app: &AppHandle) {
+    let st = app.state::<App>();
+    // The starts first: a game runs before its start is over, so one that goes from the one to the
+    // other in between is still seen.
+    let starts = SHORTCUT_STARTS.lock().unwrap().len();
+    let games = st.running.lock().unwrap().len();
+    if shortcut_job_done(st.headless.load(Ordering::Relaxed), games, starts) {
+        app.exit(0);
+    }
+}
+
+fn shortcut_job_done(headless: bool, games_running: usize, starts_on_their_way: usize) -> bool {
+    headless && games_running == 0 && starts_on_their_way == 0
+}
+
 fn start_game_from_shortcut(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
     let big_picture = shortcut_start_in_tv();
     // As play() does, so what reads the last start's mode (the problem report, an update) agrees.
@@ -4016,6 +4241,35 @@ mod steps_aside_tests {
         // Big Picture at start, or While Playing on: the launcher has no window to bring back.
         assert!(!steps_aside(true, false, true));
         assert!(!steps_aside(false, true, true));
+    }
+
+    #[test]
+    fn a_shortcut_pressed_while_the_last_save_goes_up_keeps_the_launcher_open() {
+        assert!(!shortcut_job_done(true, 0, 1));
+    }
+
+    #[test]
+    fn the_launcher_closes_after_the_shortcuts_game() {
+        assert!(shortcut_job_done(true, 0, 0));
+    }
+
+    #[test]
+    fn a_launcher_with_its_window_open_stays_after_the_shortcuts_game() {
+        assert!(!shortcut_job_done(false, 0, 0));
+    }
+
+    /// Steam shows the game as running until the process it started ends.
+    #[test]
+    fn the_process_waiting_for_the_game_hears_that_its_start_was_cancelled() {
+        let dir = std::env::temp_dir().join(format!("rl-cancelled-{}", std::process::id()));
+        let pressed = std::time::SystemTime::now() - std::time::Duration::from_secs(5);
+        assert!(!cancelled_since(&dir, "example-game", pressed));
+        note_cancelled(&dir, "example-game");
+        assert!(cancelled_since(&dir, "example-game", pressed));
+        assert!(!cancelled_since(&dir, "other-game", pressed));
+        let pressed_again = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        assert!(!cancelled_since(&dir, "example-game", pressed_again));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -4651,8 +4905,11 @@ fn start_game_with_monitor_context(
     if tips <= 3 {
         ingame::notify(app, "Quick menu", "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.");
     }
-    // Discord: what's being played.
-    if g_discord(&st) {
+    // Discord: what's being played. Said with the status off too, so turning it on during play
+    // doesn't put the launcher's line over the game's own.
+    if shows_own_discord(&st, &id, &g, &exe) {
+        discord::send(discord::Msg::OwnPresence);
+    } else if g_discord(&st) {
         let (app_id, game, cover) = discord_info(&st, &id);
         // One game of several: that game, by name.
         let (game, cover) = match &pick {
@@ -4660,6 +4917,9 @@ fn start_game_with_monitor_context(
             None => (game, cover),
         };
         discord::send(discord::Msg::Playing { app_id, game, recomp: g.name.clone(), cover, start: started });
+    } else {
+        // An earlier game that shows its own status doesn't decide for this one.
+        discord::send(discord::Msg::Clear);
     }
     // The folder its programs run from, for a game that hands off to another program and closes.
     let handoff_dir = if exe.starts_with(&g.path) { g.path.clone() } else { exe.parent().map(Path::to_path_buf).unwrap_or_else(|| g.path.clone()) };
@@ -4810,10 +5070,7 @@ fn start_game_with_monitor_context(
             }
         }
         drop(after_steps);
-        // Started from a shortcut with no window: the launcher's job is done.
-        if st.headless.load(Ordering::Relaxed) && st.running.lock().unwrap().is_empty() {
-            app2.exit(0);
-        }
+        close_after_shortcut(&app2);
     });
     Ok(())
 }
@@ -8351,8 +8608,11 @@ fn watch_outside(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_secs(20));
             let st = app.state::<App>();
             // Not on, or a game the launcher started itself (that one shows already).
-            if !g_discord(&st) || !st.running.lock().unwrap().is_empty() {
-                if shown.take().is_some() && !g_discord(&st) {
+            let on = g_discord(&st);
+            let launcher_plays = !st.running.lock().unwrap().is_empty();
+            if !on || launcher_plays {
+                // The launcher's own game took over the status when it started, so it isn't cleared.
+                if shown.take().is_some() && !launcher_plays {
                     discord::send(discord::Msg::Clear);
                 }
                 continue;
@@ -8378,10 +8638,15 @@ fn watch_outside(app: AppHandle) {
             });
             match (found, &shown) {
                 (Some((id, _, _)), Some(s)) if s == id => {}
-                (Some((id, _, _)), _) => {
-                    let (app_id, game, cover) = discord_info(&st, id);
-                    let recomp = st.lib.lock().unwrap().installed.get(id).map(|g| g.name.clone()).unwrap_or_default();
-                    discord::send(discord::Msg::Playing { app_id, game, recomp, cover, start: now() });
+                (Some((id, name, _)), _) => {
+                    let installed = st.lib.lock().unwrap().installed.get(id).cloned();
+                    if installed.as_ref().is_some_and(|g| shows_own_discord(&st, id, g, Path::new(name))) {
+                        discord::send(discord::Msg::OwnPresence);
+                    } else {
+                        let (app_id, game, cover) = discord_info(&st, id);
+                        let recomp = installed.map(|g| g.name).unwrap_or_default();
+                        discord::send(discord::Msg::Playing { app_id, game, recomp, cover, start: now() });
+                    }
                     trail::note(format!("Discord: {id} started outside the launcher"));
                     shown = Some(id.clone());
                 }
@@ -8393,6 +8658,38 @@ fn watch_outside(app: AppHandle) {
             }
         }
     });
+}
+
+/// Whether the game shows its own Discord status (its file's `handles_discord_presence`), with Easy
+/// Setup skipped too: it's about the game, not its setup. Not through Proton, where a Windows game
+/// can't reach Discord: the launcher's status shows there.
+fn shows_own_discord(st: &App, id: &str, g: &Installed, exe: &Path) -> bool {
+    let says_so = profile_of(st, id, g).is_some_and(|p| p.handles_discord_presence);
+    own_discord_shows(says_so, proton::needed_for(exe))
+}
+
+fn own_discord_shows(says_so: bool, through_proton: bool) -> bool {
+    says_so && !through_proton
+}
+
+#[cfg(test)]
+mod own_discord_tests {
+    use super::own_discord_shows;
+
+    #[test]
+    fn a_native_game_that_says_so_shows_its_own() {
+        assert!(own_discord_shows(true, false));
+    }
+
+    #[test]
+    fn through_proton_the_launcher_shows_it() {
+        assert!(!own_discord_shows(true, true));
+    }
+
+    #[test]
+    fn a_game_that_doesnt_say_so_is_the_launchers() {
+        assert!(!own_discord_shows(false, false));
+    }
 }
 
 fn g_discord(st: &App) -> bool {
@@ -8473,6 +8770,7 @@ pub(crate) async fn ready_look(app: &AppHandle, id: &str) {
         cfg!(windows) && l.installed.get(id).map(|g| looks::find(&g.look).is_some()).unwrap_or(false)
     };
     if wants_look {
+        let _doing = start_wait::Doing::begin(app, "shader");
         let st = app.state::<App>();
         let mirror = reshade_mirror(&st);
         let app2 = app.clone();
@@ -9098,7 +9396,7 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             Some(c) if !c.exists() => out.push(check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy")),
             Some(c) => match copy_ok(&need, c, &g.path, false) {
                 Ok(()) if profile::odd_snes_size(c) => out.push(check("warn", "Your copy of the game may be incomplete", "Its size isn't one a full dump of the cartridge has. If the game won't start, try another copy of your own cartridge.", "copy")),
-                Ok(()) if need.checks_anything() => out.push(check("ok", "Your copy of the game checks out", c.display().to_string(), "")),
+                Ok(()) if need.checks_copy(c) => out.push(check("ok", "Your copy of the game checks out", c.display().to_string(), "")),
                 // Nothing in it is checked: it's there, and that's all the launcher can say.
                 Ok(()) => out.push(check("info", "Your copy of the game is there", "The launcher can't check what's in it for this game. If the game says files are missing, pick the folder or file that holds the whole game.", "copy")),
                 Err(why) => out.push(check("bad", "Your copy of the game isn't the one it reads", why, "copy")),
@@ -9351,8 +9649,7 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
 /// game in its menu" follows. The launcher can't see which game is played then, so the session is
 /// the release's, not the pressed tile's.
 fn picked_in_menu(all: &[games::Game], game: &games::Game, own_road: bool) -> bool {
-    let pack = all.len() > 1 && games::one_game(all).is_none();
-    pack && (own_road || game.args.is_empty())
+    games::is_pack(all) && (own_road || game.args.is_empty())
 }
 
 /// Whose saves a session can change, by save id: a game of several with saves of its own has its
@@ -9897,7 +10194,8 @@ fn not_a_program_on(p: &Path, os: &str) -> Option<&'static str> {
     let disc_image = if os == "macos" { DISC_IMAGE_MAC } else { DISC_IMAGE };
     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
-        "iso" | "img" | "mdf" | "nrg" | "gdi" | "pbp" | "cue" | "chd" | "cso" | "gcm" | "rvz" | "wbfs" | "wia" | "gcz" | "xci" | "nsp" | "nup" | "nca" | "wad" | "wux" | "wud" | "rpx" | "xex" | "xbe" | "elf" | "z64" | "n64" | "v64" | "sfc" | "smc" | "gba" | "nds" | "3ds" | "cia" | "pkg" =>
+        e if roms::SWITCH_DUMPS.contains(&e) => Some(disc_image),
+        "iso" | "img" | "mdf" | "nrg" | "gdi" | "pbp" | "cue" | "chd" | "cso" | "gcm" | "rvz" | "wbfs" | "wia" | "gcz" | "nup" | "nca" | "wad" | "wux" | "wud" | "rpx" | "xex" | "xbe" | "elf" | "z64" | "n64" | "v64" | "sfc" | "smc" | "gba" | "nds" | "3ds" | "cia" | "pkg" =>
             Some(disc_image),
         "zip" | "7z" | "rar" | "gz" | "xz" | "tar" =>
             Some("That's a compressed file, not a program. Unpack it first, then pick the program inside."),
@@ -10948,6 +11246,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
+    let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
     if let Some(why) = mods_blocked(&st, &id) {
@@ -11108,6 +11407,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
+    let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
     if let Some(why) = mods_blocked(&st, &id) {
@@ -11854,6 +12154,8 @@ fn state_of(st: &App) -> Value {
         // Started at sign-in with Big Picture mode at start: the page waits in the desktop view
         // while the window is hidden, and Big Picture opens with the window (see show_main).
         "desktopArg": std::env::args().any(|a| a == "--desktop") || TV_LATER.load(Ordering::Relaxed),
+        // Started by a shortcut, with no window: the page doesn't update the launcher under the game.
+        "noWindow": st.headless.load(Ordering::Relaxed),
         "canStartAtLogin": autostart::supported(),
         "missing": missing,
         // Where the web view can't play a sound (an AppImage, run as one or unpacked, or a PC
@@ -11926,7 +12228,7 @@ fn update_retry(app: AppHandle) -> Res<()> {
 }
 
 #[tauri::command(async)]
-fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
+fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<()> {
     if settings.library_dir.as_os_str().is_empty() || !settings.library_dir.is_absolute() {
         return Err(Error::Msg("Pick a folder for the library.".into()));
     }
@@ -11936,6 +12238,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     let mut l = st.lib.lock().unwrap();
     let told = l.settings.tray_told;
     let discord_was = l.settings.discord;
+    let plugins_auto_was = l.settings.plugins_auto;
     let libs_were = l.settings.all_libraries();
     // The saves and screenshots folders change only through their own buttons (files move with them).
     let save_dir = l.settings.save_dir.clone();
@@ -11959,6 +12262,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     ech::set_mode(&l.settings.hide_name);
     saves::use_chosen_device(&l.settings.ui);
     let discord_now = l.settings.discord;
+    let plugins_auto_now = l.settings.plugins_auto;
     st.save_held(&l)?;
     usage::forget_unshared(&st.dir, &l.settings);
     // A library added or taken off the list: the backups of the games in it go where they belong
@@ -11973,6 +12277,10 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
     if discord_now != discord_was {
         discord_idle(&st, discord_now);
+    }
+    // Update Plugins Automatically turned on: the updates already out go in now, not at the next check.
+    if plugins_auto_now && !plugins_auto_was {
+        get_plugins::update_now(&app);
     }
     Ok(())
 }
@@ -12622,10 +12930,16 @@ pub(crate) fn options_first(app: &AppHandle, id: &str) -> bool {
     if !switch && new_prepare_options(&st, id).is_empty() {
         return false;
     }
+    play_in_window(app, id);
+    true
+}
+
+/// The window opens on the game's page and presses Play there, which asks what it has to: new
+/// setup options, Easy Setup, or Finish the Update.
+fn play_in_window(app: &AppHandle, id: &str) {
     *OPTIONS_ASKED.lock().unwrap() = Some(id.to_string());
     show_main(app);
     let _ = app.emit("options-new", id.to_string());
-    true
 }
 
 /// The player chose to switch completely to `id` when it was installed, and it hasn't started
@@ -12634,8 +12948,8 @@ fn switch_waits(ui: &Value, id: &str) -> bool {
     ui.get("switch_completely").and_then(|s| s.get(id)).and_then(Value::as_str).is_some_and(|from| !from.is_empty())
 }
 
-/// The game a shortcut wanted to play while it had new options, for a window that opened after the
-/// news went out.
+/// The game a shortcut wanted to play that the window has to ask about first (play_in_window), for
+/// a window that opened after the news went out.
 static OPTIONS_ASKED: Mutex<Option<String>> = Mutex::new(None);
 
 #[tauri::command(async)]
@@ -13109,6 +13423,7 @@ fn wait_for_play(args: &[String]) -> bool {
     // One game of several: the recomp's marker is the one written.
     let id = games::split(&id).filter(|(r, _)| !lib.installed.contains_key(&id) && lib.installed.contains_key(*r)).map(|(r, _)| r.to_string()).unwrap_or(id);
     let Ok(exe) = std::env::current_exe() else { return false };
+    let pressed = std::time::SystemTime::now();
     let mut rest = sysenv::play_handoff_args(args, &|k| if cfg!(target_os = "linux") { std::env::var(k).ok() } else { None });
     let from_steam = sysenv::from_steam(&|k| std::env::var(k).ok());
     let host = play_host::hosts_game(cfg!(windows), from_steam).then(play_host::listen).flatten();
@@ -13126,7 +13441,7 @@ fn wait_for_play(args: &[String]) -> bool {
     // Setting a game up, a cloud save and a Look can come first: up to five minutes.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(300);
     while !fresh(&file) {
-        if std::time::Instant::now() > until {
+        if std::time::Instant::now() > until || cancelled_since(&dir, &id, pressed) {
             return true;
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
@@ -13192,19 +13507,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
         Some(id) => {
             let id = app.state::<App>().lib.lock().unwrap().resolve_project_id(&id);
             let from = PlayFrom::handoff(&argv);
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                let rid = recomp_of(&app.state::<App>(), &id);
-                if options_first(&app, &rid) {
-                    return;
-                }
-                ready_look(&app, &rid).await;
-                let sync = cloud::sync_quiet(&app, &id).await;
-                if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
-                    show_main(&app);
-                    tell_when_ready(&app, e.to_string()).await;
-                }
-            });
+            tauri::async_runtime::spawn(play_shortcut(app.clone(), id, from));
         }
         None => {
             show_main(app);
@@ -13540,6 +13843,9 @@ pub fn run() {
                     let _ = std::fs::remove_dir_all(d.join("cache/gamebanana"));
                 });
             }
+            // A plugin update cut off by the launcher closing: the old version is put back before the
+            // window asks which plugins there are.
+            plugins::restore_aside(&dir);
             saves::use_chosen_device(&lib.settings.ui);
             let play = play_arg(&std::env::args().collect::<Vec<_>>()).map(|id| lib.resolve_project_id(&id));
             app.manage(App {
@@ -13713,18 +14019,7 @@ pub fn run() {
                     // both. Steam's launch context is this process's own, so it isn't taken from
                     // the handoff.
                     let from = PlayFrom { steam: None, host: play_host::Host::from_args(&std::env::args().collect::<Vec<_>>()) };
-                    tauri::async_runtime::spawn(async move {
-                        let rid = recomp_of(&handle.state::<App>(), &id);
-                        if options_first(&handle, &rid) {
-                            return;
-                        }
-                        ready_look(&handle, &rid).await;
-                        let sync = cloud::sync_quiet(&handle, &id).await;
-                        if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
-                            show_main(&handle);
-                            tell_when_ready(&handle, e.to_string()).await;
-                        }
-                    });
+                    tauri::async_runtime::spawn(play_shortcut(handle, id, from));
                 }
                 None => {
                     if let Some(w) = app.get_webview_window("main") {
@@ -13787,7 +14082,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            start_wait::starting_info, start_wait::starting_cancel, take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
@@ -13810,6 +14105,7 @@ pub fn run() {
             plugins::plugin_list,
             get_plugins::plugin_catalog,
             get_plugins::plugin_catalog_refresh,
+            get_plugins::plugin_pages_open,
             get_plugins::plugin_get,
             plugins::plugin_enable,
             plugins::plugin_all_off,
@@ -16326,6 +16622,91 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A Switch game whose copy input takes these file types, checked by its title ID.
+    fn switch_game_taking(extensions: &[&str]) -> Value {
+        json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+                { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }],
+                  "check": { "ids": ["0100F2C0115B6000"] } }
+            ] } }] })
+    }
+
+    /// A Switch dump in a folder of its own, as the scan finds it.
+    fn found_switch_dump(tag: &str, name: &str) -> (PathBuf, Vec<roms::RomFile>) {
+        let d = std::env::temp_dir().join(format!("rl-nsz-offer-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join(name), vec![0u8; 0x4000]).unwrap();
+        let found = roms::scan(&[d.clone()]);
+        (d, found)
+    }
+
+    #[test]
+    fn a_found_nsz_is_offered_to_a_game_that_takes_nsz() {
+        let (d, found) = found_switch_dump("takes", "Zelda [0100F2C0115B6000][v0].nsz");
+        let copies = copies_for(&switch_game_taking(&["nsp", "nsz"]), &found, &HashMap::new(), false);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert!(copies.contains_key("zelda"));
+    }
+
+    #[test]
+    fn a_found_nsz_isnt_offered_to_a_game_that_takes_only_nsp_and_xci() {
+        let (d, found) = found_switch_dump("refuses", "Zelda [0100F2C0115B6000][v0].NSZ");
+        let copies = copies_for(&switch_game_taking(&["nsp", "xci"]), &found, &HashMap::new(), false);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert!(copies.is_empty());
+    }
+
+    /// A Switch game matched by its name only (no check that tells copies apart), whose copy input
+    /// takes these file types.
+    fn switch_game_by_name(extensions: &[&str]) -> Value {
+        json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+                { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }] }
+            ] } }] })
+    }
+
+    fn switch_file(name: &str) -> roms::RomFile {
+        roms::RomFile { path: PathBuf::from(format!("/roms/{name}")), system: "switch".into(), title: "Zelda".into(), region: String::new(), size: 0x4000 }
+    }
+
+    /// The name match all three callers use (copies_for, the owned-games notice, the phone).
+    fn name_match(cat: &Value, found: &[roms::RomFile]) -> Option<PathBuf> {
+        let none = HashMap::new();
+        let types = CopyTypes::new(&none, false);
+        roms::match_catalog(cat, found, &|a, r| types.takes(a, r)).get("zelda").map(|r| r.path.clone())
+    }
+
+    #[test]
+    fn the_nsp_is_matched_for_a_game_that_takes_only_nsp_with_the_nsp_scanned_first() {
+        let found = [switch_file("Zelda.nsp"), switch_file("Zelda.nsz")];
+        assert_eq!(name_match(&switch_game_by_name(&["nsp"]), &found), Some(PathBuf::from("/roms/Zelda.nsp")));
+    }
+
+    #[test]
+    fn the_nsp_is_matched_for_a_game_that_takes_only_nsp_with_the_nsz_scanned_first() {
+        let found = [switch_file("Zelda.nsz"), switch_file("Zelda.nsp")];
+        assert_eq!(name_match(&switch_game_by_name(&["nsp"]), &found), Some(PathBuf::from("/roms/Zelda.nsp")));
+    }
+
+    #[test]
+    fn a_game_that_takes_nsp_and_nsz_is_matched_to_one_of_them() {
+        let found = [switch_file("Zelda.nsz"), switch_file("Zelda.nsp")];
+        let picked = name_match(&switch_game_by_name(&["nsp", "nsz"]), &found);
+        assert!(found.iter().any(|r| Some(&r.path) == picked.as_ref()), "{picked:?}");
+    }
+
+    #[test]
+    fn a_found_update_nsz_isnt_offered_as_the_game() {
+        let (d, found) = found_switch_dump("update", "Zelda [0100F2C0115B6800][v65536].nsz");
+        let copies = copies_for(&switch_game_taking(&["nsp", "nsz"]), &found, &HashMap::new(), false);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert!(copies.is_empty());
+    }
+
     #[test]
     fn a_ps4_folder_is_found_by_the_title_ids_its_game_check_lists() {
         let d = std::env::temp_dir().join(format!("rl-ps4-ids-{}", std::process::id()));
@@ -16785,6 +17166,23 @@ mod tests {
         lib.installed.insert("g".into(), Installed { id: "g".into(), name: "G".into(), path: d.join("g"), local: true, ..Default::default() });
         let st = app_in(&d, lib);
         (d, st)
+    }
+
+    // Show Game Names: Steam pictures and shortcut icons use a pack's own art, and the game's for one
+    // game's recomp and for a pack's games.
+    #[test]
+    fn a_pack_keeps_its_project_art_with_show_game_names_on() {
+        let (d, st) = one_game("pack-art");
+        let g = st.lib.lock().unwrap().installed["g"].clone();
+        assert!(!game_art_only(&st, "g", &g, None), "the setting is off");
+        st.lib.lock().unwrap().settings.ui = serde_json::json!({ "game_names": true });
+        assert!(game_art_only(&st, "g", &g, None), "one game");
+        let file = r#"{ "format": 1, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] }"#;
+        std::fs::write(d.join("g").join("recomplauncher.json"), file).unwrap();
+        assert!(!game_art_only(&st, "g", &g, None), "a pack");
+        let pick = game_of(&st, "g--one").unwrap();
+        assert!(game_art_only(&st, "g--one", &g, Some(&pick)), "a pack's game");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     // A shortcut straight to the game starts it the way Play does: the project's command while

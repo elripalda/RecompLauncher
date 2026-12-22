@@ -45,6 +45,10 @@ pub struct Profile {
     /// Exit codes and what they mean, said to the player.
     #[serde(default)]
     pub exit_codes: BTreeMap<String, String>,
+    /// The game shows its own Discord status, so the launcher shows none while it runs. Left out of
+    /// the profile when it isn't given, so setups fingerprinted before it existed stay as they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handles_discord_presence: bool,
     #[serde(default)]
     pub settings: Vec<Setting>,
     /// Groups of settings, next to "settings": a whole group can be advanced (hidden until the
@@ -523,6 +527,21 @@ impl GameCopy {
     /// "it checks out" means something; otherwise the copy only has to be there.
     pub fn checks_anything(&self) -> bool {
         !self.check.is_empty() || !self.dumps.is_empty()
+    }
+
+    /// `checks_anything` for this copy. A Switch NSP, XCI, NSZ or XCZ (not a .nup by its content)
+    /// isn't read for its build, so `nup_build_id` says nothing about it, and `ids` only do when
+    /// its title ID could be read: one with neither is only there, not checked.
+    pub fn checks_copy(&self, p: &Path) -> bool {
+        let unread_build = !p.is_dir() && crate::roms::is_switch_dump(p) && !nup::is_package(p);
+        if !unread_build {
+            return self.checks_anything();
+        }
+        let id_read = !self.check.ids.is_empty() && crate::roms::copy_id(p).is_some();
+        let mut others = self.check.clone();
+        others.nup_build_id.clear();
+        others.ids.clear();
+        id_read || !others.is_empty() || !self.dumps.is_empty()
     }
 
     /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
@@ -2858,7 +2877,7 @@ impl GameCopy {
     /// The same for one copy. A build ID is read only from a folder or a .nup, so it says nothing
     /// about a Switch NSP, XCI, NSZ or XCZ.
     pub fn identifies_copy(&self, p: &Path, folder: bool) -> bool {
-        self.identifies_as(folder, folder || !switch_dump(p) || nup::is_package(p))
+        self.identifies_as(folder, folder || !crate::roms::is_switch_dump(p) || nup::is_package(p))
     }
 
     fn identifies_as(&self, folder: bool, build: bool) -> bool {
@@ -2988,9 +3007,9 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
             return check_nup_build(&g.check.nup_build_id, nup::build_id_of_package(p));
         }
         // A Switch NSP, XCI, NSZ or XCZ keeps its build encrypted, so it can't be read without keys:
-        // like a copy whose ID can't be read, it isn't refused for it. An NSP or XCI is checked by
-        // its ids and dumps; an NSZ's or XCZ's ID isn't read either, so the recomp's setup checks it.
-        if !switch_dump(p) {
+        // like a copy whose ID can't be read, it isn't refused for it. Its ids check it instead
+        // (roms::copy_id reads an NSP's or NSZ's ticket, else the title ID in any of their names).
+        if !crate::roms::is_switch_dump(p) {
             return Err("That isn't a Nintendo Switch .nup package.".into());
         }
     }
@@ -3020,13 +3039,6 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// A Switch NSP or XCI, or the NSZ or XCZ that compresses one, by its name: a build ID can't be
-/// read from any of them without keys.
-fn switch_dump(p: &Path) -> bool {
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    matches!(ext.as_str(), "nsp" | "xci" | "nsz" | "xcz")
 }
 
 /// The build a package or folder is, against the one the recomp needs.
@@ -5276,6 +5288,53 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A Switch game checked by its build and its title ID, as most Switch recomps' files are.
+    fn switch_copy() -> GameCopy {
+        GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_cant_be_read_isnt_counted_as_checked() {
+        let d = tmp("checks-unread-dump");
+        let p = d.join("GAME.XCZ");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(switch_copy().checks_anything());
+        assert!(!checked);
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_was_read_is_counted_as_checked() {
+        let d = tmp("checks-read-dump");
+        let p = d.join("Game [01002DA013484000][v0].nsz");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(checked);
+    }
+
+    #[test]
+    fn ids_refuse_an_nsz_or_xcz_of_the_games_update() {
+        let d = tmp("ids-compressed-update");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        };
+        for name in ["Game [01002DA013484800][v65536].nsz", "Game [01002DA013484800][v65536].XCZ"] {
+            std::fs::write(d.join(name), [0u8; 0x200]).unwrap();
+            assert!(check_copy(&g, &d.join(name)).is_err(), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn nup_build_id_reads_a_nup_named_nsz_by_its_content() {
         use crate::nup::tests::{nso, package};
@@ -5759,5 +5818,18 @@ mod listed_program_tests {
         assert_eq!(step(true).through_proton(&d), !cfg!(windows));
         assert_eq!(step(false).program_in(&d), Some(d.join("setup.sh")));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_says_its_game_shows_its_own_discord_status() {
+        let p: Profile = serde_json::from_str(r#"{"format":1,"handles_discord_presence":true}"#).unwrap();
+        assert!(p.handles_discord_presence);
+    }
+
+    #[test]
+    fn a_profile_without_the_discord_field_stays_as_it_was() {
+        let p: Profile = serde_json::from_str(r#"{"format":1}"#).unwrap();
+        assert!(!p.handles_discord_presence);
+        assert!(serde_json::to_value(&p).unwrap().get("handles_discord_presence").is_none());
     }
 }

@@ -9,10 +9,10 @@ const part = (src, from, to) => { const a = src.indexOf(from); return src.slice(
 const ALL_OFF_LINE = 'Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.';
 
 // pagePlugins on its own, with the page's frame drawn as plain text.
-function page(plugins, cat = { state: 'ok', plugins: [] }) {
+function page(plugins, cat = { state: 'ok', plugins: [] }, settings = {}) {
   const src = part(tv, '  function pagePlugins() {', "  // A plugin's switch on the Plugins page.");
   const make = new Function('S', 't', 'tf', 'esc', 'backdrop', 'bar', 'region', 'pageHead', 'hints', 'window', `${src}\nreturn pagePlugins;`);
-  const S = { plugins, plugCat: cat };
+  const S = { plugins, plugCat: cat, settings };
   const same = (s) => s;
   return make(S, same, same, String, () => '', () => '', same, () => '', () => '', {})();
 }
@@ -29,6 +29,14 @@ test('under All Off, Installed says where to turn plugins back on', () => {
 
 test('without All Off, the line is not there', () => {
   assert.ok(!page({ all_off: false, plugins: [notes] }).includes(ALL_OFF_LINE));
+});
+
+test('Update Plugins Automatically is off at first', () => {
+  assert.match(page({ all_off: false, plugins: [notes] }), /data-toggle="plugins_auto" data-sw="0">[^]*?Update Plugins Automatically[^]*?aria-checked="false"/);
+});
+
+test('Update Plugins Automatically shows on once it is on', () => {
+  assert.match(page({ all_off: false, plugins: [notes] }, undefined, { plugins_auto: true }), /data-toggle="plugins_auto" data-sw="1">[^]*?aria-checked="true"/);
 });
 
 // The Plugins row in Big Picture's Settings, drawn by tv.js's own line for it.

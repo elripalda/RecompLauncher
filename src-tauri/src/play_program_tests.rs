@@ -127,7 +127,8 @@ fn a_managed_games_own_program_runs_even_named_like_a_setup() {
         "start": { "program": [own], "args": ["--play"] }
     });
     std::fs::write(d.join("game").join("recomplauncher.json"), manifest.to_string()).unwrap();
-    let g = Installed { proton: true, ..game(&d, None) };
+    // Its prepare step has run for this release, as Play would have it before starting.
+    let g = Installed { proton: true, tag: "v1".into(), set_up: "v1".into(), ..game(&d, None) };
     assert_eq!(refusal(own_program(&g)), INSTALLER);
     let mut lib = Library::default();
     lib.installed.insert(g.id.clone(), g.clone());
@@ -516,4 +517,25 @@ fn a_packs_save_is_in_play_while_its_release_runs() {
     st.running.lock().unwrap().insert("hopper".into(), tx);
     assert!(save_in_play(&st, "hopper--two"));
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// What a new shortcut to Hopper starts by itself, with these settings (None: the launcher does).
+fn new_shortcut_starts(tag: &str, ui: Value) -> Option<String> {
+    let d = folder(tag, &[NATIVE]);
+    let g = game(&d, Some(PathBuf::from(NATIVE)));
+    let st = app_with(&d, &g);
+    st.lib.lock().unwrap().settings.ui = ui;
+    let program = shortcut_program(&st, "hopper", &g).map(|(exe, _)| exe);
+    let _ = std::fs::remove_dir_all(&d);
+    program.map(|exe| exe.file_name().unwrap().to_string_lossy().into_owned())
+}
+
+#[test]
+fn a_new_shortcut_goes_through_the_launcher_by_default() {
+    assert_eq!(new_shortcut_starts("shortcut-default", json!({})), None);
+}
+
+#[test]
+fn a_new_shortcut_starts_the_game_directly_when_the_player_chose_that() {
+    assert_eq!(new_shortcut_starts("shortcut-direct", json!({ "shortcut_direct": true })), Some(NATIVE.into()));
 }

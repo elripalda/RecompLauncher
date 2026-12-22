@@ -26,8 +26,8 @@ update this page in the same commit.**
 | GameCube (`gc`) | `.iso`, `.gcm`, `.rvz`, `.wia`, `.wbfs`, `.ciso` | The disc header | Disc ID (`GZLE01`), also inside WBFS, CISO, WIA and RVZ; which disc of a set it is (byte 6 of the header) | `.gcz`, `.tgc`, `.dol`/`.elf`, extracted folders |
 | Wii (`wii`) | Same as GameCube | The disc header | Disc ID (`RMGE01`) | `.wad`, extracted folders |
 | Wii U (`wiiu`) | `.wua`, `.wux`, `.wud`, each checked by its own header | File type | Title ID from a `.wua` (`00050000...`). Not read from `.wux` or `.wud` | Extracted folders (`code`/`content`/`meta`), `.rpx` |
-| Switch (`switch`) | `.xci`, `.nsp`; an extracted game (`exefs/main.npdm` and `exefs/main`, or the same under `base/`) inside a folder named `Switch` | File type; the `Switch` folder for an extracted game | Title ID from an `.nsp`'s ticket, else from the file name (`[01007300020FA800]`); from `main.npdm` for an extracted game; from the name only for an `.xci` | `.nsz`, `.xcz` |
-| Switch 2 (`switch2`) | `.nup`; `.xci` and `.nsp` too; an extracted game inside a folder named `Switch2` or `Switch 2` | File type (a `.nup` fits Switch or Switch 2) | Title ID from the file name (`04...`). The `nup_build_id` check is separate (see DEVELOPERS.md) | |
+| Switch (`switch`) | `.xci`, `.nsp`, and the `.xcz` and `.nsz` they compress to; an extracted game (`exefs/main.npdm` and `exefs/main`, or the same under `base/`) inside a folder named `Switch` | File type; the `Switch` folder for an extracted game | Title ID from an `.nsp`'s or `.nsz`'s ticket, else from the file name (`[01007300020FA800]`); from `main.npdm` for an extracted game; from the name only for an `.xci` or `.xcz`. Nothing that needs keys is read | |
+| Switch 2 (`switch2`) | `.nup`; `.xci`, `.nsp`, `.xcz` and `.nsz` too; an extracted game inside a folder named `Switch2` or `Switch 2` | File type (a `.nup` fits Switch or Switch 2) | Title ID from the file name (`04...`). The `nup_build_id` check is separate (see DEVELOPERS.md) | |
 | 3DS (`3ds`) | `.3ds`, `.cci`, `.cia`, `.cxi`; one in a zip or 7z | File type | Title ID from the header (`0004000000030100`) of a `.3ds`, `.cci`, `.cxi` or `.cia`. Nothing is read from a zipped ROM | `.3dsx`, `.app` |
 | DS (`ds`) | `.nds`; one in a zip or 7z | File type | Game code from the header (`ACVE`). Nothing is read from a zipped ROM | `.dsi` |
 | Game Boy, Color, Advance (`gb`, `gbc`, `gba`) | `.gb`, `.gbc`, `.gba`; one in a zip or 7z. A GB file fits a GBC recomp and the other way round | File type | A `.gba`'s game code from the header (`BPEE`). None for `.gb` and `.gbc`, nor from a zipped ROM | `.sgb` |
@@ -72,6 +72,9 @@ A recomp whose `origin` is empty, `other` or `arcade` takes any file that matche
 - **Skipped folders:** names starting with `.`, `node_modules` and `windows`. A linked folder is
   looked through once. A scan stops after a million files.
 - **Region** is only read from N64 headers. When several copies match, a US one is picked first.
+- **File types the game takes:** a found file is only offered to a game whose copy input lists its
+  type (or takes any file), as a pick by hand is. A `.nsz` isn't offered to a game that takes only
+  `.nsp` and `.xci`. An archive is unpacked first, so it's judged by what's inside it.
 
 ## Folder names
 

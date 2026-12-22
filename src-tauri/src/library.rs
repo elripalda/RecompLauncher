@@ -461,6 +461,10 @@ pub struct Settings {
     /// there while this is on is on the window's list `ui.mods_auto_skip`. Off by default.
     #[serde(default)]
     pub mods_auto_all: bool,
+    /// Settings → Plugins → Update Plugins Automatically: a plugin takes a new version from the signed
+    /// list on its own, unless it asks to do more (get_plugins.rs). Off by default.
+    #[serde(default)]
+    pub plugins_auto: bool,
 }
 
 fn yes() -> bool {
@@ -523,6 +527,7 @@ impl Default for Settings {
             auto_install: true,
             auto_update_all: false,
             mods_auto_all: false,
+            plugins_auto: false,
         }
     }
 }
@@ -1289,6 +1294,13 @@ mod tests {
     }
 
     #[test]
+    fn update_plugins_automatically_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().plugins_auto);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(!settings.plugins_auto);
+    }
+
+    #[test]
     fn a_games_own_mods_switch_turned_on_stays_on() {
         let g = Installed { id: "x".into(), mods_auto: true, ..Default::default() };
         let restored: Installed = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
@@ -1509,7 +1521,7 @@ mod tests {
     }
 
     fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
-        crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false }
+        crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false, game: None }
     }
 
     #[test]
