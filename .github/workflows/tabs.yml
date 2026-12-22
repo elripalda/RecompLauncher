@@ -9,7 +9,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   try:
-    runs-on: macos-26
+    runs-on: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, macos-15, xcode-27]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
@@ -31,4 +35,4 @@ jobs:
           git config user.name tryout; git config user.email tryout@users.noreply.github.com
           rm -rf out; mkdir out; cp "$RUNNER_TEMP"/out/result.txt "$RUNNER_TEMP"/out/*.png "$RUNNER_TEMP"/out/*-menu-opens.txt out/ || true
           git checkout -q --orphan pics; git rm -rq --cached .; git add -f out; git commit -qm "Results" out
-          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-menu"
+          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-menu-${{ matrix.image }}"
