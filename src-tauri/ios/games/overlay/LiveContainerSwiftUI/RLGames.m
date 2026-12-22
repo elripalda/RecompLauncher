@@ -221,6 +221,7 @@ static RLGames *picking;
     text = [[[text stringByReplacingOccurrencesOfString:@" " withString:@"+"] stringByReplacingOccurrencesOfString:@"-" withString:@"+"] stringByReplacingOccurrencesOfString:@"_" withString:@"/"];
     while (text.length % 4) text = [text stringByAppendingString:@"="];
     NSData *data = [[NSData alloc] initWithBase64EncodedString:text options:NSDataBase64DecodingIgnoreUnknownCharacters];
+    NSLog(@"[RL] games: a certificate of %lu letters came in, %lu bytes", (unsigned long)text.length, (unsigned long)data.length);
     [self keepData:data password:args[@"password"] done:done];
 }
 

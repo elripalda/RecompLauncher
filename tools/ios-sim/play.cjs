@@ -5,8 +5,8 @@
 //   node tools/ios-sim/play.cjs --app <RecompLauncher.app built for the simulator> --out <folder>
 //       --games "dusklight,techmino"
 //
-// The certificate that signs the games comes in by the same link AltStore and SideStore send, with
-// one made up for the test (tools/ios-games/cert.cjs). What a simulator can't tell: whether a real
+// The certificate that signs the games is made up for the test (tools/ios-games/cert.cjs) and comes in
+// the way AltStore sends it, from a stand-in for AltStore (store.m). What a simulator can't tell: whether a real
 // iPhone takes what it signs. Pictures and logs go to the folder; ends with 1 when something a
 // player needs didn't work.
 'use strict';
@@ -27,6 +27,8 @@ const out = path.resolve(arg('out'));
 const games = arg('games').split(',').map((g) => g.trim()).filter(Boolean);
 // On a hosted Mac the first start of a new simulator has taken over two minutes.
 const START_WAIT = 300;
+// Like one a player would make up: with signs that mean something in a link.
+const PASSWORD = 'my+pass&1';
 const GET_WAIT = 420;
 const at = { port: 47801, token: crypto.randomBytes(16).toString('hex') };
 
@@ -90,6 +92,27 @@ async function start() {
   return up && !up.gone ? up : null;
 }
 
+// A stand-in for AltStore, with the certificate it signed the launcher with (store.m).
+function standInStore() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rl-store-'));
+  const store = path.join(dir, 'Store.app');
+  fs.mkdirSync(store);
+  const cert = certificate(path.join(dir, 'cert'), 'one', 'TEAM123456', PASSWORD);
+  say(`        the certificate is ${cert.length} letters`);
+  fs.writeFileSync(path.join(store, 'cert.txt'), cert);
+  fs.writeFileSync(path.join(store, 'password.txt'), PASSWORD);
+  fs.writeFileSync(path.join(store, 'Info.plist'), JSON.stringify({
+    CFBundleIdentifier: 'test.store', CFBundleExecutable: 'Store', CFBundleName: 'Store', CFBundlePackageType: 'APPL', CFBundleVersion: '1', CFBundleShortVersionString: '1',
+    CFBundleInfoDictionaryVersion: '6.0', LSRequiresIPhoneOS: true, MinimumOSVersion: '16.4', UIDeviceFamily: [1, 2], UILaunchScreen: {}, DTPlatformName: 'iphonesimulator',
+    CFBundleSupportedPlatforms: ['iPhoneSimulator'], CFBundleURLTypes: [{ CFBundleURLName: 'store', CFBundleURLSchemes: ['altstore-classic'] }],
+  }));
+  run('plutil', ['-convert', 'binary1', path.join(store, 'Info.plist')]);
+  const sdk = run('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-path']);
+  run('xcrun', ['clang', '-target', 'arm64-apple-ios16.4-simulator', '-isysroot', sdk, '-fobjc-arc', '-fmodules', path.join(__dirname, 'store.m'), '-o', path.join(store, 'Store')]);
+  run('codesign', ['--force', '--sign', '-', store]);
+  sim(['install', udid, store], { timeout: 300000 });
+}
+
 // First-time setup, up to its page about games.
 async function setUp() {
   const shows = await page('return await until(() => { const b = root.querySelector(".ph-fts .ph-ftsbody"); return b && b.dataset.step; }, 15000, "first-time setup to open");');
@@ -105,11 +128,11 @@ async function setUp() {
   await page('root.querySelector(\'[data-act="ios-set"][data-k="store"]\').click(); await until(() => /didn.t open/.test(root.querySelector(".ph-fts").innerText), 10000, "word that AltStore isn\'t there"); await settle();');
   shot('setup-no-altstore');
 
-  // What AltStore sends once the player has pressed Export there: the certificate %-coded, the
-  // password as it was typed.
-  const pass = 'my+pass&1';
-  const cert = certificate(path.join(os.tmpdir(), 'rl-cert'), 'one', 'TEAM123456', pass);
-  sim(['openurl', udid, `recomplauncher://certificate?cert=${encodeURIComponent(cert)}&password=${pass}`], { mayFail: true });
+  // Now with AltStore there: it opens, the player presses Export, and it opens the launcher again.
+  standInStore();
+  await page('root.querySelector(\'[data-act="ios-set"][data-k="store"]\').click();');
+  await sleep(1500);
+  shot('setup-in-altstore');
   const ready = await until('the certificate to be taken', 40, () => page('return window.iosGames.ready();'));
   if (!check(ready, 'the link a store sends sets games up', await page('return { view: window.iosGames.view(), line: window.iosGames.line() };').catch((e) => e.message))) { shot('setup-link'); return false; }
   await page('await settle();');
@@ -204,8 +227,6 @@ async function main() {
   sim(['boot', udid], { timeout: 300000, mayFail: true });
   sim(['bootstatus', udid, '-b'], { timeout: 900000 });
   sim(['ui', udid, 'appearance', 'dark'], { mayFail: true });
-  // A link from outside opens the app without iOS asking first.
-  sim(['spawn', udid, 'defaults', 'write', 'com.apple.launchservices.schemeapproval', 'com.apple.CoreSimulator.CoreSimulatorBridge-->recomplauncher', bundle], { mayFail: true });
   const log = fs.openSync(path.join(out, 'log.txt'), 'w');
   const stream = spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'stream', '--level', 'info', '--style', 'compact', '--predicate', `process == "${plist('CFBundleExecutable')}" OR (process == "SpringBoard" AND eventMessage CONTAINS "${bundle}")`], { stdio: ['ignore', log, log] });
   const from = Date.now();
