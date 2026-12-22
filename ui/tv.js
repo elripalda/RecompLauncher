@@ -2854,7 +2854,27 @@
     const fin = (v) => { if (!done) { done = true; res(v); } };
     sheet(title, items.map((x, i) => ({ ...x, run: () => fin(i) })), head ? 'sreq' : '', head);
     TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
+    packStop($('.tv-packs', topSheet()));
   });
+  // The games in the question before a pack installs. A list that goes on past its edge is a stop
+  // above the buttons: up and down scroll it, and let go at its ends. A short one is only text.
+  function packStop(box) {
+    const list = box && $('.tv-pack', box);
+    if (!list || list.scrollHeight <= list.clientHeight + 4) return;
+    box.dataset.f = '';
+    box.dataset.key = 'sheet:list';
+    listEdge(list);
+    TV.sheet.keys = (b, cur) => {
+      if (cur !== box || (b !== 'up' && b !== 'down') || !listScroll(list, b === 'down' ? 1 : -1)) return false;
+      sfx('move');
+      return true;
+    };
+  }
+  // Where such a list is: its rail, and its last rows fading while there's more below.
+  function listEdge(list) {
+    railFor(list);
+    list.classList.toggle('fades', list.scrollHeight - list.clientHeight - list.scrollTop > 2);
+  }
   // Signing in from the couch: a QR code for a phone, and the code to type.
   window.tvSignIn = (s) => {
     if (!TV.on) return null;
@@ -3824,6 +3844,7 @@
     r.firstChild.style.transform = `translateY(${Math.round((track - th) * (box.scrollTop / Math.max(1, box.scrollHeight - box.clientHeight)))}px)`;
   }
   document.addEventListener('scroll', (e) => { const b = e.target; if (b && b.classList && (b.classList.contains('tb-list') || b.classList.contains('tb-side') || b.classList.contains('tv-sheet-in'))) railFor(b); }, true);
+  document.addEventListener('scroll', (e) => { if (e.target.matches && e.target.matches('.tv-pack')) listEdge(e.target); }, true);
   window.tvRails = () => { rail(TV.scrollY || 0); for (const b of $$('.tb-list, .tb-side, .tv-sheet-in', root)) railFor(b); };
   // A finger is dragging the page (touch, below): its size was measured when the drag began, and
   // the page has no easing until it lets go, so each move is drawn as it comes.

@@ -9233,6 +9233,13 @@ function wineTools() {
     } catch (e) { fail(e); }
   }, t('Wine Tools'));
 }
+// A list that scrolls by itself, one press of up (-1) or down (1). false when there's no more that way.
+function listScroll(list, dir) {
+  const left = dir > 0 ? list.scrollHeight - list.clientHeight - list.scrollTop : list.scrollTop;
+  if (left < 2) return false;
+  list.scrollBy({ top: dir * Math.round(list.clientHeight * 0.6), behavior: 'smooth' });
+  return true;
+}
 // Before a recomp of several games installs: the games it adds to the Library. Big Picture shows
 // the same in its wide sheet, Install first.
 async function confirmPack(id, pack) {
@@ -9240,14 +9247,17 @@ async function confirmPack(id, pack) {
   const title = tf('Install {name}?', { name });
   const line = tf('One download installs all {n} of its games. Each one gets its own place in your Library.', { n: pack.length });
   if (inTV() && window.tvAsk) {
-    const head = `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(line)}</p><ul class="tv-sreq-steps tv-pack">${pack.map((g) => `<li dir="auto">${esc(g.name)}</li>`).join('')}</ul>`;
+    const head = `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(line)}</p><div class="tv-packs"><ul class="tv-sreq-steps tv-pack">${pack.map((g) => `<li dir="auto">${esc(g.name)}</li>`).join('')}</ul></div>`;
     return (await window.tvAsk(title, [{ label: t('Install'), icon: 'down' }, { label: t('Cancel'), icon: 'chevL' }], head)) === 0;
   }
   // Only a game's own cover: the recomp's, repeated beside every name, would read as a mistake.
   const items = pack.map((g) => { const c = catalogArt(g, 'cover'); return `<li>${c ? pic(thumbOf(c, 160), '', 'loading="lazy"') : '<span class="ph"></span>'}<span>${esc(g.name)}</span></li>`; }).join('');
   const text = `<p>${esc(line)}</p><ul class="pack-list">${items}</ul>`;
-  const v = await ask(title, text, [{ label: t('Cancel'), icon: 'chevL', v: null }, { label: t('Install'), icon: 'down', v: 'go', main: true, focus: true }]);
-  return v === 'go';
+  const answer = ask(title, text, [{ label: t('Cancel'), icon: 'chevL', v: null }, { label: t('Install'), icon: 'down', v: 'go', main: true, focus: true }]);
+  // A list that goes on past its edge is a stop of its own, so a keyboard and a controller scroll it.
+  const list = [...document.querySelectorAll('.modal .pack-list')].pop();
+  if (list && list.scrollHeight > list.clientHeight + 4) list.tabIndex = 0;
+  return (await answer) === 'go';
 }
 // A recomp of several games is in: where its games went, then the setup of the one it was
 // installed from, when that game needs the player's copy (the recomp's own would ask for all of them).
@@ -12417,6 +12427,8 @@ function padMove(dir) {
     else { if (dir === 'right') cur.stepUp(); else cur.stepDown(); cur.dispatchEvent(new Event('input', { bubbles: true })); cur.dispatchEvent(new Event('change', { bubbles: true })); }
     return;
   }
+  // A list that is a stop itself scrolls first, and lets go at its end.
+  if (!side && cur.matches('.pack-list') && listScroll(cur, dir === 'down' ? 1 : -1)) return;
   const c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
   // First only what's wholly past its edge that way; when nothing is (things that overlap), what's
   // well over that way. Never something beside it in the same column (the sidebar's logo isn't
