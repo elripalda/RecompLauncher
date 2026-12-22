@@ -229,8 +229,7 @@
   window.tvInsets = () => { if (TV.on) readCut(); };
   // The announcement bar's button, for a game the launcher has (announce.js).
   window.tvGame = (id) => { if (TV.on) go('game', id); };
-  function fit() {
-    const st = stage();
+  function fit(st = stage()) {
     if (!st) return;
     const [w, h] = stageSize();
     // Scaled to fit the 16:9 size, then stretched to the screen's own shape, so a 16:10 Steam Deck
@@ -291,22 +290,41 @@
     if (el.style.fontSize) el.style.fontSize = '';
     if (el.classList.contains('long')) el.classList.remove('long');
   }
-  function fitName(el, floor, isReset) {
-    if (!isReset) fitReset(el);
-    const w = el.clientWidth;
-    if (!w) return;
-    const base = parseFloat(getComputedStyle(el).fontSize);
-    const shrink = (f) => { let size = parseFloat(el.style.fontSize) || base; while (el.scrollWidth > w + 0.5 && size > f) { size -= 1; el.style.fontSize = size + 'px'; } };
-    shrink(Math.max(floor, base * 0.72));
-    const short = shortName(el.dataset.full);
-    if (el.scrollWidth > w + 0.5 && short !== el.dataset.full) { el.innerHTML = nameHtml(el, short); el.style.fontSize = ''; shrink(Math.max(floor, base * 0.72)); }
-    shrink(floor);
-    const over = el.scrollWidth - w;
-    if (over > 0.5) {
+  // Several names at once. Each step writes to every name that needs it and only then measures them,
+  // all in one layout: one name after another laid the whole page out again for each pixel of each.
+  // A name's width goes with its size, so it's taken down by as many pixels as it's too wide for.
+  function fitNames(list) {
+    const names = list.map(([el, floor]) => ({ el, floor, w: el.clientWidth })).filter((n) => n.w);
+    for (const n of names) n.size = n.base = parseFloat(getComputedStyle(n.el).fontSize);
+    const tooWide = (some) => some.map((n) => ({ n, is: n.el.scrollWidth })).filter(({ n, is }) => is > n.w + 0.5);
+    // Whole pixels off its own size, the last one the first that isn't over `least`.
+    const shrink = (least) => {
+      for (let left = names; left.length;) {
+        const over = tooWide(left).filter(({ n }) => n.size > least(n));
+        for (const { n, is } of over) {
+          const want = Math.min(n.size - 1, n.base - Math.ceil(n.base - n.size * (n.w + 0.5) / is));
+          n.size = Math.max(want, n.base - Math.ceil(n.base - least(n)));
+          n.el.style.fontSize = n.size + 'px';
+        }
+        left = over.map(({ n }) => n);
+      }
+    };
+    const some = (n) => Math.max(n.floor, n.base * 0.72);
+    shrink(some);
+    for (const { n } of tooWide(names)) {
+      const short = shortName(n.el.dataset.full);
+      if (short === n.el.dataset.full) continue;
+      n.el.innerHTML = nameHtml(n.el, short);
+      n.el.style.fontSize = '';
+      n.size = n.base;
+    }
+    shrink(some);
+    shrink((n) => n.floor);
+    for (const { n: { el, w }, is } of tooWide(names)) {
       el.classList.add('long');
       el.innerHTML = `<span class="glide">${nameHtml(el, nameText(el))}</span>`;
-      el.style.setProperty('--shift', -Math.ceil(over + 8) + 'px');
-      el.style.setProperty('--glide', Math.max(1.2, over / 60).toFixed(2) + 's');
+      el.style.setProperty('--shift', -Math.ceil(is - w + 8) + 'px');
+      el.style.setProperty('--glide', Math.max(1.2, (is - w) / 60).toFixed(2) + 's');
     }
   }
   const FIT = [['.tv-h1', 48], ['.tv-card .cap b', 16], ['.tv-name', 15]];
@@ -314,9 +332,7 @@
     const els = [];
     for (const [sel, floor] of FIT) for (const el of $$(sel, scope)) els.push([el, floor]);
     for (const [el] of els) fitReset(el);
-    // One layout for all of them; only the names that don't fit are worked on one at a time.
-    const over = els.filter(([el]) => el.clientWidth && el.scrollWidth > el.clientWidth + 0.5);
-    for (const [el, floor] of over) fitName(el, floor, true);
+    fitNames(els.filter(([el]) => el.scrollWidth > el.clientWidth + 0.5));
   }
 
   // Grids: as many columns as fit, never ending on a lone tile.
@@ -3644,7 +3660,10 @@
     // list, a count): its pictures stay decoded and on screen. Building the whole page again made
     // every cover blink while the new copies decoded.
     const patch = keep && old && mobile() && !old.classList.contains('leaving');
-    if (!patch) fresh.innerHTML = html;
+    if (patch) fit();
+    // Sized before it goes on the page: the space there is doesn't depend on it, and asking for that
+    // with the new page in had all of it laid out once at the wrong size.
+    else { fresh.innerHTML = html; fit(fresh); }
     // A screenshot or a sheet that's open stays open across a redraw.
     const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet', old) : [];
     // A new page comes in over the old one, which fades out under it (its bar and hints go at
@@ -3697,7 +3716,6 @@
     } else if (old) old.replaceWith(fresh); else root.prepend(fresh);
     // Moved over without playing their way in again (a sheet would slide in on every redraw).
     keepers.forEach((k) => { k.style.animation = 'none'; k.classList.add('kept'); fresh.append(k); });
-    fit();
     fitAll();
     TV.swap = false;
     if (keep) setScroll(prevScroll, true);

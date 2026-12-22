@@ -1,6 +1,6 @@
 // Big Picture fits each game's name to its tile: smaller, then the short name, then a glide when
 // focused. A verified developer's tick after the name has a spoken label inside its picture; that
-// label must never be read as part of the name. Runs tv.js's own fitReset and fitName on a stand-in
+// label must never be read as part of the name. Runs tv.js's own fitReset and fitNames on a stand-in
 // element that measures 10px a letter and 24px for the tick.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -47,7 +47,8 @@ function nameEl(html, width) {
 }
 function fitter() {
   const c = vm.createContext({ getComputedStyle: () => ({ fontSize: '20px' }) });
-  vm.runInContext(line(app, 'const esc =') + line(app, 'const shortName =') + line(tv, 'const nameText =') + line(tv, 'const nameHtml =') + fn('fitReset') + fn('fitName'), c);
+  vm.runInContext(line(app, 'const esc =') + line(app, 'const shortName =') + line(tv, 'const nameText =') + line(tv, 'const nameHtml =') + fn('fitReset') + fn('fitNames'), c);
+  c.fitName = (el, floor) => { c.fitReset(el); c.fitNames([[el, floor]]); };
   return c;
 }
 const shown = (el) => (el.nodes[0].nodeType === 3 ? el.nodes[0].data : el.nodes[0].text);
@@ -94,4 +95,32 @@ test('names without a tick fit as before', () => {
   assert.ok(!hasTick(el) && !el.dataset.tick);
   c.fitReset(el);
   assert.equal(shown(el), 'Super Mario 64: Recompiled');
+});
+
+test('a page of names is measured a few times, not once for every pixel of every name', () => {
+  const c = fitter();
+  const names = ['Super Mario 64', 'The Legend of Zelda: Twilight Princess', 'Mega Man 64', 'Ship of Harkinian: Ocarina of Time PC Port', 'Banjo-Kazooie', 'Sonic Unleashed Recompiled'];
+  // Reading a size after something was written lays the page out again.
+  let layouts = 0, dirty = true;
+  const read = () => { if (dirty) { layouts++; dirty = false; } };
+  const page = names.flatMap((name) => [90, 120, 170, 260].map((width) => {
+    const el = nameEl(name + TICK, width);
+    const wide = Object.getOwnPropertyDescriptor(el, 'scrollWidth').get;
+    let size = '';
+    Object.defineProperty(el, 'clientWidth', { get: () => { read(); return width; } });
+    Object.defineProperty(el, 'scrollWidth', { get: () => { read(); return wide.call(el); } });
+    Object.defineProperty(el.style, 'fontSize', { get: () => size, set: (v) => { size = v; dirty = true; } });
+    return el;
+  }));
+  page.forEach((el) => c.fitReset(el));
+  dirty = true;
+  c.fitNames(page.map((el) => [el, 15]));
+  assert.ok(layouts <= 8, `${layouts} layouts`);
+  // As large as fits: a pixel more would be too wide, or it's as small as it goes and glides.
+  for (const el of page) {
+    const size = parseFloat(el.style.fontSize) || 20, text = shown(el).length, w = (s) => Math.round(text * 10 * s / 20) + 24;
+    if (el.classList.contains('long')) { assert.equal(size, 15); continue; }
+    assert.ok(w(size) <= el.clientWidth, `${shown(el)} at ${size}px`);
+    assert.ok(size === 20 || w(size + 1) > el.clientWidth, `${shown(el)} could be larger than ${size}px in ${el.clientWidth}`);
+  }
 });
