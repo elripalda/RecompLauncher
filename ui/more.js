@@ -314,11 +314,9 @@ async function deleteReview(id) {
 // Picture and the phone all come through here. `wait`: before the game's reviews and the score are
 // asked for (ms); `mineWait`: before Your Reviews is.
 function reviewChanged(id, wait, mineWait) {
-  const phone = !!(window.phoneOn && window.phoneOn());
-  // The phone's pages aren't in S.view, and its page is drawn by its own refresh.
-  const pageOpen = phone || (S.view === 'game' && S.arg === id);
-  const reviews = () => loadReports(id, true).then(() => { if (phone) window.phoneRefresh(); });
-  if (pageOpen) setTimeout(reviews, wait);
+  // Whatever page is open: the game's own, opened later, would show the reviews kept from before.
+  REVIEWS_OLD.add(id);
+  setTimeout(() => loadReports(id, true), wait);
   setTimeout(() => loadCounts(true), wait);
   if (S.account && S.account.signedIn && window.loadMyReports) setTimeout(() => window.loadMyReports(), mineWait);
 }

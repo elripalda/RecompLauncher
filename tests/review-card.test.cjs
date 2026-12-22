@@ -107,7 +107,7 @@ test('deleting a review asks the site, then takes it out of Your Reviews and kee
   const calls = [], gone = [], counts = [];
   const mine = { app: 'karpur', verdict: 'runs' };
   const S = { myReports: { list: [mine, { app: 'longshot' }] }, reports: { karpur: {} }, view: 'home' };
-  const c = vm.createContext({ S, invoke: async (cmd, args) => { calls.push([cmd, args]); return true; }, toast: () => {}, t: (s) => s, loadReports: async () => {}, loadCounts: (force) => counts.push(force), render: () => {}, refreshGame: () => {}, window: {}, setTimeout: (f) => f(),
+  const c = vm.createContext({ S, invoke: async (cmd, args) => { calls.push([cmd, args]); return true; }, toast: () => {}, t: (s) => s, loadReports: async () => {}, REVIEWS_OLD: new Set(), loadCounts: (force) => counts.push(force), render: () => {}, refreshGame: () => {}, window: {}, setTimeout: (f) => f(),
     myReviewOf: (id) => S.myReports.list.find((x) => x.app === id) || null, goneReview: (id, r) => gone.push([id, r]) });
   vm.runInContext(`${fn(more, 'deleteReview')}\n${fn(more, 'reviewChanged')}\nglobalThis.del = deleteReview;`, c);
   await c.del('karpur');

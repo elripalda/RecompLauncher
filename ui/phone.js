@@ -1127,9 +1127,10 @@
     gp.style.opacity = '1';
     gp.style.transform = 'none';
   }
-  // A game's page is in: its README is asked for, and its cover sharpened (see shownFirst).
+  // A game's page is in: its README is asked for, its reviews again when they're old (retryReviews),
+  // and its cover sharpened (see shownFirst).
   function pageReady(a) {
-    if (asked(a)) loadReadme(a);
+    if (asked(a)) { loadReadme(a); retryReviews(a.id); }
     sharpen($('#ph-gpcover img', el.gp), coverUrl(a, 180));
   }
   // auto: the page shown by itself beside the list (paneFill). Until the player picks that game it
@@ -1148,7 +1149,7 @@
     if (P.panes > 1 && P.stack.length) {
       const wasAuto = P.auto;
       P.auto = false;
-      if (P.stack[P.stack.length - 1] === id) { if (wasAuto) { loadReadme(a); soon(); } return; }
+      if (P.stack[P.stack.length - 1] === id) { if (wasAuto) { loadReadme(a); retryReviews(id); soon(); } return; }
       // The page sliding away keeps quiet (see asked); the one coming in is the player's pick.
       P.stack = [id];
       picked();
@@ -1686,7 +1687,7 @@
     // The score comes with every game's (once an hour at most), as on the desktop's game page.
     wantCounts();
     if (S.reports[a.id] !== undefined) return;
-    loadReports(a.id).then(soon);
+    loadReports(a.id);
   }
   // Reviews with words in them first, each kept in the order they came in: from PCs like this one,
   // then the newest.
@@ -3872,6 +3873,7 @@
     const sc = $('.ph-bpscroll', el.bpin);
     bp.back = { f: bp.menu ? bp.mback : bp.f, y: sc && !bp.game ? sc.scrollTop : 0, game: bp.game };
     buzz('open');
+    retryReviews(id);
     bpTurn('deep', () => {
       Object.assign(bp, { game: id, menu: '', f: '', low: false });
       bpDraw();
