@@ -1866,8 +1866,9 @@ An `.nsz` is a compressed NSP and an `.xcz` a compressed XCI. If your recomp can
 Recomps on recomplauncher.com are in the launcher. Decomps are welcome too, and so is a clean
 reimplementation: new code that is neither a decomp nor a recomp. If yours isn't there yet:
 
-1. **Make your source public.** The code that builds the program has to be in your public repo:
-   see [Why Your Code Has to Be Public](#why-your-code-has-to-be-public).
+1. **Make your source public.** The code that builds the program has to be in your public repo.
+   Any license is fine. We ask for one, but don't require it. What counts, and why we ask this, is in
+   [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 2. **Put `recomplauncher.json` in your release first** (see [Where the file goes](#where-the-file-goes)).
    Without it, players set your game up by hand. A pack needs it: its games come only from there.
 3. **Make a free [developer account](https://recomplauncher.com/developers?signup=1)** and sign in
@@ -1877,20 +1878,6 @@ reimplementation: new code that is neither a decomp nor a recomp. If yours isn't
 
 Already listed and adding `recomplauncher.json`? Nothing to do: the next release you publish
 carries it.
-
-## Why Your Code Has to Be Public
-
-Players run your program on their own PC. A virus scan can miss things. With public code, anyone can
-look at what your program does.
-
-- **What we need:** the code that builds the program is in your public repo. A launcher, scripts or
-  a source zip in the release alone is not enough. Engines or libraries from another public repo are
-  fine when you link them.
-- **Any license is fine**, also one that forbids selling it or sharing changed versions. We only ask
-  that there is one, and a project without one can still be listed.
-- **Leave game files out** of your repo and your releases.
-- **We don't check every project's code ourselves**, and a listing doesn't mean we did.
-- **Made your code public later?** Tell us, and we look at the listing again.
 
 ## How Recommended is picked
 

@@ -16,7 +16,7 @@ No. The launcher is free and open source under the GPL v3. The recomps listed on
 
 ## Why are only open source recomps listed?
 
-A recomp is a program you run on your own PC, and with public code anyone can look at what it does. We don't check every project's code ourselves, so a listing doesn't mean we did: see [Why Your Code Has to Be Public](DEVELOPERS.md#why-your-code-has-to-be-public).
+Recomps are built on work that other people shared, and with public code anyone can look at what a program does before running it. We don't check every project's code ourselves, so a listing doesn't mean we did: see [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 
 ## What systems does it run on?
 
