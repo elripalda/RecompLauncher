@@ -83,3 +83,26 @@ test('a driver reset after a fallback to D3D12 keeps its own text', async () => 
   assert.ok(html.includes(DRIVER_RESET));
   assert.ok(!html.includes(NO_CARD));
 });
+
+for (const line of ['No suitable GPU found using Vulkan', 'No Vulkan 1.3 device', 'No Vulkan device\nUsing Vulkan 1.3 headers', 'No Vulkan device, falling back to D3D12\nFATAL: no suitable GPU']) {
+  test(`${JSON.stringify(line)} means the graphics card or its driver can't run it`, async () => {
+    assert.ok((await crashWindow(line.split('\n'))).includes(NO_CARD));
+  });
+}
+
+for (const line of ['No Vulkan device\nUsing D3D12', 'No Vulkan device\n[host] using D3D12', 'No Vulkan 1.3 device, falling back to D3D12', 'No Vulkan 1.3 device\nUsing D3D12']) {
+  test(`a driver reset after ${JSON.stringify(line)} keeps its own text`, async () => {
+    const html = await crashWindow([...line.split('\n'), 'DXGI_ERROR_DEVICE_REMOVED']);
+    assert.ok(html.includes(DRIVER_RESET));
+    assert.ok(!html.includes(NO_CARD));
+  });
+}
+
+// The window reads the log before it opens, so a long padded line may not hold it up.
+for (const line of [`no Vulkan device${' '.repeat(60000)}x`, ' '.repeat(60000), 'no Vulkan '.repeat(6000), ','.repeat(60000)]) {
+  test(`a long line starting "${line.slice(0, 16).trim()}" (${line.length}) doesn't hold up the window`, async () => {
+    const start = Date.now();
+    await crashWindow([line, line]);
+    assert.ok(Date.now() - start < 1000);
+  });
+}
