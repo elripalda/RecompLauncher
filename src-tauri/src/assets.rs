@@ -271,28 +271,14 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
     s + 1000
 }
 
-/// What a list's pattern names that can be this PC's build: not for another processor, system or
-/// console, not a toolchain, symbols or source kept beside the game, and a kind of file this system
-/// runs.
-fn usable_named<'a>(named: &[&'a Asset], os: &str, arch: &str) -> Vec<&'a Asset> {
-    named
-        .iter()
-        .copied()
-        .filter(|a| !other_arch(&a.name, arch) && !not_a_build(&a.name) && !for_other_platform(&a.name))
-        .filter(|a| usable_file(os, &a.name) && !other_os(&a.name, os))
-        .collect()
-}
-
-/// The builds a release offers here. A list's pattern naming nothing that can be this PC's build
-/// (only another processor's or system's, or a toolchain beside the game) is ignored, as in `pick`, so the
-/// builds `pick` guesses from are the ones the player chooses between and changes to.
-fn pool<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
+/// A list's pattern naming only builds for another processor is ignored, as in `pick`.
+fn pool<'a>(assets: &'a [Asset], arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
     let Some(p) = pattern.filter(|p| !p.trim().is_empty()) else {
         return guessable(assets);
     };
     let named = named(assets, p);
-    let none_usable = !named.is_empty() && usable_named(&named, os, arch).is_empty();
-    if none_usable {
+    let only_other_arch = !named.is_empty() && named.iter().all(|a| other_arch(&a.name, arch));
+    if only_other_arch {
         return guessable(assets);
     }
     named
@@ -302,7 +288,7 @@ fn pool<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) ->
 /// Builds of one release that are equally good for this PC and differ only in what they're for (one
 /// per region, say: Game-JP and Game-US). The player picks; one alone needs no choice.
 pub fn choices<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
-    let pool = pool(assets, os, arch, pattern);
+    let pool = pool(assets, arch, pattern);
     let best = pool.iter().map(|a| score(&a.name, os, arch)).max().unwrap_or(i32::MIN);
     if best <= 0 {
         return vec![];
@@ -354,11 +340,10 @@ fn without_copies(list: Vec<&Asset>) -> Vec<&Asset> {
 }
 
 /// Every build of a release that can run here, best first: every format (an AppImage and a plain
-/// folder, a portable zip and an installer) and 32-bit builds too. A game server or an SDK is left
-/// out unless it's all there is. With a pattern from the list that names a build for this PC, only
-/// what it matches.
+/// folder, a portable zip and an installer) and 32-bit builds too. A game server is left out unless
+/// it's all there is. With a pattern from the list, only what it matches.
 pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
-    let pool = pool(assets, os, arch, pattern);
+    let pool = pool(assets, arch, pattern);
     let mut v: Vec<(i32, &Asset)> = pool.into_iter().map(|a| (score(&a.name, os, arch), a)).filter(|(s, _)| *s != i32::MIN).collect();
     let server = |a: &Asset| words(&a.name).iter().any(|x| matches!(x.as_str(), "server" | "dedicated" | "srv"));
     if v.iter().any(|(_, a)| !server(a)) {
@@ -413,33 +398,11 @@ pub fn describe(name: &str, os: &str) -> &'static str {
     }
 }
 
-/// The regions a file's name says it's for, each by one name: Game-JP and Game-Japan are the same.
-fn regions(name: &str) -> std::collections::BTreeSet<&'static str> {
-    let region = |w: &String| match w.as_str() {
-        "jp" | "jpn" | "japan" | "japanese" => Some("japan"),
-        "us" | "usa" => Some("usa"),
-        "eu" | "eur" | "europe" | "pal" => Some("europe"),
-        _ => None,
-    };
-    words(name).iter().filter_map(region).collect()
-}
-
-/// The builds in `list` for the same region as `before`, or all of them when there are none.
-fn same_region<'a>(list: &[&'a Asset], before: &str) -> Vec<&'a Asset> {
-    let had = regions(before);
-    let same: Vec<&Asset> = list.iter().copied().filter(|a| regions(&a.name) == had).collect();
-    if same.is_empty() {
-        return list.to_vec();
-    }
-    same
-}
-
-/// Of `list`, the one most like `before` (the build the player had): for the same
-/// region when there is one, then the same words but the version.
+/// Of `list`, the one most like `before` (the build the player had): same words but the version.
 pub fn most_like<'a>(list: &[&'a Asset], before: &str) -> Option<&'a Asset> {
     let had = words(before);
     // Of equally close names, the first (lists come best first).
-    same_region(list, before).into_iter().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
+    list.iter().copied().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
 }
 
 /// How many kinds of build `all` has, 32-bit or not alike: a 32-bit copy alone isn't worth asking
@@ -459,30 +422,16 @@ pub fn picked_by_hand(old: &[Asset], os: &str, arch: &str, pattern: Option<&str>
 /// It follows what they had when there's a choice to follow: several builds fit equally
 /// (`choices`), they come in different forms (`forms`), or they picked theirs by hand (`by_hand`,
 /// see picked_by_hand) and it's here again, which the usual pick would quietly trade for another.
-/// When only the region is at stake (the release has another region's build too, which doesn't fit
-/// their copy of the game), it's the usual pick of their region: a playtest build the launcher took
-/// because it was the only one isn't kept over the plain one.
-/// Their build again (the same name but the version) first; else for the same region, of the same
-/// kind, the closest name.
+/// Their build again (the same name but the version) first; else of the same kind, the closest name.
 pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: bool, had: &str, os: &str) -> Option<&'a Asset> {
     let had_bare = unversioned(had);
     let again = all.iter().copied().find(|a| unversioned(&a.name) == had_bare);
-    let had_regions = regions(had);
-    let region_here = !had_regions.is_empty() && all.iter().any(|a| regions(&a.name) == had_regions);
-    let other_region = all.iter().any(|a| regions(&a.name) != had_regions);
-    let region_at_stake = region_here && other_region;
-    let follows = choices > 1 || forms > 1 || (by_hand && again.is_some());
-    if !follows && region_at_stake {
-        // Lists come best first.
-        return same_region(all, had).first().copied();
-    }
-    if !follows {
+    if choices < 2 && forms < 2 && !(by_hand && again.is_some()) {
         return None;
     }
     again.or_else(|| {
-        let all = same_region(all, had);
         let same: Vec<&Asset> = all.iter().copied().filter(|a| describe(&a.name, os) == describe(had, os)).collect();
-        most_like(if same.is_empty() { &all } else { &same }, had)
+        most_like(if same.is_empty() { all } else { &same }, had)
     })
 }
 
@@ -530,7 +479,12 @@ fn same_shape(a: &str, b: &str) -> bool {
 pub fn pick<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Option<&'a Asset> {
     if let Some(p) = pattern.filter(|p| !p.trim().is_empty()) {
         let named = named(assets, p);
-        let usable = usable_named(&named, os, arch);
+        let usable: Vec<&Asset> = named
+            .iter()
+            .copied()
+            .filter(|a| !other_arch(&a.name, arch) && !not_a_build(&a.name) && !for_other_platform(&a.name))
+            .filter(|a| usable_file(os, &a.name) && !other_os(&a.name, os))
+            .collect();
         let best = best_by(usable, |a| score(&a.name, os, arch).max(0));
         if best.is_some() {
             return best;
@@ -824,31 +778,33 @@ mod tests {
         Asset { name: n.into(), size: 1, digest: None, browser_download_url: String::new(), url: None }
     }
 
-    /// #1581: a list's pattern pointing at the toolchain a release keeps beside its builds. Install
-    /// guesses the game's build; the builds it guessed from are the choice and Change Build's list.
+    /// #1581: a list's pattern pointing at the toolchain Re[in]comp 1.7.0 keeps beside its builds.
     #[test]
-    fn a_pattern_naming_only_a_toolchain_still_offers_the_games_builds() {
-        let rel = [a("game-1.2.0-windows-x64.zip"), a("game-jp-1.2.0-windows-x64.zip"), a("game-toolchain-1.2.0-windows-x86_64.zip")];
-        let p = Some("game-toolchain-*-windows-x86_64.zip");
-        let names = |v: Vec<&Asset>| v.into_iter().map(|x| x.name.clone()).collect::<Vec<_>>();
-        let builds = vec!["game-1.2.0-windows-x64.zip".to_string(), "game-jp-1.2.0-windows-x64.zip".to_string()];
-        assert!(pick(&rel, "windows", "x64", p).is_some_and(|x| builds.contains(&x.name)));
-        let mut chosen = names(choices(&rel, "windows", "x64", p));
-        chosen.sort();
-        assert_eq!(chosen, builds);
-        let mut all = names(all_for(&rel, "windows", "x64", p));
-        all.sort();
-        assert_eq!(all, builds);
+    fn a_pattern_naming_only_a_toolchain_installs_the_game() {
+        let rel = release(&[
+            "DlssBridge-1.7.0.dll",
+            "reincomp-1.7.0-linux-x64.tar.gz",
+            "reincomp-1.7.0-windows-x64.zip",
+            "reincomp-1.7.0.exe",
+            "reincomp-builder-1.7.0.zip",
+            "reincomp-builder-jp-1.7.0.zip",
+            "reincomp-jp-1.7.0-linux.tar.gz",
+            "reincomp-jp-1.7.0-windows.zip",
+            "reincomp-linux-jp-x86_64-1.7.0.tar.gz",
+            "reincomp-linux-x86_64-1.7.0.tar.gz",
+            "reincomp-toolchain-1.7.0-windows-x86_64.zip",
+            "reincomp-webview2-x64.zip",
+        ]);
+        let got = pick(&rel, "windows", "x64", Some("reincomp-toolchain-*-windows-x86_64.zip")).unwrap();
+        assert_eq!(got.name, "reincomp-1.7.0-windows-x64.zip");
     }
 
     /// OpenSmash #585: the Mac file is the only one the pattern names on Linux.
     #[test]
     fn a_pattern_naming_only_a_mac_file_installs_the_linux_build() {
         let rel = release(&["TaystJK-linux-x86_64.tar.gz", "TaystJK-macos-x86_64.tar.gz", "TaystJK-windows-x86_64.zip"]);
-        let p = Some("TaystJK-macos-x86_64.tar.gz");
-        assert_eq!(pick(&rel, "linux", "x64", p).unwrap().name, "TaystJK-linux-x86_64.tar.gz");
-        assert_eq!(names(&choices(&rel, "linux", "x64", p)), ["TaystJK-linux-x86_64.tar.gz"]);
-        assert_eq!(names(&all_for(&rel, "linux", "x64", p)), ["TaystJK-linux-x86_64.tar.gz"]);
+        let got = pick(&rel, "linux", "x64", Some("TaystJK-macos-x86_64.tar.gz")).unwrap();
+        assert_eq!(got.name, "TaystJK-linux-x86_64.tar.gz");
     }
 
     #[test]
@@ -863,33 +819,29 @@ mod tests {
         assert_eq!(pick(&rel, "linux", "x64", Some("Game.zip")).unwrap().name, "Game.zip");
     }
 
-    // Wasteland Recomp v1.1.1 brings the SDK it's built with.
-    #[test]
-    fn an_sdk_beside_the_game_isnt_offered() {
-        let rel = release(&["rexglue-sdk-linux-amd64.tar.xz", "WastelandRecomp-1.1.1-linux-x86_64.tar.zst", "WastelandRecomp-1.1.1-x86_64.AppImage"]);
-        let games = ["WastelandRecomp-1.1.1-x86_64.AppImage", "WastelandRecomp-1.1.1-linux-x86_64.tar.zst"];
-        assert_eq!(names(&all_for(&rel, "linux", "x64", None)), games);
-    }
-
     #[test]
     fn a_game_that_names_no_system_comes_before_a_windows_sdk() {
         let rel = release(&["Game.zip", "rexglue-sdk-windows-x64.zip"]);
         assert_eq!(pick(&rel, "windows", "x64", None).unwrap().name, "Game.zip");
-        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["Game.zip"]);
-        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), ["Game.zip"]);
     }
 
     #[test]
-    fn an_sdk_that_is_all_there_is_is_still_offered() {
+    fn an_sdk_that_is_all_there_is_is_still_picked() {
         let rel = release(&["Game-SDK-1.0-windows-x64.zip"]);
-        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), ["Game-SDK-1.0-windows-x64.zip"]);
+        assert_eq!(pick(&rel, "windows", "x64", None).unwrap().name, "Game-SDK-1.0-windows-x64.zip");
     }
 
-    // Warzone 2100 4.7.0's Windows files.
+    // Warzone 2100 4.7.0's debug symbols, with only a Flatpak beside them for Linux.
     #[test]
-    fn debug_symbols_beside_the_game_arent_offered() {
-        let rel = release(&["warzone2100_win_x64.DEBUGSYMBOLS.7z", "warzone2100_win_x64_archive.zip"]);
-        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), ["warzone2100_win_x64_archive.zip"]);
+    fn debug_symbols_are_never_the_game() {
+        let rel = release(&["warzone2100_linux_x86_64.flatpak", "warzone2100_ubuntu24.04_amd64.DEBUGSYMBOLS.7z"]);
+        assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    #[test]
+    fn debugsyms_are_never_the_game() {
+        let rel = release(&["Taisei-1.4.6-linux-x86_64-debugsyms.tar.xz"]);
+        assert!(pick(&rel, "linux", "x64", None).is_none());
     }
 
     // NBA 2K18's "toolchain" release holds only the tools it builds with.
@@ -897,72 +849,6 @@ mod tests {
     fn plainly_named_cmake_and_ninja_are_never_the_game() {
         let rel = release(&["cmake.zip", "llvm-mingw.zip", "ninja.zip"]);
         assert!(pick(&rel, "windows", "x64", None).is_none());
-    }
-
-    /// Re[in]comp's Windows and Linux files, its Japanese builds named as they were in that version
-    /// (`end` is "-x64" up to 1.3.0, and nothing from 1.4.0).
-    fn reincomp(v: &str, end: &str) -> Vec<Asset> {
-        release(&[
-            &format!("DlssBridge-{v}.dll"),
-            &format!("reincomp-{v}-linux-x64.tar.gz"),
-            &format!("reincomp-{v}-windows-x64.zip"),
-            &format!("reincomp-{v}.exe"),
-            &format!("reincomp-builder-{v}.zip"),
-            &format!("reincomp-builder-jp-{v}.zip"),
-            &format!("reincomp-jp-{v}-linux{end}.tar.gz"),
-            &format!("reincomp-jp-{v}-windows{end}.zip"),
-            &format!("reincomp-linux-jp-x86_64-{v}.tar.gz"),
-            &format!("reincomp-linux-x86_64-{v}.tar.gz"),
-            &format!("reincomp-toolchain-{v}-windows-x86_64.zip"),
-            "reincomp-webview2-x64.zip",
-        ])
-    }
-
-    const REINCOMP_WINDOWS: Option<&str> = Some("reincomp-toolchain-*-windows-x86_64.zip");
-
-    #[test]
-    fn reincomps_toolchain_pattern_installs_the_game() {
-        let rel = reincomp("1.7.0", "");
-        assert_eq!(pick(&rel, "windows", "x64", REINCOMP_WINDOWS).unwrap().name, "reincomp-1.7.0-windows-x64.zip");
-    }
-
-    #[test]
-    fn reincomps_toolchain_pattern_offers_both_regions() {
-        let rel = reincomp("1.7.0", "");
-        let offered = names(&all_for(&rel, "windows", "x64", REINCOMP_WINDOWS)).join(" ");
-        assert!(offered.contains("reincomp-1.7.0-windows-x64.zip") && offered.contains("reincomp-jp-1.7.0-windows.zip"), "{offered}");
-        assert!(!offered.contains("toolchain") && !offered.contains("webview2"), "{offered}");
-    }
-
-    #[test]
-    fn a_japanese_reincomp_stays_japanese_when_its_file_is_renamed() {
-        let rel = reincomp("1.7.0", "");
-        let all = all_for(&rel, "windows", "x64", REINCOMP_WINDOWS);
-        let had = "reincomp-jp-1.3.0-windows-x64.zip";
-        let got = for_update(&all, 1, forms(&all, "windows"), true, had, "windows").unwrap();
-        assert_eq!(got.name, "reincomp-jp-1.7.0-windows.zip");
-    }
-
-    #[test]
-    fn an_update_keeps_the_region_when_only_one_build_fits_best() {
-        let old = release(&["Game-1.0-windows-x64.zip", "Game-JP-1.0-windows-x64.zip"]);
-        let new = release(&["Game-1.1-windows-x64.zip", "Game-Japan-1.1-windows.zip"]);
-        assert_eq!(update_from(&old, &new, "Game-JP-1.0-windows-x64.zip"), "Game-Japan-1.1-windows.zip");
-        assert_eq!(update_from(&old, &new, "Game-1.0-windows-x64.zip"), "Game-1.1-windows-x64.zip");
-    }
-
-    #[test]
-    fn an_update_takes_the_regions_plain_build_over_the_playtest_one() {
-        let old = release(&["Game-USA-1.0-playtest-windows-x64.zip"]);
-        let new = release(&["Game-USA-1.1-playtest-windows-x64.zip", "Game-USA-1.1-windows-x64.zip", "Game-Europe-1.1-playtest-windows-x64.zip"]);
-        assert_eq!(update_from(&old, &new, "Game-USA-1.0-playtest-windows-x64.zip"), "Game-USA-1.1-windows-x64.zip");
-    }
-
-    #[test]
-    fn a_region_every_build_has_leaves_the_usual_pick() {
-        let old = release(&["Game-USA-windows-x86.zip"]);
-        let new = release(&["Game-USA-windows-win32.zip", "Game-USA-windows-x64.zip"]);
-        assert_eq!(update_from(&old, &new, "Game-USA-windows-x86.zip"), "Game-USA-windows-x64.zip");
     }
 
     fn file(n: &str, size: u64, digest: Option<&str>) -> Asset {
