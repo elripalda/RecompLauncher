@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "その MOD は必要な MOD が多すぎるため、ここからはインストールできません。",
  "That plugin doesn't add that mod store.": "そのプラグインはその MOD ストアを追加しません。",
  "Not Scanned": "未スキャン",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "ストアはこのファイルをスキャンしていません。問題があるという意味ではありません。"
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "ストアはこのファイルをスキャンしていません。問題があるという意味ではありません。",
+ "Editions": "エディション",
+ "1 edition": "1 エディション",
+ "{n} editions": "{n} エディション",
+ "{console} edition": "{console} エディション",
+ "Also on {consoles}": "{consoles} 版もあります",
+ "To play another, use Options → Change Edition…": "別のエディションで遊ぶには、オプション → エディションを変更…",
+ "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…"
 }

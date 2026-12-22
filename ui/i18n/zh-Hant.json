@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "該模組需要的其他模組太多，無法從這裡安裝。",
  "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。",
  "Not Scanned": "未掃描",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "商店尚未掃描此檔案。這不代表檔案有問題。"
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "商店尚未掃描此檔案。這不代表檔案有問題。",
+ "Editions": "版本",
+ "1 edition": "1 個版本",
+ "{n} editions": "{n} 個版本",
+ "{console} edition": "{console} 版",
+ "Also on {consoles}": "也有 {consoles} 版",
+ "To play another, use Options → Change Edition…": "要玩其他版本，請用 選項 → 更換版本…",
+ "To play another, use \"…\" → Change Edition…": "要玩其他版本，請用「…」→ 更換版本…"
 }

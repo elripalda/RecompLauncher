@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "그 모드는 필요한 다른 모드가 너무 많아 여기서 설치할 수 없습니다.",
  "That plugin doesn't add that mod store.": "그 플러그인은 그 모드 스토어를 추가하지 않습니다.",
  "Not Scanned": "스캔 안 함",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "스토어에서 이 파일을 스캔하지 않았습니다. 파일에 문제가 있다는 뜻은 아닙니다."
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "스토어에서 이 파일을 스캔하지 않았습니다. 파일에 문제가 있다는 뜻은 아닙니다.",
+ "Editions": "에디션",
+ "1 edition": "에디션 1개",
+ "{n} editions": "에디션 {n}개",
+ "{console} edition": "{console} 에디션",
+ "Also on {consoles}": "{consoles}에도 있음",
+ "To play another, use Options → Change Edition…": "다른 에디션을 플레이하려면 옵션 → 에디션 변경…",
+ "To play another, use \"…\" → Change Edition…": "다른 에디션을 플레이하려면 \"…\" → 에디션 변경…"
 }

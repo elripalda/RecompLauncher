@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "Mod đó cần quá nhiều mod khác để cài từ đây.",
  "That plugin doesn't add that mod store.": "Plugin đó không thêm cửa hàng mod đó.",
  "Not Scanned": "Chưa quét",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Cửa hàng chưa quét tệp này. Điều đó không có nghĩa là tệp có vấn đề."
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Cửa hàng chưa quét tệp này. Điều đó không có nghĩa là tệp có vấn đề.",
+ "Editions": "Ấn bản",
+ "1 edition": "1 ấn bản",
+ "{n} editions": "{n} ấn bản",
+ "{console} edition": "Ấn bản {console}",
+ "Also on {consoles}": "Cũng có trên {consoles}",
+ "To play another, use Options → Change Edition…": "Để chơi ấn bản khác, vào Tùy chọn → Đổi ấn bản…",
+ "To play another, use \"…\" → Change Edition…": "Để chơi ấn bản khác, vào \"…\" → Đổi ấn bản…"
 }

@@ -483,8 +483,12 @@
   }
   const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
   // A game's name as its logo when it has one, else as text. A pack's always as text: its logo is one
-  // of its games' (its games keep theirs).
-  const titleOf = (a, cls = 'tv-h1') => (a.logo && !isPackPage(a) ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
+  // of its games' (its games keep theirs). A game in several editions, before one is picked, is the
+  // recomp's own name as text: its logo and game name are still one edition's.
+  const titleOf = (a, cls = 'tv-h1') => {
+    if (noEditionYet(a)) return `<h1 class="${cls}">${esc(recompName(a))}</h1>`;
+    return a.logo && !isPackPage(a) ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`;
+  };
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
@@ -528,7 +532,7 @@
     const pic = wide ? gridArt(a) || wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '';
     const name = shownName(a);
     const conId = newConId();
-    const con = consoleLine(a, 'tv-con', conId);
+    const con = consoleLine(a, 'tv-con', conId, { tv: true });
     return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>
       <span class="ph">${esc(name)}</span>${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${con}${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
@@ -2262,8 +2266,7 @@
     const modsOk = !!(S.mods[id] && S.mods[id] !== 'loading');
     const dv = devOf(a);
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.
-    const conName = consolesOf(a).map(originName).filter(Boolean).join(' · ');
-    const chips = [conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[a.origin] || CONSOLE_COLORS.other}">${esc(conName)}</span>` : '', GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
+    const chips = [conChip(a), GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
     // Who made it, under "Based on" as on the desktop page: their picture, their name, Verified.
     const who = (dv && dv.name) || a.author;
     const face = devPic(a);
@@ -3603,6 +3606,7 @@
     if (old && old !== el) old.classList.remove('f');
     el.classList.add('f');
     growGrid(el);
+    edBar(el);
     // Home: the backdrop and the hero follow the focused game.
     const hid = el.dataset.hero;
     if (hid && TV.view === 'home' && hid !== TV.hero && !el.closest('.tv-hero')) {
@@ -3619,13 +3623,42 @@
     keepInView(el, instant);
     conTipSide(el);
   }
-  // A focused cover's console list opens above its line. A short cover near the page's top (a Wide
-  // one in the first row) can leave too little room up there, and the region would cut the list
-  // off, so there it opens below the line. Measured in the page's own layout, where the scroll is
-  // going to, not where it is mid-glide.
+  // A game page's first chip: its console, or a game in several editions' edition line, a focus stop
+  // whose list opens above it.
+  function conChip(a) {
+    const edLine = consoleLine(a, 'tv-con', '', { page: true, tv: true });
+    if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-edition">${edLine}</span>`;
+    const conName = consolesOf(a).map(originName).filter(Boolean).join(' · ');
+    return conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[a.origin] || CONSOLE_COLORS.other}">${esc(conName)}</span>` : '';
+  }
+  // A game in several editions opens no list over the covers next to it: while it has focus, the
+  // bottom bar's free end names its editions (games.js editionBar). Gone again on the next game.
+  function edBar(el) {
+    const stage = el.closest('.tv-stage');
+    const bar = stage && stage.querySelector(':scope > .tv-hints');
+    if (!bar) return;
+    const old = bar.querySelector('.tv-edbar');
+    if (old) old.remove();
+    const html = el.dataset.hero ? editionBar(libAppOf(el.dataset.hero)) : '';
+    if (!html) return;
+    // Before "Hold for the quick menu" while a game runs, which keeps the far end.
+    const end = bar.querySelector(':scope > .end');
+    if (end) end.insertAdjacentHTML('beforebegin', html);
+    else bar.insertAdjacentHTML('beforeend', html);
+  }
+  // A focused cover's console list opens above its line, and so does a game page's edition chip's. A
+  // short cover near the page's top (a Wide one in the first row), or a long list over the chip, can
+  // leave too little room up there, and the region would cut the list off, so there it opens below
+  // the line. Measured in the page's own layout, where the scroll is going to, not where it is mid-glide.
   const REGION_FADE = 26;
+  // The line whose list a focused element opens: a cover's (beside it) or the chip's (inside it).
+  function tipLine(el) {
+    if (el.classList.contains('tv-poster')) return el.parentElement.querySelector('.tv-con.has-tip');
+    if (el.classList.contains('tv-edchip')) return el.querySelector('.tv-con.has-tip');
+    return null;
+  }
   function conTipSide(el) {
-    const con = el.classList.contains('tv-poster') && el.parentElement.querySelector('.tv-con.has-tip');
+    const con = tipLine(el);
     const sc = $('#tv-scroll', root);
     if (!con || !sc || !sc.contains(con)) return;
     con.classList.remove('down');

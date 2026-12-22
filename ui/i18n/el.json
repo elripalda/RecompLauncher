@@ -4028,5 +4028,12 @@
  "That mod needs too many others to install from here.": "Αυτό το mod χρειάζεται πάρα πολλά άλλα για να εγκατασταθεί από εδώ.",
  "That plugin doesn't add that mod store.": "Αυτό το πρόσθετο δεν προσθέτει αυτό το κατάστημα mod.",
  "Not Scanned": "Δεν έχει σαρωθεί",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Το store δεν έχει σαρώσει αυτό το αρχείο. Αυτό δεν σημαίνει ότι έχει κάποιο πρόβλημα."
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Το store δεν έχει σαρώσει αυτό το αρχείο. Αυτό δεν σημαίνει ότι έχει κάποιο πρόβλημα.",
+ "Editions": "Εκδόσεις",
+ "1 edition": "1 έκδοση",
+ "{n} editions": "{n} εκδόσεις",
+ "{console} edition": "Έκδοση {console}",
+ "Also on {consoles}": "Επίσης για {consoles}",
+ "To play another, use Options → Change Edition…": "Για να παίξεις άλλη, πήγαινε Επιλογές → Αλλαγή έκδοσης…",
+ "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…"
 }

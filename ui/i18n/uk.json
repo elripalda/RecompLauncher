@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "Цьому моду потрібно забагато інших, щоб установити його звідси.",
  "That plugin doesn't add that mod store.": "Цей плагін не додає цю крамницю модів.",
  "Not Scanned": "Не скановано",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазин не сканував цей файл. Це не означає, що з ним щось не так."
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазин не сканував цей файл. Це не означає, що з ним щось не так.",
+ "Editions": "Видання",
+ "1 edition": "1 видання",
+ "{n} editions": "{n} видання|{n} видання|{n} видань",
+ "{console} edition": "Видання для {console}",
+ "Also on {consoles}": "Також на {consoles}",
+ "To play another, use Options → Change Edition…": "Щоб грати в інше, відкрийте Параметри → Змінити видання…",
+ "To play another, use \"…\" → Change Edition…": "Щоб грати в інше, відкрийте «…» → Змінити видання…"
 }

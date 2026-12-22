@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "ม็อดนั้นต้องใช้ม็อดอื่นมากเกินไปจนติดตั้งจากที่นี่ไม่ได้",
  "That plugin doesn't add that mod store.": "ปลั๊กอินนั้นไม่ได้เพิ่มร้านม็อดนั้น",
  "Not Scanned": "ยังไม่ได้สแกน",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "ร้านค้ายังไม่ได้สแกนไฟล์นี้ แต่ไม่ได้หมายความว่าไฟล์มีปัญหา"
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "ร้านค้ายังไม่ได้สแกนไฟล์นี้ แต่ไม่ได้หมายความว่าไฟล์มีปัญหา",
+ "Editions": "ฉบับ",
+ "1 edition": "1 ฉบับ",
+ "{n} editions": "{n} ฉบับ",
+ "{console} edition": "ฉบับ {console}",
+ "Also on {consoles}": "มีบน {consoles} ด้วย",
+ "To play another, use Options → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ ตัวเลือก → เปลี่ยนฉบับ…",
+ "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…"
 }

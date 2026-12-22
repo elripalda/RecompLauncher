@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "Bu mod buradan kurulamayacak kadar çok başka moda ihtiyaç duyuyor.",
  "That plugin doesn't add that mod store.": "Bu eklenti o mod mağazasını eklemiyor.",
  "Not Scanned": "Taranmadı",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Mağaza bu dosyayı taramadı. Bu, dosyada bir sorun olduğu anlamına gelmez."
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Mağaza bu dosyayı taramadı. Bu, dosyada bir sorun olduğu anlamına gelmez.",
+ "Editions": "Baskılar",
+ "1 edition": "1 baskı",
+ "{n} editions": "{n} baskı",
+ "{console} edition": "{console} baskısı",
+ "Also on {consoles}": "Ayrıca {consoles} için",
+ "To play another, use Options → Change Edition…": "Başka birini oynamak için Seçenekler → Baskıyı değiştir…",
+ "To play another, use \"…\" → Change Edition…": "Başka birini oynamak için \"…\" → Baskıyı değiştir…"
 }

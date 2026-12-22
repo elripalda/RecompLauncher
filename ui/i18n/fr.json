@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "Ce mod a besoin de trop d'autres mods pour être installé d'ici.",
  "That plugin doesn't add that mod store.": "Ce plugin n'ajoute pas cette boutique de mods.",
  "Not Scanned": "Non analysé",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Le store n'a pas analysé ce fichier. Cela ne veut pas dire qu'il pose problème."
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Le store n'a pas analysé ce fichier. Cela ne veut pas dire qu'il pose problème.",
+ "Editions": "Éditions",
+ "1 edition": "1 édition",
+ "{n} editions": "{n} éditions",
+ "{console} edition": "Édition {console}",
+ "Also on {consoles}": "Aussi sur {consoles}",
+ "To play another, use Options → Change Edition…": "Pour jouer à une autre, utilisez Options → Changer d'édition…",
+ "To play another, use \"…\" → Change Edition…": "Pour jouer à une autre, utilisez « … » → Changer d'édition…"
 }

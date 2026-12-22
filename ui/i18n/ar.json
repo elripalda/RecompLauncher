@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "يحتاج هذا التعديل إلى عدد كبير جدًا من التعديلات الأخرى بحيث لا يمكن تثبيته من هنا.",
  "That plugin doesn't add that mod store.": "هذه الإضافة لا تضيف متجر التعديلات هذا.",
  "Not Scanned": "لم يُفحص",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "لم يفحص المتجر هذا الملف. هذا لا يعني أن به أي مشكلة."
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "لم يفحص المتجر هذا الملف. هذا لا يعني أن به أي مشكلة.",
+ "Editions": "الطبعات",
+ "1 edition": "طبعة واحدة",
+ "{n} editions": "طبعتان|{n} طبعات|{n} طبعة|{n} طبعة",
+ "{console} edition": "طبعة {console}",
+ "Also on {consoles}": "متوفرة أيضًا على {consoles}",
+ "To play another, use Options → Change Edition…": "لتلعب طبعة أخرى، استخدم الخيارات → تغيير الطبعة…",
+ "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…"
 }

@@ -4279,5 +4279,12 @@
  "That mod needs too many others to install from here.": "该模组需要的其他模组太多，无法从这里安装。",
  "That plugin doesn't add that mod store.": "该插件不添加该模组商店。",
  "Not Scanned": "未扫描",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "商店尚未扫描此文件。这并不代表文件有问题。"
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "商店尚未扫描此文件。这并不代表文件有问题。",
+ "Editions": "版本",
+ "1 edition": "1 个版本",
+ "{n} editions": "{n} 个版本",
+ "{console} edition": "{console} 版",
+ "Also on {consoles}": "也有 {consoles} 版",
+ "To play another, use Options → Change Edition…": "要玩其他版本，请用 选项 → 更换版本…",
+ "To play another, use \"…\" → Change Edition…": "要玩其他版本，请用“…”→ 更换版本…"
 }
