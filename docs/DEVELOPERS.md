@@ -1654,9 +1654,10 @@ package isn't read just to set it up. Take the values from Redump. A copy that d
 
 A `.cue`, `.gdi` or `.m3u` copy is read through its data tracks, in disc order, not as the sheet
 file: the size is their total and the CRC32 is of their bytes one after the other. On a disc
-with one data track (most PlayStation discs) those are Redump's values for the track. Audio
-tracks aren't part of it. A sheet whose tracks aren't beside it can't be read whole, so it
-can't be matched.
+with one data track (most PlayStation discs) those are Redump's values for the track. Redump
+lists each track by itself, so for a disc with several data tracks (Dreamcast), join them in disc
+order and take the size and CRC32 of the result. Audio tracks aren't part of it. A sheet whose
+tracks aren't beside it can't be read whole, so it can't be matched.
 
 ```json
 {
