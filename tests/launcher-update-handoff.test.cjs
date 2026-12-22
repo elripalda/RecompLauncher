@@ -18,13 +18,14 @@ function updating(os) {
   const errors = [], toasts = [];
   let closed = false;
   const c = vm.createContext({
-    S: { os }, invoke: () => pending, $: (selector) => nodes[selector],
+    S: { os, updatesItself: true }, invoke: () => pending, $: (selector) => nodes[selector],
     document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     t: (s) => s, verName: (s) => s, tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, key) => values[key]),
     blocked: () => false, cantReplace: () => false, fail: (error) => errors.push(error),
     lookForLauncher() {}, toast: (msg) => toasts.push(msg),
   });
-  vm.runInContext(['selfUpdate', 'updWinGo', 'updWinStart', 'updWinReset'].map(fn).join('\n'), c);
+  const labels = source.match(/^const (?:updGoLabel|updAfter) = .*$/gm);
+  vm.runInContext([...labels, ...['selfUpdate', 'updWinGo', 'updWinStart', 'updWinReset'].map(fn)].join('\n'), c);
   const done = c.updWinGo(win, { version: 'next' }, () => { closed = true; });
   return { c, nodes, errors, toasts, resolve, reject, done, busy: () => classes.has('busy'), closed: () => closed };
 }

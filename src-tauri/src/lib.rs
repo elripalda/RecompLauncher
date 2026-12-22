@@ -12095,6 +12095,30 @@ fn update_handoff<'a>(os: &str, mac_replaceable: bool, file_url: &'a str, ok_hos
     None
 }
 
+/// Whether this install puts a new version in its own place (what update_launcher does then). Any
+/// other gets the download in the browser: a .deb, the Arch package, an unpacked AppImage, one in a
+/// folder this account can't change, Android. The page offers to update by itself, and says the
+/// launcher opens again, only when it does. Looked at once: it tries the launcher's folder.
+fn updates_itself() -> bool {
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ANSWER.get_or_init(|| !flatpak::sandboxed() && !nix_managed() && replaces_itself())
+}
+
+#[cfg(target_os = "linux")]
+fn replaces_itself() -> bool {
+    std::env::var_os("APPIMAGE").is_some_and(|image| appimage_update::replaceable(Path::new(&image)))
+}
+
+#[cfg(target_os = "macos")]
+fn replaces_itself() -> bool {
+    mac_update::running_bundle().is_some_and(|b| mac_update::can_replace(&b))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn replaces_itself() -> bool {
+    cfg!(windows)
+}
+
 /// Whether the launcher opens again after its own update: only while the player still has its
 /// window. Checked as the update goes in, so a window opened again from the tray counts.
 fn reopen_after_update(app: &AppHandle) -> bool {
@@ -12135,6 +12159,7 @@ fn state_of(st: &App) -> Value {
         "arch": assets::arch_now(),
         // Run as a Flatpak: files are picked with the system's picker (the sandbox sees few folders).
         "flatpak": flatpak::sandboxed(),
+        "updatesItself": updates_itself(),
         "version": env!("CARGO_PKG_VERSION"),
         "site": catalog::base(),
         "thumbs": net::THUMBS,
@@ -16500,6 +16525,16 @@ mod tests {
         *st.saving.error.lock().unwrap() = None;
         assert!(st.newly_unsaved(&e));
         let _ = std::fs::remove_file(&d);
+    }
+
+    /// The test program is neither an AppImage nor inside a Mac app, like a .deb or a build run from
+    /// its folder.
+    #[test]
+    fn the_window_is_told_whether_this_install_updates_itself() {
+        let d = std::env::temp_dir().join(format!("rl-updates-itself-{}", std::process::id()));
+        let state = super::state_of(&app_in(&d, Library::default()));
+        assert_eq!(state["updatesItself"], cfg!(windows));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
