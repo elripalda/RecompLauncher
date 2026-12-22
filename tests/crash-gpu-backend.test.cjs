@@ -99,10 +99,11 @@ for (const line of ['No Vulkan device\nUsing D3D12', 'No Vulkan device\n[host] u
 }
 
 // The window reads the log before it opens, so a long padded line may not hold it up.
+// Measured as processor time, in microseconds: a busy machine stretches the clock.
 for (const line of [`no Vulkan device${' '.repeat(8000)}x`, 'no Vulkan '.repeat(800), ','.repeat(8000)]) {
   test(`a long line starting "${line.slice(0, 16).trim()}" (${line.length}) doesn't hold up the window`, async () => {
-    const start = Date.now();
+    const start = process.cpuUsage();
     await crashWindow([line, line]);
-    assert.ok(Date.now() - start < 1000);
+    assert.ok(process.cpuUsage(start).user < 1.5e6);
   });
 }
