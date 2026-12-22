@@ -106,6 +106,17 @@ test('Remove All with Steam open restarts it only after asking', async () => {
   assert.equal(c.S.settings.steam_sync, false);
 });
 
+// refreshState (app.js) sees a change made while it reads only when the settings are replaced.
+test('Remove All replaces the settings instead of writing into them', async () => {
+  const c = context(true, { steam: true, ours: 2, launcher: false });
+  const before = c.S.settings;
+  c.invoke = async () => 'removed:2:0';
+  c.window.ask = async () => 'games';
+  await c.steamRemoveAll();
+  assert.equal(c.S.settings.steam_sync, false);
+  assert.notEqual(c.S.settings, before);
+});
+
 test('in Big Picture, the launcher\'s own entry goes only with the third button', async () => {
   const c = context(false, { steam: true, ours: 2, launcher: true });
   c.document.body.classList.contains = () => true;
