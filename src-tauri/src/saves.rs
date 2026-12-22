@@ -1181,6 +1181,12 @@ fn copied(app_dir: &Path, id: &str) {
 /// Writes a copy of the saves as they are now. None when there are none, or nothing changed since
 /// the last copy.
 pub fn backup(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Result<Option<Copy>, Error> {
+    backup_beside(app_dir, id, spots, g, None)
+}
+
+/// `backup`, while `in_use` (one of the game's copies) is being put back: the oldest copies past
+/// KEEP go, but never that one, which may be the oldest of all.
+fn backup_beside(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, in_use: Option<&Path>) -> Result<Option<Copy>, Error> {
     // How big it is first: a place too big to be saves is left out before anything is read.
     // Nothing read is said as such, not as "nothing changed": the saves may well have.
     let (pre, too_big) = look(spots, g);
@@ -1234,11 +1240,10 @@ pub fn backup(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Result
         z.finish().map_err(|e| Error::Msg(e.to_string()))?;
     }
     fs::rename(&part, &file)?;
-    let mut all = list(app_dir, id, g);
-    while all.len() > KEEP {
-        if let Some(old) = all.pop() {
-            let _ = fs::remove_file(d.join(old.name));
-        }
+    let all: Vec<PathBuf> = list(app_dir, id, g).into_iter().map(|c| d.join(c.name)).collect();
+    let too_many = all.len().saturating_sub(KEEP);
+    for old in all.iter().rev().filter(|p| in_use != Some(p.as_path())).take(too_many) {
+        let _ = fs::remove_file(old);
     }
     st.last_hash = hash.clone();
     st.after_play = false;
@@ -1294,6 +1299,20 @@ fn not_written(path: &Path, e: io::Error) -> Error {
 /// Said when the saves here now couldn't be copied, so nothing was put over them.
 const CURRENT_NOT_KEPT: &str = "The existing save could not be backed up. It was kept in place.";
 
+/// Keeps a copy of what's in a copy's own folders before that copy goes back into them, when they
+/// hold something it doesn't. Nothing is written over saves that couldn't be copied.
+fn keep_whats_in_its_folders(app_dir: &Path, id: &str, zip_file: &Path, man: &Manifest, places: &[Spot], skip: &HashSet<usize>, g: &Installed) -> Result<(), Error> {
+    let copied: HashMap<(usize, &str), &str> = man.files.iter().map(|f| ((f.spot, f.rel.as_str()), f.sha256.as_str())).collect();
+    let (_, here, _, _) = current(places, g);
+    let not_in_copy = here.iter().any(|f| !skip.contains(&f.spot) && copied.get(&(f.spot, f.rel.as_str())) != Some(&f.sha256.as_str()));
+    if !not_in_copy {
+        return Ok(());
+    }
+    let written: Vec<Spot> = places.iter().enumerate().filter(|(i, _)| !skip.contains(i)).map(|(_, s)| s.clone()).collect();
+    backup_beside(app_dir, id, &written, g, Some(zip_file)).map_err(|why| Error::Msg(format!("{CURRENT_NOT_KEPT}\n{why}")))?;
+    Ok(())
+}
+
 /// Puts a copy's files back where the game reads them, on this PC. Saves that are there now and
 /// aren't in the copy are taken away, so the game sees exactly what was copied; what was there is
 /// kept as a copy first, so this can be undone.
@@ -1323,11 +1342,22 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     } else {
         man.spots.iter().map(|t| Spot { template: t.clone(), from: "copy" }).collect()
     };
+    let roots: Vec<PathBuf> = same.iter().map(|s| resolve_for(&s.template, g)).collect();
+    let today: HashSet<&str> = spots_now.iter().map(|s| s.template.as_str()).collect();
+    // A place in the game's folder that holds programs and isn't one of its save places anymore (a
+    // runtime an older version mistook for saves): left as it is.
+    let skip: HashSet<usize> = same.iter().enumerate().filter(|(i, s)| (s.template.starts_with("{install}/") || s.template.starts_with("{data}/")) && !today.contains(s.template.as_str()) && roots.get(*i).map(|r| holds_programs(r)).unwrap_or(false)).map(|(i, _)| i).collect();
+    // The copy goes back into its own folders when the game's have changed since (a new release, or
+    // an old copy). Those aren't looked at with today's folders below, so what's in them now, and not
+    // in the copy, is kept as well. First, so the newest copy stays the one of today's folders.
+    if same.iter().any(|s| s.from == "copy" && !today.contains(s.template.as_str())) {
+        keep_whats_in_its_folders(app_dir, id, zip_file, &man, &same, &skip, g)?;
+    }
     // What's there now, kept first.
     // Kept means a copy of it exists: a new one now, or the newest one already matches (backup
     // makes no new copy then). Nothing found (or too much to copy) is not kept.
     let found_now = !current(spots_now, g).0.is_empty();
-    let kept = match backup(app_dir, id, spots_now, g) {
+    let kept = match backup_beside(app_dir, id, spots_now, g, Some(zip_file)) {
         Ok(Some(_)) => true,
         Ok(None) => found_now,
         // Saves are here and no copy of them could be made (a full drive): the other save would
@@ -1336,7 +1366,6 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         Err(_) => false,
     };
     let mut z = zip::ZipArchive::new(fs::File::open(zip_file)?).map_err(|e| Error::Msg(e.to_string()))?;
-    let roots: Vec<PathBuf> = same.iter().map(|s| resolve_for(&s.template, g)).collect();
     let wanted: HashSet<(usize, String)> = man.files.iter().map(|f| (f.spot, f.rel.clone())).collect();
     // Saves in the same places that the copy doesn't have: only once what's there now is safely
     // kept, and never in the game's own folder as a whole, where other files live too.
@@ -1363,8 +1392,6 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
             }
         }
     }
-    let today: HashSet<&str> = spots_now.iter().map(|s| s.template.as_str()).collect();
-    let skip: HashSet<usize> = same.iter().enumerate().filter(|(i, s)| (s.template.starts_with("{install}/") || s.template.starts_with("{data}/")) && !today.contains(s.template.as_str()) && roots.get(*i).map(|r| holds_programs(r)).unwrap_or(false)).map(|(i, _)| i).collect();
     let mut n = 0;
     for i in 0..z.len() {
         let mut e = z.by_index(i).map_err(|e| Error::Msg(e.to_string()))?;
@@ -1375,8 +1402,6 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         let Some((spot, rel)) = name.split_once('/') else { continue };
         let Ok(spot) = spot.parse::<usize>() else { continue };
         let Some(root) = roots.get(spot) else { continue };
-        // A place in the game's folder that holds programs and isn't one of its save places
-        // anymore (a runtime an older version mistook for saves): left as it is.
         if skip.contains(&spot) {
             continue;
         }
@@ -2925,6 +2950,79 @@ mod tests {
         fs::remove_dir_all(g.path.join("old")).unwrap();
         let archive = dir_of(&d.join("app"), "g", &g).join(copy.name);
         (g, archive)
+    }
+
+    /// The saves in the game's copies, whatever folder of the copy they're in.
+    fn saves_in_copies(app: &Path, g: &Installed, file: &str) -> Vec<String> {
+        let read = |c: &Copy| {
+            let mut z = zip::ZipArchive::new(fs::File::open(dir_of(app, "g", g).join(&c.name)).unwrap()).unwrap();
+            let name = z.file_names().find(|n| n.ends_with(file)).map(String::from)?;
+            let mut text = String::new();
+            z.by_name(&name).unwrap().read_to_string(&mut text).unwrap();
+            Some(text)
+        };
+        list(app, "g", g).iter().filter_map(read).collect()
+    }
+
+    /// The developer's folders went from one to two, so the copy goes back into its own old one, where
+    /// the game was played on since (from its own folder, say).
+    #[test]
+    fn restore_keeps_newer_saves_in_a_folder_only_the_copy_names() {
+        let d = tmp("restore-old-newer");
+        let app = d.join("app");
+        let (g, archive) = copy_from_old_folder(&d);
+        fs::create_dir_all(g.path.join("old")).unwrap();
+        fs::write(g.path.join("old/progress.sav"), "newer").unwrap();
+        fs::write(g.path.join("old/second.sav"), "only here").unwrap();
+        let now = spots(&["{install}/new".into(), "{install}/more".into()], &[], &g);
+
+        restore(&app, "g", &archive, &now, &g).unwrap();
+
+        assert_eq!(fs::read_to_string(g.path.join("old/progress.sav")).unwrap(), "progress");
+        assert_eq!(saves_in_copies(&app, &g, "progress.sav"), ["newer", "progress"]);
+        assert_eq!(saves_in_copies(&app, &g, "second.sav"), ["only here"]);
+    }
+
+    /// Play and Sync Now put the same cloud save back each time while today's folders stay empty.
+    #[test]
+    fn restoring_the_same_copy_again_makes_no_more_copies() {
+        let d = tmp("restore-old-again");
+        let app = d.join("app");
+        let (g, archive) = copy_from_old_folder(&d);
+        fs::create_dir_all(g.path.join("old")).unwrap();
+        fs::write(g.path.join("old/progress.sav"), "newer").unwrap();
+        let now = spots(&["{install}/new".into(), "{install}/more".into()], &[], &g);
+
+        for _ in 0..3 {
+            restore(&app, "g", &archive, &now, &g).unwrap();
+        }
+
+        assert_eq!(saves_in_copies(&app, &g, "progress.sav"), ["newer", "progress"]);
+    }
+
+    /// The safety copy made first is one more than the launcher keeps: the oldest goes, but not when
+    /// that's the one being put back.
+    #[test]
+    fn restoring_the_oldest_copy_doesnt_delete_it_first() {
+        let d = tmp("restore-oldest");
+        let app = d.join("app");
+        let g = game(&d.join("game"));
+        let places = spots(&["{install}/saves".into()], &[], &g);
+        let save = g.path.join("saves/progress.sav");
+        fs::create_dir_all(save.parent().unwrap()).unwrap();
+        for n in 0..KEEP {
+            fs::write(&save, format!("save {n}")).unwrap();
+            backup(&app, "g", &places, &g).unwrap().unwrap();
+        }
+        fs::write(&save, "today").unwrap();
+        let oldest = dir_of(&app, "g", &g).join(list(&app, "g", &g).pop().unwrap().name);
+
+        restore(&app, "g", &oldest, &places, &g).unwrap();
+
+        assert_eq!(fs::read_to_string(&save).unwrap(), "save 0");
+        assert!(oldest.is_file());
+        let kept = saves_in_copies(&app, &g, "progress.sav");
+        assert_eq!((kept.len(), kept[0].as_str()), (KEEP, "today"));
     }
 
     #[test]
