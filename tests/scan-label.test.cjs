@@ -85,7 +85,14 @@ test('a finished download is about the file its record names', () => {
 
 test('a record from before the file was kept uses the file the game still has from that release', () => {
   const c = page(undefined, { g: { id: 'g', tag: 'v1', asset: 'g.zip', sha256: 'aa' } });
-  assert.equal(c.run("wasFile({ id: 'g', tag: 'v1' }).sha256"), 'aa');
+  c.S.dlHist = [{ id: 'g', tag: 'v1' }];
+  assert.equal(c.run('wasFile(S.dlHist[0]).sha256'), 'aa');
+});
+
+test('an older download of the same release is not taken for the build the game has now', () => {
+  const c = page(undefined, { g: { id: 'g', tag: 'v1', asset: 'g.zip', sha256: 'aa' } });
+  c.S.dlHist = [{ id: 'g', tag: 'v1', file: 'g.zip', sha256: 'aa' }, { id: 'g', tag: 'v1' }];
+  assert.equal(c.run('wasFile(S.dlHist[1]).sha256'), undefined);
 });
 
 test('a record from before with no such game asks with no file, which the core answers Not Scanned', async () => {
@@ -131,12 +138,12 @@ test('Big Picture\'s question shows each build\'s label', () => {
 });
 
 // ---- the phone ----
-function phoneLabel(a, library = {}, updates = {}) {
+function phoneLabel(a, library = {}, updates = {}, installed = false) {
   const c = page(undefined, library);
   c.S.updates = updates;
   c.scanPill = (h) => h;
   vm.runInContext(phone.match(/^ {2}function scanOf\([^]*?^ {2}}/m)[0], c);
-  return c.scanOf(a);
+  return c.scanOf(a, installed);
 }
 
 test('the phone labels the file a game has, else the one Install gets', () => {
@@ -148,6 +155,11 @@ test('the phone labels the file a game has, else the one Install gets', () => {
 test('the phone labels an update by the file the update gets', () => {
   const got = phoneLabel({ id: 'g', tag: 'v2' }, { g: { id: 'g', tag: 'v1', asset: 'g.apk' } }, { g: 'v2' });
   assert.deepEqual([got.tag, got.next, got.update, got.plain], ['v2', true, true, true]);
+});
+
+test('the phone\'s game page labels the file the game has, with an update ready too', () => {
+  const got = phoneLabel({ id: 'g', tag: 'v2' }, { g: { id: 'g', tag: 'v1', asset: 'g.apk' } }, { g: 'v2' }, true);
+  assert.deepEqual([got.tag, got.file, got.next], ['v1', 'g.apk', undefined]);
 });
 
 test('a local build has no label', () => {

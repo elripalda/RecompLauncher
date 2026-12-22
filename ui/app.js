@@ -6414,10 +6414,13 @@ const SCAN_AGAIN = 600e3;
 // The file an installed game has.
 const haveFile = (g) => ({ id: g.id, tag: g.tag, file: g.asset || '', sha256: g.sha256 || '' });
 // The file a finished download got (a line of the history). One from before the history kept the
-// file: the one the game still has from that release, else none, which reads Not Scanned.
+// file: the game's own when this was its newest download, else none, which reads Not Scanned (an
+// older one may have been another build of the same release).
 function wasFile(h) {
   const g = S.library[h.id];
   if (h.file || !g || g.tag !== h.tag) return h;
+  const newest = (S.dlHist || []).find((x) => x.id === h.id);
+  if (newest !== h) return h;
   return Object.assign({}, h, { file: g.asset || '', sha256: g.sha256 || '' });
 }
 // The file an install of the release `tag` gets. It follows the build the player has (`had`), so
