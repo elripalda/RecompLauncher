@@ -2749,6 +2749,8 @@
  "RecompLauncher {version} is ready": "RecompLauncher {version} está listo",
  "You have {version}. It updates in a moment and opens again by itself.": "Tienes la {version}. Se actualiza en un momento y se vuelve a abrir solo.",
  "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Cada descarga se compara con la suma de verificación de GitHub. La etiqueta indica cómo revisó la tienda ese archivo.",
+ "Not Scanned": "Sin analizar",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "La tienda no ha analizado este archivo. Eso no significa que tenga algo malo.",
  "Up Next": "A continuación",
  "Patch Notes": "Notas del parche",
  "Recent": "Recientes",
@@ -4239,7 +4241,5 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Los plugins agregan páginas, herramientas y tiendas de mods. Cada uno funciona aislado, solo puede hacer lo que pidió y te pregunta antes de descargar algo o de conectarse a un sitio nuevo.",
  "That isn't a Thunderstore mod.": "Ese no es un mod de Thunderstore.",
  "That mod needs too many others to install from here.": "Ese mod necesita demasiados otros para instalarlo desde aquí.",
- "That plugin doesn't add that mod store.": "Ese plugin no agrega esa tienda de mods.",
- "Not Scanned": "Sin analizar",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "La tienda no ha analizado este archivo. Eso no significa que tenga algo malo."
+ "That plugin doesn't add that mod store.": "Ese plugin no agrega esa tienda de mods."
 }

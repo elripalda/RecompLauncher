@@ -574,15 +574,16 @@
   }
   // How the store checked the file a game has, the one its update gets, or the one Install gets
   // (app.js scanPill, the desktop's own), as a plain label: rows here are pressed as a whole.
-  // A game the player brought themselves has none.
-  function scanOf(a) {
-    const g = S.library[a.id], up = g && S.updates[a.id];
+  // A game the player brought themselves has none. `installed`: the file they have, update or not.
+  function scanOf(a, installed) {
+    const g = S.library[a.id], up = g && !installed && S.updates[a.id];
     if (a.local || a.soon || a.pc_only || (g && g.local)) return '';
     const file = up ? nextFile(a.id, up, { update: true }) : g ? haveFile(g) : relFile(a);
     return scanPill(Object.assign(file, { plain: true }));
   }
-  // The Safety row's own box, or nothing for a game with no label.
-  const safetyFact = (a) => { const pill = scanOf(a); return pill ? `<div class="ph-safety"><span>${esc(t('Safety'))}</span>${pill}</div>` : ''; };
+  // The Safety row's own box, or nothing for a game with no label. It's about the file the game has,
+  // as in the big-screen Big Picture; the update's own is on its row.
+  const safetyFact = (a) => { const pill = scanOf(a, true); return pill ? `<div class="ph-safety"><span>${esc(t('Safety'))}</span>${pill}</div>` : ''; };
   function dlRow(a) {
     const j = jobOf(a.id), paused = stateOf(a) === 'paused';
     const right = paused ? `<button type="button" class="ph-gb op ph-press" data-act="resume" data-id="${esc(a.id)}">${esc(t('Resume'))}</button>` : `<button type="button" class="ph-ibtn solid ph-press" data-act="cancel" data-id="${esc(a.id)}" aria-label="${esc(t('Cancel'))}">${ic('x', 's')}</button>`;

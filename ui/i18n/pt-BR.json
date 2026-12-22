@@ -2759,6 +2759,8 @@
  "RecompLauncher {version} is ready": "O RecompLauncher {version} está pronto",
  "You have {version}. It updates in a moment and opens again by itself.": "Você tem a {version}. Ele atualiza em um instante e abre de novo sozinho.",
  "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Cada download é conferido com o checksum do GitHub. A etiqueta mostra como a loja verificou aquele arquivo.",
+ "Not Scanned": "Não analisado",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "A loja não analisou este arquivo. Isso não significa que haja algo errado com ele.",
  "Up Next": "A seguir",
  "Patch Notes": "Notas da atualização",
  "Recent": "Recentes",
@@ -4255,8 +4257,6 @@
  "That isn't a Thunderstore mod.": "Isso não é um mod do Thunderstore.",
  "That mod needs too many others to install from here.": "Esse mod precisa de outros demais para ser instalado daqui.",
  "That plugin doesn't add that mod store.": "Esse plugin não adiciona essa loja de mods.",
- "Not Scanned": "Não analisado",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "A loja não analisou este arquivo. Isso não significa que haja algo errado com ele.",
  "To play another, use Options → Change Edition…": "Para jogar outra, use Opções → Trocar edição…",
  "To play another, use \"…\" → Change Edition…": "Para jogar outra, use \"…\" → Trocar edição…"
 }

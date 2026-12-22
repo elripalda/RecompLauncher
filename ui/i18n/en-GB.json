@@ -114,6 +114,8 @@
  "Not Installed": "Not Installed",
  "Not in the list: add it anyway": "Not in the list: add it anyway",
  "Not installed": "Not installed",
+ "Not Scanned": "Not Scanned",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "The store hasn't scanned this file. That doesn't mean anything is wrong with it.",
  "Not yet": "Not yet",
  "Nothing matches. Try another search or clear the filters.": "Nothing matches. Try another search or clear the filters.",
  "OLED": "OLED",
@@ -422,7 +424,5 @@
  "+{n}": "+{n}",
  "Consoles Under Names": "Consoles Under Names",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.",
- "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.",
- "Not Scanned": "Not Scanned",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "The store hasn't scanned this file. That doesn't mean anything is wrong with it."
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on."
 }

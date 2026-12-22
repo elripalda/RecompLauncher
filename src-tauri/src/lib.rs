@@ -1324,7 +1324,9 @@ async fn ig_view(st: State<'_, App>, id: String, variant: String, round: u64) ->
 #[tauri::command]
 async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<String>, sha256: Option<String>, next: Option<bool>, force: Option<bool>) -> Res<Value> {
     let said = |v: scans::Verdict, link: String| json!({ "check": v.word(), "link": link });
-    let entry = cached_entry(&st, &id);
+    // Off the async side: the first look after a new list reads the whole file.
+    let (dir, wanted) = (st.dir.clone(), id.clone());
+    let entry = tokio::task::spawn_blocking(move || cached_entry(&dir, &wanted)).await.unwrap_or_default();
     // Added by the player from a link: the store doesn't know it, so there's nothing to ask.
     if entry.get("custom").and_then(Value::as_bool).unwrap_or(false) {
         return Ok(said(scans::Verdict::None, String::new()));
@@ -1334,7 +1336,7 @@ async fn scan_info(st: State<'_, App>, id: String, tag: String, file: Option<Str
     if next.unwrap_or(false) {
         let named = Some(name.as_str()).filter(|n| !n.is_empty());
         let coming = next_file(&st, &entry, &id, &tag, named).await;
-        // A build to choose from still has its name when its release can't be read.
+        // One of the builds to choose from still has its name when its release can't be read.
         if named.is_none() || coming.is_ok() {
             let coming = coming?;
             sha = coming.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").to_string();
@@ -1363,10 +1365,17 @@ fn file_of_release(st: &App, entry: &Value, rels: &[Release], id: &str, tag: &st
     if let Some(name) = file {
         return rel.assets.iter().find(|a| a.name == name).cloned();
     }
-    if assets::os_now() == "android" {
-        let pattern = entry.pointer("/assets/android").and_then(Value::as_str)?;
-        return catalog::android_asset(&rel.assets, pattern).cloned();
-    }
+    usual_file(st, entry, rel, id)
+}
+
+#[cfg(target_os = "android")]
+fn usual_file(_: &App, entry: &Value, rel: &Release, _: &str) -> Option<assets::Asset> {
+    let pattern = entry.pointer("/assets/android").and_then(Value::as_str)?;
+    catalog::android_asset(&rel.assets, pattern).cloned()
+}
+
+#[cfg(not(target_os = "android"))]
+fn usual_file(st: &App, entry: &Value, rel: &Release, id: &str) -> Option<assets::Asset> {
     pick_build(st, entry, rel, id, None).ok().map(|p| p.asset)
 }
 
@@ -6927,13 +6936,13 @@ fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
 
 /// One recomp's entry as `cached_catalog` has it (Null when it isn't listed), without copying the
 /// whole list: a page of labels asks for one entry each.
-fn cached_entry(st: &App, id: &str) -> Value {
+fn cached_entry(dir: &Path, id: &str) -> Value {
     let only = |cat: &Value, key: &str| -> Vec<Value> {
         let list = cat.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
         list.iter().filter(|a| str_of(a, "id") == id).cloned().collect()
     };
-    let one = look_in_catalog(&st.dir.join("cache/pc-catalog.json"), |cat| json!({ "apps": only(cat, "apps"), "apps_min": only(cat, "apps_min") }));
-    let one = catalog::with_mine(&st.dir, one);
+    let one = look_in_catalog(&dir.join("cache/pc-catalog.json"), |cat| json!({ "apps": only(cat, "apps"), "apps_min": only(cat, "apps_min") }));
+    let one = catalog::with_mine(dir, one);
     catalog::app(&one, id).cloned().unwrap_or(Value::Null)
 }
 
@@ -16741,9 +16750,9 @@ mod tests {
         let st = app_in(&d, Library::default());
         let all = cached_catalog(&st);
         for id in ["a", "lab", "gh-me-game"] {
-            assert_eq!(Some(&cached_entry(&st, id)), catalog::app(&all, id), "{id}");
+            assert_eq!(Some(&cached_entry(&d, id)), catalog::app(&all, id), "{id}");
         }
-        assert!(cached_entry(&st, "nope").is_null());
+        assert!(cached_entry(&d, "nope").is_null());
         let _ = std::fs::remove_dir_all(&d);
     }
 
