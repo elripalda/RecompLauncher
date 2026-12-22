@@ -916,8 +916,8 @@ website.
 
 Use PNG, JPG or WebP, up to 8 MB each. You add them on the website, not in `recomplauncher.json`:
 open your recomp in the [developer hub](https://recomplauncher.com/dev), press **Add Image** on each
-picture under **Your Project's Pictures**, then **Save Changes**. The submit form takes a backdrop,
-grid, icon and logo but no cover, so add that in the hub once your recomp is listed. These pictures
+picture under **Your Project's Pictures**, then **Save Changes**. You can send pictures with the
+submit form too, and add or change any of them in the hub once your recomp is listed. These pictures
 are the pack's project art: they show with Show Game Names on too, and only a picture the player
 picked goes before them.
 
