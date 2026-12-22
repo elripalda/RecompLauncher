@@ -138,7 +138,7 @@ function logos(more, options, id = 'p') {
   c.a = vm.runInContext(`byId('${id}')`, c);
   Object.assign(c, { BAD_LOGOS: new Set(), heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, verText: none });
   vm.runInContext(fn(app, 'slideTitle'), c);
-  const tvAt = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${line(tv, 'titleOf')} ${fn(tv, 'listPane')} return { titleOf, listPane }; })()`, c);
+  const tvAt = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${tv.slice(tv.indexOf('  const titleOf = '), tv.indexOf('  // Pinned games'))} ${fn(tv, 'listPane')} return { titleOf, listPane }; })()`, c);
   const ph = vm.runInContext(`(() => { const cardW = () => 300, screenW = () => 400, conMark = none, sizeOf = none, stateOf = none, devName = none, heroWord = none, scoreNow = none, ctaHTML = none;
     function none() { return ''; }
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
