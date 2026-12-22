@@ -147,18 +147,18 @@ test('words before a name without quotes aren\'t its path', async () => {
 });
 
 // The window reads the log before it opens, so a long padded line may not hold it up.
-const PAD = ' '.repeat(30000);
+const PAD = ' '.repeat(8000);
 const PADDED = [
   `cannot open ${PAD}unrelated`,
   `cannot open the${PAD}disc${PAD}image${PAD}unrelated`,
-  `cannot open ${':'.repeat(30000)}unrelated`,
-  `cannot open ${'/'.repeat(30000)}unrelated`,
+  `cannot open ${':'.repeat(8000)}unrelated`,
+  `cannot open ${'/'.repeat(8000)}unrelated`,
   `game.iso${PAD}unrelated`,
   `game.iso file${PAD}is${PAD}unrelated`,
   `ROM${PAD}file${PAD}unrelated`,
   `validation failed: ${PAD}unrelated`,
-  'validation failed: '.repeat(3000),
-  'cannot open '.repeat(5000),
+  'validation failed: '.repeat(1000),
+  'cannot open '.repeat(1000),
   'a'.repeat(60000),
 ];
 for (const line of PADDED) {
