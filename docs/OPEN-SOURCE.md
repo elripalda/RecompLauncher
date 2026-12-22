@@ -38,14 +38,17 @@ and help you fix them. This page is not legal advice: read the license of everyt
 
 ## What we ask
 
-- **The code that builds your program is in your public repo.** A launcher, some scripts, or a
-  source zip in the release is not enough. Code that comes from another public repo is fine when you
-  link to it.
+- **Your code is in your public git repo, as normal files.** All the code that builds your program,
+  so that anyone can open it, read it, and see what changed between versions.
+- **A source zip is not enough.** That goes for a zip in the release and for a zip put in the repo. A
+  repo with only a launcher, some scripts or a README doesn't count either.
+- **Keep it up to date.** The code in the repo is the code of the version players download. Code from
+  another public repo is fine when you link to it.
 - **A license.** We ask for one, but we don't require it. It may forbid selling your work or sharing
   changed versions, as long as the licenses of the code you use allow that.
 - **No game files.** Leave the game's own files out of your repo and your download.
 
 ## Not public yet?
 
-Put the code in your repo and tell us. We'll look at your listing again. If you want to keep your
+Push the code to your git repo and tell us. We'll look at your listing again. If you want to keep your
 code closed, that is your choice, but we can't list the project.

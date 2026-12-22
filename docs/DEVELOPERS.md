@@ -1866,7 +1866,8 @@ An `.nsz` is a compressed NSP and an `.xcz` a compressed XCI. If your recomp can
 Recomps on recomplauncher.com are in the launcher. Decomps are welcome too, and so is a clean
 reimplementation: new code that is neither a decomp nor a recomp. If yours isn't there yet:
 
-1. **Make your source public.** The code that builds the program has to be in your public repo.
+1. **Make your source public.** All the code that builds the program has to be in your public git
+   repo, as normal files. A source zip doesn't count, not in the release and not in the repo.
    Any license is fine. We ask for one, but don't require it. What counts, and why we ask this, is in
    [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 2. **Put `recomplauncher.json` in your release first** (see [Where the file goes](#where-the-file-goes)).
