@@ -31,7 +31,8 @@ async function update(full, { S = state(), answer = true, install = async () => 
     parentId: (id) => id, loadMods: async () => {},
     loadModUpdates: async () => { did.updChecks++; },
     okToUpdateNeeded: async () => { did.asked++; return answer; },
-    invoke: async (cmd, args) => { did.invoked.push([cmd, args]); return install(); },
+    tsInstall: async (id, full, update, ask) => { did.invoked.push(['tsInstall', { id, full, update, ask }]); return install(); },
+    storeFail: (store, e) => did.failed.push(String(e)),
     toast: (s, bad) => did.toasts.push([s, !!bad]),
     fail: (e) => did.failed.push(String(e)),
     gbInstallFile: async (...a) => { did.gb.push(a); },
@@ -45,7 +46,7 @@ async function update(full, { S = state(), answer = true, install = async () => 
 
 test('updating a mod the player picked installs it and says the new version', async () => {
   const did = await update('A-Cool');
-  assert.deepEqual(did.invoked, [['mod_install', { id: 'g', full: 'A-Cool', update: true }]]);
+  assert.deepEqual(did.invoked, [['tsInstall', { id: 'g', full: 'A-Cool', update: true, ask: true }]]);
   assert.deepEqual(did.toasts, [['Updated Cool to 1.1.0.', false]]);
   assert.equal(did.asked, 0);
 });
@@ -106,7 +107,7 @@ test('a GameBanana mod with a few newer files opens its window to pick one', asy
 
 // The Installed tab's rows, drawn by the real modsYours.
 function rows(S, modWork = {}) {
-  const stubs = { S, modBusy: {}, modWork, t: (s) => s, tf, esc, media: (s) => s, MI: { file: '' }, parentId: (id) => id, modsAutoRow: () => '' };
+  const stubs = { S, modBusy: {}, modWork, t: (s) => s, tf, esc, modMedia: (s) => s, MI: { file: '' }, parentId: (id) => id, modsAutoRow: () => '', modsUnchecked: () => '' };
   const src = [fn('modsInOrder'), fn('modLine'), fn('modsBlocked'), fn('modsBusyHere'), fn('modsYours'), line('modNewer'), line('modIcon'), line('modPic')].join('\n');
   const run = new Function(...Object.keys(stubs), `${src}; return modsYours;`)(...Object.values(stubs));
   const btn = (p) => `<bin ${p.full}>`;
@@ -138,17 +139,23 @@ test('while another mod of the game goes in or comes out, no mod shows Update', 
   assert.doesNotMatch(html, /mod-update/);
 });
 
-// The real loadModUpdates; each mods_updates call waits until the test answers it.
+// The real loadModUpdates; each storeUpdates call waits until the test answers it.
 function updatesLoader(S) {
   const pending = [];
-  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, invoke: () => new Promise((resolve) => pending.push(resolve)) };
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, storeUpdates: () => new Promise((resolve) => pending.push(resolve)) };
   const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; return loadModUpdates;`;
   const load = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   return { load, pending };
 }
 
+test('on Android the mods\' updates are not looked for', async () => {
+  const { load, pending } = updatesLoader(state({ os: 'android' }));
+  await load('g', true);
+  assert.equal(pending.length, 0);
+});
+
 test('an answer that asked before an update and comes after it is not used', async () => {
-  const S = { modUpd: {}, mods: {}, view: 'library' };
+  const S = { modUpd: {}, mods: { g: { installed: [] } }, view: 'library' };
   const { load, pending } = updatesLoader(S);
   const early = load('g', true);
   const late = load('g', true);
@@ -173,7 +180,7 @@ test('a store that does not answer keeps the update known before, and the next l
 // loadModUpdates and modsOpened together, the stores' answers held until the test gives them.
 function openedLoader(S) {
   const pending = [];
-  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, invoke: () => new Promise((resolve) => pending.push(resolve)) };
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, storeUpdates: () => new Promise((resolve) => pending.push(resolve)) };
   const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; return { load: loadModUpdates, opened: modsOpened };`;
   const { load, opened } = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   return { load, opened, pending };
@@ -201,7 +208,7 @@ test('opening Mods again asks nothing when every store answered', async () => {
 // the test gives them.
 function desktopTabs(S) {
   const pending = [], shown = [];
-  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, showTab: (k) => shown.push(k), invoke: () => new Promise((resolve) => pending.push(resolve)) };
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, showTab: (k) => shown.push(k), storeUpdates: () => new Promise((resolve) => pending.push(resolve)) };
   const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; ${fn('openTab')}; return { load: loadModUpdates, openTab };`;
   const { load, openTab } = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   return { load, openTab, pending, shown };
@@ -287,4 +294,51 @@ test('Big Picture: while another mod goes in, A on a mod with an update still as
 test('Big Picture: A on a mod with no update removes it, as before', () => {
   const did = pressA(state({ modUpd: {} }));
   assert.deepEqual(did.removed, ['A-Cool']);
+});
+
+// loadModUpdates, modsOpened and storesChanged together, the stores' answers held until the test
+// gives them.
+function changedLoader(S) {
+  const pending = [];
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, storeUpdates: () => new Promise((resolve) => pending.push(resolve)) };
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; ${fn('storesChanged')}; ${fn('markModsUnchecked')}; return { load: loadModUpdates, opened: modsOpened, changed: storesChanged };`;
+  return { ...new Function(...Object.keys(stubs), src)(...Object.values(stubs)), pending };
+}
+
+test('turning a store plugin on makes opening Mods ask the stores again', async () => {
+  const { load, opened, changed, pending } = changedLoader(state({ modList: {}, allSt: {}, gb: {} }));
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: [] });
+  await first;
+  changed();
+  opened('g');
+  assert.equal(pending.length, 2);
+});
+
+test('turning a store plugin on forgets a list that failed, so it is read again', () => {
+  const S = state({ modList: { g: { list: [], error: 'Thunderstore couldn\'t answer.' } }, allSt: {}, gb: {} });
+  changedLoader(S).changed();
+  assert.equal(S.modList.g, undefined);
+});
+
+test('a forced check while the mods are first read asks once they are in', async () => {
+  const S = state();
+  const mods = S.mods.g;
+  S.mods.g = 'loading';
+  const { load, pending } = changedLoader(S);
+  await load('g', true);
+  assert.equal(pending.length, 0);
+  S.mods.g = mods;
+  load('g');
+  assert.equal(pending.length, 1);
+});
+
+test('a check under way when a store plugin is turned on doesn\'t keep Mods from asking again', async () => {
+  const { load, opened, changed, pending } = changedLoader(state({ modList: {}, allSt: {}, gb: {} }));
+  const first = load('g', true);
+  changed();
+  pending[0]({ found: {}, failed: [] });
+  await first;
+  opened('g');
+  assert.equal(pending.length, 2);
 });
