@@ -6,7 +6,9 @@ RecompLauncher only lists projects whose code is public. This page says why, and
 
 Almost every recomp stands on work that somebody else gave away. N64Recomp is open source, and Zelda 64: Recompiled is built with it. XenonRecomp took its idea from N64Recomp, is open source too, and many Xbox 360 recomps use it today. Decompilation projects are years of work by many people, free for everyone to read.
 
-A project that takes from all of this and closes its own code gives nothing back. Nobody can learn from it, fix it, or keep it alive when its developer stops. That goes against what this community is built on.
+A project that takes from all of this and closes its own code gives nothing back. Nobody can learn from it, fix it, or keep it alive when its developer stops. That goes against what this community is built on, and the more projects close, the worse it gets for everyone.
+
+We make these projects because we love the games, and we share them for free. Open code shows that: anyone can see that a project is its developers' own work, and that no game files are in it.
 
 ## Players can see what they run
 
@@ -24,6 +26,12 @@ Many tools and emulators that recomps are built with have a license with rules f
 
 Mistakes here are easy to make, and often nobody means harm. With public code, others can see them and help you fix them. This page is not legal advice: read the license of everything you use.
 
+## Worried that others copy your work?
+
+We understand that, and it does happen. But closing the code doesn't really stop it: a released program can be taken apart without much effort these days. The ones who lose out are mostly your own players.
+
+Our advice: keep working on your own port and don't mind the forks. They won't easily catch up with careful work.
+
 ## What we ask
 
 - **Your code is in your public git repo, as normal files.** All the code that builds your program, so that anyone can open it, read it, and see what changed between versions.
@@ -34,4 +42,4 @@ Mistakes here are easy to make, and often nobody means harm. With public code, o
 
 ## Not public yet?
 
-Push the code to your git repo and tell us. We'll look at your listing again. If you want to keep your code closed, that is your choice, but we can't list the project.
+Push the code to your git repo and tell us, and we'll look at your listing again. If you want to keep your code closed, that is your choice, but we can't list the project. If you open it later, we'll gladly take another look.
