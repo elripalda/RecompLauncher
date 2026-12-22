@@ -248,7 +248,7 @@ test('Play covers the screen, remembers where it was pressed and starts the game
   const p = launcher({ layout: { big: () => true } });
   await Promise.all([p.G.play('zelda'), p.G.play('zelda')]);
   assert.deepEqual(p.acts(), ['cover:on', 'play:zelda']);
-  const from = JSON.parse(p.store['ios-from']);
+  const from = p.S.settings.ui.ios_from;
   assert.deepEqual([from.id, from.big], ['zelda', true]);
   // The game says how to come back in the player's language.
   assert.equal(p.S.settings.ui.ios_words.back, 'Back to RecompLauncher');
@@ -259,7 +259,7 @@ test('a game that couldn\'t start takes the cover off and says why', async () =>
   const p = launcher({ core: { play: new Error('It broke.') } });
   await p.G.play('zelda');
   assert.deepEqual(p.acts(), ['cover:on', 'play:zelda', 'cover:off', 'fail:It broke.']);
-  assert.equal(p.store['ios-from'], undefined);
+  assert.equal(p.S.settings.ui.ios_from, null);
   // Play works again.
   await p.G.play('zelda');
   assert.equal(p.did.filter((x) => x === 'play:zelda').length, 2);
@@ -281,16 +281,17 @@ test('a game whose files are gone is offered again, and one that needs signing o
 });
 
 test('back from a game the launcher opens where Play was pressed, and only for half a day', async () => {
-  const from = (at) => ({ 'ios-from': JSON.stringify({ id: 'zelda', big: true, at }) });
-  const p = launcher({ kept: from(Date.now() - 3600e3), library: { zelda: {} } });
+  const back = (o) => { const p = launcher(o); p.G.comeBack(); return p; };
+  const from = (at) => ({ ios_from: { id: 'zelda', big: true, at } });
+  const p = back({ ui: from(Date.now() - 3600e3), library: { zelda: {} } });
   assert.deepEqual({ ...p.G.from }, { id: 'zelda', big: true });
   // Told once: the next start is a plain one.
-  assert.equal(p.store['ios-from'], undefined);
+  assert.equal(p.S.settings.ui.ios_from, null);
   await p.G.start();
   assert.ok(p.did.includes('resume:zelda'));
-  for (const kept of [from(Date.now() - 13 * 3600e3), { 'ios-from': 'not json' }, {}]) assert.deepEqual({ ...launcher({ kept }).G.from }, { id: '', big: false });
+  for (const ui of [from(Date.now() - 13 * 3600e3), { ios_from: null }, {}]) assert.deepEqual({ ...back({ ui }).G.from }, { id: '', big: false });
   // A game that's no longer in the Library has no page to go back to.
-  const none = launcher({ kept: from(Date.now()) });
+  const none = back({ ui: from(Date.now()) });
   await none.G.start();
   assert.ok(!none.did.includes('resume:zelda'));
 });

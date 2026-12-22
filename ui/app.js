@@ -13365,6 +13365,7 @@ function pageError(what, e) {
     // Big Picture (tv.js) and the phone layout (phone.js) load after this file: both are in once the page is.
     if (document.readyState === 'loading') await new Promise((ok) => addEventListener('DOMContentLoaded', ok, { once: true }));
     if (S.os === 'android') S.droidDev = await invoke('android_device').catch(() => null);
+    if (S.os === 'ios') window.iosGames.comeBack();
     // The phone layout has its own short first-time setup (phone.js); Big Picture on a TV or with a
     // controller starts straight away.
     if (!S.settings.setup_done && startsInTV()) await saveSettings({ setup_done: true }, true);

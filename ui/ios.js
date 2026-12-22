@@ -28,14 +28,17 @@
   const G = { st: null, at: '', why: '', how: null, want: null, again: false, redo: false, asked: 0 };
   // The game the player is coming back from ({ id, big: was it started in Big Picture }): the launcher
   // opens again where Play was pressed. Kept half a day, so one left for good isn't gone back to.
-  const FROM = 'ios-from';
+  // In the settings and not in the page's own storage: iOS closes the launcher as the game starts,
+  // and WebKit writes that storage down a moment later.
   const HALF_DAY = 12 * 3600e3;
   const from = { id: '', big: false };
-  try {
-    const f = JSON.parse(localStorage.getItem(FROM) || 'null');
-    localStorage.removeItem(FROM);
-    if (f && f.id && Date.now() - f.at < HALF_DAY) Object.assign(from, { id: String(f.id), big: !!f.big });
-  } catch (e) { /* it opens on Home */ }
+  // Called once the settings are read, before the first screen (app.js).
+  function comeBack() {
+    const f = ((S.settings || {}).ui || {}).ios_from;
+    if (!f) return;
+    if (f.id && Date.now() - f.at < HALF_DAY) Object.assign(from, { id: String(f.id), big: !!f.big });
+    return saveUi({ ios_from: null }, true);
+  }
   // The phone layout and the big-screen Big Picture, each with its own way to show things: { up() (is it
   // the one on the screen), big() (is it Big Picture), open(), close(), paint() (the set-up), tell(what) (a
   // message with buttons), pick(id, tag) (which store installs, in an app without the games part),
@@ -243,8 +246,7 @@
     starting = true;
     const off = cover(id);
     const l = shown();
-    try { localStorage.setItem(FROM, JSON.stringify({ id, big: !!l && l.big(), at: Date.now() })); } catch (e) { /* it opens on Home */ }
-    await words();
+    await saveUi({ ios_from: { id, big: !!l && l.big(), at: Date.now() }, ios_words: words() }, true);
     try {
       await T.core.invoke('play', { id });
       // iOS closes the launcher in a moment. Should it not, the player isn't left on the cover.
@@ -252,7 +254,7 @@
     } catch (e) {
       off();
       starting = false;
-      try { localStorage.removeItem(FROM); } catch (e2) { /* nothing to take back */ }
+      saveUi({ ios_from: null }, true);
       if (needs(e, { id, play: true })) return;
       if (said(e) === GONE) return tell({ id, title: t('Get It Again'), text: t(GONE), acts: [['get', t('Get Again'), true], ['', t('Not Now')]] });
       fail(e);
@@ -269,7 +271,7 @@
   // What a game says while it's on (the button back to the launcher, how to get to it, and the menu a
   // controller opens), kept where the core finds it, in the player's language.
   function words() {
-    const now = {
+    return {
       back: t('Back to RecompLauncher'),
       hint: t('To come back to RecompLauncher, leave the game and open it again: a button takes you there.'),
       padHint: t('Hold View (Create on PlayStation) for a menu with screenshots and the way back to RecompLauncher.'),
@@ -277,8 +279,6 @@
       playing: t('Playing for {time} · {total} total'), hours: t('{h} h {m} min'), minutes: t('{m} min'),
       saved: t('Saved to Photos'), refused: t('RecompLauncher can\'t save to your photos. Allow it in the Settings app.'),
     };
-    const had = ((S.settings || {}).ui || {}).ios_words || {};
-    if (Object.keys(now).some((k) => now[k] !== had[k])) return saveUi({ ios_words: now }, true);
   }
   const TOO_SOON = 60;
   async function last() {
@@ -362,5 +362,5 @@
   }
 
   window.iosGames = { store, hands, ready, look, view, line, act, setUp, closed, gate, needs, play, told, addFiles, showFiles, start,
-    noPart, going, from, layout: (l) => layouts.push(l) };
+    noPart, going, from, comeBack, layout: (l) => layouts.push(l) };
 })();
