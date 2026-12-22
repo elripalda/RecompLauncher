@@ -336,7 +336,7 @@ async fn connect_failure(name: &str, src: &str, e: reqwest::Error) -> Error {
     let hop = crate::net::failed_hop(src).await.filter(|h| h.is_connect() || h.is_timeout());
     let e = hop.unwrap_or(e);
     let host = e.url().and_then(|u| u.host_str()).unwrap_or("its server").to_string();
-    let what = if crate::net::tls_failed(&e) { "no secure connection to" } else { "couldn't connect to" };
+    let what = if crate::net::tls_failed(&e) || crate::net::handshake_cut(&e) { "no secure connection to" } else { "couldn't connect to" };
     crate::trail::note(format!("{name}: {what} {host} ({})", crate::net::cause(&e)));
     e.into()
 }

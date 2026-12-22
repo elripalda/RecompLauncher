@@ -1158,6 +1158,14 @@ pub fn handshake_cut(e: &reqwest::Error) -> bool {
     ios.flat_map(io_kinds).any(|k| matches!(k, ConnectionReset | ConnectionAborted | UnexpectedEof))
 }
 
+/// Something between the player and the site stopped the connection, without answering in its place
+/// (tls_failed): a filter that cut it in the handshake, or a program on this PC that doesn't let
+/// the launcher connect (Windows' error 10013, "forbidden by its access permissions").
+pub fn stopped_on_the_way(e: &reqwest::Error) -> bool {
+    let ios = causes(e).into_iter().filter_map(|s| s.downcast_ref::<std::io::Error>());
+    handshake_cut(e) || ios.flat_map(io_kinds).any(|k| k == std::io::ErrorKind::PermissionDenied)
+}
+
 /// An io error's kind and the kinds of the io errors it wraps. reqwest wraps rustls's InvalidData
 /// in one of kind Other, and an io error's `source()` skips the error it wraps, so `get_ref` it is.
 fn io_kinds(e: &std::io::Error) -> Vec<std::io::ErrorKind> {
@@ -1241,23 +1249,34 @@ mod connection_failure_tests {
         let e = get_error(&format!("https://127.0.0.1:{}/", closed_port()));
         assert!(e.is_connect());
         assert!(!tls_failed(&e));
-        assert!(!handshake_cut(&e));
+        assert!(!stopped_on_the_way(&e));
     }
 
-    #[test]
-    fn a_connection_closed_in_the_handshake_is_cut() {
+    /// A server that reads the greeting and closes the connection without a word, as a filter does.
+    fn cutting_server() -> u16 {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for s in l.incoming().flatten() {
                 let mut s = s;
-                // The greeting is read, then the connection closed without a word, as a filter does.
                 let _ = s.read(&mut [0u8; 1024]);
             }
         });
-        let e = get_error(&format!("https://127.0.0.1:{port}/"));
+        port
+    }
+
+    #[test]
+    fn a_connection_closed_in_the_handshake_is_cut() {
+        let e = get_error(&format!("https://127.0.0.1:{}/", cutting_server()));
         assert!(e.is_connect());
         assert!(handshake_cut(&e), "{}", cause(&e));
+    }
+
+    #[test]
+    fn a_connection_cut_in_the_handshake_names_what_may_block_it() {
+        let e = get_error(&format!("https://127.0.0.1:{}/", cutting_server()));
+        let msg = crate::Error::from(e).to_string();
+        assert!(msg.starts_with("Couldn't open a secure connection to 127.0.0.1."), "{msg}");
     }
 
     #[test]

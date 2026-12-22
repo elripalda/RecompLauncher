@@ -160,10 +160,11 @@ impl From<reqwest::Error> for Error {
         let site = e.url().and_then(|u| u.host_str()).map(|h| h.trim_start_matches("www.").to_string());
         if e.is_timeout() {
             Error::too_long(site.as_deref())
-        } else if e.is_connect() && net::tls_failed(&e) {
-            // Something answered, but not with a secure connection: whatever stepped in between
-            // the player and the site (a proxy too, when there is one) is what to look at.
-            // Checking their connection or waiting wouldn't help.
+        } else if e.is_connect() && (net::tls_failed(&e) || (net::proxy_shown().is_none() && net::stopped_on_the_way(&e))) {
+            // Something answered, but not with a secure connection (a proxy too, when there is one),
+            // cut the connection while it was being secured, or stopped it on this PC: whatever
+            // stepped in between the player and the site is what to look at. Checking their
+            // connection or waiting wouldn't help.
             let h = site.unwrap_or_else(|| "the site".into());
             Error::Net(format!("Couldn't open a secure connection to {h}. Something on your network or PC may be blocking it: a router's security filter, an antivirus or a VPN."))
         } else if e.is_connect() && net::proxy_shown().is_some() {
