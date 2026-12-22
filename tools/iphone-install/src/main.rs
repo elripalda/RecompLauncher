@@ -1,0 +1,84 @@
+//! Puts RecompLauncher on an iPhone or iPad from a computer.
+//!
+//! The launcher starts this and talks to it in lines of JSON: one order per line in, one line per
+//! thing that happens out. It signs the player in with Apple (the password goes to Apple and nowhere
+//! else, and is never kept), signs the app for their device, installs it over the cable, and leaves
+//! the certificate it was signed with in the app, so games are ready the first time it opens.
+//!
+//! In:  {"do":"look"}  (with "wifi":true, one seen over the network counts too)
+//!      {"do":"install","ipa":"…","email":"…","password":"…","keep":true}
+//!      {"do":"renew","ipa":"…"}  {"do":"forget"}  {"do":"stop"}
+//!      {"do":"code","value":"123456"}  {"do":"text-me","id":1}  {"do":"send-again"}
+//!      {"do":"replace","id":"…"}  {"do":"keep"}
+//! Out: {"phone":null,"email":"…"} or {"phone":{"name":"…","ios":"27.1","ready":"yes|trust|locked|refused"}}
+//!      {"step":"sign-in|sign|install|finish","pct":40}
+//!      {"ask":"code","wrong":false,"texted":false,"pick":false,"numbers":[{"id":1,"last":"12"}]}
+//!      {"ask":"replace","certificates":[{"id":"…","name":"AltStore"}]}
+//!      {"done":{"free":true,"until":1829000000,"trusted":false,"developer_mode":false}}
+//!      {"error":"password|code|busy|no-phone|…","detail":"…"}
+
+mod apple;
+mod phone;
+mod setup;
+
+use serde_json::{json, Value};
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::sync::{mpsc, Mutex};
+
+/// What the player answers while an install waits for them.
+pub type Answers = Arc<Mutex<mpsc::UnboundedReceiver<Value>>>;
+
+pub fn say(line: Value) {
+    println!("{line}");
+}
+
+/// The player's next answer among the ones a question takes. Null when none is coming any more.
+pub async fn ask(answers: &Answers, takes: &[&str]) -> Value {
+    let mut from = answers.lock().await;
+    while let Some(a) = from.recv().await {
+        if takes.contains(&a["do"].as_str().unwrap_or("")) {
+            return a;
+        }
+    }
+    Value::Null
+}
+
+#[tokio::main]
+async fn main() {
+    let _ = isideload::init();
+    let (tx, rx) = mpsc::unbounded_channel();
+    let answers: Answers = Arc::new(Mutex::new(rx));
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut job: Option<tokio::task::JoinHandle<()>> = None;
+    // The launcher closing ends the lines, and this with them.
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(order) = serde_json::from_str::<Value>(&line) else { continue };
+        let busy = job.as_ref().is_some_and(|j| !j.is_finished());
+        match order["do"].as_str().unwrap_or("") {
+            "look" => say(json!({ "phone": phone::look(order["wifi"] == true).await, "email": apple::who() })),
+            "forget" => apple::forget(),
+            "stop" if busy => {
+                if let Some(j) = job.take() {
+                    j.abort();
+                }
+                say(json!({ "error": "stopped" }));
+            }
+            "install" | "renew" if !busy => {
+                // Answers to a question from before aren't for this one.
+                while answers.lock().await.try_recv().is_ok() {}
+                let answers = answers.clone();
+                job = Some(tokio::spawn(async move {
+                    match setup::install(&order, answers).await {
+                        Ok(done) => say(json!({ "done": done })),
+                        Err(why) => say(json!({ "error": why.word, "detail": why.detail })),
+                    }
+                }));
+            }
+            "code" | "text-me" | "send-again" | "replace" | "keep" => {
+                let _ = tx.send(order);
+            }
+            _ => {}
+        }
+    }
+}

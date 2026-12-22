@@ -1359,6 +1359,45 @@ body.isl-on .set-nav{max-height:calc(100vh - 248px)}
 .set-foot{margin:4px 0 16px}
 .set-tip{margin:0;color:var(--dim);font-size:13.5px}
 .set-row .k b.path,.set-row .k span.path{font-family:ui-monospace,Consolas,monospace;font-weight:600;font-size:13.5px;overflow-wrap:anywhere}
+/* Settings > iPhone and iPad (iphone.js): the iPhone on the cable, signing in to Apple, then how far
+   it is, one under the other in one card. */
+.set-group>.card.ip{padding:20px 22px;display:flex;flex-direction:column;gap:18px}
+.ip .spinr{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(52,242,232,.2);border-top-color:var(--cyan);animation:spin .8s linear infinite;flex:none}
+.ip-phone{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
+.ip-phone.on{border-color:rgba(52,242,232,.32);background:rgba(52,242,232,.06)}
+.ip-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--fill2);color:var(--muted)}
+.ip-phone.on .ip-ic{background:rgba(52,242,232,.12);color:var(--cyan)}
+.ip .k{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.ip .k b{font-size:15px}.ip .k span{font-size:13px;color:var(--dim)}
+.ip-ok{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--cyan);color:var(--bg)}
+.ip-ok.big{width:44px;height:44px}.ip-ok.big svg{width:24px;height:24px}
+.ip-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+.ip-form>:not(.ip-f){grid-column:1/-1}
+.ip-f{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600}
+.ip-note{margin:0;color:var(--dim);font-size:13.5px;line-height:1.5}
+.ip-keep{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:14px}
+.ip-go{justify-self:start}
+.ip-why{margin:0;padding:12px 16px;border-radius:12px;background:rgba(255,122,122,.09);border:1px solid rgba(255,122,122,.28);font-size:14px}
+.ip-steps,.ip-left{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.ip-steps li{display:flex;align-items:center;gap:12px;min-height:36px;color:var(--dim);font-size:14.5px}
+.ip-steps li.now{color:var(--ink);font-weight:600}.ip-steps li.did{color:var(--muted)}
+.ip-steps em{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500}
+.ip-dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;border:2px solid var(--line3)}
+.ip-steps .did .ip-dot{background:var(--cyan);border-color:var(--cyan);color:var(--bg)}
+.ip-steps .now .ip-dot{border-color:transparent}
+.ip-ask{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
+.ip-ask p{margin:0;color:var(--muted);font-size:14px}
+.ip-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ip-line:empty{display:none}
+.ip-code{width:150px;font-size:20px;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
+.ip-cert{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.ip-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--dim);font-size:13.5px}
+.ip-done{display:flex;align-items:center;gap:14px;font-size:18px}
+.ip-left{counter-reset:ip;gap:0}
+.ip-left li{counter-increment:ip;display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.ip-left li:last-child{border-bottom:0}
+.ip-left li::before{content:counter(ip);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--fill2);font-size:13px;font-weight:700}
+@media (max-width:760px){.ip-form{grid-template-columns:1fr}}
 /* Settings' lists of folders (pathGroup in app.js): a note under the heading, one row per folder,
    and the way to add one as the list's last row. */
 .pl .pl-note{margin:-4px 0 2px;color:var(--muted);font-size:14px}

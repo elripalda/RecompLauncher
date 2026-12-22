@@ -38,6 +38,8 @@ pub mod gamebanana;
 pub mod get_plugins;
 pub mod info;
 pub mod inputs;
+#[cfg(desktop)]
+mod iphone;
 pub mod ingame;
 pub mod install;
 pub mod launch_options;
@@ -3763,6 +3765,19 @@ async fn ge_proton_install(app: AppHandle, st: State<'_, App>) -> Res<String> {
     let tag = proton::install_ge(&st.http, &st.dir.join("cache"), cancel, &report).await.inspect_err(|e| trail::note(format!("GE-Proton: {e}")))?;
     trail::note(format!("GE-Proton: {tag} in place"));
     Ok(tag)
+}
+
+/// Settings > iPhone and iPad: the page's orders to the program that puts RecompLauncher on an iPhone.
+/// What it says back comes as "iphone" events.
+#[cfg(desktop)]
+#[tauri::command]
+async fn iphone_order(app: AppHandle, st: State<'_, App>, order: Value) -> Res<()> {
+    iphone::order(&app, &st.http, &st.dir, env!("CARGO_PKG_VERSION"), order).await
+}
+#[cfg(mobile)]
+#[tauri::command]
+async fn iphone_order() -> Res<()> {
+    Ok(())
 }
 
 /// What Windows recomps start through on this PC now: its name, and whether it's a GE-Proton.
@@ -14123,7 +14138,7 @@ pub fn run() {
             remove_github,
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
-            save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
+            save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, iphone_order, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,

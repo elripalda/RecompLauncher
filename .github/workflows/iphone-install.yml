@@ -1,0 +1,60 @@
+name: iPhone installer
+
+# tools/iphone-install, the program behind Settings > iPhone and iPad: built and tested for the
+# computers the launcher runs on, only when it changes. Nothing here is part of a launcher build.
+on:
+  push:
+    branches: [main, 'claude/project-thread-anblte-iphone-from-pc']
+    paths: ['tools/iphone-install/**', '.github/workflows/iphone-install.yml']
+  pull_request:
+    paths: ['tools/iphone-install/**', '.github/workflows/iphone-install.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, file: iphone-install-linux-x86_64 }
+          - { name: Windows, os: windows-latest, target: x86_64-pc-windows-msvc, file: iphone-install-windows-x86_64.exe }
+          - { name: Mac, os: macos-15, target: aarch64-apple-darwin, file: iphone-install-macos-aarch64 }
+          - { name: Intel Mac, os: macos-15, target: x86_64-apple-darwin, file: iphone-install-macos-x86_64 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: tools/iphone-install
+    steps:
+      - uses: actions/checkout@v6
+      - name: What the Linux keyring needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - run: rustup target add ${{ matrix.target }}
+      - name: Test
+        if: matrix.name != 'Intel Mac'
+        run: cargo test --locked --target ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Name it for its computer
+        run: |
+          mkdir -p out
+          exe=target/${{ matrix.target }}/release/iphone-install
+          if [ -f "$exe.exe" ]; then exe="$exe.exe"; fi
+          cp "$exe" "out/${{ matrix.file }}"
+          ls -la out
+      - name: It starts and answers
+        if: matrix.name != 'Intel Mac'
+        run: echo '{"do":"look"}' | "out/${{ matrix.file }}" | tee /dev/stderr | grep -q '"phone"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: tools/iphone-install/out/${{ matrix.file }}

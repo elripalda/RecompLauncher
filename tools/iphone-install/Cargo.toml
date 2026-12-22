@@ -1,0 +1,25 @@
+[package]
+name = "iphone-install"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Puts RecompLauncher on an iPhone from a computer: signs it with the player's own Apple ID and installs it over the cable."
+
+# A program of its own, not part of the launcher: what it needs to talk to Apple and to an iPhone
+# never goes into a Windows, Linux or Mac build of the launcher.
+[workspace]
+
+[dependencies]
+isideload = { version = "=0.6.4", default-features = false, features = ["install", "keyring-storage", "fs-storage", "tokio-mt"] }
+idevice = { version = "=0.1.68", default-features = false, features = ["ring", "usbmuxd", "pair", "house_arrest", "afc", "amfi"] }
+rootcause = "0.13"
+plist = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
