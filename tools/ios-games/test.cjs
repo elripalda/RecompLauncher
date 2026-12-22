@@ -23,7 +23,7 @@ fs.mkdirSync(out, { recursive: true });
 const APP = 'com.recomplauncher.test';
 
 const lines = [];
-const say = (s) => { const t = `${new Date().toISOString().slice(11, 19)} ${s}`; console.log(t); lines.push(t); };
+const say = (s) => { const t = `${new Date().toISOString().slice(11, 19)} ${s}`; console.log(t); lines.push(t); fs.writeFileSync(path.join(out, 'result.txt'), lines.join('\n') + '\n'); };
 let bad = 0;
 const check = (ok, what, more = '') => { if (!ok) bad++; say(`${ok ? 'OK     ' : 'NOT OK '} ${what}${more !== '' && !ok ? `  (${typeof more === 'string' ? more : JSON.stringify(more)})` : ''}`); return ok; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -300,8 +300,10 @@ async function back1(game) {
 
 // Games from the Catalog (real.sh), a folder with its Payload for each: what a player would get.
 async function realGames(dir) {
-  for (const game of fs.readdirSync(dir)) {
-    if (!fs.existsSync(path.join(dir, game, 'Payload'))) continue;
+  // The heavy ones last: a Mac without an iPhone's graphics needs minutes for them, and is slow for a
+  // while after.
+  const size = (game) => fs.statSync(path.join(dir, `${game}.ipa`)).size;
+  for (const game of fs.readdirSync(dir).filter((g) => fs.existsSync(path.join(dir, g, 'Payload'))).sort((a, b) => size(a) - size(b))) {
     let a = await ask('install', { game, name: game, dir: unpacked(path.join(dir, game), game) }, 600);
     if (!check(!!a.answer, `Get: ${game}`, a)) continue;
     const was = pid();
@@ -349,6 +351,5 @@ async function alone(dir, game) {
 
 main().catch((e) => { bad++; say(`stopped: ${e.stack || e}`); }).then(() => {
   say(bad ? `${bad} NOT OK` : 'all OK');
-  fs.writeFileSync(path.join(out, 'result.txt'), lines.join('\n') + '\n');
   process.exit(bad ? 1 : 0);
 });

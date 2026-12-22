@@ -34,7 +34,7 @@ const at = { port: 47801, token: crypto.randomBytes(16).toString('hex') };
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const lines = [];
-const say = (s) => { const l = `${new Date().toISOString().slice(11, 19)} ${s}`; console.log(l); lines.push(l); };
+const say = (s) => { const l = `${new Date().toISOString().slice(11, 19)} ${s}`; console.log(l); lines.push(l); fs.writeFileSync(path.join(out, 'result.txt'), lines.join('\n') + '\n'); };
 let bad = 0;
 const check = (ok, what, more = '') => {
   if (!ok) { bad++; console.log(`::error title=iPhone games::${what}`); }
@@ -282,6 +282,5 @@ if (!arg('app') || !arg('out') || !games.length) {
 }
 main().catch((e) => { check(false, `stopped: ${e.stack || e}`); }).then(() => {
   say(bad ? `${bad} NOT OK` : 'all OK');
-  fs.writeFileSync(path.join(out, 'result.txt'), lines.join('\n') + '\n');
   process.exit(bad ? 1 : 0);
 });
