@@ -50,11 +50,14 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     let os = crate::assets::os_now();
     let n = names(&g);
     let nr: Vec<&str> = n.iter().map(String::as_str).collect();
+    let usable = g.exe.as_ref().is_some_and(|e| g.path.join(e).is_file() && !install::looks_like_setup(e) && !install::looks_like_tool(e, &nr));
+    // Newer rules that only find more programs have nothing to say about the one it has.
+    let settled = usable && g.exe_rules >= install::RULES_THAT_CHOOSE;
     // The program, picked again by this version's rules: a game's own launcher goes ahead of its
     // engine (CTR Nitro-Fueled, BotW Native), and "Crash" in a game's name doesn't read as a crash
     // handler. One outside its folder, or one the player picked, stays.
     let outside = g.exe.as_ref().map(|e| e.is_absolute()).unwrap_or(false);
-    if !outside && g.exe_rules != u8::MAX {
+    if !outside && !settled && g.exe_rules != u8::MAX {
         if let Some(e) = install::find_game_exe(&g.path, os, &nr) {
             // Launch options were for the program it started before (a path to the game's files
             // for its engine, say): its launcher doesn't take them.
@@ -63,7 +66,6 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
             }
             g.exe = Some(e);
         } else {
-            let usable = g.exe.as_ref().map(|e| g.path.join(e).is_file() && !install::looks_like_setup(e) && !install::looks_like_tool(e, &nr)).unwrap_or(false);
             let unclear = install::unclear_game_exe(&g.path, os, &nr);
             if !keeps_old_program(usable, unclear, g.played_secs) {
                 g.exe = None;
@@ -126,6 +128,9 @@ mod tests {
         rel
     }
 
+    /// The rules before the ones that last chose between programs.
+    const OLDER_RULES: u8 = install::RULES_THAT_CHOOSE - 1;
+
     /// An install from an older version, left on its automatic guess between two programs that
     /// don't name the game (the bigger one won), and what it starts after the next look.
     fn exe_after_look(tag: &str, played_secs: u64, exe_rules: u8) -> Option<PathBuf> {
@@ -148,13 +153,46 @@ mod tests {
 
     #[test]
     fn an_older_guess_played_briefly_is_cleared_so_the_player_is_asked() {
-        assert_eq!(exe_after_look("brief", 30, install::EXE_RULES - 1), None);
+        assert_eq!(exe_after_look("brief", 30, OLDER_RULES), None);
     }
 
     #[test]
     fn an_older_guess_played_a_while_is_kept() {
-        let kept = exe_after_look("long", 600, install::EXE_RULES - 1).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
+        let kept = exe_after_look("long", 600, OLDER_RULES).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
         assert_eq!(kept.as_deref(), Some("FrameHost"));
+    }
+
+    /// The program of a game in a folder with "engine" and "Night Harbor", after the next look.
+    fn found_after_look(tag: &str, has: Option<&str>, exe_rules: u8) -> Option<String> {
+        let d = std::env::temp_dir().join(format!("rl-repick-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let game = d.join("game");
+        let named = put_program(&game, "Night Harbor", 4_000_000);
+        let engine = put_program(&game, "engine", 4_000_000);
+        let exe = has.map(|h| if h == "engine" { engine } else { named });
+        let g = Installed { id: tag.into(), name: "Night Harbor".into(), path: game, exe, exe_rules, setup_checked: true, ..Default::default() };
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert(tag.into(), g.clone());
+        let st = crate::tests::app_in(&d, lib);
+        look_again(&st, tag, &g);
+        let exe = st.lib.lock().unwrap().installed.get(tag).and_then(|r| r.exe.clone());
+        let _ = std::fs::remove_dir_all(&d);
+        exe.and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()))
+    }
+
+    #[test]
+    fn a_game_without_a_program_is_looked_at_again_by_rules_that_find_more() {
+        assert_eq!(found_after_look("finds-more", None, install::RULES_THAT_CHOOSE).as_deref(), Some("Night Harbor"));
+    }
+
+    #[test]
+    fn a_game_with_its_program_keeps_it_when_the_rules_only_find_more() {
+        assert_eq!(found_after_look("has-one", Some("engine"), install::RULES_THAT_CHOOSE).as_deref(), Some("engine"));
+    }
+
+    #[test]
+    fn older_rules_still_give_way_to_ones_that_choose_better() {
+        assert_eq!(found_after_look("chooses", Some("engine"), OLDER_RULES).as_deref(), Some("Night Harbor"));
     }
 
     #[test]
