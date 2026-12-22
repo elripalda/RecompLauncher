@@ -459,7 +459,12 @@ pub static MINE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The recomps the player added themselves, as catalog entries.
 pub fn mine(dir: &Path) -> Vec<Value> {
-    std::fs::read(mine_file(dir)).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()).unwrap_or_default()
+    let mut list = std::fs::read(mine_file(dir)).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()).unwrap_or_default();
+    // Nintendo DS was saved as "nds" once: a copy found on this PC says "ds", as the catalog does.
+    for e in list.iter_mut().filter(|e| e.get("origin").is_some_and(|o| o == "nds")) {
+        e["origin"] = "ds".into();
+    }
+    list
 }
 
 /// Written to a new file that then takes the old one's place, so a launcher closed (or updated)
@@ -2629,6 +2634,17 @@ mod project_status_tests {
         let mine = with_mine(&dir, serde_json::json!({"apps":[]}));
         assert_eq!(mine["apps"][0]["github_archived"], true);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_nintendo_ds_recomp_saved_as_nds_reads_as_ds() {
+        let dir = dir();
+        save_mine(&dir, &[serde_json::json!({"id":"harbor","origin":"nds"}), serde_json::json!({"id":"other","origin":"3ds"}), serde_json::json!({"id":"unsure"})]).unwrap();
+        let cat = with_mine(&dir, serde_json::json!({"apps":[]}));
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(cat["apps"][0]["origin"], "ds");
+        assert_eq!(cat["apps"][1]["origin"], "3ds");
+        assert!(cat["apps"][2].get("origin").is_none());
     }
 
     #[tokio::test]
