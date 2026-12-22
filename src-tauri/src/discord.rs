@@ -310,6 +310,11 @@ mod tests {
     }
 
     #[test]
+    fn a_game_started_with_the_status_off_ends_an_earlier_games_own() {
+        assert_eq!(after(vec![Msg::Shown(true), Msg::OwnPresence, Msg::Clear, on()]).showing(), LAUNCHER);
+    }
+
+    #[test]
     fn a_game_found_outside_then_one_from_the_launcher_then_both_closed() {
         assert_eq!(after(vec![on(), Msg::Shown(true), Msg::OwnPresence, playing("A"), Msg::Clear]).showing(), LAUNCHER);
     }
