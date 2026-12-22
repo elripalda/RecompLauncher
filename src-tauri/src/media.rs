@@ -139,6 +139,51 @@ mod tests {
         assert_eq!(mime(&[0xFF, 0xD8, 0xFF]), "image/jpeg");
         assert_eq!(mime(b"\x89PNG\r\n"), "image/png");
     }
+
+    /// A server that answers everything with `head` and counts who came. Its port and the count.
+    fn server(head: String, body: &'static [u8]) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = asked.clone();
+        std::thread::spawn(move || {
+            for mut s in l.incoming().flatten() {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = s.read(&mut [0u8; 1024]);
+                let _ = s.write_all(format!("HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+                let _ = s.write_all(body);
+            }
+        });
+        (port, asked)
+    }
+
+    /// A picture that redirects to a second server, asked for with `http`: what came, and how many
+    /// times the second server was asked.
+    async fn redirected(http: &reqwest::Client, name: &str) -> (Option<Vec<u8>>, usize) {
+        let dir = std::env::temp_dir().join(format!("rl-media-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (to, asked) = server("200 OK".into(), b"\x89PNG\r\n");
+        let (from, _) = server(format!("302 Found\r\nLocation: http://localhost:{to}/b.png"), b"");
+        let got = get(http, &dir, &format!("http://localhost:{from}/a.png")).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        (got, asked.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[tokio::test]
+    async fn a_mod_stores_picture_is_not_followed_through_a_redirect() {
+        let (got, asked) = redirected(crate::net::hop_client(), "stay").await;
+        assert!(got.is_none());
+        assert_eq!(asked, 0);
+    }
+
+    #[tokio::test]
+    async fn any_other_picture_is_followed_through_a_redirect() {
+        let http = crate::net::client_builder().build().unwrap();
+        let (got, asked) = redirected(&http, "follow").await;
+        assert_eq!(got.as_deref(), Some(&b"\x89PNG\r\n"[..]));
+        assert_eq!(asked, 1);
+    }
 }
 
 /// Base64, for pictures handed to the window as data addresses.
