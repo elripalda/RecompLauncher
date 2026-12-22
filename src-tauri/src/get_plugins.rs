@@ -548,8 +548,8 @@ pub fn plugin_catalog(st: State<'_, App>) -> Res<Value> {
 }
 
 /// Get Plugins opened, or Check Again: the list read again first, and the versions it pulled
-/// turned off, as the background read does; updates that go in on their own follow after the answer. When it can't be read, the one kept is shown (a bad
-/// signature never replaces it).
+/// turned off, as the background read does; updates that go in on their own follow after the answer.
+/// When it can't be read, the one kept is shown (a bad signature never replaces it).
 #[tauri::command]
 pub async fn plugin_catalog_refresh(app: AppHandle, st: State<'_, App>) -> Res<Value> {
     let _one = BUSY.lock().await;
