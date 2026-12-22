@@ -231,6 +231,37 @@ test('a dropped file nobody knows asks which game it is for', async () => {
   assert.deepStrictEqual(sends(p), [['mario', ['/desk/what.bin']]]);
 });
 
+test('every dropped file nobody knows is asked about, one at a time', async () => {
+  const p = withGames([has('mario'), has('zelda')], { core: { games_of_file: () => [] } });
+  p.drop(['/desk/one.bin', '/desk/two.bin']);
+  await tick();
+  assert.match(p.html(), /Which Game Is one\.bin For\?/);
+  p.press('for', 'mario');
+  await tick();
+  assert.match(p.html(), /Which Game Is two\.bin For\?/);
+  p.press('skip');
+  assert.doesNotMatch(p.html(), /Which Game Is/);
+  assert.deepStrictEqual(sends(p), [['mario', ['/desk/one.bin']]]);
+});
+
+test('three files dropped for one game all go', async () => {
+  const p = withGames([has('zelda')], { core: { games_of_file: () => ['zelda'] } });
+  p.drop(['/desk/a.cue', '/desk/a.bin', '/desk/b.bin']);
+  await tick();
+  p.hear({ sent: { game: 'zelda', files: [] } });
+  assert.deepStrictEqual(sends(p), [['zelda', ['/desk/a.cue']], ['zelda', ['/desk/a.bin', '/desk/b.bin']]]);
+});
+
+test('another region\'s copy can be swapped for another file', async () => {
+  const p = withGames([has('mario')], { core: { copy_check: () => ({ found: 'NSMP', want: ['NSME'] }) } });
+  p.press('choose', 'mario');
+  await tick();
+  p.press('other', 'mario');
+  assert.doesNotMatch(p.html(), /This Looks Like Another Copy/);
+  await tick();
+  assert.match(p.html(), /This Looks Like Another Copy/, 'the new one is looked at too');
+});
+
 test('a copy of another region is asked about before it is sent', async () => {
   const p = withGames([has('mario')], { core: { copy_check: () => ({ found: 'NSMP', want: ['NSME'] }) } });
   p.press('choose', 'mario');

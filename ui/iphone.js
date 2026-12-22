@@ -7,7 +7,7 @@
 (() => {
   const LOOK_MS = 2000;
   const st = () => (S.iphone = S.iphone || { phone: undefined, email: '', keep: true, busy: false, step: '', pct: 0, ask: null, done: null, error: '',
-    games: undefined, gamesOf: '', again: false, queue: [], sending: null, pick: null, wrong: null, why: {} });
+    games: undefined, gamesOf: '', again: false, queue: [], sending: null, asks: [], why: {} });
   const showing = () => S.view === 'iphone' || (S.view === 'settings' && S.setTab === 'iphone');
   window.iphoneMine = () => !!((S.settings || {}).ui || {}).iphone_mine;
   function mine() {
@@ -150,18 +150,19 @@
     return `<li class="ip-game${why && !on && !waits ? ' bad' : ''}"><span class="ip-art">${art}</span><div class="k"><b dir="auto">${esc(g.name)}</b><span dir="auto">${esc(line)}</span>${on ? `<i class="ip-bar" style="--p:${s.sending.pct}%"></i>` : ''}</div>${side}</li>`;
   }
   // A file that could be for more than one game, or that no game on the iPhone is known to take.
+  // (`asks` holds one question per file, shown one at a time.)
   function pickBox(p) {
     const games = listed().filter((g) => !p.ids.length || p.ids.includes(g.id));
-    return `<div class="ip-ask"><b>${esc(tf('Which Game Is {file} For?', { file: nameOf(p.files[0]) }))}</b><div class="ip-line">${games.map((g) => `<button type="button" class="btn sm" data-ip="for" data-n="${esc(g.id)}">${esc(g.name)}</button>`).join('')}<button type="button" class="btn sm" data-ip="for-none">${esc(t('Cancel'))}</button></div></div>`;
+    return `<div class="ip-ask"><b>${esc(tf('Which Game Is {file} For?', { file: nameOf(p.path) }))}</b><div class="ip-line">${games.map((g) => `<button type="button" class="btn sm" data-ip="for" data-n="${esc(g.id)}">${esc(g.name)}</button>`).join('')}<button type="button" class="btn sm" data-ip="skip">${esc(t('Cancel'))}</button></div></div>`;
   }
   function wrongBox(w) {
-    return `<div class="ip-ask"><b>${esc(t('This Looks Like Another Copy'))}</b><p>${esc(tf('Your copy reads as {found}. This recomp is made for {want}.', { found: w.found || '', want: (w.want || []).join(', ') }))} ${esc(t('Another region or version of the game may not work with it.'))}</p>
-      <div class="ip-line"><button type="button" class="btn sm main" data-ip="choose" data-n="${esc(w.id)}">${esc(t('Choose Another'))}</button><button type="button" class="btn sm" data-ip="anyway">${esc(t('Send It Anyway'))}</button><button type="button" class="btn sm" data-ip="wrong-none">${esc(t('Cancel'))}</button></div></div>`;
+    return `<div class="ip-ask"><b>${esc(t('This Looks Like Another Copy'))}</b><p>${esc(tf('Your copy reads as {found}. This recomp is made for {want}.', { found: w.found || '', want: w.want.join(', ') }))} ${esc(t('Another region or version of the game may not work with it.'))}</p>
+      <div class="ip-line"><button type="button" class="btn sm main" data-ip="other" data-n="${esc(w.id)}">${esc(t('Choose Another'))}</button><button type="button" class="btn sm" data-ip="anyway">${esc(t('Send It Anyway'))}</button><button type="button" class="btn sm" data-ip="skip">${esc(t('Cancel'))}</button></div></div>`;
   }
   function filesCard(s) {
     const games = listed(), ready = games.filter((g) => g.own && !s.why[g.id] && !s.queue.some((q) => q.id === g.id) && !(s.sending && s.sending.id === g.id));
     const all = ready.length > 1 ? `<button type="button" class="btn sm main" data-ip="send-all">${esc(tf('Send All {n}', { n: ready.length }))}</button>` : '';
-    const box = s.wrong ? wrongBox(s.wrong) : s.pick ? pickBox(s.pick) : '';
+    const box = !s.asks.length ? '' : s.asks[0].want ? wrongBox(s.asks[0]) : pickBox(s.asks[0]);
     const drop = `<div class="ip-drop"><span class="ip-ic">${FILE}</span><div class="k"><b>${esc(t('Drop a File Here'))}</b><span>${esc(t('It goes into the game it belongs to.'))}</span></div></div>`;
     const inside = games.length ? `${drop}<ul class="ip-games">${games.map(gameRow).join('')}</ul>`
       : `<p class="ip-note">${esc(t('No games on it yet. Open RecompLauncher on your iPhone and press Get: they show up here, ready for your files.'))}</p>`;
@@ -181,7 +182,10 @@
   function push(id, files) {
     const s = st();
     delete s.why[id];
-    s.queue = s.queue.filter((q) => q.id !== id).concat({ id, files });
+    // More for a game that's still in line goes along with what's there (a disc image is often two files).
+    const waits = s.queue.find((q) => q.id === id);
+    if (waits) waits.files = [...new Set([...waits.files, ...files])];
+    else s.queue.push({ id, files });
     pump();
     draw();
   }
@@ -190,7 +194,7 @@
   async function give(id, files) {
     const w = files.length === 1 ? await invoke('copy_check', { id, path: files[0] }).catch(() => null) : null;
     if (!w) return push(id, files);
-    st().wrong = { id, files, found: w.found, want: w.want };
+    st().asks.push({ id, files, found: w.found, want: w.want || [] });
     draw();
   }
   async function choose(id) {
@@ -206,7 +210,7 @@
       const ids = lists[i].filter((id) => here.includes(id));
       const only = ids.length === 1 ? ids[0] : here.length === 1 && !ids.length ? here[0] : '';
       if (only) give(only, [path]);
-      else s.pick = { files: [path], ids };
+      else s.asks.push({ path, ids });
     });
     draw();
   }
@@ -334,15 +338,14 @@
   // The buttons of the game files. Answers whether it was one of them.
   function files(s, act, id) {
     const own = (g) => push(g.id, [g.own]);
-    const w = s.wrong, p = s.pick;
     if (act === 'send') listed().filter((g) => g.id === id && g.own).forEach(own);
     else if (act === 'send-all') listed().filter((g) => g.own && !s.why[g.id]).forEach(own);
     else if (act === 'retry') push(id, s.last[id]);
-    else if (act === 'choose') { s.wrong = null; choose(id); }
-    else if (act === 'anyway') { s.wrong = null; push(w.id, w.files); }
-    else if (act === 'wrong-none') s.wrong = null;
-    else if (act === 'for') { s.pick = null; give(id, p.files); }
-    else if (act === 'for-none') s.pick = null;
+    else if (act === 'choose') choose(id);
+    else if (act === 'other') { s.asks.shift(); choose(id); }
+    else if (act === 'anyway') { const w = s.asks.shift(); push(w.id, w.files); }
+    else if (act === 'for') give(id, [s.asks.shift().path]);
+    else if (act === 'skip') s.asks.shift();
     else return false;
     return true;
   }
