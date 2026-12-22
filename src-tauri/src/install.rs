@@ -1539,7 +1539,7 @@ pub fn find_installer(dir: &Path) -> Option<PathBuf> {
 
 /// An installer's file: a Windows Installer package, or a program (a Windows one too, on Linux)
 /// named like a setup that isn't a runtime's installer or an uninstaller.
-fn is_installer_file(p: &Path) -> bool {
+pub fn is_installer_file(p: &Path) -> bool {
     if mac_metadata(p) {
         return false;
     }

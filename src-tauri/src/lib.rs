@@ -1244,9 +1244,14 @@ fn linux_and_windows(st: &App, entry: &Value, rel: &Release) -> Option<(assets::
 
 /// The Linux file and the Windows file of a release, or None when it hasn't both. One file that
 /// names no system (Game.zip) can be the pick for each: that's one build, not two.
+/// A Windows installer (Game-Setup.exe, an .msi) is no build to choose either: it's never run here,
+/// so the player would get nothing to play.
 fn both_builds(entry: &Value, files: &[assets::Asset], arch: &str) -> Option<(assets::Asset, assets::Asset)> {
     let linux = file_for(entry, files, "linux", arch)?;
     let windows = file_for(entry, files, "windows", arch)?;
+    if install::is_installer_file(Path::new(&windows.name)) {
+        return None;
+    }
     (linux.name != windows.name).then_some((linux, windows))
 }
 
@@ -17481,6 +17486,39 @@ mod tests {
     fn a_windows_file_the_list_does_not_name_is_no_second_build() {
         let (_, rel) = two_regions();
         assert!(both_builds(&json!({ "id": "game", "systems": ["linux"] }), &rel.assets, "x64").is_none());
+    }
+
+    /// A release with `files`, for a recomp listed for Windows and Linux.
+    fn windows_and_linux(files: &[&str]) -> (Value, Release) {
+        let files: Vec<Value> = files.iter().map(|n| json!({ "name": n, "browser_download_url": "" })).collect();
+        let rel = serde_json::from_value(json!({ "tag_name": "v1", "assets": files })).unwrap();
+        (json!({ "id": "game", "systems": ["windows", "linux"] }), rel)
+    }
+
+    #[test]
+    fn a_windows_setup_program_is_no_second_build() {
+        let (entry, rel) = windows_and_linux(&["vera20k-0.5.2-windows-x64-setup.exe", "vera20k-0.5.2-linux-x64.AppImage"]);
+        assert!(both_builds(&entry, &rel.assets, "x64").is_none());
+    }
+
+    #[test]
+    fn a_windows_installer_package_is_no_second_build() {
+        let (entry, rel) = windows_and_linux(&["Game-1.0-windows-x64.msi", "Game-1.0-linux-x86_64.AppImage"]);
+        assert!(both_builds(&entry, &rel.assets, "x64").is_none());
+    }
+
+    #[test]
+    fn the_linux_build_beside_a_windows_installer_is_the_one_installed() {
+        let (entry, rel) = windows_and_linux(&["vera20k-0.5.2-windows-x64-setup.exe", "vera20k-0.5.2-linux-x64.AppImage"]);
+        let linux = file_for(&entry, &rel.assets, "linux", "x64").unwrap();
+        assert_eq!(linux.name, "vera20k-0.5.2-linux-x64.AppImage");
+    }
+
+    #[test]
+    fn a_windows_zip_beside_an_installer_is_still_a_second_build() {
+        let (entry, rel) = windows_and_linux(&["Game-1.0-windows-x64-setup.exe", "Game-1.0-windows-x64.zip", "Game-1.0-linux-x86_64.AppImage"]);
+        let (_, windows) = both_builds(&entry, &rel.assets, "x64").unwrap();
+        assert_eq!(windows.name, "Game-1.0-windows-x64.zip");
     }
 
     #[test]
