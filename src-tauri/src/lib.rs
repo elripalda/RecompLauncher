@@ -13801,9 +13801,12 @@ pub fn run() {
             // Started by a link: the page opens that game, and asks about the rest, once it's ready.
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
-                // iOS: the certificate AltStore or SideStore sends for the games inside the launcher.
+                // iOS: the certificate AltStore or SideStore sends for the games inside the launcher, or
+                // the computer that installed it left.
                 #[cfg(target_os = "ios")]
-                if let Some((cert, password)) = app.deep_link().get_current().ok().flatten().into_iter().flatten().find_map(|u| ios_games::certificate_link(u.as_str())) {
+                if let Some((cert, password)) = app.deep_link().get_current().ok().flatten().into_iter().flatten().find_map(|u| ios_games::certificate_link(u.as_str()))
+                    .or_else(|| ios_games::certificate_left(&app.path().document_dir().ok()?))
+                {
                     ios_games::take_certificate(app.handle(), cert, password);
                 }
                 let first = app.deep_link().get_current().ok().flatten().into_iter().flatten().map(|u| u.to_string())

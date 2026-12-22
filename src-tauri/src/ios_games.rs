@@ -8,6 +8,7 @@
 //! AltStore and SideStore stay as the other way to get games (ios.rs), picked in Settings.
 
 use serde_json::Value;
+use std::path::Path;
 #[cfg(target_os = "ios")]
 use {
     crate::assets::Asset,
@@ -15,7 +16,6 @@ use {
     crate::library::{self, Installed},
     crate::{str_of, App, Error, Res},
     serde_json::json,
-    std::path::Path,
     std::sync::atomic::{AtomicBool, Ordering},
     std::sync::{Arc, Mutex},
     tauri::{AppHandle, Emitter, Manager},
@@ -68,6 +68,18 @@ pub fn certificate_link(link: &str) -> Option<(String, String)> {
         cert = plain(&cert);
     }
     (!cert.is_empty()).then(|| (cert, plain(password)))
+}
+
+/// The certificate a computer left with the launcher when it installed it: the same link a store
+/// sends, as a file in the launcher's own Documents, there before its first start. It goes as it's
+/// read, whatever is in it: a key has no business lying among the player's files.
+pub fn certificate_left(documents: &Path) -> Option<(String, String)> {
+    let file = documents.join("certificate.link");
+    let link = std::fs::read_to_string(&file);
+    if file.exists() {
+        let _ = std::fs::remove_file(&file);
+    }
+    certificate_link(&link.ok()?)
 }
 
 /// %-codes read back to what they stand for.
@@ -446,6 +458,23 @@ mod tests {
         // Broken codes stay as they came, and don't stop the launcher.
         assert_eq!(plain("a%zz%4"), "a%zz%4");
         assert_eq!(plain("é%C3%A9%"), "éé%");
+    }
+
+    #[test]
+    fn a_certificate_left_by_a_computer_is_read_once_and_gone() {
+        let dir = std::env::temp_dir().join(format!("rl-certificate-left-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("certificate.link");
+        assert_eq!(certificate_left(&dir), None);
+        std::fs::write(&file, "recomplauncher://certificate?cert=MIIK%3D&password=p%20w\n").unwrap();
+        assert_eq!(certificate_left(&dir), Some(("MIIK=".into(), "p w".into())));
+        assert!(!file.exists());
+        assert_eq!(certificate_left(&dir), None);
+        // One that can't be read doesn't stay either.
+        std::fs::write(&file, [0xff, 0xfe]).unwrap();
+        assert_eq!(certificate_left(&dir), None);
+        assert!(!file.exists());
+        std::fs::remove_dir(&dir).unwrap();
     }
 
     #[test]
