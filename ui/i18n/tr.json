@@ -2770,7 +2770,7 @@
  "Checked by the store before it was offered": "Sunulmadan önce mağaza tarafından denetlendi",
  "RecompLauncher {version} is ready": "RecompLauncher {version} hazır",
  "You have {version}. It updates in a moment and opens again by itself.": "Sizde {version} var. Birazdan güncellenir ve kendiliğinden yeniden açılır.",
- "Each download is matched against GitHub's checksum, and the store checks releases for viruses before offering them.": "Her indirme GitHub'ın sağlama toplamıyla karşılaştırılır ve mağaza, sürümleri sunmadan önce virüslere karşı tarar.",
+ "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Her indirme GitHub'ın sağlama toplamıyla karşılaştırılır. Etiket, mağazanın o dosyayı nasıl kontrol ettiğini gösterir.",
  "Up Next": "Sıradaki",
  "Patch Notes": "Yama Notları",
  "Recent": "Son",

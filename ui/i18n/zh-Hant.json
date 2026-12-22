@@ -2770,7 +2770,7 @@
  "Checked by the store before it was offered": "商店在提供前已檢查",
  "RecompLauncher {version} is ready": "RecompLauncher {version} 已就緒",
  "You have {version}. It updates in a moment and opens again by itself.": "您的版本是 {version}。稍後即會更新並自動重新開啟。",
- "Each download is matched against GitHub's checksum, and the store checks releases for viruses before offering them.": "每次下載都會與 GitHub 的總和檢查碼比對，商店也會在提供前檢查發行版本是否有病毒。",
+ "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "每次下載都會與 GitHub 的總和檢查碼比對。標籤會說明商店如何檢查了該檔案。",
  "Up Next": "即將下載",
  "Patch Notes": "更新說明",
  "Recent": "最近",

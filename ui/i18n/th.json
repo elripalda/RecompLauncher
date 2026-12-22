@@ -2770,7 +2770,7 @@
  "Checked by the store before it was offered": "สโตร์ตรวจสอบแล้วก่อนนำมาให้ดาวน์โหลด",
  "RecompLauncher {version} is ready": "RecompLauncher {version} พร้อมแล้ว",
  "You have {version}. It updates in a moment and opens again by itself.": "คุณใช้ {version} อยู่ จะอัปเดตในอีกสักครู่และเปิดขึ้นใหม่เอง",
- "Each download is matched against GitHub's checksum, and the store checks releases for viruses before offering them.": "ทุกการดาวน์โหลดจะถูกเทียบกับเช็กซัมของ GitHub และสโตร์จะตรวจไวรัสในรีลีสก่อนนำมาให้ดาวน์โหลด",
+ "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "ทุกการดาวน์โหลดจะถูกเทียบกับเช็กซัมของ GitHub ป้ายกำกับจะบอกว่าสโตร์ตรวจสอบไฟล์นั้นอย่างไร",
  "Up Next": "ถัดไป",
  "Patch Notes": "บันทึกแพตช์",
  "Recent": "ล่าสุด",

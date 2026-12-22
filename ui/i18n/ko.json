@@ -2770,7 +2770,7 @@
  "Checked by the store before it was offered": "제공 전에 스토어에서 검사함",
  "RecompLauncher {version} is ready": "RecompLauncher {version} 준비 완료",
  "You have {version}. It updates in a moment and opens again by itself.": "현재 {version}을(를) 사용 중입니다. 잠시 후 업데이트되고 저절로 다시 열립니다.",
- "Each download is matched against GitHub's checksum, and the store checks releases for viruses before offering them.": "모든 다운로드는 GitHub의 체크섬과 대조되며, 스토어는 릴리스를 제공하기 전에 바이러스 검사를 합니다.",
+ "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "모든 다운로드는 GitHub의 체크섬과 대조됩니다. 라벨은 스토어가 그 파일을 어떻게 확인했는지 알려 줍니다.",
  "Up Next": "다음 순서",
  "Patch Notes": "패치 노트",
  "Recent": "최근",

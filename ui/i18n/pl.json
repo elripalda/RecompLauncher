@@ -2770,7 +2770,7 @@
  "Checked by the store before it was offered": "Sprawdzony przez sklep, zanim został udostępniony",
  "RecompLauncher {version} is ready": "RecompLauncher {version} jest gotowy",
  "You have {version}. It updates in a moment and opens again by itself.": "Masz wersję {version}. Aktualizacja potrwa chwilę, a potem launcher sam się uruchomi.",
- "Each download is matched against GitHub's checksum, and the store checks releases for viruses before offering them.": "Każde pobranie jest porównywane z sumą kontrolną z GitHuba, a sklep sprawdza wydania pod kątem wirusów, zanim je udostępni.",
+ "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Każde pobranie jest porównywane z sumą kontrolną z GitHuba. Etykieta mówi, jak sklep sprawdził ten plik.",
  "Up Next": "Następne",
  "Patch Notes": "Lista zmian",
  "Recent": "Ostatnie",

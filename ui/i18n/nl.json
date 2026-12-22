@@ -2770,7 +2770,7 @@
  "Checked by the store before it was offered": "Gecontroleerd door de store voordat hij werd aangeboden",
  "RecompLauncher {version} is ready": "RecompLauncher {version} is klaar",
  "You have {version}. It updates in a moment and opens again by itself.": "Je hebt {version}. Hij werkt zich zo bij en opent daarna vanzelf weer.",
- "Each download is matched against GitHub's checksum, and the store checks releases for viruses before offering them.": "Elke download wordt vergeleken met de checksum van GitHub, en de store controleert releases op virussen voordat ze worden aangeboden.",
+ "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Elke download wordt vergeleken met de checksum van GitHub. Het label laat zien hoe de store dat bestand heeft gecontroleerd.",
  "Up Next": "Hierna",
  "Patch Notes": "Patchnotes",
  "Recent": "Recent",

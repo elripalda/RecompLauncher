@@ -2770,7 +2770,7 @@
  "Checked by the store before it was offered": "Перевірено магазином перед публікацією",
  "RecompLauncher {version} is ready": "RecompLauncher {version} готовий",
  "You have {version}. It updates in a moment and opens again by itself.": "У тебе версія {version}. Оновлення займе мить, і лаунчер відкриється сам.",
- "Each download is matched against GitHub's checksum, and the store checks releases for viruses before offering them.": "Кожне завантаження звіряється з контрольною сумою GitHub, а магазин перевіряє релізи на віруси, перш ніж їх запропонувати.",
+ "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Кожне завантаження звіряється з контрольною сумою GitHub. Мітка показує, як магазин перевірив цей файл.",
  "Up Next": "Далі",
  "Patch Notes": "Список змін",
  "Recent": "Нещодавні",
