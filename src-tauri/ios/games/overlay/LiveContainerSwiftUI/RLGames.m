@@ -93,6 +93,23 @@ static UIViewController *topPage(void) {
     return page;
 }
 
+// The day iOS stops opening the launcher itself unless it's signed again before then: a store's
+// signature with a free Apple ID lasts 7 days, one with a paid account a year. It's in the profile
+// the app was signed with, a property list with a signature wrapped around it.
+static NSDate *opensUntil(void) {
+    NSString *path = [NSBundle.mainBundle pathForResource:@"embedded" ofType:@"mobileprovision"];
+    NSData *file = path ? [NSData dataWithContentsOfFile:path] : nil;
+    if (!file) return nil;
+    NSRange all = NSMakeRange(0, file.length);
+    NSRange from = [file rangeOfData:[@"<?xml" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:all];
+    NSRange to = [file rangeOfData:[@"</plist>" dataUsingEncoding:NSUTF8StringEncoding] options:NSDataSearchBackwards range:all];
+    if (from.location == NSNotFound || to.location == NSNotFound || NSMaxRange(to) <= from.location) return nil;
+    NSData *list = [file subdataWithRange:NSMakeRange(from.location, NSMaxRange(to) - from.location)];
+    NSDictionary *profile = [NSPropertyListSerialization propertyListWithData:list options:0 format:nil error:nil];
+    NSDate *day = [profile isKindOfClass:NSDictionary.class] ? profile[@"ExpirationDate"] : nil;
+    return [day isKindOfClass:NSDate.class] ? day : nil;
+}
+
 // Which of the two stores is on this iPhone, when it's only one of them.
 static NSString *onlyStore(void) {
     __block NSMutableArray *here = [NSMutableArray array];
@@ -152,6 +169,8 @@ static RLGames *picking;
     out[@"certificate"] = cert ? @YES : @NO;
     NSDate *until = cert ? LCUtils.certificateExpires : nil;
     if (until) out[@"until"] = @((long long)until.timeIntervalSince1970);
+    NSDate *opens = opensUntil();
+    if (opens) out[@"opens"] = @((long long)opens.timeIntervalSince1970);
     Store store = LCUtils.store;
     out[@"store"] = store == SideStore ? @"sidestore" : store == AltStore ? @"altstore" : @"";
     NSString *team = LCSharedUtils.teamIdentifier ?: @"";
@@ -215,6 +234,8 @@ static RLGames *picking;
     NSString *back = [NSString stringWithFormat:@"%@://certificate?cert=$(BASE64_CERT)&password=$(PASSWORD)", LCUtils.appUrlScheme];
     NSCharacterSet *plain = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
     NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@://certificate?callback_template=%@", store, [back stringByAddingPercentEncodingWithAllowedCharacters:plain]]];
+    // Only opened, for the player to refresh the launcher there.
+    if ([args[@"open"] boolValue]) url = [NSURL URLWithString:[store stringByAppendingString:@"://"]];
     dispatch_async(dispatch_get_main_queue(), ^{
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:^(BOOL success) { done(@{ @"ok": @(success) }, nil); }];
     });

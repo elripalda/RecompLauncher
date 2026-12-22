@@ -51,7 +51,7 @@ const ANSWERS = {
   'home-scrolled': () => said({ scrolledTo: 700 }),
   catalog: () => said({ games: 40 }),
   game: () => said({ game: 'sonic-mania', name: 'Sonic Mania' }),
-  'get-sheet': () => said({ ways: ['how:altstore', 'how:sidestore'] }),
+  'get-sheet': () => said({ ways: ['store:altstore', 'store:sidestore'] }),
   library: () => { if (how === 'step-fails') throw new Error('waited 15 s for the library tab to be drawn'); return said({ games: 0 }); },
   achievements: () => said(),
   settings: () => said({ groups: ['look', 'about'] }),

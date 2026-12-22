@@ -1454,6 +1454,10 @@ html.ios .ph-ftsbody>.ph-igt{margin:0}
 html.ios .ph-igs{list-style:none;margin:14px 0 4px;padding:0;display:flex;flex-direction:column;gap:12px;counter-reset:igs}
 html.ios .ph-igs li{counter-increment:igs;position:relative;min-height:26px;padding-inline-start:38px;font-size:14.5px;line-height:26px}
 html.ios .ph-igs li::before{content:counter(igs);position:absolute;inset-inline-start:0;top:0;width:26px;height:26px;border-radius:99px;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--p3);color:var(--acc)}
+/* How It Works: a few questions with their answers. */
+html.ios .ph-igq{margin:14px 0 4px}
+html.ios .ph-igq dt{font-size:15px;font-weight:700}
+html.ios .ph-igq dd{margin:3px 0 14px;font-size:14px;line-height:1.5;color:var(--mut)}
 html.ios .ph-igsheet .ph-ftsok{margin-top:14px;line-height:1.45}
 html.ios .ph-ftsok .ph-ic,html.ios .ph-ftsok .ph-spin{flex:none}
 html.ios .ph-igmore{max-height:120px;overflow:auto;margin:0 0 16px;padding:10px 12px;border-radius:12px;background:var(--p2);font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}

@@ -108,40 +108,84 @@ test('the set-up says what to do for the store that signed the launcher', async 
   const p = launcher();
   await p.G.look();
   let v = p.G.view();
-  assert.deepEqual(labels(v), ['Connect AltStore']);
+  assert.deepEqual(labels(v), ['Connect AltStore', 'How It Works']);
   assert.match(v.steps.join(' '), /make up a password/);
   const s = launcher({ status: { store: 'sidestore' } });
   await s.G.look();
   v = s.G.view();
-  assert.deepEqual(labels(v), ['Connect SideStore']);
+  assert.deepEqual(labels(v), ['Connect SideStore', 'How It Works']);
   assert.doesNotMatch(v.steps.join(' '), /password|AltStore/);
 });
 
-test('not knowing what signed the launcher, it asks, and it can be answered again', async () => {
+const WAYS = ['Connect AltStore', 'Connect SideStore', 'Use a Certificate File', 'How It Works'];
+test('not knowing what signed the launcher, one page has every way in, and each goes straight on', async () => {
   const p = launcher({ status: { store: '' } });
   await p.G.look();
-  assert.deepEqual(labels(p.G.view()), ['With AltStore', 'With SideStore', 'With My Own Certificate']);
-  await p.G.act('how:sidestore');
-  assert.deepEqual(labels(p.G.view()), ['Connect SideStore', 'I Installed It Another Way']);
-  await p.G.act('how:');
-  assert.equal(p.G.view().acts.length, 3);
-  await p.G.act('how:own');
-  await p.G.act('pick');
-  assert.ok(p.did.includes('pick'));
+  assert.deepEqual(labels(p.G.view()), WAYS);
+  await p.G.act('store:sidestore');
+  assert.deepEqual(p.acts(), ['ask:sidestore']);
+  assert.equal(p.G.view().title, 'Waiting for SideStore…');
+  const own = launcher({ status: { store: '' }, core: { pick: { ok: false, why: 'password' } } });
+  await own.G.look();
+  await own.G.act('pick');
+  assert.ok(own.did.includes('pick'));
+  // Said on the same page, with every way still there.
+  assert.match(own.G.view().no, /password doesn't open/);
+  assert.deepEqual(labels(own.G.view()), WAYS);
 });
 
 test('a store that\'s here on its own is taken for the one that did it, and the player can say otherwise', async () => {
   const p = launcher({ status: { store: '', guess: 'altstore' } });
   await p.G.look();
-  assert.deepEqual(labels(p.G.view()), ['Connect AltStore', 'I Installed It Another Way']);
-  await p.G.act('how:');
-  assert.deepEqual(labels(p.G.view()), ['With AltStore', 'With SideStore', 'With My Own Certificate']);
-  await p.G.act('how:own');
-  assert.deepEqual(labels(p.G.view()), ['Choose the File', 'I Installed It Another Way']);
+  assert.deepEqual(labels(p.G.view()), ['Connect AltStore', 'How It Works', 'I Installed It Another Way']);
+  await p.G.act('other');
+  assert.deepEqual(labels(p.G.view()), WAYS);
+  // Still part way, so the set-up stays up; closed, it's done with.
+  assert.equal(p.G.going(), true);
+  p.G.closed();
+  assert.equal(p.G.going(), false);
   // The store that left its mark on the launcher is the one, whatever else is here.
   const s = launcher({ status: { store: 'sidestore', guess: 'altstore' } });
   await s.G.look();
-  assert.deepEqual(labels(s.G.view()), ['Connect SideStore']);
+  assert.deepEqual(labels(s.G.view()), ['Connect SideStore', 'How It Works']);
+});
+
+test('How It Works answers what people ask, and goes back to the set-up', async () => {
+  const p = launcher();
+  await p.G.look();
+  await p.G.act('why');
+  const v = p.G.view();
+  assert.equal(v.title, 'How It Works');
+  assert.match(v.facts.flat().join(' '), /every 7 days/);
+  assert.match(v.facts.flat().join(' '), /stays on this iPhone/);
+  await p.G.act('back');
+  assert.equal(p.G.view().title, 'Let RecompLauncher Install Games');
+});
+
+test('the day it says is the one iOS stops opening the launcher, when that comes before the certificate\'s', async () => {
+  const p = launcher({ status: { certificate: true, until: 1829000000, opens: Date.UTC(2027, 0, 5, 12) / 1000 } });
+  await p.G.look();
+  assert.equal(p.G.line(), 'Ready until January 5, 2027');
+});
+
+test('two days before the launcher stops opening it says so, once a day, and opens the store that refreshes it', async () => {
+  const start = async (days, more = {}) => {
+    const p = launcher({ status: { certificate: true, opens: Date.now() / 1000 + days * 86400, ...more.status }, kept: more.kept });
+    await p.G.start();
+    await p.later();
+    return p;
+  };
+  assert.equal((await start(5)).screen.told, undefined);
+  assert.equal((await start(-1)).screen.told, undefined);
+  const p = await start(1.5);
+  assert.match(p.screen.told.text, /unless AltStore refreshes it/);
+  await p.G.told('refresh');
+  assert.equal(p.did.at(-1), 'ask:altstore');
+  assert.equal((await start(1.5, { kept: p.store })).screen.told, undefined);
+  // Signed on a computer: no store can do it.
+  const own = await start(1.5, { status: { store: '' } });
+  assert.match(own.screen.told.text, /Install it again over this one/);
+  assert.deepEqual(keys(own.screen.told), ['']);
 });
 
 test('while the store is open it says so, and says it when nothing came back', async () => {
@@ -154,7 +198,7 @@ test('while the store is open it says so, and says it when nothing came back', a
   await p.later();
   const v = p.G.view();
   assert.match(v.no, /AltStore hasn't sent anything back yet/);
-  assert.deepEqual(labels(v), ['Connect AltStore']);
+  assert.deepEqual(labels(v), ['Connect AltStore', 'How It Works']);
 });
 
 test('what went wrong with a certificate is said in words, with a way on', async () => {

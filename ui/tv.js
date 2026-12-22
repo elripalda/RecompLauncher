@@ -659,10 +659,11 @@
     const G = window.iosGames, v = G.view();
     const steps = v.steps ? `<ol class="tv-sreq-steps">${v.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
     const note = v.no ? `<p class="tv-sh-p ed-warn">${esc(v.no)}</p>` : v.ok ? `<p class="tv-sh-p"><b>${esc(v.ok)}</b></p>` : '';
+    const facts = v.facts ? `<dl class="tv-igq">${v.facts.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>` : '';
     const items = v.acts.map(([k, label, main]) => ({ label, icon: main ? 'check' : 'chevR', focus: main, run: () => G.act(k) }));
     const out = { label: v.ok ? t('Done') : t('Not Now'), icon: v.ok ? 'check' : 'close', focus: !!v.ok, run: () => G.closed() };
-    if (v.ok) items.unshift(out); else items.push(out);
-    sheet('', items, 'tv-ask ios', `<h3>${esc(v.title)}</h3><p class="tv-sh-p">${esc(v.text)}</p>${steps}${note}`);
+    if (v.ok) items.unshift(out); else if (!v.facts) items.push(out);
+    sheet('', items, 'tv-ask ios', `<h3>${esc(v.title)}</h3>${v.text ? `<p class="tv-sh-p">${esc(v.text)}</p>` : ''}${steps}${facts}${note}`);
     TV.sheet.igs = true;
   }
   // A press on the sheet closes it before its step runs, so the next one opens fresh. One that's

@@ -1539,4 +1539,7 @@ body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.stil
 .tv-sheet.ios h3{white-space:normal;line-height:1.15}
 .tv-sheet.ios .tv-sreq-steps li::marker{color:var(--acc)}
 /* What a game or iOS said when the game closed by itself (tv.js iosTell). */
+.tv-igq{margin:0 0 18px;font-size:19px;line-height:1.4}
+.tv-igq dt{font-weight:700}
+.tv-igq dd{margin:2px 0 12px;color:var(--tvmuted,#a7b3c4)}
 .tv-igmore{max-height:180px;overflow:auto;margin:0 0 18px;padding:12px 16px;border-radius:12px;background:rgba(255,255,255,.06);font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word}

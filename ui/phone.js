@@ -1715,13 +1715,14 @@
     const no = v.no ? `<p class="ph-ftsok">${ic('warn', 's')}<span>${esc(v.no)}</span></p>` : '';
     const ok = v.ok ? `<p class="ph-ftsok on">${ic('check', 's')}<span>${esc(v.ok)}</span></p>` : '';
     const wait = v.wait ? `<p class="ph-ftsok"><span class="ph-spin s"></span></p>` : '';
-    return `<span class="ph-ei">${ic(v.ok ? 'check' : 'shield')}</span>${title(v.title)}<p class="ph-igt">${esc(v.text)}</p>${steps}${no}${ok}${wait}`;
+    const facts = v.facts ? `<dl class="ph-igq">${v.facts.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>` : '';
+    return `<span class="ph-ei">${ic(v.ok ? 'check' : 'shield')}</span>${title(v.title)}${v.text ? `<p class="ph-igt">${esc(v.text)}</p>` : ''}${steps}${facts}${no}${ok}${wait}`;
   }
   const iosSetBtns = (v) => v.acts.map(([k, label, main]) => `<button type="button" class="ph-btn ${main ? 'pri' : 'sec'} wide ph-press" data-act="ios-set" data-k="${esc(k)}" data-key="igs:${esc(k)}">${esc(label)}</button>`).join('');
   const iosSetInner = () => {
     const v = window.iosGames.view();
     const done = v.ok ? `<button type="button" class="ph-btn pri wide ph-press" data-close="1">${esc(t('Done'))}</button>` : '';
-    const out = v.ok ? '' : `<button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button>`;
+    const out = v.ok || v.facts ? '' : `<button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button>`;
     return `${iosSetHTML(v, (x) => `<h2 class="ph-disp">${esc(x)}</h2>`)}<div class="ph-col" style="gap:10px;margin-top:16px">${done}${iosSetBtns(v)}${out}</div>`;
   };
   function iosSetSheet() {
@@ -2261,7 +2262,7 @@
   function ftsGames() {
     const v = window.iosGames.view();
     const next = (label, cls) => `<button type="button" class="ph-btn ${cls} wide ph-press" data-act="fts-next">${esc(label)}</button>`;
-    return `${iosSetHTML(v, (x) => `<h1 class="ph-disp">${esc(x)}</h1>`)}<div class="ph-ftsacts">${v.ok ? next(t('Continue'), 'pri') : iosSetBtns(v) + next(t('Later'), 'sec')}</div>`;
+    return `${iosSetHTML(v, (x) => `<h1 class="ph-disp">${esc(x)}</h1>`)}<div class="ph-ftsacts">${v.ok ? next(t('Continue'), 'pri') : iosSetBtns(v) + (v.facts ? '' : next(t('Later'), 'sec'))}</div>`;
   }
   // An app built without the games part: the store that installs the games, picked here or left for
   // the first Get. Once picked, the step says which and it can still be changed.

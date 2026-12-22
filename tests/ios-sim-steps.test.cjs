@@ -33,7 +33,7 @@ function element(found = {}, more = {}) {
 // iPhone where that hasn't been done yet. picked: the store that installs the games, ready: they're
 // set up.
 function gamePage(picked, ready = false) {
-  const ways = ['how:altstore', 'how:sidestore'].map((k) => element({}, { dataset: { k, act: 'ios-set' } }));
+  const ways = ['store:altstore', 'store:sidestore'].map((k) => element({}, { dataset: { k, act: 'ios-set' } }));
   const sheet = element({ '[data-act="ios-set"], [data-act="ios-store"]': ways });
   const get = element({}, { onTap: () => sheet.classList.add('on') });
   const gp = element({ '[data-act="install"]': [get], '[data-cta]': [element({}, { text: 'Get' })] }, { classes: ['on'] });
@@ -79,7 +79,7 @@ const runStep = (name, page, args) => runCode(steps.code(name), page, args);
 test('the Get sheet step presses Get once and nothing on the sheet', async () => {
   const { page, get, ways } = gamePage('');
   const got = await runStep('get-sheet', page);
-  assert.deepEqual(got.ways, ['how:altstore', 'how:sidestore']);
+  assert.deepEqual(got.ways, ['store:altstore', 'store:sidestore']);
   assert.equal(get.taps, 1);
   assert.deepEqual(ways.map((s) => s.taps), [0, 0]);
   assert.equal(got.at.sheet, true);

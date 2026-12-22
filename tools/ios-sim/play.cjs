@@ -68,6 +68,8 @@ function shot(name) {
 }
 const page = (code, args, ms = 20000) => control.evalIn(at, steps.page(code), args, ms);
 const pid = () => { const m = new RegExp(`^(\\d+)\\s+\\S+\\s+UIKitApplication:${bundle.replace(/\./g, '\\.')}\\b`, 'm').exec(sim(['spawn', udid, 'launchctl', 'list'], { mayFail: true })); return m ? Number(m[1]) : 0; };
+// The processes that hold web pages: the launcher's is one, and this simulator runs nothing else with any.
+const webPages = () => run('ps', ['-axo', 'pid=,rss=,command='], { mayFail: true }).split('\n').filter((l) => /com\.apple\.WebKit\.(WebContent|GPU)/.test(l) && l.includes('CoreSimulator')).map((l) => l.trim().replace(/^(\d+)\s+(\d+)\s+.*\/([^/\s]+).*$/, (m, p, kb, name) => `${name} ${p}: ${Math.round(kb / 1024)} MB`));
 const docs = (...p) => path.join(home, 'Documents', ...p);
 // What the game writes as it runs (RLGuest.m): there from its first screen on.
 function session() {
@@ -124,11 +126,11 @@ async function setUp() {
   shot('setup-games');
   const title = () => page('return squash(root.querySelector(".ph-fts h1").innerText);');
   say(`        it says "${await title()}"`);
-  // On a simulator no store is there to have signed the launcher, so it asks. AltStore isn't there
-  // to open either: that's said, with a way on.
-  await page('const b = root.querySelector(\'[data-act="ios-set"][data-k="how:altstore"]\'); if (b) b.click(); await until(() => root.querySelector(\'[data-act="ios-set"][data-k="store"]\'), 5000, "Connect AltStore"); await settle();');
-  shot('setup-altstore');
-  await page('root.querySelector(\'[data-act="ios-set"][data-k="store"]\').click(); await until(() => /didn.t open/.test(root.querySelector(".ph-fts").innerText), 10000, "word that AltStore isn\'t there"); await settle();');
+  await page('root.querySelector(\'[data-act="ios-set"][data-k="why"]\').click(); await until(() => root.querySelector(\'[data-act="ios-set"][data-k="back"]\'), 5000, "How It Works"); await settle();');
+  shot('setup-how-it-works');
+  // On a simulator no store is there to have signed the launcher, so its page has a button for each
+  // way. AltStore isn't there to open either: that's said, with a way on.
+  await page('root.querySelector(\'[data-act="ios-set"][data-k="back"]\').click(); const b = await until(() => root.querySelector(\'[data-act="ios-set"][data-k^="store"]\'), 5000, "Connect AltStore"); b.click(); await until(() => /didn.t open/.test(root.querySelector(".ph-fts").innerText), 10000, "word that AltStore isn\'t there"); await settle();');
   shot('setup-no-altstore');
 
   // Now with AltStore there: it opens, the player presses Export, and it opens the launcher again.
@@ -197,6 +199,8 @@ async function play(id, big = false) {
   shot(`${name}-playing`);
   await sleep(14000);
   shot(`${name}-playing-later`);
+  const pages = webPages();
+  check(!pages.length, `while ${id} runs, nothing of the launcher's page is left in memory`, pages);
   const s = session();
   const runs = check(now && pid() === now && s && s.state === 'on', `${id} runs and stays up`, { pid: pid(), started: now, session: s });
   await sleep(12000);

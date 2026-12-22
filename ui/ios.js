@@ -20,8 +20,9 @@
   const ask = (cmd, args) => T.core.invoke('ios_games', { cmd, args: args || {} });
 
   // at: '' (nothing going on), 'store' (the store was opened), 'test' (a certificate is being tried),
-  // 'no' (it didn't work: why). how: what signed the launcher, picked by the player when it can't be
-  // read ('' while they're asked, null before that: a store that's here on its own is taken for it).
+  // 'no' (it didn't work: why), 'why' (How It Works is open). how: the store that signed the launcher,
+  // picked by the player when it can't be read ('' when they said it was another way, null before
+  // that: a store that's here on its own is taken for it).
   // want: the game to get or play once it's set up. again: the certificate it had stopped working.
   // redo: the player is setting it up once more, with one that works.
   const G = { st: null, at: '', why: '', how: null, want: null, again: false, redo: false, asked: 0 };
@@ -49,7 +50,7 @@
   // Get hands games to a store: picked in Settings, or an app built without the games part.
   const hands = () => !!store() || noPart();
   const ready = () => !!G.st && G.st.certificate === true && !G.again;
-  // What signed the launcher, as far as it's known.
+  // The store that signed the launcher, as far as it's known.
   const signer = () => { const st = G.st || {}; return STORES[st.store] ? st.store : G.how !== null ? G.how : STORES[st.guess] ? st.guess : ''; };
 
   function redraw() {
@@ -58,7 +59,7 @@
   }
 
   // Whether the set-up is part way (waiting for the store, or saying what went wrong).
-  const going = () => !!G.at || G.redo || !!G.how;
+  const going = () => !!G.at || G.redo || G.how !== null;
 
   async function look() {
     try { G.st = await ask('status'); } catch (e) { /* asked again the next time it matters */ }
@@ -70,45 +71,58 @@
     store: () => tf('{store} didn\'t open. Check that it\'s on this {device} and up to date, then try again.', { store: STORES[signer()] || 'AltStore', device: window.iosDevice }),
     password: () => t('That password doesn\'t open the certificate. Try again.'),
     team: () => t('That certificate belongs to another Apple ID than the one RecompLauncher was signed with. Use the same one.'),
-    'bad-certificate': () => (signer() === 'own' || !signer() ? t('iOS doesn\'t accept that certificate for this app. Use the one RecompLauncher was signed with.')
+    'bad-certificate': () => (!signer() ? t('iOS doesn\'t accept that certificate for this app. Use the one RecompLauncher was signed with.')
       : tf('iOS doesn\'t accept that certificate. Refresh RecompLauncher in {store}, then connect it again.', { store: STORES[signer()] })),
     back: () => tf('{store} hasn\'t sent anything back yet. Open it again and press Export.', { store: STORES[signer()] || 'AltStore' }),
   };
-  const until = () => (G.st && G.st.until ? new Date(G.st.until * 1000).toLocaleDateString(curLocale(), { year: 'numeric', month: 'long', day: 'numeric' }) : '');
+  // The day games stop opening: when the certificate runs out, or the launcher's own signature does,
+  // which is sooner with a free Apple ID (7 days on, until the store signs it again).
+  const ends = () => { const st = G.st || {}; return Math.min(...[st.until, st.opens].filter(Boolean)); };
+  const day = (secs) => new Date(secs * 1000).toLocaleDateString(curLocale(), { year: 'numeric', month: 'long', day: 'numeric' });
+  const until = () => (isFinite(ends()) ? day(ends()) : '');
   // One line for Settings.
   const line = () => (!G.st ? '' : !G.st.certificate ? t('Not set up yet') : G.again ? t('Needs setting up again') : until() ? tf('Ready until {date}', { date: until() }) : t('Ready'));
 
-  // What the set-up shows now: { title, text, steps, wait, ok, no, acts: [[act, label, main]] }. `acts`
-  // go to `act` below. A layout adds its own way out (Not Now, Later).
+  // What anyone who never signed an app wants to know, in How It Works: [[question, answer]].
+  const facts = () => [
+    [t('Why is this needed?'), t('iOS only opens apps signed with an Apple ID. AltStore or SideStore signed RecompLauncher with yours. Connecting it lets RecompLauncher sign your games the same way.')],
+    [t('What does it cost?'), t('Nothing. A free Apple ID works.')],
+    [t('How long does it last?'), t('With a free Apple ID, RecompLauncher has to be refreshed every 7 days. AltStore does that by itself when your computer is on the same Wi-Fi with AltServer open. With a paid developer account it lasts a year.')],
+    [t('How many games can I get?'), t('As many as fit. They live inside RecompLauncher, so they don\'t count toward the 3 apps a free Apple ID can have.')],
+    [t('Is it safe?'), tf('The certificate stays on this {device}, and RecompLauncher never asks for your Apple ID or its password.', { device: window.iosDevice })],
+  ];
+
+  // What the set-up shows now, always on one page: { title, text, steps, facts, wait, ok, no,
+  // acts: [[act, label, main]] }. `acts` go to `act` below. A layout adds its own way out (Not Now,
+  // Later), except where `facts` are open: those only close.
   function view() {
     const by = signer();
     const no = G.at === 'no' ? (WHY[G.why] || WHY['bad-certificate'])() : '';
+    if (G.at === 'why') return { title: t('How It Works'), text: '', facts: facts(), acts: [['back', t('OK'), true]] };
     if (ready() && !G.redo && G.at !== 'no' && G.at !== 'test') {
       return { title: t('Games Install Right Here'), text: t('Every game you get goes inside RecompLauncher and opens from here. Get as many as you like.'),
-        ok: line(), acts: [['check', t('Test It')], ['redo', t('Set Up Again')]] };
+        ok: line(), acts: [['check', t('Test It')], ['redo', t('Set Up Again')], ['why', t('How It Works')]] };
     }
     if (G.at === 'test') return { title: t('Testing…'), text: t('Signing something small to see that iOS takes it.'), wait: true, acts: [] };
     if (G.at === 'store') {
       return { title: tf('Waiting for {store}…', { store: STORES[by] }), text: tf('Press Export in {store} and you\'re brought right back here.', { store: STORES[by] }), wait: true, acts: [['store', tf('Open {store} Again', { store: STORES[by] })]] };
     }
+    const title = G.again ? t('Set Up Games Again') : t('Let RecompLauncher Install Games');
+    // Nothing says what signed it: every way in is here, and each goes straight on.
     if (!by) {
-      return { title: t('How Did You Install RecompLauncher?'), text: t('iOS only opens apps signed with your own Apple ID, so your games are signed the same way RecompLauncher was. This is asked once.'), no,
-        acts: [['how:altstore', t('With AltStore'), true], ['how:sidestore', t('With SideStore')], ['how:own', t('With My Own Certificate')]] };
-    }
-    if (by === 'own') {
-      return { title: t('Use Your Certificate'), text: tf('Pick the .p12 file RecompLauncher was signed with, then type its password. It stays on this {device} and signs your games here.', { device: window.iosDevice }), no,
-        acts: [['pick', t('Choose the File'), true], ['how:', t('I Installed It Another Way')]] };
+      return { title, text: t('iOS only opens apps signed with your own Apple ID. Connect what you installed RecompLauncher with, once, and every game you get installs and opens right here.'), no,
+        acts: [...Object.keys(STORES).map((k, i) => ['store:' + k, tf('Connect {store}', { store: STORES[k] }), !i]), ['pick', t('Use a Certificate File')], ['why', t('How It Works')]] };
     }
     const s = STORES[by];
     return {
-      title: G.again ? t('Set Up Games Again') : t('Let RecompLauncher Install Games'),
+      title,
       text: G.again ? tf('The certificate your games were signed with stopped working. Refresh RecompLauncher in {store} first, then connect it again. Your games and saves stay.', { store: s })
         : tf('iOS only opens apps signed with your own Apple ID, and {store} did that for RecompLauncher. Connect it once and every game you get installs and opens right here.', { store: s }),
       no,
       steps: [tf('Press Connect {store}. It opens by itself.', { store: s }),
         by === 'altstore' ? t('It asks you to make up a password. Type anything: you won\'t need it again.') : t('It asks whether to export its certificate.'),
         t('Press Export. You\'re brought right back here.')],
-      acts: [['store', tf('Connect {store}', { store: s }), true]].concat(G.st && G.st.store ? [] : [['how:', t('I Installed It Another Way')]]),
+      acts: [['store', tf('Connect {store}', { store: s }), true], ['why', t('How It Works')]].concat(G.st && G.st.store ? [] : [['other', t('I Installed It Another Way')]]),
     };
   }
 
@@ -131,9 +145,11 @@
   }
 
   async function act(k) {
-    if (k.startsWith('how:')) { G.how = k.slice(4); G.at = ''; return redraw(); }
+    if (k === 'other') { G.how = ''; G.at = ''; return redraw(); }
+    if (k === 'why' || k === 'back') { G.at = k === 'why' ? k : ''; return redraw(); }
     if (k === 'redo') { G.redo = true; G.at = ''; return redraw(); }
-    if (k === 'store') {
+    if (k === 'store' || k.startsWith('store:')) {
+      if (k !== 'store') G.how = k.slice(6);
       G.at = 'store';
       G.asked = Date.now();
       redraw();
@@ -174,7 +190,8 @@
   function closed() {
     G.want = null;
     G.redo = false;
-    if (G.at === 'store' || G.at === 'no') G.at = '';
+    if (G.at !== 'test') G.at = '';
+    if (!G.how) G.how = null;
   }
 
   // The store's answer: the core took the certificate from the link and tried it.
@@ -260,7 +277,7 @@
   async function last() {
     let r = null;
     try { r = await ask('last'); } catch (e) { return; }
-    if (!r || !r.game) return;
+    if (!r || !r.game) return refreshSoon();
     try { await refreshState(); } catch (e) { /* the next look */ }
     render(true);
     redraw();
@@ -312,8 +329,27 @@
     return null;
   }
 
+  // iOS stops opening the launcher, and its games with it, once its own signature runs out. AltStore
+  // and SideStore sign it again by themselves when they can: said two days before, once a day, for
+  // when they couldn't.
+  const SOON = 2 * 86400;
+  const TOLD = 'ios-refresh';
+  function refreshSoon() {
+    const at = (G.st || {}).opens || 0, left = at - Date.now() / 1000;
+    const today = new Date().toDateString();
+    if (!(left > 0 && left < SOON) || localStorage.getItem(TOLD) === today) return false;
+    try { localStorage.setItem(TOLD, today); } catch (e) { /* said again next time */ }
+    const s = STORES[signer()];
+    tell({ title: t('Refresh RecompLauncher Soon'),
+      text: s ? tf('iOS stops opening RecompLauncher and its games on {date} unless {store} refreshes it. Open {store} and refresh it there. Your games and saves stay.', { date: day(at), store: s })
+        : tf('iOS stops opening RecompLauncher and its games on {date}. Install it again over this one before then. Your games and saves stay.', { date: day(at) }),
+      acts: s ? [['refresh', tf('Open {store}', { store: s }), true], ['', t('Later')]] : [['', t('OK'), true]] });
+    return true;
+  }
+
   // The answers to iosTell's buttons.
   function told(k, id) {
+    if (k === 'refresh') return ask('ask', { store: signer(), open: true }).catch(() => {});
     if (k === 'play') return play(id);
     if (k === 'get') return startInstall(id, undefined, (S.library[id] || {}).tag || undefined);
   }
