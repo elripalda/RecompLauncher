@@ -581,24 +581,15 @@
     sheet(title, items, 'where', `<h3>${esc(title)}</h3><p class="tv-sreq-p dim">${esc(t('Each game gets its own folder in your Recomp Library. Updates always go to the same place, and you can move a game to another drive later.'))}</p>`);
     return true;
   };
-  // Which build of a release to install (app.js pickBuild), as a sheet: the desktop's dialog has
-  // no way to move between its buttons with a controller, so only the highlighted one could be picked.
-  window.tvPickBuild = (id, builds, current, go, tag) => {
+  // The Linux build or the Windows one (app.js pickBuild), as a sheet: the desktop's dialog has no
+  // way to move between its buttons with a controller, so only the highlighted one could be picked.
+  // Starts on the one the desktop lights.
+  window.tvPickBuild = (title, say, choices, go) => {
     if (!TV.on) return false;
-    const a = byId(id) || { name: id };
-    // Kinds of build (a Linux folder, a Windows zip): each says its kind, the usual one marked.
-    // Builds of one kind (one per region): just their names.
-    const kinds = new Set(builds.map((b) => b.label)).size > 1;
-    const pick = (name) => { go(name); draw(true); };
-    const items = builds.map((b) => ({ label: kinds ? t(b.label) : b.name, sub: kinds ? b.name : '', tag: kinds && b.best ? t('Usual') : '', pill: buildPill(id, tag, b.name), icon: 'down', run: () => pick(b.name) }));
+    const pick = (system) => { go(system); draw(true); };
+    const items = choices.map((c) => ({ label: c.label, sub: c.sub, tag: c.tag, pill: c.pill, icon: 'down', focus: c.lit, run: () => pick(c.system) }));
     items.push({ label: t('Cancel'), icon: 'chevL', gap: true, run: () => {} });
-    const say = kinds ? t('This release comes in more than one kind of build. The usual one works for most players. You can switch later in its Manage tab.') : t('This release comes in more than one build, often one for each region. Pick the one that matches your copy of the game. You can switch later in its Manage tab.');
-    const title = tf('Which Version of {name}?', { name: a.name });
     sheet(title, items, 'where', `<h3>${esc(title)}</h3><p class="tv-sreq-p dim">${esc(say)}</p>`);
-    // Start on the build it has now (Change Build), else the usual one, as the desktop lights it.
-    const lit = builds.findIndex((b) => b.name === current);
-    const start = lit >= 0 ? lit : kinds ? builds.findIndex((b) => b.best) : -1;
-    if (start > 0) focus($(`[data-sheet="${start}"]`, root), true);
     return true;
   };
   // A game whose folder isn't there (app.js missingModal), as a sheet for the controller.
@@ -2646,11 +2637,12 @@
 
   // A short list over the page (More on a game page): A picks, B closes. An item marked `raw` (a mod's
   // file name or version) is shown as it is: Title Case leaves it alone.
+  const sheetHTML = (items, head) => `<div class="tv-sheet-in">${head}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k"${x.raw ? ' data-raw' : ''}>${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.pill || ''}</button>`).join('')}</div>`;
   function sheet(title, items, cls, head) {
     TV.sheet = { items, prev: (focused() || {}).dataset?.key };
     const el = document.createElement('div');
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
-    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k"${x.raw ? ' data-raw' : ''}>${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.pill || ''}</button>`).join('')}</div>`;
+    el.innerHTML = sheetHTML(items, head || `<h3>${esc(title)}</h3>`);
     stage().append(el);
     // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
     const at = Math.max(0, items.findIndex((x) => x.focus));
@@ -2692,8 +2684,43 @@
     const under = [scoreFrom(s), scoreSub(s), scoreTrend(s)].filter(Boolean).join(' · ');
     return `<div class="tv-runs"><span class="k">${esc(t('Reviews'))}</span><div class="tv-runs-l"><b class="${scoreTone(s.score)}">${scoreOf100(s)}</b><small>${esc(under)}</small></div>${runBar(runTally(s.verdicts))}<p class="tv-runs-how">${esc(t(SCORE_HOW))}</p></div>`;
   }
+  // The sheet is drawn at once, so what it lists is loaded first. The release list can take a while
+  // on a slow connection: the sheet opens without Change Build then, and gets it with the answer.
+  function openGameSheet(id) {
+    sfx('open');
+    const builds = loadBuilds(id);
+    const soon = new Promise((done) => setTimeout(done, 400));
+    const at = [TV.view, TV.arg].join('@');
+    // Back pressed in the meantime: no sheet over another page.
+    const here = () => TV.on && !TV.sheet && [TV.view, TV.arg].join('@') === at;
+    return Promise.all([loadStartWith(id), Promise.race([builds, soon])]).then(() => {
+      if (!here()) return;
+      gameSheet(id);
+      builds.then(() => addChangeBuild(id));
+    });
+  }
+  // Draws the open Options sheet again with Change Build in it. The focus stays on its row.
+  function addChangeBuild(id) {
+    if (!TV.sheet || TV.sheet.game !== id || !twoBuilds(id)) return;
+    if (TV.sheet.items.some((x) => x.changeBuild)) return;
+    const el = topSheet();
+    const scrolled = $('.tv-sheet-in', el).scrollTop;
+    const row = $('.f', el);
+    const label = row ? TV.sheet.items[row.dataset.sheet].label : '';
+    const { items, head } = gameSheetParts(id);
+    TV.sheet.items = items;
+    el.innerHTML = sheetHTML(items, head);
+    $('.tv-sheet-in', el).scrollTop = scrolled;
+    const at = Math.max(0, items.findIndex((x) => x.label === label));
+    focus($(`[data-sheet="${at}"]`, el), true);
+  }
   // X on any game: everything you can do with it, in a sheet from the side.
   function gameSheet(id) {
+    const { title, items, head } = gameSheetParts(id);
+    sheet(title, items, 'tv-gsheet', head);
+    TV.sheet.game = id;
+  }
+  function gameSheetParts(id) {
     const a = libAppOf(id), g = S.library[id];
     const onPage = GAMEVIEWS.includes(TV.view) && TV.arg === id;
     const pinned = pins().includes(id);
@@ -2729,6 +2756,7 @@
         ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
         ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? ((S.held || {})[id] ? tf('{v} is out', { v: S.held[id] }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
+        ...(twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
         { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: t('Its play time on this PC starts again from zero'), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
@@ -2738,8 +2766,7 @@
     ];
     const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : a.game ? tf('Based on {game}', { game: a.game }) : '';
     const head = `<div class="tv-sh-head">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : ''}<div><b>${esc(a.name)}</b>${st ? `<span>${esc(st)}</span>` : ''}</div></div>`;
-    sheet(a.name, items, 'tv-gsheet', head);
-    TV.sheet.game = id;
+    return { title: a.name, items, head };
   }
   // Report Wrong Game Info with the controller: what's wrong as a sheet, then a note to type if the
   // player wants one. The same report as the desktop form (beta.js sendWrongInfo).
@@ -4295,7 +4322,7 @@
           { label: t('Clear it'), sub: a.help, icon: 'bin', run },
         ]);
       }
-      case 'more': sfx('open'); return loadStartWith(id).then(() => gameSheet(id));
+      case 'more': return openGameSheet(id);
       case 'about': sfx('open'); return go('about');
       case 'support': sfx('select'); return invoke('open_url', { url: SUPPORT }).catch(fail);
       case 'star': return starSheet();
@@ -4527,7 +4554,7 @@
         if (!TV.sheet) {
           // Options for the game in focus, or the page's game.
           const gid = (cur && (cur.dataset.hero || cur.dataset.goGame || (cur.dataset.tvact === 'stor' && cur.dataset.id))) || (GAMEVIEWS.includes(TV.view) && TV.arg);
-          if (gid) { sfx('open'); loadStartWith(gid).then(() => gameSheet(gid)); }
+          if (gid) openGameSheet(gid);
         }
         break;
       case 'y': {

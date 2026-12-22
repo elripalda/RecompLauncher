@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
@@ -54,5 +55,31 @@ test('holding Play no longer opens Start With', () => {
 
 test('Big Picture has Start With at the top of the Options sheet, by the same rule', () => {
   assert.match(tv, /\.\.\.setupItem,\n.*\n.*\n\s+\.\.\.\(startWithList\(id\)\.length \? \[\{ label: t\('Start With'\)/);
-  assert.match(tv, /case 'more': sfx\('open'\); return loadStartWith\(id\)\.then\(\(\) => gameSheet\(id\)\);/);
+  assert.match(tv, /case 'more': return openGameSheet\(id\);/);
+});
+
+// Runs openGameSheet of tv.js on game g's page, with the programs still being asked for.
+function optionsAsked() {
+  const c = vm.createContext({ TV: { on: true, sheet: null, view: 'game', arg: 'g' }, opened: [], sfx: () => {}, setTimeout, loadBuilds: () => Promise.resolve(), addChangeBuild: () => {} });
+  c.gameSheet = (id) => { c.opened.push(id); };
+  c.loadStartWith = () => new Promise((done) => { c.answer = done; });
+  vm.runInContext(tv.match(/^  function openGameSheet[^]*?^  }/m)[0], c);
+  c.pending = c.openGameSheet('g');
+  return c;
+}
+
+test('Big Picture\'s Options opens once the programs are there', async () => {
+  const c = optionsAsked();
+  assert.equal(c.opened.length, 0);
+  c.answer();
+  await c.pending;
+  assert.deepEqual(c.opened, ['g']);
+});
+
+test('Options does not open over another page', async () => {
+  const c = optionsAsked();
+  c.TV.view = 'home';
+  c.answer();
+  await c.pending;
+  assert.equal(c.opened.length, 0);
 });

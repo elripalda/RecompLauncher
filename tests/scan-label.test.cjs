@@ -100,23 +100,23 @@ test('a record from before with no such game asks with no file, which the core a
   assert.match(await c.label(c.run("wasFile({ id: 'g', tag: 'v1' })")), /Not Scanned/);
 });
 
-// ---- the question that asks which build to install ----
-const builds = [{ name: 'reincomp-1.7.0-windows.zip', label: 'Portable', best: true }, { name: 'reincomp-toolchain-1.7.0-windows.zip', label: 'Portable' }];
-const onlyToolchain = (a) => ({ check: a.file === builds[1].name ? 'ok' : 'none', link: REPORT });
+// ---- the question that asks for the Linux build or the Windows one ----
+const builds = { linux: 'reincomp-1.7.0-linux.tar.gz', windows: 'reincomp-1.7.0-windows.zip' };
+const onlyWindows = (a) => ({ check: a.file === builds.windows ? 'ok' : 'none', link: REPORT });
 
 test('the build question labels each build by its own file', async () => {
-  const c = page(onlyToolchain);
-  const labels = () => builds.map((b) => { c.file = b.name; return c.run("buildPill('reincomp', null, file)"); });
+  const c = page(onlyWindows);
+  const labels = () => [builds.linux, builds.windows].map((f) => { c.file = f; return c.run("buildPill('reincomp', null, file)"); });
   labels();
   await new Promise(setImmediate);
-  const [game, tools] = labels();
-  assert.match(game, /Not Scanned/);
-  assert.match(tools, /^<span class="scan-pill ok".*Safe/);
+  const [linux, windows] = labels();
+  assert.match(linux, /Not Scanned/);
+  assert.match(windows, /^<span class="scan-pill ok".*Safe/);
   assert.deepEqual(c.asked.map((a) => [a.tag, a.next]), [['v1.7.0', true], ['v1.7.0', true]]);
 });
 
 test('Change Build labels the builds of the release that is installed', () => {
-  const c = page(onlyToolchain);
+  const c = page(onlyWindows);
   c.run("buildPill('reincomp', 'v1.6.0', 'a.zip')");
   assert.equal(c.asked[0].tag, 'v1.6.0');
 });
@@ -126,15 +126,15 @@ test('the desktop\'s question shows each build\'s label', () => {
   Object.assign(c, { S: { library: {} }, tf: (s) => s, buildPill: (id, tag, file) => `[label ${file}]`, modal: (html) => { c.html = html; } });
   vm.runInContext(app.match(/^function pickBuild\([^]*?^}/m)[0], c);
   c.pickBuild('reincomp', builds);
-  for (const b of builds) assert.ok(c.html.includes(`[label ${b.name}]</button>`));
+  for (const f of [builds.linux, builds.windows]) assert.ok(c.html.includes(`[label ${f}]</button>`));
 });
 
 test('Big Picture\'s question shows each build\'s label', () => {
   const c = page();
-  Object.assign(c, { TV: { on: true }, tf: (s) => s, buildPill: (id, tag, file) => `[label ${tag} ${file}]`, sheet: (title, items) => { c.items = items; }, focus: () => {}, $: () => null, root: null });
+  Object.assign(c, { TV: { on: true }, sheet: (title, items) => { c.items = items; } });
   vm.runInContext(tv.match(/^ {2}window\.tvPickBuild = [^]*?^ {2}};/m)[0], c);
-  c.window.tvPickBuild('reincomp', builds, '', () => {}, 'v1.7.0');
-  assert.deepEqual([...c.items].slice(0, 2).map((x) => x.pill), builds.map((b) => `[label v1.7.0 ${b.name}]`));
+  c.window.tvPickBuild('', '', [{ system: 'linux', pill: '[linux]' }, { system: 'windows', pill: '[windows]' }], () => {});
+  assert.deepEqual([...c.items].slice(0, 2).map((x) => x.pill), ['[linux]', '[windows]']);
 });
 
 // ---- the phone ----

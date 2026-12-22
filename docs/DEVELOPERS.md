@@ -61,6 +61,10 @@ through us, and every release you publish reaches players the next time the laun
 - **One file per system.** Put the system and the processor in the name:
   `MyRecomp-v1.2.0-Windows-x64.zip`, `MyRecomp-v1.2.0-Linux-x64.AppImage`. The launcher picks the
   file for the player's PC from those words. Builds for ARM say `arm64`.
+  Players never see a list of your release's files. When a system has several (one per region,
+  say), the launcher installs the one your listing names, or its best guess when it names none, so
+  put them in one build or list them as separate recomps. Only on Linux with Proton on, a release
+  with a Linux build and a Windows one lets the player choose between those two.
   Android builds are an `.apk` in the same release or one of its own: see [ANDROID.md](ANDROID.md).
 - **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
   not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
@@ -353,7 +357,7 @@ AppImage, they say so in yellow: it starts without your `AppRun`.
 
 The same file uploaded twice, once without the version for `releases/latest/download` links
 (`Game-1.2.0-x86_64.AppImage` and `Game-x86_64.AppImage`), is one build: the launcher installs
-the one that names its version and doesn't ask the player to choose. GitHub's SHA-256 of each file
+the one that names its version. GitHub's SHA-256 of each file
 says they're the same.
 
 #### Your AppImage has to run unpacked
