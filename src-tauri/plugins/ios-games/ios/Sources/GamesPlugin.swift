@@ -20,11 +20,12 @@ struct RunAnswer: Encodable {
   var error: String?
 }
 
-// `+[RLGames run:args:step:done:]`, called through its address: the class isn't known here.
+// `+[RLGames run:args:step:done:]`, called through its address: the class isn't known here. It keeps
+// both blocks until the work is done, and Swift stops the app if that isn't said (`@escaping`).
 private typealias RunGames = @convention(c) (
   AnyClass, Selector, NSString, NSDictionary,
-  @convention(block) (NSDictionary) -> Void,
-  @convention(block) (NSDictionary?, NSString?) -> Void
+  @escaping @convention(block) (NSDictionary) -> Void,
+  @escaping @convention(block) (NSDictionary?, NSString?) -> Void
 ) -> Void
 
 private func text(_ value: Any) -> String {

@@ -91,7 +91,10 @@ static NSString *password(void) {
 }
 
 + (NSString *)getCertTeamIdWithKeyData:(NSData *)keyData password:(NSString *)pass {
-    return [LCCertWrapper certificateWithPKCS12Data:keyData password:pass error:nil].organizationalUnit;
+    NSError *error = nil;
+    LCCertWrapper *cert = [LCCertWrapper certificateWithPKCS12Data:keyData password:pass error:&error];
+    if (!cert) NSLog(@"[RL] games: the certificate doesn't open: %@", error.localizedDescription);
+    return cert.organizationalUnit;
 }
 
 + (NSDate *)certificateExpires {

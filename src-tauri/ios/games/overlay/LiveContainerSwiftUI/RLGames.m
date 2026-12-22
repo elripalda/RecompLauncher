@@ -147,7 +147,7 @@ static RLGames *picking;
     NSData *cert = LCUtils.certificateData;
     // Kept from before the launcher was deleted and installed again: the keychain outlives an app.
     if (cert && !LCSharedUtils.certificatePassword) [LCUtils keepCertificate:cert password:LCUtils.certificatePassword];
-    out[@"certificate"] = @(cert != nil);
+    out[@"certificate"] = cert ? @YES : @NO;
     NSDate *until = cert ? LCUtils.certificateExpires : nil;
     if (until) out[@"until"] = @((long long)until.timeIntervalSince1970);
     Store store = LCUtils.store;
@@ -227,6 +227,12 @@ static RLGames *picking;
 + (void)keepData:(NSData *)data password:(NSString *)pass done:(RLDone)done {
     if (![pass isKindOfClass:NSString.class]) pass = @"";
     NSString *team = data.length ? [LCUtils getCertTeamIdWithKeyData:data password:pass] : nil;
+    if (!team && data.length) {
+        // Older tools read a password's ü as the two bytes it's made of, and lock the file with those.
+        NSString *bytes = [[NSString alloc] initWithData:[pass dataUsingEncoding:NSUTF8StringEncoding] encoding:NSISOLatin1StringEncoding];
+        team = [LCUtils getCertTeamIdWithKeyData:data password:bytes];
+        if (team) pass = bytes;
+    }
     if (!team) return done(@{ @"ok": @NO, @"why": @"password" }, nil);
 #if !TARGET_OS_SIMULATOR
     // iOS only loads what the launcher's own team signed.
