@@ -45,6 +45,10 @@ pub struct Profile {
     /// Exit codes and what they mean, said to the player.
     #[serde(default)]
     pub exit_codes: BTreeMap<String, String>,
+    /// The game shows its own Discord status, so the launcher shows none while it runs. Left out of
+    /// the profile when it isn't given, so setups fingerprinted before it existed stay as they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handles_discord_presence: bool,
     #[serde(default)]
     pub settings: Vec<Setting>,
     /// Groups of settings, next to "settings": a whole group can be advanced (hidden until the
@@ -5814,5 +5818,18 @@ mod listed_program_tests {
         assert_eq!(step(true).through_proton(&d), !cfg!(windows));
         assert_eq!(step(false).program_in(&d), Some(d.join("setup.sh")));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_says_its_game_shows_its_own_discord_status() {
+        let p: Profile = serde_json::from_str(r#"{"format":1,"handles_discord_presence":true}"#).unwrap();
+        assert!(p.handles_discord_presence);
+    }
+
+    #[test]
+    fn a_profile_without_the_discord_field_stays_as_it_was() {
+        let p: Profile = serde_json::from_str(r#"{"format":1}"#).unwrap();
+        assert!(!p.handles_discord_presence);
+        assert!(serde_json::to_value(&p).unwrap().get("handles_discord_presence").is_none());
     }
 }

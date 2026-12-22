@@ -4898,8 +4898,11 @@ fn start_game_with_monitor_context(
     if tips <= 3 {
         ingame::notify(app, "Quick menu", "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.");
     }
-    // Discord: what's being played.
-    if g_discord(&st) {
+    // Discord: what's being played. Said with the status off too, so turning it on during play
+    // doesn't put the launcher's line over the game's own.
+    if shows_own_discord(&st, &id, &g, &exe) {
+        discord::send(discord::Msg::OwnPresence);
+    } else if g_discord(&st) {
         let (app_id, game, cover) = discord_info(&st, &id);
         // One game of several: that game, by name.
         let (game, cover) = match &pick {
@@ -4907,6 +4910,9 @@ fn start_game_with_monitor_context(
             None => (game, cover),
         };
         discord::send(discord::Msg::Playing { app_id, game, recomp: g.name.clone(), cover, start: started });
+    } else {
+        // An earlier game that shows its own status doesn't decide for this one.
+        discord::send(discord::Msg::Clear);
     }
     // The folder its programs run from, for a game that hands off to another program and closes.
     let handoff_dir = if exe.starts_with(&g.path) { g.path.clone() } else { exe.parent().map(Path::to_path_buf).unwrap_or_else(|| g.path.clone()) };
@@ -8595,8 +8601,11 @@ fn watch_outside(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_secs(20));
             let st = app.state::<App>();
             // Not on, or a game the launcher started itself (that one shows already).
-            if !g_discord(&st) || !st.running.lock().unwrap().is_empty() {
-                if shown.take().is_some() && !g_discord(&st) {
+            let on = g_discord(&st);
+            let launcher_plays = !st.running.lock().unwrap().is_empty();
+            if !on || launcher_plays {
+                // The launcher's own game took over the status when it started, so it isn't cleared.
+                if shown.take().is_some() && !launcher_plays {
                     discord::send(discord::Msg::Clear);
                 }
                 continue;
@@ -8622,10 +8631,15 @@ fn watch_outside(app: AppHandle) {
             });
             match (found, &shown) {
                 (Some((id, _, _)), Some(s)) if s == id => {}
-                (Some((id, _, _)), _) => {
-                    let (app_id, game, cover) = discord_info(&st, id);
-                    let recomp = st.lib.lock().unwrap().installed.get(id).map(|g| g.name.clone()).unwrap_or_default();
-                    discord::send(discord::Msg::Playing { app_id, game, recomp, cover, start: now() });
+                (Some((id, name, _)), _) => {
+                    let installed = st.lib.lock().unwrap().installed.get(id).cloned();
+                    if installed.as_ref().is_some_and(|g| shows_own_discord(&st, id, g, Path::new(name))) {
+                        discord::send(discord::Msg::OwnPresence);
+                    } else {
+                        let (app_id, game, cover) = discord_info(&st, id);
+                        let recomp = installed.map(|g| g.name).unwrap_or_default();
+                        discord::send(discord::Msg::Playing { app_id, game, recomp, cover, start: now() });
+                    }
                     trail::note(format!("Discord: {id} started outside the launcher"));
                     shown = Some(id.clone());
                 }
@@ -8637,6 +8651,38 @@ fn watch_outside(app: AppHandle) {
             }
         }
     });
+}
+
+/// Whether the game shows its own Discord status (its file's `handles_discord_presence`), with Easy
+/// Setup skipped too: it's about the game, not its setup. Not through Proton, where a Windows game
+/// can't reach Discord: the launcher's status shows there.
+fn shows_own_discord(st: &App, id: &str, g: &Installed, exe: &Path) -> bool {
+    let says_so = profile_of(st, id, g).is_some_and(|p| p.handles_discord_presence);
+    own_discord_shows(says_so, proton::needed_for(exe))
+}
+
+fn own_discord_shows(says_so: bool, through_proton: bool) -> bool {
+    says_so && !through_proton
+}
+
+#[cfg(test)]
+mod own_discord_tests {
+    use super::own_discord_shows;
+
+    #[test]
+    fn a_native_game_that_says_so_shows_its_own() {
+        assert!(own_discord_shows(true, false));
+    }
+
+    #[test]
+    fn through_proton_the_launcher_shows_it() {
+        assert!(!own_discord_shows(true, true));
+    }
+
+    #[test]
+    fn a_game_that_doesnt_say_so_is_the_launchers() {
+        assert!(!own_discord_shows(false, false));
+    }
 }
 
 fn g_discord(st: &App) -> bool {

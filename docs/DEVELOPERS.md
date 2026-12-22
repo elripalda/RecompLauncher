@@ -1421,6 +1421,24 @@ the launcher. For the rest, the player gets a link to the mod's page.
 "exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
 ```
 
+### `handles_discord_presence`: your own Discord status
+
+RecompLauncher shows the game being played on Discord, for players who have Discord Status on. When
+your game sets a Discord status itself, on every system you release it for, say so. The launcher
+then shows none of its own while your game runs. Without this, players can see two:
+
+```json
+"handles_discord_presence": true
+```
+
+- The launcher's status comes back when your game closes.
+- In a release with several games (`games`), it counts for all of them.
+- It holds with Easy Setup skipped too, and on Windows for a game started outside the launcher.
+- A Windows build played through Proton or Wine can't normally reach Discord, so the launcher's
+  status shows there.
+- It's for every game with a Discord status of its own, on or off by default. While it's off in your
+  game, Discord shows nothing for it. Leave this out if your game has no Discord status.
+
 ## Preparation and verification
 
 ### `prepare`: your own setup step
