@@ -13,8 +13,8 @@ const line = (src, start) => src.split('\n').find((l) => l.trimStart().startsWit
 const tick = () => new Promise((r) => setImmediate(r));
 
 // ---------- when it opens ----------
-function startContext(os, { pads = [], touch = 5, settings = {} } = {}) {
-  const c = vm.createContext({ S: { os, settings, desktopArg: false }, navigator: { getGamepads: () => pads, maxTouchPoints: touch } });
+function startContext(os, { pads = [], touch = 5, settings = {}, from = { id: '', big: false } } = {}) {
+  const c = vm.createContext({ window: { iosGames: { from } }, S: { os, settings, desktopArg: false }, navigator: { getGamepads: () => pads, maxTouchPoints: touch } });
   for (const name of ['startsInTV', 'padHere', 'touchHere']) vm.runInContext(fn(app, name), c);
   return c;
 }
@@ -23,6 +23,9 @@ test('an iPhone starts in the phone layout, and in Big Picture with a controller
   assert.equal(startContext('ios').startsInTV(), false);
   assert.equal(startContext('ios', { pads: [null, { id: 'Xbox Wireless Controller Extended Gamepad' }] }).startsInTV(), true);
   assert.equal(startContext('ios', { settings: { start_in_tv: true } }).startsInTV(), true);
+  // Back from a game that was started there.
+  assert.equal(startContext('ios', { from: { id: 'zelda', big: true } }).startsInTV(), true);
+  assert.equal(startContext('ios', { from: { id: 'zelda', big: false } }).startsInTV(), false);
   // Never for what an iPhone isn't: a TV box (no touch screen) or a handheld with its own controller.
   assert.equal(startContext('ios', { touch: 0 }).startsInTV(), false);
 });
@@ -223,69 +226,82 @@ test('Settings has the Big Picture Mode group on an iPhone too', () => {
   assert.match(phone, /const SET_SPLIT = \[\['look', 'covers', 'bp'\], \['cat', 'stor'\], \['ease', 'help', 'about'\]\];/);
 });
 
-function bpTabs(ios) {
-  const c = vm.createContext({ IOS: ios, N_: (s) => s });
-  vm.runInContext([line(phone, 'const BP_TABS = '), line(phone, 'const bpTabOf = '), line(phone, 'if (IOS) { BP_TABS.splice('), 'this.tabs = BP_TABS;'].join('\n'), c);
+// how: 'store' (AltStore or SideStore installs the games), 'inside' (the launcher does), '' on Android.
+function bpTabs(how) {
+  const c = vm.createContext({ IOS: !!how, hands: () => how === 'store', N_: (s) => s, t: String });
+  vm.runInContext([line(phone, 'const BP_TABS = '), line(phone, 'const bpTabOf = '), line(phone, 'if (IOS) BP_TABS.splice('), line(phone, 'const bpTabName = '), 'this.tabs = BP_TABS.map(([k, n]) => [k, bpTabName(k, n)]);'].join('\n'), c);
   return [...c.tabs].map(([k, n]) => `${k}:${n}`);
 }
 
-test('an iPhone\'s Big Picture has no Saves, and its Downloads is the updates', () => {
-  assert.deepEqual(bpTabs(true), ['home:Home', 'library:Library', 'catalog:Catalog', 'downloads:Updates', 'ach:Achievements', 'settings:Settings']);
-  assert.deepEqual(bpTabs(false), ['home:Home', 'library:Library', 'catalog:Catalog', 'downloads:Downloads', 'saves:Saves', 'ach:Achievements', 'settings:Settings']);
+test('an iPhone\'s Big Picture has no Saves, and its Downloads is the updates when a store installs the games', () => {
+  assert.deepEqual(bpTabs('inside'), ['home:Home', 'library:Library', 'catalog:Catalog', 'downloads:Downloads', 'ach:Achievements', 'settings:Settings']);
+  assert.deepEqual(bpTabs('store'), ['home:Home', 'library:Library', 'catalog:Catalog', 'downloads:Updates', 'ach:Achievements', 'settings:Settings']);
+  assert.deepEqual(bpTabs(''), ['home:Home', 'library:Library', 'catalog:Catalog', 'downloads:Downloads', 'saves:Saves', 'ach:Achievements', 'settings:Settings']);
 });
 
-// phone.js's Big Picture Settings, as drawn on `os`.
-function bpSettings(ios, device = 'iPhone') {
+// What the Settings rows ask of ios.js. `part` false: an app built without the games part.
+const iosGames = (how, part = true) => ({ noPart: () => !part, hands: () => how === 'store', store: () => (how === 'store' ? 'sidestore' : ''), line: () => 'Ready until March 1, 2027' });
+
+// phone.js's Big Picture Settings, with the games installed as `how` says.
+function bpSettings(how, device = 'iPhone', part = true) {
+  const ios = !!how;
   const start = phone.indexOf('  function bpSettings(');
   const pref = new Proxy({}, { get: () => () => '' });
   const c = vm.createContext({
     S: { account: {}, settings: {} }, esc: String, t: String, tf: String, tn: () => '', ic: () => '',
     GLYPHS: [['', 'Automatic']], LANGS: [], ui: () => ({}), updatesList: () => [], pref,
     SIZE_LABELS: [''], SIZE_KEYS: [''], PAD_NAMES: {}, flowOn: () => false, liteLine: () => '', engine: () => '',
-    IOS: ios, IOS_STORES: [['altstore', 'AltStore'], ['sidestore', 'SideStore']], iosStore: () => 'sidestore',
+    IOS: ios, hands: () => how === 'store', iosStore: () => (how === 'store' ? 'sidestore' : ''), iosStoreName: () => 'SideStore',
     DEVICE: ios ? device : '',
-    window: {},
+    window: { iosGames: iosGames(how, part) },
   });
   c.tf = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => values[k]);
   // The words the phone layout's Settings use, so both say the same on each system.
   for (const name of ['langAuto', 'usageLine', 'statsLine', 'resetLine']) vm.runInContext(line(phone, `const ${name} = `), c);
-  vm.runInContext(`${phone.match(/^ {2}const sw = .*$/m)[0]}\n${phone.slice(start, phone.indexOf('\n  }\n', start) + 4)}`, c);
+  vm.runInContext(`${phone.match(/^ {2}const sw = .*$/m)[0]}\n${fn(phone, 'iosRows', '  ')}\n${phone.slice(start, phone.indexOf('\n  }\n', start) + 4)}`, c);
   return c.bpSettings();
 }
 
-test('its Settings leave out what an iPhone can\'t do, and say which app installs the games', () => {
-  const ios = bpSettings(true);
+test('its Settings leave out what an iPhone can\'t do, and say what installs the games', () => {
+  const ios = bpSettings('inside');
   assert.doesNotMatch(ios, /data-act="self-upd"/);
   assert.doesNotMatch(ios, /data-act="find-recomps"/);
-  assert.match(ios, /data-act="iosstore-roll"[^>]*>.*Install With.*<b class="val">SideStore<\/b>/);
+  assert.match(ios, /data-act="ios-with"[^>]*>.*Install With.*RecompLauncher/);
+  assert.match(ios, /data-act="ios-setup"[^>]*>.*Game Signing.*Ready until March 1, 2027/);
+  // A store signs its games itself. Without the games part there's nothing to pick.
+  const store = bpSettings('store');
+  assert.match(store, /data-act="ios-with"[^>]*>.*Install With.*SideStore/);
+  assert.doesNotMatch(store, /Game Signing/);
+  assert.doesNotMatch(bpSettings('store', 'iPhone', false), /Install With|Game Signing/);
   for (const k of ['bpstyle-roll', 'padmode-roll']) assert.match(ios, new RegExp(`data-act="${k}"`), k);
-  const droid = bpSettings(false);
+  const droid = bpSettings('');
   assert.match(droid, /data-act="self-upd"/);
   assert.match(droid, /data-act="find-recomps"/);
-  assert.doesNotMatch(droid, /iosstore-roll/);
+  assert.doesNotMatch(droid, /Install With|Game Signing/);
 });
 
 test('its Settings say what the phone layout\'s say on an iPhone and an iPad', () => {
-  const ios = bpSettings(true);
-  assert.match(ios, /The app that installs your games on this iPhone/);
-  assert.match(bpSettings(true, 'iPad'), /The app that installs your games on this iPad/);
-  assert.match(bpSettings(true, 'iPad'), /<b class="val">Same as Your iPad<\/b>/);
-  // Nothing an iPhone can't see or do: a game being played, the phone's parts, saves.
-  assert.doesNotMatch(ios, /data-sw="revask"/);
-  assert.doesNotMatch(ios, /Your phone's model|being played|saves stay|Same as Your Phone/);
-  assert.match(ios, /Every setting goes back to how it started\. Your games stay\./);
-  const droid = bpSettings(false);
+  const ios = bpSettings('inside'), store = bpSettings('store');
+  assert.match(bpSettings('inside', 'iPad'), /<b class="val">Same as Your iPad<\/b>/);
+  for (const page of [ios, store]) assert.doesNotMatch(page, /Your phone's model|being played|Same as Your Phone/);
+  assert.match(ios, /data-sw="revask"/);
+  assert.match(ios, /Every setting goes back to how it started\. Your games and saves stay\./);
+  // Nothing the launcher can't see: a game on the Home Screen being played, and its saves.
+  assert.doesNotMatch(store, /data-sw="revask"/);
+  assert.match(store, /Every setting goes back to how it started\. Your games stay\./);
+  const droid = bpSettings('');
   assert.match(droid, /data-sw="revask"/);
   assert.match(droid, /Your phone's model, which games you play/);
   assert.match(droid, /<b class="val">Same as Your Phone<\/b>/);
   assert.match(droid, /Your games and saves stay\./);
 });
 
-// tv.js's Settings page (the big-screen Big Picture), as drawn on `os`.
-function tvSettings(os) {
+// tv.js's Settings page (the big-screen Big Picture), as drawn on `os`, with the games installed as
+// `how` says on an iPhone.
+function tvSettings(os, how = '', part = true) {
   const c = vm.createContext({
     sponsAccountOff: () => false,
-    S: { os, settings: { ui: { ios_store: 'sidestore' } }, libs: [], library: {}, owned: {}, steam: false },
+    S: { os, settings: { ui: {} }, libs: [], library: {}, owned: {}, steam: false },
     t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s, sub) => `${s}|${sub}`,
@@ -294,18 +310,28 @@ function tvSettings(os) {
     touchHere: () => true,
   });
   c.window = c;
+  c.iosGames = iosGames(how, part);
   c.monitorPicked = () => ''; c.monitorName = () => '';
-  vm.runInContext([line(tv, 'const IOS_STORES = '), line(tv, 'const iosStoreNow = '), line(tv, 'const iosStoreRow = '), fn(tv, 'pageSettings', '  ')].join('\n'), c);
+  vm.runInContext([line(tv, 'const IOS_STORES = '), line(tv, 'const iosWith = '), line(tv, 'const iosWithNow = '), tv.match(/^ {2}const iosRows = \(\) => \{[^]*?^ {2}\};/m)[0], fn(tv, 'pageSettings', '  ')].join('\n'), c);
   return c.pageSettings();
 }
 
-test('the big-screen Big Picture\'s Settings on an iPad: no PC settings, nothing an iPhone can\'t do, and the store', () => {
-  const html = tvSettings('ios');
-  for (const gone of ['Start in Big Picture mode', 'Close to tray', 'Discord status', 'Controller as a Mouse', 'Monitor', 'Auto-Install', 'Update All Games Automatically', 'Back up saves before updates', 'data-tvact="storage"', 'data-tvact="saves"']) {
+test('the big-screen Big Picture\'s Settings on an iPad: no PC settings, nothing an iPhone can\'t do, and what installs the games', () => {
+  const html = tvSettings('ios', 'inside');
+  for (const gone of ['Start in Big Picture mode', 'Close to tray', 'Discord status', 'Controller as a Mouse', 'Monitor', 'Auto-Install', 'Back up saves before updates', 'data-tvact="storage"', 'data-tvact="saves"']) {
     assert.ok(!html.includes(gone), gone);
   }
-  assert.match(html, /data-tvact="iosstore"[^>]*data-val="SideStore"/);
-  assert.match(html, /<span class="on">SideStore<\/span>/);
+  assert.match(html, /data-tvact="ioswith"[^>]*data-val="RecompLauncher"/);
+  assert.match(html, /<span class="on">RecompLauncher<\/span><span class="">AltStore<\/span><span class="">SideStore<\/span>/);
+  assert.match(html, /data-tvact="iossign">.*Ready until March 1, 2027/);
+  const store = tvSettings('ios', 'store');
+  assert.match(store, /<span class="on">SideStore<\/span>/);
+  assert.ok(!store.includes('Game Signing'));
+  // The launcher updates the games it holds. A store asks the player each time.
+  assert.ok(html.includes('Update All Games Automatically'));
+  assert.ok(!store.includes('Update All Games Automatically'));
+  // Without the games part it's only which store.
+  assert.ok(!tvSettings('ios', 'store', false).includes('>RecompLauncher</span>'));
   for (const kept of ['Controller Test', 'data-tvact="bpstyle"', 'Leave Big Picture mode', 'The phone layout, for playing with your fingers', 'Notifications', 'Ask After Playing']) {
     assert.ok(html.includes(kept), kept);
   }
@@ -341,7 +367,7 @@ function iosPlayer(opens) {
     did.push(`${cmd}:${args.id}`);
     return opens() ? Promise.resolve() : Promise.reject(new Error('not opened'));
   };
-  const c = vm.createContext({ STARTING: new Set(), invoke, home: (id) => did.push(`home:${id}`) });
+  const c = vm.createContext({ S: { library: { inside: { inside: true } } }, window: { iosGames: { play: (id) => did.push(`inside:${id}`) } }, STARTING: new Set(), invoke, home: (id) => did.push(`home:${id}`) });
   vm.runInContext(fn(app, 'iosPlay'), c);
   return { did, play: (id) => c.iosPlay(id, c.home) };
 }
@@ -350,6 +376,12 @@ test('Play on an iPhone opens the game, and says nothing more when it opened', a
   const p = iosPlayer(() => true);
   await p.play('zelda');
   assert.deepEqual(p.did, ['play:zelda']);
+});
+
+test('Play on a game inside the launcher starts it there, and never looks on the Home Screen', async () => {
+  const p = iosPlayer(() => false);
+  await p.play('inside');
+  assert.deepEqual(p.did, ['inside:inside']);
 });
 
 test('Play on an iPhone says where the game is when it didn\'t open', async () => {
@@ -396,20 +428,6 @@ test('Play in the phone layout and its Big Picture opens the game on an iPhone, 
   assert.deepEqual(run(false), ['play:zelda']);
   // Every Play button of the layout is that one action.
   assert.equal(phone.match(/iosPlay\(/g).length, 1);
-});
-
-test('the store is asked for by whichever layout is up', () => {
-  const run = (phoneOn, store) => {
-    const did = [];
-    const c = vm.createContext({ IOS: true, P: { on: phoneOn }, iosStore: () => store, iosStoreSheet: (id, tag) => did.push(`phone:${id}:${tag}`), window: { tvIosStore: (id, tag) => did.push(`tv:${id}:${tag}`) } });
-    const at = phone.indexOf('  window.iosInstallGate = ');
-    vm.runInContext(phone.slice(at, phone.indexOf('\n  };\n', at) + 5), c);
-    return [c.window.iosInstallGate('zelda', 'v2'), did];
-  };
-  assert.deepEqual(run(true, ''), [false, ['phone:zelda:v2']]);
-  assert.deepEqual(run(false, ''), [false, ['tv:zelda:v2']]);
-  // Once picked, installs go straight through.
-  assert.deepEqual(run(false, 'altstore'), [true, []]);
 });
 
 // ---------- sounds ----------

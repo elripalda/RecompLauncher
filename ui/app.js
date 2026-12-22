@@ -11906,8 +11906,9 @@ async function act(el, e) {
 
 document.addEventListener('click', (e) => {
   // The phone layout answers its own taps (phone.js). Its buttons share names with these (play,
-  // install, back), so a tap there would also run the desktop's action.
-  if (e.target.closest && e.target.closest('#phone')) return;
+  // install, back), so a tap there would also run the desktop's action. Asked of the tap's own way up
+  // the page: a button whose sheet has just been put away isn't inside the layout anymore.
+  if (e.composedPath().some((x) => x.id === 'phone')) return;
   if (!e.target.closest('.menu')) closeMenu();
   if (!e.target.closest('.ds-more-w') && !e.target.closest('.dropmenu') && $('#dstick .ds-panel:not([hidden])')) stickPanel(false);
   const link = e.target.closest('[data-url]:not([data-act])');

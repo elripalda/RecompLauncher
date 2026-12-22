@@ -1403,6 +1403,8 @@ body.idle .ph-saver .ps-pic.drift,body.unfocused .ph-saver .ps-pic.drift{animati
 .ps-dots i.on{width:16px;background:#F4F8FC}
 #phone.ph-lite .ph-saver,#phone.ph-lite .ph-saver *{transition:none!important}
 
+@keyframes ios-start{from{transform:translateX(-110%)}to{transform:translateX(280%)}}
+
 /* ---------- iPhone ---------- */
 /* The page is the app, so it's held like one: it can't be scrolled or stretched as a whole (its lists
    keep their own momentum and bounce), a double tap doesn't zoom, text keeps the size it's given, and a
@@ -1430,3 +1432,32 @@ html.ios .ph-mini,html.ios .ph-land .ph-mini{bottom:calc(var(--bar) + 10px)}
 html.ios .ph-side .ph-mini{bottom:calc(var(--sb) + 26px)}
 /* Side by side the bar runs under the game's page too. */
 html.ios #phone.ph-panes .ph-gpb{padding-bottom:calc(var(--bar) + 30px)}
+
+/* A sheet's buttons are at the bottom of the screen: what the launcher says meanwhile goes at the top. */
+html.ios body.phone-on:has(.ph-sheet.on) #toasts{top:calc(var(--anb-pt,0px) + 14px);bottom:auto}
+
+/* Setting games up (ios.js): its text, and the steps with their numbers in the launcher's colour. */
+html.ios .ph-igsheet{padding-top:10px}
+html.ios .ph-igsheet .ph-ei{margin-bottom:10px}
+html.ios .ph-igt{font-size:15px;line-height:1.55;color:var(--mut);margin:8px 0 0}
+html.ios .ph-ftsbody>.ph-igt{margin:0}
+html.ios .ph-igs{list-style:none;margin:14px 0 4px;padding:0;display:flex;flex-direction:column;gap:12px;counter-reset:igs}
+html.ios .ph-igs li{counter-increment:igs;position:relative;min-height:26px;padding-inline-start:38px;font-size:14.5px;line-height:26px}
+html.ios .ph-igs li::before{content:counter(igs);position:absolute;inset-inline-start:0;top:0;width:26px;height:26px;border-radius:99px;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--p3);color:var(--acc)}
+html.ios .ph-igsheet .ph-ftsok{margin-top:14px;line-height:1.45}
+html.ios .ph-ftsok .ph-ic,html.ios .ph-ftsok .ph-spin{flex:none}
+html.ios .ph-igmore{max-height:120px;overflow:auto;margin:0 0 16px;padding:10px 12px;border-radius:12px;background:var(--p2);font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+html.ios .ph-btn.sec.red{color:#e5484d}
+
+/* Play on an iPhone: the game's cover until iOS opens the launcher again as the game. It covers the
+   phone layout and both Big Pictures, so it's laid out by the screen and not by either's scale. */
+html.ios .ios-start{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:#050608;color:#fff;opacity:0;transition:opacity 240ms ease-out}
+html.ios .ios-start.on{opacity:1}
+html.ios .ios-start .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(28px) brightness(.42);transform:scale(1.12)}
+html.ios .ios-start .in{position:relative;display:flex;flex-direction:column;align-items:center;gap:2.8vmin;padding:0 24px;text-align:center;transform:scale(.96);transition:transform 420ms cubic-bezier(.22,1,.36,1)}
+html.ios .ios-start.on .in{transform:none}
+html.ios .ios-start .cv{height:50vmin;max-width:60vw;border-radius:2.6vmin;object-fit:contain;box-shadow:0 24px 70px rgba(0,0,0,.6);margin-bottom:1vmin}
+html.ios .ios-start b{font-size:5vmin;line-height:1.2;max-width:80vw}
+html.ios .ios-start small{font-size:3.2vmin;color:rgba(255,255,255,.72)}
+html.ios .ios-start .bar{width:38vmin;height:1vmin;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden}
+html.ios .ios-start .bar i{display:block;width:40%;height:100%;border-radius:9px;background:linear-gradient(90deg,#34F2E8,#377BB6);animation:ios-start 1.1s ease-in-out infinite}

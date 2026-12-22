@@ -143,6 +143,7 @@ test('covers in the shelf, the rows and the grid are asked for at the size the p
 
 // ---------- what an iPhone can't see or do ----------
 const played = (g) => (!g || !g.last_played ? 'Not played yet' : `${g.played_secs} s`);
+const having = (how) => Object.fromEntries(Object.entries(lib).map(([k, g]) => [k, Object.assign({ inside: how === 'inside' }, g)]));
 const lib = { a: { id: 'a', version: '1.2', tag: 'v1.2', last_played: 0 }, b: { id: 'b', version: '2.0', last_played: 50, played_secs: 90 } };
 
 function facts(ios) {
@@ -158,29 +159,33 @@ test('Cover Flow never says Not played yet on an iPhone, which can\'t see a game
 });
 
 // Home's rows as phone.js's bpRows draws them, each as "key|title|game:line ...".
-function rows(ios) {
+// how: 'store' (AltStore or SideStore installs the games), 'inside' (the launcher does), '' on Android.
+function rows(how) {
   const apps = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   const c = vm.createContext({
-    IOS: ios, S: { library: lib }, N_: (s) => s, t: String, tf, esc: String, playedFor: played, verText: (v) => 'v' + v,
+    IOS: !!how, hands: () => how === 'store', S: { library: having(how) }, N_: (s) => s, t: String, tf, esc: String, playedFor: played, verText: (v) => 'v' + v,
     pool: () => apps, mineList: () => apps.slice(0, 2), savedItems: () => [], forOS: () => true, ranked: () => [], recentlyUpdated: () => [],
     byNew: () => 0, byDl: () => 0, shownRows: () => ['cont'], bpDockWide: () => false, listLine: () => '',
     bpCover: (a, key, sub) => `${a.id}:${sub}`,
   });
-  vm.runInContext(`${line('const ROW_TITLE = ')}\n${line('const mineLine = ')}\n${fn('bpRows')}`, c);
+  vm.runInContext(`${line('const lately = ')}\n${line('const ROW_TITLE = ')}\n${line('const mineLine = ')}\n${fn('bpRows')}`, c);
   const html = c.bpRows();
   return [(html.match(/<h3>(.*?)<\/h3>/) || [])[1], (html.match(/data-key="line:cont">(.*?)<\/div>/) || [])[1]];
 }
 
-test('Home\'s first row is every game of the player\'s on an iPhone, with its version', () => {
-  assert.deepEqual(rows(true), ['Your Games', 'a:Version v1.2b:Version v2.0']);
-  // Android: the games played, with how long.
-  assert.deepEqual(rows(false), ['Continue Playing', 'b:90 s']);
+test('Home\'s first row is the games played, with how long', () => {
+  for (const how of ['inside', '']) assert.deepEqual(rows(how), ['Continue Playing', 'b:90 s']);
+});
+
+test('with a store installing the games it\'s every one of them, with its version', () => {
+  assert.deepEqual(rows('store'), ['Your Games', 'a:Version v1.2b:Version v2.0']);
 });
 
 // A game's menu as phone.js's bpMenuHTML draws it: the words on its rows.
-function menu(ios, state, own = false) {
+function menu(how, state, own = false) {
   const c = vm.createContext({
-    IOS: ios, S: { library: state === 'get' ? {} : lib, reports: {} }, bp: { game: '' }, t: String, esc: String, ic: () => '',
+    IOS: !!how, inside: () => how === 'inside' && state !== 'get', isBusy: () => false,
+    S: { library: state === 'get' ? {} : having(how), reports: {} }, bp: { game: '' }, t: String, esc: String, ic: () => '',
     stateOf: () => state, reviewable: () => false, myReviewOf: () => null, isSaved: () => false, ownApp: () => own, revLoad: () => {},
     coverBox: () => '', verText: String, sizeOf: () => '',
   });
@@ -189,28 +194,29 @@ function menu(ios, state, own = false) {
 }
 
 test('a game\'s menu says what the phone layout\'s says on an iPhone', () => {
-  assert.deepEqual(menu(true, 'get'), ['Get', 'Details', 'Save for Later']);
-  assert.deepEqual(menu(false, 'get'), ['Install', 'Details', 'Save for Later']);
-  // The launcher only takes a game out of its Library there, and can send it to the store again.
-  assert.deepEqual(menu(true, 'installed'), ['Play', 'Get Again', 'Details', 'Remove From Library']);
-  assert.deepEqual(menu(false, 'installed'), ['Play', 'Details', 'Uninstall']);
-  assert.deepEqual(menu(false, 'installed', true), ['Play', 'Details', 'Remove From Library']);
+  for (const how of ['inside', 'store']) assert.deepEqual(menu(how, 'get'), ['Get', 'Details', 'Save for Later']);
+  assert.deepEqual(menu('', 'get'), ['Install', 'Details', 'Save for Later']);
+  assert.deepEqual(menu('inside', 'installed'), ['Play', 'Details', 'Add Game Files', 'Uninstall']);
+  // One a store installed is only taken out of the Library, and can be sent to the store again.
+  assert.deepEqual(menu('store', 'installed'), ['Play', 'Get Again', 'Details', 'Remove From Library']);
+  assert.deepEqual(menu('', 'installed'), ['Play', 'Details', 'Uninstall']);
+  assert.deepEqual(menu('', 'installed', true), ['Play', 'Details', 'Remove From Library']);
   assert.match(phone, /case 'ios-again':/);
 });
 
-function updates(ios) {
+function updates(how) {
   const c = vm.createContext({
-    IOS: ios, S: { jobs: {}, paused: {} }, t: String, tf, esc: String, ic: () => '', dlIds: () => [], appOf: () => null,
+    IOS: !!how, hands: () => how === 'store', S: { jobs: {}, paused: {} }, t: String, tf, esc: String, ic: () => '', dlIds: () => [], appOf: () => null,
     updatesList: () => [{ id: 'a' }, { id: 'b' }], lrow: (a) => `<row ${a.id}>`, verText: String, sizeOf: () => '', dlRow: () => '',
   });
   vm.runInContext(fn('bpDownloads'), c);
   return c.bpDownloads();
 }
 
-test('an iPhone updates one game at a time: no Update All there', () => {
-  assert.doesNotMatch(updates(true), /update-all/);
-  assert.match(updates(true), /<row a>.*<row b>/s);
-  assert.match(updates(false), /data-act="update-all"/);
+test('a store updates one game at a time: no Update All there', () => {
+  assert.doesNotMatch(updates('store'), /update-all/);
+  assert.match(updates('store'), /<row a>.*<row b>/s);
+  for (const how of ['inside', '']) assert.match(updates(how), /data-act="update-all"/);
 });
 
 test('an empty Library says Get on an iPhone in both layouts', () => {

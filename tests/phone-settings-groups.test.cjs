@@ -33,11 +33,13 @@ test('a setting that changes other rows draws the open page again', () => {
 });
 
 test('every language has the groups\' lines', () => {
-  const lines = [...phone.matchAll(/line: N_\('((?:[^'\\]|\\.)*)'\)/g)].map((m) => m[1].replace(/\\'/g, "'"));
+  const groups = slice('  const SET_GROUPS = [', '  const SET_SPLIT = ');
+  const lines = [...groups.matchAll(/line: (.*) \},/g)].map((m) => [...m[1].matchAll(/N_\('((?:[^'\\]|\\.)*)'\)/g)].map((x) => x[1].replace(/\\'/g, "'")));
   assert.equal(lines.length, 8);
+  assert.ok(lines.every((l) => l.length));
   for (const f of langs) {
     const j = JSON.parse(fs.readFileSync(path.join(__dirname, '../ui/i18n', f), 'utf8'));
-    for (const l of lines) assert.ok(j[l], `${f}: ${l}`);
+    for (const l of lines.flat()) assert.ok(j[l], `${f}: ${l}`);
   }
 });
 

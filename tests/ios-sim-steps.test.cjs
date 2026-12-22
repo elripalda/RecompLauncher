@@ -29,11 +29,12 @@ function element(found = {}, more = {}) {
   return el;
 }
 
-// A game's page with a Get button. Pressing Get brings up the sheet that asks which store
-// installs the games, as on an iPhone with no store picked yet.
-function gamePage(picked) {
-  const stores = ['altstore', 'sidestore'].map((store) => element({}, { dataset: { store, act: 'ios-store' } }));
-  const sheet = element({ '[data-act="ios-store"]': stores });
+// A game's page with a Get button. Pressing Get brings up the sheet that sets games up, as on an
+// iPhone where that hasn't been done yet. picked: the store that installs the games, ready: they're
+// set up.
+function gamePage(picked, ready = false) {
+  const ways = ['how:altstore', 'how:sidestore'].map((k) => element({}, { dataset: { k, act: 'ios-set' } }));
+  const sheet = element({ '[data-act="ios-set"], [data-act="ios-store"]': ways });
   const get = element({}, { onTap: () => sheet.classList.add('on') });
   const gp = element({ '[data-act="install"]': [get], '[data-cta]': [element({}, { text: 'Get' })] }, { classes: ['on'] });
   // `inPhone` is what the phone layout finds in itself: a test adds to it (first-time setup, say).
@@ -44,9 +45,9 @@ function gamePage(picked) {
     querySelectorAll: () => [],
     getAnimations: () => [],
   };
-  const window = { orientation: 0 };
-  const page = { document, window, S: { settings: { ui: { ios_store: picked } } }, innerWidth: 393, innerHeight: 852, getComputedStyle: () => ({ display: 'block', visibility: 'visible' }), requestAnimationFrame: (fn) => setTimeout(fn, 0) };
-  return { page, get, stores, inPhone };
+  const window = { orientation: 0, iosGames: { store: () => picked, ready: () => ready } };
+  const page = { document, window, S: { settings: { ui: {} } }, innerWidth: 393, innerHeight: 852, getComputedStyle: () => ({ display: 'block', visibility: 'visible' }), requestAnimationFrame: (fn) => setTimeout(fn, 0) };
+  return { page, get, ways, inPhone };
 }
 
 // First-time setup on its `step` page, over the page above. Its last button moves it on: to the
@@ -75,21 +76,27 @@ function runCode(code, page, args = {}) {
 }
 const runStep = (name, page, args) => runCode(steps.code(name), page, args);
 
-test('the Get sheet step presses Get once and never a store', async () => {
-  const { page, get, stores } = gamePage('');
+test('the Get sheet step presses Get once and nothing on the sheet', async () => {
+  const { page, get, ways } = gamePage('');
   const got = await runStep('get-sheet', page);
-  assert.deepEqual(got.stores, ['altstore', 'sidestore']);
+  assert.deepEqual(got.ways, ['how:altstore', 'how:sidestore']);
   assert.equal(get.taps, 1);
-  assert.deepEqual(stores.map((s) => s.taps), [0, 0]);
+  assert.deepEqual(ways.map((s) => s.taps), [0, 0]);
   assert.equal(got.at.sheet, true);
 });
 
 test('with a store already picked, Get would send the game to it: the step leaves Get alone', async () => {
-  const { page, get, stores } = gamePage('sidestore');
+  const { page, get } = gamePage('sidestore');
   const got = await runStep('get-sheet', page);
   assert.match(got.skipped, /a store is already picked \(sidestore\)/);
   assert.equal(get.taps, 0);
-  assert.deepEqual(stores.map((s) => s.taps), [0, 0]);
+});
+
+test('with games set up already, Get would install the game: the step leaves Get alone', async () => {
+  const { page, get } = gamePage('', true);
+  const got = await runStep('get-sheet', page);
+  assert.match(got.skipped, /games are set up already/);
+  assert.equal(get.taps, 0);
 });
 
 test('a step on a page that isn\'t the phone layout says so instead of guessing', async () => {

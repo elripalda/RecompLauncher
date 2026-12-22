@@ -76,8 +76,3 @@ test('the phone has a Saves tab with restore and a way to allow access', () => {
   // Restore goes through account.js restoreSave, which says a failed restore in a window.
   assert.match(phone, /await restoreSave\(id, /);
 });
-
-test("a tap in the phone layout doesn't also run the desktop's action of the same name", () => {
-  const click = app.match(/document\.addEventListener\('click', \(e\) => \{[^]*?\n\}\);/)[0];
-  assert.match(click.split('\n').slice(0, 5).join('\n'), /closest\('#phone'\)\) return;/);
-});

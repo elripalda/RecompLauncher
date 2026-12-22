@@ -25,13 +25,16 @@ On each Mac (the one the test app is built on, and the one with the next Xcode):
    setup, which a fresh install opens over Home, and walks the screens (`steps.cjs`). Each step goes
    where a player would, through the page's own click handling, waits until the page says it's there
    and has stopped moving, and only then is the picture taken.
-5. Puts the pictures and logs on the results branch (`publish.cjs`) and keeps them with the run.
+5. Before the tour, plays real games in the app on one more simulator (`play.cjs`): first-time setup
+   with a certificate made up for the test, Get, Play, back in the launcher, Uninstall. Its pictures
+   and what worked are in `play/`.
+6. Puts the pictures and logs on the results branch (`publish.cjs`) and keeps them with the run.
 
 The steps: the start-up (first moment, after a second, the start-up screen, what shows once it has
 gone), each page of first-time setup, Home, Home scrolled, Catalog, the first game's page, its Get
 sheet, Library, Achievements, Settings, each of Settings' pages, Search, Search with a few letters
 typed, Home sideways, Big Picture mode, and the big-screen Big Picture (below). The Get sheet is
-only looked at: no store is ever pressed, so nothing is sent anywhere. The data is real: the
+only looked at: nothing on it is pressed. The data is real: the
 catalog comes from recomplauncher.com.
 
 The big-screen Big Picture is the one an iPad has, and an iPhone when Settings > Big Picture Style

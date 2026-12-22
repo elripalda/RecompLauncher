@@ -10,7 +10,6 @@
   'use strict';
   if (window.__RL_OS__ !== 'ios') return;
   const T = window.__TAURI__;
-  const DEVICE = /iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : 'iPad';
   const STORES = { altstore: 'AltStore', sidestore: 'SideStore' };
   // The core's two answers that mean "set games up first" (ios_games.rs), and the one for a game
   // whose files didn't come back with the iPhone's backup.
@@ -22,9 +21,10 @@
 
   // at: '' (nothing going on), 'store' (the store was opened), 'test' (a certificate is being tried),
   // 'no' (it didn't work: why). how: what signed the launcher, picked by the player when it can't be
-  // read. want: the game to get or play once it's set up. again: the certificate it had stopped working.
+  // read ('' while they're asked, null before that: a store that's here on its own is taken for it).
+  // want: the game to get or play once it's set up. again: the certificate it had stopped working.
   // redo: the player is setting it up once more, with one that works.
-  const G = { st: null, at: '', why: '', how: '', want: null, again: false, redo: false, asked: 0 };
+  const G = { st: null, at: '', why: '', how: null, want: null, again: false, redo: false, asked: 0 };
   // The game the player is coming back from ({ id, big: was it started in Big Picture }): the launcher
   // opens again where Play was pressed. Kept half a day, so one left for good isn't gone back to.
   const FROM = 'ios-from';
@@ -50,7 +50,7 @@
   const hands = () => !!store() || noPart();
   const ready = () => !!G.st && G.st.certificate === true && !G.again;
   // What signed the launcher, as far as it's known.
-  const signer = () => (G.st && STORES[G.st.store] ? G.st.store : G.how);
+  const signer = () => { const st = G.st || {}; return STORES[st.store] ? st.store : G.how !== null ? G.how : STORES[st.guess] ? st.guess : ''; };
 
   function redraw() {
     const l = shown();
@@ -67,7 +67,7 @@
 
   // ---------- the set-up ----------
   const WHY = {
-    store: () => tf('{store} didn\'t open. Check that it\'s on this {device} and up to date, then try again.', { store: STORES[signer()] || 'AltStore', device: DEVICE }),
+    store: () => tf('{store} didn\'t open. Check that it\'s on this {device} and up to date, then try again.', { store: STORES[signer()] || 'AltStore', device: window.iosDevice }),
     password: () => t('That password doesn\'t open the certificate. Try again.'),
     team: () => t('That certificate belongs to another Apple ID than the one RecompLauncher was signed with. Use the same one.'),
     'bad-certificate': () => (signer() === 'own' || !signer() ? t('iOS doesn\'t accept that certificate for this app. Use the one RecompLauncher was signed with.')
@@ -96,7 +96,7 @@
         acts: [['how:altstore', t('With AltStore'), true], ['how:sidestore', t('With SideStore')], ['how:own', t('With My Own Certificate')]] };
     }
     if (by === 'own') {
-      return { title: t('Use Your Certificate'), text: tf('Pick the .p12 file RecompLauncher was signed with, then type its password. It stays on this {device} and signs your games here.', { device: DEVICE }), no,
+      return { title: t('Use Your Certificate'), text: tf('Pick the .p12 file RecompLauncher was signed with, then type its password. It stays on this {device} and signs your games here.', { device: window.iosDevice }), no,
         acts: [['pick', t('Choose the File'), true], ['how:', t('I Installed It Another Way')]] };
     }
     const s = STORES[by];
@@ -115,7 +115,7 @@
   function took(r) {
     G.at = r && r.ok ? '' : 'no';
     G.why = r && r.ok ? '' : (r || {}).why || '';
-    if (r && r.ok) { G.again = false; G.redo = false; G.how = ''; }
+    if (r && r.ok) { G.again = false; G.redo = false; G.how = null; }
     return look().then(() => { redraw(); if (r && r.ok) carryOn(); });
   }
   // The game that was waiting for it, once the player has seen that it worked.
@@ -131,7 +131,7 @@
   }
 
   async function act(k) {
-    if (k.startsWith('how:')) { G.how = k.slice(4); G.at = ''; if (!G.how && G.st) G.st.store = ''; return redraw(); }
+    if (k.startsWith('how:')) { G.how = k.slice(4); G.at = ''; return redraw(); }
     if (k === 'redo') { G.redo = true; G.at = ''; return redraw(); }
     if (k === 'store') {
       G.at = 'store';
@@ -279,14 +279,16 @@
 
   // ---------- a game's files ----------
   // The player's own copy, or anything else a game reads: picked in iOS's own file browser and put
-  // in the game's folder.
+  // in the game's folder. Answers whether any went in.
   async function addFiles(id) {
     try {
       const r = await ask('files', { game: id });
       const n = (r.names || []).length, name = (S.library[id] || {}).name || '';
       toast(n === 1 ? tf('{file} is with {name} now.', { file: r.names[0], name }) : tf('{n} files are with {name} now.', { n, name }));
       if (r.missed) toast(tn(r.missed, '1 file couldn\'t be copied.', '{n} files couldn\'t be copied.'), true);
+      return n > 0;
     } catch (e) { if (!/cancel/i.test(said(e))) fail(e); }
+    return false;
   }
   const showFiles = (id) => ask('show', { game: id }).then((r) => { if (!(r && r.ok)) toast(t('The Files app didn\'t open.'), true); }, fail);
 

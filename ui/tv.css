@@ -1480,3 +1480,9 @@ body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.stil
 /* Settings > Plugins: the update dot on a row, and what a plugin can do in its sheet. */
 .tv-item .k .plug-dot{margin-left:10px;vertical-align:middle}
 .tv-sheet-in ul.plug-perms{margin:0 0 14px;padding-left:28px;display:grid;gap:4px}
+
+/* iPhone: setting games up, and what's said after one (tv.js iosSet, iosTell). */
+.tv-sheet.ios h3{white-space:normal;line-height:1.15}
+.tv-sheet.ios .tv-sreq-steps li::marker{color:var(--acc)}
+/* What a game or iOS said when the game closed by itself (tv.js iosTell). */
+.tv-igmore{max-height:180px;overflow:auto;margin:0 0 18px;padding:12px 16px;border-radius:12px;background:rgba(255,255,255,.06);font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word}

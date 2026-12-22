@@ -17,7 +17,7 @@
 typedef void (^RLDone)(NSDictionary *answer, NSString *error);
 typedef void (^RLStep)(NSDictionary *step);
 
-// Fixed words: the launcher has a sentence for each, in every language (ui/phone.js).
+// Fixed words: the launcher has a sentence for each (src/ios_games.rs), in every language.
 static NSString *const kNoApp = @"no-app";
 static NSString *const kOldSystem = @"old-ios";
 static NSString *const kNotIPhone = @"not-iphone";
@@ -56,6 +56,30 @@ static unsigned long long sizeOf(NSString *dir) {
     return n;
 }
 
+#if TARGET_OS_SIMULATOR
+// A Mac's simulator only loads what says it was built for one. The files of a game made for an
+// iPhone run there too once they say so: that's how the tests play the games players get.
+static void forSimulator(NSString *app) {
+    for (NSString *name in [NSFileManager.defaultManager enumeratorAtPath:app]) {
+        const char *path = [app stringByAppendingPathComponent:name].fileSystemRepresentation;
+        FILE *file = fopen(path, "rb");
+        if (!file) continue;
+        uint32_t magic = 0;
+        BOOL read = fread(&magic, sizeof(magic), 1, file) == 1;
+        fclose(file);
+        if (!read || (magic != MH_MAGIC_64 && magic != FAT_CIGAM)) continue;
+        LCParseMachO(path, false, ^(const char *at, struct mach_header_64 *header, int fd, void *filePtr, uint64_t size) {
+            if (header->magic != MH_MAGIC_64) return;
+            struct load_command *part = (struct load_command *)(header + 1);
+            for (uint32_t i = 0; i < header->ncmds; i++, part = (void *)part + part->cmdsize) {
+                struct build_version_command *built = (void *)part;
+                if (part->cmd == LC_BUILD_VERSION && built->platform == PLATFORM_IOS) built->platform = PLATFORM_IOSSIMULATOR;
+            }
+        });
+    }
+}
+#endif
+
 static UIViewController *topPage(void) {
     UIWindow *window = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -65,6 +89,17 @@ static UIViewController *topPage(void) {
     UIViewController *page = window.rootViewController;
     while (page.presentedViewController && !page.presentedViewController.isBeingDismissed) page = page.presentedViewController;
     return page;
+}
+
+// Which of the two stores is on this iPhone, when it's only one of them.
+static NSString *onlyStore(void) {
+    __block NSMutableArray *here = [NSMutableArray array];
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        for (NSArray *store in @[@[@"altstore", @"altstore-classic://"], @[@"sidestore", @"sidestore://"]]) {
+            if ([UIApplication.sharedApplication canOpenURL:[NSURL URLWithString:store[1]]]) [here addObject:store[0]];
+        }
+    });
+    return here.count == 1 ? here[0] : @"";
 }
 
 @interface RLGames : NSObject <UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
@@ -117,6 +152,9 @@ static RLGames *picking;
     if (until) out[@"until"] = @((long long)until.timeIntervalSince1970);
     Store store = LCUtils.store;
     out[@"store"] = store == SideStore ? @"sidestore" : store == AltStore ? @"altstore" : @"";
+    // Not signed by a store's own hand, or by one that leaves no mark: if just one of them is here,
+    // that's the likely one, and the player can say otherwise.
+    if (store == Unknown) out[@"guess"] = onlyStore();
     out[@"team"] = LCSharedUtils.teamIdentifier ?: @"";
     if (![args[@"last"] boolValue]) return out;
 
@@ -250,6 +288,9 @@ static RLGames *picking;
     // Nothing in these runs inside another app: widgets, watch apps and the store's own seals.
     for (NSString *part in @[@"PlugIns", @"Extensions", @"Watch", @"SC_Info", @"_CodeSignature", @"embedded.mobileprovision"]) [fm removeItemAtPath:[app stringByAppendingPathComponent:part] error:nil];
 
+#if TARGET_OS_SIMULATOR
+    forSimulator(app);
+#endif
     LCAppInfo *info = [[LCAppInfo alloc] initWithBundlePath:app];
     NSString *name = [args[@"name"] isKindOfClass:NSString.class] ? args[@"name"] : game;
     info.relativeBundlePath = [game stringByAppendingPathExtension:@"app"];

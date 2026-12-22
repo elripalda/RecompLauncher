@@ -635,7 +635,7 @@
     const items = v.acts.map(([k, label, main]) => ({ label, icon: main ? 'check' : 'chevR', focus: main, run: () => G.act(k) }));
     const out = { label: v.ok ? t('Done') : t('Not Now'), icon: v.ok ? 'check' : 'close', focus: !!v.ok, run: () => G.closed() };
     if (v.ok) items.unshift(out); else items.push(out);
-    sheet('', items, 'tv-ask', `<h3>${esc(v.title)}</h3><p class="tv-sh-p">${esc(v.text)}</p>${steps}${note}`);
+    sheet('', items, 'tv-ask ios', `<h3>${esc(v.title)}</h3><p class="tv-sh-p">${esc(v.text)}</p>${steps}${note}`);
     TV.sheet.igs = true;
   }
   // A press on the sheet closes it before its step runs, so the next one opens fresh. One that's
@@ -650,7 +650,7 @@
   }
   function iosTell(m) {
     const head = `<h3>${esc(m.title)}</h3><p class="tv-sh-p">${esc(m.text)}</p>${m.more ? `<pre class="tv-igmore" dir="ltr">${esc(m.more)}</pre>` : ''}`;
-    sheet('', m.acts.map(([k, label, main]) => ({ label, icon: k === 'play' ? 'play' : k === 'get' ? 'down' : 'check', focus: main, run: () => window.iosGames.told(k, m.id) })), 'tv-ask', head);
+    sheet('', m.acts.map(([k, label, main]) => ({ label, icon: k === 'play' ? 'play' : k === 'get' ? 'down' : 'check', focus: main, run: () => window.iosGames.told(k, m.id) })), 'tv-ask ios', head);
   }
   if (window.iosGames) {
     window.iosGames.layout({ up: () => TV.on && !TV.booting && !!stage(), big: () => true, open: iosSet, close: () => { if (TV.sheet && TV.sheet.igs) closeSheet(); }, paint: iosPaint, tell: iosTell, pick: iosPickStore, resume: (id) => { if (TV.view !== 'game') go('game', id); } });
@@ -2069,8 +2069,9 @@
           ${head(t('Games and updates'))}
           ${sw('notify', t('Notifications'), t('RecompLauncher updates, developers you follow, games you saved'))}
           ${S.settings.notify ? sw('notify_owned', t('New Recomps for Your Games'), t('When a new recomp comes out for a game you own')) : ''}
-          ${apple ? iosRows() : `${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
-          ${sw('mods_auto_all', t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'))}
+          ${apple ? iosRows() : ''}
+          ${apple && window.iosGames.hands() ? '' : sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
+          ${apple ? '' : `${sw('mods_auto_all', t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'))}
           ${sw('backup_before_update', t('Back up saves before updates'), t('The newest five copies of each game\'s saves'))}
           ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}`}
           ${sw('hide_ai', t('Hide AI-assisted recomps'), t('They won\'t show in the Catalog'))}

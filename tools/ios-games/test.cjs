@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { compareVersions } = require('../ios-sim/devices.cjs');
+const { certificate: makeCertificate } = require('./cert.cjs');
 
 const arg = (name, or = '') => { const at = process.argv.indexOf('--' + name); return at >= 0 ? process.argv[at + 1] || '' : or; };
 const built = path.resolve(arg('built'));
@@ -88,14 +89,7 @@ function unpacked(from, game) {
   return to;
 }
 
-function certificate(name, team, pass) {
-  const at = path.join(out, 'work'); fs.mkdirSync(at, { recursive: true });
-  const f = (e) => path.join(at, `${name}.${e}`);
-  const ssl = '/usr/bin/openssl';
-  execFileSync(ssl, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', f('key'), '-out', f('pem'), '-days', '300', '-subj', `/CN=Apple Development: Test (${team})/OU=${team}/O=Test/C=US`], { stdio: 'pipe' });
-  execFileSync(ssl, ['pkcs12', '-export', '-in', f('pem'), '-inkey', f('key'), '-out', f('p12'), '-passout', `pass:${pass}`], { stdio: 'pipe' });
-  return fs.readFileSync(f('p12')).toString('base64');
-}
+const certificate = (name, team, pass) => makeCertificate(path.join(out, 'work'), name, team, pass);
 
 async function main() {
   const types = JSON.parse(sim(['list', 'devicetypes', '--json'])).devicetypes;
@@ -278,7 +272,7 @@ async function back1(game) {
   check(a.answer && a.answer.last && a.answer.last.state === 'quit', `${game} ended well`, a);
 }
 
-// Folders with a real game's Payload in each, made for the simulator (real.sh).
+// Games from the Catalog (real.sh), a folder with its Payload for each: what a player would get.
 async function realGames(dir) {
   for (const game of fs.readdirSync(dir)) {
     if (!fs.existsSync(path.join(dir, game, 'Payload'))) continue;

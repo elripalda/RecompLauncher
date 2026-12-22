@@ -18,8 +18,9 @@ on:
 permissions:
   contents: write
 
+# By commit: a Mac can be an hour away, and a newer push would send this one to the back of the line.
 concurrency:
-  group: ios-games-${{ github.ref }}
+  group: ios-games-${{ github.sha }}
   cancel-in-progress: true
 
 env:
@@ -72,9 +73,14 @@ jobs:
       - name: Build the test launcher and games
         run: bash tools/ios-games/build.sh "$RUNNER_TEMP/part-sim/Frameworks" "$RUNNER_TEMP/test"
 
+      - name: Get a few real games
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/ios-games/real.sh "$RUNNER_TEMP/real"
+
       - name: Play
         timeout-minutes: 45
-        run: node tools/ios-games/test.cjs --built "$RUNNER_TEMP/test" --out "$OUT"
+        run: node tools/ios-games/test.cjs --built "$RUNNER_TEMP/test" --out "$OUT" --games "$RUNNER_TEMP/real"
 
       - name: Publish the pictures and logs
         if: always()

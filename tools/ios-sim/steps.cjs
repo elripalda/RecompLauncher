@@ -521,28 +521,30 @@ const STEPS = {
     const name = gp.querySelector('h1, h2');
     return await done({ game: id, name: squash(name ? name.innerText : '') });
   `,
-  // The sheet that asks which store installs the games. It is only looked at: nothing here ever
-  // presses a store, so no game is sent anywhere.
+  // The sheet Get opens before games are set up. It is only looked at: getting and playing games
+  // is play.cjs's part. An app built without the games part asks which store installs them there,
+  // and nothing here ever presses one, so no game is sent anywhere.
   'get-sheet': `
     if (!isOn('gp')) throw new Error('no game page is open');
     const gp = layer('gp');
-    const picked = (typeof S === 'object' && S && S.settings && S.settings.ui && S.settings.ui.ios_store) || '';
+    const picked = window.iosGames.store();
     if (picked) return await done({ skipped: 'a store is already picked (' + picked + '), so Get would send the game to it' });
+    if (window.iosGames.ready()) return await done({ skipped: 'games are set up already, so Get would install the game' });
     const get = [...gp.querySelectorAll('[data-act="install"]')].find(shown);
     const cta = gp.querySelector('[data-cta]');
     if (!get) return await done({ skipped: 'this game has no Get button (its buttons say: ' + squash(cta ? cta.innerText : '').slice(0, 80) + ')' });
     get.click();
     const sheet = layer('sheet');
-    const stores = () => [...sheet.querySelectorAll('[data-act="ios-store"]')].filter(shown);
+    const ways = () => [...sheet.querySelectorAll('[data-act="ios-set"], [data-act="ios-store"]')].filter(shown);
     try {
-      await until(() => isOn('sheet') && stores().length > 0, 8000, 'the sheet that asks which store installs the games');
+      await until(() => isOn('sheet') && ways().length > 0, 8000, 'the sheet that sets games up');
     } catch (e) {
       // Another question can come first (a recomp with several games asks about them).
       const other = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], .modal')].find(shown);
       if (other) return await done({ skipped: 'another question came first: ' + squash(other.innerText).slice(0, 120) });
       throw e;
     }
-    return await done({ stores: stores().map((b) => b.dataset.store) });
+    return await done({ ways: ways().map((b) => b.dataset.k || b.dataset.store) });
   `,
   library: `
     await toTabs();
@@ -822,6 +824,8 @@ const UPRIGHT = `
 `;
 
 const code = (name) => PRELUDE + STEPS[name];
+// Any other code, with the same help in front of it (play.cjs).
+const page = (body) => PRELUDE + body;
 
 // One page of first-time setup. Which page it is, is only known once the step has looked, so its
 // picture is named from the step's answer.
@@ -853,4 +857,4 @@ function rest(groups, word) {
   return list;
 }
 
-module.exports = { PROBE, STUCK, FACTS: PRELUDE + FACTS, FACTS_BIG: PRELUDE + FACTS_BIG, UPRIGHT: PRELUDE + UPRIGHT, SETUP_SHOWS: PRELUDE + SETUP_SHOWS, SETUP_NEXT: PRELUDE + SETUP_NEXT, SETUP_PAGE, STEPS, code, FIRST, rest };
+module.exports = { PROBE, STUCK, FACTS: PRELUDE + FACTS, FACTS_BIG: PRELUDE + FACTS_BIG, UPRIGHT: PRELUDE + UPRIGHT, SETUP_SHOWS: PRELUDE + SETUP_SHOWS, SETUP_NEXT: PRELUDE + SETUP_NEXT, SETUP_PAGE, STEPS, code, page, FIRST, rest };

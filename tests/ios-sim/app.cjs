@@ -23,7 +23,7 @@ const how = process.env.FAKE_SIM_HOW || 'ok';
 const named = new Map(Object.keys(steps.STEPS).map((name) => [steps.code(name), name]));
 const upright = { tab: 'home', width: 393, height: 852 };
 // First-time setup's pages. `setupAt` is the one it's on, past the last once it has closed.
-const SETUP = ['hello', 'store', 'share', 'account', 'done'];
+const SETUP = ['hello', 'games', 'share', 'account', 'done'];
 let setupAt = how === 'set-up-before' ? SETUP.length : 0;
 const setupOpen = () => setupAt < SETUP.length;
 let bigPicture = false;
@@ -51,7 +51,7 @@ const ANSWERS = {
   'home-scrolled': () => said({ scrolledTo: 700 }),
   catalog: () => said({ games: 40 }),
   game: () => said({ game: 'sonic-mania', name: 'Sonic Mania' }),
-  'get-sheet': () => said({ stores: ['altstore', 'sidestore'] }),
+  'get-sheet': () => said({ ways: ['how:altstore', 'how:sidestore'] }),
   library: () => { if (how === 'step-fails') throw new Error('waited 15 s for the library tab to be drawn'); return said({ games: 0 }); },
   achievements: () => said(),
   settings: () => said({ groups: ['look', 'about'] }),

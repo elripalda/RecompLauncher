@@ -23,7 +23,7 @@ use {
 };
 
 /// Get or Play without a certificate that signs: the window opens its set-up for these instead of
-/// showing them (phone.js, tv.js `IOS_SETUP`).
+/// showing them (ui/ios.js).
 pub const SET_UP_FIRST: &str = "Set up games on this device first.";
 pub const SET_UP_AGAIN: &str = "Games need setting up again on this device.";
 /// Play for a game whose files aren't there (an iPhone restored from a backup, which leaves the
@@ -51,15 +51,23 @@ pub fn sentence(why: &str) -> &'static str {
 }
 
 /// The certificate AltStore or SideStore hands over: `recomplauncher://certificate?cert=…&password=…`,
-/// its two values, still in base64 for the first. A `+` stays one: this isn't a web form.
+/// its two values, still in base64 for the first. A `+` stays one: this isn't a web form. The
+/// stores put the password in as the player typed it, last, so all that follows is the password,
+/// also an `&` or a `#`.
 pub fn certificate_link(link: &str) -> Option<(String, String)> {
     let (scheme, rest) = link.trim().split_once("://")?;
     let (host, query) = rest.split_once('?')?;
     if !scheme.eq_ignore_ascii_case("recomplauncher") || !host.trim_end_matches('/').eq_ignore_ascii_case("certificate") {
         return None;
     }
-    let value = |name: &str| query.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| plain(v));
-    Some((value("cert").filter(|c| !c.is_empty())?, value("password").unwrap_or_default()))
+    let (query, password) = query.split_once("&password=").unwrap_or((query, ""));
+    let mut cert = plain(query.split('&').find_map(|p| p.strip_prefix("cert="))?);
+    // A password with a `%` or a space in it makes iOS code the whole link once more. Base64 has no
+    // `%` of its own.
+    if cert.contains('%') {
+        cert = plain(&cert);
+    }
+    (!cert.is_empty()).then(|| (cert, plain(password)))
 }
 
 /// %-codes read back to what they stand for.
@@ -170,7 +178,7 @@ pub async fn from_window(app: &AppHandle, st: &App, cmd: &str, args: Value) -> R
             }
             answer.map_err(|why| if why == "cancelled" { Error::Cancelled } else { Error::Msg(NOT_PLACED.into()) })
         }
-        _ => Err(Error::Msg("Not something the games part does.".into())),
+        _ => Err(Error::Msg(format!("ios_games: {cmd}"))),
     }
 }
 
@@ -426,7 +434,11 @@ mod tests {
         let got = certificate_link("recomplauncher://certificate?cert=MIIK%2Bab%2Fc%3D%3D&password=p%2Bq%26r%20s").unwrap();
         assert_eq!(got, ("MIIK+ab/c==".into(), "p+q&r s".into()));
         // Not coded: a + is still a +.
-        assert_eq!(certificate_link("RecompLauncher://certificate/?password=a+b&cert=MII+x=").unwrap(), ("MII+x=".into(), "a+b".into()));
+        assert_eq!(certificate_link("RecompLauncher://certificate/?cert=MII+x=&password=a+b").unwrap(), ("MII+x=".into(), "a+b".into()));
+        // As typed: what would end a value in a link is part of the password.
+        assert_eq!(certificate_link("recomplauncher://certificate?cert=MIIK%3D&password=me&you=#1?").unwrap(), ("MIIK=".into(), "me&you=#1?".into()));
+        // "100% me", which iOS can't have in a link: it codes the lot again.
+        assert_eq!(certificate_link("recomplauncher://certificate?cert=MII%252Bx%253D&password=100%25%20me").unwrap(), ("MII+x=".into(), "100% me".into()));
         assert_eq!(certificate_link("recomplauncher://certificate?cert=QQ").unwrap(), ("QQ".into(), String::new()));
         for other in ["recomplauncher://certificate", "recomplauncher://certificate?password=x", "recomplauncher://certificate?cert=", "recomplauncher://game/certificate?cert=a", "https://certificate?cert=a", ""] {
             assert_eq!(certificate_link(other), None, "{other}");

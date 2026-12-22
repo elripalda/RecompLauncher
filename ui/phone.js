@@ -18,6 +18,7 @@
   // says it's iOS; which of the two is the web view's to say: an iPhone's always says iPhone, an
   // iPad's says iPad or, asking for desktop pages, Mac.
   const DEVICE = !IOS ? '' : /iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : 'iPad';
+  if (IOS) window.iosDevice = DEVICE;
 
   // iOS: games go inside the launcher, like on any other system (ios.js). `hands`: the player has
   // AltStore or SideStore install them instead, each an app of its own on the Home Screen. The
@@ -709,9 +710,9 @@
     ? `<button type="button" class="ph-btn sec sm ph-press" data-act="files" data-key="cpb">${esc(t('Allow Access'))}</button>`
     : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-look" data-key="cpb"${CP.busy ? ' disabled' : ''}>${CP.busy ? `<span class="ph-spin"></span>${esc(t('Looking…'))}` : esc(t('Look Again'))}</button>`;
   // On a game's page: the copy that's ready for it, or what it needs.
-  // iOS has a box of its own (iosCopyNote).
   function copyBox(a) {
-    if (IOS || !a || a.pc_only || a.local || a.soon) return '';
+    if (!a || a.pc_only || a.local || a.soon) return '';
+    if (IOS) return iosCopyNote(a);
     const mine = copiesOf(a.id), id = esc(a.id);
     if (mine.length) {
       const c = mine[0];
@@ -750,26 +751,29 @@
   // iOS: the player should know before Get that the game will ask for a copy of their own. Once it's
   // inside the launcher the copy can be put with it from here; a game on the Home Screen can't be
   // reached, so it asks for it itself.
-  const iosCopyLine = (a) => {
+  const iosCopyLine = (a, here = inside(a.id)) => {
     const words = { game: a.game || a.name, device: DEVICE };
-    if (inside(a.id)) return tf('This game needs your own copy of {game}. Add it here, or pick it when the game asks.', words);
+    if (here) return tf('This game needs your own copy of {game}. Add it here, or pick it when the game asks.', words);
     if (hands() || S.library[a.id]) return tf('This game needs your own copy of {game}. Keep it in the Files app on this {device}: the game asks for it itself.', words);
     return tf('This game needs your own copy of {game}. Keep it in the Files app on this {device}: you add it once the game is here.', words);
   };
   function iosCopyNote(a) {
-    if (!IOS || !needsCopy(a) || a.pc_only || a.local || a.soon) return '';
+    if (!needsCopy(a)) return '';
     const what = copyWhat(a);
     const add = inside(a.id) && !isBusy(a) ? `<span class="ph-row">${addFilesBtn(a.id)}</span>` : '';
     return `<div class="ph-panel ph-note ph-copy" data-key="need:${esc(a.id)}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(iosCopyLine(a))}</small>${what ? `<small class="ph-copywhat" dir="auto">${esc(what)}</small>` : ''}${add}</span></div>`;
   }
   const addFilesBtn = (id) => `<button type="button" class="ph-btn sec sm ph-press" data-act="ios-files" data-id="${esc(id)}" data-key="cpf">${esc(t('Add Game Files'))}</button>`;
-  // Right after a game that needs the player's own copy is installed for the first time.
+  // Right after a game that needs the player's own copy is installed for the first time. The library
+  // hasn't been read again by then, so it's told that the game is here.
   function iosCopySheet(id) {
-    const a = appOf(id);
+    const a = appOf(id), what = a && copyWhat(a);
     if (!a) return;
-    sheet(`${sheetHead(a)}<h2 class="ph-disp" style="margin-top:14px">${esc(t('Add Your Copy'))}</h2><div style="margin:12px 0 16px">${iosCopyNote(a)}</div>
-      <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Later'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1" data-act="play" data-id="${esc(id)}">${ic('play', 's')}${esc(t('Play'))}</button></div>`);
+    sheet(`${sheetHead(a)}<h2 class="ph-disp" style="margin-top:14px">${esc(t('Add Your Copy'))}</h2><p class="ph-mut" style="margin:8px 0 18px">${esc(iosCopyLine(a, true))}</p>${what ? `<p class="ph-mut ph-copywhat" dir="auto" style="margin:-8px 0 18px">${esc(what)}</p>` : ''}
+      <div class="ph-row ph-easyacts" data-addcopy><button type="button" class="ph-btn pri wide ph-press" data-act="ios-files" data-id="${esc(id)}">${ic('file', 's')}${esc(t('Add Game Files'))}</button><button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button></div>`);
   }
+  // The sheet above has done its part once a file is in.
+  const addFiles = async (id) => { if (await window.iosGames.addFiles(id) && P.sheet && $('[data-addcopy]', el.sheet)) closeSheet(); };
   const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
   // Settings > Your Game Copies: every copy found, and the games it's for.
   function copiesHTML() {
@@ -955,8 +959,8 @@
   // device is made of, so its lines leave those out.
   const usageLine = () => (IOS ? t('Which games you get, and what went wrong when one won\'t install. No names, no files.') : t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'));
   const statsLine = () => (IOS ? t('When the launcher is open, under a random ID that isn\'t linked to you or your account.') : t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'));
-  // What a reset leaves alone. iOS has no saves the launcher could touch: they're in the games' own apps.
-  const resetLine = () => (IOS ? t('Every setting goes back to how it started. Your games stay.') : t('Every setting goes back to how it started. Your games and saves stay.'));
+  // What a reset leaves alone. A game on an iPhone's Home Screen has its saves in its own app.
+  const resetLine = () => (hands() ? t('Every setting goes back to how it started. Your games stay.') : t('Every setting goes back to how it started. Your games and saves stay.'));
   function viewSettings() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const face = user && user.avatar ? img(user.avatar) : user ? esc((user.username || '?').slice(0, 1).toUpperCase()) : ic('user');
@@ -1021,6 +1025,7 @@
         ${link('discord', 'Discord', t('Help, news and other players'), 'data-act="discord"')}
         ${link('heart', t('Support Us'), t('Help keep it running and growing'), 'data-act="support"')}
         ${link('globe', 'recomplauncher.com', '', 'data-act="site"')}
+        ${IOS ? link('box', 'LiveContainer', t('Runs the games inside the launcher. Open source, under the AGPL 3.0.'), 'data-act="url" data-url="https://github.com/LiveContainer/LiveContainer"') : ''}
         ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}`) + panel('over', t('Start Over'), `${link('undo', t('Reset Settings'), resetLine(), 'data-act="reset-set"')}
         ${link('spark', t('Run First-Time Setup Again'), t('Nothing is deleted.'), 'data-act="reset-setup"')}`),
     };
@@ -1083,7 +1088,6 @@
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
-        ${iosCopyNote(a)}
         ${playBox(a)}
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
@@ -2243,8 +2247,8 @@
     const next = (label, cls) => `<button type="button" class="ph-btn ${cls} wide ph-press" data-act="fts-next">${esc(label)}</button>`;
     return `${iosSetHTML(v, (x) => `<h1 class="ph-disp">${esc(x)}</h1>`)}<div class="ph-ftsacts">${v.ok ? next(t('Continue'), 'pri') : iosSetBtns(v) + next(t('Later'), 'sec')}</div>`;
   }
-  // The store that installs the games in an app without the games part, picked here or left for the first Get. Once picked, the
-  // step says which and it can still be changed.
+  // An app built without the games part: the store that installs the games, picked here or left for
+  // the first Get. Once picked, the step says which and it can still be changed.
   function ftsStore(ok) {
     const head = `<span class="ph-ei">${ic('downloads')}</span><h1 class="ph-disp">${esc(t('Install With'))}</h1><p>${esc(iosStoreWhy())}</p>`;
     const next = (label, cls) => `<button type="button" class="ph-btn ${cls} wide ph-press" data-act="fts-next">${esc(label)}</button>`;
@@ -3114,7 +3118,7 @@
       case 'ios-setup': buzz(); return window.iosGames.setUp();
       case 'ios-set': buzz(); return window.iosGames.act(b.dataset.k);
       case 'ios-told': buzz(); return window.iosGames.told(b.dataset.k, id);
-      case 'ios-files': buzz(); return window.iosGames.addFiles(id);
+      case 'ios-files': buzz(); return addFiles(id);
       case 'ios-show': return window.iosGames.showFiles(id);
       case 'ios-uninstall': buzz(); return iosUninstall(id, b.dataset.keep === '1');
       case 'share': return shareGame(id);
@@ -3390,10 +3394,6 @@
     if (d.close) closeSheet();
     if (d.bp) return bpAct(b);
     // A row of Big Picture's game menu closes it as it does its thing.
-    // iPhone: the row is off the page once the menu has closed, so the desktop's own handler
-    // (app.js) would no longer see the tap as this layout's and would do the row's thing too: Play
-    // would try to start a game an iPhone can't start. The tap stops here.
-    if (d.bpm && bp && IOS) e.stopPropagation();
     if (d.bpm && bp) { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); }
     if (d.act) return act(b);
     if (d.sw) return flip(b);

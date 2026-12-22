@@ -16,13 +16,13 @@ const provider = read('src-tauri/gen/android/app/src/main/java/com/recomplaunche
 const manifest = read('src-tauri/gen/android/app/src/main/AndroidManifest.xml');
 
 // copyBox and what it needs, out of phone.js.
-function box(state, ios = false) {
+function box(state) {
   const start = js.indexOf('  const copiesOf = ');
   const end = js.indexOf('  const copiesLine = ');
   const src = js.slice(start, end);
   const esc = (s) => String(s);
   const f = new Function('CP', 'esc', 't', 'tf', 'ic', 'IOS', `${src}\nreturn copyBox;`);
-  return f(state, esc, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (k) => `[${k}]`, ios);
+  return f(state, esc, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (k) => `[${k}]`, false);
 }
 
 test('a game with a copy found shows it, ready for its file picker', () => {
@@ -80,7 +80,13 @@ test('Android offers only those files, read-only, to its own picker', () => {
   assert.match(manifest, /android:name="\.CopiesProvider"[\s\S]*?android:permission="android\.permission\.MANAGE_DOCUMENTS"[\s\S]*?android\.content\.action\.DOCUMENTS_PROVIDER/);
 });
 
-test('iOS has no copy box: the game asks for its copy itself', () => {
+test('an iPhone asks for the copy where it can take it: with the game, once it is inside the launcher', () => {
+  const start = js.indexOf('  const copiesOf = ');
+  const src = js.slice(start, js.indexOf('  const copiesLine = '));
   const need = { id: 'soh', name: 'SoH', game: 'Ocarina of Time', support: { easy_setup: 'dev' } };
-  assert.equal(box({ files: [], access: true, looked: true, busy: false }, true)(need), '');
+  const say = (at) => new Function('CP', 'esc', 't', 'tf', 'ic', 'IOS', 'inside', 'hands', 'isBusy', 'S', 'DEVICE', `${src}\nreturn copyBox;`)({ files: [] }, String, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), () => '', true, () => at === 'inside', () => at === 'store', () => false, { library: at === 'here' ? { soh: {} } : {} }, 'iPhone')(need);
+  assert.match(say('inside'), /Add it here[^]*data-act="ios-files" data-id="soh"/);
+  assert.match(say('not yet'), /you add it once the game is here/);
+  assert.match(say('store'), /the game asks for it itself/);
+  assert.doesNotMatch(say('store') + say('not yet') + say('here'), /ios-files/);
 });

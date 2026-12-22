@@ -19,6 +19,7 @@ on:
   push:
     branches:
       - claude/project-thread-anblte-ios-beta
+      - claude/project-thread-anblte-ios-container
   pull_request:
     paths:
       - .github/workflows/ios.yml
@@ -91,7 +92,7 @@ jobs:
           workspaces: src-tauri -> target
           # Per runner: what one Xcode built isn't reused under the other.
           key: ios-${{ matrix.runner }}
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-anblte-ios-beta' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-anblte-ios-container' }}
 
       - name: Install
         run: |
@@ -108,20 +109,33 @@ jobs:
       - name: Make the Xcode project
         run: npx tauri ios init --ci
 
-      # The launcher's own launch screen and icon, over the ones the step above makes.
-      - name: Launch screen and icon
+      # The launcher's own launch screen, icon and start, over the ones the step above makes.
+      - name: Launch screen, icon and start
         run: bash src-tauri/ios/after-init.sh
 
       - name: Build the app
         run: npx tauri ios build --ci --no-sign --target aarch64
 
-      - name: Find the IPA
+      # The part that runs games inside the app (src-tauri/ios/games). It only changes with its own
+      # files, so what was built from the same ones is used again.
+      - name: Games part, from before
+        id: games
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/games-part/Frameworks
+          key: games-part-iphoneos-${{ matrix.runner }}-${{ hashFiles('src-tauri/ios/games/**', 'tools/ios-sim/xcode.cjs') }}
+
+      - name: Build the games part
+        if: steps.games.outputs.cache-hit != 'true'
+        run: bash src-tauri/ios/games/build.sh iphoneos "$RUNNER_TEMP/games-part"
+
+      - name: Put the games part in the IPA
         id: ipa
         run: |
           ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)
           test -n "$ipa"
-          ls -l "$ipa"
-          echo "path=$ipa" >> "$GITHUB_OUTPUT"
+          bash src-tauri/ios/games/embed.sh "$RUNNER_TEMP/games-part/Frameworks" "$ipa" "$RUNNER_TEMP/RecompLauncher.ipa"
+          echo "path=$RUNNER_TEMP/RecompLauncher.ipa" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -162,7 +176,7 @@ jobs:
           security cms -D -i "$work/profile.mobileprovision" > "$work/profile.plist"
           /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$work/profile.plist" > "$work/entitlements.plist"
           rm -rf "$work/x" && mkdir "$work/x"
-          (cd "$work/x" && unzip -q "$GITHUB_WORKSPACE/$IPA")
+          (cd "$work/x" && unzip -q "$IPA")
           app=$(find "$work/x/Payload" -maxdepth 1 -name '*.app' | head -1)
           test -n "$app"
           cp "$work/profile.mobileprovision" "$app/embedded.mobileprovision"

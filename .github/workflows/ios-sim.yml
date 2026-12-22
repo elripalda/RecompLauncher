@@ -24,6 +24,7 @@ on:
   push:
     branches:
       - claude/project-thread-anblte-ios-beta
+      - claude/project-thread-anblte-ios-container
 
 # The results are pushed to a branch.
 permissions:
@@ -98,7 +99,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           key: ios-sim-${{ matrix.image }}
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-anblte-ios-beta' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-anblte-ios-container' }}
           # A tour that fails leaves the job red: the build it took is still worth keeping.
           cache-on-failure: true
 
@@ -117,8 +118,8 @@ jobs:
       - name: Make the Xcode project
         run: npx tauri ios init --ci
 
-      # As in ios.yml: the launcher's own launch screen and icon, over the ones the step above makes.
-      - name: Launch screen and icon
+      # As in ios.yml: the launcher's own launch screen, icon and start, over the ones the step above makes.
+      - name: Launch screen, icon and start
         run: bash src-tauri/ios/after-init.sh
 
       # The same command as the phone's build with the simulator as its target: it leaves an .app
@@ -126,6 +127,19 @@ jobs:
       - name: Build the app for the simulator
         timeout-minutes: 130
         run: npx tauri ios build --ci --no-sign --target aarch64-sim 2>&1 | tee "$RUNNER_TEMP/build.txt"
+
+      # The part that runs games inside the app (src-tauri/ios/games). It only changes with its own
+      # files, so what was built from the same ones is used again.
+      - name: Games part, from before
+        id: games
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/games-part/Frameworks
+          key: games-part-iphonesimulator-${{ matrix.image }}-${{ hashFiles('src-tauri/ios/games/**', 'tools/ios-sim/xcode.cjs') }}
+
+      - name: Build the games part
+        if: steps.games.outputs.cache-hit != 'true'
+        run: bash src-tauri/ios/games/build.sh iphonesimulator "$RUNNER_TEMP/games-part"
 
       # Expected at src-tauri/gen/apple/build/arm64-sim/RecompLauncher.app.
       - name: Find the app
@@ -135,6 +149,7 @@ jobs:
           app=$(find src-tauri/gen/apple/build -name '*.app' -type d -not -path '*.dSYM/*' -print -quit)
           test -n "$app"
           app="$PWD/$app"
+          bash src-tauri/ios/games/embed.sh "$RUNNER_TEMP/games-part/Frameworks" "$app"
           du -sh "$app"
           ls -l "$app"
           plutil -p "$app/Info.plist"
@@ -152,6 +167,14 @@ jobs:
           name: RecompLauncher-simulator-app-${{ matrix.image }}
           path: ${{ runner.temp }}/RecompLauncher-simulator.zip
           retention-days: 7
+
+      # First-time setup, Get, Play, back and Uninstall with real games, on one simulator. Before the
+      # tour: it takes minutes, and says what matters most.
+      - name: Play games in the app
+        id: play
+        timeout-minutes: 40
+        continue-on-error: true
+        run: node tools/ios-sim/play.cjs --app "${{ steps.app.outputs.path }}" --out "$OUT/play" --games "dusklight,techmino,gen1recomp"
 
       - name: Tour the app on simulators
         timeout-minutes: 60
@@ -176,9 +199,16 @@ jobs:
           {
             echo "### Simulator tour on ${{ matrix.image }}"
             cat "$OUT/result.txt"
+            if [ -f "$OUT/play/result.txt" ]; then grep -E '^[0-9:]+ (OK|NOT OK|----)' "$OUT/play/result.txt" | sed 's/^/- /'; fi
             echo
             echo "Pictures and logs: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$RESULTS_BRANCH/$SHORT/${{ matrix.image }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say when the games didn't work
+        if: steps.play.outcome == 'failure'
+        run: |
+          grep 'NOT OK' "$OUT/play/result.txt" || true
+          exit 1
 
       - uses: actions/upload-artifact@v4
         if: always()

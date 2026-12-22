@@ -49,6 +49,43 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 
+	<!-- Games run inside this app (src-tauri/ios/games), so iOS asks the player on its behalf. It
+	     asks for one of these only when a game does, and stops a game that asks for one that
+	     isn't here. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The game you're playing wants to use the microphone.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The game you're playing wants to use the camera.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>The game you're playing wants to know how you move your device, to aim or steer.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>The game you're playing wants to find other players on your Wi-Fi.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>The game you're playing wants to use Bluetooth, for a controller or to play with others.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>The game you're playing wants to open a picture from your photos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>The game you're playing wants to save a picture to your photos.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+
+	<!-- The Files app shows the games' own folders (Documents), for the files a player adds and the
+	     saves a game writes. The launcher's own files are elsewhere. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+
+	<!-- Asked once, to tell which store signed the launcher. -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>altstore-classic</string>
+		<string>sidestore</string>
+	</array>
+
 	<!-- recomplauncher:// links (the website's Install and Play buttons) open the app. The
 	     deep-link plugin writes this same entry from tauri.ios.conf.json as the app is built;
 	     it's here too so the entry never depends on that step having run again. -->

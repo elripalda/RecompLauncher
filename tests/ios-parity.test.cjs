@@ -1,7 +1,8 @@
 // The iPhone app next to the Android one: what iOS can't do isn't offered, and what it says is true
-// there. An iPhone can't install, open or see another app, so Get hands the game to AltStore or
-// SideStore and that's all the launcher knows; nothing downloads, nothing is played, nothing is
-// stored where it can look. Every difference is behind IOS, so Android keeps its own words.
+// there. Games go inside the launcher (ui/ios.js) and are installed, played and taken off like on
+// Android. A player can have AltStore or SideStore install them instead ('store' here): the launcher
+// can't see those, so nothing downloads, nothing is played, nothing is stored where it can look.
+// Every difference is behind IOS, so Android keeps its own words.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -13,6 +14,10 @@ const phone = read('ui/phone.js'), app = read('ui/app.js'), account = read('ui/a
 const cut = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a + from.length); assert.ok(a > 0 && b > a, from); return src.slice(a, b); };
 const tf = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
 const t = (s) => s;
+
+// The two questions phone.js asks of a system: does a store install the games (`hands`), and is this
+// game inside the launcher (`inside`)? how: 'store', 'inside', or '' for Android.
+const asks = (how) => ({ IOS: !!how, hands: () => how === 'store', inside: () => how === 'inside' });
 
 // ---------- Home ----------
 function featured(ios, banners, picked) {
@@ -34,41 +39,43 @@ test('iOS with picks of its own shows just those, and Android shows its picks as
   assert.deepEqual(featured(false, { windows: ['x'] }, ['e']), ['e']);
 });
 
-function rows(ios) {
+function rows(how) {
   const src = cut(phone, '  const ROWS = {', '  // The list of rows, each with a switch');
-  const f = new Function('ui', 'N_', 'IOS', `${src}\nreturn { ROWS, ROW_TITLE, shownRows };`);
-  return f(() => ({}), t, ios);
+  const f = new Function('ui', 'N_', 'IOS', 'hands', `${src}\nreturn { ROWS, ROW_TITLE, shownRows };`);
+  return f(() => ({}), t, asks(how).IOS, asks(how).hands);
 }
 
-test('iOS has no row made from what was played most, and names its rows for what they are', () => {
-  const r = rows(true);
-  assert.deepEqual(r.shownRows('home'), ['continue', 'trend', 'popular', 'easy', 'updated', 'new', 'genres']);
-  assert.equal(r.ROW_TITLE.continue, 'Your Games');
-  assert.equal(r.ROW_TITLE.easy, 'Needs Your Own Copy');
+test('iOS has the same rows, named for what they are there', () => {
+  const inside = rows('inside'), store = rows('store');
+  assert.deepEqual(inside.shownRows('home'), rows('').shownRows('home'));
+  assert.equal(inside.ROW_TITLE.continue, 'Continue Playing');
+  // A game on the Home Screen can't be seen being played.
+  assert.equal(store.ROW_TITLE.continue, 'Your Games');
+  for (const r of [inside, store]) assert.equal(r.ROW_TITLE.easy, 'Needs Your Own Copy');
 });
 
 test('Android keeps every row and its names', () => {
-  const r = rows(false);
+  const r = rows('');
   assert.deepEqual(r.shownRows('home'), ['continue', 'trend', 'popular', 'easy', 'updated', 'new', 'played', 'genres']);
   assert.equal(r.ROW_TITLE.continue, 'Continue Playing');
   assert.equal(r.ROW_TITLE.easy, 'Easy Setup');
 });
 
 // ---------- a game on its way, and in the Library ----------
-function jobText(ios, job) {
+function jobText(how, job) {
   const src = cut(phone, '  function jobText(id) {', '  const ring = ');
-  const f = new Function('jobOf', 'IOS', 'tf', 'iosStoreName', 'progLabel', `${src}\nreturn jobText;`);
-  return f(() => job, ios, tf, () => 'SideStore', () => ['Getting ready', ''])('g');
+  const f = new Function('jobOf', 'hands', 'tf', 'iosStoreName', 'progLabel', `${src}\nreturn jobText;`);
+  return f(() => job, asks(how).hands, tf, () => 'SideStore', () => ['Getting ready', ''])('g');
 }
 
-test('iOS says a game is being sent to the store, whatever the step', () => {
-  assert.equal(jobText(true, { phase: 'prepare' }), 'Sending to SideStore…');
-  assert.equal(jobText(true, { phase: 'installing' }), 'Sending to SideStore…');
-  assert.equal(jobText(true, null), '');
-  assert.equal(jobText(false, { phase: 'prepare' }), 'Getting ready');
+test('with a store installing the games it says one is being sent there, whatever the step', () => {
+  assert.equal(jobText('store', { phase: 'prepare' }), 'Sending to SideStore…');
+  assert.equal(jobText('store', { phase: 'installing' }), 'Sending to SideStore…');
+  assert.equal(jobText('store', null), '');
+  for (const how of ['inside', '']) assert.equal(jobText(how, { phase: 'prepare' }), 'Getting ready');
 });
 
-function words(ios) {
+function words(how) {
   const src = [
     cut(phone, '  const mineLine = ', '  function mineList() {'),
     cut(phone, '  const getWord = ', '  // The main button for a game'),
@@ -76,12 +83,12 @@ function words(ios) {
     cut(phone, '  const langAuto = ', '\n\n'),
     cut(phone, '  const usageLine = ', '  function viewSettings() {'),
   ].join('\n');
-  const f = new Function('IOS', 'DEVICE', 't', 'tf', 'esc', 'verText', 'playedFor', `${src}\nreturn { mineLine, getWord, haveTag, langAuto, usageLine, statsLine };`);
-  return f(ios, ios ? 'iPad' : '', t, tf, (s) => s, (v) => 'v' + v, (g) => (g.last_played ? 'played' : 'Not played yet'));
+  const f = new Function('IOS', 'inside', 'DEVICE', 't', 'tf', 'esc', 'verText', 'playedFor', `${src}\nreturn { mineLine, getWord, haveTag, langAuto, usageLine, statsLine };`);
+  return f(!!how, asks(how).inside, how ? 'iPad' : '', t, tf, (s) => s, (v) => 'v' + v, (g) => (g.last_played ? 'played' : 'Not played yet'));
 }
 
-test('iOS never says Install, Installed or how long a game was played', () => {
-  const w = words(true);
+test('iOS never says Install, nor Installed or how long a game was played for one it can\'t see', () => {
+  const w = words('store');
   assert.equal(w.getWord(), 'Get');
   assert.match(w.haveTag(), />In Your Library</);
   assert.equal(w.mineLine({ version: '1.2', last_played: 0 }), 'Version v1.2');
@@ -90,8 +97,16 @@ test('iOS never says Install, Installed or how long a game was played', () => {
   assert.doesNotMatch(w.usageLine() + w.statsLine(), /phone|play/);
 });
 
+test('a game inside the launcher is installed, and says how long it was played', () => {
+  const w = words('inside');
+  assert.equal(w.getWord(), 'Get');
+  assert.match(w.haveTag('g'), />Installed</);
+  assert.equal(w.mineLine({ version: '1.2', last_played: 5, inside: true }), 'played');
+  assert.equal(w.mineLine({ version: '1.2', last_played: 0, inside: true }), 'Not played yet');
+});
+
 test('Android says what it said', () => {
-  const w = words(false);
+  const w = words('');
   assert.equal(w.getWord(), 'Install');
   assert.match(w.haveTag(), />Installed</);
   assert.equal(w.mineLine({ version: '1.2', last_played: 0 }), 'Not played yet');
@@ -159,42 +174,69 @@ test('a Get that failed or was cancelled says nothing, and the next one starts a
   assert.deepEqual(j.seen, [['g', true]]);
 });
 
-test('on iOS the launcher never says a game is ready to play, nor updates one by itself', () => {
-  const next = cut(app, '      const next = () => {', '      // An update\'s turn lasts until then');
-  assert.match(next, /S\.afterUpd\.delete\(id\);\n(\s*\/\/.*\n)+\s*if \(S\.os === 'ios'\) return;\n\s*if \(wasInstalled\) after\(\);/);
+// Once a game is installed (app.js): what's said, and whether it's set up after.
+function installed(os, inside) {
+  const did = [];
+  const src = cut(app, '      const next = () => {', '      // An update\'s turn lasts until then');
+  const S = { os, afterUpd: new Set(['g']), library: { g: { inside } } };
+  new Function('S', 'id', 'name', 'toast', 'tf', 'wasInstalled', 'after', `${src}\nnext();`)(S, 'g', 'Game', (m) => did.push(m), tf, true, () => did.push('after'));
+  assert.equal(S.afterUpd.size, 0);
+  return did;
+}
+
+test('on iOS a game is said to be ready to play when it\'s inside the launcher, and only then', () => {
+  assert.deepEqual(installed('ios', true), ['Game is ready to play.']);
+  assert.deepEqual(installed('ios', false), []);
+  assert.deepEqual(installed('android', false), ['after']);
+});
+
+test('a game updates by itself, but never one a store installs', () => {
   const src = cut(app, 'function autoUpdates(id) {', '\n}\n') + '\n}';
-  const auto = (os) => new Function('S', 'autoUpdateAll', 'autoUpSkipped', `${src}\nreturn autoUpdates;`)({ os, library: { g: { auto_update: true } } }, () => true, () => new Set())('g');
-  assert.equal(auto('ios'), false);
+  const auto = (os, how) => new Function('S', 'window', 'autoUpdateAll', 'autoUpSkipped', `${src}\nreturn autoUpdates;`)(
+    { os, library: { g: { auto_update: true, inside: how === 'inside' } } }, { iosGames: asks(how) }, () => true, () => new Set())('g');
+  assert.equal(auto('ios', 'inside'), true);
+  assert.equal(auto('ios', 'store'), false);
   assert.equal(auto('android'), true);
   assert.equal(auto('windows'), true);
 });
 
 // ---------- the menu, Settings, the frame ----------
-function menu(ios, state, inLibrary) {
+function menu(how, state, inLibrary) {
   let html = '';
   const src = cut(phone, '  function menuSheet(id) {', '  // The README, asked for');
-  const f = new Function('appOf', 'stateOf', 'esc', 'ic', 't', 'P', 'S', 'isSaved', 'ownApp', 'canShare', 'getWord', 'IOS', 'sheet', 'sheetHead', `${src}\nreturn menuSheet;`);
+  const f = new Function('appOf', 'stateOf', 'esc', 'ic', 't', 'P', 'S', 'isSaved', 'ownApp', 'canShare', 'getWord', 'IOS', 'inside', 'isBusy', 'sheet', 'sheetHead', `${src}\nreturn menuSheet;`);
   const a = { id: 'g', name: 'Game', repo: 'o/r' };
-  f(() => a, () => state, (s) => s, () => '', t, { stack: [] }, { library: inLibrary ? { g: { tag: 'v1' } } : {} }, () => false, () => false, () => ios, () => (ios ? 'Get' : 'Install'), ios, (h) => { html = h; }, () => '')('g');
+  f(() => a, () => state, (s) => s, () => '', t, { stack: [] }, { library: inLibrary ? { g: { tag: 'v1' } } : {} }, () => false, () => false, () => !!how, () => (how ? 'Get' : 'Install'), !!how, () => how === 'inside' && inLibrary, () => false, (h) => { html = h; }, () => '')('g');
   return [...html.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]);
 }
 
-test('a game\'s menu on iOS: Get, Get Again, Share, and Remove From Library for Uninstall', () => {
-  assert.deepEqual(menu(true, 'get', false), ['Get', 'Details', 'Save for Later', 'Open the Project Page', 'Share']);
-  assert.deepEqual(menu(true, 'installed', true), ['Play', 'Get Again', 'Details', 'Open the Project Page', 'Share', 'Remove From Library']);
-  assert.deepEqual(menu(true, 'update', true), ['Update', 'Play', 'Details', 'Open the Project Page', 'Share', 'Remove From Library']);
+test('a game\'s menu on iOS: its files when it\'s inside the launcher, and Uninstall', () => {
+  for (const how of ['inside', 'store']) assert.deepEqual(menu(how, 'get', false), ['Get', 'Details', 'Save for Later', 'Open the Project Page', 'Share']);
+  assert.deepEqual(menu('inside', 'installed', true), ['Play', 'Details', 'Open the Project Page', 'Share', 'Add Game Files', 'Show in Files', 'Uninstall']);
+  assert.deepEqual(menu('inside', 'update', true), ['Update', 'Play', 'Details', 'Open the Project Page', 'Share', 'Add Game Files', 'Show in Files', 'Uninstall']);
+});
+
+test('the menu of a game a store installed: Get Again, and Remove From Library for Uninstall', () => {
+  assert.deepEqual(menu('store', 'installed', true), ['Play', 'Get Again', 'Details', 'Open the Project Page', 'Share', 'Remove From Library']);
+  assert.deepEqual(menu('store', 'update', true), ['Update', 'Play', 'Details', 'Open the Project Page', 'Share', 'Remove From Library']);
 });
 
 test('a game\'s menu on Android is the one it had', () => {
-  assert.deepEqual(menu(false, 'get', false), ['Install', 'Details', 'Save for Later', 'Open the Project Page']);
-  assert.deepEqual(menu(false, 'installed', true), ['Play', 'Details', 'Open the Project Page', 'Uninstall']);
+  assert.deepEqual(menu('', 'get', false), ['Install', 'Details', 'Save for Later', 'Open the Project Page']);
+  assert.deepEqual(menu('', 'installed', true), ['Play', 'Details', 'Open the Project Page', 'Uninstall']);
 });
 
-test('Settings on iOS: no Storage, no Ask After Playing, Copy Logs and Launcher Updates are there', () => {
-  assert.match(phone, /if \(IOS\) SET_SPLIT\[1\] = \['cat'\];/);
+test('Settings on iOS: Storage and Ask After Playing, unless a store installs the games', () => {
+  const split = (how) => new Function('hands', `${cut(phone, '  const SET_SPLIT = ', '  // What the two sharing switches')}\nreturn setSplit();`)(asks(how).hands)[1];
+  assert.deepEqual(split('inside'), ['cat', 'stor']);
+  assert.deepEqual(split('store'), ['cat']);
+  assert.deepEqual(split(''), ['cat', 'stor']);
+});
+
+test('Settings on iOS: Copy Logs and Launcher Updates are there', () => {
   const cat = cut(phone, "      cat: () => panel('cat'", "      stor: () =>");
   assert.match(cat, /link\('phone', IOS \? t\('Launcher Updates'\) : t\('Check for Launcher Updates'\), tf\('You have \{v\}', \{ v: S\.version \|\| '' \}\), 'data-act="self-upd"'\)/);
-  assert.match(cat, /\$\{IOS \? '' : srow\(t\('Ask After Playing'\)/);
+  assert.match(cat, /\$\{hands\(\) \? '' : srow\(t\('Ask After Playing'\)/);
   assert.match(cat, /\$\{IOS \? '' : link\('box', t\('Bring Your Own Recomps'\)/);
   const help = cut(phone, "      help: () => panel('help'", "      about: () => panel('about'");
   assert.match(help, /\n\s*\$\{link\('notes', t\('Copy Logs'\)/);
@@ -237,16 +279,16 @@ test('and while the sign-in window is over the page', () => {
   assert.match(phone, /\n  if \(IOS\) new MutationObserver\(frameSync\)\.observe\(document\.body, \{ childList: true \}\);\n/);
 });
 
-test('first-time setup on iOS: the store, what\'s shared, the account', () => {
+test('first-time setup on iOS: setting games up, what\'s shared, the account', () => {
   const line = phone.match(/\n  const FTS = (.*);\n/);
   assert.ok(line);
   const steps = (ios) => new Function('IOS', `return ${line[1]};`)(ios);
-  assert.deepEqual(steps(true), ['hello', 'store', 'share', 'account', 'done']);
+  assert.deepEqual(steps(true), ['hello', 'games', 'share', 'account', 'done']);
   assert.deepEqual(steps(false), ['hello', 'installs', 'saves', 'found', 'share', 'account', 'done']);
   // It opens on either phone, and the PC's own setup is no longer skipped for iOS at start.
   assert.match(phone, /if \(!S\.settings\.setup_done && !bp\) \{ P\.ftsDue = true; setTimeout\(\(\) => \{ P\.ftsDue = false; ftsOpen\(\); frameSync\(\); \}, 450\); \}/);
   assert.doesNotMatch(app, /S\.os === 'ios' && !S\.settings\.setup_done/);
-  // Picking the store there goes on to the next step.
+  // In an app without the games part a store is picked there instead, and goes on to the next step.
   assert.match(cut(phone, "      case 'ios-store':", "      case 'share':"), /if \(P\.fts != null\) return ftsStep\(1\);\n\s*if \(id\) await startInstall/);
 });
 

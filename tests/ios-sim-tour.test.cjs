@@ -54,7 +54,7 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const steps = stepsOf(r, 'iPhone 17');
     // The picture a second into the start-up is only there when the start-up took that long.
     const names = steps.map((s) => s.step).filter((n) => n !== 'boot-1s');
-    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-store', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings']);
+    assert.deepEqual(names, ['boot-first', 'boot-loading', 'booted', 'setup-hello', 'setup-games', 'setup-share', 'setup-account', 'setup-done', 'home', 'home-scrolled', 'catalog', 'game', 'get-sheet', 'library', 'achievements', 'settings', 'settings-look', 'settings-about', 'search', 'search-results', 'home-landscape', 'big-picture', 'full-bp-home', 'full-bp-library', 'full-bp-catalog', 'full-bp-game', 'full-bp-motion', 'full-bp-cover-flow', 'full-bp-settings']);
     // Each step's picture is there, numbered in the order it was taken.
     for (const s of steps) assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', s.file)), s.step);
     const home = steps.find((s) => s.step === 'home').file;
@@ -95,9 +95,9 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     const r = await run(t, {}, 'iPhone 17');
     const steps = stepsOf(r, 'iPhone 17');
     const pages = steps.filter((s) => s.step.startsWith('setup-'));
-    assert.deepEqual(pages.map((s) => s.file.replace(/^\d\d-/, '')), ['setup-hello.jpg', 'setup-store.jpg', 'setup-share.jpg', 'setup-account.jpg', 'setup-done.jpg']);
+    assert.deepEqual(pages.map((s) => s.file.replace(/^\d\d-/, '')), ['setup-hello.jpg', 'setup-games.jpg', 'setup-share.jpg', 'setup-account.jpg', 'setup-done.jpg']);
     assert.ok(pages.every((s) => s.result === 'OK'));
-    assert.match(pages[1].note, /page: store; title: Setup, store; dot: 2 of 5/);
+    assert.match(pages[1].note, /page: games; title: Setup, games; dot: 2 of 5/);
     assert.ok(pages[4].file < steps.find((s) => s.step === 'home').file);
   });
 
