@@ -2,7 +2,7 @@
 //! folder stays theirs), check its recomplauncher.json and see what the launcher makes of it, and
 //! write a starter file to begin from.
 
-use crate::library::Installed;
+use crate::library::{Installed, SetupMode};
 use crate::{catalog, install, profile, App, Error, Res};
 use serde::Serialize;
 use serde_json::Value;
@@ -228,6 +228,7 @@ fn add_image_record(st: &App, image: &Path) -> Res<String> {
         installed_at: now(),
         updated_at: now(),
         local: true,
+        mode: crate::brought_in_mode(&mut l.settings.ui, &id),
         ..Default::default()
     };
     l.put(&id, g);
@@ -257,6 +258,8 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
         id = format!("{base}-{n}");
         n += 1;
     }
+    // Easy Setup stays on for a developer's build, whatever Settings says: they're trying it out.
+    let mode = if tag == "own" { crate::brought_in_mode(&mut l.settings.ui, &id) } else { SetupMode::Easy };
     let g = Installed {
         id: id.clone(),
         name,
@@ -270,6 +273,7 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
         installed_at: now(),
         updated_at: now(),
         local: true,
+        mode,
         ..Default::default()
     };
     l.put(&id, g);
@@ -901,7 +905,31 @@ pub fn is_local(st: &App, id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::{add_folder, SetupMode};
+    use crate::library::Library;
     use std::path::PathBuf;
+
+    /// Who sets up a game folder added as `tag`, with Easy Setup off or on in Settings.
+    fn added_mode(name: &str, tag: &str, easy_off: bool) -> SetupMode {
+        let d = std::env::temp_dir().join(format!("rl-devtools-mode-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Hopper")).unwrap();
+        let mut lib = Library::default();
+        lib.settings.ui = serde_json::json!({ "easy_skip_all": easy_off });
+        let st = crate::tests::app_in(&d, lib);
+        add_folder(&st, d.join("Hopper").to_string_lossy().to_string(), None, tag).unwrap().mode
+    }
+
+    #[test]
+    fn a_game_the_player_added_goes_by_easy_setup_in_settings() {
+        assert_eq!(added_mode("own-off", "own", true), SetupMode::Own);
+        assert_eq!(added_mode("own-on", "own", false), SetupMode::Easy);
+    }
+
+    #[test]
+    fn a_developers_build_keeps_easy_setup_to_try_it() {
+        assert_eq!(added_mode("local", "local", true), SetupMode::Easy);
+    }
 
     /// A game folder that is an unpacked AppImage like mkw-recomp's: AppRun with the program beside it.
     fn unpacked(name: &str) -> PathBuf {

@@ -792,6 +792,12 @@ pub struct Adopt {
 #[tauri::command(async)]
 pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Installed>> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
+    let (added, unknown) = add_known(&st, &cat, items);
+    add_the_rest(st, added, unknown)
+}
+
+/// The ones the catalog knows, into the Library. -> the ones added, and the ones it doesn't know.
+fn add_known(st: &App, cat: &Value, items: Vec<Adopt>) -> (Vec<Installed>, Vec<Adopt>) {
     let os = crate::assets::os_now();
     let mut added = vec![];
     // Ones the launcher doesn't know: added as the player's own games (they play, but don't update).
@@ -825,6 +831,7 @@ pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Install
                 // Played somewhere else before: its setup, if it has one, already ran.
                 setup_checked: true,
                 files_in_place: true,
+                mode: crate::brought_in_mode(&mut l.settings.ui, &it.id),
                 exe_rules: install::EXE_RULES,
                 proton: it.proton,
                 ..Default::default()
@@ -833,6 +840,12 @@ pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Install
             added.push(g);
         }
     }
+    (added, unknown)
+}
+
+/// The known ones made ready to play, and the unknown ones added as the player's own games. -> every
+/// one that's in the Library now.
+fn add_the_rest(st: State<'_, App>, added: Vec<Installed>, unknown: Vec<Adopt>) -> Res<Vec<Installed>> {
     st.save();
     // On Linux a game plays only from a plain folder: one that's an AppImage is unpacked into the
     // Recomp Library now, and the player's AppImage stays where it is. One that won't unpack isn't
@@ -1073,7 +1086,46 @@ mod tests {
     }
 
     use super::*;
+    use crate::library::{Library, SetupMode};
     use serde_json::json;
+
+    /// The game `hopper`, brought in from its folder with these settings of the window's.
+    fn brought_in(name: &str, ui: Value) -> App {
+        let d = std::env::temp_dir().join(format!("rl-brought-in-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Hopper")).unwrap();
+        let mut lib = Library::default();
+        lib.settings.ui = ui;
+        let st = crate::tests::app_in(&d, lib);
+        let cat = json!({ "apps": [{ "id": "hopper", "name": "Hopper", "repo": "someone/hopper" }] });
+        let item = Adopt { id: "hopper".into(), path: d.join("Hopper"), exe: None, tag: "v1".into(), proton: false };
+        let (added, unknown) = add_known(&st, &cat, vec![item]);
+        assert_eq!((added.len(), unknown.len()), (1, 0));
+        st
+    }
+
+    fn mode(st: &App) -> SetupMode {
+        st.lib.lock().unwrap().installed["hopper"].mode
+    }
+
+    #[test]
+    fn a_game_brought_in_with_easy_setup_off_is_the_players_to_set_up() {
+        let st = brought_in("all", json!({ "easy_skip_all": true }));
+        assert_eq!(mode(&st), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_brought_in_takes_its_own_skip_tick() {
+        let st = brought_in("tick", json!({ "easy_skip": ["hopper", "skyracer"] }));
+        assert_eq!(mode(&st), SetupMode::Own);
+        assert_eq!(st.lib.lock().unwrap().settings.ui["easy_skip"], json!(["skyracer"]), "the game keeps it now, not the list");
+    }
+
+    #[test]
+    fn a_game_brought_in_with_easy_setup_on_is_set_up_for_the_player() {
+        let st = brought_in("on", json!({ "easy_skip_all": false, "easy_skip": ["skyracer"] }));
+        assert_eq!(mode(&st), SetupMode::Easy);
+    }
 
     #[test]
     fn a_desktop_file_names_the_appimage_it_starts() {

@@ -7006,6 +7006,12 @@ fn fresh_install_skips(ui: &mut Value, id: &str) -> bool {
     ticked || easy_skipped_for_all(ui)
 }
 
+/// Who sets up a game the player brought into the Library from a folder: it's new here, so Easy
+/// Setup off goes for it like for one they install.
+pub(crate) fn brought_in_mode(ui: &mut Value, id: &str) -> library::SetupMode {
+    if fresh_install_skips(ui, id) { library::SetupMode::Own } else { library::SetupMode::Easy }
+}
+
 /// The player sets this game up their own way (Skip Easy Setup): its own mode once installed, or
 /// its tick or the Settings switch before. A game of several in one recomp follows its recomp.
 pub(crate) fn player_sets_up(st: &App, id: &str) -> bool {
