@@ -17480,7 +17480,7 @@ mod tests {
     // #866: creating WebView2 failed with "file not found", while its version still answered.
     #[test]
     fn a_webview2_that_cant_be_found_says_to_install_or_repair_it() {
-        let what = "RecompLauncher couldn't start: Runtime(CreateWebview(WebView2Error(WindowsError(Error { code: HRESULT(0x80070002), message: \"The system cannot find the file specified.\" }))))";
+        let what = "Failed to setup app: runtime error: failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x80070002), message: \"The system cannot find the file specified.\" })";
         let text = start_box_text(what, Some(Ok("131.0.2903.70".into())));
         assert!(text.contains("Install or repair the WebView2 Runtime"), "{text}");
     }
