@@ -9576,7 +9576,7 @@ function startSaid(e) {
   return '';
 }
 
-// A shortcut couldn't start its game (a save conflict, setup still needed, files missing): said in
+// A shortcut couldn't start its game (a save conflict, a program that's gone): said in
 // a window the player closes with OK, not a toast that may be gone before they look. The same
 // window as a restore that failed (failedWindow in account.js).
 function shortcutFailed(msg) {
@@ -12942,8 +12942,9 @@ T.event.listen('unpacked', async ({ payload }) => {
   render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
-// A shortcut asked to play a game whose project added setup options, or whose switch from another
-// version waits for its first start: its page, then Play (which asks, or switches).
+// A shortcut asked to play a game that isn't set up, whose project added setup options, or whose
+// switch from another version waits for its first start: its page, then Play (which opens Easy Setup
+// or Finish the Update, asks, or switches).
 function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);

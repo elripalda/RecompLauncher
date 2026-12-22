@@ -129,6 +129,62 @@ fn a_shortcut_starts_a_game_straight_away_only_once_it_is_set_up() {
     assert_eq!(direct_start(&f.0, "shortcut-ready-game", &newer), None);
 }
 
+/// Two games in one download, each read from its own file; `picked` are the files picked so far.
+fn pack_game(f: &Fixture, id: &str, picked: &[&str]) -> Installed {
+    let dir = f.0.dir.join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    let manifest = json!({
+        "format": 1,
+        "inputs": [
+            { "id": "disc-one", "label": "One", "role": "game", "formats": [{ "type": "file" }] },
+            { "id": "disc-two", "label": "Two", "role": "other", "formats": [{ "type": "file" }] },
+        ],
+        "start": { "program": ["game"] },
+        "games": [{ "id": "one", "name": "One", "inputs": ["disc-one"] }, { "id": "two", "name": "Two", "inputs": ["disc-two"] }],
+    });
+    std::fs::write(dir.join("recomplauncher.json"), manifest.to_string()).unwrap();
+    std::fs::write(dir.join("game"), b"x").unwrap();
+    let mut g = Installed { id: id.into(), name: "Pack".into(), path: dir, exe: Some(PathBuf::from("game")), tag: "v2".into(), set_up: "v2".into(), ..Default::default() };
+    for input in picked {
+        let file = f.0.dir.join(input);
+        std::fs::write(&file, b"disc").unwrap();
+        g.setup_inputs.insert(input.to_string(), file);
+    }
+    f.0.lib.lock().unwrap().installed.insert(id.into(), g.clone());
+    g
+}
+
+#[test]
+fn a_pack_with_one_of_its_games_set_up_starts_straight_away() {
+    let f = Fixture::new("shortcut-pack");
+    let g = pack_game(&f, "shortcut-pack-game", &["disc-one"]);
+    assert!(!plays_as_set_up(&f.0, "shortcut-pack-game", &g, None));
+    assert!(direct_start(&f.0, "shortcut-pack-game", &g).is_some());
+}
+
+#[test]
+fn a_pack_with_none_of_its_games_set_up_goes_through_the_launcher() {
+    let f = Fixture::new("shortcut-pack-none");
+    let g = pack_game(&f, "shortcut-pack-none-game", &[]);
+    assert_eq!(direct_start(&f.0, "shortcut-pack-none-game", &g), None);
+}
+
+/// Every answer Play has for a game that isn't set up opens its page from a shortcut, not a window
+/// that only says so.
+#[test]
+fn a_shortcut_knows_every_not_set_up_answer() {
+    for reason in ["copy", "files", "rebuild", "build_missing", "anything else"] {
+        let status = setup_state::Status { reason, ..setup_state::picked_not_set_up() };
+        assert!(is_not_set_up(&not_set_up(&status).to_string()), "{reason}");
+    }
+}
+
+#[test]
+fn a_shortcut_that_failed_another_way_still_says_why() {
+    assert!(!is_not_set_up("NEED_PYTHON|game.py"));
+    assert!(!is_not_set_up("Your cloud save couldn't be put in place."));
+}
+
 #[test]
 fn a_copy_picked_on_the_game_page_is_kept_and_sets_the_game_up_again() {
     let f = Fixture::new("page-pick");
