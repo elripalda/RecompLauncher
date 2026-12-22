@@ -99,6 +99,7 @@
  "A newer save is in the cloud": "Υπάρχει νεότερη αποθήκευση στο cloud",
  "A notification when a new recomp comes out for a game you own.": "Μια ειδοποίηση όταν βγαίνει νέο recomp για παιχνίδι που έχεις.",
  "A path in the game's folder is too long for Windows. Add a library folder with a shorter path in Settings → Games and Folders and move the game there, or turn on Windows' long paths setting (LongPathsEnabled), then try again. The launcher doesn't change that setting for you.": "Μια διαδρομή στον φάκελο του παιχνιδιού είναι πολύ μεγάλη για τα Windows. Πρόσθεσε έναν φάκελο βιβλιοθήκης με πιο σύντομη διαδρομή στις Ρυθμίσεις → Παιχνίδια και φάκελοι και μετέφερε εκεί το παιχνίδι ή ενεργοποίησε τη ρύθμιση μεγάλων διαδρομών των Windows (LongPathsEnabled) και δοκίμασε ξανά. Ο launcher δεν αλλάζει αυτή τη ρύθμιση για σένα.",
+ "A space in the path of the game's folder got in the way. Add a library folder without a space in its path in Settings → Games and Folders and move the game there, then try again.": "Εμπόδισε ένα κενό στη διαδρομή του φακέλου του παιχνιδιού. Πρόσθεσε έναν φάκελο βιβλιοθήκης χωρίς κενό στη διαδρομή του στις Ρυθμίσεις → Παιχνίδια και φάκελοι, μετέφερε εκεί το παιχνίδι και δοκίμασε ξανά.",
  "A picture": "Μια εικόνα",
  "A picture for the background": "Μια εικόνα για το φόντο",
  "A picture for the cover": "Μια εικόνα για το εξώφυλλο",

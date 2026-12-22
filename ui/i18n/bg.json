@@ -104,6 +104,7 @@
  "A newer save is in the cloud": "В облака има по-нов запис",
  "A notification when a new recomp comes out for a game you own.": "Известие, когато излезе нова рекомпилация за игра, която притежаваш.",
  "A path in the game's folder is too long for Windows. Add a library folder with a shorter path in Settings → Games and Folders and move the game there, or turn on Windows' long paths setting (LongPathsEnabled), then try again. The launcher doesn't change that setting for you.": "Пътят в папката на играта е твърде дълъг за Windows. Добави папка на библиотеката с по-кратък път в „Настройки“ → „Игри и папки“ и премести играта там или включи настройката за дълги пътища в Windows (LongPathsEnabled), после опитай отново. Стартерът не променя тази настройка вместо теб.",
+ "A space in the path of the game's folder got in the way. Add a library folder without a space in its path in Settings → Games and Folders and move the game there, then try again.": "Попречи интервал в пътя до папката на играта. Добави папка на библиотеката без интервал в пътя от „Настройки“ → „Игри и папки“ и премести играта там, после опитай отново.",
  "A picture": "Снимка",
  "A picture for the background": "Изображение за фона",
  "A picture for the cover": "Изображение за обложката",
