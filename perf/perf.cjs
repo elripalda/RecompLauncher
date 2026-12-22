@@ -92,6 +92,18 @@ async function one(name, v) {
   log('size ' + JSON.stringify(await page('return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, scale: visualViewport.scale, nodes: document.getElementsByTagName("*").length };')));
   const first = memory(procs()); log(`memory, Big Picture:     ${memLine(first)}`);
   for (const k of ['web', 'gpu', 'app']) log(`   ${k}: ${first[k + 'Top']}`);
+  if (v.after) { log('after: ' + JSON.stringify(await page(v.after))); await sleep(2500); spawnSync('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=jpeg', path.join(out, `${tag}-${mode}-${name}-home.jpg`)], { timeout: 40000 }); }
+  if (mode === 'full') {
+    const LAY = 'const lay = () => new Promise((ok) => { window.__layers = ok; webkit.messageHandlers.layers.postMessage(1); setTimeout(() => ok({ mp: -1, top: [] }), 3000); }); const f = (x) => Math.round(x.mp * 10) / 10 + " MP in " + x.layers; ';
+    for (const [what, code] of [['Home', ''], ['Library', 'await tvSection("library"); await sleep(1500);'], ['Catalog', 'await tvSection("discover"); await sleep(1500);'], ['game', 'await gameOpen("dusklight"); await sleep(1500);']]) {
+      try { const r = await page(LAY + code + 'const x = await lay(); return { sum: f(x), top: x.top };'); log(`layers, ${what}: ${r.sum}\n    ` + r.top.join('\n    ')); } catch (e) { log('layers: ' + e.message); }
+    }
+    // While a page changes: how much is held, and painted, every tenth of a second.
+    for (const [what, code] of [['open a game', 'gameOpen("gen1recomp");'], ['back', 'tvBack();'], ['Home', 'tvSection("home");']]) {
+      try { const r = await page(LAY + 'await tvSection("library"); await sleep(1500); ' + (what === 'back' ? 'await gameOpen("gen1recomp"); await sleep(1500); ' : '') + 'await lay(); const t0 = performance.now(), out = []; ' + code + ' while (performance.now() - t0 < 1500) { const x = await lay(); out.push(Math.round(performance.now() - t0) + "ms " + Math.round(x.mp) + "/+" + Math.round(x.fresh * 10) / 10); await sleep(60); } return out;'); log(`painting, ${what} (held / painted, MP): ` + r.join('  ')); } catch (e) { log('painting: ' + e.message); }
+    }
+    await page('await tvSection("home"); await sleep(1500);').catch(() => {});
+  }
   let a = procs(); await sleep(6000); let b = procs(); log(`idle, ms a second:       ${cost(a, b, 6)}`);
   for (const [what, times, code] of MOVES[mode]) {
     await page('window.__watch();'); a = procs(); const t = Date.now();
@@ -105,7 +117,7 @@ async function one(name, v) {
   if (v.film) { const file = path.join(out, `${tag}-${mode}.mp4`); const rec = spawn('xcrun', ['simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', file], { stdio: 'ignore' }); await sleep(2500); await page(MOVES[mode][1][2], { n: 2 }).catch(() => {}); await page(MOVES[mode][2][2], { n: 1 }).catch(() => {}); rec.kill('SIGINT'); await sleep(2500); }
   log('pieces: ' + pieces(procs()));
   // Once more round: what stays the same the second time isn't piling up.
-  for (const [what, times, code] of MOVES[mode].slice(0, 3)) { try { await page(code, { n: times }, 90000); } catch (e) { log("STOPPED: " + e.message); } const x = memory(procs()); log(`again, ${what}: web ${x.web} MB`); }
+  for (const [what, times, code] of v.sample ? [] : MOVES[mode].slice(0, 0)) { try { await page(code, { n: times }, 90000); } catch (e) { log("STOPPED: " + e.message); } const x = memory(procs()); log(`again, ${what}: web ${x.web} MB`); }
   await sleep(3000);
   log('pieces: ' + pieces(procs()));
   log('page: ' + JSON.stringify(await page('const im = [...document.images]; return { nodes: document.getElementsByTagName("*").length, images: im.length, loaded: im.filter((i) => i.naturalWidth).length, different: new Set(im.map((i) => i.currentSrc)).size, mb: Math.round(im.reduce((n, i) => n + i.naturalWidth * i.naturalHeight * 4, 0) / 1048576) };')));

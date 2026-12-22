@@ -1,4 +1,1 @@
-new bp as-is
-new full as-is
-now bp as-is
-now full as-is
+cur full as-is,stage-scale
