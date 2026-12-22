@@ -370,7 +370,8 @@ fn to_offer<'a>(list: &'a List, offered: &[String], os: &str, arch: &str, launch
     list.plugins.iter().filter(|e| e.default && !offered.contains(&e.id) && !e.version.is_empty()).filter(fits).collect()
 }
 
-/// Installed versions the list pulled, turned off once. The ids turned off.
+/// Installed versions the list pulled, turned off once, and one whose update couldn't be saved turned
+/// back on. The ids that changed.
 fn turn_off_pulled(dir: &Path, list: &List) -> Vec<String> {
     plugins::turn_off_pulled(dir, |id, version| pulled(list, id, version).is_some())
 }
@@ -431,11 +432,16 @@ fn to_update(dir: &Path, list: &List, now: chrono::DateTime<chrono::Utc>) -> Vec
 /// window hears of it. Called with BUSY held. Nothing while the switch is off.
 async fn update_installed(app: &AppHandle, list: &List) {
     let st = app.state::<App>();
-    if !st.lib.lock().unwrap().settings.plugins_auto {
+    let switched_on = || st.lib.lock().unwrap().settings.plugins_auto;
+    if !switched_on() {
         return;
     }
     let mut changed = false;
     for e in &to_update(&st.dir, list, chrono::Utc::now()) {
+        // Turned off during a download: that one goes in, and the rest wait.
+        if !switched_on() {
+            break;
+        }
         let from = installed(&st.dir, &e.id).map(|m| m.version).unwrap_or_default();
         match get(&st.http, &st.dir, list, e, false, Why::AutoUpdate).await {
             Ok(m) => {
