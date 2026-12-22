@@ -11130,6 +11130,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
+    let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
     if let Some(why) = mods_blocked(&st, &id) {
@@ -11290,6 +11291,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
     if let Some(why) = mods_blocked(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
+    let _using = plugins::Downloading::for_plugin(&plugin);
     let _turn = mod_turn(&id).await;
     // Asked again: while this waited its turn, the game may have started, or begun moving.
     if let Some(why) = mods_blocked(&st, &id) {
@@ -13719,6 +13721,9 @@ pub fn run() {
                 dir,
                 http,
                 lib: Mutex::new(lib),
+            // A plugin update cut off by the launcher closing: the old version is put back before the
+            // window asks which plugins there are.
+            plugins::restore_aside(&dir);
                 jobs: Mutex::default(),
                 running: Mutex::default(),
                 pids: Mutex::default(),
