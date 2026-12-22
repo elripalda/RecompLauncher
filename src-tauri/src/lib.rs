@@ -3155,6 +3155,10 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
     if !exe.is_file() {
         return None;
     }
+    // A Windows game on Linux: only the launcher starts it through Proton, with its prefix and saves.
+    if proton::needed_for(&exe) {
+        return None;
+    }
     // A shortcut can only carry arguments: variables or a wrapper command in the launch options need the launcher.
     let player = launch_options::parse(&g.args).ok()?;
     if !player.env.is_empty() || !player.wrapper.is_empty() {
@@ -4302,7 +4306,7 @@ fn start_game_with_monitor_context(
             flatpak::command(&app_id)
         }
         // A Windows program (or script) on Linux: through Proton (or Wine).
-        "exe" | "cmd" | "bat" if !cfg!(windows) => match proton::runner() {
+        _ if proton::needed_for(&exe) => match proton::runner() {
             Some(r) => proton::command(&r, &st.dir, &exe),
             None => return Err(Error::Msg("This is a Windows version, and it needs Proton to play on Linux. Settings → General → GE-Proton installs it in one press, then press Play again.".into())),
         },
@@ -4322,7 +4326,7 @@ fn start_game_with_monitor_context(
     // Started from a Steam shortcut: Steam's overlay goes back for the game, so Steam Link and
     // Remote Play can stream its window.
     #[cfg(target_os = "linux")]
-    if !matches!(ext.as_str(), "exe" | "cmd" | "bat") {
+    if !proton::needed_for(&exe) {
         sysenv::steam_overlay_for_game(&mut cmd, from.steam.as_ref());
     }
     cmd.args(&args).current_dir(&cwd).kill_on_drop(false);
@@ -4347,8 +4351,7 @@ fn start_game_with_monitor_context(
     if let Some(data) = profile_of(&st, id, &g).map(|_| profile::data_dir(&g.path)) {
         let _ = std::fs::create_dir_all(&data);
         let shown = data.to_string_lossy().to_string();
-        let through_proton = !cfg!(windows) && matches!(ext.as_str(), "exe" | "cmd" | "bat");
-        cmd.env("RECOMPLAUNCHER_DATA", if through_proton { profile::wine_path(&shown) } else { shown });
+        cmd.env("RECOMPLAUNCHER_DATA", if proton::needed_for(&exe) { profile::wine_path(&shown) } else { shown });
     }
     // The PC is older than the game says it needs: said, so a game that won't start isn't a mystery,
     // but it still starts (the developer may be wrong, or the PC may manage).

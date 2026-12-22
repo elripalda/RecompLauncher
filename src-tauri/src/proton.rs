@@ -457,6 +457,13 @@ pub fn is_windows_program(p: &Path) -> bool {
     matches!(p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).as_deref(), Some("exe" | "bat" | "cmd" | "msi"))
 }
 
+/// Whether Play starts this program through Proton (or Wine): a Windows program or script, on a
+/// PC that isn't Windows.
+pub fn needed_for(exe: &Path) -> bool {
+    let ext = exe.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+    !cfg!(windows) && matches!(ext.as_deref(), Some("exe" | "cmd" | "bat"))
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]
