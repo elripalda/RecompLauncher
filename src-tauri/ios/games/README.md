@@ -24,6 +24,12 @@ opens it from there. This folder is the part that does it. It's built on
 4. **Back.** `RLGuest.m` runs inside the game. It keeps the time played, and shows a button to the
    launcher when the player leaves the game and opens it again. Without a game picked the next start
    is always the launcher, also after a crash.
+5. **The menu.** With a controller, holding View (Create on PlayStation) opens a menu over the game:
+   Resume, Take a Screenshot, Quit Game. View + RB (Create + R1) takes a screenshot at once. Both as on
+   a computer (`src/pads.rs`). `RLPads.m` looks at the buttons beside the game and hides them from it
+   while the menu is up, and the game is told what iOS tells it when Control Center covers it, so most
+   games pause. Screenshots go to the player's photos. Quit Game tells the game it's leaving the
+   screen, so it saves, and opens the launcher.
 
 An app built without this part still works: it hands each game to AltStore or SideStore, which puts
 it on the Home Screen.
@@ -35,7 +41,7 @@ it on the Home Screen.
 | `version.sh` | Which LiveContainer it's built from. Moving to a newer one means going over `lc.patch` again. |
 | `source.sh` | Gets that source, takes out LiveContainer's own screens, adds `lc.patch` and `overlay/`. |
 | `lc.patch` | Our changes to LiveContainer's files. |
-| `overlay/` | Our own files: `RLGames.m` (set up, get, play, files), `RLGuest.m` (inside a game). |
+| `overlay/` | Our own files: `RLGames.m` (set up, get, play, files), `RLGuest.m`, `RLPads.m` and `RLMenu.m` (inside a game). |
 | `main.mm` | The app's start: a game or the launcher. |
 | `build.sh` | Builds it with Xcode, for a phone or a simulator. |
 | `embed.sh` | Puts what was built into a finished app or `.ipa`. |

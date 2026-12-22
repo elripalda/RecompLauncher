@@ -2,15 +2,17 @@ diff --git a/LiveContainer.xcodeproj/project.pbxproj b/LiveContainer.xcodeproj/p
 index 0dba96d..7656251 100644
 --- a/LiveContainer.xcodeproj/project.pbxproj
 +++ b/LiveContainer.xcodeproj/project.pbxproj
-@@ -193,6 +193,7 @@
+@@ -193,6 +193,9 @@
  				BackgroundTasks.m,
  				DocumentPicker.m,
  				Notification.m,
 +				RLGuest.m,
++				RLMenu.m,
++				RLPads.m,
  				TweakLoader.m,
  				"UIKit+GuestHooks.m",
  			);
-@@ -256,20 +257,12 @@
+@@ -256,20 +259,12 @@
  				XPCServer.h,
  			);
  		};
@@ -32,7 +34,7 @@ index 0dba96d..7656251 100644
  		174140162D9C0C1B00F3F928 /* TweakLoader */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (174140F52D9C1C9B00F3F928 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = TweakLoader; sourceTree = "<group>"; };
  		174140AE2D9C0F4100F3F928 /* TestJITLess */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = TestJITLess; sourceTree = "<group>"; };
  		1768BBF030A9B61D0037D5C8 /* LivePlugInSupport */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LivePlugInSupport; sourceTree = "<group>"; };
-@@ -294,10 +287,8 @@
+@@ -294,10 +289,8 @@
  			isa = PBXFrameworksBuildPhase;
  			buildActionMask = 2147483647;
  			files = (

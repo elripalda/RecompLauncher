@@ -40,7 +40,7 @@ mkdir "$host"
 "${cc[@]}" -c "$here/host.m" -o "$out/host.o"
 xcrun clang++ -target arm64-apple-ios16.4-simulator -isysroot "$sdk" -std=c++17 -I "$here/stub" -c "$games/main.mm" -o "$out/main.o"
 "${cc[@]}" "$out/main.o" "$out/host.o" -lc++ -framework UIKit -o "$host/Host"
-plist "$host/Info.plist" com.recomplauncher.test Host Host '<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>test</string><key>CFBundleURLSchemes</key><array><string>recomplauncher</string></array></dict></array><key>UIFileSharingEnabled</key><true/><key>LSSupportsOpeningDocumentsInPlace</key><true/>'
+plist "$host/Info.plist" com.recomplauncher.test Host Host '<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>test</string><key>CFBundleURLSchemes</key><array><string>recomplauncher</string></array></dict></array><key>NSPhotoLibraryAddUsageDescription</key><string>For the screenshots you take while you play.</string><key>UIFileSharingEnabled</key><true/><key>LSSupportsOpeningDocumentsInPlace</key><true/>'
 bash "$games/embed.sh" "$parts" "$host"
 
 part="$out/Part.framework"

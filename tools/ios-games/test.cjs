@@ -132,6 +132,8 @@ async function main() {
   try {
     sim(['install', udid, path.join(built, 'Host.app')], { timeout: 300000 });
     home = sim(['get_app_container', udid, APP, 'data']);
+    // Nobody here can answer when iOS asks whether screenshots may go to the photos.
+    sim(['privacy', udid, 'grant', 'photos-add', APP], { mayFail: true });
     fs.mkdirSync(docs(), { recursive: true });
     await start();
     if (!check(await launcherUp(300), 'the launcher starts with the games part in it', read(docs('host-ready.txt')))) return;
@@ -174,6 +176,7 @@ async function main() {
     // ---- Play
     fs.writeFileSync(gameHome('older', 'Documents', 'game.rom'), 'a file the player added');
     for (const game of ['older', 'newer', 'turned']) if (await play1(game)) await back1(game);
+    for (const game of ['newer', 'turned']) await menuOver(game);
 
     // ---- A second start keeps the game's own settings
     let p = await play('older');
@@ -290,6 +293,71 @@ async function play1(game) {
   await wait(2000);
   shot(`${game}-hint`);
   return true;
+}
+// The menu a controller opens over a game, and its screenshots. `turned` hears from iOS as an app,
+// `newer` as a scene.
+const MENU = { padHint: 'Hold View for a menu.', resume: 'Resume', shot: 'Take a Screenshot', quit: 'Quit Game', select: 'Select', game: 'Back to Game', playing: 'Playing for {time} · {total} total', hours: '{h} h {m} min', minutes: '{m} min', saved: 'Saved to Photos', refused: 'Not saved' };
+const photos = () => {
+  const dir = path.join(os.homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', udid, 'data', 'Media', 'DCIM', '100APPLE');
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.png$/i.test(f)).map((f) => path.join(dir, f)) : [];
+};
+// The middle colour of a picture, [red, green, blue].
+function colorOf(file) {
+  const small = path.join(out, 'color.bmp');
+  execFileSync('sips', ['-s', 'format', 'bmp', '-z', '1', '1', file, '--out', small], { stdio: 'ignore' });
+  const b = fs.readFileSync(small), at = b.readUInt32LE(10);
+  fs.rmSync(small);
+  return [b[at + 2], b[at + 1], b[at]];
+}
+async function menuOver(game) {
+  const p = await play(game, { menu: MENU, total: 5400 });
+  if (!check(p.drew, `${game} starts, for its menu`, p.text)) return;
+  let from = 0;
+  const heard = () => said(game).slice(from);
+  const make = async (...all) => {
+    for (const what of all) {
+      const at = said(game).length;
+      tell(game, what);
+      await until(`${game} to do ${what}`, 10, () => said(game).slice(at).includes(`do ${what}`));
+      await wait(250);
+    }
+  };
+  await make('pad');
+  check(/pad view:1/.test(heard()), 'a controller is there', heard());
+  await make('tap a', 'tap b');
+  check(/saw a 1\n/.test(heard()) && /told b 1\n/.test(heard()), 'the game feels it both ways', heard());
+  from = said(game).length;
+  await make('hold view');
+  await wait(1100);
+  shot(`${game}-menu`);
+  check(heard().includes('paused\n'), 'holding View opens the menu, and the game is paused', heard());
+  await make('free view', 'tap down');
+  shot(`${game}-menu-second`);
+  await make('tap b');
+  await wait(600);
+  check(heard().includes('active\n'), 'B closes it, and the game goes on', heard());
+  check(!/told b 1|saw a 1/.test(heard()), 'the game felt none of that', heard());
+  shot(`${game}-menu-closed`);
+  from = said(game).length;
+  await make('tap a', 'tap b');
+  check(/saw a 1\n/.test(heard()) && /told b 1\n/.test(heard()), 'and has the controller again', heard());
+  const before = photos().length;
+  await make('hold view', 'hold rb', 'free rb', 'free view');
+  const kept = await until('the screenshot', 20, () => (photos().length > before ? photos().pop() : ''));
+  if (check(!!kept, 'View and RB take a screenshot, to the photos')) {
+    const [r, g, b] = colorOf(kept);
+    fs.copyFileSync(kept, path.join(out, `${game}-its-screenshot.png`));
+    check(r > 200 && g > 90 && b < 110, 'with the game in it', [r, g, b]);
+  }
+  shot(`${game}-screenshot-said`);
+  from = said(game).length;
+  await make('hold view');
+  await wait(1100);
+  await make('free view', 'tap down', 'tap down', 'tap a');
+  check(await launcherUp(45), 'Quit Game opens the launcher', heard());
+  check(heard().includes('away\n'), 'and the game was told, so it could save', heard());
+  const a = await ask('status', { last: true });
+  check(a.answer && a.answer.last && a.answer.last.state === 'quit', `${game} ended well`, a);
 }
 // Back with the button, and when that doesn't work, the hard way: what comes after is still tested.
 async function back(game, what) {

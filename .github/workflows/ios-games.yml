@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-15, xcode-27]
+        image: [macos-26, xcode-27]
     defaults:
       run:
         shell: bash

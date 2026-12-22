@@ -252,6 +252,7 @@ test('Play covers the screen, remembers where it was pressed and starts the game
   assert.deepEqual([from.id, from.big], ['zelda', true]);
   // The game says how to come back in the player's language.
   assert.equal(p.S.settings.ui.ios_words.back, 'Back to RecompLauncher');
+  assert.equal(p.S.settings.ui.ios_words.quit, 'Quit Game');
 });
 
 test('a game that couldn\'t start takes the cover off and says why', async () => {

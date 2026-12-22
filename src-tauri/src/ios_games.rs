@@ -355,11 +355,19 @@ const HINTS: u64 = 3;
 /// Play. The launcher ends here: what has to be kept is saved before iOS opens it as the game.
 #[cfg(target_os = "ios")]
 pub async fn launch(app: &AppHandle, st: &App, g: &Installed) -> Res<()> {
-    let ui = st.lib.lock().unwrap().settings.ui.clone();
+    let (ui, quick_menu) = {
+        let l = st.lib.lock().unwrap();
+        (l.settings.ui.clone(), l.settings.quick_menu)
+    };
     let hints = ui.get("ios_hints").and_then(Value::as_u64).unwrap_or(0);
     // The words the game shows, in the launcher's language: the window keeps them here.
     let word = |k: &str| ui.get("ios_words").and_then(|w| w.get(k)).and_then(Value::as_str).unwrap_or("").to_string();
-    let mut args = json!({ "game": g.id, "name": g.name, "back": word("back") });
+    let mut args = json!({ "game": g.id, "name": g.name, "back": word("back"), "total": g.played_secs });
+    // The menu a controller opens over the game. Without its words there is none, and the game has
+    // the controller to itself (Settings, Quick Menu Over Games).
+    if quick_menu {
+        args["menu"] = ui.get("ios_words").cloned().unwrap_or_default();
+    }
     if hints < HINTS {
         args["hint"] = Value::String(word("hint"));
     }

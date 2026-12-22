@@ -65,7 +65,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>The game you're playing wants to open a picture from your photos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>The game you're playing wants to save a picture to your photos.</string>
+	<string>For the screenshots you take while you play, and pictures a game wants to save.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

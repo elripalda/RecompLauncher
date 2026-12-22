@@ -4299,5 +4299,10 @@
  "{n} files couldn't be copied.": "No se pudieron copiar {n} archivos.",
  "{store} didn't open. Check that it's on this {device} and up to date, then try again.": "{store} no se abrió. Revisa que esté en este {device} y actualizada, e inténtalo de nuevo.",
  "{store} hasn't sent anything back yet. Open it again and press Export.": "{store} todavía no envió nada. Ábrela de nuevo y presiona Export.",
- "The space your games take": "El espacio que ocupan tus juegos"
+ "The space your games take": "El espacio que ocupan tus juegos",
+ "Take a Screenshot": "Tomar una captura",
+ "Back to Game": "Volver al juego",
+ "Quit Game": "Cerrar juego",
+ "RecompLauncher can't save to your photos. Allow it in the Settings app.": "RecompLauncher no puede guardar en tus fotos. Permítelo en la app Configuración.",
+ "Hold View (Create on PlayStation) for a menu with screenshots and the way back to RecompLauncher.": "Mantén presionado View (Create en PlayStation) para abrir un menú con capturas y la vuelta a RecompLauncher."
 }

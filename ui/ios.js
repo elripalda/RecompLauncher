@@ -266,12 +266,19 @@
   }
 
   // ---------- after a game ----------
-  // What a game says while it's on (the button back to the launcher, and how to get to it), kept
-  // where the core finds it, in the player's language.
+  // What a game says while it's on (the button back to the launcher, how to get to it, and the menu a
+  // controller opens), kept where the core finds it, in the player's language.
   function words() {
-    const now = { back: t('Back to RecompLauncher'), hint: t('To come back to RecompLauncher, leave the game and open it again: a button takes you there.') };
+    const now = {
+      back: t('Back to RecompLauncher'),
+      hint: t('To come back to RecompLauncher, leave the game and open it again: a button takes you there.'),
+      padHint: t('Hold View (Create on PlayStation) for a menu with screenshots and the way back to RecompLauncher.'),
+      resume: t('Resume'), shot: t('Take a Screenshot'), quit: t('Quit Game'), select: t('Select'), game: t('Back to Game'),
+      playing: t('Playing for {time} · {total} total'), hours: t('{h} h {m} min'), minutes: t('{m} min'),
+      saved: t('Saved to Photos'), refused: t('RecompLauncher can\'t save to your photos. Allow it in the Settings app.'),
+    };
     const had = ((S.settings || {}).ui || {}).ios_words || {};
-    if (now.back !== had.back || now.hint !== had.hint) return saveUi({ ios_words: now }, true);
+    if (Object.keys(now).some((k) => now[k] !== had[k])) return saveUi({ ios_words: now }, true);
   }
   const TOO_SOON = 60;
   async function last() {

@@ -438,6 +438,9 @@ static RLGames *picking;
         if (!success) return done(nil, [why isEqualToString:@"lc.signer.noCertificateFoundErr"] ? kNoCert : [why isEqualToString:@"lc.signer.latestCertificateInvalidErr"] ? kBadCert : [NSString stringWithFormat:@"%@: %@", kSign, why ?: @""]);
         NSMutableDictionary *note = [@{ @"game": game, @"at": @((long long)NSDate.date.timeIntervalSince1970) } mutableCopy];
         for (NSString *key in @[@"name", @"back", @"hint", @"link"]) if ([args[key] isKindOfClass:NSString.class]) note[key] = args[key];
+        // The menu over the game: its words, and how long the game had been played before.
+        if ([args[@"menu"] isKindOfClass:NSDictionary.class]) note[@"menu"] = args[@"menu"];
+        if ([args[@"total"] isKindOfClass:NSNumber.class]) note[@"total"] = args[@"total"];
         [NSFileManager.defaultManager removeItemAtPath:sessionFile() error:nil];
         [note writeToFile:launchFile() atomically:YES];
         NSUserDefaults *own = NSUserDefaults.standardUserDefaults;

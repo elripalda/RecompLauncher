@@ -6,6 +6,7 @@
 @import QuartzCore;
 @import GameController;
 @import AVFAudio;
+@import ObjectiveC;
 #include <mach-o/dyld.h>
 
 extern NSString *part_says(void);
@@ -16,6 +17,27 @@ static void say(NSString *what) {
     [[had stringByAppendingFormat:@"%@\n", what] writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 static id mine(NSString *key) { return [NSBundle.mainBundle objectForInfoDictionaryKey:key]; }
+
+// A controller of the test's own, as a simulator has none: every part of the app that asks for the
+// controllers gets this one. The game reads it both ways games do: A by looking at it for each
+// frame, B by being told.
+static GCController *pad;
+static GCControllerButtonInput *button(NSString *name) {
+    NSDictionary *paths = @{ @"view": @"buttonOptions", @"rb": @"rightShoulder", @"a": @"buttonA", @"b": @"buttonB", @"down": @"dpad.down" };
+    return [pad.extendedGamepad valueForKeyPath:paths[name]];
+}
+static void connectPad(void) {
+    pad = [GCController controllerWithExtendedGamepad];
+    method_setImplementation(class_getClassMethod(GCController.class, @selector(controllers)), imp_implementationWithBlock(^NSArray *(id me) { return @[pad]; }));
+    button(@"b").pressedChangedHandler = ^(GCControllerButtonInput *b, float value, BOOL pressed) { say([NSString stringWithFormat:@"told b %d", pressed]); };
+    [NSNotificationCenter.defaultCenter postNotificationName:GCControllerDidConnectNotification object:pad];
+    say([NSString stringWithFormat:@"pad view:%d a:%@", button(@"view") != nil, NSStringFromClass([button(@"a") class])]);
+}
+static void lookAtPad(void) {
+    static BOOL was;
+    BOOL is = button(@"a").isPressed;
+    if (is != was) say([NSString stringWithFormat:@"saw a %d", was = is]);
+}
 
 @interface MetalView : UIView
 @end
@@ -56,6 +78,7 @@ static id mine(NSString *key) { return [NSBundle.mainBundle objectForInfoDiction
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return [mine(@"TestTurned") boolValue] ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskAll; }
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (void)draw {
+    lookAtPad();
     id<CAMetalDrawable> to = ((CAMetalLayer *)self.view.layer).nextDrawable;
     if (!to) return;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -104,6 +127,11 @@ static void begin(UIWindow *window) {
         if ([what isEqualToString:@"crash"]) { volatile int *p = NULL; *p = 1; }
         if ([what isEqualToString:@"throw"]) [NSException raise:@"TestError" format:@"thrown by the test game"];
         if ([what isEqualToString:@"exit"]) exit(0);
+        if ([what isEqualToString:@"pad"]) connectPad();
+        NSArray<NSString *> *words = [what componentsSeparatedByString:@" "];
+        if ([words[0] isEqualToString:@"hold"] || [words[0] isEqualToString:@"tap"]) [button(words[1]) setValue:1];
+        if ([words[0] isEqualToString:@"free"]) [button(words[1]) setValue:0];
+        if ([words[0] isEqualToString:@"tap"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [button(words[1]) setValue:0]; });
         if ([what isEqualToString:@"back"]) [NSClassFromString(@"RLGuest") performSelector:NSSelectorFromString(@"goBack")];
     }];
 }
@@ -120,6 +148,7 @@ static void begin(UIWindow *window) {
     return YES;
 }
 - (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary *)options { say([@"link " stringByAppendingString:url.absoluteString]); return YES; }
+- (void)applicationWillResignActive:(UIApplication *)app { say(@"paused"); }
 - (void)applicationDidEnterBackground:(UIApplication *)app { say(@"away"); }
 - (void)applicationDidBecomeActive:(UIApplication *)app { say(@"active"); }
 #if SCENE
@@ -128,6 +157,7 @@ static void begin(UIWindow *window) {
     begin(self.window);
 }
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)urls { say([@"link " stringByAppendingString:urls.anyObject.URL.absoluteString]); }
+- (void)sceneWillResignActive:(UIScene *)scene { say(@"paused"); }
 - (void)sceneDidEnterBackground:(UIScene *)scene { say(@"away"); }
 - (void)sceneDidBecomeActive:(UIScene *)scene { say(@"active"); }
 #endif

@@ -6,18 +6,15 @@
 
 @import UIKit;
 @import Darwin;
+@import ObjectiveC.message;
 #import "../LiveContainer/LCSharedUtils.h"
 #import "../LiveContainer/utils.h"
-
-@interface RLGuest : NSObject
-+ (void)goBack;
-+ (void)keepLink:(NSURL *)url;
-@end
+#import "RLGuest.h"
 
 static NSDictionary *launch;
 static NSString *sessionPath, *linkPath;
 static double played, since;
-static BOOL left, over;
+static BOOL left, over, telling;
 static UIView *shown;
 
 static double now(void) { return NSDate.date.timeIntervalSince1970; }
@@ -43,11 +40,7 @@ static void hide(UIView *view) {
 // A small pill of iOS's own glass at the top of the game. A line of its own in the game's window
 // and not a window: a second window would answer for the game which way the screen may turn.
 static void show(NSString *text, BOOL button, double secs) {
-    UIWindow *window = nil;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        for (UIWindow *w in ((UIWindowScene *)scene).windows) if (!w.hidden && (w.isKeyWindow || !window)) window = w;
-    }
+    UIWindow *window = RLGuest.window;
     if (!window || !text.length) return;
     [shown removeFromSuperview];
 
@@ -66,7 +59,7 @@ static void show(NSString *text, BOOL button, double secs) {
     pill.clipsToBounds = YES;
     pill.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIImage *mark = [UIImage imageNamed:@"LaunchMark" inBundle:NSUserDefaults.lcMainBundle withConfiguration:nil];
+    UIImage *mark = [UIImage imageNamed:@"LaunchMark" inBundle:RLGuest.launcher withConfiguration:nil];
     UIImageView *icon = [[UIImageView alloc] initWithImage:mark];
     icon.contentMode = UIViewContentModeScaleAspectFit;
     icon.hidden = !mark;
@@ -114,7 +107,53 @@ static void show(NSString *text, BOOL button, double secs) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ hide(weak); });
 }
 
+// iOS's own words to an app, said by us: to its scene when it has one, else to the app, and to
+// whoever listens for them.
+static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationName sceneNote) {
+    UIApplication *here = UIApplication.sharedApplication;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    BOOL told = NO;
+    for (UIScene *of in here.connectedScenes) {
+        if ([of.delegate respondsToSelector:scene]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(of.delegate, scene, of);
+            told = YES;
+        }
+        [center postNotificationName:sceneNote object:of];
+    }
+    if (!told && [here.delegate respondsToSelector:app]) ((void (*)(id, SEL, id))objc_msgSend)(here.delegate, app, here);
+    [center postNotificationName:appNote object:here];
+}
+
 @implementation RLGuest
+
++ (NSDictionary *)launch { return launch; }
++ (double)playing { return since ? played + now() - since : 0; }
++ (NSBundle *)launcher { return NSUserDefaults.lcMainBundle; }
+
++ (UIWindow *)window {
+    UIWindow *window = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) if (!w.hidden && (w.isKeyWindow || !window)) window = w;
+    }
+    return window;
+}
+
++ (void)tellGame:(RLWhere)where {
+    telling = YES;
+    if (where == RLPlaying) tell(@selector(applicationDidBecomeActive:), UIApplicationDidBecomeActiveNotification, @selector(sceneDidBecomeActive:), UISceneDidActivateNotification);
+    if (where == RLPaused) tell(@selector(applicationWillResignActive:), UIApplicationWillResignActiveNotification, @selector(sceneWillResignActive:), UISceneWillDeactivateNotification);
+    if (where == RLLeaving) tell(@selector(applicationDidEnterBackground:), UIApplicationDidEnterBackgroundNotification, @selector(sceneDidEnterBackground:), UISceneDidEnterBackgroundNotification);
+    telling = NO;
+}
+
++ (void)say:(NSString *)text { show(text, NO, 2.5); }
++ (void)unsay { [shown removeFromSuperview]; shown = nil; }
+
++ (void)quit {
+    [self tellGame:RLLeaving];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [self goBack]; });
+}
 
 + (void)goBack {
     NSLog(@"[RL] back to the launcher");
@@ -131,14 +170,19 @@ static void show(NSString *text, BOOL button, double secs) {
 }
 
 + (void)active {
+    if (telling) return;
     if (!since) since = now();
     note(@"on");
     // The first few times: how to get back. Counted from the game's first moment on the screen, as
     // a big one can take a while to get there.
-    NSString *hint = launch[@"hint"];
     static dispatch_once_t once;
-    if (hint.length) dispatch_once(&once, ^{
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (!left && !shown) show(hint, NO, 6); });
+    dispatch_once(&once, ^{
+        if (launch[@"menu"]) [RLPads watch];
+        if (![launch[@"hint"] length]) return;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            // With a controller there's a quicker way than leaving the game: its menu.
+            if (!left && !shown) show(RLPads.any ? launch[@"menu"][@"padHint"] : launch[@"hint"], NO, 6);
+        });
     });
     if (left) {
         left = NO;
@@ -148,12 +192,15 @@ static void show(NSString *text, BOOL button, double secs) {
 }
 
 + (void)inactive {
+    if (telling) return;
+    [RLMenu drop];
     if (since) played += now() - since;
     since = 0;
     note(@"away");
 }
 
 + (void)away {
+    if (telling) return;
     left = YES;
     note(@"away");
 }
