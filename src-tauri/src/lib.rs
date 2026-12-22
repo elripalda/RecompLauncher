@@ -11715,7 +11715,8 @@ fn start_with_programs(st: State<'_, App>, id: String) -> Res<Vec<String>> {
     Ok(named.unwrap_or_else(|| programs_in(&g)))
 }
 
-/// Every program in a game's folder, three folders down at most, relative to it.
+/// Every program in a game's folder, three folders down at most, relative to it, and a Windows
+/// game's own start scripts (PLAY.bat), which Play starts like a program.
 fn programs_in(g: &Installed) -> Vec<String> {
     let os = if g.proton { "windows" } else { assets::os_now() };
     let mut out = vec![];
@@ -11738,8 +11739,8 @@ fn programs_in(g: &Installed) -> Vec<String> {
                 if depth < 3 {
                     stack.push((p, depth + 1));
                 }
-            } else if install::is_program(&p, os) {
-                if let Ok(rel) = p.strip_prefix(&g.path) {
+            } else if let Ok(rel) = p.strip_prefix(&g.path) {
+                if install::is_program(&p, os) || (os == "windows" && install::is_start_script(rel, &g.name)) {
                     out.push(rel.to_string_lossy().to_string());
                 }
             }
@@ -15874,6 +15875,34 @@ mod tests {
         assert_eq!(to, d.join("Game Copies/pokemon-platinum/platinum (2).nds"));
         assert!(to.is_file() && !game.join("rom/platinum.nds").exists());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// What the lists the player picks a program from hold, for a Windows game with these files.
+    fn listed_programs(tag: &str, files: &[&str]) -> Vec<String> {
+        let d = std::env::temp_dir().join(format!("rl-listed-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for f in files {
+            std::fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
+            std::fs::write(d.join(f), b"MZ").unwrap();
+        }
+        // Through Proton, so it's a Windows game on any PC the test runs on.
+        let g = crate::library::Installed { name: "Hopper".into(), proton: true, ..installed_at(&d) };
+        let mut out: Vec<String> = super::programs_in(&g).into_iter().map(|p| p.replace('\\', "/")).collect();
+        let _ = std::fs::remove_dir_all(&d);
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn a_windows_start_script_is_listed_with_the_programs() {
+        assert_eq!(listed_programs("play", &["PLAY.bat", "runtime/engine.exe"]), ["PLAY.bat", "runtime/engine.exe"]);
+        assert_eq!(listed_programs("cmd", &["bin/Start Hopper.cmd"]), ["bin/Start Hopper.cmd"]);
+    }
+
+    #[test]
+    fn scripts_that_dont_start_the_game_arent_listed() {
+        let helpers = ["build.bat", "install.bat", "update.cmd", "uninstall.bat", "start_update.bat", "run_debug.bat", "play_patcher.bat", "env.bat", "tools/run.bat", "._PLAY.bat"];
+        assert!(listed_programs("helpers", &helpers).is_empty());
     }
 
     #[test]

@@ -1491,6 +1491,26 @@ pub fn is_script(p: &Path) -> bool {
     n.ends_with(".bat") || n.ends_with(".cmd")
 }
 
+/// Whether a name's words say it's something else of the game's: an uninstaller, an updater, a crash
+/// handler. `want`: the words of the game's own names, which don't count: Crash Team Racing isn't a
+/// crash handler.
+fn not_the_game(t: &[String], want: &[String]) -> bool {
+    t.iter().any(|x| !want.contains(x) && NOT_THE_GAME.iter().any(|n| x == n || (n.len() >= 5 && x.starts_with(n))))
+}
+
+/// Whether a script's name says it starts the game ("Play", "run"), and not a debug run or a build.
+fn named_to_start(t: &[String]) -> bool {
+    t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str())) && !t.iter().any(|x| NOT_A_LAUNCH.contains(&x.as_str()))
+}
+
+/// A Windows script the player can start the game with ("PLAY.bat"), for the lists they pick a
+/// program from: named to start it, by find_exe's own words, so the ones that install, build or
+/// update something stay out. `rel`: from the game's folder.
+pub fn is_start_script(rel: &Path, name: &str) -> bool {
+    let t = tokens(rel.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+    is_script(rel) && !mac_metadata(rel) && named_to_start(&t) && !not_the_game(&t, &tokens(name)) && !looks_like_tool(rel, &[name])
+}
+
 /// A Linux start script ("run.sh", "launcher.sh", "Play.sh"): the release's own way in, which sets
 /// what the program needs before starting it (DOTNET_ROOT for a .NET app, LD_LIBRARY_PATH, ...).
 fn is_linux_script(p: &Path) -> bool {
@@ -1728,9 +1748,7 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
             }
             let stem = bundle_name.as_deref().unwrap_or_else(|| p.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
             let t = tokens(stem);
-            // A word that's in the game's own name doesn't count: Crash Team Racing isn't a crash
-            // handler.
-            if t.iter().any(|x| !want.contains(x) && NOT_THE_GAME.iter().any(|n| x == n || (n.len() >= 5 && x.starts_with(n)))) {
+            if not_the_game(&t, &want) {
                 continue;
             }
             // Words of the game's names in this one's name, also run together (BotWLauncher).
@@ -1744,7 +1762,7 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
             if script {
                 // A script the release starts the game with, named for it ("Launch Madden NFL
                 // 08.bat"): it passes the options the game needs, so it goes ahead of the program.
-                if !launch || t.iter().any(|x| NOT_A_LAUNCH.contains(&x.as_str())) {
+                if !named_to_start(&t) {
                     continue;
                 }
                 // A Windows launch script has to be named for the game; a Linux one doesn't:
