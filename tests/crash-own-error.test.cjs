@@ -41,7 +41,7 @@ for (const line of [
   '11:43:20 [crash] Game stopped because of an error (exefs/main is missing or unreadable',
 ]) {
   test(`its error line is shown: ${line.slice(0, 48)}`, async () => {
-    const { error } = await crashWindow(1, 0, ['starting', line, 'Open the settings to set the game up again.']);
+    const { error } = await crashWindow(1, 0, ['starting', line, 'Press Enter to close this window.']);
     assert.equal(error, line);
   });
 }
