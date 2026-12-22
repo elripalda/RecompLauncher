@@ -12382,9 +12382,16 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'f')) { e.preventDefault(); focusSearch(); }
   else if (e.key === '/' && !typing) { e.preventDefault(); focusSearch(); }
   else if (e.key === 'Escape') {
+    // One press does one thing. A dialog this press closed is off the page by now, but the key still
+    // came from inside it; a field keeps its own Escape, and a key held down did its thing already.
+    const fromDialog = e.target.closest && e.target.closest('.scrim');
+    const spent = e.defaultPrevented || e.repeat || typing || fromDialog;
     if ($('.menu')) closeMenu();
     else if ($('#dstick .ds-panel:not([hidden])') && !$('.drop.open')) { stickPanel(false); const m = $('#dstick .ds-more'); if (m) m.focus(); }
     else if (e.target.id === 'dq' || e.target.id === 'dqs' || e.target.id === 'lq') { const id = e.target.id === 'lq' ? 'lq' : 'dq'; e.target.value = ''; if (id === 'dq') { S.q = ''; const o = $(e.target.id === 'dq' ? '#dqs' : '#dq'); if (o) o.value = ''; } else S.lq = ''; refreshList(id); e.target.blur(); }
+    // A page with a Back button (a game's, a player's): back, as that button, Alt+Left and a
+    // controller's B do. Not under the launcher's own update window.
+    else if (!spent && !$('.upd-start') && $('#main [data-act="back"]')) { e.preventDefault(); back(); }
   }
   else if (e.altKey && e.key === 'ArrowLeft') back();
 });
