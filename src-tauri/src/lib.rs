@@ -3842,6 +3842,68 @@ fn shortcut_start_in_tv() -> bool {
     LAUNCHER_IN_TV.load(Ordering::Relaxed)
 }
 
+/// Games whose shortcut was pressed and that haven't started yet: the cloud save is looked at first,
+/// which waits while the last session's save goes up.
+static SHORTCUT_STARTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// One of those, from the press until its game runs or the window says why it doesn't.
+struct ShortcutStart(AppHandle, String);
+
+impl ShortcutStart {
+    /// None when the game is on its way already: a shortcut pressed twice starts it once.
+    fn new(app: &AppHandle, id: &str) -> Option<Self> {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if starts.iter().any(|x| x == id) {
+            return None;
+        }
+        starts.push(id.to_string());
+        Some(Self(app.clone(), id.to_string()))
+    }
+}
+
+impl Drop for ShortcutStart {
+    fn drop(&mut self) {
+        SHORTCUT_STARTS.lock().unwrap().retain(|x| x != &self.1);
+        close_after_shortcut(&self.0);
+    }
+}
+
+/// A shortcut's game, from the press until it runs: the launcher that was open and the one the
+/// shortcut started go the same way. The window opens only when there's something to say.
+async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
+    let rid = recomp_of(&app.state::<App>(), &id);
+    let Some(_start) = ShortcutStart::new(&app, &rid) else { return };
+    // Pressed again with the game open: it's there already, so nothing opens over it.
+    if app.state::<App>().running.lock().unwrap().contains_key(&rid) {
+        return;
+    }
+    if options_first(&app, &rid) {
+        return;
+    }
+    ready_look(&app, &rid).await;
+    let sync = cloud::sync_quiet(&app, &id).await;
+    if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
+        show_main(&app);
+        tell_when_ready(&app, e.to_string()).await;
+    }
+}
+
+/// Started from a shortcut with no window: once no game runs and none is on its way, the launcher's
+/// job is done and it closes. A shortcut pressed again while the last save goes up is on its way:
+/// closing then would lose that start.
+fn close_after_shortcut(app: &AppHandle) {
+    let st = app.state::<App>();
+    let games = st.running.lock().unwrap().len();
+    let starts = SHORTCUT_STARTS.lock().unwrap().len();
+    if shortcut_job_done(st.headless.load(Ordering::Relaxed), games, starts) {
+        app.exit(0);
+    }
+}
+
+fn shortcut_job_done(headless: bool, games_running: usize, starts_on_their_way: usize) -> bool {
+    headless && games_running == 0 && starts_on_their_way == 0
+}
+
 fn start_game_from_shortcut(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
     let big_picture = shortcut_start_in_tv();
     // As play() does, so what reads the last start's mode (the problem report, an update) agrees.
@@ -3953,6 +4015,21 @@ mod steps_aside_tests {
         // Big Picture at start, or While Playing on: the launcher has no window to bring back.
         assert!(!steps_aside(true, false, true));
         assert!(!steps_aside(false, true, true));
+    }
+
+    #[test]
+    fn a_shortcut_pressed_while_the_last_save_goes_up_keeps_the_launcher_open() {
+        assert!(!shortcut_job_done(true, 0, 1));
+    }
+
+    #[test]
+    fn the_launcher_closes_after_the_shortcuts_game() {
+        assert!(shortcut_job_done(true, 0, 0));
+    }
+
+    #[test]
+    fn a_launcher_with_its_window_open_stays_after_the_shortcuts_game() {
+        assert!(!shortcut_job_done(false, 0, 0));
     }
 
     #[test]
@@ -4747,10 +4824,7 @@ fn start_game_with_monitor_context(
             }
         }
         drop(after_steps);
-        // Started from a shortcut with no window: the launcher's job is done.
-        if st.headless.load(Ordering::Relaxed) && st.running.lock().unwrap().is_empty() {
-            app2.exit(0);
-        }
+        close_after_shortcut(&app2);
     });
     Ok(())
 }
@@ -13029,19 +13103,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
         Some(id) => {
             let id = app.state::<App>().lib.lock().unwrap().resolve_project_id(&id);
             let from = PlayFrom::handoff(&argv);
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                let rid = recomp_of(&app.state::<App>(), &id);
-                if options_first(&app, &rid) {
-                    return;
-                }
-                ready_look(&app, &rid).await;
-                let sync = cloud::sync_quiet(&app, &id).await;
-                if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
-                    show_main(&app);
-                    tell_when_ready(&app, e.to_string()).await;
-                }
-            });
+            tauri::async_runtime::spawn(play_shortcut(app.clone(), id, from));
         }
         None => {
             show_main(app);
@@ -13550,18 +13612,7 @@ pub fn run() {
                     // both. Steam's launch context is this process's own, so it isn't taken from
                     // the handoff.
                     let from = PlayFrom { steam: None, host: play_host::Host::from_args(&std::env::args().collect::<Vec<_>>()) };
-                    tauri::async_runtime::spawn(async move {
-                        let rid = recomp_of(&handle.state::<App>(), &id);
-                        if options_first(&handle, &rid) {
-                            return;
-                        }
-                        ready_look(&handle, &rid).await;
-                        let sync = cloud::sync_quiet(&handle, &id).await;
-                        if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
-                            show_main(&handle);
-                            tell_when_ready(&handle, e.to_string()).await;
-                        }
-                    });
+                    tauri::async_runtime::spawn(play_shortcut(handle, id, from));
                 }
                 None => {
                     if let Some(w) = app.get_webview_window("main") {
