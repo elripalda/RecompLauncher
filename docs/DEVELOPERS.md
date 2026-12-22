@@ -525,7 +525,7 @@ Which input for which file:
     file only, never the whole package, and a folder with `exefs/main` is read the same way. The
     file is recognised by its contents, not its extension. This is a content check only: it needs
     and adds no keys, and nothing is copied. A wrong build is refused with the build it found. Give
-    it both formats, file and folder. A Switch NSP or XCI isn't read for it (see below).
+    it both formats, file and folder. A Switch NSP, XCI, NSZ or XCZ isn't read for it (see below).
   - `ids`: the IDs your game reads, as on the copy (see [IDs for each console](#ids-for-each-console)
     below). Another game's copy is refused with the ID it has. For an Xbox 360 game, use this
     rather than `file: "default.xex"`: every Xbox 360 disc has that file, so only the ID tells the
@@ -539,7 +539,9 @@ Which input for which file:
   checked only on a folder and a `.nup` file, the copies a build can be read from without keys.
   A Switch NSP or XCI is checked by `ids` and `dumps` instead, never refused for its build, so an
   input that takes a folder or an NSP/XCI can have both: `nup_build_id` tells the base game's
-  folder from an update's, and `ids` and `dumps` check the NSP/XCI. Any other file is refused
+  folder from an update's, and `ids` and `dumps` check the NSP/XCI. A Switch NSZ or XCZ isn't
+  refused for its build either, but it isn't read for its ID, so the launcher takes it without
+  telling which game it is, and your own setup has to check it. Any other file is refused
   with it set, and every folder is read as a Switch build, so don't set it on an input that also
   takes another console's copy.
 
@@ -912,8 +914,11 @@ has its own About on its page.
 ```
 
 This release is one game, not a pack: one tile, one page under your release's name. Until the player
-picks an edition, the page shows every edition's console and "Based on My Game or My Game: Complete
-Edition". See [Editions](#editions-one-game-for-several-consoles) for what happens after.
+picks an edition, its tiles and page say "2 editions" with each edition's console (pointing at it
+lists them), the page's title is your release's name, and it says "Based on My Game or My Game:
+Complete Edition". Once one is picked, they say "Nintendo Switch +1" (the page "Nintendo Switch
+edition +1"), and the list marks it as the player's edition. See
+[Editions](#editions-one-game-for-several-consoles) for what happens after.
 
 **A pack with one game in editions.** The same rules, inside a pack's list. Here the pack has two
 games, and the first one has a Switch and a PS4 edition:
