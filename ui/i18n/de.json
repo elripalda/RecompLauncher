@@ -4277,5 +4277,6 @@
  "{console} edition": "{console}-Edition",
  "Also on {consoles}": "Auch für {consoles}",
  "To play another, use Options → Change Edition…": "Um eine andere zu spielen: Optionen → Edition wechseln…",
- "To play another, use \"…\" → Change Edition…": "Um eine andere zu spielen: „…“ → Edition wechseln…"
+ "To play another, use \"…\" → Change Edition…": "Um eine andere zu spielen: „…“ → Edition wechseln…",
+ "Your saves may not come along when you switch.": "Deine Spielstände kommen beim Wechseln möglicherweise nicht mit."
 }

@@ -4277,5 +4277,6 @@
  "{console} edition": "طبعة {console}",
  "Also on {consoles}": "متوفرة أيضًا على {consoles}",
  "To play another, use Options → Change Edition…": "لتلعب طبعة أخرى، استخدم الخيارات → تغيير الطبعة…",
- "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…"
+ "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…",
+ "Your saves may not come along when you switch.": "قد لا تنتقل حفظاتك معك عند التبديل."
 }

@@ -4277,5 +4277,6 @@
  "{console} edition": "{console} baskısı",
  "Also on {consoles}": "Ayrıca {consoles} için",
  "To play another, use Options → Change Edition…": "Başka birini oynamak için Seçenekler → Baskıyı değiştir…",
- "To play another, use \"…\" → Change Edition…": "Başka birini oynamak için \"…\" → Baskıyı değiştir…"
+ "To play another, use \"…\" → Change Edition…": "Başka birini oynamak için \"…\" → Baskıyı değiştir…",
+ "Your saves may not come along when you switch.": "Geçiş yaptığınızda kayıtlarınız taşınmayabilir."
 }

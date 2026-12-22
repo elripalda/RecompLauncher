@@ -4026,5 +4026,6 @@
  "{console} edition": "Έκδοση {console}",
  "Also on {consoles}": "Επίσης για {consoles}",
  "To play another, use Options → Change Edition…": "Για να παίξεις άλλη, πήγαινε Επιλογές → Αλλαγή έκδοσης…",
- "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…"
+ "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…",
+ "Your saves may not come along when you switch.": "Οι αποθηκεύσεις σου μπορεί να μη μεταφερθούν όταν αλλάξεις."
 }

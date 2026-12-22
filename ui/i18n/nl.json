@@ -4277,5 +4277,6 @@
  "{console} edition": "{console}-editie",
  "Also on {consoles}": "Ook op {consoles}",
  "To play another, use Options → Change Edition…": "Om een andere te spelen: Opties → Editie wisselen…",
- "To play another, use \"…\" → Change Edition…": "Om een andere te spelen: \"…\" → Editie wisselen…"
+ "To play another, use \"…\" → Change Edition…": "Om een andere te spelen: \"…\" → Editie wisselen…",
+ "Your saves may not come along when you switch.": "Je opgeslagen games gaan misschien niet mee als je wisselt."
 }

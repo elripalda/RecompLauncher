@@ -4277,5 +4277,6 @@
  "{console} edition": "Издание для {console}",
  "Also on {consoles}": "Также на {consoles}",
  "To play another, use Options → Change Edition…": "Чтобы играть в другое, откройте Параметры → Сменить издание…",
- "To play another, use \"…\" → Change Edition…": "Чтобы играть в другое, откройте «…» → Сменить издание…"
+ "To play another, use \"…\" → Change Edition…": "Чтобы играть в другое, откройте «…» → Сменить издание…",
+ "Your saves may not come along when you switch.": "При смене сборки ваши сохранения могут не перенестись."
 }

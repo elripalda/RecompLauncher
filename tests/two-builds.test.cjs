@@ -96,6 +96,19 @@ test('the first install asks with two choices, the Linux one lit', () => {
   assert.equal(lit(c.modals[0].html), 'linux');
 });
 
+test('Change Build says saves may not come along', () => {
+  const c = page();
+  c.pickBuild('g', BOTH);
+  assert.match(c.modals[0].html, /saves may not come along/);
+});
+
+test('the first install says nothing about saves, there are none yet', () => {
+  const c = page();
+  c.S.library = {};
+  c.pickBuild('g', BOTH);
+  assert.doesNotMatch(c.modals[0].html, /saves/);
+});
+
 test('the question names no files', () => {
   const c = page();
   c.pickBuild('g', BOTH);

@@ -4277,5 +4277,6 @@
  "{console} edition": "Ấn bản {console}",
  "Also on {consoles}": "Cũng có trên {consoles}",
  "To play another, use Options → Change Edition…": "Để chơi ấn bản khác, vào Tùy chọn → Đổi ấn bản…",
- "To play another, use \"…\" → Change Edition…": "Để chơi ấn bản khác, vào \"…\" → Đổi ấn bản…"
+ "To play another, use \"…\" → Change Edition…": "Để chơi ấn bản khác, vào \"…\" → Đổi ấn bản…",
+ "Your saves may not come along when you switch.": "Dữ liệu lưu của bạn có thể không đi theo khi bạn đổi."
 }

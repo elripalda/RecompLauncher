@@ -4277,5 +4277,6 @@
  "{console} edition": "{console} エディション",
  "Also on {consoles}": "{consoles} 版もあります",
  "To play another, use Options → Change Edition…": "別のエディションで遊ぶには、オプション → エディションを変更…",
- "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…"
+ "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…",
+ "Your saves may not come along when you switch.": "切り替えると、セーブデータが引き継がれないことがあります。"
 }

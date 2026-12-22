@@ -4277,5 +4277,6 @@
  "{console} edition": "ฉบับ {console}",
  "Also on {consoles}": "มีบน {consoles} ด้วย",
  "To play another, use Options → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ ตัวเลือก → เปลี่ยนฉบับ…",
- "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…"
+ "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…",
+ "Your saves may not come along when you switch.": "เซฟของคุณอาจไม่ตามมาด้วยเมื่อเปลี่ยน"
 }

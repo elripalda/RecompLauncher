@@ -4277,5 +4277,6 @@
  "{console} edition": "{console} 版",
  "Also on {consoles}": "也有 {consoles} 版",
  "To play another, use Options → Change Edition…": "要玩其他版本，请用 选项 → 更换版本…",
- "To play another, use \"…\" → Change Edition…": "要玩其他版本，请用“…”→ 更换版本…"
+ "To play another, use \"…\" → Change Edition…": "要玩其他版本，请用“…”→ 更换版本…",
+ "Your saves may not come along when you switch.": "切换后，你的存档可能不会一起带过去。"
 }

@@ -4277,5 +4277,6 @@
  "{console} edition": "Edición de {console}",
  "Also on {consoles}": "También en {consoles}",
  "To play another, use Options → Change Edition…": "Para jugar otra, usa Opciones → Cambiar edición…",
- "To play another, use \"…\" → Change Edition…": "Para jugar otra, usa «…» → Cambiar edición…"
+ "To play another, use \"…\" → Change Edition…": "Para jugar otra, usa «…» → Cambiar edición…",
+ "Your saves may not come along when you switch.": "Puede que tus partidas guardadas no pasen a la otra versión al cambiar."
 }

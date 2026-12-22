@@ -9338,7 +9338,10 @@ function pickBuild(id, builds) {
     { system: 'windows', label: t('Windows Build'), tag: '', sub: t('Through Proton'), lit: onWindows, pill: buildPill(id, tag, builds.windows) },
   ];
   const title = tf('Which Version of {name}?', { name: a.name });
-  const say = t('This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.');
+  const about = t('This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.');
+  // A game can keep its saves in the player's own folders, and Proton has its own.
+  const saves = g ? t('Your saves may not come along when you switch.') : '';
+  const say = [about, saves].filter(Boolean).join(' ');
   if (window.tvPickBuild && window.tvPickBuild(title, say, choices, go)) return;
   const btn = (c) => {
     const usual = c.tag ? ` <span class="bld-tag">${esc(c.tag)}</span>` : '';
