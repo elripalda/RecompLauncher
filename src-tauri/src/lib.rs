@@ -6754,6 +6754,7 @@ pub fn unpack(z: &[u8]) -> String {
 /// the looks and each language's text.
 const UI_LANGS: &[(&str, &[u8])] = &[
     ("ar", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-ar.json.z"))),
+    ("bg", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-bg.json.z"))),
     ("de", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-de.json.z"))),
     ("en-GB", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-en-GB.json.z"))),
     ("el", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-el.json.z"))),
