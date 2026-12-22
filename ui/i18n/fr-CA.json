@@ -1755,7 +1755,6 @@
  "Get Again": "Obtenir à nouveau",
  "Install With": "Installer avec",
  "Open It from Your Home Screen": "Ouvrez-le depuis votre écran d'accueil",
- "The app that installs your games on this iPhone": "L'app qui installe vos jeux sur cet iPhone",
  "This game has no iPhone version yet.": "Ce jeu n'a pas encore de version iPhone.",
  "iPhones don't let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.": "L'iPhone ne laisse pas une app en installer une autre. Choisissez l'app qui installe vos jeux : elle signe chacun avec votre propre identifiant Apple. Vous pouvez changer ça dans les Réglages.",
  "Its release isn't on its project anymore.": "Sa version n'est plus sur son projet.",
@@ -1779,7 +1778,6 @@
  "Sent to {store}. It installs the game from here.": "Envoyé à {store}, qui installe le jeu à partir d'ici.",
  "Signed in on this {device}": "Connecté sur cet {device}",
  "Signed out.": "Déconnecté.",
- "The app that installs your games on this {device}": "L'app qui installe vos jeux sur cet {device}",
  "The launcher starts over in first-time setup. Your games and settings stay as they are.": "Le lanceur repart sur la configuration initiale. Vos jeux et réglages restent tels quels.",
  "This game needs your own copy of {game}. Keep it in the Files app on this {device}: the game asks for it itself.": "Ce jeu demande votre propre copie de {game}. Gardez-la dans l'app Fichiers sur cet {device} : le jeu la demande lui-même.",
  "When the launcher is open, under a random ID that isn't linked to you or your account.": "Quand le lanceur est ouvert, sous un identifiant aléatoire qui n'est lié ni à vous ni à votre compte.",
@@ -1792,5 +1790,6 @@
  "{name} is out of your Library. Its app stays on your Home Screen until you delete it there.": "{name} n'est plus dans votre bibliothèque. Son app reste sur votre écran d'accueil tant que vous ne la supprimez pas de là.",
  "{store} installs it from here. Once it's done, the game is on your Home Screen, and that's where you open it.": "À partir d'ici, c'est {store} qui l'installe. Une fois que c'est fait, le jeu est sur votre écran d'accueil, et c'est de là que vous l'ouvrez.",
  "The launcher couldn't open it from here. If the game isn't on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.": "Le lanceur n'a pas pu l'ouvrir d'ici. Si le jeu n'est pas encore sur votre écran d'accueil, terminez son installation dans AltStore ou SideStore, ou obtenez-le à nouveau.",
- "The launcher couldn't open the game. Open it from your Home Screen.": "Le lanceur n'a pas pu ouvrir le jeu. Ouvrez-le depuis votre écran d'accueil."
+ "The launcher couldn't open the game. Open it from your Home Screen.": "Le lanceur n'a pas pu ouvrir le jeu. Ouvrez-le depuis votre écran d'accueil.",
+ "The space your games take": "La place que prennent vos jeux"
 }
