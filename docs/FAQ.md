@@ -17,7 +17,7 @@ No. The launcher is free and open source under the GPL v3, and so is every recom
 ## What systems does it run on?
 
 - **Windows** 10 or 11, 64-bit
-- **Linux**, including the Steam Deck. Windows-only recomps can run through umu-run and GE-Proton, which the launcher can set up for you.
+- **Linux**, including the Steam Deck. Windows-only recomps can run through umu-run and GE-Proton, which the launcher can set up for you. When a recomp has a Linux build and a Windows one, the launcher asks which you want the first time, and **Change Build** in its Manage tab switches later.
 - **Mac** with Apple Silicon. This is newer, and Mac versions of recomps depend on each developer.
 
 ## Do I need an account?
