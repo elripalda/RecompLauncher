@@ -107,10 +107,21 @@ index aba3061..1962be9 100644
  
  }
 diff --git a/LiveContainer/LCSharedUtils.m b/LiveContainer/LCSharedUtils.m
-index 902ea83..2d2a67c 100644
+index 902ea83..2c06bbc 100644
 --- a/LiveContainer/LCSharedUtils.m
 +++ b/LiveContainer/LCSharedUtils.m
-@@ -216,6 +216,10 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
+@@ -57,6 +57,10 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
+     static dispatch_once_t once;
+     static NSString *appGroupID = @"Unknown";
+     dispatch_once(&once, ^{
++        // RecompLauncher: an app no team signed (on a simulator) is in no group.
++        if(![self teamIdentifier]) {
++            return;
++        }
+         NSArray* possibleAppGroups = @[
+             [@"group.com.SideStore.SideStore" stringByAppendingPathExtension:[self teamIdentifier]],
+             [@"group.com.rileytestut.AltStore" stringByAppendingPathExtension:[self teamIdentifier]]
+@@ -216,6 +220,10 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
      
      dispatch_once(&once, ^{
          infoPath = [[LCSharedUtils appGroupPath] URLByAppendingPathComponent:@"LiveContainer/containerLock.plist"];
