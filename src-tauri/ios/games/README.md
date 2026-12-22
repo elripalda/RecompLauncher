@@ -13,9 +13,10 @@ opens it from there. This folder is the part that does it. It's built on
 2. **Get.** The launcher downloads the game's `.ipa` and unpacks it (`src/ios_games.rs`). `RLGames.m`
    changes its program into something another app can load, signs all of it, and moves it to
    `Documents/Applications/<game>.app`. Its saves go in `Documents/Data/Application/<game>`.
-3. **Play.** One iPhone app is one program at a time. The launcher notes which game was picked and
-   asks iOS to open it again. `main.mm` runs before anything else: with a game picked it starts the
-   game, otherwise the launcher.
+3. **Play.** One iPhone app is one program at a time. The launcher notes which game was picked, leaves
+   a one-time mark (`Library/rl-play`) and asks iOS to open it again. `main.mm` runs before anything
+   else: with a game picked and the mark there it takes the mark away and starts the game, otherwise
+   the launcher. The game sees its own saves folder as its home folder.
 4. **Back.** `RLGuest.m` runs inside the game. It keeps the time played, and shows a button to the
    launcher when the player leaves the game and opens it again. Without a game picked the next start
    is always the launcher, also after a crash.
