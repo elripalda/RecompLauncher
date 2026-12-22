@@ -2732,14 +2732,20 @@ fn box_takes_type(i: &inputs::Input, need: &profile::GameCopy, p: &Path, is_dir:
     i.takes_file_named(p) || profile::packed_by_name(need, p).is_some() || is_dir(p)
 }
 
+/// The IDs a game names its copy by: its recomplauncher.json's and its catalog entry's.
+fn listed_ids(a: &Value, need: Option<&profile::GameCopy>) -> Vec<String> {
+    let own = need.map(|n| n.check.ids.as_slice()).unwrap_or_default();
+    own.iter().map(|i| roms::id_key(i)).filter(|i| i.len() >= 3).chain(roms::copy_ids(a)).collect()
+}
+
 /// Which found files each game's copy box takes, worked out once per game. The scan's matches
 /// (copies_for), the owned-games notice and the phone's copies all go through it, so none of them
-/// offers a file the game would refuse. A game without a box of its own (a `game` block, or no
-/// copy at all) takes any type.
+/// offers a file the game would refuse, or only an update or DLC. A game without a box of its own
+/// (a `game` block, or no copy at all) takes any type.
 pub(crate) struct CopyTypes<'a> {
     games: &'a HashMap<String, Installed>,
     proton: bool,
-    boxes: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<(inputs::Input, profile::GameCopy)>>>>,
+    boxes: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<(Option<inputs::Input>, profile::GameCopy)>>>>,
 }
 
 impl<'a> CopyTypes<'a> {
@@ -2747,7 +2753,7 @@ impl<'a> CopyTypes<'a> {
         CopyTypes { games, proton, boxes: Default::default() }
     }
 
-    fn copy_box(&self, a: &Value) -> Option<std::rc::Rc<(inputs::Input, profile::GameCopy)>> {
+    fn copy_box(&self, a: &Value) -> Option<std::rc::Rc<(Option<inputs::Input>, profile::GameCopy)>> {
         let id = a.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         if let Some(b) = self.boxes.borrow().get(&id) {
             return b.clone();
@@ -2755,7 +2761,7 @@ impl<'a> CopyTypes<'a> {
         let prof = copy_profile(a, self.games, self.proton);
         let found = prof.and_then(|p| {
             let need = p.main_copy()?;
-            let main = p.main_input().filter(|_| p.game.is_none())?.clone();
+            let main = p.main_input().filter(|_| p.game.is_none()).cloned();
             Some(std::rc::Rc::new((main, need)))
         });
         self.boxes.borrow_mut().insert(id, found.clone());
@@ -2763,8 +2769,14 @@ impl<'a> CopyTypes<'a> {
     }
 
     pub(crate) fn takes(&self, a: &Value, r: &roms::RomFile) -> bool {
-        let Some(b) = self.copy_box(a) else { return true };
-        box_takes_type(&b.0, &b.1, &r.path, |p| p.is_dir())
+        let b = self.copy_box(a);
+        let need = b.as_ref().map(|b| &b.1);
+        let takes_extras = need.is_some_and(|n| n.takes_extras);
+        if !takes_extras && roms::only_adds(&r.path, &listed_ids(a, need)) {
+            return false;
+        }
+        let Some((Some(main), need)) = b.as_deref() else { return true };
+        box_takes_type(main, need, &r.path, |p| p.is_dir())
     }
 }
 
@@ -2807,7 +2819,7 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
         };
         // A check that can't tell games apart (default.xex, which every game of its console has,
         // or just "a disc image"): matched by name only, unless the catalog lists its disc IDs.
-        let want: Vec<String> = need.check.ids.iter().map(|i| roms::id_key(i)).filter(|i| i.len() >= 3).chain(roms::copy_ids(a)).collect();
+        let want = listed_ids(a, Some(&need));
         let named_ok = out.get(id).map(|r| profile::check_copy(&need, &r.path).is_ok() && box_ok(&r.path)).unwrap_or(false);
         if !need.identifies() && want.is_empty() {
             // Found by its name only: kept when its own check passes.
@@ -2816,14 +2828,16 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
             }
             continue;
         }
-        // By its disc ID: one that's this game's. One that can't be read (a folder, an Xbox disc)
-        // counts only when there's another check that tells it apart.
+        // By its disc ID: one that's this game's, and not an update or DLC that carries it. One that
+        // can't be read (a folder, an Xbox disc) counts only when there's another check that tells
+        // it apart.
+        let is_extra = |p: &Path| !need.takes_extras && roms::only_adds(p, &want);
         let id_fits = |p: &Path| {
             let by_contents = need.identifies_copy(p, is_dir(p));
             if want.is_empty() {
                 by_contents
             } else {
-                disc_id(p).map(|id| want.iter().any(|w| id.starts_with(w.as_str()))).unwrap_or(by_contents)
+                disc_id(p).map(|id| want.iter().any(|w| id.starts_with(w.as_str())) && !is_extra(p)).unwrap_or(by_contents)
             }
         };
         if named_ok {
@@ -16722,6 +16736,103 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(found.len(), 1);
         assert!(copies.is_empty());
+    }
+
+    /// Files in a folder of their own, found by the scan and then put in this order.
+    fn found_in_order(tag: &str, files: &[(&str, Vec<u8>)]) -> (PathBuf, Vec<roms::RomFile>) {
+        let d = std::env::temp_dir().join(format!("rl-extras-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for (name, bytes) in files {
+            std::fs::write(d.join(name), bytes).unwrap();
+        }
+        let scanned = roms::scan(&[d.clone()]);
+        let found = files.iter().map(|(name, _)| scanned.iter().find(|r| r.path == d.join(name)).unwrap().clone()).collect();
+        (d, found)
+    }
+
+    /// The name of the file the scan offers this game, now called Hopper, with these files found in
+    /// this order.
+    fn offered(tag: &str, cat: &Value, files: &[(&str, Vec<u8>)]) -> Option<String> {
+        let (d, found) = found_in_order(tag, files);
+        let mut cat = cat.clone();
+        cat["apps"][0]["game"] = json!("Hopper");
+        let copies = copies_for(&cat, &found, &HashMap::new(), false);
+        let _ = std::fs::remove_dir_all(&d);
+        copies.get("zelda").map(|r| r.path.file_name().unwrap().to_string_lossy().to_string())
+    }
+
+    fn blank() -> Vec<u8> {
+        vec![0u8; 0x4000]
+    }
+
+    const BASE: &str = "Hopper [0100ABCD1234A000][v0].nsp";
+    const UPDATE: &str = "Hopper [0100ABCD1234A800][v65536].nsp";
+    const DLC: &str = "Hopper [0100ABCD1234B001][v0].nsp";
+
+    #[test]
+    fn a_switch_update_found_after_the_game_isnt_offered_instead_of_it() {
+        let files = [(BASE, blank()), (UPDATE, blank())];
+        assert_eq!(offered("base-update", &switch_game_by_name(&["nsp"]), &files).as_deref(), Some(BASE));
+    }
+
+    #[test]
+    fn a_switch_dlc_found_after_the_game_isnt_offered_instead_of_it() {
+        let files = [(BASE, blank()), (DLC, blank())];
+        assert_eq!(offered("base-dlc", &switch_game_by_name(&["nsp"]), &files).as_deref(), Some(BASE));
+    }
+
+    #[test]
+    fn a_switch_update_alone_isnt_offered_as_the_game() {
+        assert_eq!(offered("update-alone", &switch_game_by_name(&["nsp"]), &[(UPDATE, blank())]), None);
+    }
+
+    #[test]
+    fn a_file_named_update_loses_to_the_game() {
+        let files = [("Hopper.nsp", blank()), ("Hopper Update.nsp", blank())];
+        assert_eq!(offered("named-update", &switch_game_by_name(&["nsp"]), &files).as_deref(), Some("Hopper.nsp"));
+    }
+
+    #[test]
+    fn a_full_copy_with_update_in_its_name_is_still_offered() {
+        let files = [("Hopper + Update.nsp", blank())];
+        assert_eq!(offered("full-copy", &switch_game_by_name(&["nsp"]), &files).as_deref(), Some("Hopper + Update.nsp"));
+    }
+
+    #[test]
+    fn a_game_made_from_an_update_still_gets_it() {
+        let mut cat = switch_game_taking(&["nsp"]);
+        cat["apps"][0]["launcher"]["inputs"][0]["check"]["ids"] = json!(["0100ABCD1234A800"]);
+        let files = [(BASE, blank()), (UPDATE, blank())];
+        assert_eq!(offered("wants-update", &cat, &files).as_deref(), Some(UPDATE));
+    }
+
+    #[test]
+    fn a_ps3_update_package_isnt_offered_as_the_game_by_name_or_by_id() {
+        let mut cat = switch_game_by_name(&["pkg"]);
+        cat["apps"][0]["origin"] = json!("ps3");
+        let patch = roms::tests::ps3_pkg("UP0001-BLUS30001_00-HOPPPATCH0000101");
+        assert_eq!(offered("ps3-name", &cat, &[("Hopper.pkg", patch.clone())]), None);
+        cat["apps"][0]["copy_ids"] = json!(["BLUS30001"]);
+        assert_eq!(offered("ps3-id", &cat, &[("another name.pkg", patch)]), None);
+    }
+
+    #[test]
+    fn a_ps3_game_package_is_still_offered() {
+        let mut cat = switch_game_by_name(&["pkg"]);
+        cat["apps"][0]["origin"] = json!("ps3");
+        let game = roms::tests::ps3_pkg("UP0001-NPUB30001_00-HOPPERGAME000001");
+        assert_eq!(offered("ps3-game", &cat, &[("Hopper.pkg", game)]).as_deref(), Some("Hopper.pkg"));
+    }
+
+    #[test]
+    fn a_wua_without_the_game_in_it_isnt_offered_as_the_game() {
+        let mut cat = switch_game_by_name(&["wua"]);
+        cat["apps"][0]["origin"] = json!("wiiu");
+        let game = roms::tests::wua(&["0005000010143500_v0", "0005000e10143500_v16"]);
+        let update = roms::tests::wua(&["0005000e10143500_v16"]);
+        assert_eq!(offered("wua-update", &cat, &[("Hopper.wua", update)]), None);
+        assert_eq!(offered("wua-game", &cat, &[("Hopper.wua", game)]).as_deref(), Some("Hopper.wua"));
     }
 
     #[test]
