@@ -1,9 +1,10 @@
 //! Which file of a GitHub release is the build for this PC.
 //!
 //! The catalog names one file per system as a pattern (`Zelda64Recompiled-*-Windows.zip`). That's the
-//! first choice, as long as it's built for this processor. When the pattern matches nothing (a project
-//! renamed its files) or only a build for another processor, every file of the release is scored by
-//! what its name says: the system, the processor and the kind of file.
+//! first choice, as long as it names a build this PC can run. When all it names is something else (a
+//! build for another processor or system, a toolchain), or there is no pattern, every file of the
+//! release is scored by what its name says: the system, the processor and the kind of file. A pattern
+//! that matches nothing means the release has no build for this system.
 
 use serde::{Deserialize, Serialize};
 
@@ -125,18 +126,20 @@ fn not_a_build(name: &str) -> bool {
     let w = words(name);
     let n = name.to_lowercase();
     n.ends_with(".sha256") || n.ends_with(".sig") || n.ends_with(".asc") || n.ends_with(".pdb")
-        || w.iter().any(|x| matches!(x.as_str(), "symbols" | "pdb" | "debug" | "dbg" | "source" | "sources" | "src"))
+        || w.iter().any(|x| matches!(x.as_str(), "symbols" | "debugsymbols" | "debugsyms" | "pdb" | "debug" | "dbg" | "source" | "sources" | "src"))
         || dependency(&n, &w)
 }
 
 /// A release's file named for one of the game's tools (Game-shader-translator-linux.tar.gz,
-/// Game-server-linux.zip, GameModTool-windows.zip): never the game's build, by the same words as a
-/// tool program (install::tool_word). A word every build of the release has is the game's own name,
+/// Game-server-linux.zip, GameModTool-windows.zip) or the SDK it's built with
+/// (rexglue-sdk-linux-amd64.tar.xz): never the game's build, by the same words as a tool program
+/// (install::tool_word). A word every build of the release has is the game's own name,
 /// so a game called Shader Quest, or Hactool, still installs.
 fn tool_build(name: &str, assets: &[Asset]) -> bool {
     let builds: Vec<Vec<String>> = assets.iter().filter(|a| kind(&a.name).is_some() && !not_a_build(&a.name)).map(|a| words(&a.name)).collect();
     let shared = |w: &String| builds.iter().all(|b| b.contains(w));
-    words(name).iter().any(|w| crate::install::tool_word(w) && !shared(w))
+    let tool = |w: &String| w == "sdk" || crate::install::tool_word(w);
+    words(name).iter().any(|w| tool(w) && !shared(w))
 }
 
 /// The files a build is guessed from when no list pattern names one: every file but the tools'.
@@ -158,17 +161,19 @@ fn named<'a>(assets: &'a [Asset], p: &str) -> Vec<&'a Asset> {
 
 /// A compiler, SDK or library a release keeps for building the game (a "deps" mirror):
 /// llvm-mingw-20261006-ucrt-x86_64.zip, SDL3-devel-3.4.18-mingw.tar.gz, FidelityFX-SDK-v2.4.0.zip,
-/// cmake-4.4.4-windows-x86_64.zip, ninja-linux.zip, LLVM-23.1.3-Linux-X64.tar.xz.
+/// cmake-4.4.4-windows-x86_64.zip, ninja-linux.zip, cmake.zip, LLVM-23.1.3-Linux-X64.tar.xz.
 fn dependency(n: &str, w: &[String]) -> bool {
     const TOOLS: [&str; 10] = ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-", "clang+llvm-"];
     // By the tools' own names only, so games named ninja-something or cmake-something still
-    // count: LLVM's and CMake's builds are <tool>-<version>, Ninja's ninja-linux/win/mac.
+    // count: LLVM's and CMake's builds are <tool>-<version>, Ninja's ninja-linux/win/mac, and a
+    // mirror can keep them as plain cmake.zip and ninja.zip.
     let versioned = |tool: &str| n.strip_prefix(tool).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
     let ninja = n.strip_prefix("ninja-").is_some_and(|rest| ["linux", "win", "mac"].iter().any(|s| rest.starts_with(s)));
     TOOLS.iter().any(|p| n.starts_with(p))
         || versioned("llvm-")
         || versioned("cmake-")
         || ninja
+        || matches!(n, "cmake.zip" | "ninja.zip")
         || w.iter().any(|x| matches!(x.as_str(), "devel" | "toolchain" | "toolchains"))
 }
 
@@ -478,7 +483,7 @@ pub fn pick<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>
             .iter()
             .copied()
             .filter(|a| !other_arch(&a.name, arch) && !not_a_build(&a.name) && !for_other_platform(&a.name))
-            .filter(|a| usable_file(os, &a.name))
+            .filter(|a| usable_file(os, &a.name) && !other_os(&a.name, os))
             .collect();
         let best = best_by(usable, |a| score(&a.name, os, arch).max(0));
         if best.is_some() {
@@ -486,8 +491,8 @@ pub fn pick<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>
         }
         // The list says what this system's file is called, and nothing in this release is: it has
         // no build for this system (an older release that does is used instead). Only when the
-        // pattern names a file that's there but for another processor (a list pointing at the ARM
-        // build) is the best guess used.
+        // pattern names a file that's there but isn't this PC's build (a list pointing at the ARM
+        // build, or at a toolchain) is the best guess used.
         if named.is_empty() {
             return None;
         }
@@ -525,6 +530,21 @@ mod tests {
         names.iter().map(|n| Asset { name: (*n).into(), size: 1, digest: None, browser_download_url: String::new(), url: None }).collect()
     }
 
+    /// The cases the website's own rule runs too, so the file it scans is the file installed here.
+    #[test]
+    fn the_pick_matches_the_shared_cases() {
+        let all: serde_json::Value = serde_json::from_str(include_str!("../../docs/release-file-cases.json")).unwrap();
+        for c in all["cases"].as_array().unwrap() {
+            let files: Vec<&str> = c["files"].as_array().unwrap().iter().map(|n| n.as_str().unwrap()).collect();
+            let rel = release(&files);
+            let system = c["system"].as_str().unwrap();
+            let arch = if system == "macos" { "arm64" } else { "x64" };
+            let picked = pick(&rel, system, arch, c["pattern"].as_str()).map(|a| a.name.as_str());
+            let expected = c.get("picks").expect("a case says what is picked, null for nothing");
+            assert_eq!(picked, expected.as_str(), "{}", c["name"]);
+        }
+    }
+
     #[test]
     fn a_tool_archive_isnt_the_games_build() {
         let rel = release(&["Harbor-1.0-windows-x64.zip", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
@@ -549,6 +569,21 @@ mod tests {
     fn a_server_archive_isnt_the_games_build() {
         let rel = release(&["Harbor-1.0-windows-x64.zip", "Harbor-1.0-server-linux-x64.zip"]);
         assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    // #712: a release brings the relay server its multiplayer goes through, beside the game.
+    #[test]
+    fn a_relay_server_archive_isnt_the_games_build() {
+        let rel = release(&["Harbor-v1.0.0-windows-x64.zip", "harbor_relay-windows-x64-v1.0.0.zip"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Harbor-v1.0.0-windows-x64.zip"));
+    }
+
+    #[test]
+    fn a_game_named_with_relay_still_installs() {
+        let rel = release(&["Relay-Racer-1.0-windows-x64.zip", "Relay-Racer-1.0-linux-x64.tar.gz"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Relay-Racer-1.0-windows-x64.zip"));
     }
 
     #[test]
@@ -756,6 +791,79 @@ mod tests {
 
     fn a(n: &str) -> Asset {
         Asset { name: n.into(), size: 1, digest: None, browser_download_url: String::new(), url: None }
+    }
+
+    /// #1581: a list's pattern pointing at the toolchain Re[in]comp 1.7.0 keeps beside its builds.
+    #[test]
+    fn a_pattern_naming_only_a_toolchain_installs_the_game() {
+        let rel = release(&[
+            "DlssBridge-1.7.0.dll",
+            "reincomp-1.7.0-linux-x64.tar.gz",
+            "reincomp-1.7.0-windows-x64.zip",
+            "reincomp-1.7.0.exe",
+            "reincomp-builder-1.7.0.zip",
+            "reincomp-builder-jp-1.7.0.zip",
+            "reincomp-jp-1.7.0-linux.tar.gz",
+            "reincomp-jp-1.7.0-windows.zip",
+            "reincomp-linux-jp-x86_64-1.7.0.tar.gz",
+            "reincomp-linux-x86_64-1.7.0.tar.gz",
+            "reincomp-toolchain-1.7.0-windows-x86_64.zip",
+            "reincomp-webview2-x64.zip",
+        ]);
+        let got = pick(&rel, "windows", "x64", Some("reincomp-toolchain-*-windows-x86_64.zip")).unwrap();
+        assert_eq!(got.name, "reincomp-1.7.0-windows-x64.zip");
+    }
+
+    /// OpenSmash #585: the Mac file is the only one the pattern names on Linux.
+    #[test]
+    fn a_pattern_naming_only_a_mac_file_installs_the_linux_build() {
+        let rel = release(&["TaystJK-linux-x86_64.tar.gz", "TaystJK-macos-x86_64.tar.gz", "TaystJK-windows-x86_64.zip"]);
+        let got = pick(&rel, "linux", "x64", Some("TaystJK-macos-x86_64.tar.gz")).unwrap();
+        assert_eq!(got.name, "TaystJK-linux-x86_64.tar.gz");
+    }
+
+    #[test]
+    fn a_pattern_naming_only_a_mac_file_finds_no_linux_build_when_there_is_none() {
+        let rel = release(&["Game-macos-x64.zip", "Game-windows-x64.zip"]);
+        assert!(pick(&rel, "linux", "x64", Some("Game-macos-x64.zip")).is_none());
+    }
+
+    #[test]
+    fn a_pattern_naming_a_file_that_says_no_system_still_picks_it() {
+        let rel = release(&["Game.zip", "Game-macos.zip"]);
+        assert_eq!(pick(&rel, "linux", "x64", Some("Game.zip")).unwrap().name, "Game.zip");
+    }
+
+    #[test]
+    fn a_game_that_names_no_system_comes_before_a_windows_sdk() {
+        let rel = release(&["Game.zip", "rexglue-sdk-windows-x64.zip"]);
+        assert_eq!(pick(&rel, "windows", "x64", None).unwrap().name, "Game.zip");
+    }
+
+    #[test]
+    fn an_sdk_that_is_all_there_is_is_still_picked() {
+        let rel = release(&["Game-SDK-1.0-windows-x64.zip"]);
+        assert_eq!(pick(&rel, "windows", "x64", None).unwrap().name, "Game-SDK-1.0-windows-x64.zip");
+    }
+
+    // Warzone 2100 4.7.0's debug symbols, with only a Flatpak beside them for Linux.
+    #[test]
+    fn debug_symbols_are_never_the_game() {
+        let rel = release(&["warzone2100_linux_x86_64.flatpak", "warzone2100_ubuntu24.04_amd64.DEBUGSYMBOLS.7z"]);
+        assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    #[test]
+    fn debugsyms_are_never_the_game() {
+        let rel = release(&["Taisei-1.4.6-linux-x86_64-debugsyms.tar.xz"]);
+        assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    // NBA 2K18's "toolchain" release holds only the tools it builds with.
+    #[test]
+    fn plainly_named_cmake_and_ninja_are_never_the_game() {
+        let rel = release(&["cmake.zip", "llvm-mingw.zip", "ninja.zip"]);
+        assert!(pick(&rel, "windows", "x64", None).is_none());
     }
 
     fn file(n: &str, size: u64, digest: Option<&str>) -> Asset {

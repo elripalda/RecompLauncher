@@ -635,6 +635,7 @@ mod tests {
         let b = base();
         // The path and its action only: nothing else of the address goes in the log.
         assert_eq!(asked(&format!("{b}/api/launcher.php?game=x&a=me&v=2")), "/api/launcher.php?a=me");
+        assert_eq!(asked(&format!("{b}/api/play.php?a=scores&fresh=1766400000001")), "/api/play.php?a=scores");
         assert_eq!(asked(&format!("{b}/pc-catalog.json")), "/pc-catalog.json");
         assert_eq!(asked(&format!("{b}/api/gh.php?repo=a/b")), "/api/gh.php");
         let why = described(&format!("{b}/pc-catalog.json"), "it took too long", Duration::from_millis(20_040));
@@ -771,7 +772,7 @@ mod tests {
         assert_eq!(key(&format!("{b}/api/launcher-ping.php")), "recomplauncher.com/stats");
         assert_eq!(key(&format!("{b}/api/logs.php")), "recomplauncher.com/stats");
         // The account, the saves list and the list of games are the site itself.
-        for u in [format!("{b}/api/launcher.php?a=me"), format!("{b}/api/launcher.php?a=saves&game=x"), format!("{b}/api/launcher.php"), format!("{b}/pc-catalog.json")] {
+        for u in [format!("{b}/api/launcher.php?a=me"), format!("{b}/api/launcher.php?a=saves&game=x"), format!("{b}/api/launcher.php"), format!("{b}/api/play.php?a=scores&fresh=1766400000001"), format!("{b}/pc-catalog.json")] {
             assert_eq!(key(&u), "recomplauncher.com", "{u}");
         }
     }
@@ -1093,8 +1094,9 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 
 // ---------- which server a failed download couldn't connect to, and why ----------
 
-/// A client that never follows redirects, so each step of a download link can be asked on its own.
-fn hop_client() -> &'static reqwest::Client {
+/// A client that never follows redirects, so each step of a download link can be asked on its own,
+/// and a mod store's picture comes from the address that was checked or not at all.
+pub(crate) fn hop_client() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         let b = with_proxy(reqwest::Client::builder()).user_agent(concat!("RecompLauncher/", env!("CARGO_PKG_VERSION")));

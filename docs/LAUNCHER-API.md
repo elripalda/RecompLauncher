@@ -40,6 +40,11 @@ same saves have the same hash. The launcher remembers the hash it last agreed on
 - Only this PC changed: play; it goes up afterwards.
 - Both changed: the player picks. The other one is always kept as a copy.
 
+A copy the player puts back on purpose (an older cloud save, or one of this PC's own copies) counts
+as a change on this PC. Play keeps it and it goes up afterwards, unless the cloud's newest isn't the
+save this PC last agreed on: then both changed, and the player picks. Restoring the save this PC last
+agreed on makes the launcher forget that hash, so Play asks there too instead of replacing it.
+
 ## The account page
 
 With the website's sign-in cookie: `GET ?a=pcs`, `POST ?a=pc-remove {id}`, `GET ?a=cloud`,
@@ -208,6 +213,8 @@ Everything the launcher asks this server goes to one address, `API_BASE` in `src
 - `api/gh.php?repo=`: kept on disk for 6 hours per repo. Asked for when the player opens a game's
   page, installs or updates, and on start for installed games whose copy is older than 6 hours.
 - `api/pc.php?a=counts` and `a=feedback`: only when a page that shows them opens, kept for 1 hour.
+  Right after the player sends, changes or deletes a review they're asked for again, and
+  `api/play.php?a=scores` too, with `&fresh=<unix ms>` so the site answers instead of Cloudflare's copy.
 - `api/pc.php?a=interest&id=`: `{n}`, how many saved the recomp or wait for its email (each account
   once), the number on its website page's Save button. Asked when its game page opens, kept for 10
   minutes (`cache/interest/`). The game page shows it on Save (Coming Soon games) and Add to

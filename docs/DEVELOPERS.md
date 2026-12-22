@@ -85,6 +85,17 @@ through us, and every release you publish reaches players the next time the laun
   the release named like your game, players are asked once which program starts it. A tool or
   server you release beside the game says so in its file name (`MyRecomp-v1.2.0-server-Linux-x64.zip`,
   `MyRecomp-v1.2.0-shader-translator-Windows-x64.zip`), so it's never taken for the game's build.
+  The launcher knows a tool by words like these in a file's or a program's name: `server`,
+  `dedicated` or `relay`; `tool` or `tools` (also at the end of a word, like `ModTool`); `patcher`,
+  `extractor`, `converter`, `dumper` or `packer`; `shader`, `translator` or `compiler`; `config`,
+  `settings` or `options`. In a release file's name, put the word on its own, between `-`, `_` or
+  `.` (`MyRecomp-patcher-Linux-x64.zip`, not `MyRecompPatcher-Linux-x64.zip`); only a program's
+  name is split at capitals too. And put it in the tool's file only: a word every file of the
+  release has counts as your game's name. `launcher` isn't a tool word: many games ship as
+  `MyGame-Launcher.exe` or `MyGame-launcher.zip`, so the launcher takes those for the game. Don't
+  name a tool only `launcher`; give it one of the tool words.
+  Which file the launcher takes from a release, case by case, is in
+  [release-file-cases.json](release-file-cases.json), which it tests against.
 - **Checked on the way in.** GitHub keeps a SHA-256 of every file you upload, and the launcher
   checks the download against it before installing. You don't have to do anything.
 - **Updates keep what the game made.** An update unpacks over the game's folder, so saves,
@@ -516,7 +527,7 @@ Which input for which file:
     file only, never the whole package, and a folder with `exefs/main` is read the same way. The
     file is recognised by its contents, not its extension. This is a content check only: it needs
     and adds no keys, and nothing is copied. A wrong build is refused with the build it found. Give
-    it both formats, file and folder. A Switch NSP or XCI isn't read for it (see below).
+    it both formats, file and folder. A Switch NSP, XCI, NSZ or XCZ isn't read for it (see below).
   - `ids`: the IDs your game reads, as on the copy (see [IDs for each console](#ids-for-each-console)
     below). Another game's copy is refused with the ID it has. For an Xbox 360 game, use this
     rather than `file: "default.xex"`: every Xbox 360 disc has that file, so only the ID tells the
@@ -530,7 +541,9 @@ Which input for which file:
   checked only on a folder and a `.nup` file, the copies a build can be read from without keys.
   A Switch NSP or XCI is checked by `ids` and `dumps` instead, never refused for its build, so an
   input that takes a folder or an NSP/XCI can have both: `nup_build_id` tells the base game's
-  folder from an update's, and `ids` and `dumps` check the NSP/XCI. Any other file is refused
+  folder from an update's, and `ids` and `dumps` check the NSP/XCI. A Switch NSZ or XCZ isn't
+  refused for its build either, but it isn't read for its ID, so the launcher takes it without
+  telling which game it is, and your own setup has to check it. Any other file is refused
   with it set, and every folder is read as a Switch build, so don't set it on an input that also
   takes another console's copy.
 
@@ -903,8 +916,11 @@ has its own About on its page.
 ```
 
 This release is one game, not a pack: one tile, one page under your release's name. Until the player
-picks an edition, the page shows every edition's console and "Based on My Game or My Game: Complete
-Edition". See [Editions](#editions-one-game-for-several-consoles) for what happens after.
+picks an edition, its tiles and page say "2 editions" with each edition's console (pointing at it
+lists them), the page's title is your release's name, and it says "Based on My Game or My Game:
+Complete Edition". Once one is picked, they say "Nintendo Switch +1" (the page "Nintendo Switch
+edition +1"), and the list marks it as the player's edition. See
+[Editions](#editions-one-game-for-several-consoles) for what happens after.
 
 **A pack with one game in editions.** The same rules, inside a pack's list. Here the pack has two
 games, and the first one has a Switch and a PS4 edition:
@@ -1292,7 +1308,10 @@ alone.
 
 Names the mod stores your game has a page on. Its page in the launcher then gets a Mods tab: it
 lists the most popular mods, installs them with a click and takes them out again. Thunderstore and
-GameBanana are supported, and you can name one or both in `stores`.
+GameBanana are supported, and you can name one or both in `stores`. The lists come from
+RecompLauncher's Thunderstore and GameBanana plugins, which players get in Settings > Plugins >
+Get Plugins; without a store's plugin, the Mods tab says so and links there. On Android the Mods
+tab shows only the mods already installed, with nothing to browse and no link to a store.
 
 ```json
 "mods": {
@@ -1634,6 +1653,23 @@ the player agrees to the vendor's license:
 Only a file with `dumps` is read whole on setup: the launcher compares its CRC32 and shows
 "Matches the verified USA disc". Any other file is checked by its `check` only, so a 20 GB
 package isn't read just to set it up. Take the values from Redump. A copy that doesn't match still works; the player just doesn't get the badge.
+
+A `.cue`, `.gdi` or `.m3u` copy is read through its data tracks, in disc order, not as the sheet
+file: the size is their total and the CRC32 is of their bytes one after the other. On a disc
+with one data track (most PlayStation discs) those are Redump's values for the track. Redump
+lists each track by itself, so for a disc with several data tracks (Dreamcast), join them in disc
+order and take the size and CRC32 of the result. Audio tracks aren't part of it. A sheet whose
+tracks aren't beside it can't be read whole, so it can't be matched.
+
+```json
+{
+  "id": "game",
+  "label": "Your dump of the USA release: pick the .cue file, with its .bin tracks beside it.",
+  "formats": [{ "type": "file" }],
+  "check": { "iso9660": "SLUS_007.97" },
+  "dumps": [{ "name": "USA", "size": 516237312, "crc32": "d1c2e3f4" }]
+}
+```
 
 ## Controllers and Big Picture mode
 

@@ -1545,8 +1545,9 @@ async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<O
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
-/// this cloud save themselves, over whatever is there.
-async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
+/// this cloud save themselves, over whatever is there. `newest`: the cloud's newest copy, which
+/// is `c` itself unless the player picked an older one.
+async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
     let st = app.state::<App>();
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let _working = working(app, id, "down");
@@ -1598,10 +1599,21 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
         saves::set_state(&st.dir, id, &s);
         return Ok(n);
     }
-    s.mark_synced(&c.hash, c.made, &c.device);
-    s.last_hash = c.hash.clone();
+    note_taken(&mut s, c, newest);
     saves::set_state(&st.dir, id, &s);
     Ok(n)
+}
+
+/// What this PC's note says once a cloud copy is in place. Only the newest one makes this PC and
+/// the cloud agree. An older one was picked on purpose (Saves > Restore) and is a change here,
+/// like one of this PC's own copies (`put_back`): noted as synced with it, Play would put the
+/// newest back over it, and noted as synced with the newest, a save the player may never have
+/// seen would be replaced by the next upload.
+fn note_taken(s: &mut saves::State, taken: &CloudCopy, newest: &CloudCopy) {
+    s.put_back(&taken.hash);
+    if taken.hash == newest.hash {
+        s.mark_synced(&newest.hash, newest.made, &newest.device);
+    }
 }
 
 /// The cloud save that Play puts in place by itself: another PC saved after this one, and nothing
@@ -1822,7 +1834,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
             crate::trail::note(format!("Cloud saves: {id}'s newer cloud save wasn't put in place: no time left before Play"));
             return Ok(json!({"action": "play"}));
         }
-        let taken = take_cloud(&app, &id, top, Some(&local), clean_by).await;
+        let taken = take_cloud(&app, &id, top, top, Some(&local), clean_by).await;
         // Sync Now says why. Before Play the player is asked whether to play with this PC's save
         // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
         if let (Err(e), false) = (&taken, manual) {
@@ -1924,7 +1936,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
             return Err(changed());
         }
         match keep.as_str() {
-            "cloud" => take_cloud(&app, &id, top, Some(&hash), None).await.map(|_| ()),
+            "cloud" => take_cloud(&app, &id, top, top, Some(&hash), None).await.map(|_| ()),
             "local" => upload_current(&app, &id, g, spots, hash, top.made).await,
             _ => Err(Error::Msg("Choose this PC or the cloud.".into())),
         }
@@ -2532,8 +2544,9 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
     let _busy = BUSY.lock().await;
     if let Some(v) = v {
         let (list, _) = cloud_list(&app, &id).await?;
-        let c = list.into_iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
-        return take_cloud(&app, &id, &c, None, None).await;
+        let c = list.iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
+        let newest = list.first().unwrap_or(c);
+        return take_cloud(&app, &id, c, newest, None, None).await;
     }
     let name = name.unwrap_or_default();
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
@@ -2571,6 +2584,16 @@ fn deletable(list: &[CloudCopy], v: &str) -> bool {
     list.iter().skip(1).any(|c| c.v == v)
 }
 
+/// A save folder the player picks isn't the home folder, one all apps share or Steam's
+/// (saves::shared_refused): the file browser lists ~/.config and the like, so it can be picked.
+fn not_shared(dir: &Path) -> Res<()> {
+    let steam = crate::shortcuts::steam_dir();
+    match saves::shared_refused(dir, dirs::home_dir().as_deref(), steam.as_deref()) {
+        Some(why) => Err(Error::Msg(why.into())),
+        None => Ok(()),
+    }
+}
+
 /// The player's own answer to where the game saves (a folder they picked), or None to forget it.
 /// It only counts while neither the developer nor the catalog names a folder (saves::spots).
 #[tauri::command(async)]
@@ -2583,6 +2606,7 @@ pub fn saves_set_place(st: State<'_, App>, id: String, path: Option<String>) -> 
             if !p.is_dir() {
                 return Err(Error::Msg("That folder couldn't be found.".into()));
             }
+            not_shared(&p)?;
             Some(saves::templatize_for(&p, g))
         }
         None => None,
@@ -2621,6 +2645,7 @@ fn override_template(st: &App, id: &str, g: &Installed, dir: &Path) -> Res<Strin
     if !dir.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
+    not_shared(dir)?;
     if let Some(why) = saves::override_refused(dir, &g.path, dirs::home_dir().as_deref()) {
         return Err(Error::Msg(why.into()));
     }
@@ -2639,6 +2664,7 @@ pub fn saves_add_place(st: State<'_, App>, id: String, path: String) -> Res<Inst
     if !p.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
+    not_shared(&p)?;
     let now: Vec<String> = spots_of(&st, &id, &g).into_iter().map(|s| s.template).collect();
     let list = saves::add_place(&now, &p, &g).map_err(Error::Msg)?;
     let mut l = st.lib.lock().unwrap();
@@ -3199,7 +3225,7 @@ mod play_id_tests {
 
 #[cfg(test)]
 mod sync_tests {
-    use super::{first_time_paused, hold_for_pick, incoming, should_restore, CloudCopy};
+    use super::{first_time_paused, hold_for_pick, incoming, note_taken, should_restore, CloudCopy};
     use crate::saves::State;
 
     fn cloud(v: &str, hash: &str) -> CloudCopy {
@@ -3208,6 +3234,25 @@ mod sync_tests {
 
     fn agreed_on(hash: &str) -> State {
         State { last_hash: hash.into(), synced_hash: hash.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn an_older_cloud_save_picked_on_purpose_stays_at_the_next_play() {
+        let list = [cloud("2", "newest"), cloud("1", "older")];
+        let mut s = agreed_on("newest");
+        note_taken(&mut s, &list[1], &list[0]);
+        assert_eq!(s.last_hash, "older");
+        assert!(incoming(&s, &list).is_none(), "the newest copy isn't brought in over the one picked");
+        assert!(!should_restore(&s.last_hash, &s.synced_hash, "newest", false));
+    }
+
+    #[test]
+    fn the_newest_cloud_save_put_in_place_is_synced_with_it() {
+        let list = [cloud("2", "newest"), cloud("1", "older")];
+        let mut s = agreed_on("older");
+        note_taken(&mut s, &list[0], &list[0]);
+        assert_eq!((s.last_hash.as_str(), s.synced_hash.as_str()), ("newest", "newest"));
+        assert!(incoming(&s, &list).is_none());
     }
 
     #[test]
@@ -3806,5 +3851,238 @@ mod deadline_tests {
         let by = Instant::now() + Duration::from_secs(5);
         let done = rt.block_on(async { within(Some(by), async { 7 }).await });
         assert_eq!(done, Some(7));
+    }
+}
+
+/// Copies put back on purpose, with real save folders: what the next Play does about the cloud's
+/// newest save, and whether the save made then may go up over it.
+#[cfg(test)]
+mod put_back_tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("rl-put-back-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct Pc {
+        app: PathBuf,
+        game: Installed,
+        spots: Vec<Spot>,
+    }
+
+    /// A save in the cloud, and the archive the website holds for it.
+    struct Sent {
+        copy: CloudCopy,
+        archive: PathBuf,
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum Play {
+        KeepsThisPcs,
+        TakesTheClouds,
+        Asks,
+    }
+
+    impl Pc {
+        fn new(dir: &Folder, name: &str) -> Self {
+            let app = dir.0.join(name).join("app");
+            let path = dir.0.join(name).join("game");
+            std::fs::create_dir_all(&path).unwrap();
+            sign_in_for_tests(&app, "A");
+            let game = Installed { id: "g".into(), path, cloud: Some(true), ..Default::default() };
+            let mut pc = Self { app, game, spots: vec![] };
+            pc.saves_in(&["{install}/save"]);
+            pc
+        }
+
+        fn saves_in(&mut self, folders: &[&str]) {
+            self.spots = folders.iter().map(|f| Spot { template: f.to_string(), from: "developer" }).collect();
+        }
+
+        fn slot(&self) -> PathBuf {
+            saves::resolve_for(&self.spots[0].template, &self.game).join("slot.sav")
+        }
+
+        /// A session: the game writes its save, and the launcher copies it.
+        fn plays(&self, text: &str) -> saves::Copy {
+            std::fs::create_dir_all(self.slot().parent().unwrap()).unwrap();
+            std::fs::write(self.slot(), text).unwrap();
+            saves::backup(&self.app, "g", &self.spots, &self.game).unwrap().unwrap()
+        }
+
+        fn archive(&self, copy: &saves::Copy) -> PathBuf {
+            saves::dir_of(&self.app, "g", &self.game).join(&copy.name)
+        }
+
+        fn sends(&self, v: &str, text: &str) -> Sent {
+            let made = self.plays(text);
+            let copy = CloudCopy { v: v.into(), hash: made.hash.clone(), made: made.when, ..Default::default() };
+            self.synced_with(&copy);
+            Sent { copy, archive: self.archive(&made) }
+        }
+
+        fn synced_with(&self, c: &CloudCopy) {
+            let mut s = saves::state(&self.app, "g");
+            s.mark_synced(&c.hash, c.made, &c.device);
+            saves::set_state(&self.app, "g", &s);
+        }
+
+        /// What take_cloud does once the copy is downloaded.
+        fn takes(&self, sent: &Sent, newest: &Sent) {
+            saves::restore(&self.app, "g", &sent.archive, &self.spots, &self.game).unwrap();
+            let mut s = saves::state(&self.app, "g");
+            note_taken(&mut s, &sent.copy, &newest.copy);
+            saves::set_state(&self.app, "g", &s);
+        }
+
+        /// What check_saves decides before Play, in its order.
+        fn at_play(&self, newest: &Sent) -> Play {
+            let (entries, _, local, _) = saves::current(&self.spots, &self.game);
+            let synced = saves::state(&self.app, "g").synced_hash;
+            let cloud = &newest.copy.hash;
+            if *cloud == local {
+                return Play::KeepsThisPcs;
+            }
+            if should_restore(&local, &synced, cloud, entries.is_empty()) {
+                return Play::TakesTheClouds;
+            }
+            if *cloud == synced { Play::KeepsThisPcs } else { Play::Asks }
+        }
+
+        /// Whether the save of a session played now goes up over the cloud's newest (upload_one).
+        fn next_save_goes_over(&self, newest: &Sent) -> bool {
+            self.plays("played after the restore");
+            let waiting = newest_unsent(&self.app, "g", &self.game).is_some();
+            waiting && saves::state(&self.app, "g").synced_hash == newest.copy.hash
+        }
+
+        fn save(&self) -> String {
+            std::fs::read_to_string(self.slot()).unwrap()
+        }
+    }
+
+    #[test]
+    fn an_older_cloud_save_is_played_and_goes_up_as_the_newest() {
+        let dir = Folder::new("older");
+        let pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        let newest = pc.sends("2", "newest");
+        pc.takes(&older, &newest);
+        assert_eq!(pc.at_play(&newest), Play::KeepsThisPcs);
+        assert_eq!(pc.save(), "older");
+        assert!(pc.next_save_goes_over(&newest));
+    }
+
+    #[test]
+    fn a_save_another_pc_sends_after_the_pick_is_asked_about() {
+        let dir = Folder::new("sent-after");
+        let pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        let newest = pc.sends("2", "newest");
+        pc.takes(&older, &newest);
+        let later = Pc::new(&dir, "deck").sends("3", "from the deck");
+        assert_eq!(pc.at_play(&later), Play::Asks);
+        assert!(!pc.next_save_goes_over(&later));
+    }
+
+    #[test]
+    fn a_newer_cloud_save_the_player_had_not_seen_is_asked_about() {
+        let dir = Folder::new("unseen");
+        let pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        pc.sends("2", "newest the tab showed");
+        let unseen = Pc::new(&dir, "deck").sends("3", "from the deck");
+        pc.takes(&older, &unseen);
+        assert_eq!(pc.at_play(&unseen), Play::Asks);
+        assert!(!pc.next_save_goes_over(&unseen));
+    }
+
+    #[test]
+    fn picking_the_last_synced_cloud_save_asks_about_an_unseen_newer_one() {
+        let dir = Folder::new("unseen-synced");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        let unseen = Pc::new(&dir, "deck").sends("2", "from the deck");
+        pc.takes(&synced, &unseen);
+        assert_eq!(pc.at_play(&unseen), Play::Asks);
+        assert!(!pc.next_save_goes_over(&unseen));
+    }
+
+    #[test]
+    fn an_older_save_put_in_a_former_folder_does_not_let_this_pcs_go_over_the_newest() {
+        let dir = Folder::new("folder-count");
+        let mut pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        pc.saves_in(&["{install}/new", "{install}/more"]);
+        pc.sends("2", "last synced");
+        pc.plays("played here since");
+        let newest = Pc::new(&dir, "deck").sends("3", "from the deck");
+        pc.takes(&older, &newest);
+        assert_eq!(pc.save(), "played here since", "the copy went into the folder it was made from");
+        assert_eq!(pc.at_play(&newest), Play::Asks);
+        assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    #[test]
+    fn the_newest_cloud_save_put_in_place_is_synced() {
+        let dir = Folder::new("newest");
+        let pc = Pc::new(&dir, "desk");
+        pc.sends("1", "last synced");
+        let newest = Pc::new(&dir, "deck").sends("2", "from the deck");
+        pc.takes(&newest, &newest);
+        assert_eq!(pc.save(), "from the deck");
+        assert_eq!(saves::state(&pc.app, "g").sync_state(true, true), "up-to-date");
+        assert!(pc.next_save_goes_over(&newest));
+    }
+
+    /// Both PCs played since they last synced, then this PC's own copy of the synced save is put
+    /// back, with `who` signed in (None: nobody).
+    fn own_copy_of_the_synced_save_put_back(name: &str, who: Option<&str>) -> Play {
+        let dir = Folder::new(name);
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        pc.plays("played here since");
+        let newest = Pc::new(&dir, "deck").sends("2", "from the deck");
+        if who.is_none() {
+            sign_out_for_tests(&pc.app);
+        }
+        saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
+        sign_in_for_tests(&pc.app, "A");
+        assert_eq!(pc.save(), "last synced");
+        pc.at_play(&newest)
+    }
+
+    #[test]
+    fn this_pcs_own_copy_of_the_synced_save_is_not_replaced_without_asking() {
+        assert_eq!(own_copy_of_the_synced_save_put_back("own", Some("A")), Play::Asks);
+    }
+
+    #[test]
+    fn this_pcs_own_copy_put_back_signed_out_is_not_replaced_after_signing_in() {
+        assert_eq!(own_copy_of_the_synced_save_put_back("own-signed-out", None), Play::Asks);
+    }
+
+    #[test]
+    fn putting_back_the_save_the_cloud_still_has_asks_nothing() {
+        let dir = Folder::new("own-same");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        pc.plays("played here since");
+        saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
+        assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
+        assert_eq!(pc.save(), "last synced");
     }
 }

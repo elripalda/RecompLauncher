@@ -264,8 +264,7 @@ async function askRun(id, secs, asked_for) {
     keep(Object.assign({}, r, { sent: true }));
     toast(r2 && r2.warning ? t(r2.warning) : t('Thanks! It\'s on the game\'s page on recomplauncher.com.'));
     delete S.reports[id];
-    if (S.view === 'game' && S.arg === id) setTimeout(() => loadReports(id, true), 1500);
-    if (S.account && S.account.signedIn && window.loadMyReports) setTimeout(() => window.loadMyReports(true), 2500);
+    reviewChanged(id, 1500, 2500);
   };
   const specsLine = pre ? [pre.device, pre.specs, pre.version].filter(Boolean).join(' · ') : '';
   if (tvOn() && window.tvAsk) {
@@ -305,12 +304,21 @@ async function deleteReview(id) {
   goneReview(id, mine);
   if (S.myReports && S.myReports.list) S.myReports.list = S.myReports.list.filter((x) => x.app !== id);
   toast(t('Your review is deleted.'));
-  if (S.view === 'game' && S.arg === id) { refreshGame(); loadReports(id, true); }
-  // The score is the site's own sum, which the launcher can't take one review out of: ask for it again.
-  loadCounts(true);
+  if (S.view === 'game' && S.arg === id) refreshGame();
+  reviewChanged(id, 0, 1500);
   if (S.view === 'home' || S.view === 'discover') render(true);
   if (S.view === 'settings') render(true);
-  if (window.loadMyReports) setTimeout(() => window.loadMyReports(true), 1500);
+}
+// The player's review went up, changed or came off: what shows it is asked for again, past the hour
+// it's kept. The score is the site's own sum, which the launcher can't work out itself. Desktop, Big
+// Picture and the phone all come through here. `wait`: before the game's reviews and the score are
+// asked for (ms); `mineWait`: before Your Reviews is.
+function reviewChanged(id, wait, mineWait) {
+  // Whatever page is open: the game's own, opened later, would show the reviews kept from before.
+  REVIEWS_OLD.add(id);
+  setTimeout(() => loadReports(id, true), wait);
+  setTimeout(() => loadCounts(true), wait);
+  if (S.account && S.account.signedIn && window.loadMyReports) setTimeout(() => window.loadMyReports(), mineWait);
 }
 // A review is about the project (the recomp), so the question names it, not the game: the catalog's
 // own name, which Show Game Names keeps aside while the game's shows on the page.

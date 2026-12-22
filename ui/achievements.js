@@ -35,6 +35,23 @@ function achConsole(c) {
     if (onTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
   }
+  // The player's level, boards and games, asked again (refresh.js).
+  window.achStatusAgain = () => {
+    loadStatus(true);
+    // The players' leaderboard: the one picked is asked for again, the others when they're picked.
+    const key = pkey(), picked = A.pboards[key];
+    A.pboards = picked ? { [key]: picked } : {};
+    if (picked) loadPlayers(true);
+    // The achievements and boards of the games on screen, the page's picked one too. The others are
+    // read again when they open, which the strip on a game's page does once per game (stripAsk).
+    const shown = uniq([...gamesOnScreen(), A.bgame].filter(Boolean));
+    forgetGames(shown, [A.games, A.web]);
+    stripAsk.clear();
+    for (const id of shown) {
+      if (A.games[id]) load(id, true);
+      if (A.web[id]) loadWeb(id);
+    }
+  };
   // Asked again for a game whose achievements were read before (it's played in another edition now).
   window.achAgain = (id) => { if (A.games[id]) load(id, true); };
   let logTimer = 0;
