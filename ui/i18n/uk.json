@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} встановлено, бо він потрібен іншому моду. Новіша версія може зламати той мод, якщо йому потрібна саме ця. Однаково оновити?",
  "{what}. Open Downloads.": "{what}. Відкрити завантаження.",
  "Usual": "Звичайна",
+ "Linux Build": "Збірка для Linux",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Цей реліз має збірку для Linux і збірку для Windows. Збірка для Linux найкраще підходить більшості гравців, а збірка для Windows запускається через Proton. Змінити її можна пізніше кнопкою «Змінити збірку».",
+ "The Linux build, or the Windows one through Proton": "Збірка для Linux або збірка для Windows через Proton",
+ "Your saves may not come along when you switch.": "Після зміни збірки ваші збереження можуть не перенестися.",
  "Try Both Ways": "Спробувати обидва способи",
  "Done. Press Play to try the Look again.": "Готово. Натисни «Грати», щоб знову спробувати Стиль.",
  "It starts the way you set it up, not the launcher's way.": "Вона запускається за твоїм налаштуванням, а не так, як це робить лаунчер.",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "Цей плагін не додає цю крамницю модів.",
  "Not Scanned": "Не скановано",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазин не сканував цей файл. Це не означає, що з ним щось не так.",
- "Linux Build": "Збірка для Linux",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Цей реліз має збірку для Linux і збірку для Windows. Збірка для Linux найкраще підходить більшості гравців, а збірка для Windows запускається через Proton. Змінити її можна пізніше кнопкою «Змінити збірку».",
- "The Linux build, or the Windows one through Proton": "Збірка для Linux або збірка для Windows через Proton",
  "Editions": "Видання",
  "1 edition": "1 видання",
  "{n} editions": "{n} видання|{n} видання|{n} видань",
  "{console} edition": "Видання для {console}",
  "Also on {consoles}": "Також на {consoles}",
  "To play another, use Options → Change Edition…": "Щоб грати в інше, відкрийте Параметри → Змінити видання…",
- "To play another, use \"…\" → Change Edition…": "Щоб грати в інше, відкрийте «…» → Змінити видання…",
- "Your saves may not come along when you switch.": "Після зміни збірки ваші збереження можуть не перенестися."
+ "To play another, use \"…\" → Change Edition…": "Щоб грати в інше, відкрийте «…» → Змінити видання…"
 }

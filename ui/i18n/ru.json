@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} установлен, потому что он нужен другому моду. Новая версия может сломать тот мод, если ему нужна именно эта. Всё равно обновить?",
  "{what}. Open Downloads.": "{what}. Открыть загрузки.",
  "Usual": "Обычная",
+ "Linux Build": "Сборка для Linux",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "В этом релизе есть сборка для Linux и сборка для Windows. Сборка для Linux лучше всего подходит большинству игроков, а сборка для Windows запускается через Proton. Сменить её можно позже кнопкой «Сменить сборку».",
+ "The Linux build, or the Windows one through Proton": "Сборка для Linux или сборка для Windows через Proton",
+ "Your saves may not come along when you switch.": "При смене сборки ваши сохранения могут не перенестись.",
  "Try Both Ways": "Попробовать оба способа",
  "Done. Press Play to try the Look again.": "Готово. Нажмите «Играть», чтобы снова попробовать Стиль.",
  "It starts the way you set it up, not the launcher's way.": "Она запускается так, как вы её настроили, а не так, как это делает лаунчер.",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "Этот плагин не добавляет этот магазин модов.",
  "Not Scanned": "Не сканировалось",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазин не сканировал этот файл. Это не значит, что с ним что-то не так.",
- "Linux Build": "Сборка для Linux",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "В этом релизе есть сборка для Linux и сборка для Windows. Сборка для Linux лучше всего подходит большинству игроков, а сборка для Windows запускается через Proton. Сменить её можно позже кнопкой «Сменить сборку».",
- "The Linux build, or the Windows one through Proton": "Сборка для Linux или сборка для Windows через Proton",
  "Editions": "Издания",
  "1 edition": "1 издание",
  "{n} editions": "{n} издание|{n} издания|{n} изданий",
  "{console} edition": "Издание для {console}",
  "Also on {consoles}": "Также на {consoles}",
  "To play another, use Options → Change Edition…": "Чтобы играть в другое, откройте Параметры → Сменить издание…",
- "To play another, use \"…\" → Change Edition…": "Чтобы играть в другое, откройте «…» → Сменить издание…",
- "Your saves may not come along when you switch.": "При смене сборки ваши сохранения могут не перенестись."
+ "To play another, use \"…\" → Change Edition…": "Чтобы играть в другое, откройте «…» → Сменить издание…"
 }

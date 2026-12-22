@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} موجود لأن تعديلًا آخر يحتاجه. قد يعطّل إصدار أحدث ذلك التعديل إذا كان يحتاج هذا الإصدار. هل تريد التحديث على أي حال؟",
  "{what}. Open Downloads.": "{what}. افتح «التنزيلات».",
  "Usual": "المعتاد",
+ "Linux Build": "نسخة Linux",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "يحتوي هذا الإصدار على نسخة Linux ونسخة Windows. نسخة Linux هي الأفضل لمعظم اللاعبين، ونسخة Windows تعمل عبر Proton. يمكنك التبديل لاحقًا من «تغيير الإصدار».",
+ "The Linux build, or the Windows one through Proton": "نسخة Linux، أو نسخة Windows عبر Proton",
+ "Your saves may not come along when you switch.": "قد لا تنتقل حفظاتك معك عند التبديل.",
  "Try Both Ways": "جرّب الطريقتين",
  "Done. Press Play to try the Look again.": "تم. اضغط «تشغيل» لتجربة المظهر مجددًا.",
  "It starts the way you set it up, not the launcher's way.": "تبدأ بالطريقة التي أعددتها بها، لا بطريقة المشغّل.",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "هذه الإضافة لا تضيف متجر التعديلات هذا.",
  "Not Scanned": "لم يُفحص",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "لم يفحص المتجر هذا الملف. هذا لا يعني أن به أي مشكلة.",
- "Linux Build": "نسخة Linux",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "يحتوي هذا الإصدار على نسخة Linux ونسخة Windows. نسخة Linux هي الأفضل لمعظم اللاعبين، ونسخة Windows تعمل عبر Proton. يمكنك التبديل لاحقًا من «تغيير الإصدار».",
- "The Linux build, or the Windows one through Proton": "نسخة Linux، أو نسخة Windows عبر Proton",
  "Editions": "الطبعات",
  "1 edition": "طبعة واحدة",
  "{n} editions": "طبعتان|{n} طبعات|{n} طبعة|{n} طبعة",
  "{console} edition": "طبعة {console}",
  "Also on {consoles}": "متوفرة أيضًا على {consoles}",
  "To play another, use Options → Change Edition…": "لتلعب طبعة أخرى، استخدم الخيارات → تغيير الطبعة…",
- "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…",
- "Your saves may not come along when you switch.": "قد لا تنتقل حفظاتك معك عند التبديل."
+ "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…"
 }

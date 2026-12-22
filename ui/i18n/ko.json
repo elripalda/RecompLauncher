@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name}은(는) 다른 모드에 필요해서 설치되어 있습니다. 새 버전은 이 버전이 필요한 모드를 망가뜨릴 수 있습니다. 그래도 업데이트할까요?",
  "{what}. Open Downloads.": "{what}. 다운로드를 엽니다.",
  "Usual": "기본",
+ "Linux Build": "Linux 빌드",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "이 릴리스에는 Linux 빌드와 Windows 빌드가 있습니다. 대부분의 플레이어에게는 Linux 빌드가 가장 좋고, Windows 빌드는 Proton으로 실행됩니다. 나중에 빌드 변경에서 바꿀 수 있습니다.",
+ "The Linux build, or the Windows one through Proton": "Linux 빌드 또는 Proton으로 실행하는 Windows 빌드",
+ "Your saves may not come along when you switch.": "전환하면 저장 데이터가 따라오지 않을 수 있습니다.",
  "Try Both Ways": "두 방식 모두 시도",
  "Done. Press Play to try the Look again.": "완료했습니다. 플레이를 눌러 스타일을 다시 시도하세요.",
  "It starts the way you set it up, not the launcher's way.": "런처 방식이 아니라 직접 설정한 방식으로 시작합니다.",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "그 플러그인은 그 모드 스토어를 추가하지 않습니다.",
  "Not Scanned": "스캔 안 함",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "스토어에서 이 파일을 스캔하지 않았습니다. 파일에 문제가 있다는 뜻은 아닙니다.",
- "Linux Build": "Linux 빌드",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "이 릴리스에는 Linux 빌드와 Windows 빌드가 있습니다. 대부분의 플레이어에게는 Linux 빌드가 가장 좋고, Windows 빌드는 Proton으로 실행됩니다. 나중에 빌드 변경에서 바꿀 수 있습니다.",
- "The Linux build, or the Windows one through Proton": "Linux 빌드 또는 Proton으로 실행하는 Windows 빌드",
  "Editions": "에디션",
  "1 edition": "에디션 1개",
  "{n} editions": "에디션 {n}개",
  "{console} edition": "{console} 에디션",
  "Also on {consoles}": "{consoles}에도 있음",
  "To play another, use Options → Change Edition…": "다른 에디션을 플레이하려면 옵션 → 에디션 변경…",
- "To play another, use \"…\" → Change Edition…": "다른 에디션을 플레이하려면 \"…\" → 에디션 변경…",
- "Your saves may not come along when you switch.": "전환하면 저장 데이터가 따라오지 않을 수 있습니다."
+ "To play another, use \"…\" → Change Edition…": "다른 에디션을 플레이하려면 \"…\" → 에디션 변경…"
 }

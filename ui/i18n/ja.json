@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} は別の MOD に必要なため入っています。新しいバージョンにすると、このバージョンを必要とする MOD が動かなくなることがあります。それでも更新しますか？",
  "{what}. Open Downloads.": "{what}。「ダウンロード」を開きます。",
  "Usual": "標準",
+ "Linux Build": "Linux ビルド",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "このリリースには Linux ビルドと Windows ビルドがあります。ほとんどのプレイヤーには Linux ビルドが最適で、Windows ビルドは Proton 経由で動きます。あとから「ビルドを変更」で切り替えられます。",
+ "The Linux build, or the Windows one through Proton": "Linux ビルド、または Proton 経由の Windows ビルド",
+ "Your saves may not come along when you switch.": "切り替えると、セーブデータが引き継がれないことがあります。",
  "Try Both Ways": "両方の方法を試す",
  "Done. Press Play to try the Look again.": "完了しました。プレイを押して、もう一度スタイルを試してください。",
  "It starts the way you set it up, not the launcher's way.": "ランチャーのやり方ではなく、セットアップしたとおりに起動します。",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "そのプラグインはその MOD ストアを追加しません。",
  "Not Scanned": "未スキャン",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "ストアはこのファイルをスキャンしていません。問題があるという意味ではありません。",
- "Linux Build": "Linux ビルド",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "このリリースには Linux ビルドと Windows ビルドがあります。ほとんどのプレイヤーには Linux ビルドが最適で、Windows ビルドは Proton 経由で動きます。あとから「ビルドを変更」で切り替えられます。",
- "The Linux build, or the Windows one through Proton": "Linux ビルド、または Proton 経由の Windows ビルド",
  "Editions": "エディション",
  "1 edition": "1 エディション",
  "{n} editions": "{n} エディション",
  "{console} edition": "{console} エディション",
  "Also on {consoles}": "{consoles} 版もあります",
  "To play another, use Options → Change Edition…": "別のエディションで遊ぶには、オプション → エディションを変更…",
- "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…",
- "Your saves may not come along when you switch.": "切り替えると、セーブデータが引き継がれないことがあります。"
+ "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…"
 }

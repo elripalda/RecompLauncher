@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} 是因為另一個模組需要它才安裝的。如果那個模組需要這個版本，更新可能會讓它無法使用。仍要更新嗎？",
  "{what}. Open Downloads.": "{what}。開啟「下載」。",
  "Usual": "標準",
+ "Linux Build": "Linux 組建",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "這個版本有 Linux 組建和 Windows 組建。Linux 組建最適合大多數玩家，Windows 組建透過 Proton 執行。之後可以用「變更組建」切換。",
+ "The Linux build, or the Windows one through Proton": "Linux 組建，或透過 Proton 執行的 Windows 組建",
+ "Your saves may not come along when you switch.": "切換後，你的存檔可能不會一起帶過去。",
  "Try Both Ways": "兩種方式都試試",
  "Done. Press Play to try the Look again.": "完成。按「開始遊戲」再試一次畫面風格。",
  "It starts the way you set it up, not the launcher's way.": "它會依照您設定的方式啟動，而不是啟動器的方式。",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。",
  "Not Scanned": "未掃描",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "商店尚未掃描此檔案。這不代表檔案有問題。",
- "Linux Build": "Linux 組建",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "這個版本有 Linux 組建和 Windows 組建。Linux 組建最適合大多數玩家，Windows 組建透過 Proton 執行。之後可以用「變更組建」切換。",
- "The Linux build, or the Windows one through Proton": "Linux 組建，或透過 Proton 執行的 Windows 組建",
  "Editions": "版本",
  "1 edition": "1 個版本",
  "{n} editions": "{n} 個版本",
  "{console} edition": "{console} 版",
  "Also on {consoles}": "也有 {consoles} 版",
  "To play another, use Options → Change Edition…": "要玩其他版本，請用 選項 → 更換版本…",
- "To play another, use \"…\" → Change Edition…": "要玩其他版本，請用「…」→ 更換版本…",
- "Your saves may not come along when you switch.": "切換後，你的存檔可能不會一起帶過去。"
+ "To play another, use \"…\" → Change Edition…": "要玩其他版本，請用「…」→ 更換版本…"
 }

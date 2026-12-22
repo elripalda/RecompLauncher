@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} ist da, weil eine andere Mod es braucht. Eine neuere Version kann diese Mod kaputt machen, wenn sie genau diese braucht. Trotzdem aktualisieren?",
  "{what}. Open Downloads.": "{what}. Downloads öffnen.",
  "Usual": "Standard",
+ "Linux Build": "Linux-Version",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Dieses Release hat eine Linux-Version und eine Windows-Version. Die Linux-Version passt für die meisten Spieler am besten, die Windows-Version läuft über Proton. Mit „Build ändern“ kannst du später wechseln.",
+ "The Linux build, or the Windows one through Proton": "Die Linux-Version oder die Windows-Version über Proton",
+ "Your saves may not come along when you switch.": "Deine Spielstände kommen beim Wechseln möglicherweise nicht mit.",
  "Try Both Ways": "Beide Wege versuchen",
  "Done. Press Play to try the Look again.": "Fertig. Drück auf Spielen, um den Look noch mal zu testen.",
  "It starts the way you set it up, not the launcher's way.": "Es startet so, wie du es eingerichtet hast, nicht auf die Art des Launchers.",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "Dieses Plugin fügt diesen Mod-Store nicht hinzu.",
  "Not Scanned": "Nicht gescannt",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Der Store hat diese Datei nicht gescannt. Das heißt nicht, dass etwas mit ihr nicht stimmt.",
- "Linux Build": "Linux-Version",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "Dieses Release hat eine Linux-Version und eine Windows-Version. Die Linux-Version passt für die meisten Spieler am besten, die Windows-Version läuft über Proton. Mit „Build ändern“ kannst du später wechseln.",
- "The Linux build, or the Windows one through Proton": "Die Linux-Version oder die Windows-Version über Proton",
  "Editions": "Editionen",
  "1 edition": "1 Edition",
  "{n} editions": "{n} Editionen",
  "{console} edition": "{console}-Edition",
  "Also on {consoles}": "Auch für {consoles}",
  "To play another, use Options → Change Edition…": "Um eine andere zu spielen: Optionen → Edition wechseln…",
- "To play another, use \"…\" → Change Edition…": "Um eine andere zu spielen: „…“ → Edition wechseln…",
- "Your saves may not come along when you switch.": "Deine Spielstände kommen beim Wechseln möglicherweise nicht mit."
+ "To play another, use \"…\" → Change Edition…": "Um eine andere zu spielen: „…“ → Edition wechseln…"
 }

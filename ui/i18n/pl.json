@@ -1831,6 +1831,10 @@
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} jest tu, bo potrzebuje go inny mod. Nowsza wersja może zepsuć ten mod, jeśli potrzebuje on tej wersji. Zaktualizować mimo to?",
  "{what}. Open Downloads.": "{what}. Otwórz Pobieranie.",
  "Usual": "Zwykła",
+ "Linux Build": "Wersja na Linuksa",
+ "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "To wydanie ma wersję na Linuksa i wersję na Windows. Wersja na Linuksa jest najlepsza dla większości graczy, a wersja na Windows działa przez Protona. Później zmienisz ją przyciskiem Zmień wersję.",
+ "The Linux build, or the Windows one through Proton": "Wersja na Linuksa albo wersja na Windows przez Protona",
+ "Your saves may not come along when you switch.": "Po zmianie Twoje zapisy mogą się nie przenieść.",
  "Try Both Ways": "Spróbuj obu sposobów",
  "Done. Press Play to try the Look again.": "Gotowe. Naciśnij Graj, aby jeszcze raz wypróbować Styl.",
  "It starts the way you set it up, not the launcher's way.": "Uruchamia się tak, jak ją ustawiono, a nie po swojemu jak launcher.",
@@ -4268,15 +4272,11 @@
  "That plugin doesn't add that mod store.": "Ta wtyczka nie dodaje tego sklepu z modami.",
  "Not Scanned": "Nieprzeskanowane",
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Sklep nie przeskanował tego pliku. To nie znaczy, że coś jest z nim nie tak.",
- "Linux Build": "Wersja na Linuksa",
- "This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.": "To wydanie ma wersję na Linuksa i wersję na Windows. Wersja na Linuksa jest najlepsza dla większości graczy, a wersja na Windows działa przez Protona. Później zmienisz ją przyciskiem Zmień wersję.",
- "The Linux build, or the Windows one through Proton": "Wersja na Linuksa albo wersja na Windows przez Protona",
  "Editions": "Edycje",
  "1 edition": "1 edycja",
  "{n} editions": "{n} edycja|{n} edycje|{n} edycji",
  "{console} edition": "Edycja na {console}",
  "Also on {consoles}": "Także na {consoles}",
  "To play another, use Options → Change Edition…": "Aby zagrać w inną, wybierz Opcje → Zmień edycję…",
- "To play another, use \"…\" → Change Edition…": "Aby zagrać w inną, wybierz „…” → Zmień edycję…",
- "Your saves may not come along when you switch.": "Po zmianie Twoje zapisy mogą się nie przenieść."
+ "To play another, use \"…\" → Change Edition…": "Aby zagrać w inną, wybierz „…” → Zmień edycję…"
 }
