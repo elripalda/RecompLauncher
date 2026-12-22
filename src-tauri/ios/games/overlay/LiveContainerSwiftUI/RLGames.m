@@ -154,10 +154,13 @@ static RLGames *picking;
     if (until) out[@"until"] = @((long long)until.timeIntervalSince1970);
     Store store = LCUtils.store;
     out[@"store"] = store == SideStore ? @"sidestore" : store == AltStore ? @"altstore" : @"";
-    // Not signed by a store's own hand, or by one that leaves no mark: if just one of them is here,
-    // that's the likely one, and the player can say otherwise.
-    if (store == Unknown) out[@"guess"] = onlyStore();
-    out[@"team"] = LCSharedUtils.teamIdentifier ?: @"";
+    NSString *team = LCSharedUtils.teamIdentifier ?: @"";
+    out[@"team"] = team;
+    // A store puts the team after the app's ID. With that and just one store here, it's the likely
+    // one, and the player can say otherwise. Signed on a computer the ID stays as it was: having
+    // AltStore on the phone says nothing then, so the player is asked.
+    BOOL byStore = team.length && [NSBundle.mainBundle.bundleIdentifier hasSuffix:[@"." stringByAppendingString:team]];
+    if (store == Unknown && byStore) out[@"guess"] = onlyStore();
     if (![args[@"last"] boolValue]) return out;
 
     NSString *error = [own stringForKey:@"error"];
