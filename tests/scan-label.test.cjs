@@ -153,3 +153,14 @@ test('the phone labels an update by the file the update gets', () => {
 test('a local build has no label', () => {
   assert.equal(phoneLabel({ id: 'g' }, { g: { id: 'g', tag: 'own', local: true } }), '');
 });
+
+test('Big Picture says how the store checked the file of a game that isn\'t installed', () => {
+  const c = vm.createContext({
+    window: { verText: String }, t: (s) => s, esc: String, date: () => '', fmtN: String, playersText: () => '',
+    storeVersion: (a) => a.version, starsLabel: () => 'Stars', starsText: () => '',
+  });
+  vm.runInContext(tv.match(/^  function storeFacts\([\s\S]*?^  \}$/m)[0], c);
+  const rows = (label) => JSON.parse(JSON.stringify(c.storeFacts({ version: '1.7.0', downloads: 10 }, label)));
+  assert.deepEqual(rows('<b>Not Scanned</b>'), [['Version', '1.7.0'], ['Safety', '<b>Not Scanned</b>'], ['Downloads', '10']]);
+  assert.deepEqual(rows(''), [['Version', '1.7.0'], ['Downloads', '10']]);
+});
