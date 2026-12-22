@@ -616,7 +616,7 @@ struct BuildPick {
     /// The file it gets, or the Linux one while the player still has to choose (`ask`).
     asset: assets::Asset,
     /// The question to ask first, when the release has a build for Linux and one for Windows:
-    /// "PICK_BUILD|<the Linux file>|<the Windows file>", as the window reads it.
+    /// "PICK_BUILD|<release>|<the Linux file>|<the Windows file>", as the window reads it.
     ask: Option<String>,
 }
 
@@ -626,10 +626,15 @@ struct BuildPick {
 /// `system`: "linux" or "windows", the player's answer on Linux when the release has both.
 fn pick_build(st: &App, entry: &Value, rel: &Release, id: &str, system: Option<&str>) -> Res<BuildPick> {
     let first_time = !st.lib.lock().unwrap().installed.contains_key(id);
-    if let Some(picked) = linux_or_windows(linux_and_windows(st, entry, rel), system, first_time) {
+    if let Some(picked) = linux_or_windows(linux_and_windows(st, entry, rel), &rel.tag_name, system, first_time) {
         return Ok(picked);
     }
-    let os = os_for(st, entry, id);
+    // An answer about a release that hasn't both anymore still means that system: never the other one.
+    let os = match system {
+        Some("linux") => "linux",
+        Some("windows") => "windows",
+        _ => os_for(st, entry, id),
+    };
     let os_name = match os {
         "windows" => "Windows",
         "macos" => "Mac",
@@ -647,13 +652,13 @@ fn pick_build(st: &App, entry: &Value, rel: &Release, id: &str, system: Option<&
 /// What a release with a build for Linux and one for Windows (`both`) comes to: the one the player
 /// answered, or the question, asked the first time only. Updates and Reinstall stay on the system
 /// they picked (`os_for`): None.
-fn linux_or_windows(both: Option<(assets::Asset, assets::Asset)>, system: Option<&str>, first_time: bool) -> Option<BuildPick> {
+fn linux_or_windows(both: Option<(assets::Asset, assets::Asset)>, tag: &str, system: Option<&str>, first_time: bool) -> Option<BuildPick> {
     let (linux, windows) = both?;
     match system {
         Some("linux") => Some(BuildPick { os: "linux", asset: linux, ask: None }),
         Some("windows") => Some(BuildPick { os: "windows", asset: windows, ask: None }),
         _ if first_time => {
-            let ask = Some(format!("PICK_BUILD|{}|{}", linux.name, windows.name));
+            let ask = Some(format!("PICK_BUILD|{tag}|{}|{}", linux.name, windows.name));
             Some(BuildPick { os: "linux", asset: linux, ask })
         }
         _ => None,
@@ -674,7 +679,9 @@ fn file_for(entry: &Value, files: &[assets::Asset], os: &str, arch: &str) -> Opt
     if os == "windows" {
         return None;
     }
-    assets::pick(&named_for(files, os), os, arch, None).cloned()
+    // Told apart from the whole release: alone, a server's file would look like the game.
+    let games: Vec<assets::Asset> = assets::guessable(files).into_iter().cloned().collect();
+    assets::pick(&named_for(&games, os), os, arch, None).cloned()
 }
 
 #[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables))]
@@ -17431,6 +17438,20 @@ mod tests {
     }
 
     #[test]
+    fn a_server_for_linux_beside_a_windows_game_is_no_linux_build() {
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game-windows.zip", "browser_download_url": "" }, { "name": "Game-server-linux.tar.gz", "browser_download_url": "" }] })).unwrap();
+        assert!(file_for(&json!({ "id": "game", "systems": ["windows"] }), &rel.assets, "linux", "x64").is_none());
+    }
+
+    #[test]
+    fn an_answer_the_release_no_longer_has_is_refused() {
+        let st = app_in(&std::env::temp_dir(), Default::default());
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game-linux.tar.gz", "browser_download_url": "" }] })).unwrap();
+        let entry = json!({ "id": "game", "systems": ["windows", "linux"] });
+        assert!(pick_build(&st, &entry, &rel, "game", Some("windows")).is_err());
+    }
+
+    #[test]
     fn a_windows_file_the_list_does_not_name_is_no_second_build() {
         let (_, rel) = two_regions();
         assert!(both_builds(&json!({ "id": "game", "systems": ["linux"] }), &rel.assets, "x64").is_none());
@@ -17501,25 +17522,25 @@ mod tests {
 
     #[test]
     fn a_first_install_of_a_release_with_both_asks_with_two_choices() {
-        let ask = linux_or_windows(both_of_two_regions(), None, true).unwrap().ask;
-        assert_eq!(ask.as_deref(), Some("PICK_BUILD|Game-US-linux.tar.gz|Game-US-windows.zip"));
+        let ask = linux_or_windows(both_of_two_regions(), "v1", None, true).unwrap().ask;
+        assert_eq!(ask.as_deref(), Some("PICK_BUILD|v1|Game-US-linux.tar.gz|Game-US-windows.zip"));
     }
 
     #[test]
     fn the_answered_system_is_the_build_that_comes() {
-        let of = |system: &str| linux_or_windows(both_of_two_regions(), Some(system), true).map(|b| (b.os, b.asset.name, b.ask)).unwrap();
+        let of = |system: &str| linux_or_windows(both_of_two_regions(), "v1", Some(system), true).map(|b| (b.os, b.asset.name, b.ask)).unwrap();
         assert_eq!(of("linux"), ("linux", "Game-US-linux.tar.gz".into(), None));
         assert_eq!(of("windows"), ("windows", "Game-US-windows.zip".into(), None));
     }
 
     #[test]
     fn an_installed_game_is_not_asked_again() {
-        assert!(linux_or_windows(both_of_two_regions(), None, false).is_none());
+        assert!(linux_or_windows(both_of_two_regions(), "v1", None, false).is_none());
     }
 
     #[test]
     fn a_release_for_one_system_asks_nothing() {
-        assert!(linux_or_windows(None, None, true).is_none());
+        assert!(linux_or_windows(None, "v1", None, true).is_none());
     }
 
     #[test]
