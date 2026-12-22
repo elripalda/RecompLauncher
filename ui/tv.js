@@ -2665,7 +2665,10 @@
   function openGameSheet(id) {
     sfx('open');
     const soon = new Promise((done) => setTimeout(done, 400));
-    return Promise.all([loadStartWith(id), Promise.race([loadBuilds(id), soon])]).then(() => gameSheet(id));
+    const at = [TV.view, TV.arg].join('@');
+    // Back pressed in the meantime: no sheet over another page.
+    const here = () => TV.on && !TV.sheet && [TV.view, TV.arg].join('@') === at;
+    return Promise.all([loadStartWith(id), Promise.race([loadBuilds(id), soon])]).then(() => { if (here()) gameSheet(id); });
   }
   // X on any game: everything you can do with it, in a sheet from the side.
   function gameSheet(id) {
