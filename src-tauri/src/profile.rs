@@ -2856,7 +2856,7 @@ impl GameCopy {
     }
 
     /// The same for one copy. A build ID is read only from a folder or a .nup, so it says nothing
-    /// about a Switch NSP or XCI.
+    /// about a Switch NSP, XCI, NSZ or XCZ.
     pub fn identifies_copy(&self, p: &Path, folder: bool) -> bool {
         self.identifies_as(folder, folder || !switch_dump(p) || nup::is_package(p))
     }
@@ -2988,8 +2988,9 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         if nup::is_package(p) {
             return check_nup_build(&g.check.nup_build_id, nup::build_id_of_package(p));
         }
-        // A Switch NSP or XCI keeps its build encrypted, so it can't be read without keys: like a
-        // copy whose ID can't be read, it isn't refused for it. Its ids and dumps check it.
+        // A Switch NSP, XCI, NSZ or XCZ keeps its build encrypted, so it can't be read without keys:
+        // like a copy whose ID can't be read, it isn't refused for it. An NSP or XCI is checked by
+        // its ids and dumps; an NSZ's or XCZ's ID isn't read either, so the recomp's setup checks it.
         if !switch_dump(p) {
             return Err("That isn't a Nintendo Switch .nup package.".into());
         }
@@ -3022,9 +3023,11 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// A Switch NSP or XCI, by its name: a build ID can't be read from one without keys.
+/// A Switch NSP or XCI, or the NSZ or XCZ that compresses one, by its name: a build ID can't be
+/// read from any of them without keys.
 fn switch_dump(p: &Path) -> bool {
-    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("nsp") || e.eq_ignore_ascii_case("xci"))
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    matches!(ext.as_str(), "nsp" | "xci" | "nsz" | "xcz")
 }
 
 /// The build a package or folder is, against the one the recomp needs.
@@ -5251,6 +5254,61 @@ mod tests {
         // Any other file still isn't a .nup.
         std::fs::write(d.join("game.bin"), b"text").unwrap();
         assert!(check_copy(&g("e0f3ccfa"), &d.join("game.bin")).unwrap_err().contains("isn't a Nintendo Switch .nup"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_leaves_a_switch_nsz_or_xcz_to_its_other_checks() {
+        // xcx-recomp takes .nup, .nsp, .xci, .nsz and .xcz on one input. An NSZ or XCZ is a
+        // compressed NSP or XCI, so its build can't be read without keys either.
+        let d = tmp("nup-compressed");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        };
+        for name in ["Game [01002DA013484000][v0].nsz", "Game [01002DA013484000][v0].xcz", "GAME.NSZ", "GAME.XCZ"] {
+            std::fs::write(d.join(name), [0u8; 0x200]).unwrap();
+            assert!(check_copy(&g, &d.join(name)).is_ok(), "{name}");
+            // Nothing was read from it, so it doesn't tell this game's copy from another's.
+            assert!(!g.identifies_copy(&d.join(name), false), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_reads_a_nup_named_nsz_by_its_content() {
+        use crate::nup::tests::{nso, package};
+        let d = tmp("nup-as-nsz");
+        let mut id = [0u8; 32];
+        id[..4].copy_from_slice(&[0xe0, 0xf3, 0xcc, 0xfa]);
+        std::fs::write(d.join("game.nsz"), package(&[(0, vec![("main", nso(&id), 0)])])).unwrap();
+        let g = |build: &str| GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: build.into(), ..Default::default() },
+            ..Default::default()
+        };
+        assert!(check_copy(&g("e0f3ccfa"), &d.join("game.nsz")).is_ok());
+        assert!(check_copy(&g("11223344"), &d.join("game.nsz")).unwrap_err().contains("11223344"));
+        assert!(g("e0f3ccfa").identifies_copy(&d.join("game.nsz"), false));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_still_refuses_a_file_that_isnt_a_switch_dump() {
+        let d = tmp("nup-other-file");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ..Default::default() },
+            ..Default::default()
+        };
+        std::fs::write(d.join("game.iso"), [0u8; 0x200]).unwrap();
+        assert!(check_copy(&g, &d.join("game.iso")).unwrap_err().contains("isn't a Nintendo Switch .nup"));
+        std::fs::write(d.join("game.zip"), b"PK\x03\x04").unwrap();
+        assert!(check_copy(&g, &d.join("game.zip")).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
