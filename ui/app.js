@@ -2236,6 +2236,16 @@ async function loadInfo(id) {
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
+// The same for a game whose page is up: what it shows stays until the new answer is in.
+async function rereadInfo(id) {
+  if (S.info[id] === undefined || S.info[id] === 'loading') return;
+  let found;
+  try { found = await invoke('game_info', { id }); } catch (e) { return; }
+  if (!found) return;
+  S.info[id] = found;
+  if (S.view === 'game' && S.arg === id) refreshGame();
+  if (window.tvRefresh) window.tvRefresh();
+}
 // Screenshots from the recomp's own page, in an even grid; a click shows one big.
 function devShots(a) { return (Array.isArray(a.screenshots) ? a.screenshots : []).filter((u) => /^https:\/\//.test(u)); }
 function shotsCard(a) {
@@ -3347,15 +3357,34 @@ async function loadCounts(force) {
   // An All Reviews window that's open takes the new score too.
   for (const w of document.querySelectorAll('.scrim')) if (w.rvaRedraw) w.rvaRedraw();
 }
+// Games whose kept reviews are from before the player's own review changed (reviewChanged): the
+// site itself is asked, whoever asks, until it has answered.
+const REVIEWS_OLD = new Set();
 async function loadReports(id, force) {
+  const fresh = !!force || REVIEWS_OLD.has(id);
   S.reports[id] = S.reports[id] && S.reports[id] !== 'loading' ? S.reports[id] : 'loading';
-  try { S.reports[id] = keepGoneOut(id, await invoke('play_reports', { id, force: !!force })); } catch (e) { S.reports[id] = { error: true, counts: {}, items: [] }; }
+  try {
+    const rep = await invoke('play_reports', { id, force: fresh });
+    S.reports[id] = keepGoneOut(id, rep);
+    if (fresh && !rep.offline) REVIEWS_OLD.delete(id);
+  } catch (e) {
+    // What the page already had stays: a failed ask doesn't take everyone's reviews off it.
+    if (!S.reports[id] || S.reports[id] === 'loading') S.reports[id] = { error: true, counts: {}, items: [] };
+  }
   if (S.view === 'game' && S.arg === id && S.tab === 'overview') refreshGame();
+  if (window.phoneRefresh) window.phoneRefresh();
 }
-// A review the player deleted stays off the screen. The website's lists can be a few minutes old
-// (its cache keeps reviews for up to 5, counts for up to 2), so a list fetched right after could
-// bring it back. For 10 minutes, or until a list comes without it, it's left out of what's fetched
-// and its answer counts one less than when it was deleted.
+// A game's page opens: reviews that couldn't be had after the player's own changed are asked for
+// again. Ones not here at all are asked for by the page itself.
+function retryReviews(id) {
+  const kept = S.reports[id];
+  if (REVIEWS_OLD.has(id) && kept && kept !== 'loading') loadReports(id);
+}
+// A review the player deleted stays off the screen. The website's lists can be old: Cloudflare keeps
+// reviews and counts for 5 minutes and can send an older copy while it gets a new one. The launcher
+// asks past that after a delete, but the ask can fail or a later one can get the old copy, which
+// would bring the review back. For 10 minutes, or until a list comes without it, it's left out of
+// what's fetched and its answer counts one less than when it was deleted.
 const GONE_MS = 10 * 60e3;
 function reviewGone(id) {
   const all = S.reviewGone || (S.reviewGone = {}), g = all[id];
@@ -4112,6 +4141,12 @@ function loadSetup(id) {
   if (S.setup[id] !== 'loading' || !SETUP_READS[id]) SETUP_READS[id] = readSetup(id);
   return SETUP_READS[id];
 }
+// The status of a game whose page is up, read again: the page keeps what it shows until it's in.
+function rereadSetup(id) {
+  if (!S.setup[id] || S.setup[id] === 'loading') return loadSetup(id);
+  SETUP_READS[id] = readSetup(id, true);
+  return SETUP_READS[id];
+}
 // A setup open on the desktop or in Big Picture, which nothing opened by itself should replace.
 const setupOpen = () => !!(SU.el || (window.tvSetupBusy && window.tvSetupBusy()));
 // Its status is out of date (its copy changed, or the player changed it): a read still under way
@@ -4121,10 +4156,10 @@ function forgetSetup(id) {
   delete SETUP_READS[id];
   SETUP_READ_NO[id] = (SETUP_READ_NO[id] || 0) + 1;
 }
-async function readSetup(id) {
+async function readSetup(id, quiet) {
   const n = (SETUP_READ_NO[id] || 0) + 1;
   SETUP_READ_NO[id] = n;
-  S.setup[id] = 'loading';
+  if (!quiet) S.setup[id] = 'loading';
   let found = null, error = null;
   try { found = await invoke('game_setup', { id }); } catch (e) { error = e; }
   // A newer read started, or the copy changed meanwhile: whoever waits gets the newer answer.
@@ -5447,6 +5482,17 @@ async function loadLooks(id) {
   await Looks.ready;
   if (S.view === 'game' && S.arg === id && S.tab === 'looks') refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+}
+// The same for a game whose page is up: its Looks tab stays as it is until the new answer is in,
+// and the shader picked in the window stays picked (setLook may still be saving it).
+async function rereadLooks(id) {
+  if (!S.looks[id] || S.looks[id] === 'loading') return;
+  let found;
+  try { found = await invoke('looks_info', { id }); } catch (e) { return; }
+  const li = S.looks[id];
+  if (!li || li === 'loading') return;
+  const picked = 'look' in li ? { look: li.look, amount: li.amount } : {};
+  Object.assign(li, found, picked);
 }
 function forgetLooks(id) {
   if (S.looks[id] !== 'loading') delete S.looks[id];
@@ -7608,6 +7654,7 @@ function go(view, arg, fromEl) {
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
   if (view === 'home') homeMaybe();
+  if (view === 'game') retryReviews(arg);
   if (view === 'saves' && window.loadSavesAll) window.loadSavesAll();
   if (view === S.view && arg === S.arg) { if (view === 'game' && S.nextTab) { S.tab = S.nextTab; S.nextTab = null; } return render(true); }
   // Another page: a menu of the one being left goes with it. Ctrl+F and "/" (Discover) and an
@@ -7655,6 +7702,7 @@ function back() {
   closeMenu();
   const b = S.back.pop();
   if (!b) return go('home');
+  if (b.view === 'game') retryReviews(b.arg);
   const main = $('#main'), cur = main.firstElementChild;
   const swap = () => {
     back.busy = false;
@@ -7698,10 +7746,17 @@ function paintSetupProgress(id) {
 
 // ---------- talking to the core ----------
 async function refreshState() {
+  const before = S.settings;
   const st = await invoke('get_state');
+  // A setting the player changed while the core answered is newer than the answer. Settings another
+  // read brought in meanwhile aren't the player's change. A change must replace S.settings to be
+  // seen here, not write into it.
+  const edited = !S.settingsMissing && S.settings !== before && S.settings !== S.settingsRead;
+  const settings = edited ? S.settings : st.settings || S.settings;
+  if (!edited) S.settingsRead = settings;
   S.removedPlayHistory = st.removedPlayHistory || {};
   if (st.settings) S.settingsMissing = false;
-  Object.assign(S, { os: st.os, arch: st.arch, flatpak: !!st.flatpak, version: st.version, site: st.site, thumbs: st.thumbs || '', pictures: st.pictures || '', library: st.library || {}, arts: st.arts || {}, settings: st.settings || S.settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, noWindow: !!st.noWindow, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
+  Object.assign(S, { os: st.os, arch: st.arch, flatpak: !!st.flatpak, version: st.version, site: st.site, thumbs: st.thumbs || '', pictures: st.pictures || '', library: st.library || {}, arts: st.arts || {}, settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, noWindow: !!st.noWindow, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
   setClock((S.settings.ui || {}).clock);
   // Each game's mode came with it (a setup that worked hands it back to Easy Setup).
   applyEasySkip();
@@ -8478,6 +8533,8 @@ function fbTogglePin(path) {
 }
 // The folder again, as it is now (a file just copied in shows up), keeping what was selected.
 async function fbRefresh() {
+  // A folder that's opening is read as it is now anyway: asking for this one would call it off.
+  if (FB.loading) return;
   const keep = (fbRows()[FB.sel] || {}).path;
   await fbGo(FB.path);
   if (keep) { const i = fbRows().findIndex((r) => r.path === keep); if (i >= 0) fbSelect(i); }
@@ -8572,7 +8629,7 @@ function fbKeys(e) {
   const typing = e.target.matches('input');
   const rows = fbRows();
   if (e.key === 'Escape') { e.preventDefault(); return FB.done(null); }
-  if (e.key === 'F5' || (e.key === 'r' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); return fbRefresh(); }
+  if (e.key === 'F5' || isRefreshKey(e)) { e.preventDefault(); return fbRefresh(); }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     if (!rows.length) return;
@@ -9069,6 +9126,11 @@ function modal(html, onClick, label) {
   const f = $('[data-x="yes"], [data-x]', s);
   if (f) f.focus();
   return s;
+}
+
+async function loadPc() {
+  try { S.pc = await invoke('pc_check'); } catch (e) { return; /* the one read before stays */ }
+  if (S.view === 'settings') render(true);
 }
 
 async function loadLibs() {
@@ -9867,7 +9929,7 @@ async function steamRemoveAll(launcher, restart) {
     const [, n, self] = String(r).split(':');
     const games = Number(n) || 0;
     // The launcher turned sync off itself, so it doesn't put them back.
-    S.settings.steam_sync = false;
+    S.settings = Object.assign({}, S.settings, { steam_sync: false });
     if (self === '1') await saveUi({ in_steam: false }, true);
     if (games) toast(tn(games, '1 game removed from Steam.', '{n} games removed from Steam.'));
     else toast(t('RecompLauncher is out of your Steam library.'));
@@ -10787,8 +10849,16 @@ async function crashModal(p) {
   const ask = !rootFlag && said.split('\n').flatMap(ownOptions).find(folderWanted);
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);
+  // No graphics card it can use, in the words of several runtimes. Not a line that goes on with
+  // something else ("no Vulkan device extension …"), or a game that carried on with another
+  // renderer, said there or on the next line ("falling back to D3D12", "Using D3D12", but not "no
+  // suitable GPU found using Vulkan"): what ended it came later, and may be a driver reset.
+  const NO_CARD = /\bno Vulkan (?:[\d.]+ )?devices?\b(?! (?:extensions?|memory|lost|layers?|selected)\b)|\bno suitable (?:GPUs?|graphics (?:card|device))\b|\bfailed to find a suitable GPU\b|\bno Vulkan-capable (?:devices?|GPUs?)\b|\bno compatible Vulkan devices?\b/i;
+  const CARRIED_ON = /\bfall(?:ing|s)? ?back\b|(?:^\s*|[;:,.(\]-] ?|\b(?:now|instead) )using (?:the )?(?:fallback|d3d|direct3d|directx|dx\d|opengl|gles|metal|software|warp|cpu)/i;
+  const saidLines = said.split('\n');
+  const noCard = saidLines.some((l, i) => NO_CARD.test(l) && !/\bskipp(?:ed|ing)\b/i.test(l) && !CARRIED_ON.test(l) && !CARRIED_ON.test(saidLines[i + 1] || ''));
   // The graphics card or its driver can't run it.
-  const gpu = /no Vulkan [\d.]+ device|vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT|no supported SDL_GPU backend/i.test(said);
+  const gpu = /vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT|no supported SDL_GPU backend/i.test(said) || noCard;
   // OpenGL in particular: often a game that can draw another way, in its Game settings.
   // GLXBadFBConfig: X refused the OpenGL context the game asked for (on Linux).
   const gl = /failed to initiali[sz]e opengl|opengl loader|(?:couldn't|could not|unable to|failed to) create (?:an? )?(?:opengl|gl) context|wglCreateContext failed|GLXBadFBConfig/i.test(said);
@@ -10903,8 +10973,31 @@ async function crashModal(p) {
   const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
   // The release has a program for each version of the game, and this one isn't for the player's.
   const otherBuild = /use the build that matches|recompiled from a different version of the game executable/i.test(said);
-  const wrongCopy = !armProton && /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|validation failed|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|failed validation|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said);
-  const miss = log && (String(log[1]).match(new RegExp(`(?:cannot open|can't open|couldn't open|failed to open|not found|no such file|missing)[^\\n]*?([^\\s'"\\\\/:]+\\.${EXT})\\b`, 'i')) || String(log[1]).match(new RegExp(`([^\\s'"\\\\/:]+\\.${EXT})\\b[^\\n]*?(?:not found|missing|cannot be opened)`, 'i')));
+  // A file name of the player's copy. The lengths here are capped, and no two parts can take the
+  // same spaces, so a long padded line can't hold up the window.
+  const COPY_FILE = `[^\\s'"\\\\/:]{1,200}\\.${EXT}\\b`;
+  // "Validation failed" only right beside the copy ("ROM validation failed", "game.z64 failed
+  // validation", "validation failed: default.xex"): games also validate shaders, saves, settings
+  // and mods.
+  const INVALID = '(?:validation failed|failed validation)';
+  const COPY = '\\b(?:rom|iso|dump|copy|disc|game files?|xex|xbe|eboot)\\b';
+  const COPY_IMAGE = '(?:^|[:.\\]-] ?|\\b(?:the|your|disc|rom|game) )image\\b';
+  const NOT_COPY = '(?![^\\s\'"\\\\/:]{0,200}(?:save|config|settings|shader|texture|cache))';
+  const CHECKED = '(?:[ \\t]+(?:file|image|header|checksum|hash|crc|signature|integrity|is|was|has)){0,2}';
+  const copyValidation = [
+    `(?:${COPY}|${COPY_IMAGE}|(?:^|[\\s'"\\\\/:(\\[])${NOT_COPY}${COPY_FILE})['")\\]]{0,3}${CHECKED}[ \\t:]+${INVALID}`,
+    `${INVALID}(?::| for| of| on| in)[ \\t]+(?:the |your )?${COPY}`,
+    `${INVALID}(?::| for| of| on| in)[ \\t]+['"]?(?:[^\\n]{0,400}[\\\\/])?${NOT_COPY}${COPY_FILE}`,
+  ].some((r) => new RegExp(r, 'im').test(said));
+  const wrongCopy = !armProton && (/wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
+  // A file of the player's copy it couldn't open or find: named right after the words (a path or
+  // "the disc image" before it is fine), or right before "missing"/"not found". Not a name elsewhere
+  // on a line that's about something else ("the patch was not found in this eboot.bin").
+  // Spaces are fine in a path in quotes, or one that starts at a drive or a slash.
+  const COPY_PATH = '(?:[\'"](?:[^\\n\'"]{0,400}[\\\\/ ])?|(?:[a-z]:|~|\\.{1,2})?[\\\\/](?:[^\\n\'"]{0,400}[\\\\/])?|(?:[^\\s\'":]{0,400}[\\\\/])?)';
+  const lostBefore = new RegExp(`(?:cannot open|can't open|couldn't open|failed to open|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
+  const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
+  const miss = log && (String(log[1]).match(lostBefore) || String(log[1]).match(lostAfter));
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
@@ -11900,14 +11993,7 @@ async function act(el, e) {
     case 'dev-starter': try { const f = await invoke('dev_starter', { id }); toast(tf('Made {file}. Fill it in, then press Check again.', { file: baseName(f) })); delete S.dev[id]; return devCheck(id, true); } catch (err) { return fail(err); }
     case 'dev-file': return invoke('open_folder', { id }).catch(fail);
     case 'dev-remove': try { await invoke('uninstall', { id, deleteFiles: false }); delete S.library[id]; delete S.dev[id]; toast(t('Taken out of your Library. Your folder is still there.')); return go('library'); } catch (err) { return fail(err); }
-    case 'refresh': {
-      // Once a minute at most: the list is the same a moment later.
-      if (Date.now() - (S.refreshedAt || 0) < 60e3) { toast(t('The Catalog is up to date.')); return; }
-      S.refreshedAt = Date.now();
-      toast(t('Getting the newest list…')); await loadCatalog(true); await loadOwned(); loadEasy(); S.rels = {};
-      toast(offNow() ? t('Can\'t reach recomplauncher.com right now, so this is the list saved on your PC.') : t('The Catalog is up to date.'));
-      return render(true);
-    }
+    case 'refresh': return refreshAll();
     case 'tvsize': return saveSettings({ tv_size: el.dataset.k });
     case 'gfx-mode': if ((S.settings.linux_graphics || '') === el.dataset.k) return; await saveSettings({ linux_graphics: el.dataset.k }); return toast(t('Graphics Mode changes the next time the launcher opens.'));
     case 'shots-folder': return invoke('open_shots', { id }).catch(fail);
@@ -13069,11 +13155,12 @@ function pageError(what, e) {
   watchSlow();
   // Handheld or not is worked out in the background when the launcher starts.
   setTimeout(() => invoke('is_handheld').then((h) => { S.handheld = !!h; applyLighter(); if (S.view === 'settings') render(); }).catch(() => {}), 3000);
-  invoke('pc_check').then((pc) => { S.pc = pc; if (S.view === 'settings') render(true); }).catch(() => {});
+  loadPc();
   loadNotes();
   loadLibs();
   lookForLauncher(true);
   upd.finally(() => loadNews());
+  S.started = true;
   // The first time: the setup, like a new console. After that, TV mode if that's how they play.
   if (document.readyState === 'loading') await new Promise((ok) => addEventListener('DOMContentLoaded', ok, { once: true }));
   if (!S.settings.setup_done && window.firstRun && !droid) window.firstRun();

@@ -300,7 +300,9 @@ options `game` had, so anything `game` did, an input does too:
 - `check` (`file`, `iso9660`, `xdvdfs`, `nup_build_id`, `ids`): checked when the player picks it;
   another game's copy is refused with a plain reason. Never again on Play.
 - `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup; any other
-  is checked by its shape and `check` only. Launcher Support's Verified Copies counts `dumps`,
+  is checked by its shape and `check` only. A `.cue`, `.gdi` or `.m3u` copy is read through its
+  data tracks, in disc order: `size` and `crc32` are theirs (Redump's values for a disc with one
+  data track). Launcher Support's Verified Copies counts `dumps`,
   `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the game input (or the first disc); a
   `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
   [IDs for each console](DEVELOPERS.md#ids-for-each-console).
