@@ -419,6 +419,6 @@
  "Choose another file for {name}, or remove it.": "Choose another file for {name}, or remove it.",
  "+{n}": "+{n}",
  "Consoles Under Names": "Consoles Under Names",
- "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.",
- "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on."
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or console of a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or console of a pack. Off while Console Labels on Covers is on.",
+ "A line under each game's name with its console. Move to a game for every edition, version or console of a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Move to a game for every edition, version or console of a pack. Off while Console Labels on Covers is on."
 }
