@@ -74,7 +74,8 @@ static void show(NSString *text, BOOL button, double secs) {
     label.text = text;
     label.textColor = UIColor.whiteColor;
     label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    label.numberOfLines = button ? 1 : 2;
+    // As many lines as it takes: cut short, the hint loses the part that says what to do.
+    label.numberOfLines = button ? 1 : 0;
     label.textAlignment = NSTextAlignmentCenter;
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, label]];
     row.spacing = 9;
