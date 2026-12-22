@@ -173,6 +173,19 @@ index 902ea83..2c06bbc 100644
      });
      return infoPath;
  }
+diff --git a/LiveContainer/Tweaks/Dyld.m b/LiveContainer/Tweaks/Dyld.m
+index d46b69c..68cde1f 100644
+--- a/LiveContainer/Tweaks/Dyld.m
++++ b/LiveContainer/Tweaks/Dyld.m
+@@ -336,6 +336,8 @@ bool initGuestSDKVersionInfo(void) {
+ #if TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
+ void DyldHookLoadableIntoProcess(void) {
+     uint32_t *patchAddr = (uint32_t *)litehook_find_symbol(getDyldBase(), "__ZNK6mach_o6Header19loadableIntoProcessENS_8PlatformE7CStringb");
++    // iOS 26.4 and 26.5 have it under another name
++    if(!patchAddr) patchAddr = (uint32_t *)litehook_find_symbol(getDyldBase(), "__ZNK6mach_o12UnsafeHeader19loadableIntoProcessENS_8PlatformE7CStringb");
+     size_t patchSize = sizeof(uint32_t[2]);
+ 
+     kern_return_t kret;
 diff --git a/LiveContainerSwiftUI/codesign/CodeSigner.m b/LiveContainerSwiftUI/codesign/CodeSigner.m
 index 4ab4c35..0e55439 100644
 --- a/LiveContainerSwiftUI/codesign/CodeSigner.m
