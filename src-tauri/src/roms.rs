@@ -1866,7 +1866,9 @@ pub fn known_dump(app: &Value, p: &Path) -> bool {
     !want.is_empty() && copy_id(p).map(|id| want.iter().any(|w| id.starts_with(w.as_str()))).unwrap_or(false)
 }
 
-pub fn match_catalog(cat: &Value, roms: &[RomFile]) -> HashMap<String, RomFile> {
+/// `takes`: whether the game (its catalog entry) takes that file's type; a name match it doesn't take
+/// is never picked, so another one of the same name still can be (lib.rs CopyTypes).
+pub fn match_catalog(cat: &Value, roms: &[RomFile], takes: &dyn Fn(&Value, &RomFile) -> bool) -> HashMap<String, RomFile> {
     let mut out = HashMap::new();
     let Some(apps) = cat.get("apps").and_then(Value::as_array) else { return out };
     // Looked at once, not once per game: an update or DLC is named for its game but can't be played.
@@ -1885,6 +1887,7 @@ pub fn match_catalog(cat: &Value, roms: &[RomFile]) -> HashMap<String, RomFile> 
             .filter(|r| matches(game, r) || listed_set(a, r) || listed_playstation(a, r))
             // Its catalog entry lists the discs or cartridges it's made for: one with another ID isn't it.
             .filter(|r| fits_copy_ids(a, &r.path).is_ok())
+            .filter(|r| takes(a, r))
             // The first disc of a set before the others (they share its ID), then a US dump: most
             // recomps are built against it.
             .max_by_key(|r| (disc_number(&r.path).map_or(true, |n| n == 1), r.region == "US"));
@@ -1898,6 +1901,11 @@ pub fn match_catalog(cat: &Value, roms: &[RomFile]) -> HashMap<String, RomFile> 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// For tests of the name match itself: every game takes every type.
+    fn any_type(_: &Value, _: &RomFile) -> bool {
+        true
+    }
 
     /// A tiny XEX2 header with an execution info carrying this title ID.
     fn xex(title: u32) -> Vec<u8> {
@@ -2140,7 +2148,7 @@ pub(crate) mod tests {
         assert_eq!(part_of_file(&game).kind, "game");
         assert_eq!(copy_id(&game).as_deref(), Some("4D5307E6"));
         let cat = serde_json::json!({ "apps": [{ "id": "skyracer", "game": "SkyRacer", "origin": "x360" }] });
-        assert_eq!(match_catalog(&cat, &found).get("skyracer").map(|r| r.path.clone()), Some(game));
+        assert_eq!(match_catalog(&cat, &found, &any_type).get("skyracer").map(|r| r.path.clone()), Some(game));
         assert_eq!(files_of(&cat["apps"][0], &found).len(), 3);
         let _ = fs::remove_dir_all(&d);
     }
@@ -2178,7 +2186,7 @@ pub(crate) mod tests {
         fs::write(d.join("0123456789ABCDEF"), stfs(0x000B_0000, "SkyRacer", "")).unwrap();
         let found = scan(&[d.clone()]);
         let cat = serde_json::json!({ "apps": [{ "id": "skyracer", "game": "SkyRacer", "origin": "x360" }] });
-        assert!(match_catalog(&cat, &found).is_empty());
+        assert!(match_catalog(&cat, &found, &any_type).is_empty());
         assert_eq!(files_of(&cat["apps"][0], &found).len(), 1);
         let _ = fs::remove_dir_all(&d);
     }
@@ -2449,7 +2457,7 @@ pub(crate) mod tests {
         let set = |name: &str| RomFile { path: PathBuf::from(format!("D:/ROMS/ARCADE/{name}.zip")), system: "arcade".into(), title: name.into(), region: String::new(), size: 1 };
         let found = vec![set("hopr2"), set("hopr")];
         let cat = serde_json::json!({ "apps": [{ "id": "hopper-port", "game": "Hopper Arcade", "origin": "arcade", "copy_ids": ["hopr"] }] });
-        let picked = match_catalog(&cat, &found);
+        let picked = match_catalog(&cat, &found, &any_type);
         assert_eq!(picked["hopper-port"].title, "hopr");
         assert_eq!(files_of(&cat["apps"][0], &found).len(), 1);
     }
@@ -2492,7 +2500,7 @@ pub(crate) mod tests {
         let found = scan(&[d.clone()]);
         let _ = fs::remove_dir_all(&d);
         let cat = serde_json::json!({ "apps": [{ "id": "skyracerhd", "game": "SkyRacer HD", "origin": "wiiu" }] });
-        assert!(match_catalog(&cat, &found).contains_key("skyracerhd"));
+        assert!(match_catalog(&cat, &found, &any_type).contains_key("skyracerhd"));
     }
 
     #[test]
@@ -3248,9 +3256,9 @@ pub(crate) mod tests {
         assert_eq!(found[0].system, "3ds");
         let matching = serde_json::json!({ "apps": [{ "id": "skyracer3d", "game": "SkyRacer 3D", "origin": "3ds", "copy_ids": ["00040000000ABC00"] }] });
         let wrong = serde_json::json!({ "apps": [{ "id": "skyracer3d", "game": "SkyRacer 3D", "origin": "3ds", "copy_ids": ["00040000000DEF00"] }] });
-        assert_eq!(match_catalog(&matching, &found).get("skyracer3d").map(|r| r.path.clone()), Some(p.clone()));
+        assert_eq!(match_catalog(&matching, &found, &any_type).get("skyracer3d").map(|r| r.path.clone()), Some(p.clone()));
         assert!(known_dump(&matching["apps"][0], &p));
-        assert!(match_catalog(&wrong, &found).is_empty());
+        assert!(match_catalog(&wrong, &found, &any_type).is_empty());
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -3426,9 +3434,9 @@ pub(crate) mod tests {
         // The scan leaves out a copy with another ID.
         let cat = serde_json::json!({ "apps": [{ "id": "mm", "game": "Zelda Majora's Mask", "origin": "n64", "copy_ids": ["NZSP"] }] });
         let found = vec![RomFile { path: d.join("mm.z64"), system: "n64".into(), title: "ZELDA MAJORA'S MASK".into(), region: "US".into(), size: 0 }];
-        assert!(match_catalog(&cat, &found).is_empty());
+        assert!(match_catalog(&cat, &found, &any_type).is_empty());
         let cat = serde_json::json!({ "apps": [{ "id": "mm", "game": "Zelda Majora's Mask", "origin": "n64", "copy_ids": ["NZSE"] }] });
-        assert!(match_catalog(&cat, &found).contains_key("mm"));
+        assert!(match_catalog(&cat, &found, &any_type).contains_key("mm"));
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -3791,7 +3799,7 @@ pub(crate) mod tests {
             {"id": "sm64", "game": "Super Mario 64", "origin": "n64"},
             {"id": "skate-wrong-system", "game": "Skate 3", "origin": "n64"}
         ]});
-        let m = match_catalog(&cat, &roms);
+        let m = match_catalog(&cat, &roms, &any_type);
         assert!(m.contains_key("zelda64recomp"));
         assert!(m.contains_key("banjo"));
         assert!(m.contains_key("skate3"));
@@ -3866,7 +3874,7 @@ pub(crate) mod tests {
             {"id": "wrong-platform", "game": "The Order: 1886", "origin": "ps3"},
             {"id": "wrong-title", "game": "Bloodborne", "origin": "ps4"}
         ]});
-        let matched = match_catalog(&catalog, &found);
+        let matched = match_catalog(&catalog, &found, &any_type);
         assert_eq!(matched.len(), 1);
         assert_eq!(matched["order"].path, game);
 
@@ -3937,11 +3945,11 @@ pub(crate) mod tests {
         let found = scan(&[root.clone()]);
         // "Diablo III" is 2 of the title's 7 words: too few to match by name.
         let by_name = serde_json::json!({"apps": [{"id": "sanctuary", "game": "Diablo III", "origin": "ps4"}]});
-        assert!(match_catalog(&by_name, &found).is_empty());
+        assert!(match_catalog(&by_name, &found, &any_type).is_empty());
         let by_id = serde_json::json!({"apps": [
             {"id": "sanctuary", "game": "Diablo III", "origin": "ps4", "copy_ids": ["CUSA00243", "CUSA00242"]}
         ]});
-        assert_eq!(match_catalog(&by_id, &found)["sanctuary"].path, game);
+        assert_eq!(match_catalog(&by_id, &found, &any_type)["sanctuary"].path, game);
         assert_eq!(files_of(&by_id["apps"][0], &found).len(), 1);
         fs::remove_dir_all(root).unwrap();
     }
@@ -3952,7 +3960,7 @@ pub(crate) mod tests {
         ps4_folder(&root.join("PS4/CUSA00242"), DIABLO, "CUSA00242");
         let found = scan(&[root.clone()]);
         let cat = serde_json::json!({"apps": [{"id": "sanctuary", "game": DIABLO, "origin": "ps4", "copy_ids": ["CUSA00433"]}]});
-        assert!(match_catalog(&cat, &found).is_empty());
+        assert!(match_catalog(&cat, &found, &any_type).is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -4212,7 +4220,7 @@ pub(crate) mod tests {
         fs::write(d.join("Some Game (USA).cue"), cue("track.bin", None)).unwrap();
         let cat = serde_json::json!({ "apps": [{ "id": "some", "game": "Some Game", "origin": "ps1" }] });
         let found = scan(&[d.clone()]);
-        assert_eq!(match_catalog(&cat, &found).get("some").map(|r| r.path.clone()), Some(d.join("Some Game (USA).cue")));
+        assert_eq!(match_catalog(&cat, &found, &any_type).get("some").map(|r| r.path.clone()), Some(d.join("Some Game (USA).cue")));
         let _ = fs::remove_dir_all(&d);
     }
 

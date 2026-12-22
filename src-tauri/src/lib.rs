@@ -2650,6 +2650,59 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
 /// The player's games that have recomps: by name, and for recomps the launcher sets up, by
 /// looking inside each disc image or game folder for the files that game has. `games` are the
 /// installed ones, `proton` as in support_for.
+/// The profile a game's found copy is judged by: an installed game's own release, as its setup
+/// reads it, else the build it would install first.
+fn copy_profile(a: &Value, games: &HashMap<String, Installed>, proton: bool) -> Option<profile::Profile> {
+    let id = a.get("id").and_then(Value::as_str).unwrap_or("");
+    match games.get(id) {
+        Some(g) => profile::find_for(g, a),
+        None => profile::find(&PathBuf::new(), "", a, setup_os(None, proton, a)),
+    }
+}
+
+/// A found file of a type the game's copy box takes, as a pick by hand is (set_game_copy). A file
+/// of another type (an .nsz for a game that takes .nsp) would only be refused once it's put there.
+/// An archive is unpacked before that check, so it's judged by what's inside it then.
+fn box_takes_type(i: &inputs::Input, need: &profile::GameCopy, p: &Path, is_dir: impl Fn(&Path) -> bool) -> bool {
+    i.takes_file_named(p) || profile::packed_by_name(need, p).is_some() || is_dir(p)
+}
+
+/// Which found files each game's copy box takes, worked out once per game. The scan's matches
+/// (copies_for), the owned-games notice and the phone's copies all go through it, so none of them
+/// offers a file the game would refuse. A game without a box of its own (a `game` block, or no
+/// copy at all) takes any type.
+pub(crate) struct CopyTypes<'a> {
+    games: &'a HashMap<String, Installed>,
+    proton: bool,
+    boxes: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<(inputs::Input, profile::GameCopy)>>>>,
+}
+
+impl<'a> CopyTypes<'a> {
+    pub(crate) fn new(games: &'a HashMap<String, Installed>, proton: bool) -> Self {
+        CopyTypes { games, proton, boxes: Default::default() }
+    }
+
+    fn copy_box(&self, a: &Value) -> Option<std::rc::Rc<(inputs::Input, profile::GameCopy)>> {
+        let id = a.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        if let Some(b) = self.boxes.borrow().get(&id) {
+            return b.clone();
+        }
+        let prof = copy_profile(a, self.games, self.proton);
+        let found = prof.and_then(|p| {
+            let need = p.main_copy()?;
+            let main = p.main_input().filter(|_| p.game.is_none())?.clone();
+            Some(std::rc::Rc::new((main, need)))
+        });
+        self.boxes.borrow_mut().insert(id, found.clone());
+        found
+    }
+
+    pub(crate) fn takes(&self, a: &Value, r: &roms::RomFile) -> bool {
+        let Some(b) = self.copy_box(a) else { return true };
+        box_takes_type(&b.0, &b.1, &r.path, |p| p.is_dir())
+    }
+}
+
 fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Installed>, proton: bool) -> HashMap<String, roms::RomFile> {
     // A game the launcher installed isn't anyone's copy of itself (its own programs are refused by
     // the copy's checks). An Xbox 360 update or DLC carries its game's title ID, so it would pass a
@@ -2657,8 +2710,10 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
     let installed = |r: &roms::RomFile| games.values().any(|g| !g.path.as_os_str().is_empty() && r.path == g.path);
     let found: Vec<roms::RomFile> = found.iter().filter(|r| !installed(r) && !roms::is_extra_package(r)).cloned().collect();
     let found = &found[..];
-    let mut out = roms::match_catalog(cat, found);
-    let none = PathBuf::new();
+    // A name match is offered only when the game takes its type, so another file of the same name
+    // (the .nsp beside an .nsz) is still found for a game that takes only that one.
+    let types = CopyTypes::new(games, proton);
+    let mut out = roms::match_catalog(cat, found, &|a, r| types.takes(a, r));
     // Each file's disc ID and kind, read once: every game with a disc ID would otherwise open every
     // disc image the player has, again for each game.
     let (dirs_seen, ids_seen): (std::cell::RefCell<HashMap<PathBuf, bool>>, std::cell::RefCell<HashMap<PathBuf, Option<String>>>) = Default::default();
@@ -2673,22 +2728,14 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
     };
     for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = a.get("id").and_then(Value::as_str) else { continue };
-        // An installed game's copy is the one its own release takes, as its setup reads it.
-        let found_profile = match games.get(id) {
-            Some(g) => profile::find_for(g, a),
-            None => profile::find(&none, "", a, setup_os(None, proton, a)),
-        };
-        let Some(prof) = found_profile else { continue };
+        let Some(prof) = copy_profile(a, games, proton) else { continue };
         let Some(need) = prof.main_copy() else { continue };
         // The copy box of a game on several discs is Disc 1's: another disc of the set has the
-        // same ID, so its number keeps it out. A file of a type the box doesn't list (an .nsz for
-        // a game that takes .nsp) would only be refused once it's put there, so it isn't offered.
-        // An archive is unpacked before that check, so it's judged by what's inside it then.
+        // same ID, so its number keeps it out. And it takes only its own types (box_takes_type).
         let main_box = prof.main_input().filter(|_| prof.game.is_none());
         let box_ok = |p: &Path| {
             let Some(i) = main_box else { return true };
-            let kind_ok = is_dir(p) || profile::packed_by_name(&need, p).is_some() || i.takes_file_named(p);
-            kind_ok && i.takes_disc(p).is_ok()
+            box_takes_type(i, &need, p, is_dir) && i.takes_disc(p).is_ok()
         };
         // A check that can't tell games apart (default.xex, which every game of its console has,
         // or just "a disc image"): matched by name only, unless the catalog lists its disc IDs.
@@ -2907,7 +2954,7 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if ids.is_empty() {
         return;
     }
-    let (first_time, new_ids, notify, notify_owned, found, news, out_now) = {
+    let (first_time, new_ids, notify, notify_owned, found, news, out_now, installed, proton) = {
         let mut l = st.lib.lock().unwrap();
         let first = l.seen_apps.is_empty();
         let new_ids = new_listings(cat, &mut l.seen_apps, &ids);
@@ -2915,7 +2962,7 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
         let saved: Vec<String> = l.settings.ui.get("saved").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
         let out_now = saved_out_now(cat, &saved, &l.seen_soon);
         l.seen_soon = soon_ids(cat);
-        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now)
+        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now, by_id(&l), l.settings.proton)
     };
     st.save();
     if notify {
@@ -2934,7 +2981,8 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if first_time || new_ids.is_empty() || !notify || !notify_owned {
         return;
     }
-    let owned = roms::match_catalog(cat, &found);
+    let types = CopyTypes::new(&installed, proton);
+    let owned = roms::match_catalog(cat, &found, &|a, r| types.takes(a, r));
     let fresh: Vec<&Value> = new_ids.iter().filter(|i| owned.contains_key(*i)).filter_map(|id| catalog::app(cat, id)).collect();
     if let Some((title, body)) = owned_news(&fresh) {
         ingame::notify(app, &title, &body);
@@ -16196,6 +16244,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(found.len(), 1);
         assert!(copies.is_empty());
+    }
+
+    /// A Switch game matched by its name only (no check that tells copies apart), whose copy input
+    /// takes these file types.
+    fn switch_game_by_name(extensions: &[&str]) -> Value {
+        json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+                { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }] }
+            ] } }] })
+    }
+
+    fn switch_file(name: &str) -> roms::RomFile {
+        roms::RomFile { path: PathBuf::from(format!("/roms/{name}")), system: "switch".into(), title: "Zelda".into(), region: String::new(), size: 0x4000 }
+    }
+
+    /// The name match all three callers use (copies_for, the owned-games notice, the phone).
+    fn name_match(cat: &Value, found: &[roms::RomFile]) -> Option<PathBuf> {
+        let none = HashMap::new();
+        let types = CopyTypes::new(&none, false);
+        roms::match_catalog(cat, found, &|a, r| types.takes(a, r)).get("zelda").map(|r| r.path.clone())
+    }
+
+    #[test]
+    fn the_nsp_is_matched_for_a_game_that_takes_only_nsp_with_the_nsp_scanned_first() {
+        let found = [switch_file("Zelda.nsp"), switch_file("Zelda.nsz")];
+        assert_eq!(name_match(&switch_game_by_name(&["nsp"]), &found), Some(PathBuf::from("/roms/Zelda.nsp")));
+    }
+
+    #[test]
+    fn the_nsp_is_matched_for_a_game_that_takes_only_nsp_with_the_nsz_scanned_first() {
+        let found = [switch_file("Zelda.nsz"), switch_file("Zelda.nsp")];
+        assert_eq!(name_match(&switch_game_by_name(&["nsp"]), &found), Some(PathBuf::from("/roms/Zelda.nsp")));
+    }
+
+    #[test]
+    fn a_game_that_takes_nsp_and_nsz_is_matched_to_one_of_them() {
+        let found = [switch_file("Zelda.nsz"), switch_file("Zelda.nsp")];
+        let picked = name_match(&switch_game_by_name(&["nsp", "nsz"]), &found);
+        assert!(found.iter().any(|r| Some(&r.path) == picked.as_ref()), "{picked:?}");
     }
 
     #[test]
