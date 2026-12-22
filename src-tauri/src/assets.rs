@@ -131,13 +131,15 @@ fn not_a_build(name: &str) -> bool {
 }
 
 /// A release's file named for one of the game's tools (Game-shader-translator-linux.tar.gz,
-/// Game-server-linux.zip, GameModTool-windows.zip): never the game's build, by the same words as a
-/// tool program (install::tool_word). A word every build of the release has is the game's own name,
+/// Game-server-linux.zip, GameModTool-windows.zip) or the SDK it's built with
+/// (rexglue-sdk-linux-amd64.tar.xz): never the game's build, by the same words as a tool program
+/// (install::tool_word). A word every build of the release has is the game's own name,
 /// so a game called Shader Quest, or Hactool, still installs.
 fn tool_build(name: &str, assets: &[Asset]) -> bool {
     let builds: Vec<Vec<String>> = assets.iter().filter(|a| kind(&a.name).is_some() && !not_a_build(&a.name)).map(|a| words(&a.name)).collect();
     let shared = |w: &String| builds.iter().all(|b| b.contains(w));
-    words(name).iter().any(|w| crate::install::tool_word(w) && !shared(w))
+    let tool = |w: &String| w == "sdk" || crate::install::tool_word(w);
+    words(name).iter().any(|w| tool(w) && !shared(w))
 }
 
 /// The files a build is guessed from when no list pattern names one: every file but the tools'.
@@ -361,11 +363,6 @@ pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&s
     let server = |a: &Asset| words(&a.name).iter().any(|x| matches!(x.as_str(), "server" | "dedicated" | "srv"));
     if v.iter().any(|(_, a)| !server(a)) {
         v.retain(|(_, a)| !server(a));
-    }
-    // The SDK a game is built with (rexglue-sdk-linux-amd64.tar.xz) isn't the game.
-    let sdk = |a: &Asset| words(&a.name).iter().any(|x| x == "sdk");
-    if v.iter().any(|(_, a)| !sdk(a)) {
-        v.retain(|(_, a)| !sdk(a));
     }
     // A save editor shipped beside the game is not another game build. Keep it available when
     // the catalog deliberately names only the editor, or it is the only matching program.
@@ -866,6 +863,14 @@ mod tests {
         let rel = release(&["rexglue-sdk-linux-amd64.tar.xz", "WastelandRecomp-1.1.1-linux-x86_64.tar.zst", "WastelandRecomp-1.1.1-x86_64.AppImage"]);
         let games = ["WastelandRecomp-1.1.1-x86_64.AppImage", "WastelandRecomp-1.1.1-linux-x86_64.tar.zst"];
         assert_eq!(names(&all_for(&rel, "linux", "x64", None)), games);
+    }
+
+    #[test]
+    fn a_game_that_names_no_system_comes_before_a_windows_sdk() {
+        let rel = release(&["Game.zip", "rexglue-sdk-windows-x64.zip"]);
+        assert_eq!(pick(&rel, "windows", "x64", None).unwrap().name, "Game.zip");
+        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["Game.zip"]);
+        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), ["Game.zip"]);
     }
 
     #[test]
