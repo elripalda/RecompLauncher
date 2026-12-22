@@ -10742,7 +10742,48 @@ async function crashModal(p) {
   // one already given there that doesn't have the file it looked for (default.xex one folder
   // down): the player picks it, and the launcher finds the right folder inside.
   let rootFlag = needRoot || gone ? '--game_data_root' : '', need = needRoot || gone ? ['default.xex'] : [];
-  const ask = !rootFlag && said.match(/(--[a-z][\w-]*)[ =]<([^>]*\b(?:folder|dir|directory|path)\b[^>]*)>/i);
+  // The game asking for a folder through one of its own options: "specify --game-dir <directory>",
+  // or its usage line. Not an option of another program the line names ("run tools/x.py --firmware
+  // <dir>", "builder build --profile … --game <…>"), or one that wants a file ("--disc
+  // <path-to-iso>"): either would go into this game's launch options as a folder.
+  // Only the file name, without what each system or package adds to it: a game prints itself as
+  // "D:\Games\game.exe", "./game" or, inside Game-x86_64.AppImage, "game".
+  const fileName = (text) => text.trim().split(/[\\/]/).pop().replace(/\.(?:exe|appimage|sh|bin|cmd)$/i, '').replace(/[-_.]x86_64$/i, '').toLowerCase();
+  const exeFile = fileName(String(g.exe || ''));
+  // Without quotes, brackets, short options and <…> or […] placeholders, but "[game.exe]" stays.
+  const clean = (text) => text.replace(/<[^<>]*>|\[([^[\]]*)\]|[`'"()[\]|]|(?:^|\s)-\w,?(?=\s|$)/g, (m, inner) => (inner && fileName(inner) === exeFile ? inner : '')).replace(/:\s*$/, '').trim();
+  const exeName = fileName(clean(String(g.exe || '')));
+  const namesGame = (text) => !!exeName && ` ${fileName(text)}`.endsWith(` ${exeName}`);
+  // Whether an option is the game's, from the words between it and the option before it (`prev`:
+  // whose that one was, null for the line's first).
+  const ownOption = (before, prev) => {
+    if (/(?:^|\s)(?:specify|pass|use|set|give|provide|add)$/i.test(before)) return true;
+    if (namesGame(before.replace(/\s(?:with|via|using)$/i, ''))) return true;
+    if (!before) return prev !== false;
+    // "or --game-dir <dir>", "start it with --game-dir <dir>", not "run builder with --data <dir>".
+    if (prev === null) return /(?:^|\s)(?:or|and)$|(?:^|\s)(?:it|game|start|run|launch)\s(?:with|via|using)$/i.test(before);
+    // "--in <dir> and --out <dir>", or one word, the value of the option before: the same program's.
+    return prev && (/(?:^|\s)(?:with|or|and|via|using)$/i.test(before) || !/\s/.test(before));
+  };
+  const ownOptions = (line) => {
+    const options = [...line.matchAll(/(--[a-z][\w-]*)(?:[ =]<([^<>]*)>)?/gi)];
+    // A usage line is always the running program's, whatever name it prints.
+    if (/^\s*usage:/i.test(line)) return options;
+    let prev = null, end = 0;
+    return options.filter((m) => {
+      // A quoted value of the option before ('--profile "My Profile"') says nothing about whose this is.
+      const between = line.slice(end, m.index).replace(/^[ =](?:"[^"]*"|'[^']*')/, '');
+      prev = ownOption(clean(between), prev);
+      end = m.index + m[0].length;
+      return prev;
+    });
+  };
+  // <GAME_DIR> is how Rust programs (clap) print a folder. <file in GAME_DIR> is a file.
+  const folderWanted = ([, , what = '']) => {
+    if (/\b(?:iso|file|rom|image|disc)\b.*\b(?:in|inside|from)\b/i.test(what)) return false;
+    return /(?:\b|game_|data_)(?:folder|dir|directory)\b/i.test(what) || (/\bpath\b/i.test(what) && !/\b(?:iso|file|rom|image|disc)\b/i.test(what));
+  };
+  const ask = !rootFlag && said.split('\n').flatMap(ownOptions).find(folderWanted);
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);
   // The graphics card or its driver can't run it.
