@@ -78,7 +78,16 @@ function session() {
 async function start() {
   const env = { ...process.env, SIMCTL_CHILD_RECOMPLAUNCHER_TEST_CONTROL: at.token, SIMCTL_CHILD_RECOMPLAUNCHER_TEST_CONTROL_PORT: String(at.port), SIMCTL_CHILD_RUST_BACKTRACE: '1' };
   sim(['launch', '--terminate-running-process', udid, bundle], { env, mayFail: true, timeout: 240000 });
-  return until('the launcher to be up', START_WAIT, async () => { const s = await control.evalIn(at, steps.PROBE, {}, 3000); return s && s.booted ? s : null; });
+  // One that iOS stopped as it started isn't waited for all that time.
+  let gone = 0;
+  const up = await until('the launcher to be up', START_WAIT, async () => {
+    gone = pid() ? 0 : gone + 1;
+    if (gone > 30) return { gone };
+    const s = await control.evalIn(at, steps.PROBE, {}, 3000);
+    return s && s.booted ? s : null;
+  });
+  if (up && up.gone) say('        it closed as it started');
+  return up && !up.gone ? up : null;
 }
 
 // First-time setup, up to its page about games.
