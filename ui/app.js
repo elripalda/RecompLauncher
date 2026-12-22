@@ -9296,19 +9296,19 @@ async function loadBuilds(id) {
   if (had && had.of === of && had.lists === S.updInfo) return had.asked;
   const now = { of, lists: S.updInfo, builds: had && had.of === of ? had.builds : null };
   TWO_BUILDS[id] = now;
-  now.asked = invoke('release_builds', { id }).catch(() => null).then((builds) => {
+  now.asked = invoke('release_builds', { id }).then((builds) => {
     const changed = !!builds !== !!now.builds;
     now.builds = builds;
     if (changed && S.view === 'game' && S.arg === id && S.tab === 'installed') showTab('installed');
-  });
+  }).catch(() => { now.of = ''; }); // Couldn't be asked (no connection): asked again the next time.
   return now.asked;
 }
 const twoBuilds = (id) => {
   const had = canSwitchSystem(id) && TWO_BUILDS[id];
   return had && had.of === buildsOf(id) ? had.builds : null;
 };
-// The question an install on Linux asks: "PICK_BUILD|<the Linux file>|<the Windows file>".
-const askedBuilds = (msg) => { const [, linux, windows] = String(msg).split('|'); return { linux, windows }; };
+// The question an install on Linux asks: "PICK_BUILD|<release>|<the Linux file>|<the Windows file>".
+const askedBuilds = (msg) => { const [, tag, linux, windows] = String(msg).split('|'); return { tag, linux, windows }; };
 // How the store checked one of the two builds, beside its name. With no release named yet (a first
 // install), it's the one the store let out.
 function buildPill(id, tag, file) {
@@ -9324,6 +9324,8 @@ function pickBuild(id, builds) {
   const was = (S.dlArgs || {})[id] || {};
   const tag = g ? g.tag || null : was.tag || null;
   const dir = g ? null : was.dir || null;
+  // The release the files are from, which can be an older one than the newest.
+  const from = builds.tag || tag;
   const go = (system) => {
     const args = { id, dir, tag, system };
     S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
@@ -9334,8 +9336,8 @@ function pickBuild(id, builds) {
   // The one it has now is lit, else the Linux one, the usual pick.
   const onWindows = !!(g && g.proton);
   const choices = [
-    { system: 'linux', label: t('Linux Build'), tag: t('Usual'), sub: '', lit: !onWindows, pill: buildPill(id, tag, builds.linux) },
-    { system: 'windows', label: t('Windows Build'), tag: '', sub: t('Through Proton'), lit: onWindows, pill: buildPill(id, tag, builds.windows) },
+    { system: 'linux', label: t('Linux Build'), tag: t('Usual'), sub: '', lit: !onWindows, pill: buildPill(id, from, builds.linux) },
+    { system: 'windows', label: t('Windows Build'), tag: '', sub: t('Through Proton'), lit: onWindows, pill: buildPill(id, from, builds.windows) },
   ];
   const title = tf('Which Version of {name}?', { name: a.name });
   const about = t('This release has a Linux build and a Windows one. The Linux build works best for most players, and the Windows one plays through Proton. You can switch later with Change Build.');

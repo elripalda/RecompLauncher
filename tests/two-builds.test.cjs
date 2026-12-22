@@ -71,6 +71,24 @@ test('the builds are asked for once per version', async () => {
   assert.equal(c.asked.length, 1);
 });
 
+test('an answer that did not come is asked for again', async () => {
+  const c = page();
+  const answers = c.invoke;
+  c.invoke = () => Promise.reject(new Error('offline'));
+  await c.loadBuilds('g');
+  c.invoke = answers;
+  await c.loadBuilds('g');
+  assert.match(c.rows(), /data-act="build"/);
+});
+
+test('the labels on the choices are for the release the files are from', () => {
+  const c = page();
+  c.S.library = {};
+  c.buildPill = (id, tag, file) => `[${tag} ${file}]`;
+  c.pickBuild('g', c.askedBuilds('PICK_BUILD|v0|Game-linux.tar.gz|Game-windows.zip'));
+  assert.match(c.modals[0].html, /\[v0 Game-linux\.tar\.gz\]/);
+});
+
 test('after an update the builds of the new version are asked for', async () => {
   const c = page();
   await c.loadBuilds('g');
@@ -91,7 +109,7 @@ test('Change Build has two choices, the build the game has lit', async () => {
 test('the first install asks with two choices, the Linux one lit', () => {
   const c = page();
   c.S.library = {};
-  c.pickBuild('g', c.askedBuilds('PICK_BUILD|Game-linux.tar.gz|Game-windows.zip'));
+  c.pickBuild('g', c.askedBuilds('PICK_BUILD|v1|Game-linux.tar.gz|Game-windows.zip'));
   assert.deepEqual(systems(c.modals[0].html), ['linux', 'windows']);
   assert.equal(lit(c.modals[0].html), 'linux');
 });
