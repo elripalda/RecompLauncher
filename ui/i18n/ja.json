@@ -4286,5 +4286,7 @@
  "{console} edition": "{console} エディション",
  "Also on {consoles}": "{consoles} 版もあります",
  "To play another, use Options → Change Edition…": "別のエディションで遊ぶには、オプション → エディションを変更…",
- "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…"
+ "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…",
+ "Update Plugins Automatically": "プラグインを自動でアップデート",
+ "New versions install on their own. One that asks to do more waits for you.": "新しいバージョンは自動でインストールされます。より多くのことを求めるバージョンは、あなたの確認を待ちます。"
 }

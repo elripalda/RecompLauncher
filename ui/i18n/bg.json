@@ -4026,5 +4026,7 @@
  "{who}'s repo has a setup file, but their releases don't include it yet. Ask them to add it to their next release, and to sign up as a developer and verify.": "В хранилището на {who} има файл за настройка, но засега той липсва в публикуваните версии. Помоли разработчика да го включи в следващата версия, да се регистрира и да потвърди профила си.",
  "{who}'s repo has a setup file, but their releases don't include it yet. Ask them to add it to their next release.": "В хранилището на {who} има файл за настройка, но засега той липсва в публикуваните версии. Помоли разработчика да го включи в следващата версия.",
  "{wrapper} isn't on this PC. It's set in this game's launch options: install it, or remove it there.": "На този компютър няма {wrapper}. Програмата е зададена в опциите за стартиране на играта. Инсталирай я или я премахни оттам.",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} спря с код {code} преди стартирането на играта. Провери опциите за стартиране или премахни програмата оттам, за да играеш без нея."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} спря с код {code} преди стартирането на играта. Провери опциите за стартиране или премахни програмата оттам, за да играеш без нея.",
+ "Update Plugins Automatically": "Обновявай приставките автоматично",
+ "New versions install on their own. One that asks to do more waits for you.": "Новите версии се инсталират сами. Версия, която иска допълнителни разрешения, те изчаква."
 }

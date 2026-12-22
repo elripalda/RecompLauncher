@@ -108,6 +108,10 @@ struct Entry {
     /// The pulled version it was turned off for, once: turned on again, it stays on.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pulled_off: String,
+    /// It was on when that pull turned it off, and the player hasn't used its switch since: the
+    /// update that replaces the pulled version turns it back on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pulled_while_on: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -148,6 +152,47 @@ static STATE: Mutex<()> = Mutex::new(());
 /// uninstall during an update's download would let the update come back as a fresh install. Not
 /// STATE: change() takes that one inside.
 static INSTALL: Mutex<()> = Mutex::new(());
+
+/// The plugins whose page the window has open, a mod store's hidden page too. The window says so
+/// each time that changes (plugins.js).
+static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The plugins something is downloading for, one entry for each download.
+static DOWNLOADING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Kept while a plugin's download or mod install runs, so an automatic update waits for it.
+pub(crate) struct Downloading(String);
+
+impl Downloading {
+    pub(crate) fn for_plugin(id: &str) -> Self {
+        DOWNLOADING.lock().unwrap().push(id.to_string());
+        Self(id.to_string())
+    }
+}
+
+impl Drop for Downloading {
+    fn drop(&mut self) {
+        let mut all = DOWNLOADING.lock().unwrap();
+        if let Some(i) = all.iter().position(|id| *id == self.0) {
+            all.remove(i);
+        }
+    }
+}
+
+/// The plugins whose page is open now. Whether one that was open has closed.
+pub(crate) fn set_open(ids: Vec<String>) -> bool {
+    let mut open = OPEN.lock().unwrap();
+    let closed = open.iter().any(|id| !ids.contains(id));
+    *open = ids;
+    closed
+}
+
+/// A plugin the player is using, or that is working for them: an automatic update would close its
+/// page or cut its work short.
+pub(crate) fn in_use(id: &str) -> bool {
+    let has = |all: &Mutex<Vec<String>>| all.lock().unwrap().iter().any(|x| x == id);
+    has(&OPEN) || has(&DOWNLOADING)
+}
 
 /// Reads plugins.json, changes it with `f` and writes it back, with no other change in between.
 /// Err when it couldn't be written: then the change didn't happen.
@@ -466,7 +511,8 @@ pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
 /// its on or off.
 fn installed(dir: &Path, file: &Path) -> Res<Manifest> {
     let _one = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
-    let m = unpack(dir, file)?;
+    restore_aside(dir);
+    let m = unpack(dir, file, false)?;
     change(dir, |s| {
         keep_entry(s, &m);
     })?;
@@ -491,6 +537,8 @@ pub(crate) enum Why {
     Install,
     /// The player pressed Update: only over an installed copy.
     Update,
+    /// Update Plugins Automatically: as Update, and not while the plugin is in use.
+    AutoUpdate,
     /// A default plugin, installed and turned on once, and recorded as offered in the same write,
     /// so a stop halfway can't use up the offer without turning it on.
     Offer,
@@ -526,16 +574,18 @@ pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Ma
     }
     // Held from the check below to the saved entry: an uninstall can't come in between.
     let _one = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
+    restore_aside(dir);
     let had = load(dir).plugins.contains_key(&m.id);
     let old = if had { manifest(dir, &m.id) } else { None };
     // An update allows only the sites the installed version didn't list. With that version gone
     // or unreadable there's nothing to tell them apart, so it's refused: Get Plugins then offers
     // Install, which shows every site.
-    if want.why == Why::Update && old.is_none() {
+    let update = matches!(want.why, Why::Update | Why::AutoUpdate);
+    if update && old.is_none() {
         return Err(Error::Msg(GONE.into()));
     }
     let old_sites = old.map(|o| o.sites).unwrap_or_default();
-    let m = unpack(dir, file)?;
+    let m = unpack(dir, file, want.why == Why::AutoUpdate)?;
     change(dir, |s| {
         let all_off = s.all_off;
         let new = !s.plugins.contains_key(&m.id);
@@ -551,6 +601,7 @@ pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Ma
         if new {
             e.enabled = !all_off;
         }
+        back_on(e);
         if want.why != Why::Offer {
             return;
         }
@@ -562,22 +613,41 @@ pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Ma
     Ok(m)
 }
 
+/// A version that isn't pulled is in: the plugin is on again when only the pull had turned it off.
+/// Whether that changed anything.
+fn back_on(e: &mut Entry) -> bool {
+    if !e.pulled_while_on {
+        return false;
+    }
+    e.enabled = true;
+    e.pulled_while_on = false;
+    true
+}
+
 /// Turns off, once, each installed plugin whose version the list pulled. Turned on again, it stays
-/// on until another version is pulled. The ids turned off; none when plugins.json couldn't be
-/// written, so the next read tries again.
+/// on until another version is pulled. One whose update went in but couldn't be saved is turned back
+/// on here. The ids turned off or back on; none when plugins.json couldn't be written, so the next
+/// read tries again.
 pub(crate) fn turn_off_pulled(dir: &Path, is_pulled: impl Fn(&str, &str) -> bool) -> Vec<String> {
     let turned = change(dir, |s| {
-        let mut off = vec![];
+        let mut changed = vec![];
         for (id, e) in s.plugins.iter_mut() {
             let Some(m) = manifest(dir, id) else { continue };
-            if !is_pulled(id, &m.version) || e.pulled_off == m.version {
+            if e.pulled_off == m.version {
                 continue;
             }
+            if !is_pulled(id, &m.version) {
+                if back_on(e) {
+                    changed.push(id.clone());
+                }
+                continue;
+            }
+            e.pulled_while_on = e.enabled;
             e.enabled = false;
             e.pulled_off = m.version;
-            off.push(id.clone());
+            changed.push(id.clone());
         }
-        off
+        changed
     });
     turned.unwrap_or_default()
 }
@@ -620,7 +690,8 @@ fn store_taken(dir: &Path, m: &Manifest) -> bool {
 /// its maker wrote it, byte for byte: a field this launcher doesn't know yet (from a plugin made for
 /// a newer one) is still there once the launcher is updated, and manifest() checks the file on
 /// every read.
-fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
+/// `not_in_use`: only while the plugin isn't in use (an automatic update).
+fn unpack(dir: &Path, file: &Path, not_in_use: bool) -> Res<Manifest> {
     let (mut z, m, base, raw) = open_package(file)?;
     if store_taken(dir, &m) {
         return Err(Error::Msg(STORE_TAKEN.into()));
@@ -657,9 +728,55 @@ fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
     // Last, so another entry that lands on the same path ("x/./plugin.json") can't replace the
     // one that was checked and shown to the player.
     std::fs::write(staging.join("plugin.json"), raw)?;
-    let _ = std::fs::remove_dir_all(&target);
-    std::fs::rename(&staging, &target)?;
+    // Asked as late as can be: its page may have been opened during the download or the unpacking.
+    if not_in_use && in_use(&m.id) {
+        let _ = std::fs::remove_dir_all(&staging);
+        // For the log only: nobody pressed anything.
+        return Err(std::io::Error::new(std::io::ErrorKind::ResourceBusy, "the plugin is in use").into());
+    }
+    if let Err(e) = swap_in(&staging, &target, &aside(dir, &m.id)) {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(e.into());
+    }
     Ok(m)
+}
+
+/// Where a plugin's old folder waits while its new one is put in place.
+fn aside(dir: &Path, id: &str) -> PathBuf {
+    root(dir).join(format!(".{id}.old"))
+}
+
+/// Puts a plugin's new folder in place of the one there. The old one is moved aside whole and goes
+/// only once the new one is in: with a file in it held open (an antivirus scan on Windows), deleting
+/// it first could leave half a plugin.
+fn swap_in(new: &Path, target: &Path, old: &Path) -> std::io::Result<()> {
+    if !target.exists() {
+        return std::fs::rename(new, target);
+    }
+    let _ = std::fs::remove_dir_all(old);
+    std::fs::rename(target, old)?;
+    if let Err(e) = std::fs::rename(new, target) {
+        let _ = std::fs::rename(old, target);
+        return Err(e);
+    }
+    let _ = std::fs::remove_dir_all(old);
+    Ok(())
+}
+
+/// The old folders a launcher closed halfway through an update left aside: put back when the new one
+/// never came in, and deleted when it did. Called with INSTALL held, or before the window opens.
+pub(crate) fn restore_aside(dir: &Path) {
+    let Ok(all) = std::fs::read_dir(root(dir)) else { return };
+    for f in all.flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        let Some(id) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".old")) else { continue };
+        let target = root(dir).join(id);
+        if target.exists() {
+            let _ = std::fs::remove_dir_all(f.path());
+            continue;
+        }
+        let _ = std::fs::rename(f.path(), target);
+    }
 }
 
 
@@ -703,7 +820,13 @@ pub(crate) fn set_enabled(dir: &Path, id: &str, on: bool) -> Res<()> {
     if on && not_here {
         return Err(Error::Msg(NOT_FOR_HERE.into()));
     }
-    let found = change(dir, |s| s.plugins.get_mut(id).map(|e| e.enabled = on).is_some())?;
+    let found = change(dir, |s| {
+        let Some(e) = s.plugins.get_mut(id) else { return false };
+        e.enabled = on;
+        // The player's own choice from here on, not the pull's.
+        e.pulled_while_on = false;
+        true
+    })?;
     if !found {
         return Err(Error::Msg("That plugin isn't installed.".into()));
     }
@@ -733,6 +856,8 @@ pub(crate) fn remove(dir: &Path, id: &str) -> Res<()> {
     }
     let _one = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
     change(dir, |s| s.plugins.remove(id))?;
+    // The one left aside first, so it can't be put back as this plugin.
+    let _ = std::fs::remove_dir_all(aside(dir, id));
     let _ = std::fs::remove_dir_all(root(dir).join(id));
     let _ = std::fs::remove_file(data_file(dir, id));
     if let Some(o) = ONCE.lock().unwrap().as_mut() {
@@ -1059,6 +1184,7 @@ pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, 
         }
         jobs.insert(job.clone(), cancel.clone());
     }
+    let _using = Downloading::for_plugin(&m.id);
     let tell = {
         let (app, job, name, plugin) = (app.clone(), job.clone(), name.clone(), m.id.clone());
         move |phase: &str, done: u64, total: u64, speed: u64, msg: Option<String>| {
@@ -1473,7 +1599,7 @@ mod tests {
     #[test]
     fn an_installed_plugin_json_is_kept_byte_for_byte() {
         let (d, pkg) = package("keep", NEWER_FIELDS);
-        unpack(&d, &pkg).unwrap();
+        unpack(&d, &pkg, false).unwrap();
         let kept = std::fs::read_to_string(root(&d).join("example-tools").join("plugin.json")).unwrap();
         assert_eq!(kept, NEWER_FIELDS);
         let _ = std::fs::remove_dir_all(&d);
@@ -1482,7 +1608,7 @@ mod tests {
     #[test]
     fn a_plugin_with_fields_the_launcher_does_not_know_still_reads() {
         let (d, pkg) = package("reads", NEWER_FIELDS);
-        unpack(&d, &pkg).unwrap();
+        unpack(&d, &pkg, false).unwrap();
         let m = manifest(&d, "example-tools").unwrap();
         assert_eq!(m.name, "Example Tools");
         let _ = std::fs::remove_dir_all(&d);
@@ -1494,7 +1620,7 @@ mod tests {
         // drop them too.
         let json = r#"{"id": "example-tools", "name": " Example Tools ", "version": "1.0.0", "sites": ["example.com"]}"#;
         let (d, pkg) = package("recheck", json);
-        unpack(&d, &pkg).unwrap();
+        unpack(&d, &pkg, false).unwrap();
         let m = manifest(&d, "example-tools").unwrap();
         assert_eq!(m.name, "Example Tools");
         assert!(m.sites.is_empty());
@@ -1505,7 +1631,7 @@ mod tests {
     fn a_plugin_for_a_newer_launcher_is_refused() {
         let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": "999.0.0"}"#;
         let (d, pkg) = package("newer", json);
-        let why = unpack(&d, &pkg).unwrap_err().to_string();
+        let why = unpack(&d, &pkg, false).unwrap_err().to_string();
         assert_eq!(why, "It needs a newer version of RecompLauncher. Update the launcher, then install it again.");
         assert!(!root(&d).join("example-tools").exists());
         let _ = std::fs::remove_dir_all(&d);
@@ -1513,7 +1639,7 @@ mod tests {
         let Some((release, _)) = env!("CARGO_PKG_VERSION").split_once('-') else { return };
         let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": release}).to_string();
         let (d, pkg) = package("newer-release", &json);
-        assert!(unpack(&d, &pkg).is_err(), "min_launcher {release:?} was accepted by a beta");
+        assert!(unpack(&d, &pkg, false).is_err(), "min_launcher {release:?} was accepted by a beta");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1543,7 +1669,7 @@ mod tests {
         z.start_file("example-tools/./plugin.json", o).unwrap();
         std::io::Write::write_all(&mut z, sneaked.as_bytes()).unwrap();
         z.finish().unwrap();
-        unpack(&d, &pkg).unwrap();
+        unpack(&d, &pkg, false).unwrap();
         let kept = std::fs::read_to_string(root(&d).join("example-tools").join("plugin.json")).unwrap();
         assert_eq!(kept, shown);
         assert!(manifest(&d, "example-tools").unwrap().permissions.is_empty());
@@ -1665,6 +1791,165 @@ mod tests {
         set_enabled(&d, "example-tools", true).unwrap();
         assert!(turn_off_pulled(&d, |_, v| v == "1.0.0").is_empty());
         assert!(state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Example Tools 1.0.0 turned off by a pull, changed by `then`, and updated to 1.1.0. Whether it's on.
+    fn on_after_pull_and_update(name: &str, was_on: bool, then: impl Fn(&Path)) -> bool {
+        let d = installed_on(name);
+        set_enabled(&d, "example-tools", was_on).unwrap();
+        turn_off_pulled(&d, |_, v| v == "1.0.0");
+        then(&d);
+        update_to_1_1(&d, name, Why::AutoUpdate).unwrap();
+        let on = state_for_test(&d, "example-tools").0;
+        let _ = std::fs::remove_dir_all(&d);
+        on
+    }
+
+    /// Example Tools 1.1.0 from the list, over the one installed.
+    fn update_to_1_1(d: &Path, name: &str, why: Why) -> Res<Manifest> {
+        let (from, pkg) = package(&format!("{name}-1-1"), r#"{"id": "example-tools", "name": "Example Tools", "version": "1.1.0"}"#);
+        let want = Expected { id: "example-tools", version: "1.1.0", permissions: &[], sites: &[], why };
+        let got = install_listed(d, &pkg, &want);
+        let _ = std::fs::remove_dir_all(&from);
+        got
+    }
+
+    #[test]
+    fn an_update_turns_a_plugin_the_pull_turned_off_back_on() {
+        assert!(on_after_pull_and_update("pull-back-on", true, |_| ()));
+    }
+
+    #[test]
+    fn an_update_by_hand_turns_a_plugin_the_pull_turned_off_back_on() {
+        let d = installed_on("pull-by-hand");
+        turn_off_pulled(&d, |_, v| v == "1.0.0");
+        update_to_1_1(&d, "pull-by-hand", Why::Update).unwrap();
+        assert!(state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_that_went_in_but_wasnt_saved_turns_the_plugin_back_on_at_the_next_read() {
+        let d = installed_on("pull-unsaved");
+        turn_off_pulled(&d, |_, v| v == "1.0.0");
+        // The new files are in, and plugins.json is still as the pull left it.
+        std::fs::write(root(&d).join("example-tools/plugin.json"), r#"{"id": "example-tools", "name": "Example Tools", "version": "1.1.0"}"#).unwrap();
+        assert_eq!(turn_off_pulled(&d, |_, v| v == "1.0.0"), vec!["example-tools"]);
+        assert!(state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_pulled_plugin_stays_off_while_the_pulled_version_is_the_one_installed() {
+        let d = installed_on("pull-still-there");
+        turn_off_pulled(&d, |_, v| v == "1.0.0");
+        assert!(turn_off_pulled(&d, |_, v| v == "1.0.0").is_empty());
+        assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_that_was_off_before_the_pull_stays_off_after_the_update() {
+        assert!(!on_after_pull_and_update("pull-was-off", false, |_| ()));
+    }
+
+    #[test]
+    fn a_plugin_the_player_turned_off_after_the_pull_stays_off_after_the_update() {
+        assert!(!on_after_pull_and_update("pull-then-off", true, |d| {
+            set_enabled(d, "example-tools", true).unwrap();
+            set_enabled(d, "example-tools", false).unwrap();
+        }));
+    }
+
+    #[test]
+    fn all_off_still_wins_after_an_update_over_a_pulled_version() {
+        let d = installed_on("pull-all-off");
+        turn_off_pulled(&d, |_, v| v == "1.0.0");
+        set_all_off(&d, true).unwrap();
+        update_to_1_1(&d, "pull-all-off", Why::AutoUpdate).unwrap();
+        assert!(load(&d).all_off);
+        assert_eq!(serve(&d, "/example-tools/index.html").status(), 404);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_automatic_update_keeps_a_plugin_the_player_turned_off_off() {
+        let d = installed_on("auto-stays-off");
+        set_enabled(&d, "example-tools", false).unwrap();
+        update_to_1_1(&d, "auto-stays-off", Why::AutoUpdate).unwrap();
+        assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_automatic_update_waits_while_the_plugin_downloads_something() {
+        // An id of its own: what's in use is kept for the whole launcher, not for one folder.
+        let (d, pkg) = package("auto-in-use", r#"{"id": "busy-tools", "name": "Busy Tools", "version": "1.1.0"}"#);
+        placed(&d, "busy-tools", r#"{"id": "busy-tools", "name": "Busy Tools", "version": "1.0.0"}"#, &[]);
+        let want = Expected { id: "busy-tools", version: "1.1.0", permissions: &[], sites: &[], why: Why::AutoUpdate };
+        let using = Downloading::for_plugin("busy-tools");
+        // A disk error, the kind that's tried again.
+        assert!(matches!(install_listed(&d, &pkg, &want), Err(Error::Io(_))));
+        assert_eq!(manifest(&d, "busy-tools").unwrap().version, "1.0.0");
+        assert!(!root(&d).join(".busy-tools.new").exists());
+        drop(using);
+        install_listed(&d, &pkg, &want).unwrap();
+        assert_eq!(manifest(&d, "busy-tools").unwrap().version, "1.1.0");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // The only test that says which pages are open: that list is the whole launcher's.
+    #[test]
+    fn a_plugin_is_in_use_while_its_page_is_open() {
+        assert!(!set_open(vec!["open-tools".into()]));
+        assert!(in_use("open-tools"));
+        assert!(set_open(vec![]));
+        assert!(!in_use("open-tools"));
+    }
+
+    #[test]
+    fn a_new_folder_that_cant_be_put_in_place_leaves_the_old_plugin_working() {
+        let d = installed_on("swap-fails");
+        let target = root(&d).join("example-tools");
+        // No new folder there, so putting it in place fails after the old one moved aside.
+        assert!(swap_in(&root(&d).join("missing"), &target, &aside(&d, "example-tools")).is_err());
+        assert_eq!(manifest(&d, "example-tools").unwrap().version, "1.0.0");
+        assert_eq!(serve(&d, "/example-tools/index.html").status(), 200);
+        assert!(!aside(&d, "example-tools").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_update_while_windows_holds_a_file_open_leaves_the_old_plugin_whole() {
+        let d = installed_on("held-open");
+        let held = std::fs::File::open(root(&d).join("example-tools").join("index.html")).unwrap();
+        assert!(update_to_1_1(&d, "held-open", Why::AutoUpdate).is_err());
+        assert_eq!(serve(&d, "/example-tools/index.html").status(), 200);
+        drop(held);
+        update_to_1_1(&d, "held-open", Why::AutoUpdate).unwrap();
+        assert_eq!(manifest(&d, "example-tools").unwrap().version, "1.1.0");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_left_aside_by_a_launcher_closed_halfway_is_put_back() {
+        let d = installed_on("left-aside");
+        std::fs::rename(root(&d).join("example-tools"), aside(&d, "example-tools")).unwrap();
+        restore_aside(&d);
+        assert_eq!(serve(&d, "/example-tools/index.html").status(), 200);
+        assert!(!aside(&d, "example-tools").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_old_folder_left_after_the_new_one_came_in_is_deleted() {
+        let d = installed_on("left-old");
+        std::fs::create_dir_all(aside(&d, "example-tools")).unwrap();
+        restore_aside(&d);
+        assert!(!aside(&d, "example-tools").exists());
+        assert_eq!(manifest(&d, "example-tools").unwrap().version, "1.0.0");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -2159,7 +2444,7 @@ mod tests {
         for min in [env!("CARGO_PKG_VERSION"), "0.1.0", ""] {
             let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": min}).to_string();
             let (d, pkg) = package("older", &json);
-            assert!(unpack(&d, &pkg).is_ok(), "min_launcher {min:?} was refused");
+            assert!(unpack(&d, &pkg, false).is_ok(), "min_launcher {min:?} was refused");
             let _ = std::fs::remove_dir_all(&d);
         }
     }

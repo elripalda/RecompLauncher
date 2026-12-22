@@ -4286,5 +4286,7 @@
  "{console} edition": "طبعة {console}",
  "Also on {consoles}": "متوفرة أيضًا على {consoles}",
  "To play another, use Options → Change Edition…": "لتلعب طبعة أخرى، استخدم الخيارات → تغيير الطبعة…",
- "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…"
+ "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…",
+ "Update Plugins Automatically": "تحديث الإضافات تلقائيًا",
+ "New versions install on their own. One that asks to do more waits for you.": "تُثبَّت الإصدارات الجديدة من تلقاء نفسها. الإصدار الذي يطلب أن يفعل أكثر ينتظرك."
 }
