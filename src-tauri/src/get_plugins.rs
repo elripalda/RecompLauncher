@@ -324,7 +324,8 @@ fn missed_file(err: Error) -> Missed {
     Missed { retry: false, err }
 }
 
-/// A failed install: the launcher's own trouble writing files may pass; a check that failed won't.
+/// A failed install: the launcher's own trouble writing files may pass, and so does a plugin being in
+/// use; a check that failed won't.
 fn missed_install(err: Error) -> Missed {
     Missed { retry: matches!(err, Error::Io(_)), err }
 }
@@ -388,9 +389,83 @@ fn after_read(dir: &Path, list: &List, now: chrono::DateTime<chrono::Utc>) -> (V
     (off, offer)
 }
 
+/// Whether the list's version of a plugin is newer than the one installed.
+fn is_newer(e: &Listed, have: &Manifest) -> bool {
+    !e.version.is_empty() && crate::version_key(&e.version) > crate::version_key(&have.version)
+}
+
+/// What an update asks for that the installed version doesn't, permissions and sites: the player is
+/// asked again, so it never goes in on its own.
+fn asks_more<'a>(e: &'a Listed, have: &Manifest) -> (Vec<&'a String>, Vec<&'a String>) {
+    let permissions = e.permissions.iter().filter(|p| !have.permissions.contains(p)).collect();
+    let sites = e.sites.iter().filter(|s| !have.sites.contains(s)).collect();
+    (permissions, sites)
+}
+
+/// Whether an installed plugin may take the list's version without a press (Update Plugins
+/// Automatically): a newer one, for this launcher, that asks for nothing more.
+fn updates_itself(e: &Listed, have: &Manifest, launcher: &str) -> bool {
+    let (permissions, sites) = asks_more(e, have);
+    is_newer(e, have) && !needs_newer(&e.min_launcher, launcher) && permissions.is_empty() && sites.is_empty()
+}
+
+/// The updates that go in on their own now. None from an expired list, none whose file failed its
+/// checks under this list, and none for a plugin in use: that one waits until its page is closed, or
+/// for the next read of the list.
+fn to_update(dir: &Path, list: &List, now: chrono::DateTime<chrono::Utc>) -> Vec<Listed> {
+    if expired(list, now) {
+        return vec![];
+    }
+    let mut out = vec![];
+    for e in &list.plugins {
+        let Some(have) = installed(dir, &e.id) else { continue };
+        let fits = plugins::runs_here(&e.platforms) && updates_itself(e, &have, env!("CARGO_PKG_VERSION"));
+        if fits && !bad_file(&e.id, list.seq) && !plugins::in_use(&e.id) {
+            out.push(e.clone());
+        }
+    }
+    out
+}
+
+/// Update Plugins Automatically: each update that may go in does, as with the Update button, and the
+/// window hears of it. Called with BUSY held. Nothing while the switch is off.
+async fn update_installed(app: &AppHandle, list: &List) {
+    let st = app.state::<App>();
+    if !st.lib.lock().unwrap().settings.plugins_auto {
+        return;
+    }
+    let mut changed = false;
+    for e in &to_update(&st.dir, list, chrono::Utc::now()) {
+        let from = installed(&st.dir, &e.id).map(|m| m.version).unwrap_or_default();
+        match get(&st.http, &st.dir, list, e, false, Why::AutoUpdate).await {
+            Ok(m) => {
+                crate::trail::note(format!("plugin {}: updated from {from} to {} on its own", m.id, m.version));
+                changed = true;
+            }
+            Err(missed) if !missed.retry => note_bad_file(&e.id, list.seq),
+            // One that didn't come, couldn't be put in place or was in use is tried again next time.
+            Err(missed) => crate::trail::note(format!("plugin {}: not updated on its own: {}", e.id, missed.err)),
+        }
+    }
+    if changed {
+        let _ = app.emit("plugins-changed", ());
+    }
+}
+
+/// Update Plugins Automatically with the list kept here, without waiting for the next check.
+pub(crate) fn update_now(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _one = BUSY.lock().await;
+        let Some(list) = kept(&app.state::<App>().dir) else { return };
+        update_installed(&app, &list).await;
+    });
+}
+
 /// With the catalog's refresh: the list read again; installed versions it pulled turned off once;
-/// default plugins never offered here installed and turned on. The window hears "plugins-changed",
-/// and "plugins-added" with the names of the default plugins added, for its one-time note.
+/// default plugins never offered here installed and turned on; and with Update Plugins Automatically
+/// on, the updates that may go in on their own. The window hears "plugins-changed", and
+/// "plugins-added" with the names of the default plugins added, for its one-time note.
 pub(crate) async fn in_background(app: &AppHandle) {
     let _one = BUSY.lock().await;
     let st = app.state::<App>();
@@ -428,20 +503,32 @@ pub(crate) async fn in_background(app: &AppHandle) {
         let _ = app.emit("plugins-changed", ());
         let _ = app.emit("plugins-added", added);
     }
+    update_installed(app, &list).await;
 }
 
 // ---------- commands ----------
 
+/// The window's plugin pages, each time one opens or closes. An update that waited for a page to
+/// close goes in now.
+#[tauri::command(async)]
+pub fn plugin_pages_open(app: AppHandle, ids: Vec<String>) {
+    if plugins::set_open(ids) {
+        update_now(&app);
+    }
+}
+
+/// The installed version of a plugin. Installed means a saved entry: files a failed save left behind
+/// don't count, so Install stays there to try again.
+fn installed(dir: &Path, id: &str) -> Option<Manifest> {
+    plugins::manifest(dir, id).filter(|_| plugins::has_entry(dir, id))
+}
+
 /// One row of Get Plugins: the list's entry, and how it stands here.
 fn row(dir: &Path, e: &Listed) -> Value {
-    // Installed means a saved entry: files a failed save left behind don't count, so Install stays
-    // there to try again.
-    let have = plugins::manifest(dir, &e.id).filter(|_| plugins::has_entry(dir, &e.id));
+    let have = installed(dir, &e.id);
     let installed = have.as_ref().map(|m| m.version.clone());
-    let update = have.as_ref().is_some_and(|m| !e.version.is_empty() && crate::version_key(&e.version) > crate::version_key(&m.version));
-    // What an update asks for that the installed version doesn't: the player is asked again.
-    let more_permissions: Vec<&String> = have.as_ref().map(|m| e.permissions.iter().filter(|p| !m.permissions.contains(p)).collect()).unwrap_or_default();
-    let more_sites: Vec<&String> = have.as_ref().map(|m| e.sites.iter().filter(|s| !m.sites.contains(s)).collect()).unwrap_or_default();
+    let update = have.as_ref().is_some_and(|m| is_newer(e, m));
+    let (more_permissions, more_sites) = have.as_ref().map(|m| asks_more(e, m)).unwrap_or_default();
     let needs = needs_newer(&e.min_launcher, env!("CARGO_PKG_VERSION"));
     json!({"plugin": e, "kind": plugins::listed_kind(&e.provides), "ours": plugins::ours(&e.id), "installed": installed, "update": update, "needs_newer": needs, "more": {"permissions": more_permissions, "sites": more_sites}})
 }
@@ -461,7 +548,7 @@ pub fn plugin_catalog(st: State<'_, App>) -> Res<Value> {
 }
 
 /// Get Plugins opened, or Check Again: the list read again first, and the versions it pulled
-/// turned off, as the background read does. When it can't be read, the one kept is shown (a bad
+/// turned off, as the background read does; updates that go in on their own follow after the answer. When it can't be read, the one kept is shown (a bad
 /// signature never replaces it).
 #[tauri::command]
 pub async fn plugin_catalog_refresh(app: AppHandle, st: State<'_, App>) -> Res<Value> {
@@ -477,6 +564,7 @@ pub async fn plugin_catalog_refresh(app: AppHandle, st: State<'_, App>) -> Res<V
     if !off.is_empty() {
         let _ = app.emit("plugins-changed", ());
     }
+    update_now(&app);
     Ok(catalog(&st.dir, &built_in_keys(), chrono::Utc::now()))
 }
 
@@ -828,6 +916,90 @@ mod tests {
         install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install).unwrap();
         let list: List = serde_json::from_value(json!({"format": 1, "seq": 2, "expires": "2026-01-01T00:00:00Z", "plugins": [{"id": "example-tools", "pulled": [{"version": "1.0.0", "reason": "It deletes saves."}]}]})).unwrap();
         assert_eq!(after_read_ids(&d, &list).0, vec!["example-tools"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Example Tools 1.0.0 installed, and the versions that go in on their own when the list has it as `listed`.
+    fn updates_with(name: &str, listed: Value, expires: &str) -> Vec<String> {
+        let (d, k) = (tmp(name), signer());
+        let (zip, e) = zip_and_entry("1.0.0");
+        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install).unwrap();
+        let mut entry = json!({"id": "example-tools", "version": "1.1.0"});
+        entry.as_object_mut().unwrap().extend(listed.as_object().unwrap().clone());
+        let list: List = serde_json::from_value(json!({"format": 1, "seq": 2, "expires": expires, "plugins": [entry, {"id": "not-installed", "version": "1.0.0"}]})).unwrap();
+        let got = to_update(&d, &list, chrono::Utc::now()).into_iter().map(|e| format!("{} {}", e.id, e.version)).collect();
+        let _ = std::fs::remove_dir_all(&d);
+        got
+    }
+
+    #[test]
+    fn a_newer_version_goes_in_on_its_own_and_a_plugin_not_installed_doesnt() {
+        assert_eq!(updates_with("auto-newer", json!({}), LATER), vec!["example-tools 1.1.0"]);
+    }
+
+    #[test]
+    fn the_installed_version_isnt_installed_again() {
+        assert!(updates_with("auto-same", json!({"version": "1.0.0"}), LATER).is_empty());
+    }
+
+    #[test]
+    fn a_plugin_with_every_version_pulled_gets_no_update() {
+        assert!(updates_with("auto-pulled", json!({"version": ""}), LATER).is_empty());
+    }
+
+    #[test]
+    fn an_update_with_a_new_permission_waits_for_the_player() {
+        assert!(updates_with("auto-permission", json!({"permissions": ["notify"]}), LATER).is_empty());
+    }
+
+    #[test]
+    fn an_update_with_a_new_site_waits_for_the_player() {
+        assert!(updates_with("auto-site", json!({"sites": ["example.com"]}), LATER).is_empty());
+    }
+
+    #[test]
+    fn an_update_for_a_newer_launcher_waits() {
+        assert!(updates_with("auto-launcher", json!({"min_launcher": "99.0.0"}), LATER).is_empty());
+    }
+
+    #[test]
+    fn an_update_for_another_system_doesnt_go_in() {
+        let other = if cfg!(windows) { "linux" } else { "windows" };
+        assert!(updates_with("auto-system", json!({"platforms": [other]}), LATER).is_empty());
+    }
+
+    #[test]
+    fn nothing_updates_on_its_own_from_an_expired_list() {
+        assert!(updates_with("auto-expired", json!({}), "2026-01-01T00:00:00Z").is_empty());
+    }
+
+    #[test]
+    fn a_plugin_in_use_isnt_updated_on_its_own() {
+        // An id of its own: what's in use is kept for the whole launcher, not for one folder.
+        let d = tmp("auto-in-use");
+        std::fs::create_dir_all(d.join("plugins/working-tools")).unwrap();
+        std::fs::write(d.join("plugins/working-tools/plugin.json"), r#"{"id": "working-tools", "name": "Working Tools", "version": "1.0.0"}"#).unwrap();
+        std::fs::write(d.join("plugins.json"), r#"{"plugins": {"working-tools": {"enabled": true}}}"#).unwrap();
+        let e = Listed { id: "working-tools".into(), version: "1.1.0".into(), ..Default::default() };
+        let list = List { seq: 2, expires: LATER.into(), plugins: vec![e], ..Default::default() };
+        let using = plugins::Downloading::for_plugin("working-tools");
+        assert!(to_update(&d, &list, chrono::Utc::now()).is_empty());
+        drop(using);
+        assert_eq!(to_update(&d, &list, chrono::Utc::now()).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_whose_file_failed_its_checks_waits_for_a_new_list() {
+        let (d, k) = (tmp("auto-bad"), signer());
+        let (zip, mut e) = zip_and_entry("1.0.0");
+        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install).unwrap();
+        e.version = "1.1.0".into();
+        let mut list = List { seq: 9001, expires: LATER.into(), plugins: vec![e], ..Default::default() };
+        note_bad_file("example-tools", 9001);
+        assert!(to_update(&d, &list, chrono::Utc::now()).is_empty());
+        list.seq = 9002;
+        assert_eq!(to_update(&d, &list, chrono::Utc::now()).len(), 1);
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -12112,7 +12112,7 @@ fn update_retry(app: AppHandle) -> Res<()> {
 }
 
 #[tauri::command(async)]
-fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
+fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<()> {
     if settings.library_dir.as_os_str().is_empty() || !settings.library_dir.is_absolute() {
         return Err(Error::Msg("Pick a folder for the library.".into()));
     }
@@ -12122,6 +12122,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     let mut l = st.lib.lock().unwrap();
     let told = l.settings.tray_told;
     let discord_was = l.settings.discord;
+    let plugins_auto_was = l.settings.plugins_auto;
     let libs_were = l.settings.all_libraries();
     // The saves and screenshots folders change only through their own buttons (files move with them).
     let save_dir = l.settings.save_dir.clone();
@@ -12145,6 +12146,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     ech::set_mode(&l.settings.hide_name);
     saves::use_chosen_device(&l.settings.ui);
     let discord_now = l.settings.discord;
+    let plugins_auto_now = l.settings.plugins_auto;
     st.save_held(&l)?;
     usage::forget_unshared(&st.dir, &l.settings);
     // A library added or taken off the list: the backups of the games in it go where they belong
@@ -12159,6 +12161,10 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
     if discord_now != discord_was {
         discord_idle(&st, discord_now);
+    }
+    // Update Plugins Automatically turned on: the updates already out go in now, not at the next check.
+    if plugins_auto_now && !plugins_auto_was {
+        get_plugins::update_now(&app);
     }
     Ok(())
 }
@@ -13715,15 +13721,15 @@ pub fn run() {
                     let _ = std::fs::remove_dir_all(d.join("cache/gamebanana"));
                 });
             }
+            // A plugin update cut off by the launcher closing: the old version is put back before the
+            // window asks which plugins there are.
+            plugins::restore_aside(&dir);
             saves::use_chosen_device(&lib.settings.ui);
             let play = play_arg(&std::env::args().collect::<Vec<_>>()).map(|id| lib.resolve_project_id(&id));
             app.manage(App {
                 dir,
                 http,
                 lib: Mutex::new(lib),
-            // A plugin update cut off by the launcher closing: the old version is put back before the
-            // window asks which plugins there are.
-            plugins::restore_aside(&dir);
                 jobs: Mutex::default(),
                 running: Mutex::default(),
                 pids: Mutex::default(),
@@ -13977,6 +13983,7 @@ pub fn run() {
             plugins::plugin_list,
             get_plugins::plugin_catalog,
             get_plugins::plugin_catalog_refresh,
+            get_plugins::plugin_pages_open,
             get_plugins::plugin_get,
             plugins::plugin_enable,
             plugins::plugin_all_off,
