@@ -10840,9 +10840,13 @@ async function crashModal(p) {
   // Linux: a library the game needs isn't on this PC.
   const noLib = /error while loading shared libraries: ([^\s:]+)/i.exec(said);
   // It needs Python (its setup or a build step runs it), and there isn't one.
-  const python = /could not find python|python was not found|python3? is not recognized|python3?: (?:command )?not found|no python (?:interpreter|installation)|requires python ?3|install python ?3/i.test(said);
-  // A script it runs called a program that isn't installed (cmd's code 9009).
-  const noCmd = !python && (Number(p.code) === 9009 || /is not recognized as an internal or external command/i.test(said));
+  const python = /could not find python|python was not found|python3? is not recognized|python3?: (?:command )?not found|command not found: python3?(?![\w.-])|no python (?:interpreter|installation)|requires python ?3|install python ?3/i.test(said);
+  // A script it runs called a program that isn't installed: cmd's code 9009, or on Linux and Macs
+  // the shell's code 127 with its "command not found" (bash, zsh) or "N: name: not found" (sh).
+  // Only the last lines: a script can carry on after a command it lacks. Not a name with a slash:
+  // sh says "not found" for a missing file too ("run.sh: 1: ./game: not found").
+  const shellNoCmd = Number(p.code) === 127 && /(?:^|[\s:])[^\s:\/]+: command not found\b(?!:)|\bcommand not found: [^\s\/]+(?:\s|$)|: \d+: (?:exec: )?[^:\n\/]+: not found\b/i.test(tail);
+  const noCmd = !python && (Number(p.code) === 9009 || shellNoCmd || /is not recognized as an internal or external command/i.test(said));
   // Vulkan's loader couldn't use the graphics card: an old driver, or an overlay's Vulkan add-on
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);
