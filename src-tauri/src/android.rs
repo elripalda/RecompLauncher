@@ -449,6 +449,12 @@ pub fn sync(st: &App) -> bool {
     find_doors(&by_pkg, &own, &on_device);
     let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
+    let in_library: Vec<String> = {
+        let l = st.lib.lock().unwrap();
+        let games = by_pkg.iter().filter(|(_, e)| l.installed.contains_key(str_of(e, "id")));
+        games.map(|(pkg, _)| pkg.clone()).chain(own.iter().cloned()).collect()
+    };
+    let gone = catalog::android_gone(&in_library, &on_device, installed);
     let mut l = st.lib.lock().unwrap();
     for (pkg, e) in &by_pkg {
         let id = str_of(e, "id");
@@ -473,7 +479,7 @@ pub fn sync(st: &App) -> bool {
                 ..Default::default()
             });
             changed = true;
-        } else if !here && listed && !st.jobs.lock().unwrap().contains_key(id) {
+        } else if gone.contains(pkg) && listed && !st.jobs.lock().unwrap().contains_key(id) {
             if let Some(g) = l.forget(id) {
                 remove_folder(&g.path);
             }
@@ -481,7 +487,7 @@ pub fn sync(st: &App) -> bool {
         }
     }
     for pkg in &own {
-        if !on_device.contains_key(pkg) {
+        if gone.contains(pkg) {
             if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
                 remove_folder(&g.path);
             }

@@ -29,7 +29,7 @@ test('an added app is in the Library as android:<package> and opens by its packa
 
 test('it leaves the Library once uninstalled, and Remove From Library leaves the app on the phone', () => {
   assert.match(rs, /pkgs\.extend\(own\.iter\(\)\.cloned\(\)\);/);
-  assert.match(rs, /for pkg in &own \{\n        if !on_device\.contains_key\(pkg\) \{/);
+  assert.match(rs, /for pkg in &own \{\n        if gone\.contains\(pkg\) \{/);
   assert.match(rs, /if !id\.starts_with\(OWN\) \{\n        let pkg = package_of\(st, id\)\?;\n        call::<Value>\("uninstall"/);
   assert.match(phone, /ownApp\(a\.id\) \? t\('Remove From Library'\) : t\('Uninstall'\)/);
 });
