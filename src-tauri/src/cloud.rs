@@ -1545,7 +1545,8 @@ async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<O
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
-/// this cloud save themselves, over whatever is there.
+/// this cloud save themselves, over whatever is there. `newest`: the cloud's newest copy, which
+/// is `c` itself unless the player picked an older one.
 async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
     let st = app.state::<App>();
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
@@ -1603,14 +1604,16 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     Ok(n)
 }
 
-/// What this PC's note says once a cloud copy is in place. The newest cloud copy is the one this
-/// PC and the cloud agree on, also when an older one was picked on purpose (Saves > Restore):
-/// noted as synced with the older one, Play would take the newest for another PC's newer save
-/// and put it back over the one just picked. As a change here instead, the picked save is kept
-/// and goes up as the newest.
+/// What this PC's note says once a cloud copy is in place. Only the newest one makes this PC and
+/// the cloud agree. An older one was picked on purpose (Saves > Restore) and is a change here,
+/// like one of this PC's own copies (`put_back`): noted as synced with it, Play would put the
+/// newest back over it, and noted as synced with the newest, a save the player may never have
+/// seen would be replaced by the next upload.
 fn note_taken(s: &mut saves::State, taken: &CloudCopy, newest: &CloudCopy) {
-    s.mark_synced(&newest.hash, newest.made, &newest.device);
-    s.last_hash = taken.hash.clone();
+    s.put_back(&taken.hash);
+    if taken.hash == newest.hash {
+        s.mark_synced(&newest.hash, newest.made, &newest.device);
+    }
 }
 
 /// The cloud save that Play puts in place by itself: another PC saved after this one, and nothing
