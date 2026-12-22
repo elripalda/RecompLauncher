@@ -94,6 +94,8 @@ through us, and every release you publish reaches players the next time the laun
   release has counts as your game's name. `launcher` isn't a tool word: many games ship as
   `MyGame-Launcher.exe` or `MyGame-launcher.zip`, so the launcher takes those for the game. Don't
   name a tool only `launcher`; give it one of the tool words.
+  Which file the launcher takes from a release, case by case, is in
+  [release-file-cases.json](release-file-cases.json), which it tests against.
 - **Checked on the way in.** GitHub keeps a SHA-256 of every file you upload, and the launcher
   checks the download against it before installing. You don't have to do anything.
 - **Updates keep what the game made.** An update unpacks over the game's folder, so saves,
