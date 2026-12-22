@@ -540,7 +540,8 @@ mod tests {
             let system = c["system"].as_str().unwrap();
             let arch = if system == "macos" { "arm64" } else { "x64" };
             let picked = pick(&rel, system, arch, c["pattern"].as_str()).map(|a| a.name.as_str());
-            assert_eq!(picked, c["picks"].as_str(), "{}", c["name"]);
+            let expected = c.get("picks").expect("a case says what is picked, null for nothing");
+            assert_eq!(picked, expected.as_str(), "{}", c["name"]);
         }
     }
 
