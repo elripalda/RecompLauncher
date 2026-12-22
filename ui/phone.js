@@ -3405,7 +3405,8 @@
     const link = e.target.closest('.ph-md [data-url]');
     if (link) { e.preventDefault(); return invoke('open_url', { url: link.dataset.url }).catch(fail); }
     const b = e.target.closest('button');
-    if (!b || !root.contains(b) || b.disabled) return;
+    // (The page Big Picture is leaving takes no more taps: bpSwap.)
+    if (!b || !root.contains(b) || b.disabled || b.closest('.ph-bpgone')) return;
     const d = b.dataset;
     // iPhone: the controller prompt closes here and Big Picture opens a moment later (toTV). Its own
     // tab bar stays away from the first of the two, rather than coming back in between.
@@ -3498,6 +3499,7 @@
         return;
       }
       if (n.id === 'ph-v-catalog') return moreGames(n);
+      if (n.closest('.ph-bpgone')) return;
       if (n.classList.contains('ph-bpscroll')) { if (bp) bpScrolled(n); return bpMore(n); }
       if (n === el.sp) { subBar(); moreList(); }
       if (n.id === 'ph-v-home') moreRows(n);
@@ -3837,10 +3839,26 @@
     const hero = el.bpin && $('.ph-bphero', el.bpin), a = appOf(id);
     if (!hero || !a) return bpDraw();
     bp.focus = id;
-    for (const b of $('.ph-bpshelf', hero).children) b.classList.toggle('f', b.dataset.id === id);
+    shelfTo($('.ph-bpshelf', hero), id);
     $('.ph-bpinfo', hero).outerHTML = bpInfo(a);
     bpBg(a);
     bpLight(false);
+  }
+  // The shelf's cover in focus grows and the last one shrinks back. On an iPhone they're laid out as
+  // they end up at once, and drawn from where they were: only moved and scaled, which the graphics chip
+  // does by itself. Their width changing bit by bit (phone.css) laid the shelf out and painted all of
+  // it again on every frame.
+  function shelfTo(shelf, id) {
+    const all = [...shelf.children], glide = IOS && !still() && !!shelf.animate;
+    const was = glide ? all.map((b) => b.getBoundingClientRect()) : [];
+    if (glide) for (const b of all) for (const x of b.getAnimations()) x.cancel();
+    for (const b of all) b.classList.toggle('f', b.dataset.id === id);
+    if (!glide) return;
+    all.map((b) => b.getBoundingClientRect()).forEach((r, i) => {
+      const w = was[i], dx = w.left - r.left;
+      if (!r.width || (Math.abs(dx) < 0.5 && Math.abs(w.width - r.width) < 0.5)) return;
+      all[i].animate([{ transform: `translateX(${dx}px) scale(${w.width / r.width})` }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.3,1.22,.4,1)' });
+    });
   }
   // Library and Catalog: covers in a grid, a few rows at a time. The Catalog narrows by console or
   // by a search.
@@ -4488,6 +4506,7 @@
   function bpTurn(how, draw) {
     const page = el.bpin && $('.ph-bpscroll,.ph-bpmenu', el.bpin);
     if (still() || !page || !page.animate) { draw(); return; }
+    if (IOS) return bpSwap(how, page, draw);
     const ghost = page.cloneNode(true);
     ghost.classList.add('ph-bpghost');
     for (const n of [ghost, ...ghost.querySelectorAll('[data-key],[id]')]) { n.removeAttribute('data-key'); n.removeAttribute('id'); }
@@ -4498,9 +4517,33 @@
     const rows = page.querySelectorAll('.ph-bpline,.ph-bpshelf,.ph-bpchips2'), copies = ghost.querySelectorAll('.ph-bpline,.ph-bpshelf,.ph-bpchips2');
     rows.forEach((r, i) => { if (copies[i]) copies[i].scrollLeft = r.scrollLeft; });
     draw();
+    bpCross(how, ghost, page);
+  }
+  // The page that goes (`gone`) fades and leaves, and the one drawn since comes in.
+  function bpCross(how, gone, page) {
     const fresh = $('.ph-bpscroll,.ph-bpmenu', el.bpin);
-    ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: BP_OUT[how] }], { duration: 150, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove();
+    // An iPhone's goes before the new one shows, so the two are never seen through each other.
+    gone.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: BP_OUT[how] }], { duration: IOS ? 100 : 150, easing: IOS ? 'ease-out' : 'ease-in', fill: 'forwards' }).onfinish = () => gone.remove();
     if (fresh && fresh !== page) fresh.animate(BP_IN[how], { duration: 380, delay: 90, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+  }
+  // An iPhone: the page that goes is the page itself, left where it is, with the next one drawn into
+  // a box of its own under it. Its copy (above) was laid out and painted all over again, pictures and
+  // all, in the same moment as the new page: the change waited for both. The top bar moves over to
+  // the new box, and the light behind the section picked slides on from where it was.
+  function bpSwap(how, page, draw) {
+    const old = el.bpin, box = document.createElement('div'), th = $('.ph-bptabs .th', old);
+    const from = th ? { transform: th.style.transform, width: th.style.width } : null;
+    box.className = 'ph-bpin';
+    box.style.animation = 'none';
+    box.append(...[...old.children].filter((x) => x !== page));
+    old.before(box);
+    // Only a name: any style on it would have the whole page worked out again just to leave.
+    old.classList.add('ph-bpgone');
+    el.bpin = box;
+    draw();
+    const now = from && $('.ph-bptabs .th', box);
+    if (now && now.style.transform !== from.transform) now.animate([from, { transform: now.style.transform, width: now.style.width }], { duration: 460, easing: 'cubic-bezier(.3,1.22,.4,1)' });
+    bpCross(how, old, page);
   }
   function bpTab(i) {
     if (i === bp.tab && !bp.game && !bp.menu) return;
@@ -4676,8 +4719,17 @@
   window.screenSettle = settle;
   // While Big Picture is open, the phone layout under it is out of reach: no focus, no taps, and
   // screen readers don't list its menu and pages as if they were on screen.
+  // On an iPhone it's taken off the page too: its hundred covers stayed decoded and its layers stayed
+  // with the graphics chip the whole time Big Picture covered them. Where each tab was scrolled to is
+  // put back by hand.
+  const underAt = new Map();
   function under(on) {
     for (const x of [$('.ph-base', el.ui), el.mini, el.nav, el.sp, el.so, el.gp, el.edge]) if (x) x.inert = on;
+    if (IOS) {
+      if (on) for (const v of $$('.ph-view', el.pager)) underAt.set(v, v.scrollTop);
+      root.classList.toggle('ph-under', on);
+      if (!on) { for (const [v, y] of underAt) v.scrollTop = y; underAt.clear(); }
+    }
     // Back from Big Picture: what's under the page on top stays out of reach.
     if (!on) hideUnder();
   }

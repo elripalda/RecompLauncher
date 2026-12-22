@@ -503,3 +503,68 @@ test('a setting that finishes saving after the phone layout has closed draws not
   assert.doesNotThrow(() => c.drawSettings());
   assert.equal(drawn, 0);
 });
+
+// ---------- how much the phone-style Big Picture keeps on screen ----------
+const classes = (...names) => { const on = new Set(names); return { on, add: (k) => on.add(k), remove: (k) => on.delete(k), contains: (k) => on.has(k), toggle: (k, v) => { if (v) on.add(k); else on.delete(k); } }; };
+
+test('on an iPhone the phone layout is off the page while its Big Picture is up, and back where it was after', () => {
+  for (const ios of [true, false]) {
+    const views = [{ scrollTop: 300 }, { scrollTop: 0 }], root = { classList: classes() };
+    const c = vm.createContext({ IOS: ios, root, el: { ui: {}, pager: {} }, $: () => null, $$: () => views, hideUnder: () => {} });
+    vm.runInContext(`const underAt = new Map();\n${fn(phone, 'under', '  ')}`, c);
+    c.under(true);
+    assert.equal(root.classList.contains('ph-under'), ios);
+    // Off the page, a list forgets where it was scrolled to.
+    if (ios) views[0].scrollTop = 0;
+    c.under(false);
+    assert.equal(root.classList.contains('ph-under'), false);
+    assert.equal(views[0].scrollTop, 300);
+  }
+});
+
+test('on an iPhone the shelf is laid out once per move, and its covers slide from where they were', () => {
+  for (const ios of [true, false]) {
+    let laid = 0;
+    const cover = (id, i) => {
+      const b = { dataset: { id }, classList: classes(...(id === 'a' ? ['f'] : [])), moves: [], getAnimations: () => [], animate: (frames) => b.moves.push(frames[0].transform) };
+      b.getBoundingClientRect = () => { laid++; return { left: i * 100 + (shelf.children.findIndex((x) => x.classList.contains('f')) < i ? 20 : 0), width: b.classList.contains('f') ? 120 : 100 }; };
+      return b;
+    };
+    const shelf = { children: [], animate: () => {} };
+    shelf.children = ['a', 'b', 'c'].map(cover);
+    const c = vm.createContext({ IOS: ios, still: () => false });
+    vm.runInContext(fn(phone, 'shelfTo', '  '), c);
+    c.shelfTo(shelf, 'b');
+    assert.deepEqual(shelf.children.map((b) => b.classList.contains('f')), [false, true, false]);
+    // The two that change size move; the third stands where it stood.
+    assert.deepEqual(shelf.children.map((b) => b.moves.length), ios ? [1, 1, 0] : [0, 0, 0]);
+    assert.equal(laid, ios ? 6 : 0);
+  }
+});
+
+test('on an iPhone the page that goes is the page itself, not a copy of it, and it is gone when it has faded', () => {
+  const box = (name) => ({ name, children: [], classList: classes(), style: {}, append(...kids) { for (const k of kids) { if (k.box) k.box.children = k.box.children.filter((x) => x !== k); k.box = this; this.children.push(k); } } });
+  const old = box('old'), page = { name: 'page' }, bar = { name: 'bar' };
+  old.append(page, bar);
+  const seen = [];
+  old.before = (b) => seen.push(b);
+  old.animate = () => { const a = {}; old.fade = a; return a; };
+  old.remove = () => { old.removed = true; };
+  const el = { bpin: old }, fresh = { name: 'fresh', animate: () => { fresh.came = true; } };
+  const c = vm.createContext({
+    IOS: true, el, BP_IN: {}, BP_OUT: {}, still: () => false, document: { createElement: () => box('new') },
+    $: (sel, at) => (sel === '.ph-bptabs .th' ? null : at === old ? page : fresh),
+  });
+  page.animate = () => {};
+  vm.runInContext(['bpTurn', 'bpCross', 'bpSwap'].map((f) => fn(phone, f, '  ')).join('\n'), c);
+  let drawnIn = null;
+  c.bpTurn('deep', () => { drawnIn = el.bpin; });
+  assert.equal(drawnIn, seen[0]);
+  assert.notEqual(drawnIn, old);
+  // The bar over the pages moves along; the page that goes stays where it is.
+  assert.deepEqual(drawnIn.children, [bar]);
+  assert.deepEqual(old.children, [page]);
+  assert.ok(old.classList.contains('ph-bpgone') && fresh.came && !old.removed);
+  old.fade.onfinish();
+  assert.ok(old.removed);
+});

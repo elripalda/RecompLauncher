@@ -71,6 +71,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-side .ph-base{transform:translateX(-22%);opacity:.4}
 .ph-pager{position:absolute;inset:0;display:flex;will-change:transform}
 .ph-view.far,.ph-pager.covered .ph-view,#phone.ph-bpon .ph-base{content-visibility:hidden}
+/* iPhone: off the page altogether while Big Picture is up (phone.js under). */
+#phone.ph-under :is(.ph-base,.ph-sp,.ph-so,.ph-gp,.ph-hub,.ph-mini,.ph-nav,.ph-edgehint){display:none}
 .ph-pager.anim{transition:transform 520ms var(--soft)}
 .ph-view{flex:none;width:100%;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 0 var(--pb);scrollbar-width:none;position:relative}
 .ph-ui ::-webkit-scrollbar{display:none}
@@ -1048,6 +1050,15 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 /* Cover Flow doesn't scroll, so it needs no run-out under its last line: on an iPhone that room goes
    to the cover in front. */
 html.ios .ph-bpflow{padding-bottom:calc(var(--sb) + 8px)}
+/* iPhone: what its graphics chip puts together for every frame of Big Picture is kept to what's
+   needed. A phone's screen is drawn at three times the design's size, so a layer over all of it is
+   3.6 million dots. The two shades over the art are one layer, the top bar's is a gradient with
+   nothing blurred behind it (a blur is worked out again on each frame that anything under it moves),
+   and the shelf's covers are moved instead of laid out bit by bit (phone.js shelfTo). */
+html.ios .ph-bp .sc1{background:linear-gradient(180deg,rgba(11,18,32,.6) 0%,rgba(11,18,32,0) 24%,rgba(11,18,32,0) 44%,rgba(11,18,32,.96) 80%),linear-gradient(90deg,var(--bg) 0%,rgba(11,18,32,.86) 30%,rgba(11,18,32,.2) 68%,rgba(11,18,32,0) 100%)}
+html.ios .ph-bp .sc2{display:none}
+html.ios body .ph-bp .ph-bpshade{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;-webkit-mask-image:none;mask-image:none;background:linear-gradient(180deg,rgba(11,18,32,.96) 0%,rgba(11,18,32,.86) 52%,rgba(11,18,32,0) 100%)}
+html.ios .ph-bpshelf button{transition:none}
 .ph-flow{position:relative;flex:1;min-height:0;container-type:size;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
 /* The row's depth matches the full Big Picture's for the cover's size (1200 px for its 346 px case,
    1500 for Flat and Arc). Each cover's place comes from flowPose; the row moves frame by frame. */

@@ -112,9 +112,9 @@ test('moving along Home\'s shelf changes the game above it, not the whole page',
     bp, el: { bpin: {} },
     $: (sel) => (sel === '.ph-bphero' ? hero : sel === '.ph-bpshelf' ? { children: hero.covers } : hero.info),
     appOf: (id) => (['a', 'b', 'c'].includes(id) ? { id } : null), bpInfo: (a) => `info:${a.id}`,
-    bpBg: (a) => seen.art.push(a.id), bpLight: () => { seen.lit++; }, bpDraw: () => { seen.draws++; },
+    bpBg: (a) => seen.art.push(a.id), bpLight: () => { seen.lit++; }, bpDraw: () => { seen.draws++; }, IOS: false, still: () => false,
   });
-  vm.runInContext(fn('bpHomeTo'), c);
+  vm.runInContext(`${fn('bpHomeTo')}\n${fn('shelfTo')}`, c);
   c.bpHomeTo('b');
   assert.equal(bp.focus, 'b');
   assert.deepEqual(hero.covers.map((b) => b.on), [false, true, false]);
