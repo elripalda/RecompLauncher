@@ -1314,7 +1314,7 @@
  "That mod isn't on Thunderstore anymore.": "لم يعد هذا التعديل موجودًا على Thunderstore.",
  "That mod's download isn't on Thunderstore.": "تنزيل هذا التعديل غير موجود على Thunderstore.",
  "That save is back in place.": "تمت استعادة ملف الحفظ.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "هذا ملف AppImage، وعلى Linux يشغّل المشغّل الألعاب من مجلد عادي فقط. أضفه عبر «أحضر ألعابك المعاد تجميعها»، وسيُفك في مكتبة الألعاب المعاد تجميعها لديك.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "هذا ملف AppImage، وعلى Linux يشغّل المشغّل الألعاب من مجلد عادي فقط. أضفه من الإعدادات ← انقل ألعابك، وسيُفك في مكتبة الألعاب المعاد تجميعها لديك.",
  "That's not a Windows program": "هذا ليس برنامج Windows",
  "That's your local build. Take it out of the Library first to install the release.": "هذا إصدارك المحلي. أزله من المكتبة أولًا لتثبيت الإصدار المنشور.",
  "The launcher doesn't know where this game saves": "لا يعرف المشغّل أين تحفظ هذه اللعبة",

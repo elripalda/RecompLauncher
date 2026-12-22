@@ -1314,7 +1314,7 @@
  "That mod isn't on Thunderstore anymore.": "Этого мода больше нет на Thunderstore.",
  "That mod's download isn't on Thunderstore.": "Файла этого мода нет на Thunderstore.",
  "That save is back in place.": "Сохранение возвращено.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "Это AppImage, а в Linux лаунчер запускает игры только из обычной папки. Добавьте его через «Перенести свои рекомпиляции», и он будет распакован в вашу библиотеку рекомпиляций.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "Это AppImage, а в Linux лаунчер запускает игры только из обычной папки. Добавьте его в разделе Настройки → Перенести игры, и он будет распакован в вашу библиотеку рекомпиляций.",
  "That's not a Windows program": "Это не программа для Windows",
  "That's your local build. Take it out of the Library first to install the release.": "Это ваша локальная сборка. Чтобы установить релиз, сначала уберите её из библиотеки.",
  "The launcher doesn't know where this game saves": "Лаунчер не знает, где эта игра хранит сохранения",

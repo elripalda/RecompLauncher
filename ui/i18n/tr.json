@@ -1314,7 +1314,7 @@
  "That mod isn't on Thunderstore anymore.": "Bu mod artık Thunderstore'da yok.",
  "That mod's download isn't on Thunderstore.": "Bu modun indirmesi Thunderstore'da yok.",
  "That save is back in place.": "Kayıt geri yüklendi.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "Bu bir AppImage dosyası ve Linux'ta başlatıcı oyunları yalnızca normal bir klasörden oynatır. Recomp'larınızı getirin ile ekleyin, Recomp Kitaplığınıza açılsın.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "Bu bir AppImage dosyası ve Linux'ta başlatıcı oyunları yalnızca normal bir klasörden oynatır. Ayarlar → Oyunlarınızı getirin bölümünden ekleyin, Recomp Kitaplığınıza açılsın.",
  "That's not a Windows program": "Bu bir Windows programı değil",
  "That's your local build. Take it out of the Library first to install the release.": "Bu sizin yerel derlemeniz. Sürümü yüklemek için önce Kitaplık'tan çıkarın.",
  "The launcher doesn't know where this game saves": "Başlatıcı bu oyunun nereye kaydettiğini bilmiyor",

@@ -1314,7 +1314,7 @@
  "That mod isn't on Thunderstore anymore.": "Mod itu sudah tidak ada di Thunderstore.",
  "That mod's download isn't on Thunderstore.": "Unduhan mod itu tidak ada di Thunderstore.",
  "That save is back in place.": "Save itu sudah dipulihkan.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "Itu AppImage, dan di Linux launcher hanya menjalankan game dari folder biasa. Tambahkan lewat Bawa recomp-mu, lalu game diekstrak ke Pustaka Recomp-mu.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "Itu AppImage, dan di Linux launcher hanya menjalankan game dari folder biasa. Tambahkan lewat Pengaturan → Bawa game-mu, lalu game diekstrak ke Pustaka Recomp-mu.",
  "That's not a Windows program": "Itu bukan program Windows",
  "That's your local build. Take it out of the Library first to install the release.": "Itu build lokalmu. Keluarkan dulu dari Pustaka untuk memasang rilisnya.",
  "The launcher doesn't know where this game saves": "Launcher tidak tahu di mana game ini menyimpan save-nya",

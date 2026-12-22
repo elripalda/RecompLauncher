@@ -1314,7 +1314,7 @@
  "That mod isn't on Thunderstore anymore.": "Mod đó không còn trên Thunderstore.",
  "That mod's download isn't on Thunderstore.": "Bản tải của mod đó không có trên Thunderstore.",
  "That save is back in place.": "Đã khôi phục dữ liệu lưu đó.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "Đó là một tệp AppImage, và trên Linux trình khởi chạy chỉ chạy trò chơi từ một thư mục thường. Hãy thêm nó bằng Mang recomp của bạn vào, nó sẽ được giải nén vào Thư viện Recomp của bạn.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "Đó là một tệp AppImage, và trên Linux trình khởi chạy chỉ chạy trò chơi từ một thư mục thường. Hãy thêm nó trong Cài đặt → Mang trò chơi sang, nó sẽ được giải nén vào Thư viện Recomp của bạn.",
  "That's not a Windows program": "Đó không phải chương trình Windows",
  "That's your local build. Take it out of the Library first to install the release.": "Đây là bản dựng cục bộ của bạn. Hãy gỡ nó khỏi Thư viện trước để cài bản phát hành.",
  "The launcher doesn't know where this game saves": "Trình khởi chạy không biết trò chơi này lưu ở đâu",

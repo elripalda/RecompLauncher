@@ -1314,7 +1314,7 @@
  "That mod isn't on Thunderstore anymore.": "ม็อดนั้นไม่อยู่บน Thunderstore แล้ว",
  "That mod's download isn't on Thunderstore.": "ไฟล์ดาวน์โหลดของม็อดนั้นไม่อยู่บน Thunderstore",
  "That save is back in place.": "กู้คืนเซฟนั้นแล้ว",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "นี่คือไฟล์ AppImage และบน Linux ตัวเปิดเกมจะเล่นเกมจากโฟลเดอร์ธรรมดาเท่านั้น นำเข้ามาด้วย นำ Recomp ของคุณเข้ามา แล้วไฟล์จะถูกแตกไว้ในคลัง Recomp ของคุณ",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "นี่คือไฟล์ AppImage และบน Linux ตัวเปิดเกมจะเล่นเกมจากโฟลเดอร์ธรรมดาเท่านั้น นำเข้ามาที่ การตั้งค่า → นำเกมของคุณมา แล้วไฟล์จะถูกแตกไว้ในคลัง Recomp ของคุณ",
  "That's not a Windows program": "นั่นไม่ใช่โปรแกรมของ Windows",
  "That's your local build. Take it out of the Library first to install the release.": "นี่คือบิลด์ในเครื่องของคุณ นำออกจากคลังก่อนเพื่อติดตั้งรุ่นที่เผยแพร่",
  "The launcher doesn't know where this game saves": "ตัวเปิดเกมไม่รู้ว่าเกมนี้เซฟไว้ที่ไหน",

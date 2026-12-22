@@ -1311,7 +1311,7 @@
  "That mod isn't on Thunderstore anymore.": "Esse mod não está mais no Thunderstore.",
  "That mod's download isn't on Thunderstore.": "O download desse mod não está no Thunderstore.",
  "That save is back in place.": "Os dados salvos foram restaurados.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "Isso é um AppImage, e no Linux o launcher só roda jogos a partir de uma pasta comum. Adicione com Trazer seus recomps e ele é descompactado na sua Biblioteca de recomps.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "Isso é um AppImage, e no Linux o launcher só roda jogos a partir de uma pasta comum. Adicione em Configurações → Traga seus jogos e ele é descompactado na sua Biblioteca de recomps.",
  "That's not a Windows program": "Não é um programa para Windows",
  "That's your local build. Take it out of the Library first to install the release.": "Esse é o seu build local. Remova-o da Biblioteca primeiro para instalar a versão publicada.",
  "The launcher doesn't know where this game saves": "O launcher não sabe onde este jogo salva",

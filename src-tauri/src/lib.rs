@@ -259,7 +259,7 @@ fn block_here<T>(work: impl FnOnce() -> T) -> T {
 }
 
 /// What the player sees when Play gets to an AppImage anyway (a program picked for one start).
-const APPIMAGE_NOT_RUN: &str = "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.";
+const APPIMAGE_NOT_RUN: &str = "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.";
 
 /// What the player sees when a release's AppImage won't unpack and it has no tarball either.
 const NO_PLAIN_BUILD: &str = "The launcher couldn't unpack this game's AppImage, and its release has no other Linux build to use instead. On Linux the launcher plays games only from a plain folder. Pick another version on the game's page, or tell its developer.";
