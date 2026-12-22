@@ -572,10 +572,22 @@
     if (stateOf(a) === 'update') return `<span class="ph-badge"><i class="ph-dot" style="--c:#34F2E8"></i>${esc(t('Update'))}</span>`;
     return '';
   }
+  // How the store checked the file a game has, the one its update gets, or the one Install gets
+  // (app.js scanPill, the desktop's own), as a plain label: rows here are pressed as a whole.
+  // A game the player brought themselves has none. `installed`: the file they have, update or not.
+  function scanOf(a, installed) {
+    const g = S.library[a.id], up = g && !installed && S.updates[a.id];
+    if (a.local || a.soon || a.pc_only || (g && g.local)) return '';
+    const file = up ? nextFile(a.id, up, { update: true }) : g ? haveFile(g) : relFile(a);
+    return scanPill(Object.assign(file, { plain: true }));
+  }
+  // The Safety row's own box, or nothing for a game with no label. It's about the file the game has,
+  // as in the big-screen Big Picture; the update's own is on its row.
+  const safetyFact = (a) => { const pill = scanOf(a, true); return pill ? `<div class="ph-safety"><span>${esc(t('Safety'))}</span>${pill}</div>` : ''; };
   function dlRow(a) {
     const j = jobOf(a.id), paused = stateOf(a) === 'paused';
     const right = paused ? `<button type="button" class="ph-gb op ph-press" data-act="resume" data-id="${esc(a.id)}">${esc(t('Resume'))}</button>` : `<button type="button" class="ph-ibtn solid ph-press" data-act="cancel" data-id="${esc(a.id)}" aria-label="${esc(t('Cancel'))}">${ic('x', 's')}</button>`;
-    return `<div class="ph-lrow ph-dlrow" data-key="d:${esc(a.id)}"><button type="button" class="ph-lmain ph-press" data-open="${esc(a.id)}"><span class="pic">${coverBox(a, 'dim')}<span class="ph-ringp">${ring(a.id, 36)}</span></span><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-bar"><i data-pw="${esc(a.id)}" style="width:${pct(j)}%"></i></span><span class="ph-gsub" data-pt="${esc(a.id)}">${esc(jobText(a.id))}</span></span></button>${right}</div>`;
+    return `<div class="ph-lrow ph-dlrow" data-key="d:${esc(a.id)}"><button type="button" class="ph-lmain ph-press" data-open="${esc(a.id)}"><span class="pic">${coverBox(a, 'dim')}<span class="ph-ringp">${ring(a.id, 36)}</span></span><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-bar"><i data-pw="${esc(a.id)}" style="width:${pct(j)}%"></i></span><span class="ph-gsub" data-pt="${esc(a.id)}">${esc(jobText(a.id))}</span>${S.library[a.id] ? scanOf(a) : ''}</span></button>${right}</div>`;
   }
   function paneDownloads() {
     const ids = uniq([...Object.keys(S.jobs), ...Object.keys(S.paused || {})]);
@@ -589,7 +601,7 @@
   function paneUpdates() {
     const ups = updatesList();
     if (!ups.length) return empty('check', esc(t('Everything is up to date.')));
-    const one = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
+    const one = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')) + scanOf(a), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
     return `<div class="ph-libh"><span class="ph-mut">${esc(tn(ups.length, '1 update ready', '{n} updates ready'))}</span>${ups.length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>${ups.map(one).join('')}`;
   }
   // Saved games this device can get: the ones Saved for Later lists, and the number Account shows.
@@ -994,7 +1006,7 @@
         ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(x)}</span></span>`).join('')}</div></div>` : ''}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
         ${pageRows(a)}
-        ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+        ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}${safetyFact(a)}</div>` : ''}
         ${more.length ? `<div class="ph-more full">${secHead(t('More Like This'))}<div class="ph-hs">${more.map((x) => card(x)).join('')}</div></div>` : ''}
       </div>`;
   }
@@ -1866,8 +1878,9 @@
       const have = !!lib && !!lib.tag && sameTag(x.tag_name, lib.tag);
       const tags = [latest ? `<span class="ph-tag acc">${esc(t('Latest Version'))}</span>` : '', have ? `<span class="ph-tag">${esc(t('Installed'))}</span>` : '', x.prerelease ? `<span class="ph-tag">${esc(t('Pre-release'))}</span>` : ''].join('');
       const can = !have && !a.local && (droid ? apkIn(x, a) : true);
+      const file = a.local || (lib && lib.local) ? '' : have ? scanPill(Object.assign(haveFile(lib), { plain: true })) : can ? scanPill(nextFile(id, x.tag_name, { plain: true })) : '';
       const pick = can ? `<button type="button" class="ph-btn sec wide ph-press" data-act="rel-pick" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${ic('downloads', 's')}${esc(latest ? t('Install This Version') : lib ? t('Go Back to This Version') : t('Install This Version'))}</button>` : '';
-      return `<div class="ph-relx${n ? '' : ' open'}"><button type="button" class="ph-relh ph-press" data-act="rel-t" aria-expanded="${n ? 'false' : 'true'}"><span class="ph-col ph-grow"><b dir="auto">${esc(x.name || x.tag_name)}</b><span class="ph-vtags">${tags}</span><small class="ph-mut">${esc([x.name && x.name !== x.tag_name ? x.tag_name : '', date(x.published_at)].filter(Boolean).join(' · '))}</small></span>${ic('chev', 's chv')}</button>
+      return `<div class="ph-relx${n ? '' : ' open'}"><button type="button" class="ph-relh ph-press" data-act="rel-t" aria-expanded="${n ? 'false' : 'true'}"><span class="ph-col ph-grow"><b dir="auto">${esc(x.name || x.tag_name)}</b><span class="ph-vtags">${tags}${file}</span><small class="ph-mut">${esc([x.name && x.name !== x.tag_name ? x.tag_name : '', date(x.published_at)].filter(Boolean).join(' · '))}</small></span>${ic('chev', 's chv')}</button>
         <div class="ph-relb">${x.body ? `<div class="ph-md md">${md(x.body)}</div>` : `<p class="ph-mut">${esc(t('No notes for this one.'))}</p>`}${pick}</div></div>`;
     };
     const body = !list ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading the releases…'))}</span></div>`
@@ -3195,7 +3208,7 @@
   function bpSide(a) {
     const facts = [[t('Console'), conName(a)], [t('Developer'), devName(a)], [t('Version'), a.version ? String(verText(a.version)) : ''], [t('Size'), sizeOf(a)], [t('Players'), Number(a.players) > 0 ? fmtN(Number(a.players)) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Latest Release'), a.released ? date(a.released) : ''], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : '']].filter(([, v]) => v);
     if (!facts.length) return '';
-    return `<div class="ph-bpside" data-key="side:${esc(a.id)}">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`).join('')}</div>`;
+    return `<div class="ph-bpside" data-key="side:${esc(a.id)}">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`).join('')}${safetyFact(a)}</div>`;
   }
   // Home: the shelf and the focused game, and the rows a press of down away.
   function bpRows() {
@@ -3410,7 +3423,7 @@
   // Downloads: what's coming down now, then the updates ready for the player's games.
   function bpDownloads() {
     const dls = dlIds().map(appOf).filter(Boolean), ups = updatesList();
-    const up = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
+    const up = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')) + scanOf(a), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
     return `<div class="ph-bpscroll" data-key="dl"><div class="ph-bplist">
       <div class="ph-bphead" data-key="dh"><h2>${esc(t('Downloads'))}</h2><span class="ph-mut">${esc(t('Downloads keep going while you browse.'))}</span></div>
       ${dls.length ? dls.map(dlRow).join('') : `<div class="ph-bpempty" data-f data-key="dnone">${ic('downloads')}<span>${esc(t('Nothing is downloading.'))}</span></div>`}
