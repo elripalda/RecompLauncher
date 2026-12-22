@@ -98,6 +98,15 @@ function formValue(body, label) {
   return v === '_No response_' ? '' : v;
 }
 
+// Everything the player wrote under the form's "What happened?", which can have headings of its own:
+// it ends where the form's next field starts. What they pasted isn't their words: a log between
+// ``` lines, and links and attached files (the launcher's exported logs are named after it).
+function whatHappened(body) {
+  const answer = String(body || '').split(/^### What happened\?/mi)[1] || '';
+  const own = answer.split(/^### Your PC/mi)[0];
+  return own.replace(/^```[^]*?^```/gm, '').replace(/!?\[[^\]]*\]\([^)]*\)|https?:\/\/\S+/g, '');
+}
+
 function findGame(issue, apps) {
   const body = String(issue.body || '');
   const byId = body.match(/^- Game: .*\(([a-z0-9][a-z0-9_-]*)\)\s*$/mi);
@@ -169,7 +178,7 @@ async function handle(github, repo, issue, apps, opts, core, cache) {
   if (!opts.marked && !kind) return;
   if (!opts.marked && TEAM.includes(issue.author_association)) return;
   const app = findGame(issue, apps);
-  const note = (String(issue.body || '').match(/\*\*What happened:\*\*([^\n]*)/) || [])[1] || formValue(issue.body, 'What happened\\?');
+  const note = (String(issue.body || '').match(/\*\*What happened:\*\*([^\n]*)/) || [])[1] || whatHappened(issue.body);
   const setupLog = SETUP_LOG.test(String(issue.body || ''));
   if (!opts.marked && (!app || OURS.test(note) || setupLog)) {
     if (!labels.includes(L_LOOK)) await github.rest.issues.addLabels({ ...repo, issue_number: issue.number, labels: [L_LOOK] });
