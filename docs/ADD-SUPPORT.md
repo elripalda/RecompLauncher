@@ -112,7 +112,8 @@ For raw copies, put the file name after
      project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.
 4. **Ship it in every release.** Put `recomplauncher.json` at the top of each release zip, next to
-   the executable, and inside the AppImage at `/recomplauncher.json` if there is one. Update the
+   the executable, and inside the AppImage at `/recomplauncher.json` if there is one. A plain `.exe`
+   can't carry the file: change that release to a zip with both. Update the
    release workflow or packaging script so it's always included. Players only get the file in a
    release: one that's only in the repo does nothing for them. In DEVELOPERS.md: "Where the file
    goes".

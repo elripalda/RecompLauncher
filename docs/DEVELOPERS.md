@@ -224,6 +224,7 @@ The launcher uses the first one it finds:
    type-2 AppImage. It belongs to that exact build and takes precedence over an adjacent file.
 2. **Your release folder.** Put `recomplauncher.json` at the top of your release zip, next to your
    executable. It also provides a fallback for AppImages without valid embedded metadata.
+   A plain `.exe` can't carry the file: ship a zip with both.
 3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
    releases and carries it, so players see what your game does before they download it. It's
    used for exactly that release: an older install that shipped without a file never gets a
@@ -1850,10 +1851,19 @@ Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you c
 
 ## Get listed
 
-Recomps on recomplauncher.com are in the launcher. If yours isn't there yet, [submit it](https://recomplauncher.com/submit?platform=pc)
-with its GitHub repo, and say which parts it supports. A free [developer account](https://recomplauncher.com/developers?signup=1)
-gets it reviewed faster. Already listed and adding `recomplauncher.json`? Nothing to do: the next
-release you publish carries it.
+Recomps on recomplauncher.com are in the launcher. Decomps are welcome too, and so is a clean
+reimplementation: new code that is neither a decomp nor a recomp. If yours isn't there yet:
+
+1. **Make your source public.** The code that builds the program has to be in your public repo.
+2. **Put `recomplauncher.json` in your release first** (see [Where the file goes](#where-the-file-goes)).
+   Without it, players set your game up by hand. A pack needs it: its games come only from there.
+3. **Make a free [developer account](https://recomplauncher.com/developers?signup=1)** and sign in
+   with GitHub. A project on GitHub can't be sent without one. Send it from the GitHub account it
+   belongs to, or from a public member of its organization.
+4. **[Submit it](https://recomplauncher.com/submit?platform=pc)** with its repo.
+
+Already listed and adding `recomplauncher.json`? Nothing to do: the next release you publish
+carries it.
 
 ## How Recommended is picked
 
