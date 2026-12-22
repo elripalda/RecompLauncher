@@ -184,28 +184,26 @@ function pointAt(target, line, { left = 40, width = 200 } = {}) {
   on.mouseover({ target });
   return shown[0];
 }
-// A tile's line, and the tile around it as the pointer finds it from its cover.
-function coverOf(kind) {
-  const tip = { innerHTML: 'the list', classList: { contains: () => false } };
-  const line = { querySelector: () => tip };
-  tip.closest = () => line;
-  const around = { querySelector: () => (kind === 'games' ? tip : null) };
-  return { line, cover: { closest: (sel) => (sel === '.tile' ? around : null) } };
+// What the pointer is over: a tile's line with a list, or the cover above it.
+function tileParts() {
+  const line = { querySelector: () => ({ innerHTML: 'the list', classList: { contains: () => false } }) };
+  line.closest = (sel) => (sel.includes('.tile .con-line.has-tip') ? line : null);
+  return { line, cover: { closest: () => null } };
 }
 
-test('pointing anywhere at a pack\'s tile opens its games', () => {
-  const { line, cover } = coverOf('games');
-  assert.equal(pointAt(cover, line).innerHTML, 'the list');
+test('pointing at the line under a tile\'s name opens its list', () => {
+  const { line } = tileParts();
+  assert.equal(pointAt(line, line).innerHTML, 'the list');
 });
 
-test('pointing at another game\'s cover opens nothing: its list opens from its line', () => {
-  const { line, cover } = coverOf('versions');
+test('pointing at a tile\'s cover opens nothing, so the cover stays in view', () => {
+  const { line, cover } = tileParts();
   assert.equal(pointAt(cover, line), undefined);
 });
 
 test('a list at the window\'s right edge stays inside it', () => {
-  const { line, cover } = coverOf('games');
-  assert.equal(pointAt(cover, line, { left: 950, width: 300 }).style.left, '692px');
+  const { line } = tileParts();
+  assert.equal(pointAt(line, line, { left: 950, width: 300 }).style.left, '692px');
 });
 
 test('on the desktop, a pack\'s page has that line above its name', () => {
@@ -248,7 +246,7 @@ test('a pack on many consoles shows three dots, and its count has no "+N"', () =
   const line = c.consoleLine(c.byId('p'));
   const dots = line.match(/<span class="con-dots">(.*?)<\/span>/)[1];
   assert.equal(dots.match(/class="con-dot"/g).length, 3);
-  assert.match(line, /<span class="con-name">12 Consoles<\/span><span class="con-tip games"/);
+  assert.match(line, /<span class="con-name">12 Consoles<\/span><span class="con-tip"/);
 });
 
 test('Console Labels on Covers: a pack on several consoles wears no one console\'s label', () => {

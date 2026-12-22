@@ -108,7 +108,7 @@ test('a pack on several consoles lists its games on hover or focus, each with it
 test('a pack whose games share one console says its name, and lists its games without repeating it', () => {
   const same = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2', name: 'Guitar Hero II' }] };
   const html = run('tile(same, {})', { same });
-  assert.match(html, /<span class="con-name">PlayStation 2<\/span><span class="con-tip games"/);
+  assert.match(html, /<span class="con-name">PlayStation 2<\/span><span class="con-tip"/);
   assert.deepEqual(rowsOf(html), ['Guitar Hero', 'Guitar Hero II']);
   assert.doesNotMatch(html, /<small>PlayStation 2/);
 });
@@ -175,7 +175,7 @@ test('Big Picture puts the console line between a cover\'s name and its own line
 test('Big Picture\'s focused cover opens its list: it follows the cover the focus ring is on', () => {
   const html = tvPoster(pack);
   // The list sits in the cell right after the cover's button, where the stylesheet opens it for .f.
-  assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip" id="con-\d+">[^]*<span class="con-tip games" role="tooltip">/);
+  assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip" id="con-\d+">[^]*<span class="con-tip" role="tooltip">/);
   const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
   assert.match(css, /\.tv-poster:not\(\.f\)~\.tv-con \.con-tip\{[^}]*clip-path:inset\(50%\)/);
 });

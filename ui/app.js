@@ -1557,16 +1557,7 @@ function focusedConLine() {
 }
 // Off a tile's line, the focused tile (if any) keeps its list.
 const HOVER_LINES = '.tile .con-line.has-tip, .gp-name .con-line.has-tip';
-// The line whose list the pointer opens: the one it's on, or a pack's from anywhere on its tile.
-function hoveredConLine(el) {
-  if (!el.closest) return null;
-  const line = el.closest(HOVER_LINES);
-  if (line) return line;
-  const over = el.closest('.tile');
-  const games = over && over.querySelector('.con-tip.games');
-  return games && games.closest('.con-line');
-}
-document.addEventListener('mouseover', (e) => conPopShow(hoveredConLine(e.target) || focusedConLine()));
+document.addEventListener('mouseover', (e) => conPopShow((e.target.closest && e.target.closest(HOVER_LINES)) || focusedConLine()));
 document.addEventListener('focusin', () => conPopShow(focusedConLine()));
 // Scrolling closes a list opened by the mouse; a focused tile's list moves with it (a controller
 // focuses a tile before it scrolls the tile into view).

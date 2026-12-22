@@ -326,7 +326,7 @@ function packGames(a) {
     const on = own.length ? own : [a.origin];
     return { game: g.name, cons: on, where: many ? on.map(originName).join(' · ') : '' };
   });
-  return { cons, counted: many, label: consoleWords(a), head: '', rows, games: true };
+  return { cons, counted: many, label: consoleWords(a), head: '', rows };
 }
 
 // What a tile's console line says, only from what the catalog sends: a game's console, every
@@ -389,9 +389,7 @@ function consoleLine(a, cls = 'con-line', id = '', where = {}) {
   const tail = rest > 1 ? `<span class="con-row con-rest">${esc(tf('+{n}', { n: rest }))}</span>` : '';
   const hint = ed && ed.hint ? `<span class="con-row con-hint">${esc(ed.hint)}</span>` : '';
   // An editions list ("eds") gets room for a console's whole name: the game's name is what shortens.
-  // A pack's ("games") opens from its whole tile (app.js hoveredConLine).
-  const kind = ed ? ' eds' : m.games ? ' games' : '';
-  const tip = m.rows.length ? `<span class="con-tip${kind}" role="tooltip">${head}${shown}${tail}${hint}</span>` : '';
+  const tip = m.rows.length ? `<span class="con-tip${ed ? ' eds' : ''}" role="tooltip">${head}${shown}${tail}${hint}</span>` : '';
   // The desktop game page's line is a focus stop of its own, so a keyboard opens its list too (a
   // tile's line is inside the tile's button).
   const stop = where.page && !where.tv ? ' tabindex="0"' : '';
