@@ -73,13 +73,14 @@ through us, and every release you publish reaches players the next time the laun
   and then runs it, and what players start never changes ([Ship one program](#releases), like
   [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
   Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
-- **On Linux, a tarball and an AppImage of the same folder.** A `.tar.gz`, `.tar.xz` or `.tar.zst`
-  (for example `MyRecomp-v1.2.0-Linux-x64.tar.xz`). Build it once, portably, so it runs on older
-  systems too: in a GitHub Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK.
-  Then pack that one folder both ways. Either way the game plays from a plain folder (see
-  [AppImages](#appimages)), and players who want a single file to keep get the AppImage. So both
-  have to run from wherever they're unpacked: see
-  [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
+- **On Linux, one AppImage.** Build it portably, so it runs on older systems too: in a GitHub
+  Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK. The launcher unpacks it and
+  plays the game from a plain folder (see [AppImages](#appimages)), so it has to run from wherever
+  it's unpacked: see [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
+  A tarball (`.tar.gz`, `.tar.xz` or `.tar.zst`) is only a backup, for when there's no AppImage or
+  it won't unpack. If you ship one, put `recomplauncher.json` at its top too, and list its program
+  after the AppImage in `start.program` and `prepare.program`:
+  `["MyRecomp-x86_64.AppImage", "MyRecomp"]`.
 - **One folder on top is fine.** A zip with everything inside `MyRecomp-v1.2.0/` is unwrapped, so
   your program lands in the game's folder either way.
 - **Keep extras out of the way.** Files with `debug`, `symbols`, `pdb` or `source` in the name, and
@@ -185,7 +186,7 @@ These workarounds keep coming up. Each one breaks something for players, so a re
 `recomplauncher.json` that uses one is sent back. The way to do it instead is next to each.
 
 - **An installer, or a separate setup program the player has to run.** The launcher never runs an
-  `.msi` or a setup `.exe`, so the game doesn't play by itself. Ship a zip (on Linux, a tarball and
+  `.msi` or a setup `.exe`, so the game doesn't play by itself. Ship a zip or a `.7z` (on Linux,
   an AppImage) with one program that builds from the player's copy if it needs to and then runs
   the game, declared as [`prepare`](#prepare-your-own-setup-step), like LostOdysseyRecomp and
   Longshot. See [Releases that install cleanly](#releases-that-install-cleanly) and
@@ -225,6 +226,7 @@ The launcher uses the first one it finds:
    type-2 AppImage. It belongs to that exact build and takes precedence over an adjacent file.
 2. **Your release folder.** Put `recomplauncher.json` at the top of your release zip, next to your
    executable. It also provides a fallback for AppImages without valid embedded metadata.
+   A plain `.exe` can't carry the file: ship a zip with both.
 3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
    releases and carries it, so players see what your game does before they download it. It's
    used for exactly that release: an older install that shipped without a file never gets a
@@ -282,8 +284,7 @@ a game a launcher looks after:
 - **A mount is read-only and moves.** Every start mounts the image at a new `/tmp/.mount_*` path,
   and nothing can be written there. A game or setup step that writes next to itself (a settings
   file, a cache, a downloaded SDK) stops with "Read-only file system", and a path saved during one
-  run points nowhere the next time. An unpacked folder stays put and can be written to, like your
-  tarball's.
+  run points nowhere the next time. An unpacked folder stays put and can be written to.
 - **Updates, saves and mods need files they can reach.** The launcher updates a game file by file
   and all at once (an update that's cut off leaves the game exactly as it was), keeps a game's
   `{data}`, settings and saves with it, backs saves up and syncs them, and installs mods into the
@@ -291,8 +292,7 @@ a game a launcher looks after:
 - **Nothing to mount, nothing left behind.** Play starts the game straight away, with no mount
   first, and a crash never leaves a mount hanging.
 
-So your AppImage is, for the launcher, a way to ship the same folder as your tarball. It has to run
-from that folder: see [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
+So your AppImage is, for the launcher, a way to ship a folder. It has to run from that folder: see [Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked).
 
 - The AppImage's contents (`AppRun`, `usr/`, the `.desktop` file, an embedded
   `recomplauncher.json`) become the game's folder.
@@ -362,8 +362,7 @@ says they're the same.
 
 #### Your AppImage has to run unpacked
 
-Pack the same folder as your tarball, and make sure it runs from wherever it's unpacked. If your
-tarball does, the AppImage made from the same folder does too.
+Make sure the folder you pack into your AppImage runs from wherever it's unpacked.
 
 Try it the way the launcher runs it, from a terminal in some other folder:
 
@@ -388,7 +387,8 @@ Start any program your `recomplauncher.json` names inside the AppImage the same 
   that moves itself to `~/.local/share` keeps its build, settings and saves outside the launcher's
   folder, and starts differently depending on how it's started. Write where
   [Where your game writes](#where-your-game-writes) says.
-- **Keep links relative and inside the AppImage.** Ones that point out of it are left out.
+- **Keep links relative and inside the AppImage.** One that points out of it is kept as you packed
+  it, but it only works if your `AppRun` brings along what it points at.
 
 ### Mac apps
 
@@ -966,7 +966,7 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   `<recomp id>--<id>`, used for its achievements, play time and links
   (`recomplauncher://game/<recomp id>--<id>`). Once players have it, keep each id: a changed id
   is a new game to them. When recomplauncher.com already lists your games, use the ids it shows.
-- `name`: shown on its tile.
+- `name`: shown on its tile. Keep it to 120 characters: recomplauncher.com cuts off the rest.
 - `args`: added after `start.args` when this game is played. Without them Play opens your own
   menu, and the tile says to pick the game there. They can carry this game's files with
   `{input:id}`, and the [paths](#paths) like `{data}` and `{install}`, as `start.args` can; an
@@ -996,11 +996,9 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 - `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
   another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
-With one game or none, the release shows as one game, as before. Put the list in your own file:
-recomplauncher.com reads it from your release, and the launcher uses that list. While a release
-has no list, recomplauncher.com may keep one for it, but only as a stopgap. That list can't make
-a game an edition of another (`edition_of` counts only in your own file), and it can fall behind
-your releases. Launchers older than 0.90 Beta 36 skip the list and show one tile.
+With one game or none, the release shows as one game, as before. Put the list in
+the file in your release: a pack's games come only from there. Launchers older than 0.90 Beta 36
+skip the list and show one tile.
 
 #### Editions: one game for several consoles
 
@@ -1025,9 +1023,8 @@ another edition), and each edition has its own `console`, a different one each. 
 stands for the whole game: the launcher keeps the player's pick under it. Once the game is out, keep
 that id: don't rename or drop the first entry, and add new editions after it. An `edition_of` that
 doesn't fit (an id that isn't in your list, a missing `console`, two editions for the same console)
-is left out, and its entry shows as a game of its own; the developer tools say why. Only
-your own list groups editions, never the one on recomplauncher.com. Launchers older than 0.95 Beta 2
-show each edition as a game of its own.
+is left out, and its entry shows as a game of its own; the developer tools say why. Launchers older
+than 0.95 Beta 2 show each edition as a game of its own.
 
 ### `system`: what your game needs from the PC
 
@@ -1703,11 +1700,21 @@ Only a file with `dumps` is read whole on setup: the launcher compares its CRC32
 package isn't read just to set it up. Take the values from Redump. A copy that doesn't match still works; the player just doesn't get the badge.
 
 A `.cue`, `.gdi` or `.m3u` copy is read through its data tracks, in disc order, not as the sheet
-file: the size is their total and the CRC32 is of their bytes one after the other. On a disc
-with one data track (most PlayStation discs) those are Redump's values for the track. Redump
-lists each track by itself, so for a disc with several data tracks (Dreamcast), join them in disc
-order and take the size and CRC32 of the result. Audio tracks aren't part of it. A sheet whose
-tracks aren't beside it can't be read whole, so it can't be matched.
+file: the size is their total and the CRC32 is of their bytes one after the other. What you enter
+depends on how the copy is kept:
+
+- **One `.bin` per track:** audio tracks aren't part of it. On a disc with one data track (most
+  PlayStation discs), enter Redump's values for that track. Redump lists each track by itself, so
+  for a disc with several data tracks (Dreamcast), join them in disc order and take the size and
+  CRC32 of the result.
+- **Data and music in one `.bin`:** the whole `.bin` counts, music included, so Redump's values for
+  the data track never match it. Give such a copy an entry of its own, with the size and CRC32 of
+  the whole `.bin`. To get them, join all of Redump's tracks in disc order, music too.
+
+A sheet whose tracks aren't beside it can't be read whole, so it can't be matched.
+
+Here the first entry is for a copy with one `.bin` per track, and the second for the same disc in
+one `.bin`:
 
 ```json
 {
@@ -1715,7 +1722,10 @@ tracks aren't beside it can't be read whole, so it can't be matched.
   "label": "Your dump of the USA release: pick the .cue file, with its .bin tracks beside it.",
   "formats": [{ "type": "file" }],
   "check": { "iso9660": "SLUS_007.97" },
-  "dumps": [{ "name": "USA", "size": 516237312, "crc32": "d1c2e3f4" }]
+  "dumps": [
+    { "name": "USA", "size": 516237312, "crc32": "d1c2e3f4" },
+    { "name": "USA", "size": 729120000, "crc32": "a5b6c7d8" }
+  ]
 }
 ```
 
@@ -1807,7 +1817,7 @@ What makes a recomp easy to play, wherever players get it from. Nothing here is 
 | GameCube, Wii | RVZ, ISO, GCZ (and WBFS for Wii) |
 | N64 | .z64, .n64 and .v64 (any byte order), zipped |
 | NES, SNES, GB, GBA, DS | the ROM, or zipped |
-| Switch (both consoles) | NUP first, the preferred format (no keys needed; see below), and on the original Switch NSP and XCI with the player's keys, not only extracted exefs/romfs |
+| Switch (both consoles) | NUP first, the preferred format (no keys needed; see below), and for Switch, NSP and XCI with the player's keys (NSZ and XCZ too, if your recomp can read them), not only extracted exefs/romfs |
 | Xbox | ISO (XISO), or an extracted folder |
 | Xbox 360 | ISO, or an extracted folder with default.xex |
 
@@ -1821,6 +1831,8 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 
 Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you can read it.
 
+An `.nsz` is a compressed NSP and an `.xcz` a compressed XCI. If your recomp can read them, list them with the other two: `"extensions": ["xci", "nsp", "xcz", "nsz"]`. An input that lists only `xci` and `nsp` is never offered a player's `.nsz` or `.xcz`, and turns one away when it's picked.
+
 **Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP and XCI, for example; a `.nup` is unencrypted and needs none), read the player's own keys from a file they point to, with an option like `--prod-keys <path>`. Then a launcher can pass the keys file the player picked for your game (RecompLauncher asks for it only for the formats whose `requires` names it), instead of the player copying it into your folder. Never ship keys yourself.
 
 **Check the copy, then say what's wrong.** If you know the good dumps (from [Redump](http://redump.org) or [No-Intro](https://no-intro.org)), check against them. When a file is wrong, say why in one line ("This is the PAL version. The recomp needs the USA one.") instead of crashing later.
@@ -1831,7 +1843,7 @@ Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you c
 
 - **Tag every release with a version** (`v1.2.0`) and attach the builds to the GitHub release, not just to the README or Actions.
 - **Ship one program, and keep it the one players start.** Don't ship a builder that makes the game's program. If the game has to be built on the player's PC, the program you ship (`MyRecomp.exe`) builds it and then runs it, and the player never sees the built binary. Don't name it "builder", "compiler" or the like, and never change what the player starts after the build: `start.program`, their shortcut and their Steam entry stay on the program you shipped. [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json) works this way: `LostOdysseyRecomp.exe --prepare-content` is its setup step, and the same `LostOdysseyRecomp.exe` is the game.
-- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
+- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux AppImage that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
 - **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck.
 - **Say what changed** in the release notes, even in one line.
 
@@ -1853,10 +1865,22 @@ Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you c
 
 ## Get listed
 
-Recomps on recomplauncher.com are in the launcher. If yours isn't there yet, [submit it](https://recomplauncher.com/submit?platform=pc)
-with its GitHub repo, and say which parts it supports. A free [developer account](https://recomplauncher.com/developers?signup=1)
-gets it reviewed faster. Already listed and adding `recomplauncher.json`? Nothing to do: the next
-release you publish carries it.
+Recomps on recomplauncher.com are in the launcher. Decomps are welcome too, and so is a clean
+reimplementation: new code that is neither a decomp nor a recomp. If yours isn't there yet:
+
+1. **Make your source public.** All the code that builds the program has to be in your public git
+   repo, as normal files. A source zip doesn't count, not in the release and not in the repo.
+   Any license is fine. We ask for one, but don't require it. What counts, and why we ask this, is in
+   [Why We Only List Open Source Projects](OPEN-SOURCE.md).
+2. **Put `recomplauncher.json` in your release first** (see [Where the file goes](#where-the-file-goes)).
+   Without it, players set your game up by hand. A pack needs it: its games come only from there.
+3. **Make a free [developer account](https://recomplauncher.com/developers?signup=1)** and sign in
+   with GitHub. A project on GitHub can't be sent without one. Send it from the GitHub account it
+   belongs to, or from a public member of its organization.
+4. **[Submit it](https://recomplauncher.com/submit?platform=pc)** with its repo.
+
+Already listed and adding `recomplauncher.json`? Nothing to do: the next release you publish
+carries it.
 
 ## How Recommended is picked
 
@@ -1933,9 +1957,9 @@ The launcher has tools for this. In Settings, open Developers and turn on Develo
 Add `"name"` to your file and the local build goes by that name.
 
 If you'd rather check a release the way players get it, install it from the Catalog and open its
-page. A file the launcher can't read is skipped, and the built-in one (if any) is used instead.
+page. A file the launcher can't read is skipped whole, and the Launcher Support box says so.
 
-Stuck, or want us to write the file with you? Open an issue, or send us your file.
+Stuck? Open an issue and we'll help.
 
 ## Achievements
 
