@@ -5,28 +5,48 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// A copy read whole, with no errors: which file, as it was then, and its checksum.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
-pub struct CopyCheck {
+/// One file read whole, as it was then.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckFile {
     pub path: PathBuf,
     pub size: u64,
     /// Its modified time, in seconds.
     pub modified: i64,
+}
+
+impl CheckFile {
+    /// The file as it is now: None when it can't be read.
+    pub fn stamp(path: &Path) -> Option<Self> {
+        let m = std::fs::metadata(path).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+        Some(CheckFile { path: path.to_path_buf(), size: m.len(), modified: t })
+    }
+
+    /// Whether `path` is this file, unchanged since.
+    fn is(&self, path: &Path) -> bool {
+        self.path == path && Self::stamp(path).is_some_and(|now| now.size == self.size && now.modified == self.modified)
+    }
+}
+
+/// A copy read whole, with no errors: the files it was read from, as they were then, and the
+/// CRC32 of their bytes, in order. A sheet is read through its data tracks, so those are the
+/// files; any other copy is its one file.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct CopyCheck {
+    /// Empty for a record from before they were kept: that copy is read once more.
+    #[serde(default)]
+    pub files: Vec<CheckFile>,
     pub crc32: String,
 }
 
 impl CopyCheck {
-    /// The file as it is now: None when it can't be read.
-    pub fn stamp(path: &Path) -> Option<(u64, i64)> {
-        let m = std::fs::metadata(path).ok()?;
-        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
-        Some((m.len(), t))
-    }
-
-    /// Its checksum, when `path` is the file it read and it hasn't changed since.
-    pub fn still(&self, path: &Path) -> Option<&str> {
-        let (size, modified) = Self::stamp(path)?;
-        (self.path == path && self.size == size && self.modified == modified).then_some(self.crc32.as_str())
+    /// Its checksum, when `files` (what the copy is read from, in order: a sheet's data tracks, or
+    /// the file itself) are the files it read and none has changed since.
+    pub fn still(&self, files: &[PathBuf]) -> Option<&str> {
+        if files.is_empty() || files.len() != self.files.len() {
+            return None;
+        }
+        self.files.iter().zip(files).all(|(was, now)| was.is(now)).then_some(self.crc32.as_str())
     }
 }
 
@@ -1702,6 +1722,28 @@ mod tests {
         assert!(d.join("library.broken.json").is_file());
     }
 
+    #[test]
+    fn a_copy_check_without_its_files_loads_and_counts_as_not_read() {
+        let d = std::env::temp_dir().join(format!("rl-lib-old-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let copy = d.join("game.iso");
+        std::fs::write(&copy, b"disc bytes").unwrap();
+        let read = CheckFile::stamp(&copy).unwrap();
+        let saved = serde_json::json!({ "format": crate::library_convert::FORMAT, "installed": { "z": {
+            "id": "z", "name": "Z", "tag": "v1", "path": d.join("Z"), "played_secs": 40,
+            "input_checks": { "game": { "path": read.path, "size": read.size, "modified": read.modified, "crc32": "0011aabb" } }
+        } }, "settings": { "library_dir": d, "setup_done": true } });
+        std::fs::write(d.join("library.json"), saved.to_string()).unwrap();
+
+        let l = Library::load(&d);
+        assert!(!d.join("library.broken.json").exists());
+        let z = &l.installed["z"];
+        assert_eq!((z.name.as_str(), z.tag.as_str(), z.played_secs), ("Z", "v1", 40));
+        assert_eq!(z.input_checks["game"].still(&[copy]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// A data folder with a library of one game, "z", saved the usual way.
     fn saved_library(name: &str) -> (PathBuf, Vec<u8>) {
         let d = std::env::temp_dir().join(format!("rl-lib-{name}-{}", std::process::id()));
@@ -1939,19 +1981,42 @@ mod copy_check_tests {
         std::fs::create_dir_all(&d).unwrap();
         let nup = d.join("game.nup");
         std::fs::write(&nup, b"package").unwrap();
-        let (size, modified) = CopyCheck::stamp(&nup).unwrap();
-        let check = CopyCheck { path: nup.clone(), size, modified, crc32: "e0f3ccfa".into() };
-        assert_eq!(check.still(&nup), Some("e0f3ccfa"));
+        let check = CopyCheck { files: vec![CheckFile::stamp(&nup).unwrap()], crc32: "e0f3ccfa".into() };
+        assert_eq!(check.still(&[nup.clone()]), Some("e0f3ccfa"));
         // Another file, even with the same size and time.
         let other = d.join("other.nup");
         std::fs::write(&other, b"package").unwrap();
-        assert_eq!(check.still(&other), None);
+        assert_eq!(check.still(&[other]), None);
         // The same file, changed: read again.
         std::fs::write(&nup, b"a longer package").unwrap();
-        assert_eq!(check.still(&nup), None);
+        assert_eq!(check.still(&[nup.clone()]), None);
         // Gone: nothing to go by.
         std::fs::remove_file(&nup).unwrap();
-        assert_eq!(check.still(&nup), None);
+        assert_eq!(check.still(&[nup]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_sheet_is_counted_by_its_data_tracks_not_by_the_cue() {
+        // A .cue is checked through its data tracks: those are the files it remembers, so an
+        // identical .cue in another folder doesn't bring its different track along.
+        let d = std::env::temp_dir().join(format!("rl-copy-check-sheet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let cue = d.join("game.cue");
+        let track = d.join("game (Track 1).bin");
+        std::fs::write(&cue, "FILE \"game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n").unwrap();
+        std::fs::write(&track, b"disc bytes").unwrap();
+        let check = CopyCheck { files: vec![CheckFile::stamp(&track).unwrap()], crc32: "1234abcd".into() };
+        assert_eq!(check.still(&[track.clone()]), Some("1234abcd"));
+        // The .cue alone wasn't read.
+        assert_eq!(check.still(&[cue.clone()]), None);
+        // Not the files it read: one more, or none.
+        assert_eq!(check.still(&[track.clone(), cue]), None);
+        assert_eq!(check.still(&[]), None);
+        // The track changed: read again.
+        std::fs::write(&track, b"disc bytes, damaged").unwrap();
+        assert_eq!(check.still(&[track]), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
