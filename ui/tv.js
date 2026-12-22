@@ -3838,6 +3838,10 @@
   // Only the two panes' opacity changes while it does, which the graphics chip does on its own; the
   // colours that come with the page wait until it's in (setTone).
   const REVEAL_MS = 180;
+  // How long the old page's rows and hints take to go, and how much of that the new page waits for: the two
+  // are never read through each other. The old page's art stays under the new one until it's in, so
+  // nothing blinks dark between them.
+  const CLEAR_MS = 90, CLEAR_LEAD = 60;
   // How much a page being got ready shows: none that can be seen, but not none at all, so that it's
   // painted while it waits. At no opacity its pane wasn't painted until it began to show, a whole
   // screen of painting in the first frame of its fade.
@@ -3861,11 +3865,12 @@
       R.started = true;
       TV.revealing = true;
       // A refresh of the page waits until it's in (draw).
-      TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + REVEAL_MS + 60);
+      TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + CLEAR_LEAD + REVEAL_MS + 60);
       R.pane.style.opacity = '';
-      const show = R.show = R.pane.animate([{ opacity: HELD }, { opacity: 1 }], { duration: REVEAL_MS, easing: 'ease-out' });
-      // The old page is gone a little sooner, so the two show through each other only briefly.
-      R.under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: Math.round(REVEAL_MS * 0.7), easing: 'ease-out', fill: 'forwards' });
+      // The rows are on a layer of their own already (tv.css .tv-scroll), so this paints nothing again.
+      for (const x of [$('.tv-scroll', old), $('.tv-hints', old)]) if (x) x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_MS, easing: 'ease-out', fill: 'forwards' });
+      const show = R.show = R.pane.animate([{ opacity: HELD }, { opacity: 1 }], { duration: REVEAL_MS, delay: CLEAR_LEAD, easing: 'ease-out', fill: 'backwards' });
+      R.under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_LEAD + REVEAL_MS, easing: 'ease-in', fill: 'forwards' });
       show.onfinish = show.oncancel = () => revealEnd(R);
       R.onShown();
     });
@@ -5129,10 +5134,19 @@
   // The core says so before it opens a controller, so the window is out before the controller
   // sends anything.
   const padsHeard = T.event.listen('pads-window-off', ({ payload }) => { padsSaid = !!payload; padsChanged(); });
-  let polling = false;
+  let polling = false, padTimer = 0;
   function padsChanged() {
     if (polling || leaveToCore() !== false || !navigator.getGamepads) return;
     polling = true;
+    pollPads();
+  }
+  // How long until the controllers are read again. An iPhone or iPad with none looks twice a second,
+  // not sixty times: every look keeps its processor awake, and the page hears of a controller as it
+  // connects anyway (listenForPads), which reads it at once.
+  const padWait = () => (!document.hasFocus() || S.away || (ios() && !padHere()) ? 500 : TV.on ? 16 : 33);
+  function padsNow() {
+    if (!polling) return;
+    clearTimeout(padTimer);
     pollPads();
   }
   // What the window saw of the controllers is out of date once the core has read them: a Menu press
@@ -5164,7 +5178,7 @@
   }
   function pollPads() {
     if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; leftToCore(); return; }
-    setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
+    padTimer = setTimeout(pollPads, padWait());
     // A Menu hold counts only if it's watched whole, like the core's: while the window isn't reading
     // (no focus, minimized, a game reading the controller) it sees no press start or end, so it
     // starts over, and a Menu already down when it reads again isn't timed.
@@ -5403,6 +5417,7 @@
   function listenForPads() {
     if (window.__RL_OS__ !== 'android' && window.__RL_OS__ !== 'ios') return;
     addEventListener('gamepadconnected', () => {
+      if (ios()) padsNow();
       if (!mobile() || TV.on || !window.phoneOn || !window.phoneOn()) return;
       if (window.phonePadHello) return window.phonePadHello();
       if (phoneBp()) phoneBp().enter(true); else enter();

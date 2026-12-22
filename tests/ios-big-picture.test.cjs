@@ -58,7 +58,7 @@ test('everywhere else controllers are told apart as before', () => {
 // The page's own reading of controllers (pollPads), with one controller named `id`.
 async function reader(os, id, { plugged = true } = {}) {
   let time = 0, here = plugged;
-  const timers = [], presses = [];
+  const timers = [], presses = [], waits = [];
   const gp = { index: 0, id, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
   const c = vm.createContext({
     S: { settings: {}, running: new Set() }, TV: { on: false }, padsWindowOff: false, padsSaid: null, padsAnswer: Promise.resolve(false),
@@ -67,12 +67,13 @@ async function reader(os, id, { plugged = true } = {}) {
     T: { event: { listen: () => Promise.resolve(() => {}) } },
     window: { addEventListener: () => {} },
     navigator: { getGamepads: () => (here ? [gp] : []) }, document: { hasFocus: () => true },
-    performance: { now: () => time }, setTimeout: (f) => timers.push(f),
+    performance: { now: () => time }, setTimeout: (f, ms) => { waits.push(ms); return timers.push(f); }, clearTimeout: () => timers.pop(),
+    padHere: () => here,
     pad: (b, kind) => presses.push(`${b}:${kind}`),
   });
   vm.runInContext(tv.slice(tv.indexOf('  const STD = '), tv.indexOf('  // F11 switches')), c);
   for (let i = 0; i < 5; i++) await tick();
-  return { gp, presses, tick() { time += 33; timers.shift()(); }, plug() { here = true; } };
+  return { gp, presses, waits, timers, tick() { time += 33; timers.shift()(); }, plug() { here = true; }, now: () => c.padsNow() };
 }
 
 test('a Nintendo controller\'s A is A on an iPhone, which already goes by what is printed on the buttons', async () => {
@@ -102,6 +103,18 @@ test('on an iPhone the press that shows a controller to the page only says it is
   c.gp.buttons[0].pressed = true;
   c.tick();
   assert.deepEqual(c.presses, ['a:xbox']);
+});
+
+test('an iPhone with no controller looks for one twice a second, and reads one as soon as it connects', async () => {
+  const c = await reader('ios', 'Xbox Wireless Controller', { plugged: false });
+  c.tick();
+  assert.deepEqual(c.waits, [500, 500]);
+  c.plug();
+  c.now();
+  assert.equal(c.waits.at(-1), 33);
+  assert.equal(c.timers.length, 1, 'one look waiting, not two');
+  // Android reads at the same pace with one or without, as before.
+  assert.deepEqual((await reader('android', 'Pad', { plugged: false })).waits, [33]);
 });
 
 test('on Android that press counts, as before', async () => {

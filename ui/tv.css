@@ -938,6 +938,9 @@ body.light .tv-flow-det.pill i{background:rgba(11,18,32,.18)}
 .tv-btn{background:rgba(var(--tvrgb),.82)}
 .tv-hints{background:rgba(var(--tvrgb),.92)}
 .tv-ambient i{will-change:transform}
+/* An iPhone or iPad with the backdrop standing still (Lighter, which Big Picture is there): one
+   picture under the pages, not a layer for each light, some of them four screens large. */
+html.ios body.lighter .tv-ambient i{will-change:auto}
 
 .tv-heart{display:inline-flex;align-items:center;gap:8px}
 .tv-qrs{gap:32px}

@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const HELD =') + line('const nextFrames =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'liftThenShow'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const nextFrames =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'liftThenShow'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -63,7 +63,7 @@ function page(os, pictures = []) {
     TV: { on: true, booting: false, flying: false, view: 'home', back: [], enter: null },
     root: P.root, document: { createElement: () => { const el = new El(P); el.imgs = pictures; return el; }, body: { classList: { contains: () => false } } },
     stage: () => stages().find((s) => !s.cls.has('leaving')) || null,
-    $: () => null, $$, CSS: { escape: (x) => x },
+    $: (q, el) => (q === '.tv-scroll' ? el.rows || null : null), $$, CSS: { escape: (x) => x },
     VIEWS: { home: () => '<p>Home</p>', library: () => '<p>Library</p>', soon: () => '<p>Soon</p>' }, pageHome: () => '<p>Home</p>',
     GAMEVIEWS: ['game'], focused: () => null, focus() {}, expandLib() {}, ambient() {}, morph() {}, fit() {}, fitAll() {}, setScroll() {},
     movePill() {}, moveTabPill() {}, sponsWatch() {}, libTone: () => null, calm: () => false, cpuDraw: () => false,
@@ -75,6 +75,7 @@ function page(os, pictures = []) {
   // Home, on screen.
   const home = new El(P);
   home.className = 'tv-stage';
+  home.rows = new El(P);
   P.root.put(home, 0);
   return { c, P, stages, home };
 }
@@ -112,6 +113,13 @@ test('an iPhone shows the new page once its pictures on screen are decoded, then
   assert.deepEqual(plain(pane(fresh).anims.map((a) => a.frames)), [[{ opacity: 0.001 }, { opacity: 1 }]]);
   assert.deepEqual(plain(pane(home).anims.map((a) => a.frames)), [[{ opacity: 1 }, { opacity: 0 }]]);
   assert.equal(pane(fresh).style.opacity, '');
+  // The old page's rows are as good as gone by the time the new page's can be read.
+  const [rows] = home.rows.anims, [show] = pane(fresh).anims, [under] = pane(home).anims;
+  assert.deepEqual(plain(rows.frames), [{ opacity: 1 }, { opacity: 0 }]);
+  assert.ok(rows.opts.duration - show.opts.delay <= 40);
+  assert.equal(show.opts.fill, 'backwards', 'not showing until its turn');
+  // Its art stays under the new page until that one is in.
+  assert.equal(under.opts.duration, show.opts.delay + show.opts.duration);
   assert.ok(c.TV.revealing);
   pane(fresh).anims[0].finish();
   assert.deepEqual(stages(), [fresh]);
