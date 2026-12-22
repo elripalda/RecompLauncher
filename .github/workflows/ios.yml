@@ -19,7 +19,6 @@ on:
   push:
     branches:
       - claude/project-thread-anblte-ios-beta
-      - claude/project-thread-anblte-ios-bpfix
   pull_request:
     paths:
       - .github/workflows/ios.yml

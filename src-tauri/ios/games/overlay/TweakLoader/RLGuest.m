@@ -1,0 +1,182 @@
+// RecompLauncher's part in a running game: the way back to the launcher, how long it was played,
+// and whether it ended by itself. Loaded into each game with LiveContainer's own parts.
+//
+// iOS gives the launcher and the game one icon between them. While a game is on, tapping that icon
+// brings the game back, so the game then shows a button for the launcher for a few seconds.
+
+@import UIKit;
+@import Darwin;
+#import "../LiveContainer/LCSharedUtils.h"
+#import "../LiveContainer/utils.h"
+
+@interface RLGuest : NSObject
++ (void)goBack;
++ (void)keepLink:(NSURL *)url;
+@end
+
+static NSDictionary *launch;
+static NSString *sessionPath, *linkPath;
+static double played, since;
+static BOOL left, over;
+static UIView *shown;
+
+static double now(void) { return NSDate.date.timeIntervalSince1970; }
+
+// Where the game is, for the launcher's next start (RLGames status).
+static void note(NSString *state) {
+    if (!launch || over) return;
+    double sum = played + (since ? now() - since : 0);
+    [@{ @"state": state, @"played": @((long long)sum), @"last": @((long long)now()) } writeToFile:sessionPath atomically:YES];
+}
+
+static void hide(UIView *view) {
+    if (!view) return;
+    if (shown == view) shown = nil;
+    [UIView animateWithDuration:.28 animations:^{
+        view.alpha = 0;
+        view.transform = CGAffineTransformMakeTranslation(0, -18);
+    } completion:^(BOOL done) { [view removeFromSuperview]; }];
+}
+
+// A small pill of iOS's own glass at the top of the game. A line of its own in the game's window
+// and not a window: a second window would answer for the game which way the screen may turn.
+static void show(NSString *text, BOOL button, double secs) {
+    UIWindow *window = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) if (!w.hidden && (w.isKeyWindow || !window)) window = w;
+    }
+    if (!window || !text.length) return;
+    [shown removeFromSuperview];
+
+    UIVisualEffect *glass = nil;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+    if (@available(iOS 26.0, *)) {
+        UIGlassEffect *effect = [UIGlassEffect new];
+        effect.interactive = button;
+        glass = effect;
+    }
+#endif
+    UIVisualEffectView *pill = [[UIVisualEffectView alloc] initWithEffect:glass ?: [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+    pill.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    pill.layer.cornerRadius = 23;
+    pill.layer.cornerCurve = kCACornerCurveContinuous;
+    pill.clipsToBounds = YES;
+    pill.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIImage *mark = [UIImage imageNamed:@"LaunchMark" inBundle:NSUserDefaults.lcMainBundle withConfiguration:nil];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:mark];
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    icon.hidden = !mark;
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.textColor = UIColor.whiteColor;
+    label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    label.numberOfLines = button ? 1 : 2;
+    label.textAlignment = NSTextAlignmentCenter;
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, label]];
+    row.spacing = 9;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.userInteractionEnabled = NO;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [pill.contentView addSubview:row];
+    pill.isAccessibilityElement = YES;
+    pill.accessibilityLabel = text;
+    pill.accessibilityTraits = button ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
+    pill.userInteractionEnabled = button;
+    if (button) [pill addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:RLGuest.class action:@selector(goBack)]];
+
+    [window addSubview:pill];
+    UILayoutGuide *in = window.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [icon.widthAnchor constraintEqualToConstant:22],
+        [icon.heightAnchor constraintEqualToConstant:22],
+        [row.leadingAnchor constraintEqualToAnchor:pill.contentView.leadingAnchor constant:18],
+        [row.trailingAnchor constraintEqualToAnchor:pill.contentView.trailingAnchor constant:-20],
+        [row.topAnchor constraintEqualToAnchor:pill.contentView.topAnchor constant:12],
+        [row.bottomAnchor constraintEqualToAnchor:pill.contentView.bottomAnchor constant:-12],
+        [pill.centerXAnchor constraintEqualToAnchor:window.centerXAnchor],
+        [pill.topAnchor constraintEqualToAnchor:in.topAnchor constant:12],
+        [pill.widthAnchor constraintLessThanOrEqualToAnchor:in.widthAnchor constant:-24],
+        [pill.heightAnchor constraintGreaterThanOrEqualToConstant:46],
+    ]];
+    shown = pill;
+    pill.alpha = 0;
+    pill.transform = CGAffineTransformMakeTranslation(0, -18);
+    [UIView animateWithDuration:.42 delay:0 usingSpringWithDamping:.82 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        pill.alpha = 1;
+        pill.transform = CGAffineTransformIdentity;
+    } completion:nil];
+    __weak UIView *weak = pill;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ hide(weak); });
+}
+
+@implementation RLGuest
+
++ (void)goBack {
+    note(@"quit");
+    over = YES;
+    NSUserDefaults *own = NSUserDefaults.lcUserDefaults;
+    [own removeObjectForKey:@"selected"];
+    [own removeObjectForKey:@"selectedContainer"];
+    [own synchronize];
+    [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithClassicMode:0];
+}
+
++ (void)keepLink:(NSURL *)url {
+    if (!launch) return;
+    [url.absoluteString writeToFile:linkPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    dispatch_async(dispatch_get_main_queue(), ^{ show(launch[@"back"], YES, 9); });
+}
+
++ (void)active {
+    if (!since) since = now();
+    note(@"on");
+    if (left) {
+        left = NO;
+        // After the game's own first frame, so it isn't drawn under it.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ show(launch[@"back"], YES, 6); });
+    }
+}
+
++ (void)inactive {
+    if (since) played += now() - since;
+    since = 0;
+    note(@"away");
+}
+
++ (void)away {
+    left = YES;
+    note(@"away");
+}
+
++ (void)ending { note(@"quit"); }
+
+@end
+
+__attribute__((constructor))
+static void RLGuestInit(void) {
+    if (!NSUserDefaults.lcGuestAppId || !getenv("LC_HOME_PATH")) return;
+    NSString *library = [@(getenv("LC_HOME_PATH")) stringByAppendingPathComponent:@"Library"];
+    launch = [NSDictionary dictionaryWithContentsOfFile:[library stringByAppendingPathComponent:@"rl-launch.plist"]];
+    if (!launch) return;
+    sessionPath = [library stringByAppendingPathComponent:@"rl-session.plist"];
+    linkPath = [library stringByAppendingPathComponent:@"rl-link.txt"];
+    note(@"start");
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:RLGuest.class selector:@selector(active) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:RLGuest.class selector:@selector(inactive) name:UIApplicationWillResignActiveNotification object:nil];
+    [center addObserver:RLGuest.class selector:@selector(away) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:RLGuest.class selector:@selector(ending) name:UIApplicationWillTerminateNotification object:nil];
+    atexit_b(^{ note(@"quit"); });
+    // iOS closes an app in the background, or one that crashed, without a word: what's written
+    // here every so often is what the launcher knows of the game then.
+    static dispatch_source_t tick;
+    tick = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(tick, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 15 * NSEC_PER_SEC, NSEC_PER_SEC);
+    dispatch_source_set_event_handler(tick, ^{ if (since) note(@"on"); });
+    dispatch_resume(tick);
+    // The first few times: how to get back.
+    NSString *hint = launch[@"hint"];
+    if (hint.length) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (!left && !shown) show(hint, NO, 6); });
+}

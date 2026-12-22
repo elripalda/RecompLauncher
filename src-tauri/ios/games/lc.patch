@@ -1,0 +1,153 @@
+diff --git a/LiveContainer.xcodeproj/project.pbxproj b/LiveContainer.xcodeproj/project.pbxproj
+index 0dba96d..7656251 100644
+--- a/LiveContainer.xcodeproj/project.pbxproj
++++ b/LiveContainer.xcodeproj/project.pbxproj
+@@ -193,6 +193,7 @@
+ 				BackgroundTasks.m,
+ 				DocumentPicker.m,
+ 				Notification.m,
++				RLGuest.m,
+ 				TweakLoader.m,
+ 				"UIKit+GuestHooks.m",
+ 			);
+@@ -256,20 +257,12 @@
+ 				XPCServer.h,
+ 			);
+ 		};
+-		17E1B6FB30B08AA800FF1617 /* PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet */ = {
+-			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+-			buildPhase = 17413FB02D9C0BAE00F3F928 /* Headers */;
+-			membershipExceptions = (
+-				MultitaskSupport/LCStatusBarManager.m,
+-				MultitaskSupport/VirtualWindowsHostView.m,
+-			);
+-		};
+ /* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+ 
+ /* Begin PBXFileSystemSynchronizedRootGroup section */
+ 		172CA8992D9D72C300CF6989 /* Resources */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (172CA8BD2D9D74B700CF6989 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, 172CA8C32D9D76AD00CF6989 /* PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Resources; sourceTree = "<group>"; };
+ 		173545A92E2C7913001B3B4C /* SideStoreSupport */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (173546D32E2C82AE001B3B4C /* PBXFileSystemSynchronizedBuildFileExceptionSet */, 176614FC2E2C851800B1F478 /* PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = SideStoreSupport; sourceTree = "<group>"; };
+-		17413FB62D9C0BAE00F3F928 /* LiveContainerSwiftUI */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (17E1B6FB30B08AA800FF1617 /* PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LiveContainerSwiftUI; sourceTree = "<group>"; };
++		17413FB62D9C0BAE00F3F928 /* LiveContainerSwiftUI */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LiveContainerSwiftUI; sourceTree = "<group>"; };
+ 		174140162D9C0C1B00F3F928 /* TweakLoader */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (174140F52D9C1C9B00F3F928 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = TweakLoader; sourceTree = "<group>"; };
+ 		174140AE2D9C0F4100F3F928 /* TestJITLess */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = TestJITLess; sourceTree = "<group>"; };
+ 		1768BBF030A9B61D0037D5C8 /* LivePlugInSupport */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = LivePlugInSupport; sourceTree = "<group>"; };
+@@ -294,10 +287,8 @@
+ 			isa = PBXFrameworksBuildPhase;
+ 			buildActionMask = 2147483647;
+ 			files = (
+-				E1946AD83041BFF8005CBEDD /* IOKit.framework in Frameworks */,
+ 				17FCB2D22F1B26B90070E560 /* SwiftASN1 in Frameworks */,
+ 				E16D95752E1CD2B90068EB63 /* LiveContainerShared.framework in Frameworks */,
+-				174140D62D9C176F00F3F928 /* libarchive.tbd in Frameworks */,
+ 			);
+ 			runOnlyForDeploymentPostprocessing = 0;
+ 		};
+diff --git a/LiveContainer/LCBootstrap.m b/LiveContainer/LCBootstrap.m
+index aba3061..1962be9 100644
+--- a/LiveContainer/LCBootstrap.m
++++ b/LiveContainer/LCBootstrap.m
+@@ -19,6 +19,10 @@
+ #include <mach-o/ldsyms.h>
+ 
+ extern char **environ;
++
++// RecompLauncher: what LiveContainerMain answers when there's no game to start. The same number is in
++// src-tauri/ios/games/main.mm.
++#define RL_NO_GAME 77
+ static int (*appMain)(int, char**, char**);
+ NSUserDefaults *lcUserDefaults;
+ NSUserDefaults *lcSharedDefaults;
+@@ -901,7 +905,10 @@ int LiveContainerMain(int argc, char *argv[]) {
+                 CFRunLoopRun();
+             } else {
+                 [lcUserDefaults setObject:appError forKey:@"error"];
+-                // potentially unrecovable state, exit now
++                // RecompLauncher: the game didn't start and this process can't go on, so the app is
++                // opened again without a game. The launcher then says why (RLGames status).
++                [LCSharedUtils launchToGuestAppWithClassicMode:0];
++                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 3, false);
+                 return 1;
+             }
+         }
+@@ -931,31 +938,9 @@ int LiveContainerMain(int argc, char *argv[]) {
+         }
+     }
+     
+-    void *LiveContainerSwiftUIHandle = dlopen("@executable_path/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI", RTLD_LAZY);
+-    NSCAssert(LiveContainerSwiftUIHandle, @"%s", dlerror());
+-    
+-    if(sideStoreExist) {
+-        void* sideStoreHandle = dlopen("@executable_path/Frameworks/SideStoreSupport.framework/SideStoreSupport", RTLD_LAZY);
+-    }
+-
+-    if ([lcUserDefaults boolForKey:@"LCLoadTweaksToSelf"]) {
+-        NSString *tweakFolder = nil;
+-        if (isSharedBundle) {
+-            NSURL *appGroupPath = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:[LCSharedUtils appGroupID]];
+-            tweakFolder = [appGroupPath.path stringByAppendingPathComponent:@"LiveContainer/Tweaks"];
+-        } else {
+-            NSString *docPath = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].lastObject.path;
+-            tweakFolder = [docPath stringByAppendingPathComponent:@"Tweaks"];
+-        }
+-        setenv("LC_GLOBAL_TWEAKS_FOLDER", tweakFolder.UTF8String, 1);
+-#if TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
+-        extern void DyldHookLoadableIntoProcess(void);
+-        DyldHookLoadableIntoProcess();
+-#endif
+-        dlopen("@executable_path/Frameworks/TweakLoader.dylib", RTLD_LAZY);
+-    }
+-
+-    int (*LiveContainerSwiftUIMain)(void) = dlsym(LiveContainerSwiftUIHandle, "main");
+-    return LiveContainerSwiftUIMain();
++    // RecompLauncher: no game to start, so the launcher itself does (our main.mm). It has its own
++    // screens in place of LiveContainer's.
++    NSSetUncaughtExceptionHandler(NULL);
++    return RL_NO_GAME;
+ 
+ }
+diff --git a/LiveContainer/LCSharedUtils.m b/LiveContainer/LCSharedUtils.m
+index 902ea83..2d2a67c 100644
+--- a/LiveContainer/LCSharedUtils.m
++++ b/LiveContainer/LCSharedUtils.m
+@@ -216,6 +216,10 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
+     
+     dispatch_once(&once, ^{
+         infoPath = [[LCSharedUtils appGroupPath] URLByAppendingPathComponent:@"LiveContainer/containerLock.plist"];
++        // RecompLauncher has no app group: the list is its own.
++        if(!infoPath) {
++            infoPath = [NSURL fileURLWithPath:[@(getenv("LC_HOME_PATH")) stringByAppendingPathComponent:@"Library/containerLock.plist"]];
++        }
+     });
+     return infoPath;
+ }
+diff --git a/TweakLoader/UIKit+GuestHooks.m b/TweakLoader/UIKit+GuestHooks.m
+index 2abc86f..dd4f8ac 100644
+--- a/TweakLoader/UIKit+GuestHooks.m
++++ b/TweakLoader/UIKit+GuestHooks.m
+@@ -7,6 +7,10 @@
+ 
+ UIInterfaceOrientation LCOrientationLock = UIInterfaceOrientationUnknown;
+ NSMutableArray<NSString*>* LCSupportedUrlSchemes = nil;
++
++@interface RLGuest : NSObject
+++ (void)keepLink:(NSURL*)url;
++@end
+ BOOL launchURLProcessed = NO;
+ 
+ __attribute__((constructor))
+@@ -433,6 +437,14 @@ static LCControlAppURLHandling LCHandleControlAppURL(NSURL *url, NSString** modi
+         return LCControlAppURLHandlingPassThrough;
+     }
+     NSString* urlHost = url.host;
++
++    // RecompLauncher: one of the launcher's own links (the website's Get and Play buttons) while a
++    // game is on. The launcher opens it once the player goes back to it. LiveContainer's own links
++    // to the game stay with it.
++    if(![urlHost isEqualToString:@"open-url"]) {
++        [NSClassFromString(@"RLGuest") keepLink:url];
++        return LCControlAppURLHandlingStop;
++    }
+     
+     if([urlHost isEqualToString:@"livecontainer-relaunch"]) {
+         return LCControlAppURLHandlingStop;

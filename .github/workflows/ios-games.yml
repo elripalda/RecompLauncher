@@ -1,0 +1,88 @@
+name: iOS games
+
+# Builds the part of the iPhone app that runs games inside it (src-tauri/ios/games) and plays test
+# games in it on a simulator (tools/ios-games): get, play, leave, come back, a crash, a new version.
+# It has a stand-in for the launcher, so it says in minutes what the whole app's build (ios.yml) and
+# tour (ios-sim.yml) take an hour for. The pictures and logs go to the same branch as the tour's.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/project-thread-anblte-ios-container
+    paths:
+      - .github/workflows/ios-games.yml
+      - src-tauri/ios/games/**
+      - tools/ios-games/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-games-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RESULTS_BRANCH: claude/project-thread-anblte-ios-shots
+  KEEP: 4
+
+jobs:
+  play:
+    name: Games inside the app (${{ matrix.image }})
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-15, xcode-27]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Say what this Mac is
+        run: |
+          echo "SHORT=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/games" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/games"
+          sw_vers
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Pick Xcode
+        run: |
+          picked=$(node tools/ios-sim/xcode.cjs)
+          echo "PICKED $picked"
+          sudo xcode-select -s "$(node -p 'JSON.parse(process.argv[1]).app' "$picked")"
+          sudo xcodebuild -runFirstLaunch || true
+          xcodebuild -version
+          if [ "$(node -p 'JSON.parse(process.argv[1]).runtime' "$picked")" != "true" ]; then
+            xcodebuild -downloadPlatform iOS
+          fi
+
+      - name: Build the games part for the simulator
+        run: bash src-tauri/ios/games/build.sh iphonesimulator "$RUNNER_TEMP/part-sim"
+
+      - name: Build the games part for the phone
+        run: bash src-tauri/ios/games/build.sh iphoneos "$RUNNER_TEMP/part-phone"
+
+      - name: Build the test launcher and games
+        run: bash tools/ios-games/build.sh "$RUNNER_TEMP/part-sim/Frameworks" "$RUNNER_TEMP/test"
+
+      - name: Play
+        timeout-minutes: 45
+        run: node tools/ios-games/test.cjs --built "$RUNNER_TEMP/test" --out "$OUT"
+
+      - name: Publish the pictures and logs
+        if: always()
+        run: |
+          for sdk in sim phone; do
+            if [ -f "$RUNNER_TEMP/part-$sdk/build.log" ]; then tail -c 60000 "$RUNNER_TEMP/part-$sdk/build.log" > "$OUT/build-$sdk.txt"; fi
+          done
+          if [ -d "$OUT/work" ]; then mv "$OUT/work" "$RUNNER_TEMP/certificates"; fi
+          if [ -f "$OUT/log.txt" ]; then tail -c 3000000 "$OUT/log.txt" > "$OUT/log-end.txt" && mv "$OUT/log-end.txt" "$OUT/log.txt"; fi
+          node tools/ios-sim/publish.cjs --from "$OUT" --branch "$RESULTS_BRANCH" --sha "$SHORT" --name "games-${{ matrix.image }}" --keep "$KEEP" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -f "$OUT/result.txt" ]; then cat "$OUT/result.txt" >> "$GITHUB_STEP_SUMMARY"; fi
