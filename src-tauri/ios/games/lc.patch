@@ -44,10 +44,10 @@ index 0dba96d..7656251 100644
  			runOnlyForDeploymentPostprocessing = 0;
  		};
 diff --git a/LiveContainer/LCBootstrap.m b/LiveContainer/LCBootstrap.m
-index aba3061..1962be9 100644
+index aba3061..b19b210 100644
 --- a/LiveContainer/LCBootstrap.m
 +++ b/LiveContainer/LCBootstrap.m
-@@ -19,6 +19,10 @@
+@@ -19,7 +19,16 @@
  #include <mach-o/ldsyms.h>
  
  extern char **environ;
@@ -56,9 +56,48 @@ index aba3061..1962be9 100644
 +// src-tauri/ios/games/main.mm.
 +#define RL_NO_GAME 77
  static int (*appMain)(int, char**, char**);
++
++// RecompLauncher: some ways of asking for the home folder keep the first answer, the launcher's.
++static NSString *homeOfGuest(void) {
++    return @(getenv("HOME"));
++}
  NSUserDefaults *lcUserDefaults;
  NSUserDefaults *lcSharedDefaults;
-@@ -901,7 +905,10 @@ int LiveContainerMain(int argc, char *argv[]) {
+ NSString *lcAppGroupPath;
+@@ -605,6 +614,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
+     }
+     // ignore setting handler from guest app
+     litehook_rebind_symbol(LITEHOOK_REBIND_GLOBAL, NSSetUncaughtExceptionHandler, hook_do_nothing, nil);
++    litehook_rebind_symbol(LITEHOOK_REBIND_GLOBAL, NSHomeDirectory, homeOfGuest, nil);
+     
+     BOOL hookDlopen = !isSideStore && !isSharedBundle && LCSharedUtils.certificatePassword && isLiveProcess;
+     DyldHooksInit([guestAppInfo[@"hideLiveContainer"] boolValue], hookDlopen, [guestAppInfo[@"spoofSDKVersion"] unsignedIntValue]);
+@@ -758,6 +768,14 @@ int LiveContainerMain(int argc, char *argv[]) {
+ 
+     NSString *selectedApp = [lcUserDefaults stringForKey:@"selected"];
+     NSString *selectedContainer = [lcUserDefaults stringForKey:@"selectedContainer"];
++    // RecompLauncher: one Play starts a game once. iOS writes a setting when it likes, so one that was
++    // taken back can still be there at the next start, and the player would be in the game again
++    // instead of the launcher. The file Play leaves (RLGames launch) is gone the moment it's used.
++    if(selectedApp && unlink([@(getenv("LC_HOME_PATH")) stringByAppendingPathComponent:@"Library/rl-play"].fileSystemRepresentation) != 0) {
++        selectedApp = selectedContainer = nil;
++        [lcUserDefaults removeObjectForKey:@"selected"];
++        [lcUserDefaults removeObjectForKey:@"selectedContainer"];
++    }
+     NSString *launchUrl = nil;
+     do {
+         if(selectedApp) {
+@@ -835,7 +853,8 @@ int LiveContainerMain(int argc, char *argv[]) {
+     if(selectedApp && !isSideStore && !selectedContainer) {
+         selectedContainer = [LCSharedUtils findDefaultContainerWithBundleId:selectedApp];
+     }
+-    NSString* runningLC = [LCSharedUtils getContainerUsingLCSchemeWithFolderName:selectedContainer];
++    // RecompLauncher: one app and one process, so nothing else can have the game open.
++    NSString* runningLC = nil;
+     // if another instance is running, we just switch to that one, these should be called after uiapplication initialized
+     // however if the running lc is liveprocess and current lc is livecontainer1 we just continue
+     if(selectedApp && runningLC) {
+@@ -901,7 +920,10 @@ int LiveContainerMain(int argc, char *argv[]) {
                  CFRunLoopRun();
              } else {
                  [lcUserDefaults setObject:appError forKey:@"error"];
@@ -70,7 +109,7 @@ index aba3061..1962be9 100644
                  return 1;
              }
          }
-@@ -931,31 +938,9 @@ int LiveContainerMain(int argc, char *argv[]) {
+@@ -931,31 +953,9 @@ int LiveContainerMain(int argc, char *argv[]) {
          }
      }
      
@@ -132,6 +171,18 @@ index 902ea83..2c06bbc 100644
      });
      return infoPath;
  }
+diff --git a/LiveContainerSwiftUI/codesign/CodeSigner.m b/LiveContainerSwiftUI/codesign/CodeSigner.m
+index 4ab4c35..0e55439 100644
+--- a/LiveContainerSwiftUI/codesign/CodeSigner.m
++++ b/LiveContainerSwiftUI/codesign/CodeSigner.m
+@@ -16,6 +16,7 @@
+ #import <errno.h>
+ #import <stdio.h>
+ #import "AppleCerts.h"
++#import "LCMachOUtils.h"
+ 
+ CFArrayRef SecCertificateCopyOrganizationalUnit(SecCertificateRef certificate);
+ CFAbsoluteTime SecCertificateNotValidAfter(SecCertificateRef certificate);
 diff --git a/TweakLoader/UIKit+GuestHooks.m b/TweakLoader/UIKit+GuestHooks.m
 index 2abc86f..dd4f8ac 100644
 --- a/TweakLoader/UIKit+GuestHooks.m
@@ -162,14 +213,3 @@ index 2abc86f..dd4f8ac 100644
      
      if([urlHost isEqualToString:@"livecontainer-relaunch"]) {
          return LCControlAppURLHandlingStop;
-diff --git a/LiveContainerSwiftUI/codesign/CodeSigner.m b/LiveContainerSwiftUI/codesign/CodeSigner.m
---- a/LiveContainerSwiftUI/codesign/CodeSigner.m
-+++ b/LiveContainerSwiftUI/codesign/CodeSigner.m
-@@ -16,6 +16,7 @@
- #import <errno.h>
- #import <stdio.h>
- #import "AppleCerts.h"
-+#import "LCMachOUtils.h"
- 
- CFArrayRef SecCertificateCopyOrganizationalUnit(SecCertificateRef certificate);
- CFAbsoluteTime SecCertificateNotValidAfter(SecCertificateRef certificate);

@@ -25,6 +25,8 @@ static double now(void) { return NSDate.date.timeIntervalSince1970; }
 // Where the game is, for the launcher's next start (RLGames status).
 static void note(NSString *state) {
     if (!launch || over) return;
+    static NSString *last;
+    if (![last isEqualToString:state]) NSLog(@"[RL] %@: %@", launch[@"game"], last = state);
     double sum = played + (since ? now() - since : 0);
     [@{ @"state": state, @"played": @((long long)sum), @"last": @((long long)now()) } writeToFile:sessionPath atomically:YES];
 }
@@ -114,12 +116,10 @@ static void show(NSString *text, BOOL button, double secs) {
 @implementation RLGuest
 
 + (void)goBack {
+    NSLog(@"[RL] back to the launcher");
     note(@"quit");
     over = YES;
-    NSUserDefaults *own = NSUserDefaults.lcUserDefaults;
-    [own removeObjectForKey:@"selected"];
-    [own removeObjectForKey:@"selectedContainer"];
-    [own synchronize];
+    // Nothing is picked to play, so the app that opens is the launcher.
     [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithClassicMode:0];
 }
 
@@ -132,6 +132,13 @@ static void show(NSString *text, BOOL button, double secs) {
 + (void)active {
     if (!since) since = now();
     note(@"on");
+    // The first few times: how to get back. Counted from the game's first moment on the screen, as
+    // a big one can take a while to get there.
+    NSString *hint = launch[@"hint"];
+    static dispatch_once_t once;
+    if (hint.length) dispatch_once(&once, ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (!left && !shown) show(hint, NO, 6); });
+    });
     if (left) {
         left = NO;
         // After the game's own first frame, so it isn't drawn under it.
@@ -176,7 +183,4 @@ static void RLGuestInit(void) {
     dispatch_source_set_timer(tick, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 15 * NSEC_PER_SEC, NSEC_PER_SEC);
     dispatch_source_set_event_handler(tick, ^{ if (since) note(@"on"); });
     dispatch_resume(tick);
-    // The first few times: how to get back.
-    NSString *hint = launch[@"hint"];
-    if (hint.length) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (!left && !shown) show(hint, NO, 6); });
 }

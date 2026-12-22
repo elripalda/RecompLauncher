@@ -12,6 +12,7 @@ const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const devices = require('../ios-sim/devices.cjs');
 const { certificate: makeCertificate } = require('./cert.cjs');
 
@@ -66,9 +67,20 @@ async function launcherUp(secs = 90) {
 async function start() {
   sim(['launch', udid, APP], { mayFail: true, timeout: 240000 });
 }
+// After something that went wrong: the launcher, whatever is on the screen now, so that what comes
+// next is still tested.
+async function recover() {
+  const now = pid();
+  if (now && now === hostPid()) return;
+  sim(['terminate', udid, APP], { mayFail: true });
+  await start();
+  await launcherUp();
+}
 async function ask(cmd, args = {}, secs = 90) {
   const n = ++asked;
   const file = docs(`ask-${n}.json`);
+  // One from the launcher's last time open isn't this one's.
+  fs.rmSync(docs(`answer-${n}.json`), { force: true });
   fs.writeFileSync(file + '.new', JSON.stringify({ cmd, args }));
   fs.renameSync(file + '.new', file);
   const text = await until(`an answer to ${cmd}`, secs, () => read(docs(`answer-${n}.json`)));
@@ -78,6 +90,7 @@ async function ask(cmd, args = {}, secs = 90) {
 }
 // Play, and the wait until the game itself has written that it's drawn something.
 async function play(game, args = {}, secs = 90) {
+  await recover();
   const before = said(game).length, was = pid(), t = Date.now();
   await ask('launch', { game, name: game, back: 'Back To RecompLauncher', ...args });
   const drew = await until(`${game} to draw`, secs, () => said(game).slice(before).includes('drew'));
@@ -104,7 +117,11 @@ async function main() {
   udid = sim(['create', 'games', type.id, type.runtime]).split('\n').pop();
   sim(['boot', udid], { timeout: 300000 });
   sim(['bootstatus', udid, '-b'], { timeout: 900000 });
-  const log = fs.openSync(path.join(out, 'log.txt'), 'w');
+  // iOS asks the player before a link opens an app, and there's no hand here to say yes: the
+  // question would stay on top of every game after it.
+  sim(['spawn', udid, 'defaults', 'write', 'com.apple.launchservices.schemeapproval', 'com.apple.CoreSimulator.CoreSimulatorBridge-->recomplauncher', APP], { mayFail: true });
+  const all = path.join(out, 'log-all.txt');
+  const log = fs.openSync(all, 'w');
   const stream = spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'stream', '--level', 'info', '--style', 'compact', '--predicate', 'process == "Host" OR (process == "SpringBoard" AND eventMessage CONTAINS "com.recomplauncher.test") OR eventMessage CONTAINS "Host.app"'], { stdio: ['ignore', log, log] });
   try {
     sim(['install', udid, path.join(built, 'Host.app')], { timeout: 300000 });
@@ -150,10 +167,7 @@ async function main() {
 
     // ---- Play
     fs.writeFileSync(gameHome('older', 'Documents', 'game.rom'), 'a file the player added');
-    for (const game of ['older', 'newer', 'turned']) {
-      await play1(game);
-      await back1(game);
-    }
+    for (const game of ['older', 'newer', 'turned']) if (await play1(game)) await back1(game);
 
     // ---- A second start keeps the game's own settings
     let p = await play('older');
@@ -177,8 +191,7 @@ async function main() {
     check(read(path.join(home, 'Library', 'rl-link.txt')) === 'recomplauncher://install/some-game?x=1', "a launcher link during a game is kept for the launcher", read(path.join(home, 'Library', 'rl-link.txt')));
     check(!said('older').includes('recomplauncher://install'), "and the game doesn't get it");
     // ---- Back to the launcher
-    tell('older', 'back');
-    check(await launcherUp(), 'the button opens the launcher again');
+    await back('older', 'the button opens the launcher again');
     shot('launcher-again');
     a = await ask('status', { last: true });
     check(a.answer && a.answer.last && a.answer.last.game === 'older' && a.answer.last.state === 'quit' && a.answer.last.played >= 1, 'and it knows what was played, for how long, and that it ended well', a);
@@ -224,8 +237,7 @@ async function main() {
     check(a.answer && a.answer.ok, 'a renewed certificate takes the place of the first', a);
     p = await play('older');
     check(p.drew && p.text.includes('start 4\n') === false, 'and a game signed with the first still starts', p.text);
-    tell('older', 'back');
-    await launcherUp();
+    await back('older', 'and gives the launcher back');
 
     // ---- Real games, when there are some
     const real = arg('games');
@@ -241,6 +253,11 @@ async function main() {
   } finally {
     stream.kill();
     fs.closeSync(log);
+    // The whole log is far too long to read: what it says about starts, ends and errors is.
+    const lines = fs.readFileSync(all, 'utf8');
+    fs.writeFileSync(path.join(out, 'log.txt'), lines.split('\n').filter((l) => /\[(RL|LC\w*)\]| [EF] +Host\[|FrontBoard:Process\]|SpringBoard:Workspace\]|request to open/.test(l)).join('\n'));
+    fs.writeFileSync(all + '.gz', zlib.gzipSync(lines));
+    fs.rmSync(all);
     const reports = path.join(os.homedir(), 'Library', 'Logs', 'DiagnosticReports');
     try {
       for (const f of fs.readdirSync(reports)) if (/^Host/.test(f)) { fs.mkdirSync(path.join(out, 'crashes'), { recursive: true }); fs.copyFileSync(path.join(reports, f), path.join(out, 'crashes', f)); }
@@ -252,9 +269,10 @@ async function main() {
 
 async function play1(game) {
   const p = await play(game, { hint: 'To go back, tap the RecompLauncher icon again.' });
-  check(p.drew && p.changed, `Play: ${game} starts as itself (${p.ms} ms)`, p.text || 'nothing was written');
+  const ran = check(p.drew && p.changed, `Play: ${game} starts as itself (${p.ms} ms)`, p.text || 'nothing was written');
   await wait(1200);
   shot(`${game}-playing`);
+  if (!ran) return false;
   const t = p.text;
   check(t.includes(`bundle test.${game}\n`), 'it sees its own name', t);
   check(t.includes(`/Documents/Data/Application/${game}\n`), 'its own home folder', t);
@@ -263,12 +281,19 @@ async function play1(game) {
   check(t.includes('start 1\n'), 'and its own settings', t);
   if (game === 'older') check(t.includes('file a file the player added\n'), 'and the file the player added', t);
   if (game === 'turned') check(/drew \{\{0, 0\}, \{(\d+(?:\.\d+)?), (\d+(?:\.\d+)?)\}\}/.test(t) && Number(RegExp.$1) > Number(RegExp.$2), 'and is turned on its side', t);
-  await wait(3200);
+  await wait(2000);
   shot(`${game}-hint`);
+  return true;
+}
+// Back with the button, and when that doesn't work, the hard way: what comes after is still tested.
+async function back(game, what) {
+  tell(game, 'back');
+  if (check(await launcherUp(45), what, said(game).split('\n').slice(-6).join(' | '))) return;
+  shot(`${game}-not-back`);
+  await recover();
 }
 async function back1(game) {
-  tell(game, 'back');
-  check(await launcherUp(), `back to the launcher from ${game}`);
+  await back(game, `back to the launcher from ${game}`);
   const a = await ask('status', { last: true });
   check(a.answer && a.answer.last && a.answer.last.state === 'quit', `${game} ended well`, a);
 }
@@ -288,12 +313,37 @@ async function realGames(dir) {
     shot(`real-${game}-later`);
     const s = session();
     const up = pid();
-    check(up && up !== was && s && s.state === 'on', `${game} runs and stays up`, { pid: up, was, session: s, launcher: hostPid() });
-    if (up && up !== hostPid()) { sim(['terminate', udid, APP], { mayFail: true }); await wait(800); }
-    await start();
-    await launcherUp();
+    const ran = up && up !== was && s && s.state === 'on';
+    // Some games can't run on a simulator at all: a Mac's stand-in for the iPhone's graphics doesn't
+    // do everything. Those aren't the launcher's to answer for.
+    if (ran || !(await alone(dir, game))) check(ran, `${game} runs and stays up`, { pid: up, was, session: s, launcher: hostPid() });
+    else say(`-        ${game} closes, and it does as an app of its own too`);
+    await recover();
     a = await ask('status', { last: true });
     say(`        ${game}: files ${fs.existsSync(gameHome(game, 'Documents')) ? fs.readdirSync(gameHome(game, 'Documents')).slice(0, 20).join(', ') : 'none'}`);
+  }
+}
+
+// The same game as an app of its own on this simulator, without the launcher: does it close there too?
+async function alone(dir, game) {
+  const from = fs.readdirSync(path.join(dir, game, 'Payload')).find((f) => f.endsWith('.app'));
+  const to = path.join(home, 'Library', 'Caches', 'alone', `${game}.app`);
+  const id = `test.alone.${game}`;
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  execFileSync('cp', ['-R', path.join(dir, game, 'Payload', from), to]);
+  try {
+    execFileSync('bash', [path.join(__dirname, 'alone.sh'), to, id], { stdio: 'pipe', timeout: 240000 });
+    sim(['install', udid, to], { timeout: 240000 });
+    sim(['launch', udid, id], { timeout: 120000 });
+    await wait(18000);
+    shot(`alone-${game}`);
+    const closed = !sim(['spawn', udid, 'launchctl', 'list'], { mayFail: true }).includes(`UIKitApplication:${id}`);
+    sim(['terminate', udid, id], { mayFail: true });
+    sim(['uninstall', udid, id], { mayFail: true });
+    return closed;
+  } catch (e) {
+    say(`        ${game} as an app of its own: ${String(e.stderr || e.message || e).slice(0, 300)}`);
+    return false;
   }
 }
 

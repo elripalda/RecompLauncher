@@ -53,6 +53,12 @@ guest() { # name, 1 for a scene's window, title, more keys, least iOS, "without"
   local app="$out/$1/Payload/$1.app"
   mkdir -p "$app/Frameworks" "$app/PlugIns/widget.appex" "$app/_CodeSignature"
   "${cc[@]}" "-DSCENE=$2" "$here/guest.m" "$part/Part" -Wl,-rpath,@executable_path/Frameworks -o "$app/$1"
+  # iOS 27 stops an app that was made with its tools and has no scenes. The older games are the ones
+  # made before that, so that's what they say they are.
+  if [ "$2" = 0 ]; then
+    xcrun vtool -set-build-version iossim 16.4 18.0 -replace -output "$app/$1" "$app/$1"
+    codesign --force --sign - "$app/$1"
+  fi
   test "${6:-}" = without || cp -R "$part" "$app/Frameworks/"
   plist "$app/Info.plist" "test.$1" "$1" "$3" "${4:-}" "${5:-16.4}"
   printf 'words of %s' "$1" > "$app/words.txt"

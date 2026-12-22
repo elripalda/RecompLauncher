@@ -38,6 +38,8 @@ static NSString *homeOf(NSString *game) { return [[home() stringByAppendingPathC
 static NSString *launchFile(void) { return [home() stringByAppendingPathComponent:@"Library/rl-launch.plist"]; }
 static NSString *sessionFile(void) { return [home() stringByAppendingPathComponent:@"Library/rl-session.plist"]; }
 static NSString *linkFile(void) { return [home() stringByAppendingPathComponent:@"Library/rl-link.txt"]; }
+// There from Play until the game starts (lc.patch): without it the next start is the launcher.
+static NSString *playFile(void) { return [home() stringByAppendingPathComponent:@"Library/rl-play"]; }
 
 // A game's id is a folder's name here: letters, numbers, dots, dashes and underscores.
 static NSString *safe(id game) {
@@ -419,6 +421,7 @@ static RLGames *picking;
         [own setObject:[game stringByAppendingPathExtension:@"app"] forKey:@"selected"];
         [own setObject:game forKey:@"selectedContainer"];
         [own synchronize];
+        [game writeToFile:playFile() atomically:YES encoding:NSUTF8StringEncoding error:nil];
         done(@{ @"ok": @YES }, nil);
         if ([args[@"stay"] boolValue]) return;
         // Long enough for the page to draw the game's cover over itself.
