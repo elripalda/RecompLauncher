@@ -1006,6 +1006,7 @@
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
+        ${needsBox(a)}
         ${playBox(a)}
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
@@ -2219,6 +2220,9 @@
     ];
     return `<div class="ph-play${nums.length === 1 ? ' one' : ''}" data-key="play:${esc(a.id)}">${nums.map(([icon, k, v]) => `<div><span>${icon}${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
   }
+  // The store's note on what the game needs from the player (which copy, what the first start asks), as
+  // the desktop's page has it: on the phone's page and in Big Picture.
+  const needsBox = (a) => bootNote(a) ? `<div class="ph-about" data-key="needs:${esc(a.id)}" data-f><h2>${esc(t('What It Needs From You'))}</h2><p dir="auto">${esc(bootNote(a))}</p></div>` : '';
   // About the original game, from IGDB as the desktop shows it (the whole summary in Big Picture, its
   // first part on a phone), or from Wikipedia when the catalog has nothing on it.
   function gameAbout(a, full) {
@@ -3564,7 +3568,7 @@
     const right = `${vers}${pageRows(a)}${bpAchGame(a)}${tags.length ? `<div class="ph-chips ph-bpchips" data-key="tags">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}`;
     return `<div class="ph-bpscroll game" data-key="gp:${id}">
       <section class="ph-bpgtop" data-key="gtop">${bpInfo(a, true)}${bpSide(a)}</section>
-      <div class="ph-bpgbody" data-key="gbody"><div class="ph-col" data-key="gl">${gameAbout(a, true)}<div class="ph-revbox" data-rev="${id}">${revSection(a)}</div></div><div class="ph-col" data-key="gr">${right}</div></div>
+      <div class="ph-bpgbody" data-key="gbody"><div class="ph-col" data-key="gl">${needsBox(a)}${gameAbout(a, true)}<div class="ph-revbox" data-rev="${id}">${revSection(a)}</div></div><div class="ph-col" data-key="gr">${right}</div></div>
       ${more.length ? `<section class="ph-bpsec" data-key="row:like"><h3>${esc(t('More Like This'))}</h3><div class="ph-bpline" data-key="line:like">${more.map((x) => bpCover(x, 'like:' + x.id, listLine(x))).join('')}</div></section>` : ''}
     </div>`;
   }
