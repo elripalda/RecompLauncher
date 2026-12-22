@@ -988,7 +988,7 @@ body.light .tv-flow.blue .tv-fcase .wl{background:#c9dcec}
    caption sit between the bar and the hints. At full height --fk is 1 and nothing changes. */
 .tv-flow-row{transform-origin:50% 0;scale:var(--fk,1) var(--fk,1) var(--fk,1);top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2)}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2 + 662px * var(--fk,1))}
-.tv-fcase.f .bx[style*=rotate]{transition:transform .08s linear}
+.tv-fcase.f .bx.tilt{transition:transform .08s linear}
 .tv-fcase .refl{height:96px}
 /* Clean Case: the game in front keeps its black case, rim and sides, facing the player, with a soft
    halo in the game's own colour (--acc, from setTone). The halo is a drop-shadow on the whole case,

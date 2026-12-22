@@ -14,8 +14,8 @@ test('Phone Big Picture: a shade sits under the top bar, so what scrolls up neve
 });
 
 test('Phone Big Picture: a page pulled past its end stretches its content, not its box (no dark strip)', () => {
-  assert.match(phone, /if \(inner\(n\)\) n\.style\.setProperty\('--band'/);
-  assert.match(css, /\.ph-bpscroll\[style\*="--band"\]>\*\{translate:0 var\(--band\)\}/);
+  assert.match(phone, /n\.classList\.add\('banded'\);\n    n\.style\.setProperty\('--band'/);
+  assert.match(css, /\.ph-bpscroll\.banded>\*\{translate:0 var\(--band\)\}/);
 });
 
 test('Phone Big Picture draws under the camera hole and keeps its words clear of it', () => {

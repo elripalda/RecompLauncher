@@ -3826,8 +3826,10 @@
   // under its far edge, so what's inside it moves instead (phone.css, --band).
   const inner = (n) => n.classList.contains('ph-bpscroll');
   function bandTo(n, d) {
-    if (inner(n)) n.style.setProperty('--band', d.toFixed(1) + 'px');
-    else n.style.translate = d ? `0 ${d.toFixed(1)}px` : '';
+    if (!inner(n)) { n.style.translate = d ? `0 ${d.toFixed(1)}px` : ''; return; }
+    // A class and not a rule that reads the style itself (see tv.js, .tilt).
+    n.classList.add('banded');
+    n.style.setProperty('--band', d.toFixed(1) + 'px');
   }
   const unband = () => {
     if (!R) return;
@@ -3845,7 +3847,7 @@
       const k = Math.min(1, (now - t0) / 460), e = 1 - Math.pow(1 - k, 3);
       bandTo(n, d * (1 - e));
       if (k < 1 && n.isConnected) requestAnimationFrame(step);
-      else n.style.removeProperty('--band');
+      else { n.classList.remove('banded'); n.style.removeProperty('--band'); }
     };
     requestAnimationFrame(step);
   };

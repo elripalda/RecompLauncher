@@ -1486,7 +1486,10 @@
   function tiltTick() {
     TILT.raf = 0;
     const f = FLOW.row && FLOW.row.isConnected && $('.tv-fcase.f .bx', FLOW.row);
-    if (TILT.el && TILT.el !== f) TILT.el.style.transform = '';
+    // Turned (.tilt) or facing ahead. Said with a class: a rule that reads what's in `style` has
+    // everything inside an element restyled each time its style is written, all over the launcher.
+    const turn = (box, how) => { box.classList.toggle('tilt', !!how); box.style.transform = how; };
+    if (TILT.el && TILT.el !== f) turn(TILT.el, '');
     TILT.el = f;
     if (!f || !TV.on) { TILT.x = TILT.y = 0; return; }
     let sx = 0, sy = 0;
@@ -1506,7 +1509,7 @@
     const tx = sx * 22, ty = -sy * 14;
     TILT.x += (tx - TILT.x) * 0.16;
     TILT.y += (ty - TILT.y) * 0.16;
-    f.style.transform = Math.abs(TILT.x) + Math.abs(TILT.y) < 0.05 ? '' : `rotateY(${(REST.y + TILT.x).toFixed(2)}deg) rotateX(${(REST.x + TILT.y).toFixed(2)}deg)`;
+    turn(f, Math.abs(TILT.x) + Math.abs(TILT.y) < 0.05 ? '' : `rotateY(${(REST.y + TILT.x).toFixed(2)}deg) rotateX(${(REST.x + TILT.y).toFixed(2)}deg)`);
     // Still and centred: the loop rests, and the next stick or mouse movement wakes it.
     if (Math.abs(TILT.x) + Math.abs(TILT.y) < 0.05 && !sx && !sy) { TILT.idle = setTimeout(tiltStart, 150); return; }
 
