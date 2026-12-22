@@ -9899,6 +9899,21 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
+/// From here on, a launcher that stops by itself leaves the reason in its log. Tauri makes the window
+/// before `setup` runs, so the log is named here already: no line is written until there is something
+/// to say, and a second launch that only hands over its job still says nothing.
+fn keep_why_it_stopped() {
+    // Not on a phone, which only knows its data folder once `setup` runs.
+    #[cfg(desktop)]
+    if let Some(data) = data_dir_early() {
+        trail::keep_in(&data);
+    }
+    #[cfg(windows)]
+    say_why_it_stopped();
+    #[cfg(not(windows))]
+    note_panics();
+}
+
 /// Off Windows, a panic went only to stderr, which nobody sees in Steam's Game Mode or from a desktop
 /// icon: it goes in launcher-trail.log too, with where it happened (#716).
 #[cfg(not(windows))]
@@ -13560,10 +13575,7 @@ pub fn run() {
     // First, before any thread starts: the test control token leaves the environment here, so
     // games and tools the launcher starts never see it.
     test_control::take_from_env();
-    #[cfg(windows)]
-    say_why_it_stopped();
-    #[cfg(not(windows))]
-    note_panics();
+    keep_why_it_stopped();
     #[cfg(target_os = "linux")]
     sysenv::prepare_start(data_dir_early());
     #[cfg(target_os = "linux")]
@@ -19895,5 +19907,72 @@ mod whole_check_tests {
         assert_eq!(whole_files(&cue), None);
         assert_eq!(roms::data_files(&cue), Vec::<PathBuf>::new());
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// Off Windows only: there the same hook also opens a box that waits for a click.
+#[cfg(all(test, not(windows)))]
+mod stopped_at_start_tests {
+    use super::*;
+
+    const CHILD: &str = "RL_TEST_STOPPED_AT_START";
+
+    /// Runs the named test again in a copy of this test program with a home folder of its own: the
+    /// trail's file is set once per process. True in the parent, which checked it.
+    fn in_own_home(name: &str) -> bool {
+        if std::env::var(CHILD).as_deref() == Ok(name) {
+            return false;
+        }
+        let home = std::env::temp_dir().join(format!("rl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("stopped_at_start_tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .env("HOME", &home)
+            .env_remove("XDG_DATA_HOME")
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&home);
+        assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        true
+    }
+
+    fn log() -> String {
+        std::fs::read_to_string(data_dir_early().unwrap().join("launcher-trail.log")).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_start_that_fails_before_the_window_opens_is_in_the_log() {
+        if in_own_home("a_start_that_fails_before_the_window_opens_is_in_the_log") {
+            return;
+        }
+        keep_why_it_stopped();
+        let _ = std::thread::spawn(|| panic!("failed to create webview")).join();
+        let log = log();
+        assert!(log.contains("failed to create webview"), "{log}");
+        assert!(!log.contains(" started on "), "{log}");
+    }
+
+    #[test]
+    fn a_launch_that_only_hands_over_writes_nothing() {
+        if in_own_home("a_launch_that_only_hands_over_writes_nothing") {
+            return;
+        }
+        keep_why_it_stopped();
+        assert!(!data_dir_early().unwrap().exists());
+    }
+
+    #[test]
+    fn a_start_that_works_still_says_so_once() {
+        if in_own_home("a_start_that_works_still_says_so_once") {
+            return;
+        }
+        keep_why_it_stopped();
+        // What `setup` does.
+        let data = data_dir_early().unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        trail::start(&data);
+        assert_eq!(log().matches(" started on ").count(), 1, "{}", log());
     }
 }
