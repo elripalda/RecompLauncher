@@ -570,11 +570,11 @@
     sheet(tf('Set up {name}', { name: a.name }), items.filter(Boolean), 'sreq', head);
   }
   // Where a new game goes (app.js locationModal), as a sheet: each library, the default first.
-  window.tvLocation = (id) => {
+  window.tvLocation = (id, tag) => {
     if (!TV.on) return false;
     const a = byId(id) || { name: id };
     const libs = (S.libs && S.libs.length ? S.libs : [{ path: S.settings.library_dir, default: true }]).slice().sort((x, y) => (y.default ? 1 : 0) - (x.default ? 1 : 0));
-    const go = async (dir) => { await saveSettings({ asked_location: true }); await startInstall(id, dir || S.settings.library_dir); draw(true); };
+    const go = async (dir) => { await saveSettings({ asked_location: true }); await startInstall(id, dir || S.settings.library_dir, tag); draw(true); };
     const items = libs.map((l) => ({ label: l.path, sub: [l.free != null ? tf('{free} free', { free: fmtB(l.free) }) : '', l.default ? t('default') : ''].filter(Boolean).join(' · '), icon: 'folder', run: () => go(l.path) }));
     items.push({ label: t('Cancel'), icon: 'chevL', gap: true, run: () => {} });
     const title = tf('Where should {name} go?', { name: a.name });
