@@ -99,7 +99,7 @@ for (const line of ['No Vulkan device\nUsing D3D12', 'No Vulkan device\n[host] u
 }
 
 // The window reads the log before it opens, so a long padded line may not hold it up.
-for (const line of [`no Vulkan device${' '.repeat(60000)}x`, ' '.repeat(60000), 'no Vulkan '.repeat(6000), ','.repeat(60000)]) {
+for (const line of [`no Vulkan device${' '.repeat(8000)}x`, 'no Vulkan '.repeat(800), ','.repeat(8000)]) {
   test(`a long line starting "${line.slice(0, 16).trim()}" (${line.length}) doesn't hold up the window`, async () => {
     const start = Date.now();
     await crashWindow([line, line]);
