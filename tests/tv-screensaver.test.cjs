@@ -11,7 +11,7 @@ const src = ui('tv.js');
 const at = src.indexOf('  // ---------- the screensaver ----------');
 const end = src.indexOf('  // Controllers: from the core', at);
 const block = src.slice(at, end);
-const NAMES = ['S', 'TV', 'root', '$', '$$', 'document', 'windowInFront', 'installed', 'pool', 'media', 'Image', 'esc', 't', 'tf', 'glyph', 'clock', 'timeLine', 'originName', 'requestAnimationFrame', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'innerWidth', 'innerHeight', 'window', 'Date'];
+const NAMES = ['S', 'TV', 'root', '$', '$$', 'document', 'windowInFront', 'installed', 'pool', 'media', 'Image', 'esc', 't', 'tf', 'glyph', 'clock', 'timeLine', 'originName', 'requestAnimationFrame', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'innerWidth', 'innerHeight', 'window', 'Date', 'keyTwin'];
 // eslint-disable-next-line no-new-func
 const make = new Function(...NAMES, `${block}\nreturn { SAVER, saverMins, saverPic, saverList, saverMay, saverLoad, saverPick, saverFit, saverOpen, saverClose };`);
 
@@ -35,7 +35,7 @@ function load({ settings = { ui: { tv_saver: '5' } }, library = {}, recs = [], a
     () => recs.map((g) => ({ g, a: apps.find((a) => a.id === g.id) || library[g.id] })), () => apps,
     (u) => 'img:' + u, Img, (x) => String(x), (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (n) => `<i>${n}</i>`, () => '9:41',
     (g) => `played ${g.id}`, (o) => `on ${o}`, (f) => f(), (f) => { env.timers.push(f); return env.timers.length; }, (f) => { env.intervals.push(f); return 1; },
-    () => {}, () => {}, 1920, 1080, win, { now: () => env.now });
+    () => {}, () => {}, 1920, 1080, win, { now: () => env.now }, () => false);
   return { api, env, S, TV, win };
 }
 const app = (id, more = {}) => ({ id, name: id, origin: 'n64', ...more });

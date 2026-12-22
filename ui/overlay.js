@@ -50,10 +50,17 @@ invoke('overlay_state').then((p) => { if (p) open(p); }).catch(() => {});
 // mode would otherwise pick "Screenshots and library" here).
 const ownWin = T.webviewWindow && T.webviewWindow.getCurrentWebviewWindow && T.webviewWindow.getCurrentWebviewWindow();
 const ownListen = ownWin && typeof ownWin.listen === 'function' ? ownWin.listen.bind(ownWin) : T.event.listen;
-ownListen('pad', ({ payload }) => { if (stage.classList.contains('in')) press(typeof payload === 'string' ? payload : payload.b); });
+ownListen('pad', ({ payload }) => {
+  if (!stage.classList.contains('in')) return;
+  const b = typeof payload === 'string' ? payload : payload.b;
+  // One press can also come as a key (pad-twins.js): it counts once.
+  if (!padTwin(b, 'pad')) press(b);
+});
 document.addEventListener('keydown', (e) => {
   const m = { ArrowUp: 'up', ArrowDown: 'down', Enter: 'a', ' ': 'a', Escape: 'b' }[e.key];
-  if (m) { e.preventDefault(); press(m); }
+  if (!m) return;
+  e.preventDefault();
+  if (!keyTwinPC(e, m)) press(m);
 });
 items.forEach((b, i) => {
   b.addEventListener('mouseenter', () => { at = i; mark(); });

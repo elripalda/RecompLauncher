@@ -8,7 +8,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
-const block = tv.slice(tv.indexOf('  const twins = {};'), tv.indexOf('  window.padLog = '));
+const twins = fs.readFileSync(path.join(__dirname, '../ui/pad-twins.js'), 'utf8');
+const block = twins + tv.slice(tv.indexOf('  let padAt = 0;'), tv.indexOf('  window.padLog = '));
 
 function ctx(os, pads = true) {
   let now = 1000;
@@ -96,13 +97,6 @@ test('Every press is kept for the Controller Test, with whether it was a second 
   c.wait(5);
   c.keyTwin(key('Enter'), 'a');
   assert.deepEqual(JSON.parse(JSON.stringify(c.LOG.map((x) => [x.b, x.from, x.twin]))), [['a', 'pad', false], ['a', 'key', true]]);
-});
-
-test('On a PC nothing changes', () => {
-  const c = ctx('windows');
-  assert.equal(c.padTwin('right', 'pad'), false);
-  assert.equal(c.keyTwin(key('ArrowRight'), 'right'), false);
-  assert.equal(c.padTwin('a', 'pad'), false);
 });
 
 test('Wired in: the controller reading passes its press time, Back asks first, both Big Pictures ask', () => {

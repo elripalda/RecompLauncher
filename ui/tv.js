@@ -4740,11 +4740,15 @@
     SAVER.tried = at;
     saverOpen();
   }, 10000);
-  // Any key wakes it, and does nothing else (Enter doesn't also press what's in focus).
+  // The controller button each key stands in for.
+  const KEY_BUTTONS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b', q: 'lb', e: 'rb', PageUp: 'lb', PageDown: 'rb', x: 'x', y: 'y', F10: 'menu' };
+  // Any key wakes it, and does nothing else (Enter doesn't also press what's in focus, nor does the
+  // controller press it came from).
   document.addEventListener('keydown', (e) => {
     if (!SAVER.el || !TV.on || e.key === 'F11') return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (KEY_BUTTONS[e.key]) keyTwin(e, KEY_BUTTONS[e.key]);
     saverClose();
   }, true);
   window.tvSaver = { open: saverOpen, close: saverClose, up: () => !!SAVER.el };
@@ -4756,37 +4760,15 @@
   // Holding Menu on the desktop view opens Big Picture mode: not in the first few seconds after the
   // launcher opens, and not while the first-run setup is up.
   const holdOpensTV = () => document.hasFocus() && performance.now() - BORN > 3000 && !document.querySelector('.oob');
-  // Android: one controller press can reach the page by two roads. The controller's own buttons
-  // are read below (getGamepads); Android also turns a press into a key (the D-pad into arrow keys)
-  // or, for B, into the system's Back when the web view doesn't take it first. One press moved two
-  // places, skipped a section on the tab bar, or went back two pages. Each arrival is timed by when
-  // the press happened, not when the page got round to it (a busy page can hold one road for a few
-  // hundred milliseconds), and the same button from another road within 150 ms of it is the same
-  // press. Back carries no time of its own, so it gets a wider window. Held down, the window's own
-  // reading repeats, so key repeats are left out while a controller is connected. A controller
-  // the window doesn't read (one that only sends keys) still works through the keys.
-  const twins = {};
+  // One controller press can come twice: here, and as a key or Android's Back (pad-twins.js). On
+  // Android each arrival is timed by when the press happened, not when the page got round to it (a
+  // busy page can hold one road for a few hundred milliseconds). Held down, the window's own reading
+  // repeats, so key repeats are left out while a controller is connected. A controller the window
+  // doesn't read (one that only sends keys) still works through the keys.
   let padAt = 0; // when the press being handled happened (the controller's own clock), else now
-  const PAD_LOG = [];
-  // A time from an event or a controller, if it's on the page's own clock and not in the future;
-  // else now.
-  const pressAt = (t) => { const now = performance.now(); return t > 0 && t <= now + 1 && now - t < 3000 ? t : now; };
-  function padTwin(b, from, at = performance.now()) {
-    if (!android()) return false;
-    at = pressAt(at);
-    const last = twins[b];
-    const win = from === 'back' || (last && last.roads.has('back')) ? 400 : 150;
-    // Up to one arrival from each road makes one press: a second from the same road is a new press.
-    const twin = !!last && !last.roads.has(from) && Math.abs(at - last.at) < win;
-    if (twin) last.roads.add(from); else twins[b] = { at, roads: new Set([from]) };
-    // The last presses, for Settings > Controller Test.
-    PAD_LOG.push({ b, from, at: Math.round(at), twin });
-    if (PAD_LOG.length > 40) PAD_LOG.shift();
-    return twin;
-  }
-  // A key on Android while a controller is connected: true when it's a press already counted by the
-  // other road, or a key repeat (phone.js asks too, for its own Big Picture).
-  const keyTwin = (e, b) => android() && padHere() && (e.repeat || padTwin(b, 'key', e.timeStamp || performance.now()));
+  // A key: true when it's a press already counted by the other road, or on Android a key repeat
+  // while a controller is connected (phone.js asks too, for its own Big Picture).
+  const keyTwin = (e, b) => (android() ? padHere() && (e.repeat || padTwin(b, 'key', e.timeStamp || performance.now())) : keyTwinPC(e, b));
   window.padKeyTwin = keyTwin;
   // The system's Back on Android: true when it's a controller's B already counted.
   const backTwin = () => padHere() && padTwin('b', 'back');
@@ -4948,8 +4930,7 @@
       if (e.key === 'Backspace') kb.del(); else kb.type(e.key.toLowerCase());
       return;
     }
-    const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b', q: 'lb', e: 'rb', PageUp: 'lb', PageDown: 'rb', x: 'x', y: 'y', F10: 'menu' };
-    const n = map[e.key];
+    const n = KEY_BUTTONS[e.key];
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
