@@ -10903,8 +10903,10 @@ async function crashModal(p) {
   // a runtime that knows can say so in its exit_codes.
   const printedUsage = /^\s*usage:/im.test(said);
   const helpLine = /^[ \t]{2,}\S(?:\S| (?! ))*[ \t]{2,}\S/;
-  const saidNoHelp = printedUsage ? said.split('\n').filter((l) => !helpLine.test(l)).join('\n') : said;
-  const gpuReset = !gpu && /887A0005|887A0006|\bhr(?:esult)?\b[^\n\d-]{0,20}(?:2289696773|2289696774|-2005270523|-2005270522)\b|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b(?:(?!\bfailed\b)[^\n]){0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b|\bthe logical or physical device has been lost\b|\bGPU hang\b(?: detected)?\s*(?:[(:,!.\n]|$)|\bthe GPU hung\b/i.test(saidNoHelp);
+  // A limit it sets for one at the start ("GPU hang limit 15.0 s … ends the run as a GPU hang") isn't one.
+  const hangLimit = /\bGPU hang (?:limit|timeout|watch)/i;
+  const saidNoHelp = said.split('\n').filter((l) => !hangLimit.test(l) && !(printedUsage && helpLine.test(l))).join('\n');
+  const gpuReset = !gpu && /887A0005|887A0006|\bvk: [^\n]{0,80}\bfailed \(-4\b|\bhr(?:esult)?\b[^\n\d-]{0,20}(?:2289696773|2289696774|-2005270523|-2005270522)\b|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b(?:(?!\bfailed\b)[^\n]){0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b|\bthe logical or physical device has been lost\b|\bGPU hang\b(?: detected)?\s*(?:[(:,!.\n]|$)|\bthe GPU hung\b/i.test(saidNoHelp);
   // .NET it needs isn't on this PC (the .NET host says which, with a link).
   const net = /(?:To install missing framework, download|Download the \.NET runtime):\s*(https:\/\/\S+)/i.exec(said);
   const dotnet = !!net || [-2147450730, -2147450749].includes(Number(p.code)) || /You must install(?: or update)? \.NET|Failed to resolve hostfxr|hostfxr\.dll \[not found\]|\.NET location: Not found|app-launch-failed/i.test(said);
@@ -10962,7 +10964,8 @@ async function crashModal(p) {
   // commit: this process N MB" status line: some print it after every fatal error, whatever it was.
   // That runtime's own failure lines are: a heap commit that still failed after its 30 s wait (not
   // the first try, which waits and may recover), then "FATAL: memory: commit heap … failed".
-  const oom = !vram && ([-2147024882, 2147942414, -1073741801, 3221225495].includes(Number(p.code)) || /still failed after \d+ s \(memory commit|FATAL: memory: commit\b|commit limit|out of memory|std::bad_alloc|failed to allocate \d+ bytes/i.test(said));
+  // A commit limit with its number is only the PC's memory, printed at the start.
+  const oom = !vram && ([-2147024882, 2147942414, -1073741801, 3221225495].includes(Number(p.code)) || /still failed after \d+ s \(memory commit|FATAL: memory: commit\b|commit limit(?! \d)|out of memory|std::bad_alloc|failed to allocate \d+ bytes/i.test(said));
   // Linux: the Proton it ran through lacks a part of Windows this game calls.
   const protonGap = /wine: Call from [0-9A-Fa-f]+ to unimplemented function/i.test(said);
   // It crashed inside a mod (its crash report names a file in a mods folder), not the game.
@@ -11034,14 +11037,15 @@ async function crashModal(p) {
   // A game that isn't set up yet says so in other words too: not built yet, no built game, its
   // files, folder or a disc not found, no ROM given. About the game itself, not its gamepad or a
   // pipeline.
-  const NOT_SET_UP = /\bgame(?:\/\S+| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
+  const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
   // "Longshot isn't set up yet": the game by its name.
   const notReady = [...stopLines(said).matchAll(/([^\n:]{1,80}) (?:is not|isn't) (?:set up|built) yet/gi)];
   const named = notReady.some((m) => [g.name, p.id].some((n) => n && m[1].trim().toLowerCase() === String(n).toLowerCase()));
+  // A memory crash, by its exit code or in the game's own words (some end with a plain code).
+  const memoryCrash = [-1073741819, 3221225477, -1073740940, 3221226356, -1073740791, 3221226505, -1073741571, 3221225725].includes(Number(p.code)) || /access violation|exception (?:0x)?c0000005|segmentation fault|stack overflow/i.test(said);
   // The log counts only for a game that stopped early, with nothing else found that ended it: some
   // print a setup status and then crash, or run for an hour. What its developer says its exit code
   // means always counts.
-  const memoryCrash = [-1073741819, 3221225477, -1073740940, 3221226356, -1073740791, 3221226505, -1073741571, 3221225725].includes(Number(p.code));
   const otherCause = memoryCrash || gpu || gpuReset || gl || vkLoader || vram || oom || dotnet || noWrite || python || noLib;
   const logCounts = p.secs < 60 && !otherCause;
   const notSetUp = NOT_SET_UP.test(String(p.said || '')) || (logCounts && (named || NOT_SET_UP.test(logLines)));
@@ -11060,15 +11064,21 @@ async function crashModal(p) {
   const copySetup = easy && (noFiles || (logCounts && !!miss && message === missText));
   // A fix it can offer: that's the main button, and sending the report comes second.
   const fix = armProton || sac || otherBuild || badOpts || rootFlag || dotnet || noWrite || lookOn || glSetting || (dllVC && !oldVulkan) || dllDX || python || usage || copySetup || twoGpu || oldCopies || (madeOnly && easy);
+  // That, or another crash in the game's own words. "Non-fatal error" isn't one.
+  const crashWords = memoryCrash || /unhandled exception|panicked at|(?:^|[^-\w])fatal error|assertion failed/im.test(said);
+  // Or in a runtime's, which are written like this ("[recomp FATAL] …", "[crash] The game stopped").
+  const crashLine = /(?:^|[^-\w])FATAL:|\[(?:\w+ )?FATAL\]|\bCRASH:|\[crash\][^\n]{0,200}\b(?:crashed|stopped)\b/m.test(said);
+  // The log shows a crash: the graphics card or its driver gave out, memory ran out, or it says so.
+  const crashShown = gpuReset || gpu || vkLoader || gl || vram || oom || crashWords || crashLine;
   // A plain exit code after a real run (30 seconds or more), on Windows (on Linux every code looks
   // plain, crashes too), with nothing found wrong: it may be how this game always closes.
-  const plainExit = S.os === 'windows' && p.secs >= 30 && Math.abs(Number(p.code)) < 256 && !fix;
+  const plainExit = S.os === 'windows' && p.secs >= 30 && Math.abs(Number(p.code)) < 256 && !fix && !crashShown;
   // Send It to Ripalda is for crashes the launcher had a hand in: something it can fix, a game it set
   // up (Easy Setup) or a shader it puts in. A crash in the game itself is its developer's, not ours.
   const ours = !!(fix || easy || g.look);
   // A crash inside the game itself (memory errors, an unhandled exception), with nothing the launcher
   // can change: its developer is who can fix it, so reporting to them comes first.
-  const gameOwn = !fix && !modName && !!(a && a.repo) && !noReports(a) && (memoryCrash || /unhandled exception|access violation|segmentation fault|stack overflow|panicked at|fatal error|assertion failed/i.test(said));
+  const gameOwn = !fix && !modName && !!(a && a.repo) && !noReports(a) && crashWords;
   // What players found for this crash, and whether the update before it is the likely cause.
   const fixSaid = knownFix(a, said + '\n' + String(p.said || ''), g.tag);
   // The line a recomp's runtime writes when it stops itself ("FATAL: …"): the cause, in its words.
@@ -11092,7 +11102,17 @@ async function crashModal(p) {
     <div class="acts grid2">${evenActs([`<button type="button" class="btn" data-x="folder">${esc(t('Open its folder'))}</button>`, `<button type="button" class="btn${!fix && p.secs < 5 && !goBack && !gameOwn ? ' main' : ''}" data-x="trouble">${esc(t('Troubleshoot'))}</button>`, noReports(a) || !ours ? '' : `<button type="button" class="btn${fix || p.secs < 5 || gameOwn || goBack ? '' : ' main'}" data-x="send">${esc(t('Send it to Ripalda'))}</button>`, noReports(a) ? '' : `<button type="button" class="btn" data-x="ghreport">${esc(t('Report on GitHub'))}</button>`,
       modName ? `<button type="button" class="btn" data-x="copy">${esc(t('Copy details'))}</button>` : armProton ? `<button type="button" class="btn main" data-x="geproton">${esc(t('Install GE-Proton'))}</button>` : sac ? `<button type="button" class="btn main" data-x="sac">${esc(t('Open Windows Security'))}</button>` : otherBuild ? `<button type="button" class="btn main" data-x="pickexe">${esc(t('Set Game Executable'))}</button>` : badOpts ? `<button type="button" class="btn main" data-x="clearopts">${esc(t('Clear launch options'))}</button>` : rootFlag ? `<button type="button" class="btn main" data-x="gdr">${esc(t('Pick your game files'))}</button>` : copySetup ? `<button type="button" class="btn main" data-x="copysetup">${esc(t('Set Up Your Game Copy'))}</button>` : twoGpu ? `<button type="button" class="btn main" data-x="fastgpu">${esc(t('Use the Faster Graphics Card'))}</button>` : dotnet ? `<button type="button" class="btn main" data-x="dotnet">${esc(t('Get .NET'))}</button>` : noWrite ? `<button type="button" class="btn main" data-x="manage">${esc(t('Manage'))}</button>` : lookOn ? `<button type="button" class="btn main" data-x="nolook">${esc(t('Play Without the Shader'))}</button>` : glSetting ? `<button type="button" class="btn main" data-x="gset">${esc(t('Game settings'))}</button>` : oldCopies ? `<button type="button" class="btn main" data-x="dllaside">${esc(t('Move Them Aside'))}</button>` : madeOnly && easy ? `<button type="button" class="btn main" data-x="copysetup">${esc(t('Set Up Your Game Copy'))}</button>` : dllVC && !oldVulkan ? `<button type="button" class="btn main" data-x="vcredist">${esc(t('Get Visual C++'))}</button>` : dllDX ? `<button type="button" class="btn main" data-x="dxruntime">${esc(t('Get DirectX'))}</button>` : python ? `<button type="button" class="btn main" data-x="python">${esc(t('Get Python'))}</button>` : toolRan ? `<button type="button" class="btn main" data-x="pickexe">${esc(t('Set Game Executable'))}</button>` : usage ? `<button type="button" class="btn main" data-x="opts">${esc(t('Launch options'))}</button>` : goBack ? `<button type="button" class="btn main" data-x="goback">${esc(tf('Go Back to {version}', { version: goBack }))}</button>` : noReports(a) ? '' : a ? `<button type="button" class="btn${gameOwn ? ' main' : ''}" data-x="report">${esc(t('Report to the Developer'))}</button>` : `<button type="button" class="btn" data-x="copy">${esc(t('Copy details'))}</button>`, plainExit ? `<button type="button" class="btn" data-x="mine">${esc(t('I Closed It Myself'))}</button>` : '', `<button type="button" class="btn" data-x="no">${esc(t('Close'))}</button>`])}</div>`, async (x, close) => {
     // In a pack, the game that ran, not the pack.
-    if (x.dataset.x === 'copysetup') { const played = p.game || p.id; close(); forgetSetup(played); setupModal(played); }
+    if (x.dataset.x === 'copysetup') {
+      const played = p.game || p.id;
+      close();
+      forgetSetup(played);
+      if (played === p.id) return setupModal(played);
+      // A game of a pack can have no files of its own to ask for: the pack's setup has them.
+      await loadSetup(played);
+      const own = S.setup[played] && S.setup[played].needs;
+      if (!own) forgetSetup(p.id);
+      return setupModal(own ? played : p.id);
+    }
     if (x.dataset.x === 'dllaside') { try { const moved = await invoke('dll_aside', { id: p.id }); close(); toast(moved.length ? tf('Moved aside: {files}. Press Play to try it.', { files: moved.join(', ') }) : t('Nothing needed moving.')); } catch (e) { fail(e); } }
     if (x.dataset.x === 'fastgpu') { try { await invoke('prefer_fast_gpu', { id: p.id }); close(); toast(t('It starts on the faster graphics card from now on. Press Play to try it.')); } catch (e) { fail(e); } }
     if (x.dataset.x === 'mine') {

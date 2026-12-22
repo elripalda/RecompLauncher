@@ -167,3 +167,23 @@ test('a program Smart App Control blocked says to ask its developer, or to turn 
   assert.ok(w.html.includes('Ask the game\'s developer to sign it.'));
   assert.ok(w.html.includes('Or turn Smart App Control off'));
 });
+
+test('a "vk:" call that failed with -4 (#1662) is the graphics driver', async () => {
+  const w = await crashWindow(70, 1358, ['FATAL: vk: upload submit failed (-4)']);
+  assert.ok(w.html.includes(DRIVER));
+});
+
+test('a "vk:" call that failed with another number isn\'t the graphics driver', async () => {
+  const w = await crashWindow(70, 1358, ['FATAL: vk: upload submit failed (-45)']);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a GPU hang limit printed at the start (#1375) isn\'t the graphics driver', async () => {
+  const w = await crashWindow(1, 32, ['ico_pc: GPU hang limit 15.0 s (half the watchdog\'s 30 s, at least 2 s; 0 = off): one wait for the GPU this long ends the run as a GPU hang']);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a GPU hang after its limit was printed is still the graphics driver', async () => {
+  const w = await crashWindow(1, 300, ['GPU hang limit 15.0 s: ends the run as a GPU hang', 'vk: GPU hang: the timeline at 369509']);
+  assert.ok(w.html.includes(DRIVER));
+});

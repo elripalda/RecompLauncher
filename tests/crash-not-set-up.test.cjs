@@ -10,16 +10,16 @@ const SET_UP = 'data-x="copysetup"';
 const NOT_SET_UP = 'It started without your game files.';
 
 // The crash window on Windows for one exit of a game Easy Setup sets up, with its log: its html, what
-// its buttons do, and the games they opened the setup of.
-async function openWindow(code, secs, log, more = {}) {
+// its buttons do, and the games they opened the setup of. `needs` is what each game's setup asks for.
+async function openWindow(code, secs, log, more = {}, needs = {}) {
   let html = '', click = null;
-  const setUp = [];
+  const setUp = [], setup = {};
   const c = vm.createContext({
-    S: { library: { g: { name: 'Longshot', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os: 'windows', version: '1.0.0', easy: new Set(['g']) },
+    S: { library: { g: { name: 'Longshot', tag: 'v1' } }, settings: { ui: {} }, setup, os: 'windows', version: '1.0.0', easy: new Set(['g']) },
     OS_NAME: { windows: 'Windows' },
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
     modal: (h, onClick) => { html = h; click = onClick; return {}; },
-    troubleshootModal() {}, forgetSetup() {}, setupModal: (id) => setUp.push(id),
+    troubleshootModal() {}, forgetSetup() {}, loadSetup: async (id) => { setup[id] = needs[id] ? { needs: needs[id] } : null; }, setupModal: (id) => setUp.push(id),
     byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
@@ -110,6 +110,21 @@ test('what its developer says its exit code means counts after a long session to
   assert.ok(html.includes(SET_UP));
 });
 
+// The same crash can end with its real code or with a plain one.
+for (const words of ['access violation', 'Segmentation fault', 'Exception 0xC0000005']) {
+  test(`"${words}" with a plain code counts as a crash, not as a game not set up`, async () => {
+    const html = await crashWindow(1, 2, ['No ROM was given', words]);
+    assert.ok(!html.includes(NOT_SET_UP));
+    assert.ok(!html.includes(SET_UP));
+  });
+}
+
+test('a missing copy it calls a fatal error still offers Easy Setup', async () => {
+  const html = await crashWindow(1, 2, ['Fatal error: No ROM was given']);
+  assert.ok(html.includes(NOT_SET_UP));
+  assert.ok(html.includes(SET_UP));
+});
+
 // Each of these has its own message, so a missing file or a setup line may not take its button.
 const OTHER_CAUSES = [
   ['.NET', 'You must install .NET to run this application.', 'data-x="dotnet"'],
@@ -129,7 +144,21 @@ test('the button sets up the game that ran, in a pack too', async () => {
   const one = await openWindow(1, 2, ['No ROM was given']);
   await one.click({ dataset: { x: 'copysetup' } }, () => {});
   assert.deepEqual(one.setUp, ['g']);
-  const pack = await openWindow(1, 2, ['No ROM was given'], { game: 'g/second' });
+  const pack = await openWindow(1, 2, ['No ROM was given'], { game: 'g/second' }, { 'g/second': 'Your copy' });
   await pack.click({ dataset: { x: 'copysetup' } }, () => {});
   assert.deepEqual(pack.setUp, ['g/second']);
+});
+
+test('a game of a pack with no files of its own opens the pack\'s setup', async () => {
+  const pack = await openWindow(1, 2, ['No ROM was given'], { game: 'g/second' });
+  await pack.click({ dataset: { x: 'copysetup' } }, () => {});
+  assert.deepEqual(pack.setUp, ['g']);
+});
+
+// The window reads the log before it opens, so a long line may not hold it up.
+// Measured as processor time, in microseconds: a busy machine stretches the clock.
+test('long lines of "game/" don\'t hold up the window', async () => {
+  const start = process.cpuUsage();
+  await crashWindow(1, 1, Array(10).fill('game/'.repeat(12000)));
+  assert.ok(process.cpuUsage(start).user < 1.5e6);
 });
