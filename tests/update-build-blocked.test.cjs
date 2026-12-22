@@ -9,9 +9,10 @@ const vm = require('node:vm');
 const app = read('app.js').replace(/\r\n/g, '\n');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const line = (name) => app.match(new RegExp(`^(?:const|let) ${name} = .*$`, 'm'))[0];
-const block = (name) => app.match(new RegExp(`^const ${name} = \\{[^]*?^\\};`, 'm'))[0];
+// Smart App Control's texts and what puts them together, whole.
+const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const APP = [
-  ...['SU', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'setupClosing', 'setupOpened', 'setupClosed'].map(line), block('SETUP_SAID'),
+  ...['SU', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed'].map(line), UNSIGNED,
   ...['setupBlocked', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
     'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'closeSetup'].map(fn),
 ].join('\n');
@@ -92,6 +93,7 @@ test('a setup program Smart App Control blocked is named, not sent as its code',
   const w = await open();
   await w.fails('SETUP_UNSIGNED|prepare.exe');
   assert.match(w.html, /Smart App Control blocked prepare\.exe/);
+  assert.match(w.html, /Ask the game&#39;s developer to sign it\./);
   assert.doesNotMatch(w.html, /SETUP_UNSIGNED/);
 });
 
