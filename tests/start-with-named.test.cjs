@@ -60,7 +60,7 @@ test('Big Picture has Start With at the top of the Options sheet, by the same ru
 
 // Runs openGameSheet of tv.js on game g's page, with the programs still being asked for.
 function optionsAsked() {
-  const c = vm.createContext({ TV: { on: true, sheet: null, view: 'game', arg: 'g' }, opened: [], sfx: () => {}, setTimeout, loadBuilds: () => Promise.resolve() });
+  const c = vm.createContext({ TV: { on: true, sheet: null, view: 'game', arg: 'g' }, opened: [], sfx: () => {}, setTimeout, loadBuilds: () => Promise.resolve(), addChangeBuild: () => {} });
   c.gameSheet = (id) => { c.opened.push(id); };
   c.loadStartWith = () => new Promise((done) => { c.answer = done; });
   vm.runInContext(tv.match(/^  function openGameSheet[^]*?^  }/m)[0], c);
