@@ -892,11 +892,9 @@ Installing, updating and removing stay one thing for the whole release.
 
 The release's own page lists its games under **Includes**. Its main button reads **Install** until
 the release is installed, then **Installed · Choose a Game**. The release keeps its own name, even
-with Show Game Names on (each game still shows its game's name), and Big Picture shows that name as
-text rather than a logo. A release with no cover or hero of its own (on the RecompLauncher website,
-or as project art) shows its games' covers instead. Its page shows an About only when the website
-sets one for the release, never a Wikipedia article, which would be about one of its games; each game
-has its own About on its page.
+with Show Game Names on (each game still shows its game's name). Its page shows an About only when
+the website sets one for it, never a Wikipedia article, which would be about one of its games; each
+game has its own About on its page.
 
 ```json
 "games": [
@@ -904,6 +902,30 @@ has its own About on its page.
   { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "title_id": "4D530906", "inputs": ["disc3"] }
 ]
 ```
+
+**Make artwork for the pack itself.** Without its own, a pack shows a collage of its games' covers,
+since the art the website finds for it is often one of its games'. Its games need no artwork from
+you, unless you want to make some: each game gets its art from the game it's paired with on the
+website.
+
+| Picture | Size | Where it shows | Without it |
+| --- | --- | --- | --- |
+| Cover | Upright, 600×900 (at least 300×450) | Its tile and its page | Four of its games' covers |
+| Backdrop (the background) | Wide, 1920×620 or bigger (at least 1280×400); 3840 or more across also fits a 4K TV | Behind its page and on Home | A dim wall of its games' covers |
+| Logo | PNG with a see-through background, at least 200×60 | In place of its name, in Big Picture, on the phone and on Home | Its name as text |
+| Icon | Square, 512×512 (at least 128×128) | Its desktop shortcut and in Steam | The website's ordinary icon for it |
+| Grid (the wide picture) | Wide, 920×430 (at least 460×215), with the pack's title in it | Wide tiles | Its backdrop with its logo or name, else four of its games' covers |
+
+Use PNG, JPG or WebP, up to 8 MB each. You add them on the website, not in `recomplauncher.json`:
+open your recomp in the [developer hub](https://recomplauncher.com/dev), press **Add Image** on each
+picture under **Your Project's Pictures**, then **Save Changes**. You can send pictures with the
+submit form too, and add or change any of them in the hub once your recomp is listed. These pictures
+are the pack's project art: they show with Show Game Names on too, and only a picture the player
+picked goes before them.
+
+When fewer than two of a pack's games have a cover, there's no collage and the website's ordinary
+cover shows. A game with no cover of its own shows the one you made for the pack. Without that, or
+with Show Game Names on, it shows its name.
 
 **One game in several editions.** List each console's copy as an entry, give every entry its own
 `console`, and name the first entry in the others' `edition_of`:
@@ -960,9 +982,12 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
-- `console`: this game's console when it isn't the release's: `"switch"`, `"ps4"`, `"n64"`,
-  `"x360"` and so on, the short names recomplauncher.com uses. Shown on its tile and page. Without
-  it the game shows the release's. Every edition of a game needs its own, the first one too.
+- `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
+  recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
+  game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
+  360" when they're all on one, "2 Consoles" for a PS2 game and an Xbox 360 one), and the console
+  filters find the pack under each. It's optional: without it the game shows the release's. Every
+  edition of a game needs its own, the first one too.
 - `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
   another console. See [Editions](#editions-one-game-for-several-consoles) below.
 

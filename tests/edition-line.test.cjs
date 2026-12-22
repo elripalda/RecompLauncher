@@ -45,7 +45,7 @@ function ctx(ui = {}) {
     media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', CHEV_L: '',
-    wantCounts: () => {}, loadMods: () => {}, loadSetup: () => {}, packWall: () => [], pic: () => '', tileThumb: () => 0, wallTiles: () => '',
+    wantCounts: () => {}, loadMods: () => {}, loadSetup: () => {}, packWall: () => [], pageWall: () => '', packFour: () => '', pic: () => '', tileThumb: () => 0, wallTiles: () => '',
     gameTitle: () => '', actions: () => '', soonNote: () => '', replacedNote: () => '', betterNote: () => '', badNote: () => '', stateNote: () => '',
     includesBox: () => '', gameTabs: () => [], gameBody: () => '',
   });
@@ -106,6 +106,15 @@ test('after an edition is picked, the list puts it first as your edition and say
   const tip = html.slice(html.indexOf('<span class="con-tip'));
   assert.equal(dots(tip)[0].startsWith('played '), true);
   assert.match(tip, /<span class="con-row con-hint">To play another, use &quot;…&quot; → Change Edition…<\/span>/);
+});
+
+test('a list of editions that is cut keeps the one played, wherever it comes in the release', () => {
+  const c = setUp();
+  const games = Array.from({ length: 6 }, (_, i) => ({ id: 'e' + i, name: 'Edition ' + i, console: i === 5 ? 'switch' : 'ps4', ...(i ? { edition_of: 'e0' } : {}) }));
+  c.S.gameSets.d3 = { games, editions: { e0: 'e5' } };
+  const html = run(c, 'tile(a, {})');
+  assert.deepEqual(rows(html), ['Nintendo Switch / Your edition', 'PlayStation 4 / Edition 0', 'PlayStation 4 / Edition 1', 'PlayStation 4 / Edition 2']);
+  assert.match(html, /<span class="con-row con-rest">\+2<\/span>/);
 });
 
 test('a game on two consoles that isn\'t one game in editions keeps #1578\'s line', () => {
@@ -184,7 +193,7 @@ test('Big Picture\'s cover rings the edition played, in front', () => {
 
 test('Big Picture\'s game page chip is a focus stop with the edition line, and its list names Options', () => {
   const html = run(tvCtx({ picked: true }), 'conChip(a)');
-  assert.match(html, /^<span class="k k1 tv-edchip" data-f data-key="g-edition"><span class="tv-con has-tip">/);
+  assert.match(html, /^<span class="k k1 tv-edchip" data-f data-key="g-consoles"><span class="tv-con has-tip">/);
   assert.equal(text(lineOnly(html, 'tv-con')), 'Nintendo Switch edition +1');
   assert.match(html, /To play another, use Options → Change Edition…/);
 });

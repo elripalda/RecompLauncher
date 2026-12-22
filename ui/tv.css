@@ -20,7 +20,11 @@ body.tv-on #app{visibility:hidden}
 .tv-glow{position:absolute;inset:-10%;background:var(--noise),radial-gradient(38% 34% at 22% 82%,rgba(52,242,232,.13),transparent 70%),radial-gradient(40% 38% at 80% 18%,rgba(55,123,182,.24),transparent 70%)}
 /* A pack with no picture of its own: its games' covers, dim, under the page's wash (wallOf). */
 .tv-wall{position:absolute;inset:0;overflow:hidden;display:grid;grid-template-columns:repeat(10,1fr);align-content:start;gap:10px;opacity:.32}
-.tv-wall i{display:block;aspect-ratio:2/3;border-radius:10px;background-size:cover;background-position:center}
+.tv-wall i{display:block;aspect-ratio:2/3;border-radius:10px;background:var(--tvcard) center/cover}
+.tv-full>.tv-wall{transition:opacity .32s ease}
+.tv-full>.tv-wall.gone{z-index:1;opacity:0}
+.tv-lrow .pic .pack-four{position:static}
+.tv-lrow .pic .pack-four>img{width:100%;height:100%;margin:0}
 
 /* the bar */
 .tv-bar{position:absolute;left:var(--sx);right:var(--sx);top:34px;height:76px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;z-index:6}
@@ -956,6 +960,8 @@ body.light .tv-flow.blue .tv-fcase .wl{background:#c9dcec}
 .tv-fcase.f .bx{transform:rotateY(-9deg) rotateX(-4deg)}
 .tv-fcase .refl{top:calc(100% + 12px);height:120px;opacity:calc(var(--al,1) * .28);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 100%);mask-image:linear-gradient(to bottom,transparent 0%,#000 100%)}
 .tv-fcase .refl img{object-position:50% 100%}
+.tv-fcase .refl .pack-four{inset:auto 0 0;height:auto;aspect-ratio:2/3}
+.tv-fcase .refl .pack-four>img{position:static}
 .tv-flow-row{top:calc((var(--H,1080px) - 216px - 538px - 200px) / 2)}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 538px - 200px) / 2 + 538px + 124px)}
 /* On a short stage the row is drawn down (--fk, from fit() in tv.js) so the case in front and its
@@ -998,6 +1004,13 @@ body.light .tv-stage .tv-flow-row .tv-fcase{opacity:1!important}
 .tv-sreq-steps li::marker{color:#f5c518;font-weight:800}
 /* Before a recomp of several games installs: the games it adds, two to a row. */
 .tv-sreq-steps.tv-pack{grid-template-columns:1fr 1fr;gap:6px 28px;max-height:46vh;overflow:auto}
+/* The list gives way, so Install and Cancel stay on the screen under it. */
+.tv-sheet-in>.tv-packs{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.tv-packs>.tv-pack{min-height:0}
+/* One too long to show whole (tv.js packStop): room for its rail, and a fade while there's more below. */
+.tv-packs[data-f]{position:relative;border-radius:14px;outline:none}
+.tv-packs[data-f] .tv-pack{padding-right:26px;scrollbar-width:none}
+.tv-pack.fades{-webkit-mask-image:linear-gradient(#000 calc(100% - 64px),transparent);mask-image:linear-gradient(#000 calc(100% - 64px),transparent)}
 .tv-sheet .tv-item.warn{background:rgba(245,197,24,.12);border-color:rgba(245,197,24,.45)}
 .tv-sheet .tv-item.warn svg{color:#f5c518}
 body.light .tv-btn.warn-o{color:#7a5a00;border-color:#d9a900;background:rgba(245,197,24,.16)}

@@ -403,13 +403,14 @@
 
   // ---------- pieces ----------
   // Full-screen art keeps its original resolution; the site's thumbnails stop at 960 pixels.
-  const heroOf = (a) => (a ? media(a.hero || a.cover) : '');
+  // '' for a pack whose games' covers show there instead (wallOf).
+  const heroOf = (a) => (a && !packWall(a, 'hero').length ? media(a.hero || a.cover) : '');
   // A wide card's picture (420 wide on the stage). On a phone or tablet it's sized for the screen
   // as the stage is scaled (sharpOf), which is often a smaller copy that decodes far quicker.
   const wideArt = (a) => (!a || !(a.hero || a.cover) ? '' : media(android() ? sharpOf(a.hero || a.cover, 460 * (TV.k || 1)) : thumbOf(a.hero || a.cover, 960)));
   // A game's Grid picture (the website's wide picture, made with the game's title in it), sized the
   // same way: on a wide tile it shows whole, with no name written over it.
-  const gridArt = (a) => (!a || !a.grid ? '' : media(android() ? sharpOf(a.grid, 460 * (TV.k || 1)) : thumbOf(a.grid, 960)));
+  const gridArt = (a) => { const grid = a ? gridOf(a) : ''; return !grid ? '' : media(android() ? sharpOf(grid, 460 * (TV.k || 1)) : thumbOf(grid, 960)); };
   // ---------- colour from the cover ----------
   // Each game's cover gives the page its colours: a light accent (buttons, the line over the
   // title, the glow) and a deep shade that tints the backdrop. Worked out once per cover from a
@@ -417,7 +418,10 @@
   const TONES = {};
   const lighter = () => document.body.classList.contains('lighter');
   function toneOf(a) {
-    if (!a || !a.cover) return Promise.resolve(null);
+    if (!a) return Promise.resolve(null);
+    // A pack's collage: its first cover's colours.
+    const cover = packWall(a)[0] || a.cover;
+    if (!cover) return Promise.resolve(null);
     if (TONES[a.id]) return TONES[a.id];
     TONES[a.id] = new Promise((res) => {
       const img = new Image();
@@ -455,7 +459,7 @@
         } catch (e) { res(null); }
       };
       img.onerror = () => res(null);
-      img.src = media(thumbOf(a.cover, 400));
+      img.src = media(thumbOf(cover, 400));
     });
     return TONES[a.id];
   }
@@ -482,12 +486,12 @@
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
   }
   const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
-  // A game's name as its logo when it has one, else as text. A pack's always as text: its logo is one
-  // of its games' (its games keep theirs). A game in several editions, before one is picked, is the
-  // recomp's own name as text: its logo and game name are still one edition's.
+  // A game's name as its logo when it has one (app.js logoOf), else as text. A game in several
+  // editions, before one is picked, is the recomp's own name as text: its logo and game name are
+  // still one edition's.
   const titleOf = (a, cls = 'tv-h1') => {
     if (noEditionYet(a)) return `<h1 class="${cls}">${esc(recompName(a))}</h1>`;
-    return a.logo && !isPackPage(a) ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`;
+    return logoOf(a) ? `<img class="tv-logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`;
   };
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
@@ -508,7 +512,7 @@
     const g = S.library[a.id];
     const name = shownName(a);
     return `<button type="button" class="tv-card" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}">
-      <span class="ph">${esc(name)}</span>${a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : ''}
+      <span class="ph">${esc(name)}</span>${packFour(a, 960, 'hero') || (a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : '')}
       ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : sreqBadge(a)}
       <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
   }
@@ -529,12 +533,15 @@
     // The cover's own colour glowing behind it when it's in focus: not on Android, where a blurred
     // picture behind every cover, faded in and out on each move, cost a phone's graphics chip more
     // than it gave (the focus ring and the backdrop already carry the game's colour there).
-    const pic = wide ? gridArt(a) || wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '';
+    const four = packFour(a, wide ? 960 : 400, wide ? 'grid' : 'cover');
+    const first = four ? packWall(a, wide ? 'grid' : 'cover')[0] : a.cover;
+    const pic = wide && !four ? gridArt(a) || wideArt(a) : first ? media(thumbOf(first, 400)) : '';
+    const art = four || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '');
     const name = shownName(a);
     const conId = newConId();
     const con = consoleLine(a, 'tv-con', conId, { tv: true });
     return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>
-      <span class="ph">${esc(name)}</span>${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
+      <span class="ph">${esc(name)}</span>${art}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${con}${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
 
@@ -709,10 +716,10 @@
   // player picked the game's art; other pages always show the launcher's, game pages the game's.
   const backdrop = (a, cls = '') => ((cls === 'home' || cls === 'flowbg') && bgMode() !== 'art') || (!a && cls !== 'flowbg')
     ? `<div class="tv-full amb ${cls}" id="tv-bg"></div>`
-    : `<div class="tv-full ${cls}" id="tv-bg">${a && (a.hero || a.cover) ? `<img src="${esc(heroOf(a))}" alt="">` : wallOf(a, cls) || '<div class="tv-glow"></div>'}<i class="tv-bokeh" aria-hidden="true"></i></div>`;
-  // A pack's page with no picture of its own: its games' covers, as on the desktop (packWall). Plain
-  // tiles, drawn once with the page: nothing on them moves with the focus.
-  const wallOf = (a, cls) => { const w = a && cls === 'game' ? packWall(a) : []; return w.length ? `<div class="tv-wall" aria-hidden="true">${wallTiles(w, 40, 160)}</div>` : ''; };
+    : `<div class="tv-full ${cls}" id="tv-bg">${wallOf(a) || (a && (a.hero || a.cover) ? `<img src="${esc(heroOf(a))}" alt="">` : '<div class="tv-glow"></div>')}<i class="tv-bokeh" aria-hidden="true"></i></div>`;
+  // A pack with no background of its own: its games' covers, as on the desktop (packWall). Plain
+  // tiles, drawn once: nothing on them moves with the focus.
+  const wallOf = (a) => { const w = packWall(a, 'hero'); return w.length ? `<div class="tv-wall" data-wall="${esc(wallKey(a))}" aria-hidden="true">${wallTiles(w, 40, WALL_W, 10)}</div>` : ''; };
   // `raw`: the title is HTML already (with a tag after it).
   const pageHead = (title, sub, raw) => `<div class="tv-head"><h2>${raw ? title : esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`;
   const row = (name, title, items) => `<section class="tv-sec" data-sec="${name}"><h3>${esc(title)}</h3><div class="tv-rowview"><div class="tv-row" data-row="${name}">${items}</div></div></section>`;
@@ -941,9 +948,10 @@
       const st = status(a), j = S.jobs[a.id];
       const badge = st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
       // Wide: the game's Grid picture, else its background with its name over it.
-      const grid = wide ? gridArt(a) : '';
+      const four = packFour(a, wide ? 960 : 400, wide ? 'grid' : 'cover');
+      const grid = wide && !four ? gridArt(a) : '';
       const pic = grid || (wide ? wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '');
-      return `<button type="button" class="tv-dk${wide ? ' wide' : ''}${TV.sort && TV.sort.id === a.id ? ' moving' : ''}" data-f data-key="c:${esc(a.id)}" data-hero="${esc(a.id)}" data-dock="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : ''}${wide && !grid && !coversOnly() ? `<span class="cap">${esc(a.name)}</span>` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}${TV.sort && TV.sort.id === a.id ? `<span class="tv-mv">${svg('chevL', 26)}${svg('chevR', 26)}</span>` : ''}</button>`;
+      return `<button type="button" class="tv-dk${wide ? ' wide' : ''}${TV.sort && TV.sort.id === a.id ? ' moving' : ''}" data-f data-key="c:${esc(a.id)}" data-hero="${esc(a.id)}" data-dock="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${four || (pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : '')}${wide && !grid && !coversOnly() ? `<span class="cap">${esc(a.name)}</span>` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}${TV.sort && TV.sort.id === a.id ? `<span class="tv-mv">${svg('chevL', 26)}${svg('chevR', 26)}</span>` : ''}</button>`;
     }).join('');
     const label = d.kind === 'pinned' ? t('Pinned') : d.kind === 'mine' ? t('Continue playing') : d.kind === 'banner' ? t('Featured') : t('Most played recomps');
     const hintList = TV.sort ? [['dpad', t('Move')], ['A', t('Done')], ['B', t('Cancel')]] : [['A', t('Select')], ['X', t('Options')], ['Y', t('Game page')], ['LB+RB', t('Sections')]];
@@ -1001,12 +1009,12 @@
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a);
-    const meta = [a.game ? '' : originName(a.origin), g ? (play?.played_secs ? tf('{time} played', { time: fmtTime(play.played_secs) }) : '') : a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : ''].filter(Boolean).join(' · ');
+    const meta = [a.game ? '' : consoleHTML(a), esc(g ? (play?.played_secs ? tf('{time} played', { time: fmtTime(play.played_secs) }) : '') : a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '')].filter(Boolean).join(' · ');
     const acts = home
       ? `<span class="tv-btn main tv-fake" data-hact="main" data-id="${esc(a.id)}">${glyph('a', 'tv-keyg')}<span>${esc(mainWords(a))}</span></span><span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span>`
       : `${mainButton(a, 'hero-main')}${btn('hero-page', 'page', esc(t('Game page')), { id: a.id, g: 'y' })}`;
     // On Home the time played joins the line over the title, to leave the logo room.
-    return `<span class="tv-kick">${esc(home && meta ? `${kick} · ${g && play?.played_secs ? fmtTime(play.played_secs) : meta}` : kick)}</span>${titleOf(a)}${a.game ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span></p>` : ''}${meta && !home ? `<p class="tv-meta">${esc(meta)}</p>` : ''}
+    return `<span class="tv-kick">${esc(kick)}${home && meta ? ` · ${g && play?.played_secs ? esc(fmtTime(play.played_secs)) : meta}` : ''}</span>${titleOf(a)}${a.game ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : ''}${meta && !home ? `<p class="tv-meta">${meta}</p>` : ''}
       <div class="tv-acts">${acts}</div>`;
   }
 
@@ -1065,10 +1073,11 @@
       FLOW.row = null;
       const box = (a, k) => {
         const g = flowGeom(k - at), pic = a.cover ? esc(media(thumbOf(a.cover, 400))) : '';
+        const art = packFour(a, 400) || (pic ? `<img src="${pic}" alt="" decoding="async">` : '');
         const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : sreqBadge(a);
         const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span>';
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
-        return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${pic}" alt="" decoding="async">` : ''}<span class="shade"></span>${badge}</span></span>${pic && !lighter() ? `<span class="refl"><img src="${pic}" alt="" decoding="async"></span>` : ''}</span></div>`;
+        return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
       };
       return `<div class="tv-flow${(S.settings.ui || {}).tv_case === 'blue' ? ' blue' : ''}${flowLayKey() ? ' lay-' + flowLayKey() : ''}"><div class="tv-flow-floor" aria-hidden="true"></div><div class="tv-flow-row tv-row" data-row="flow">${list.map(box).join('')}</div>
         <div class="tv-flow-cap" id="tv-flowcap"></div></div>`;
@@ -1086,18 +1095,18 @@
     const rows = list.map((a) => {
       const g = S.library[a.id], pic = gridArt(a) || wideArt(a);
       const badge = S.running.has(a.id) ? t('Playing') : S.updates[a.id] ? t('Update') : '';
-      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : sreqBadge(a)}</button>`;
+      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : sreqBadge(a)}</button>`;
     }).join('');
     return `<div class="tv-lview"><div class="tv-list tv-lcol">${rows}</div><aside class="tv-lpane" id="tv-lpane" data-id="${esc(at.id)}">${listPane(at)}</aside></div>`;
   }
   // The List view's panel for one game: its art with its logo, what's going on with it, and a few facts.
   function listPane(a) {
     const g = S.library[a.id], art = wideArt(a);
-    const title = a.logo ? `<img class="logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
-    const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span></p>` : '';
+    const title = logoOf(a) ? `<img class="logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
+    const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : '';
     const play = gamePlaytime(a);
     const facts = [[t('Version'), g ? g.tag : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? fmtTime(play.played_secs) : ''], [t('Size'), a.size]].filter(([, v]) => v);
-    return `<div class="art">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${title}</div>
+    return `<div class="art">${packFour(a, 960, 'hero') || (art ? `<img src="${esc(art)}" alt="" decoding="async">` : '')}${title}</div>
       <div class="body"><p class="kick">${esc(heroKick(a, g))}</p>${based}${a.blurb ? `<p class="sum" dir="auto">${esc(a.blurb)}</p>` : ''}
       ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<span><b>${esc(v)}</b>${esc(k)}</span>`).join('')}</div>` : ''}</div>`;
   }
@@ -1368,32 +1377,39 @@
     TV.flying = false;
     if (TV.later) { TV.later = false; draw(true); }
   }
+  // The cover on a tile, or a pack's collage, once it's in: what the flat picture shows. '' before that.
+  function faceHtml(el) {
+    const four = $('.pack-four', el);
+    if (four) return $('img.ld', four) ? four.outerHTML : '';
+    const img = $('img', el);
+    return img && img.complete && img.naturalWidth ? `<img src="${esc(img.getAttribute('src'))}" alt="">` : '';
+  }
   // Where the picture of the cover is: moved and grown, and turned like the block it stands for
   // (the block you're on rests turned a touch), or flat.
   const cardPose = (x, y, k, turned) => `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)}) perspective(1500px) rotateY(${turned ? REST.y : 0}deg) rotateX(${turned ? REST.x : 0}deg)`;
   // A flat picture of a Cover Flow block's cover, over everything, exactly where the cover is.
   function shelfCard(el, r) {
     if (!el.matches('.tv-fcase')) return null;
-    const img = $('.front img', el);
-    if (!img || !img.complete || !img.naturalWidth) return null;
+    const face = faceHtml($('.front', el));
+    if (!face) return null;
     const c = document.createElement('div');
     c.className = 'tv-thru-card';
     // Its true size (the box on screen is a touch narrower, as the block stands turned), centred on it.
     const f = $('.front', el), st = el.closest('.tv-stage'), k = st ? st.getBoundingClientRect().width / st.offsetWidth : 1;
     const w = f ? f.offsetWidth * k : r.width, h = f ? f.offsetHeight * k : r.height;
     Object.assign(c.style, { left: r.left + r.width / 2 - w / 2 + 'px', top: r.top + r.height / 2 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
-    c.innerHTML = `<img src="${esc(img.getAttribute('src'))}" alt="">`;
+    c.innerHTML = face;
     root.append(c);
     return c;
   }
   // A flat picture of any other cover (a tile on a row or in the Library), exactly where it is.
   function tileCard(el, r) {
-    const img = $('img', el);
-    if (!img || !img.complete || !img.naturalWidth || !r.width) return null;
+    const face = faceHtml(el);
+    if (!face || !r.width) return null;
     const c = document.createElement('div');
     c.className = 'tv-thru-card';
     Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    c.innerHTML = `<img src="${esc(img.getAttribute('src'))}" alt="">`;
+    c.innerHTML = face;
     root.append(c);
     return c;
   }
@@ -1551,7 +1567,7 @@
     const runsName = t((runsList().find(([k]) => k === runsNow()) || runsList()[0])[1]);
     const SORTS = [['popular', t('Popular')], ['new', t('Newest')], ['updated', t('Recently updated')], ['stars', t('Most stars')], ['az', t('A to Z')]];
     const pickShow = () => sheet(t('Show'), showsNow(TV.dshow || '').map(([k, n]) => ({ label: t(n), icon: (TV.dshow || '') === k ? 'check' : '', run: () => { TV.dshow = k; TV.focusKey = 'g:@filter'; discoverRedraw(); } })));
-    const origins = originsAZ().map((o) => [o, apps.filter((a) => onConsole(a, o.id)).length]).filter(([, n]) => n);
+    const origins = consoleChoices(apps);
     const pickSort = () => sheet(t('Sort'), SORTS.map(([k, n]) => ({ label: n, icon: k === srt ? 'check' : '', run: () => { TV.dsort = k; TV.focusKey = 'g:@filter'; discoverRedraw(); } })));
     const pickConsole = () => sheet(t('Console'), [{ label: t('Any'), icon: org ? '' : 'check', run: () => { TV.dorigin = ''; TV.focusKey = 'g:@filter'; discoverRedraw(); } }].concat(origins.map(([o, n]) => ({ label: o.name, sub: tn(n, '1 recomp', '{n} recomps'), icon: o.id === org ? 'check' : '', run: () => { TV.dorigin = o.id; TV.focusKey = 'g:@filter'; discoverRedraw(); } }))));
     const tagN = {};
@@ -2851,7 +2867,27 @@
     const fin = (v) => { if (!done) { done = true; res(v); } };
     sheet(title, items.map((x, i) => ({ ...x, run: () => fin(i) })), head ? 'sreq' : '', head);
     TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
+    packStop($('.tv-packs', topSheet()));
   });
+  // The games in the question before a pack installs. A list that goes on past its edge is a stop
+  // above the buttons: up and down scroll it, and let go at its ends. A short one is only text.
+  function packStop(box) {
+    const list = box && $('.tv-pack', box);
+    if (!list || list.scrollHeight <= list.clientHeight + 4) return;
+    box.dataset.f = '';
+    box.dataset.key = 'sheet:list';
+    listEdge(list);
+    TV.sheet.keys = (b, cur) => {
+      if (cur !== box || (b !== 'up' && b !== 'down') || !listScroll(list, b === 'down' ? 1 : -1)) return false;
+      sfx('move');
+      return true;
+    };
+  }
+  // Where such a list is: its rail, and its last rows fading while there's more below.
+  function listEdge(list) {
+    railFor(list);
+    list.classList.toggle('fades', list.scrollHeight - list.clientHeight - list.scrollTop > 2);
+  }
   // Signing in from the couch: a QR code for a phone, and the code to type.
   window.tvSignIn = (s) => {
     if (!TV.on) return null;
@@ -3644,13 +3680,13 @@
     keepInView(el, instant);
     conTipSide(el);
   }
-  // A game page's first chip: its console, or a game in several editions' edition line, a focus stop
-  // whose list opens above it.
+  // A game page's first chip: its console, or the line of a game in several editions or a pack on
+  // several consoles, a focus stop whose list opens above it.
   function conChip(a) {
     const edLine = consoleLine(a, 'tv-con', '', { page: true, tv: true });
-    if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-edition">${edLine}</span>`;
-    const conName = consolesOf(a).map(originName).filter(Boolean).join(' · ');
-    return conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[a.origin] || CONSOLE_COLORS.other}">${esc(conName)}</span>` : '';
+    if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-consoles">${edLine}</span>`;
+    const conName = consoleHTML(a, consolesOf(a));
+    return conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[oneConsole(a)] || CONSOLE_COLORS.other}">${conName}</span>` : '';
   }
   // A game in several editions opens no list over the covers next to it: while it has focus, the
   // bottom bar's free end names its editions (games.js editionBar). Gone again on the next game.
@@ -3704,18 +3740,21 @@
   }
   // The backdrop changes to another game's art: the new picture, once it's ready to draw, goes in
   // under the old one, which fades away over it. Moving on before it's ready skips it.
+  const BG_NOW = '#tv-bg>:is(img,.tv-glow,.tv-wall):not(.gone)';
   function swapBg(a) {
     const bg = $('#tv-bg', root);
     if (!bg || bg.classList.contains('amb')) return;
-    const src = a && (a.hero || a.cover) ? heroOf(a) : '';
-    TV.bgWant = src;
-    const cur = $('img:not(.gone), .tv-glow:not(.gone)', bg);
-    if (cur && (cur.getAttribute('src') || '') === src) return;
+    const src = heroOf(a), wall = wallOf(a);
+    const want = wall ? wallKey(a) : src;
+    TV.bgWant = want;
+    const cur = $(BG_NOW, bg);
+    if (cur && (cur.dataset.wall || cur.getAttribute('src') || '') === want) return;
     const put = () => {
-      if (TV.bgWant !== src || !bg.isConnected) return;
-      for (const o of $$('img:not(.gone), .tv-glow:not(.gone)', bg)) { o.classList.add('gone'); setTimeout(() => o.remove(), 380); }
-      bg.insertAdjacentHTML('afterbegin', src ? `<img src="${esc(src)}" alt="" decoding="async">` : '<div class="tv-glow"></div>');
+      if (TV.bgWant !== want || !bg.isConnected) return;
+      for (const o of $$(BG_NOW, bg)) { o.classList.add('gone'); setTimeout(() => o.remove(), 380); }
+      bg.insertAdjacentHTML('afterbegin', wall || (src ? `<img src="${esc(src)}" alt="" decoding="async">` : '<div class="tv-glow"></div>'));
     };
+    if (wall) return void wallReady(a).then(put);
     if (!src) return put();
     preload(src);
     const im = PRE.get(src);
@@ -3832,6 +3871,7 @@
     r.firstChild.style.transform = `translateY(${Math.round((track - th) * (box.scrollTop / Math.max(1, box.scrollHeight - box.clientHeight)))}px)`;
   }
   document.addEventListener('scroll', (e) => { const b = e.target; if (b && b.classList && (b.classList.contains('tb-list') || b.classList.contains('tb-side') || b.classList.contains('tv-sheet-in'))) railFor(b); }, true);
+  document.addEventListener('scroll', (e) => { if (e.target.matches && e.target.matches('.tv-pack')) listEdge(e.target); }, true);
   window.tvRails = () => { rail(TV.scrollY || 0); for (const b of $$('.tb-list, .tb-side, .tv-sheet-in', root)) railFor(b); };
   // A finger is dragging the page (touch, below): its size was measured when the drag began, and
   // the page has no easing until it lets go, so each move is drawn as it comes.
@@ -4601,7 +4641,7 @@
     }
     const a = item.a, info = $('.sv-info', el);
     const fill = () => {
-      info.innerHTML = `${a.logo ? `<img class="sv-logo" src="${esc(media(a.logo))}" alt="">` : `<h1>${esc(a.name)}</h1>`}<p>${esc(item.g ? timeLine(item.g) : originName(a.origin))}</p>`;
+      info.innerHTML = `${logoOf(a) ? `<img class="sv-logo" src="${esc(media(logoOf(a)))}" alt="">` : `<h1>${esc(a.name)}</h1>`}<p>${item.g ? esc(timeLine(item.g)) : consoleHTML(a)}</p>`;
       const logo = $('.sv-logo', info);
       if (logo) logo.onerror = () => logo.replaceWith(Object.assign(document.createElement('h1'), { textContent: a.name }));
       info.classList.remove('swap');
