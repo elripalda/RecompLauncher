@@ -9,6 +9,8 @@ const { setupReads } = require('./steps-context.cjs');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
 const app = read('app.js');
 const refresh = read('refresh.js');
+const tv = read('tv.js');
+const ach = read('achievements.js');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 const GETTING = 'Getting the newest list…';
@@ -45,7 +47,7 @@ function launcher({ open = '', boxes = [], os = 'windows', state = {} } = {}) {
     render: (keep) => calls.push(`render:${keep}`),
     fbRefresh: () => calls.push('fbRefresh'),
   };
-  for (const name of [...DISK, ...SITE, 'loadCatalog', 'loadMods', 'loadShots', 'loadAllShots', 'loadReports', 'loadSaves', 'loadSavesAll', 'rereadSetup']) c[name] = said(name);
+  for (const name of [...DISK, ...SITE, 'loadCatalog', 'loadMods', 'loadShots', 'loadAllShots', 'loadReports', 'loadSaves', 'loadSavesAll', 'rereadSetup', 'rereadLooks', 'rereadInfo']) c[name] = said(name);
   vm.createContext(c);
   vm.runInContext(refresh, c);
   const page = { matches: () => false };
@@ -337,4 +339,154 @@ test('a setup status read since wins over the refresh', async () => {
   waiting[0]('late');
   await done;
   assert.equal(c.S.setup.game, 'newer');
+});
+
+test('the Looks tab of the game on screen is read again on every press', async () => {
+  const l = launcher({ state: { view: 'game', arg: 'here', library: { here: {} }, refreshedAt: 1e9 } });
+  l.press();
+  await l.settle();
+  assert.ok(l.calls.includes('rereadLooks:here'));
+});
+
+// One of app.js's quiet rereads, with the core's answer held until the test gives it.
+function quietRead(name, kept) {
+  const answer = {};
+  const c = vm.createContext({
+    S: { view: 'library', arg: null, ...kept }, window: {}, refreshGame() {},
+    invoke: () => new Promise((ok, no) => { answer.give = ok; answer.fail = no; }),
+  });
+  vm.runInContext(fn(name), c);
+  return { c, answer };
+}
+
+test('Looks keeps its answer on screen until the new one is in', async () => {
+  const { c, answer } = quietRead('rereadLooks', { looks: { g: { ok: false, why: 'no vkBasalt', look: '', amount: 50 } } });
+  const done = c.rereadLooks('g');
+  assert.equal(c.S.looks.g.why, 'no vkBasalt');
+  answer.give({ ok: true, why: '', look: '', amount: 50 });
+  await done;
+  assert.equal(c.S.looks.g.ok, true);
+});
+
+test('a shader picked while Looks is read again stays picked', async () => {
+  const { c, answer } = quietRead('rereadLooks', { looks: { g: { ok: true, look: 'old', amount: 50 } } });
+  const done = c.rereadLooks('g');
+  c.S.looks.g.look = 'new';
+  answer.give({ ok: true, look: 'old', amount: 50 });
+  await done;
+  assert.equal(c.S.looks.g.look, 'new');
+});
+
+test('About is asked for again for the game on screen, once a minute at most', async () => {
+  const l = launcher({ state: { view: 'game', arg: 'here', library: { here: {} }, info: { here: null } } });
+  l.press();
+  await l.settle();
+  l.press();
+  await l.settle();
+  assert.equal(l.calls.filter((x) => x === 'rereadInfo:here').length, 1);
+});
+
+test('About that failed before shows once it comes', async () => {
+  const { c, answer } = quietRead('rereadInfo', { info: { g: null } });
+  const done = c.rereadInfo('g');
+  answer.give({ text: 'About it' });
+  await done;
+  assert.deepEqual(c.S.info.g, { text: 'About it' });
+});
+
+test('About stays when asking again fails', async () => {
+  const { c, answer } = quietRead('rereadInfo', { info: { g: { text: 'About it' } } });
+  const done = c.rereadInfo('g');
+  answer.fail(new Error('offline'));
+  await done;
+  assert.deepEqual(c.S.info.g, { text: 'About it' });
+});
+
+test('the Saves overview is read on every press', async () => {
+  const l = launcher({ state: { view: 'saves', refreshedAt: 1e9 } });
+  l.press();
+  await l.settle();
+  assert.equal(l.asked(), 0);
+  assert.equal(l.calls.filter((x) => x === 'loadSavesAll').length, 1);
+});
+
+test('Big Picture reads its Saves overview on every press, and a game\'s cloud saves once a minute', async () => {
+  const l = launcher({ state: { refreshedAt: 1e9 } });
+  const TV = { on: true, view: 'saves', arg: 'g' };
+  Object.assign(l.c, { TV, readSavesAll: () => l.calls.push('overview'), loadGameSaves: () => l.calls.push('cloud') });
+  vm.runInContext(tv.match(/^ {2}window\.tvSavesAgain = [^]*?(?=^ {2}\/\/)/m)[0], l.c);
+  l.press();
+  await l.settle();
+  assert.ok(l.calls.includes('overview'));
+  TV.view = 'gsaves';
+  l.press();
+  await l.settle();
+  assert.ok(!l.calls.includes('cloud'));
+});
+
+test('the players\' leaderboard on screen is asked for again', async () => {
+  const asked = [];
+  const A = { by: 'points', region: '', country: '', places: {}, pboards: { 'points||': { total: 1 }, 'score||': { total: 1 } } };
+  const c = vm.createContext({
+    A, window: {}, redraw() {}, loadStatus() {}, same: () => false,
+    invoke: async (cmd) => { asked.push(cmd); return { total: 2 }; },
+  });
+  const indented = (name) => ach.match(new RegExp(`^  async function ${name}\\([^]*?^  }`, 'm'))[0];
+  const again = ach.match(/^ {2}window\.achStatusAgain = [^]*?(?=^ {2}\/\/)/m)[0];
+  vm.runInContext([ach.match(/^ {2}const pkey = .*$/m)[0], 'const pAsking = new Set();', indented('loadPlayers'), again].join('\n'), c);
+  c.window.achStatusAgain();
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(asked, ['prof_board']);
+  assert.deepEqual(Object.keys(A.pboards), ['points||']);
+  assert.equal(A.pboards['points||'].total, 2);
+});
+
+test('F5 while a folder opens in the file browser doesn\'t call it off', async () => {
+  const opened = [];
+  const c = vm.createContext({ FB: { path: 'old', sel: -1, loading: true }, fbRows: () => [], fbGo: async (p) => { opened.push(p); } });
+  vm.runInContext(fn('fbRefresh'), c);
+  await c.fbRefresh();
+  assert.deepEqual(opened, []);
+  c.FB.loading = false;
+  await c.fbRefresh();
+  assert.deepEqual(opened, ['old']);
+});
+
+test('F5 while a folder opens in Big Picture\'s file browser doesn\'t call it off', async () => {
+  const waiting = [];
+  const c = vm.createContext({
+    TB: { el: {}, path: 'old', n: 0, menu: null, busy: '' }, window: {}, focused: () => null, tbDraw() {},
+    invoke: (cmd, { path: p }) => new Promise((ok) => waiting.push(() => ok({ path: p, entries: [] }))),
+  });
+  const part = tv.match(/^ {2}window\.tvBrowseRefresh = [^]*?(?=^ {2}function tbClose)/m)[0];
+  const go = tv.match(/^ {2}async function tbGo\([^]*?^ {2}}/m)[0];
+  vm.runInContext(`${part}\n${go}`, c);
+  const opening = c.tbGo('new');
+  c.window.tvBrowseRefresh();
+  waiting[0]();
+  await opening;
+  assert.equal(c.TB.path, 'new');
+  c.window.tvBrowseRefresh();
+  assert.equal(waiting.length, 2);
+});
+
+test('the prompt of a control waiting for its key stays through a Big Picture redraw', () => {
+  const node = (cls) => ({ cls, style: {}, kids: [], classList: { add() {}, contains: () => false }, append(k) { this.kids.push(k); } });
+  const old = node('tv-stage');
+  const prompt = node('tv-capture');
+  old.kids.push(prompt);
+  let up = old;
+  old.replaceWith = (x) => { up = x; };
+  const nothing = () => {};
+  const c = vm.createContext({
+    TV: { on: true, view: 'home' }, S: { settings: {} }, GAMEVIEWS: [], VIEWS: { home: () => '' }, root: {}, window: {},
+    document: { createElement: () => node('tv-stage') }, performance: { now: () => 0 }, clearTimeout: nothing, requestAnimationFrame: nothing,
+    stage: () => old, focused: () => null, android: () => false, entranceOf: () => '',
+    $: () => null, $$: (s, el) => (el === old ? old.kids.filter((k) => s.includes(`.${k.cls}`)) : []),
+    expandLib: nothing, ambient: nothing, fit: nothing, fitAll: nothing, setScroll: nothing, movePill: nothing, moveTabPill: nothing, setTone: nothing, sponsWatch: nothing, topSheet: nothing,
+  });
+  vm.runInContext(tv.match(/^ {2}function draw\([^]*?^ {2}}/m)[0], c);
+  c.draw(true);
+  assert.notEqual(up, old);
+  assert.deepEqual(up.kids, [prompt]);
 });

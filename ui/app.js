@@ -8484,6 +8484,8 @@ function fbTogglePin(path) {
 }
 // The folder again, as it is now (a file just copied in shows up), keeping what was selected.
 async function fbRefresh() {
+  // A folder that's opening is read as it is now anyway: asking for this one would call it off.
+  if (FB.loading) return;
   const keep = (fbRows()[FB.sel] || {}).path;
   await fbGo(FB.path);
   if (keep) { const i = fbRows().findIndex((r) => r.path === keep); if (i >= 0) fbSelect(i); }

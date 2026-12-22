@@ -2896,9 +2896,11 @@
   // its menu is up or it copies something: those draw it again themselves.
   window.tvBrowseRefresh = () => {
     if (!TB.el) return false;
-    if (!TB.menu && !TB.busy) tbGo(TB.path, (focused() || {}).dataset?.key);
+    if (!TB.menu && !TB.busy) tbAgain((focused() || {}).dataset?.key);
     return true;
   };
+  // A folder that's opening is read as it is now anyway: asking for this one would call it off.
+  function tbAgain(key) { if (!TB.opening) tbGo(TB.path, key); }
   function tbClose(v) {
     if (!TB.el) return;
     const el = TB.el, resolve = TB.resolve;
@@ -2913,9 +2915,11 @@
   async function tbGo(path, keepKey) {
     if (!TB.el || !path) return;
     const n = ++TB.n;
+    TB.opening = true;
     let v;
     try { v = await invoke('fs_list', { path }); } catch (e) { v = { path, parent: null, entries: [], denied: true, games: {} }; }
     if (!TB.el || n !== TB.n) return;
+    TB.opening = false;
     if (!v) v = { path, parent: null, entries: [], denied: true, games: {} };
     const from = TB.path;
     Object.assign(TB, { list: v, games: v.games || {}, path: v.path });
@@ -2945,7 +2949,7 @@
           const folder = e.dir && !fbProgramBundle(o, e);
           return item('tb:e:' + e.path, `${svg(icon, 24)}<span class="k">${esc(e.name)}${g ? `<small class="tb-game">${esc(g.name)}</small>` : !e.dir && e.size ? `<small>${esc(fmtB(e.size))}</small>` : ''}</span>${folder ? svg('chevR', 22) : ''}`, () => (folder ? tbGo(e.path) : tbPick(e.path)), g ? 'has' : '');
         }).join('');
-    const refresh = item('tb:refresh', `${svg('refresh', 24)}<span class="k">${esc(t('Refresh'))}</span>`, () => tbGo(TB.path, 'tb:refresh'));
+    const refresh = item('tb:refresh', `${svg('refresh', 24)}<span class="k">${esc(t('Refresh'))}</span>`, () => tbAgain('tb:refresh'));
     const useHere = o.directory ? item('tb:use', `<span class="k">${esc(t('Use this folder'))}<small>${esc(TB.path)}</small></span>`, () => tbPick(TB.path), 'main') : '';
     // Options (Y) on what's focused: copy or cut it, paste what was copied into this folder.
     let menu = '';
@@ -3513,8 +3517,9 @@
     // every cover blink while the new copies decoded.
     const patch = keep && old && android() && !old.classList.contains('leaving');
     if (!patch) fresh.innerHTML = html;
-    // A screenshot or a sheet that's open stays open across a redraw.
-    const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet', old) : [];
+    // A screenshot or a sheet that's open stays open across a redraw, and so does the prompt of a
+    // control waiting for its key (bindSheet): the next key is still taken for it.
+    const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet, :scope > .tv-capture', old) : [];
     // A new page comes in over the old one, which fades out under it (its bar and hints go at
     // once, so the new ones are simply there).
     for (const x of $$('.tv-stage.leaving', root)) x.remove();
