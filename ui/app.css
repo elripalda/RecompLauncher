@@ -1392,11 +1392,26 @@ body.isl-on .set-nav{max-height:calc(100vh - 248px)}
 .ip-code{width:150px;font-size:20px;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
 .ip-cert{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
 .ip-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--dim);font-size:13.5px}
+.ip-foot .btn{color:var(--ink)}
 .ip-done{display:flex;align-items:center;gap:14px;font-size:18px}
 .ip-left{counter-reset:ip;gap:0}
 .ip-left li{counter-increment:ip;display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .ip-left li:last-child{border-bottom:0}
 .ip-left li::before{content:counter(ip);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--fill2);font-size:13px;font-weight:700}
+/* The iPhone's games and the files each one needs. */
+.ip-all{display:contents}
+.ip-games{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ip-game{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ip-game:first-child{padding-top:0}.ip-game:last-child{border-bottom:0;padding-bottom:0}
+.ip-game .k,.ip-drop .k{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.ip-game .k b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ip-game .k span,.ip-drop .k span{color:var(--muted);font-size:13.5px;overflow-wrap:anywhere}
+.ip-game.bad .k span{color:#ff9a9a}
+.ip-game em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--muted)}
+.ip-art{width:40px;height:54px;border-radius:8px;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--fill2);color:var(--muted)}
+.ip-art img{width:100%;height:100%;object-fit:cover}
+.ip-bar{display:block;height:4px;margin-top:6px;border-radius:2px;background:linear-gradient(var(--cyan) 0 0) 0/var(--p) 100% no-repeat var(--fill2)}
+.ip-drop{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;border:1.5px dashed var(--line3)}
 @media (max-width:760px){.ip-form{grid-template-columns:1fr}}
 /* Settings' lists of folders (pathGroup in app.js): a note under the heading, one row per folder,
    and the way to add one as the list's last row. */

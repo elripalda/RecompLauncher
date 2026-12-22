@@ -2,7 +2,8 @@
 
 The program behind Settings > iPhone and iPad. It puts RecompLauncher on an iPhone or iPad over the
 cable, signed with the player's own Apple Account, and leaves the certificate it was signed with in
-the app so games are ready the first time it opens.
+the app so games are ready the first time it opens. It also sends the player's own copies of games
+into the games on that iPhone (`src/games.rs`), over the cable or the same Wi-Fi.
 
 It's apart from the launcher on purpose: what it needs to talk to Apple and to an iPhone never goes
 into a Windows, Linux or Mac build. The launcher (`src-tauri/src/iphone.rs`) fetches it from its own
@@ -15,7 +16,8 @@ A release that should offer this needs these files:
 - `iphone-install-macos-aarch64` and `iphone-install-macos-x86_64`
 - `iphone-install-linux-x86_64`
 
-To try it without a release, put the two files a computer needs in `iphone/<launcher version>/` in
+To try it without a release, make a test build that carries them (`.github/workflows/mac-test.yml`),
+or put the two files a computer needs in `iphone/<launcher version>/` in
 the launcher's data folder.
 
 What it says and hears is at the top of `src/main.rs`. By hand:

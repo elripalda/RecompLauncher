@@ -5,21 +5,27 @@
 //! else, and is never kept), signs the app for their device, installs it over the cable, and leaves
 //! the certificate it was signed with in the app, so games are ready the first time it opens.
 //!
-//! In:  {"do":"look"}  (with "wifi":true, one seen over the network counts too)
+//! In:  {"do":"look"}  (every order can say which iPhone it's for: "phone":"its id")
 //!      {"do":"install","ipa":"…","email":"…","password":"…","keep":true}
 //!      {"do":"renew","ipa":"…"}  {"do":"forget"}  {"do":"stop"}
+//!      {"do":"games"}  {"do":"send","game":"its id","files":["path",…]}
 //!      {"do":"code","value":"123456"}  {"do":"text-me","id":1}  {"do":"send-again"}
 //!      {"do":"replace","id":"…"}  {"do":"keep"}
-//! Out: {"phone":null,"email":"…"} or {"phone":{"name":"…","ios":"27.1","ready":"yes|trust|locked|refused"}}
+//! Out: {"phone":null,"email":"…"} or {"phone":{"id":"…","name":"…","ios":"27.1","cable":true,"ready":"yes|trust|locked|refused"}}
 //!      {"step":"sign-in|sign|install|finish","pct":40}
 //!      {"ask":"code","wrong":false,"texted":false,"pick":false,"numbers":[{"id":1,"last":"12"}]}
 //!      {"ask":"replace","certificates":[{"id":"…","name":"AltStore"}]}
 //!      {"done":{"free":true,"until":1829000000,"trusted":false,"developer_mode":false}}
-//!      {"error":"password|code|busy|no-phone|…","detail":"…"}
+//!      {"games":null}  (no RecompLauncher there) or {"games":[{"id":"…","name":"…","files":[{"name":"…","size":1}]}]}
+//!      {"sending":"game","pct":40}  {"sent":{"game":"…","files":[…]}}
+//!      {"error":"password|code|busy|no-phone|…","detail":"…"}  (with "game":"…" for a send)
 
 mod apple;
+mod games;
 mod phone;
 mod setup;
+#[cfg(test)]
+mod stand_in;
 
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -44,6 +50,18 @@ pub async fn ask(answers: &Answers, takes: &[&str]) -> Value {
     Value::Null
 }
 
+/// The iPhone an order is for, "" when it doesn't say.
+fn on(order: &Value) -> &str {
+    order["phone"].as_str().unwrap_or("")
+}
+
+async fn send(order: Value) {
+    match games::send(&order).await {
+        Ok(sent) => say(json!({ "sent": sent })),
+        Err(why) => say(json!({ "error": why.word, "detail": why.detail, "game": order["game"] })),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let _ = isideload::init();
@@ -56,7 +74,8 @@ async fn main() {
         let Ok(order) = serde_json::from_str::<Value>(&line) else { continue };
         let busy = job.as_ref().is_some_and(|j| !j.is_finished());
         match order["do"].as_str().unwrap_or("") {
-            "look" => say(json!({ "phone": phone::look(order["wifi"] == true).await, "email": apple::who() })),
+            "look" => say(json!({ "phone": phone::look(on(&order)).await, "email": apple::who() })),
+            "games" if !busy => say(json!({ "games": games::list(on(&order)).await })),
             "forget" => apple::forget(),
             "stop" if busy => {
                 if let Some(j) = job.take() {
@@ -75,6 +94,7 @@ async fn main() {
                     }
                 }));
             }
+            "send" if !busy => job = Some(tokio::spawn(send(order))),
             "code" | "text-me" | "send-again" | "replace" | "keep" => {
                 let _ = tx.send(order);
             }

@@ -11,11 +11,11 @@ description = "Puts RecompLauncher on an iPhone from a computer: signs it with t
 
 [dependencies]
 isideload = { version = "=0.6.4", default-features = false, features = ["install", "keyring-storage", "fs-storage", "tokio-mt"] }
-idevice = { version = "=0.1.68", default-features = false, features = ["ring", "usbmuxd", "pair", "house_arrest", "afc", "amfi"] }
+idevice = { version = "=0.1.68", default-features = false, features = ["ring", "usbmuxd", "pair", "house_arrest", "afc", "amfi", "installation_proxy"] }
 rootcause = "0.13"
 plist = "1"
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "fs", "sync", "time"] }
 
 [profile.release]
 opt-level = "s"

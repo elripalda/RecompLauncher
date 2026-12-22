@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 const COMPUTER: &str = "RecompLauncher";
 
 /// Why it stopped: a word the launcher has a sentence for, and what was really said, for its log.
+#[derive(Debug)]
 pub struct Stopped {
     pub word: &'static str,
     pub detail: String,
@@ -51,6 +52,9 @@ pub fn word_for(said: &str) -> Option<&'static str> {
     if has(&["429 Too Many", "503 Service"]) {
         return Some("busy");
     }
+    if has(&["No space left"]) {
+        return Some("space");
+    }
     None
 }
 
@@ -61,7 +65,7 @@ fn step(name: &str, pct: u64) {
 pub async fn install(order: &Value, answers: Answers) -> Result<Value, Stopped> {
     let text = |k: &str| order[k].as_str().unwrap_or("");
     let renew = order["do"] == "renew";
-    let provider = phone::provider(renew).await.ok_or_else(|| Stopped { word: "no-phone", detail: String::new() })?;
+    let provider = phone::provider(text("phone")).await.ok_or_else(|| Stopped { word: "no-phone", detail: String::new() })?;
     let device = IdeviceInfo::from_device(&provider).await.map_err(stopped("no-phone"))?;
 
     step("sign-in", 0);
@@ -103,8 +107,10 @@ pub async fn install(order: &Value, answers: Answers) -> Result<Value, Stopped> 
         .map_err(|e| Stopped { word: "certificate", detail: e.to_string() })?;
     let developer_mode = phone::developer_mode(&provider).await;
     let trusted = phone::trust(&provider, &signed.profile).await;
+    // Renewing by itself is for when the player isn't thinking of a cable.
+    let wifi = (renew || order["keep"] == true) && phone::over_wifi(&provider).await.is_ok();
     let free = !matches!(team.r#type.as_deref(), Some("Individual" | "Company/Organization" | "In-House")) || signed.days < 30;
-    Ok(json!({ "free": free, "until": signed.until, "trusted": trusted, "developer_mode": developer_mode }))
+    Ok(json!({ "free": free, "until": signed.until, "trusted": trusted, "developer_mode": developer_mode, "phone": device.udid, "wifi": wifi }))
 }
 
 type NoneReplaced = fn(Vec<DevelopmentCertificate>) -> std::future::Ready<Result<Option<Vec<String>>, Report>>;

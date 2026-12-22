@@ -5,7 +5,7 @@ use idevice::afc::opcode::AfcFopenMode;
 use idevice::amfi::AmfiClient;
 use idevice::house_arrest::HouseArrestClient;
 use idevice::lockdown::LockdownClient;
-use idevice::provider::UsbmuxdProvider;
+use idevice::provider::{IdeviceProvider, UsbmuxdProvider};
 use idevice::usbmuxd::{Connection, UsbmuxdAddr, UsbmuxdConnection, UsbmuxdDevice};
 use idevice::{IdeviceError, IdeviceService};
 use serde_json::{json, Value};
@@ -16,23 +16,24 @@ fn address() -> UsbmuxdAddr {
     UsbmuxdAddr::from_env_var().unwrap_or_default()
 }
 
-/// The device on the cable, or with `wifi` one this computer only sees over the network: enough to
-/// renew the app, where a first install needs the cable.
-async fn device(wifi: bool) -> Result<Option<UsbmuxdDevice>, IdeviceError> {
+/// The iPhone with this id, or with none the first there is: on the cable before one this computer only
+/// sees over Wi-Fi.
+async fn device(id: &str) -> Result<Option<UsbmuxdDevice>, IdeviceError> {
     let mut mux = address().connect(1).await?;
     let mut all = mux.get_devices().await?;
-    let cable = all.iter().position(|d| d.connection_type == Connection::Usb);
-    Ok(cable.or((wifi && !all.is_empty()).then_some(0)).map(|i| all.swap_remove(i)))
+    all.retain(|d| id.is_empty() || d.udid == id);
+    all.sort_by_key(|d| d.connection_type != Connection::Usb);
+    Ok(all.into_iter().next())
 }
 
-pub async fn provider(wifi: bool) -> Option<UsbmuxdProvider> {
-    Some(device(wifi).await.ok()??.to_provider(address(), LABEL))
+pub async fn provider(id: &str) -> Option<UsbmuxdProvider> {
+    Some(device(id).await.ok()??.to_provider(address(), LABEL))
 }
 
-/// What's plugged in and whether it lets this computer in. Asking makes the iPhone show "Trust This
+/// Which iPhone there is and whether it lets this computer in. Asking makes it show "Trust This
 /// Computer?" the first time.
-pub async fn look(wifi: bool) -> Value {
-    let device = match device(wifi).await {
+pub async fn look(id: &str) -> Value {
+    let device = match device(id).await {
         Ok(Some(d)) => d,
         Ok(None) => return Value::Null,
         // Nothing answers: Apple's software isn't on this computer, or isn't running.
@@ -45,7 +46,9 @@ pub async fn look(wifi: bool) -> Value {
         let v = lockdown.get_value(Some(key), None).await.ok();
         text.push(v.and_then(|v| v.as_string().map(str::to_string)).unwrap_or_default());
     }
-    json!({ "name": text[0], "ios": text[1], "kind": text[2], "ready": let_in(&device, &mut lockdown).await })
+    let ready = let_in(&device, &mut lockdown).await;
+    let cable = device.connection_type == Connection::Usb;
+    json!({ "id": device.udid, "name": text[0], "ios": text[1], "kind": text[2], "cable": cable, "ready": ready })
 }
 
 async fn let_in(device: &UsbmuxdDevice, lockdown: &mut LockdownClient) -> &'static str {
@@ -86,6 +89,14 @@ pub async fn leave_in_documents(provider: &UsbmuxdProvider, app: &str, name: &st
     let mut file = files.open(format!("/Documents/{name}"), AfcFopenMode::WrOnly).await?;
     file.write_entire(bytes).await?;
     file.close().await
+}
+
+/// Lets this computer find the iPhone over Wi-Fi from now on, the setting Finder and Apple Devices
+/// call "Show this device when on Wi-Fi". Not every iPhone takes it: then it's the cable each time.
+pub async fn over_wifi(provider: &UsbmuxdProvider) -> Result<(), IdeviceError> {
+    let mut lockdown = LockdownClient::connect(provider).await?;
+    lockdown.start_session(&provider.get_pairing_file().await?).await?;
+    lockdown.set_value("EnableWifiConnections", true.into(), Some("com.apple.mobile.wireless_lockdown")).await
 }
 
 /// Whether Developer Mode is on. When it isn't, its switch is made to show in the iPhone's Settings,

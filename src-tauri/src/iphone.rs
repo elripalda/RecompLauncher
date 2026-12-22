@@ -1,7 +1,8 @@
 //! RecompLauncher on the player's iPhone, from this computer (Settings > iPhone and iPad). The work
 //! is a program of its own, tools/iphone-install, fetched from this version's release the first time
 //! the page is opened: a launcher that never meets an iPhone carries none of it. This starts it,
-//! hands it the page's orders and gives the page what it says.
+//! hands it the page's orders and gives the page what it says. The player's own copies of games go to the
+//! iPhone the same way.
 
 use crate::install::{self, Progress};
 use crate::Error;
@@ -9,7 +10,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::Mutex;
@@ -49,6 +50,14 @@ pub async fn order(app: &AppHandle, http: &reqwest::Client, dir: &Path, version:
 /// One of the two files, from the release this launcher came from. Kept, so it's fetched once.
 async fn fetched(app: &AppHandle, http: &reqwest::Client, dir: &Path, folder: &Path, version: &str, name: &str) -> Result<PathBuf, Error> {
     let file = folder.join(name);
+    // A test build has no release to fetch from, so it carries both files. They're written anew each
+    // time: the next test build of the same version has others, and macOS asks about every program
+    // that still has a download's mark, which a plain copy of the file would keep.
+    if let Some(inside) = carried(app, name) {
+        std::fs::create_dir_all(folder)?;
+        std::fs::write(&file, std::fs::read(inside)?)?;
+        return Ok(file);
+    }
     if file.is_file() {
         return Ok(file);
     }
@@ -62,6 +71,11 @@ async fn fetched(app: &AppHandle, http: &reqwest::Client, dir: &Path, folder: &P
         let _ = app.emit(EVENT, json!({ "step": "get", "pct": pct }));
     };
     Ok(install::download(http, asset, folder, "iphone", Arc::new(AtomicBool::new(false)), &told).await?.file)
+}
+
+fn carried(app: &AppHandle, name: &str) -> Option<PathBuf> {
+    let file = app.path().resource_dir().ok()?.join("iphone").join(name);
+    file.is_file().then_some(file)
 }
 
 fn start(app: &AppHandle, exe: &Path) -> Result<(Child, ChildStdin), Error> {

@@ -1,10 +1,12 @@
 'use strict';
 // Settings > iPhone and iPad: puts RecompLauncher on the player's iPhone over the cable, signed with
-// their own Apple ID, ready to play. One page from start to end: what's plugged in, signing in to
-// Apple, and how far it is. The work is a program of its own (tools/iphone-install, iphone.rs).
+// their own Apple ID, ready to play, and sends their own copies of games into the games on it. One
+// page from start to end: which iPhone there is, its games and their files, signing in to Apple, and
+// how far it is. The work is a program of its own (tools/iphone-install, iphone.rs).
 (() => {
   const LOOK_MS = 2000;
-  const st = () => (S.iphone = S.iphone || { phone: undefined, email: '', keep: true, busy: false, step: '', pct: 0, ask: null, done: null, error: '' });
+  const st = () => (S.iphone = S.iphone || { phone: undefined, email: '', keep: true, busy: false, step: '', pct: 0, ask: null, done: null, error: '',
+    games: undefined, gamesOf: '', again: false, queue: [], sending: null, pick: null, wrong: null, why: {} });
   const showing = () => S.view === 'settings' && S.setTab === 'iphone';
   // An order that couldn't be given: said on the page, which stops asking until Try Again.
   const order = (o) => invoke('iphone_order', { order: o }).catch((e) => { Object.assign(st(), { busy: false, ask: null, broken: t(String(e && e.message ? e.message : e)) }); draw(); });
@@ -23,6 +25,10 @@
     'sign-in': N_('Signing in to Apple didn\'t work. Check your internet, then try again.'),
     sign: N_('Apple didn\'t let the app be signed for your iPhone. Try again in a few minutes.'),
     install: N_('It couldn\'t be copied to your iPhone. Keep it plugged in and unlocked, then try again.'),
+    space: N_('Your iPhone is full. Make some room on it, then try again.'),
+    read: N_('The file couldn\'t be read. Check that it\'s still where it was, then try again.'),
+    'no-app': N_('RecompLauncher isn\'t on this iPhone anymore. Install it again here.'),
+    send: N_('It couldn\'t be sent. Keep your iPhone nearby and unlocked, then try again.'),
   };
   const STEPS = [['get', N_('Getting it ready')], ['sign-in', N_('Signing in to Apple')], ['sign', N_('Signing it for your iPhone')], ['install', N_('Copying it to your iPhone')], ['finish', N_('Setting up games')]];
 
@@ -38,7 +44,7 @@
     if (p.ready === 'locked') return [name, t('Unlock it to go on.'), 'wait'];
     if (p.ready === 'trust') return [name, t('Tap Trust on its screen and type its passcode.'), 'wait'];
     if (p.ready === 'refused') return [name, t('It was told not to trust this computer. Unplug it, plug it in again and tap Trust.'), 'wait'];
-    return [name, tf('iOS {version}, ready', { version: p.ios }), 'yes'];
+    return [name, tf(p.cable === false ? 'iOS {version}, on your Wi-Fi' : 'iOS {version}, ready', { version: p.ios }), 'yes'];
   }
   const DRIVER = 'https://apps.microsoft.com/detail/9np83lwlpz9k';
 
@@ -93,7 +99,8 @@
       [t('Open RecompLauncher'), t('Your games are ready to install. There\'s nothing else to set up.')],
     ].filter(Boolean);
     const day = dayOf(d.until);
-    const until = st().keep ? tf('It opens until {day}. Before then, plug your iPhone in with this launcher open and it renews itself. Your games and saves stay.', { day })
+    const until = d.wifi ? tf('It opens until {day}. Before then it renews itself when this launcher is open and your iPhone is on the same Wi-Fi, or plugged in. Your games and saves stay.', { day })
+      : st().keep ? tf('It opens until {day}. Before then, plug your iPhone in with this launcher open and it renews itself. Your games and saves stay.', { day })
       : tf('It opens until {day}. Before then, plug your iPhone in and install it again here. Your games and saves stay.', { day });
     return `<div class="ip-done"><span class="ip-ok big">${TICK}</span><b>${esc(t('RecompLauncher Is on Your iPhone'))}</b></div>
       <ol class="ip-left">${left.map(([b, s]) => `<li><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span></div></li>`).join('')}</ol>
@@ -103,39 +110,148 @@
 
   const broken = (why) => `<p class="ip-why" role="alert">${esc(why)}</p><div class="ip-foot"><span></span><button type="button" class="btn sm main" data-ip="again">${esc(t('Try Again'))}</button></div>`;
 
+  // ---------- game files ----------
+  const FILE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M13.5 3v5h5"/></svg>';
+  const nameOf = (path) => String(path).split(/[\\/]/).filter(Boolean).pop() || '';
+  // Nothing a game writes by itself is as large: with a file like that, its copy is there.
+  const A_COPY = 1024 * 1024;
+
+  // A game on the iPhone as the page shows it: its entry in the launcher's list, the copy found on
+  // this computer (Settings > Game Folders), and the file of it that's on the iPhone already.
+  function about(g) {
+    const a = byId(g.id) || {}, own = (S.owned || {})[g.id];
+    const needs = !!(a.support && a.support.easy_setup);
+    const files = g.files.filter((f) => !f.folder);
+    const same = own && g.files.find((f) => f.name === nameOf(own.path) && (f.folder || f.size === own.size));
+    const large = files.filter((f) => f.size >= A_COPY).sort((x, y) => y.size - x.size)[0];
+    const there = same || (needs && large) || null;
+    return { id: g.id, name: a.name || g.name || g.id, game: a.game || a.name || g.name || g.id, cover: a.cover || '', needs, there, own: own && !there ? own.path : '' };
+  }
+  const listed = () => (Array.isArray(st().games) ? st().games.map(about) : []).sort((x, y) => Number(y.needs) - Number(x.needs) || x.name.localeCompare(y.name));
+
+  function gameRow(g) {
+    const s = st(), id = esc(g.id), on = s.sending && s.sending.id === g.id, waits = s.queue.some((q) => q.id === g.id), why = s.why[g.id];
+    const b = (act, label, main) => `<button type="button" class="btn sm${main ? ' main' : ''}" data-ip="${act}" data-n="${id}">${esc(label)}</button>`;
+    const [line, side] = on ? [tf('Sending {file}', { file: s.sending.file }), `<em>${s.sending.pct}%</em>${b('stop', t('Cancel'))}`]
+      : waits ? [t('Next in line'), '<span class="spinr" aria-hidden="true"></span>']
+        : why ? [t(WHY[why] || WHY.send), b('retry', t('Try Again'), true)]
+          : g.there ? [tf('{file} is with it', { file: g.there.name }), `<span class="ip-ok">${TICK}</span>`]
+            : g.own ? [tf('{file} is on this computer', { file: nameOf(g.own) }), b('send', t('Send'), true)]
+              : g.needs ? [tf('Needs your own copy of {game}', { game: g.game }), b('choose', t('Choose File'), true)]
+                : [t('Send its files here, if it asks for any'), b('choose', t('Choose File'))];
+    const art = g.cover ? `<img src="${esc(media(g.cover))}" alt="" loading="lazy">` : FILE;
+    return `<li class="ip-game${why && !on && !waits ? ' bad' : ''}"><span class="ip-art">${art}</span><div class="k"><b dir="auto">${esc(g.name)}</b><span dir="auto">${esc(line)}</span>${on ? `<i class="ip-bar" style="--p:${s.sending.pct}%"></i>` : ''}</div>${side}</li>`;
+  }
+  // A file that could be for more than one game, or that no game on the iPhone is known to take.
+  function pickBox(p) {
+    const games = listed().filter((g) => !p.ids.length || p.ids.includes(g.id));
+    return `<div class="ip-ask"><b>${esc(tf('Which Game Is {file} For?', { file: nameOf(p.files[0]) }))}</b><div class="ip-line">${games.map((g) => `<button type="button" class="btn sm" data-ip="for" data-n="${esc(g.id)}">${esc(g.name)}</button>`).join('')}<button type="button" class="btn sm" data-ip="for-none">${esc(t('Cancel'))}</button></div></div>`;
+  }
+  function wrongBox(w) {
+    return `<div class="ip-ask"><b>${esc(t('This Looks Like Another Copy'))}</b><p>${esc(tf('Your copy reads as {found}. This recomp is made for {want}.', { found: w.found || '', want: (w.want || []).join(', ') }))} ${esc(t('Another region or version of the game may not work with it.'))}</p>
+      <div class="ip-line"><button type="button" class="btn sm main" data-ip="choose" data-n="${esc(w.id)}">${esc(t('Choose Another'))}</button><button type="button" class="btn sm" data-ip="anyway">${esc(t('Send It Anyway'))}</button><button type="button" class="btn sm" data-ip="wrong-none">${esc(t('Cancel'))}</button></div></div>`;
+  }
+  function filesCard(s) {
+    const games = listed(), ready = games.filter((g) => g.own && !s.why[g.id] && !s.queue.some((q) => q.id === g.id) && !(s.sending && s.sending.id === g.id));
+    const all = ready.length > 1 ? `<button type="button" class="btn sm main" data-ip="send-all">${esc(tf('Send All {n}', { n: ready.length }))}</button>` : '';
+    const box = s.wrong ? wrongBox(s.wrong) : s.pick ? pickBox(s.pick) : '';
+    const drop = `<div class="ip-drop"><span class="ip-ic">${FILE}</span><div class="k"><b>${esc(t('Drop a File Here'))}</b><span>${esc(t('It goes into the game it belongs to.'))}</span></div></div>`;
+    const inside = games.length ? `${drop}<ul class="ip-games">${games.map(gameRow).join('')}</ul>`
+      : `<p class="ip-note">${esc(t('No games on it yet. Open RecompLauncher on your iPhone and press Get: they show up here, ready for your files.'))}</p>`;
+    return `<section class="set-group"><div class="set-gh"><h3>${esc(t('Games on Your iPhone'))}</h3>${all}</div>
+      <p class="set-tip">${esc(t('Send your own copies straight into them. What\'s already on this computer is found for you.'))}</p>
+      <div class="card ip" data-ip-files>${box}${inside}</div></section>`;
+  }
+
+  // Sent one after another: the cable carries one at a time.
+  function pump() {
+    const s = st();
+    if (s.sending || s.busy || !s.queue.length) return;
+    const { id, files } = s.queue.shift();
+    s.sending = { id, files, file: nameOf(files[0]), pct: 0 };
+    order({ do: 'send', phone: s.gamesOf, game: id, files });
+  }
+  function push(id, files) {
+    const s = st();
+    delete s.why[id];
+    s.queue = s.queue.filter((q) => q.id !== id).concat({ id, files });
+    pump();
+    draw();
+  }
+  // The launcher knows many games' copies by what's inside them: one that reads as another game or
+  // region is asked about first, as Easy Setup does.
+  async function give(id, files) {
+    const w = files.length === 1 ? await invoke('copy_check', { id, path: files[0] }).catch(() => null) : null;
+    if (!w) return push(id, files);
+    st().wrong = { id, files, found: w.found, want: w.want };
+    draw();
+  }
+  async function choose(id) {
+    const g = listed().find((x) => x.id === id);
+    const file = await pickFile({ title: tf('Your Copy of {game}', { game: g ? g.game : '' }), filters: [{ name: t('All files'), extensions: ['*'] }] });
+    if (file) give(id, [String(file)]);
+  }
+  async function dropped(files) {
+    const s = st(), here = listed().map((g) => g.id);
+    if (!files.length || !here.length) return;
+    const lists = await Promise.all(files.map((path) => invoke('games_of_file', { path }).catch(() => [])));
+    files.forEach((path, i) => {
+      const ids = lists[i].filter((id) => here.includes(id));
+      const only = ids.length === 1 ? ids[0] : here.length === 1 && !ids.length ? here[0] : '';
+      if (only) give(only, [path]);
+      else s.pick = { files: [path], ids };
+    });
+    draw();
+  }
+
+  // The iPhone has the launcher already: its games come first, and installing it again is a press away.
+  const installed = (s) => Array.isArray(s.games) && !s.again;
+
   window.iphoneSection = () => {
     const s = st();
     look();
     const ready = !!s.phone && s.phone.ready === 'yes';
     const why = s.error ? `<p class="ip-why" role="alert">${esc(t(WHY[s.error] || WHY.install))}</p>` : '';
-    const inside = s.broken ? broken(s.broken) : s.done ? finished(s.done) : s.busy ? phoneRow() + working(s) : phoneRow() + why + signIn(s, ready);
-    return `<section class="set-group"><div class="set-gh"><h3>${esc(t('Put RecompLauncher on Your iPhone'))}</h3></div>
-      <p class="set-tip">${esc(t('Installs it with everything set up, so you only press Get and Play. Works for iPad too.'))}</p>
-      <div class="card ip" data-ip-page>${inside}</div></section>`;
+    const has = ready && installed(s) && !s.busy && !s.done && !s.broken;
+    const again = `<div class="ip-foot"><span>${esc(t('RecompLauncher is on it.'))}</span><button type="button" class="btn sm" data-ip="install-again">${esc(t('Install or Renew It'))}</button></div>`;
+    const inside = s.broken ? broken(s.broken) : s.done ? finished(s.done) : s.busy ? phoneRow() + working(s) : phoneRow() + why + (has ? again : signIn(s, ready && !s.sending));
+    const [head, tip] = has ? [t('Your iPhone'), ''] : [t('Put RecompLauncher on Your iPhone'), `<p class="set-tip">${esc(t('Installs it with everything set up, so you only press Get and Play. Works for iPad too.'))}</p>`];
+    return `<div class="ip-all" data-ip-page><section class="set-group"><div class="set-gh"><h3>${esc(head)}</h3></div>${tip}<div class="card ip">${inside}</div></section>${has ? filesCard(s) : ''}</div>`;
   };
 
   // Drawn in place, keeping what's typed: the page looks for the iPhone every two seconds.
   function draw() {
     const page = document.querySelector('[data-ip-page]');
     if (!page || !showing()) return;
-    const typed = {}, at = document.activeElement && page.contains(document.activeElement) ? document.activeElement.name : '';
+    const typed = {}, was = document.activeElement && page.contains(document.activeElement) ? document.activeElement : null;
     page.querySelectorAll('input').forEach((i) => { typed[i.name] = i.value; });
+    const at = was && was.name ? `[name="${was.name}"]` : was && was.dataset.ip ? `[data-ip="${was.dataset.ip}"]${was.dataset.n ? `[data-n="${was.dataset.n}"]` : ''}` : '';
     const box = document.createElement('div');
     box.innerHTML = window.iphoneSection();
     page.replaceChildren(...box.querySelector('[data-ip-page]').childNodes);
     page.querySelectorAll('input').forEach((i) => { if (typed[i.name]) i.value = typed[i.name]; });
-    const back = page.querySelector(at ? `[name="${at}"]` : '[name="code"]');
+    const back = page.querySelector(at || '[name="code"]');
     if (back) back.focus();
   }
 
   let looking = 0;
   const ask = () => { const s = st(); if (!s.busy && !s.done && !s.broken) order({ do: 'look' }); };
+  // Its games, once it's there and lets this computer in: when the page opens, when another iPhone
+  // takes its place, and after a send that was cut short (which clears what it left).
+  function askGames() {
+    const s = st(), p = s.phone;
+    if (!p || p.ready !== 'yes' || s.gamesOf === p.id || s.busy || s.sending) return;
+    if (s.gamesOf) s.games = undefined;
+    s.gamesOf = p.id;
+    order({ do: 'games', phone: p.id });
+  }
   function look() {
     if (looking) return;
     looking = setInterval(() => {
       if (!showing()) { clearInterval(looking); looking = 0; return; }
       if (!document.hidden) ask();
     }, LOOK_MS);
+    st().gamesOf = '';
     ask();
   }
 
@@ -146,15 +262,15 @@
   const due = () => kept().until && kept().until - Date.now() / 1000 < SOON;
   let renewing = false;
   function renewSoon() {
-    if (!due() || st().busy || showing()) return;
+    if (!due() || st().busy || st().sending || showing()) return;
     renewing = true;
-    invoke('iphone_order', { order: { do: 'look', wifi: true } }).catch(() => { renewing = false; });
+    invoke('iphone_order', { order: { do: 'look', phone: kept().phone } }).catch(() => { renewing = false; });
   }
   // What the program says while it renews: nothing on the screen until it's done. Signed out, or a
   // question only the player can answer: they're shown the page's way instead, once.
   function heardRenewing(m) {
     if ('phone' in m) {
-      if (m.phone && m.phone.ready === 'yes' && m.email) return invoke('iphone_order', { order: { do: 'renew' } }).catch(() => { renewing = false; });
+      if (m.phone && m.phone.ready === 'yes' && m.email) return invoke('iphone_order', { order: { do: 'renew', phone: kept().phone } }).catch(() => { renewing = false; });
       renewing = false;
       return;
     }
@@ -166,23 +282,59 @@
     saveUi({ iphone: Object.assign({}, kept(), { said: true }) });
     toast(t('RecompLauncher on your iPhone needs renewing. It\'s in Settings → iPhone and iPad.'));
   }
-  const keepDay = (d) => saveUi({ iphone: { until: d.until } });
+  const keepDay = (d) => saveUi({ iphone: { until: d.until, phone: d.phone } });
   setInterval(renewSoon, RENEW_MS);
   setTimeout(renewSoon, 60 * 1000);
 
   function heard(m) {
     if (renewing) return heardRenewing(m);
-    const s = st(), was = JSON.stringify([s.phone, s.step, s.pct, s.ask, s.error, s.done]);
-    if ('phone' in m) { s.phone = m.phone; if (m.email && !s.email) s.email = m.email; }
+    const s = st(), seen = () => JSON.stringify([s.phone, s.step, s.pct, s.ask, s.error, s.done, s.games, s.sending, s.queue, s.why]), was = seen();
+    if ('phone' in m) { s.phone = m.phone; if (m.email && !s.email) s.email = m.email; askGames(); }
+    if ('games' in m) s.games = m.games;
+    if (s.sending) heardSending(s, m);
     if (m.step) Object.assign(s, { step: m.step, pct: m.pct || 0, ask: null });
     if (m.ask) s.ask = m;
     if (m.done) { Object.assign(s, { busy: false, ask: null, done: m.done }); if (s.keep) keepDay(m.done); else saveUi({ iphone: null }); }
     // The program closed in the middle of an install (it was stopped by the computer, say).
     if (m.ended && s.busy) m = { error: 'install' };
-    if (m.error) Object.assign(s, { busy: false, ask: null, error: m.error === 'stopped' ? '' : m.error });
-    if (JSON.stringify([s.phone, s.step, s.pct, s.ask, s.error, s.done]) !== was) draw();
+    if (m.error && s.busy) Object.assign(s, { busy: false, ask: null, error: m.error === 'stopped' ? '' : m.error });
+    if (seen() !== was) draw();
+  }
+  function heardSending(s, m) {
+    const { id, file } = s.sending;
+    if (m.sending === id) { s.sending.pct = m.pct || 0; return; }
+    if (!m.sent && !m.error && !m.ended) return;
+    const failed = !m.sent && s.sending.files;
+    s.sending = null;
+    if (failed && m.error !== 'stopped') Object.assign(s.why, { [id]: m.error || 'send' });
+    s.last = failed ? Object.assign({}, s.last, { [id]: failed }) : s.last;
+    if (failed) s.gamesOf = '';
+    const g = m.sent && (s.games || []).find((x) => x.id === id);
+    if (g) g.files = m.sent.files;
+    if (g && !showing()) toast(tf('{file} is on your iPhone now, with {name}.', { file, name: about(g).name }));
+    pump();
   }
   T.event.listen('iphone', ({ payload }) => heard(payload));
+  // A file dropped on the window, unless another window over the page takes it.
+  T.event.listen('tauri://drag-drop', ({ payload }) => {
+    if (showing() && installed(st()) && !document.querySelector('.scrim')) dropped((payload && payload.paths) || []);
+  });
+
+  // The buttons of the game files. Answers whether it was one of them.
+  function files(s, act, id) {
+    const own = (g) => push(g.id, [g.own]);
+    const w = s.wrong, p = s.pick;
+    if (act === 'send') listed().filter((g) => g.id === id && g.own).forEach(own);
+    else if (act === 'send-all') listed().filter((g) => g.own && !s.why[g.id]).forEach(own);
+    else if (act === 'retry') push(id, s.last[id]);
+    else if (act === 'choose') { s.wrong = null; choose(id); }
+    else if (act === 'anyway') { s.wrong = null; push(w.id, w.files); }
+    else if (act === 'wrong-none') s.wrong = null;
+    else if (act === 'for') { s.pick = null; give(id, p.files); }
+    else if (act === 'for-none') s.pick = null;
+    else return false;
+    return true;
+  }
 
   document.addEventListener('submit', (e) => {
     const f = e.target.closest('[data-ip]');
@@ -197,7 +349,7 @@
     }
     if (!v('email').trim() || !v('password')) return;
     Object.assign(s, { email: v('email').trim(), busy: true, step: 'get', pct: 0, error: '', ask: null });
-    order({ do: 'install', email: s.email, password: v('password'), keep: s.keep });
+    order({ do: 'install', phone: (s.phone || {}).id, email: s.email, password: v('password'), keep: s.keep });
     draw();
   });
   document.addEventListener('click', (e) => {
@@ -207,6 +359,8 @@
     if (act === 'keep') { s.keep = !s.keep; b.setAttribute('aria-checked', String(s.keep)); if (!s.keep) order({ do: 'forget' }); return; }
     if (act === 'again') { S.iphone = null; return draw(); }
     if (act === 'stop') return order({ do: 'stop' });
+    if (act === 'install-again') { s.again = true; return draw(); }
+    if (files(s, act, b.dataset.n)) return draw();
     s.ask = null;
     if (act === 'text-me') order({ do: 'text-me', id: Number(b.dataset.n) });
     if (act === 'send-again') order({ do: 'send-again' });

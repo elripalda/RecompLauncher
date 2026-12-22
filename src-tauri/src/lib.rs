@@ -2370,6 +2370,25 @@ async fn rom_matches(st: State<'_, App>) -> Res<HashMap<String, roms::RomFile>> 
     Ok(tokio::task::spawn_blocking(move || copies_for(&cat, &found, &installed, proton)).await.unwrap_or_default())
 }
 
+/// Settings > iPhone and iPad: the games a file the player dropped is a copy of, by the same match
+/// as a look through their folders.
+#[tauri::command]
+async fn games_of_file(st: State<'_, App>, path: String) -> Res<Vec<String>> {
+    let cat = cached_catalog(&st);
+    let (installed, proton) = {
+        let l = st.lib.lock().unwrap();
+        (by_id(&l), l.settings.proton)
+    };
+    tokio::task::spawn_blocking(move || {
+        let path = PathBuf::from(path);
+        let size = std::fs::metadata(&path).map(|m| if m.is_file() { m.len() } else { 0 }).unwrap_or(0);
+        let found: Vec<roms::RomFile> = roms::identify(&path, size).into_iter().collect();
+        copies_for(&cat, &found, &installed, proton).into_keys().collect()
+    })
+    .await
+    .map_err(|e| Error::Msg(e.to_string()))
+}
+
 #[derive(Serialize)]
 struct CopyFile {
     path: String,
@@ -14138,7 +14157,7 @@ pub fn run() {
             remove_github,
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
-            save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, iphone_order, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
+            save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, iphone_order, repo_readme, install_vcredist, scan_roms, games_of_file, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,

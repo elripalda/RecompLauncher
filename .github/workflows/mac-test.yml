@@ -1,0 +1,86 @@
+name: Mac test build
+
+# A Mac launcher to try Settings > iPhone and iPad with before there's a release to fetch its files
+# from: the iPhone app and the installer are inside it (iphone.rs, carried). It's made on this branch
+# only, for a commit that says which iOS run has the iPhone app: "[mac test 1234567]".
+on:
+  push:
+    branches: ['claude/project-thread-anblte-iphone-from-pc']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  mac:
+    name: Mac launcher with the iPhone app inside
+    if: contains(github.event.head_commit.message, '[mac test ')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      # GitHub gives up on a Mac job that waits a quarter of an hour: two kinds of Mac, either will do.
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            tools/iphone-install -> target
+          key: mac-test-${{ matrix.os }}
+
+      - name: The iPhone app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAID: ${{ github.event.head_commit.message }}
+        run: |
+          run=$(printf '%s' "$SAID" | sed -n 's/.*\[mac test \([0-9][0-9]*\)\].*/\1/p' | head -1)
+          test -n "$run"
+          mkdir -p "$RUNNER_TEMP/ipa" src-tauri/carried
+          for name in iPhone-RecompLauncher iPhone-RecompLauncher-spare; do
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name-for-AltStore-or-SideStore" -D "$RUNNER_TEMP/ipa" && break
+          done
+          mv "$(find "$RUNNER_TEMP/ipa" -name '*.ipa' | head -1)" src-tauri/carried/RecompLauncher.ipa
+
+      - name: The installer
+        working-directory: tools/iphone-install
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: |
+          cargo test --locked
+          cargo build --release --locked
+          cp target/release/iphone-install ../../src-tauri/carried/iphone-install-macos-aarch64
+
+      - run: npm ci
+      - name: The launcher
+        run: |
+          ls -la src-tauri/carried
+          npm run build -- --bundles app,dmg --config '{"bundle":{"resources":{"carried/":"iphone/"}}}' -- --locked
+
+      - name: It starts, and its installer answers
+        run: |
+          app=src-tauri/target/release/bundle/macos/RecompLauncher.app
+          ls -la "$app/Contents/Resources/iphone"
+          codesign --verify --deep --strict "$app"
+          echo '{"do":"look"}' | "$app/Contents/Resources/iphone/iphone-install-macos-aarch64" | tee said.txt
+          grep -q '"phone"' said.txt
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
+          python3 .github/scripts/start-check.py "$app/Contents/MacOS/$exe" macos
+
+      - name: Name it
+        run: |
+          mkdir -p out
+          cp src-tauri/target/release/bundle/dmg/*.dmg out/Mac-RecompLauncher-test.dmg
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Mac-RecompLauncher-test-${{ matrix.os }}
+          path: out/*.dmg
+          if-no-files-found: error
+          retention-days: 7
