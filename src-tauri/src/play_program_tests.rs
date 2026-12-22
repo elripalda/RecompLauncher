@@ -520,8 +520,8 @@ fn a_packs_save_is_in_play_while_its_release_runs() {
 
 /// What a new shortcut to Hopper starts by itself, with these settings (None: the launcher does).
 fn new_shortcut_starts(tag: &str, ui: Value) -> Option<String> {
-    let d = folder(tag, &["hopper.exe"]);
-    let g = game(&d, Some(PathBuf::from("hopper.exe")));
+    let d = folder(tag, &[NATIVE]);
+    let g = game(&d, Some(PathBuf::from(NATIVE)));
     let st = app_with(&d, &g);
     st.lib.lock().unwrap().settings.ui = ui;
     let program = shortcut_program(&st, "hopper", &g).map(|(exe, _)| exe);
@@ -536,5 +536,5 @@ fn a_new_shortcut_goes_through_the_launcher_by_default() {
 
 #[test]
 fn a_new_shortcut_starts_the_game_directly_when_the_player_chose_that() {
-    assert_eq!(new_shortcut_starts("shortcut-direct", json!({ "shortcut_direct": true })), Some("hopper.exe".into()));
+    assert_eq!(new_shortcut_starts("shortcut-direct", json!({ "shortcut_direct": true })), Some(NATIVE.into()));
 }
