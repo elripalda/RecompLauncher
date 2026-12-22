@@ -15,6 +15,7 @@ xcodebuild build \
   -project "$work/src/LiveContainer.xcodeproj" -scheme RecompGames -configuration Release \
   -sdk "$sdk" -destination "generic/platform=$([ "$sdk" = iphoneos ] && echo 'iOS' || echo 'iOS Simulator')" \
   -derivedDataPath "$work/dd" -clonedSourcePackagesDirPath "$work/packages" \
+  -IDEBuildingContinueBuildingAfterErrors=YES \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=16.4 \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
   DEBUG_INFORMATION_FORMAT=dwarf GCC_WARN_INHIBIT_ALL_WARNINGS=YES SWIFT_SUPPRESS_WARNINGS=YES \

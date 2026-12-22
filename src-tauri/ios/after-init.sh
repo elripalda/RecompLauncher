@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run right after `npx tauri ios init`, by every workflow that builds the iPhone app. The Xcode
 # project (src-tauri/gen/apple) is made new each run and isn't kept in the repo, and
-# `tauri ios init` fills it with a white launch screen and Tauri's own icon. This puts the
-# launcher's in their place.
+# `tauri ios init` fills it with a white launch screen, Tauri's own icon and Tauri's own start. This
+# puts the launcher's in their place.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -15,6 +15,12 @@ test -d "$icons" || { echo "No Xcode project yet: run 'npx tauri ios init' first
 cp src-tauri/ios/LaunchScreen.storyboard "$apple/LaunchScreen.storyboard"
 rm -rf "$apple/Assets.xcassets/LaunchMark.imageset"
 cp -R src-tauri/ios/LaunchMark.imageset "$apple/Assets.xcassets/LaunchMark.imageset"
+
+# The app's start: a game the player pressed Play on, or the launcher (games/main.mm).
+start=$(find "$apple/Sources" -name main.mm)
+test "$(echo "$start" | wc -l | tr -d ' ')" = 1 && test -f "$start" || { echo "Not one main.mm in the Xcode project: $start" >&2; exit 1; }
+grep -q 'ffi::start_app' "$start" || { echo "Tauri's main.mm starts the app another way now: games/main.mm has to follow." >&2; exit 1; }
+cp src-tauri/ios/games/main.mm "$start"
 
 # The icon, from the same picture as every other system's (src-tauri/icons/icon.svg). iOS cuts the
 # corners itself and takes no see-through pixels, so its icon is the dark tile right to the edges:

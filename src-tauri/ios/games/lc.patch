@@ -151,3 +151,14 @@ index 2abc86f..dd4f8ac 100644
      
      if([urlHost isEqualToString:@"livecontainer-relaunch"]) {
          return LCControlAppURLHandlingStop;
+diff --git a/LiveContainerSwiftUI/codesign/CodeSigner.m b/LiveContainerSwiftUI/codesign/CodeSigner.m
+--- a/LiveContainerSwiftUI/codesign/CodeSigner.m
++++ b/LiveContainerSwiftUI/codesign/CodeSigner.m
+@@ -16,6 +16,7 @@
+ #import <errno.h>
+ #import <stdio.h>
+ #import "AppleCerts.h"
++#import "LCMachOUtils.h"
+ 
+ CFArrayRef SecCertificateCopyOrganizationalUnit(SecCertificateRef certificate);
+ CFAbsoluteTime SecCertificateNotValidAfter(SecCertificateRef certificate);

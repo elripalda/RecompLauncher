@@ -1,11 +1,22 @@
 #!/usr/bin/env bash
 # Puts the games part (build.sh) into a finished iPhone app and seals it again.
 #   embed.sh <Frameworks folder from build.sh> <RecompLauncher.app>
-# For an .ipa: unpack it, run this on Payload/*.app, pack it again (ios.yml).
+#   embed.sh <Frameworks folder from build.sh> <RecompLauncher.ipa> <the .ipa to make>
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 from="${1:?the Frameworks folder}"
 app="${2:?the app}"
+if [ -f "$app" ]; then
+  made="${3:?the .ipa to make}"
+  case "$made" in /*) ;; *) made="$PWD/$made" ;; esac
+  test ! -e "$made" || { echo "$made is there already." >&2; exit 1; }
+  open="$(mktemp -d)"
+  unzip -q "$app" -d "$open"
+  bash "$0" "$from" "$(find "$open/Payload" -maxdepth 1 -name '*.app')"
+  (cd "$open" && zip -qry "$made" Payload)
+  ls -l "$app" "$made"
+  exit 0
+fi
 exe="$app/$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")"
 mkdir -p "$app/Frameworks"
 for part in "$from"/*; do

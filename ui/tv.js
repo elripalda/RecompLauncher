@@ -451,7 +451,7 @@
       if (!b || !TV.on) return;
       b.classList.add('out');
       setTimeout(() => { if (!TV.on) return; fit(); TV.booting = false; TV.view = (S.settings.ui || {}).start_page === 'library' && Object.keys(S.library).length ? 'library' : (S.settings.ui || {}).start_page === 'discover' ? 'discover' : 'home'; TV.back = []; TV.enter = 'boot'; draw(); if (TV.pendingGo) { const [v, a] = TV.pendingGo; TV.pendingGo = null; window.tvGoto(v, a); } if (!S.settings.data_asked && S.settings.setup_done) setTimeout(() => window.tvAskData(), 700); }, 420);
-    }, 3100);
+    }, window.iosGames && window.iosGames.from.id ? 900 : 3100);
   }
 
   // ---------- pieces ----------
@@ -596,8 +596,8 @@
   // Only on a game in the player's Library, as a to-do: nothing that reads as a warning on the rest.
   const sreqBadge = (a) => S.library[a.id] && needsSetup(a) && !a.soon && !setupDone(a.id) ? `<span class="tv-badge sreq">${svg('wrench', 16)}${esc(t('Setup Required'))}</span>` : '';
   // ---------- iPhone and iPad ----------
-  // Play opens the game's app when iOS lets the launcher (app.js iosPlay). When it didn't open,
-  // this says where the game is, as the phone layout does (phone.js iosHomeSheet). Get Again hands
+  // Play on a game that's an app of its own opens it when iOS lets the launcher (app.js iosPlay).
+  // When it didn't open, this says where the game is, as the phone layout does (phone.js iosHomeSheet). Get Again hands
   // it to AltStore or SideStore once more.
   function iosHome(id) {
     const head = `<h3>${esc(t('Open It from Your Home Screen'))}</h3><p class="tv-sh-p">${esc(t('The launcher couldn\'t open it from here. If the game isn\'t on your Home Screen yet, finish installing it in AltStore or SideStore, or get it again.'))}</p>`;
@@ -608,18 +608,53 @@
   }
   // Every Play in Big Picture goes through here.
   const play = (id) => (ios() ? iosPlay(id, iosHome) : playGame(id));
-  // Which app installs the games, asked before the first one (phone.js iosInstallGate): the phone
-  // layout's sheet, for when Big Picture is up in its place. tag: the release picked, kept for after.
+  // What installs the games: the launcher itself, or AltStore or SideStore, each game then an app of
+  // its own on the Home Screen. In an app built without the part that runs games (iosGames.noPart)
+  // one of the two is asked for before the first game. tag: the release picked, kept for after.
   const IOS_STORES = [['altstore', 'AltStore'], ['sidestore', 'SideStore']];
-  window.tvIosStore = (id, tag) => {
-    if (!TV.on || !stage()) return;
+  function iosPickStore(id, tag) {
     const head = `<h3>${esc(t('Install With'))}</h3><p class="tv-sh-p">${esc(t('iPhones don\'t let one app install another. Pick the app that installs your games: it signs each one with your own Apple ID. You can change this in Settings.'))}</p>`;
-    const pick = ([k, name]) => ({ label: name, icon: 'down', run: async () => { await saveUi({ ios_store: k }, true); if (id) await startInstall(id, undefined, tag || undefined); draw(true); } });
+    const pick = ([k, name]) => ({ label: name, icon: 'down', run: async () => { await saveUi({ ios_get: k }, true); if (id) await startInstall(id, undefined, tag || undefined); draw(true); } });
     sheet('', IOS_STORES.map(pick).concat([{ label: t('Not Now'), icon: 'close', run: () => {} }]), 'tv-ask', head);
+  }
+  // Settings, Install With and Game Signing.
+  const iosWith = () => [...(window.iosGames.noPart() ? [] : [['', 'RecompLauncher']]), ...IOS_STORES];
+  const iosWithNow = () => iosWith().find(([k]) => k === window.iosGames.store()) || iosWith()[0];
+  const iosRows = () => {
+    const now = iosWithNow();
+    const pick = `<button type="button" class="tv-item" data-f data-key="s:ioswith" data-tvact="ioswith" data-seg="1" data-val="${esc(now[1])}"><span class="k">${esc(t('Install With'))}<small>${esc(now[0] ? t('Each game is an app of its own on your Home Screen') : t('Games go inside the launcher and open from here'))}</small></span><span class="tv-seg">${iosWith().map((x) => `<span class="${x[0] === now[0] ? 'on' : ''}">${esc(x[1])}</span>`).join('')}</span></button>`;
+    if (window.iosGames.hands()) return pick;
+    return `${pick}<button type="button" class="tv-item" data-f data-key="s:iossign" data-tvact="iossign"><span class="k">${esc(t('Game Signing'))}<small>${esc(window.iosGames.line())}</small></span>${svg('chevR', 30)}</button>`;
   };
-  // Settings, Install With: one or the other, AltStore until the player picks.
-  const iosStoreNow = () => (IOS_STORES.find(([k]) => k === (S.settings.ui || {}).ios_store) || IOS_STORES[0]);
-  const iosStoreRow = () => `<button type="button" class="tv-item" data-f data-key="s:iosstore" data-tvact="iosstore" data-seg="1" data-val="${esc(iosStoreNow()[1])}"><span class="k">${esc(t('Install With'))}<small>${esc(t('The app that installs your games on this iPhone'))}</small></span><span class="tv-seg">${IOS_STORES.map((x) => `<span class="${x === iosStoreNow() ? 'on' : ''}">${esc(x[1])}</span>`).join('')}</span></button>`;
+  // Setting games up (ios.js): the certificate that signs them. What it shows changes as it goes, so
+  // the sheet is put up again for each step.
+  function iosSet() {
+    const G = window.iosGames, v = G.view();
+    const steps = v.steps ? `<ol class="tv-sreq-steps">${v.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
+    const note = v.no ? `<p class="tv-sh-p ed-warn">${esc(v.no)}</p>` : v.ok ? `<p class="tv-sh-p"><b>${esc(v.ok)}</b></p>` : '';
+    const items = v.acts.map(([k, label, main]) => ({ label, icon: main ? 'check' : 'chevR', focus: main, run: () => G.act(k) }));
+    const out = { label: v.ok ? t('Done') : t('Not Now'), icon: v.ok ? 'check' : 'close', focus: !!v.ok, run: () => G.closed() };
+    if (v.ok) items.unshift(out); else items.push(out);
+    sheet('', items, 'tv-ask', `<h3>${esc(v.title)}</h3><p class="tv-sh-p">${esc(v.text)}</p>${steps}${note}`);
+    TV.sheet.igs = true;
+  }
+  // A press on the sheet closes it before its step runs, so the next one opens fresh. One that's
+  // still up (the store's answer came in) goes at once, with no fade under the new one.
+  function iosPaint() {
+    if (TV.sheet && !TV.sheet.igs) return;
+    if (!TV.sheet && !window.iosGames.going()) return draw(true);
+    const old = topSheet();
+    if (old) old.remove();
+    TV.sheet = null;
+    iosSet();
+  }
+  function iosTell(m) {
+    const head = `<h3>${esc(m.title)}</h3><p class="tv-sh-p">${esc(m.text)}</p>${m.more ? `<pre class="tv-igmore" dir="ltr">${esc(m.more)}</pre>` : ''}`;
+    sheet('', m.acts.map(([k, label, main]) => ({ label, icon: k === 'play' ? 'play' : k === 'get' ? 'down' : 'check', focus: main, run: () => window.iosGames.told(k, m.id) })), 'tv-ask', head);
+  }
+  if (window.iosGames) {
+    window.iosGames.layout({ up: () => TV.on && !TV.booting && !!stage(), big: () => true, open: iosSet, close: () => { if (TV.sheet && TV.sheet.igs) closeSheet(); }, paint: iosPaint, tell: iosTell, pick: iosPickStore, resume: (id) => { if (TV.view !== 'game') go('game', id); } });
+  }
   // What a Setup Required recomp needs on the PC, as a sheet to read: its developer's steps, the
   // README and its folder. A note, never a gate: Play is on the game's page and just runs.
   function tvSetupReq(id) {
@@ -2000,8 +2035,7 @@
   function pageSettings() {
     // A phone or tablet: no desktop view to leave for, and none of the PC-only settings.
     const droid = S.os === 'android' || S.os === 'ios';
-    // An iPhone or iPad: AltStore or SideStore installs and updates each game, and its saves and
-    // files are its own, out of the launcher's reach. Nothing here can do those for it.
+    // An iPhone or iPad: its saves aren't copied yet, and there are no folders to show.
     const apple = S.os === 'ios';
     const sw = (k, label, sub, on = !!S.settings[k]) => `<button type="button" class="tv-item" data-f data-key="s:${k}" data-toggle="${k}" data-sw="${on ? 1 : 0}"><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
     const head = (n) => `<h3 class="tv-lh">${esc(n)}</h3>`;
@@ -2035,7 +2069,7 @@
           ${head(t('Games and updates'))}
           ${sw('notify', t('Notifications'), t('RecompLauncher updates, developers you follow, games you saved'))}
           ${S.settings.notify ? sw('notify_owned', t('New Recomps for Your Games'), t('When a new recomp comes out for a game you own')) : ''}
-          ${apple ? iosStoreRow() : `${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
+          ${apple ? iosRows() : `${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
           ${sw('mods_auto_all', t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'))}
           ${sw('backup_before_update', t('Back up saves before updates'), t('The newest five copies of each game\'s saves'))}
           ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}`}
@@ -2801,6 +2835,7 @@
       ...(g ? [
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
         ...(window.sendWrongInfo ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
+        ...(g.inside && !S.jobs[id] ? [{ gap: true, label: t('Add Game Files'), sub: t('Your own copy of the game, or anything else it reads'), icon: 'folder', run: () => window.iosGames.addFiles(id) }] : []),
         ...(!S.running.has(id) && !S.jobs[id] && !S.uninstalling.has(id) ? [{ gap: true, label: t('Uninstall'), sub: ios() ? '' : t('Take it off this PC'), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
@@ -2890,8 +2925,11 @@
     const own = ownFolder(g);
     sheet(tf('Uninstall {name}?', { name: g.name }), [
       { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
-      // An iPhone: it leaves the Library, and nothing of it is the launcher's to keep or delete.
-      ...(ios() ? [{ label: t('Uninstall'), icon: 'bin', cls: 'danger', run: run(false) }] : own
+      // An iPhone's game inside the launcher keeps its saves with it. One on the Home Screen only leaves
+      // the Library, and nothing of it is the launcher's to keep or delete.
+      ...(g.inside ? [{ label: t('Uninstall, Keep Saves'), sub: t('They\'re there again if you get it back'), icon: 'bin', run: run(true) },
+        { label: t('Uninstall and Delete Saves'), sub: t('The files you added go too'), icon: 'bin', cls: 'danger', run: run(true, false) }]
+        : ios() ? [{ label: t('Uninstall'), icon: 'bin', cls: 'danger', run: run(false) }] : own
         ? [{ label: t('Uninstall and delete its folder'), sub: tf('{path}. A copy of its saves is kept first.', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true) },
           { label: t('Delete its folder and its saves'), sub: tf('{path}, with the saves and settings inside it', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true, false) },
           { label: t('Uninstall, keep its folder'), sub: staysInLibrary(id) ? t('Its files stay, and it stays in your Library under Not Installed') : t('It comes out of your Library and its files stay'), icon: 'folder', run: run(false) }]
@@ -4543,7 +4581,8 @@
     else if (act === 'glyphs') await saveUi({ tv_glyphs: roll(['', 'xbox', 'ps', 'nintendo', 'steam'], ui.tv_glyphs || '') });
     // A handheld's second screen (second.js): on unless turned off.
     else if (act === 'second') await saveUi({ second_screen: roll(['', 'off'], ui.second_screen || '') });
-    else if (act === 'iosstore') await saveUi({ ios_store: roll(IOS_STORES.map(([k]) => k), iosStoreNow()[0]) });
+    else if (act === 'ioswith') await saveUi({ ios_get: roll(iosWith().map(([k]) => k), iosWithNow()[0]) || null });
+    else if (act === 'iossign') return window.iosGames.setUp();
     else if (act === 'hidename') await saveSettings({ hide_name: roll(HIDE_NAME.map(([k]) => k), S.settings.hide_name || '') }, true);
     else if (act === 'theme') {
       const now = ui.theme === 'light' ? 2 : ui.oled ? 1 : 0, next = (now + dir + 3) % 3;

@@ -256,8 +256,9 @@ const autoUpSkipped = () => new Set(((S.settings.ui || {}).auto_update_skip || [
 function autoUpdates(id) {
   const g = S.library[id];
   if (!g || g.local) return false;
-  // iOS: an update opens AltStore or SideStore on the game, which must never happen by itself.
-  if (S.os === 'ios') return false;
+  // iOS: an update of a game on the Home Screen opens AltStore or SideStore on it, which must never
+  // happen by itself. One inside the launcher updates like anywhere else.
+  if (S.os === 'ios' && (!g.inside || window.iosGames.hands())) return false;
   if (g.auto_update) return true;
   return autoUpdateAll() && !autoUpSkipped().has(id);
 }
@@ -1569,7 +1570,7 @@ function progLabel(j) {
   if (j.phase === 'backup') return [t('Backing up your saves'), ''];
   if (j.phase === 'verify') return [t('Checking the download'), ''];
   if (j.phase === 'unpack') return [unpackStep(j.step), ''];
-  // Android only: Android's installer has the game now.
+  // Android's installer has the game now, or on an iPhone it's being signed and put in place.
   if (j.phase === 'installing') return [t('Installing…'), ''];
   if (j.phase === 'clone') return [t('Getting its project files'), ''];
   return [tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }), j.speed ? tf('{speed}/s', { speed: fmtB(j.speed) }) : ''];
@@ -9130,8 +9131,8 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
-  // iOS: the store that installs the games (AltStore or SideStore) is picked once, before the first.
-  if (S.os === 'ios' && window.iosInstallGate && !window.iosInstallGate(id, tag)) return;
+  // iOS: games are signed on the device, which is set up once, before the first (ios.js).
+  if (S.os === 'ios' && !(await window.iosGames.gate(id, tag))) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
   dlArgs(id, { id, dir: dir || null, tag: tag || null });
@@ -9290,10 +9291,12 @@ async function playGame(id, program) {
   } finally { STARTING.delete(id); }
 }
 window.playGame = playGame;
-// iPhone and iPad: Play asks iOS to open the game's app (the core's `play`). iOS never says whether
-// a game is installed, so when it didn't open, `home` says where the game is. Every Play on an
-// iPhone goes through here: the phone layout and both Big Pictures.
+// iPhone and iPad: a game inside the launcher starts in its place (ios.js). For one on the Home
+// Screen, Play asks iOS to open its app (the core's `play`). iOS never says whether a game is
+// installed, so when it didn't open, `home` says where the game is. Every Play on an iPhone goes
+// through here: the phone layout and both Big Pictures.
 async function iosPlay(id, home) {
+  if ((S.library[id] || {}).inside) return window.iosGames.play(id);
   // A second press while iOS is still being asked does nothing.
   if (STARTING.has(id)) return;
   STARTING.add(id);
@@ -9996,8 +9999,8 @@ const ARROW_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 // Android has no desktop view: Big Picture mode with a controller or on a TV (no touch screen),
 // else the phone layout (phone.js).
 // iOS: the same choice between the two, less what an iPhone or iPad never is (a TV box with no touch
-// screen, a handheld with a controller built in).
-function startsInTV() { if (S.os === 'ios') return padHere() || !!S.settings.start_in_tv; return S.os === 'android' ? padHere() || !touchHere() || droidHandheld() || !!S.settings.start_in_tv : !S.desktopArg && !!(S.settings.start_in_tv || S.bigArg); }
+// screen, a handheld with a controller built in). Back from a game, it's the one Play was pressed in.
+function startsInTV() { if (S.os === 'ios') return padHere() || !!S.settings.start_in_tv || window.iosGames.from.big; return S.os === 'android' ? padHere() || !touchHere() || droidHandheld() || !!S.settings.start_in_tv : !S.desktopArg && !!(S.settings.start_in_tv || S.bigArg); }
 // Android: what the launcher runs on (MainActivity tells it, android_device). A phone gets the phone
 // layout's own Big Picture mode; a tablet (600 or more across its smaller side) and a handheld with a
 // controller built in get the big-screen one, as on a PC, and a handheld starts in it.
@@ -12494,9 +12497,10 @@ onInstall(({ payload: p }) => {
       const next = () => {
         // One that builds again keeps its turn (afterUpdate).
         S.afterUpd.delete(id);
-        // iOS: the game only went to AltStore or SideStore, which installs it. Whether it's there,
-        // let alone ready to play, can't be known: the phone layout says where it went (phone.js).
-        if (S.os === 'ios') return;
+        // iOS, with AltStore or SideStore installing the games: it only went there. Whether it's
+        // installed, let alone ready to play, can't be known: the phone layout says where it went
+        // (phone.js). Inside the launcher it's ready: nothing here sets a game up.
+        if (S.os === 'ios') return (S.library[id] || {}).inside ? toast(tf('{name} is ready to play.', { name })) : undefined;
         if (wasInstalled) after();
         else invoke('recomp_games').then((sets) => { const list = groupGames(id, gameList(((sets || {})[id] || {}).games)); if (list.length) packInstalled(id, name, list, auto && !busy()); else after(); }).catch(after);
       };
@@ -12506,6 +12510,7 @@ onInstall(({ payload: p }) => {
       read.then(next, next).then(() => pumpUpdates());
     }
     else if (p.phase === 'error' && String(p.msg || '').startsWith('PICK_BUILD|')) { S.recent = S.recent.filter((r) => r !== p); pickBuild(id, buildList(p.msg)); }
+    else if (p.phase === 'error' && window.iosGames && window.iosGames.needs(p.msg, { id, tag: ((S.dlArgs || {})[id] || {}).tag })) { S.recent = S.recent.filter((r) => r !== p); }
     else if (p.phase === 'error') { if (!blocked(id, p.msg)) toast(tf('{name}: {msg}', { name, msg: cleanMsg(p.msg) }), true); p.msg = cleanMsg(p.msg); }
     return;
   }
@@ -12911,6 +12916,7 @@ function pageError(what, e) {
     if (!S.settings.setup_done && startsInTV()) await saveSettings({ setup_done: true }, true);
     const open = startsInTV() ? window.startTV : window.startPhone;
     if (open) open();
+    if (S.os === 'ios') window.iosGames.start();
   }
   trayWords();
   await loadCatalog(false, catAsk);
