@@ -1033,6 +1033,8 @@
  "RecompLauncher {version} is ready": "RecompLauncher {version} est prêt",
  "You have {version}. It updates in a moment and opens again by itself.": "Vous avez la version {version}. La mise à jour prend un instant, puis il se rouvre tout seul.",
  "Each download is matched against GitHub's checksum. The label says how the store checked that file.": "Chaque téléchargement est comparé à la somme de contrôle de GitHub. L'étiquette indique comment le store a vérifié ce fichier.",
+ "Not Scanned": "Non analysé",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Le store n'a pas analysé ce fichier. Ça ne veut pas dire qu'il pose problème.",
  "Up Next": "À suivre",
  "This Update Looks Wrong": "Cette mise à jour semble défectueuse",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} ne s'est pas installé deux fois de suite, son fichier de mise à jour semble donc défectueux. Il ne sera plus proposé, et une version corrigée apparaîtra d'elle-même dès sa sortie. Rien n'est à changer sur votre PC.",
@@ -1758,7 +1760,5 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Les extensions ajoutent des pages, des outils et des boutiques de mods. Chacune fonctionne à l'écart, ne peut faire que ce qu'elle a demandé et vous demande la permission avant de télécharger quoi que ce soit ou de se connecter à un nouveau site.",
  "That isn't a Thunderstore mod.": "Ce n'est pas un mod de Thunderstore.",
  "That mod needs too many others to install from here.": "Ce mod a besoin de trop d'autres mods pour être installé d'ici.",
- "That plugin doesn't add that mod store.": "Cette extension n'ajoute pas cette boutique de mods.",
- "Not Scanned": "Non analysé",
- "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Le store n'a pas analysé ce fichier. Ça ne veut pas dire qu'il pose problème."
+ "That plugin doesn't add that mod store.": "Cette extension n'ajoute pas cette boutique de mods."
 }
