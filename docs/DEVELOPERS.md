@@ -384,7 +384,8 @@ Start any program your `recomplauncher.json` names inside the AppImage the same 
   that moves itself to `~/.local/share` keeps its build, settings and saves outside the launcher's
   folder, and starts differently depending on how it's started. Write where
   [Where your game writes](#where-your-game-writes) says.
-- **Keep links relative and inside the AppImage.** Ones that point out of it are left out.
+- **Keep links relative and inside the AppImage.** One that points out of it is kept as you packed
+  it, but it only works if your `AppRun` brings along what it points at.
 
 ### Mac apps
 
