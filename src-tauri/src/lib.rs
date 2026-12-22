@@ -11689,6 +11689,8 @@ fn state_of(st: &App) -> Value {
         // Started at sign-in with Big Picture mode at start: the page waits in the desktop view
         // while the window is hidden, and Big Picture opens with the window (see show_main).
         "desktopArg": std::env::args().any(|a| a == "--desktop") || TV_LATER.load(Ordering::Relaxed),
+        // Started by a shortcut, with no window: the page doesn't update the launcher under the game.
+        "noWindow": st.headless.load(Ordering::Relaxed),
         "canStartAtLogin": autostart::supported(),
         "missing": missing,
         // Where the web view can't play a sound (an AppImage, run as one or unpacked, or a PC
