@@ -491,7 +491,6 @@
  "Checked": "Ελέγχθηκε",
  "Checked 1 hour ago": "Ελέγχθηκε πριν από 1 ώρα",
  "Checked 1 min ago": "Ελέγχθηκε πριν από 1 λεπτό",
- "Checked Before It Was Published": "Ελέγχθηκε πριν δημοσιευτεί",
  "Checked by the RecompStore team": "Ελέγχθηκε από την ομάδα του RecompStore",
  "Checked it again.": "Ελέγχθηκε ξανά.",
  "Checked just now": "Ελέγχθηκε μόλις τώρα",
@@ -507,7 +506,6 @@
  "Checking your copy": "Έλεγχος του αντιγράφου σου",
  "Checking…": "Έλεγχος…",
  "Checks for new versions of your games when the launcher opens.": "Ελέγχει για νέες εκδόσεις των παιχνιδιών σου όταν ανοίγει ο launcher.",
- "Checksum matched": "Το checksum ταιριάζει",
  "Choose": "Επιλογή",
  "Choose 1 more file to go on.": "Διάλεξε 1 ακόμη αρχείο για να συνεχίσεις.",
  "Choose Another…": "Διάλεξε άλλο…",
@@ -4025,5 +4023,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Τα πρόσθετα προσθέτουν σελίδες, εργαλεία και καταστήματα mod. Το καθένα τρέχει απομονωμένο, μπορεί να κάνει μόνο ό,τι ζήτησε και σε ρωτά πριν κατεβάσει οτιδήποτε ή συνδεθεί σε νέο ιστότοπο.",
  "That isn't a Thunderstore mod.": "Αυτό δεν είναι mod του Thunderstore.",
  "That mod needs too many others to install from here.": "Αυτό το mod χρειάζεται πάρα πολλά άλλα για να εγκατασταθεί από εδώ.",
- "That plugin doesn't add that mod store.": "Αυτό το πρόσθετο δεν προσθέτει αυτό το κατάστημα mod."
+ "That plugin doesn't add that mod store.": "Αυτό το πρόσθετο δεν προσθέτει αυτό το κατάστημα mod.",
+ "Not Scanned": "Δεν έχει σαρωθεί",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Το store δεν έχει σαρώσει αυτό το αρχείο. Αυτό δεν σημαίνει ότι έχει κάποιο πρόβλημα."
 }

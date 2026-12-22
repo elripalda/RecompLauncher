@@ -245,7 +245,6 @@
  "Checking your copy": "正在檢查您的副本",
  "Checking…": "正在檢查…",
  "Checks for new versions of your games when the launcher opens.": "啟動器開啟時檢查遊戲是否有新版本。",
- "Checksum matched": "總和檢查碼相符",
  "Choose": "選擇",
  "Choose Art": "選擇圖片",
  "Choose Art…": "選擇圖片…",
@@ -2843,7 +2842,6 @@
  "Open Backups": "開啟備份",
  "How It Was Checked": "檢查方式",
  "Open the Report": "開啟報告",
- "Checked Before It Was Published": "發布前已檢查",
  "Using the DLSS file this game ships": "正在使用此遊戲自帶的 DLSS 檔案",
  "Off for this game": "此遊戲已關閉",
  "Downloaded from NVIDIA": "已從 NVIDIA 下載",
@@ -4276,5 +4274,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "外掛程式可加入頁面、工具和模組商店。每個外掛程式都在隔離環境中執行，只能做它申請過的事，並且在下載任何內容或連線到新網站之前都會先問你。",
  "That isn't a Thunderstore mod.": "這不是 Thunderstore 的模組。",
  "That mod needs too many others to install from here.": "該模組需要的其他模組太多，無法從這裡安裝。",
- "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。"
+ "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。",
+ "Not Scanned": "未掃描",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "商店尚未掃描此檔案。這不代表檔案有問題。"
 }

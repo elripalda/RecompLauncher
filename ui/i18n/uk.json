@@ -245,7 +245,6 @@
  "Checking your copy": "Перевіряємо твою копію",
  "Checking…": "Перевірка…",
  "Checks for new versions of your games when the launcher opens.": "Перевіряє нові версії твоїх ігор під час запуску лаунчера.",
- "Checksum matched": "Контрольна сума збіглася",
  "Choose": "Вибрати",
  "Choose Art": "Вибрати зображення",
  "Choose Art…": "Вибрати зображення…",
@@ -2843,7 +2842,6 @@
  "Open Backups": "Відкрити резервні копії",
  "How It Was Checked": "Як перевіряли",
  "Open the Report": "Відкрити звіт",
- "Checked Before It Was Published": "Перевірено перед публікацією",
  "Using the DLSS file this game ships": "Використовується файл DLSS із комплекту гри",
  "Off for this game": "Вимкнено для цієї гри",
  "Downloaded from NVIDIA": "Завантажено з NVIDIA",
@@ -4276,5 +4274,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Плагіни додають сторінки, інструменти та крамниці модів. Кожен працює ізольовано, може робити лише те, що попросив, і питає вас, перш ніж щось завантажити або під'єднатися до нового сайту.",
  "That isn't a Thunderstore mod.": "Це не мод із Thunderstore.",
  "That mod needs too many others to install from here.": "Цьому моду потрібно забагато інших, щоб установити його звідси.",
- "That plugin doesn't add that mod store.": "Цей плагін не додає цю крамницю модів."
+ "That plugin doesn't add that mod store.": "Цей плагін не додає цю крамницю модів.",
+ "Not Scanned": "Не скановано",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазин не сканував цей файл. Це не означає, що з ним щось не так."
 }

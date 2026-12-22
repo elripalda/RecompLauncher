@@ -245,7 +245,6 @@
  "Checking your copy": "게임 사본을 확인하는 중",
  "Checking…": "확인하는 중…",
  "Checks for new versions of your games when the launcher opens.": "런처를 열 때 게임의 새 버전을 확인합니다.",
- "Checksum matched": "체크섬 일치",
  "Choose": "선택",
  "Choose Art": "아트 선택",
  "Choose Art…": "아트 선택…",
@@ -2843,7 +2842,6 @@
  "Open Backups": "백업 열기",
  "How It Was Checked": "검사 방법",
  "Open the Report": "보고서 열기",
- "Checked Before It Was Published": "공개 전에 검사함",
  "Using the DLSS file this game ships": "이 게임에 들어 있는 DLSS 파일 사용 중",
  "Off for this game": "이 게임에서는 끔",
  "Downloaded from NVIDIA": "NVIDIA에서 다운로드함",
@@ -4276,5 +4274,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "플러그인은 페이지, 도구, 모드 스토어를 추가합니다. 각 플러그인은 격리되어 실행되고, 요청한 일만 할 수 있으며, 무언가를 다운로드하거나 새 사이트에 연결하기 전에 물어봅니다.",
  "That isn't a Thunderstore mod.": "Thunderstore 모드가 아닙니다.",
  "That mod needs too many others to install from here.": "그 모드는 필요한 다른 모드가 너무 많아 여기서 설치할 수 없습니다.",
- "That plugin doesn't add that mod store.": "그 플러그인은 그 모드 스토어를 추가하지 않습니다."
+ "That plugin doesn't add that mod store.": "그 플러그인은 그 모드 스토어를 추가하지 않습니다.",
+ "Not Scanned": "스캔 안 함",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "스토어에서 이 파일을 스캔하지 않았습니다. 파일에 문제가 있다는 뜻은 아닙니다."
 }

@@ -572,14 +572,14 @@
   };
   // Which build of a release to install (app.js pickBuild), as a sheet: the desktop's dialog has
   // no way to move between its buttons with a controller, so only the highlighted one could be picked.
-  window.tvPickBuild = (id, builds, current, go) => {
+  window.tvPickBuild = (id, builds, current, go, tag) => {
     if (!TV.on) return false;
     const a = byId(id) || { name: id };
     // Kinds of build (a Linux folder, a Windows zip): each says its kind, the usual one marked.
     // Builds of one kind (one per region): just their names.
     const kinds = new Set(builds.map((b) => b.label)).size > 1;
     const pick = (name) => { go(name); draw(true); };
-    const items = builds.map((b) => ({ label: kinds ? t(b.label) : b.name, sub: kinds ? b.name : '', tag: kinds && b.best ? t('Usual') : '', icon: 'down', run: () => pick(b.name) }));
+    const items = builds.map((b) => ({ label: kinds ? t(b.label) : b.name, sub: kinds ? b.name : '', tag: kinds && b.best ? t('Usual') : '', pill: buildPill(id, tag, b.name), icon: 'down', run: () => pick(b.name) }));
     items.push({ label: t('Cancel'), icon: 'chevL', gap: true, run: () => {} });
     const say = kinds ? t('This release comes in more than one kind of build. The usual one works for most players. You can switch later in its Manage tab.') : t('This release comes in more than one build, often one for each region. Pick the one that matches your copy of the game. You can switch later in its Manage tab.');
     const title = tf('Which Version of {name}?', { name: a.name });
@@ -1800,12 +1800,8 @@
       ${hints([['A', t('Open')], ['X', t('Options')], ['Y', t('Game page')], ['LB+RB', t('Sections')]])}`;
   }
 
-  // The desktop's scan pill for one release, as a plain label: on the TV the whole row is what A presses.
-  function scanTag(id, tag, update) {
-    const info = tag && scanInfo({ id, tag, update });
-    if (!info) return '';
-    return `<span class="scan-pill ${info.cls}" title="${esc(t(SCAN_TIP))}"><i>${info.ic}</i>${esc(info.text)}</span>`;
-  }
+  // The desktop's scan pill for one file, as a plain label: on the TV the whole row is what A presses.
+  const scanTag = (h) => scanPill(Object.assign({}, h, { plain: true }));
 
   function pageDownloads() {
     const act = Object.keys(S.jobs), rec = S.recent.filter((r) => !S.jobs[r.id]).slice(0, 6);
@@ -1815,11 +1811,9 @@
     // A opens the game.
     if (!S.dlHist && typeof loadDlHist === 'function') loadDlHist();
     const done = latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6).map((h) => {
-      const info = scanInfo(h);
-      if (!info) return '';
       const a = libAppOf(h.id);
       const press = `data-go-game="${esc(h.id)}"`;
-      const pill = scanTag(h.id, h.tag, h.update);
+      const pill = scanTag(wasFile(h));
       return `<button type="button" class="tv-item" data-f data-key="scan:${esc(h.id + '@' + h.tag)}" ${press}>${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name || h.name)}<small>${esc(tf('Installed {tag}', { tag: h.tag }))}</small></span>${pill}</button>`;
     }).filter(Boolean);
     // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
@@ -1833,7 +1827,7 @@
     // desktop's Open. Before that step it has no window, so A only opens the page.
     const buildItem = (id) => item(id, '', 'b:' + id, buildBar(id), (S.setupJobs || {})[id] ? ' data-build-open="1"' : '');
     const buildItems = builds.map(buildItem).concat(buildsWaiting.map((id) => item(id, esc(t('Waiting to build')), 'b:' + id)));
-    const items = self.concat(act.map((id) => item(id, '', 'd:' + id, progress(id))), buildItems).concat(ups.map((id) => item(id, esc(tf('Update ready: {from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] })), 'u:' + id, scanTag(id, S.updates[id], true)))).concat(rec.map((r) => item(r.id, r.phase === 'error' ? esc(cleanMsg(r.msg)) : r.phase === 'cancelled' ? esc(t('Cancelled')) : esc(t('Installed and ready to play')), 'r:' + r.id)));
+    const items = self.concat(act.map((id) => item(id, '', 'd:' + id, progress(id))), buildItems).concat(ups.map((id) => item(id, esc(tf('Update ready: {from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] })), 'u:' + id, scanTag(nextFile(id, S.updates[id], { update: true }))))).concat(rec.map((r) => item(r.id, r.phase === 'error' ? esc(cleanMsg(r.msg)) : r.phase === 'cancelled' ? esc(t('Cancelled')) : esc(t('Installed and ready to play')), 'r:' + r.id)));
     // Check for Updates is Y here, the desktop button's check (checkAll): this line says what it's
     // doing or found, and when the games were last looked at. It's there even when empty, so the
     // list under it doesn't move.
@@ -1843,7 +1837,7 @@
     return `${backdrop(null)}${bar()}
       ${region(`${pageHead(t('Downloads'), t('Each download is checked against GitHub\'s checksum before it\'s installed.'))}${chkLine}
         <div class="tv-list">${items.length ? items.join('') : `<p class="tv-empty">${esc(t('Nothing downloading.'))}</p>`}</div>
-        ${done.length ? `<h3 class="tv-lh">${esc(t('Checked Before It Was Published'))}</h3><div class="tv-list">${done.join('')}</div>` : ''}`)}
+        ${done.length ? `<h3 class="tv-lh">${esc(t('Recent'))}</h3><div class="tv-list">${done.join('')}</div>` : ''}`)}
       ${hints([['A', t('Open')], ['B', t('Back')], ['Y', t('Check for Updates')], ['LB+RB', t('Sections')]])}`;
   }
 
@@ -2271,13 +2265,15 @@
     const stChip = !ps ? '' : ps.kind === 'quiet' ? `<span class="tv-st quiet">${esc(ps.label)}</span>` : `<span class="tv-st ${ps.kind}">${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
     const stNote = ps && ps.kind !== 'quiet' ? `<p class="tv-stnote ${ps.kind}"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></p>` : '';;
     const checks = readyRows(a);
-    // How the store checked the installed version; a game the player brought themselves has no release.
-    const installedScan = g && !g.local ? scanTag(id, g.tag) : '';
+    // How the store checked the installed file, or the one Install gets; a game the player brought
+    // themselves has no release.
+    const itsFile = g ? haveFile(g) : relFile(a);
+    const fileScan = !(g && g.local) && itsFile.tag && scanInfo(itsFile) ? scanTag(itsFile) : '';
     const play = gamePlaytime(a);
     const rows = [
       ...checks.map((r) => [r.k, okMark(r.v)]),
       [esc(t('Version')), esc(g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : S.updates[parentId(id)] ? tf('{v} is out', { v: S.updates[parentId(id)] }) : (S.held || {})[parentId(id)] ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')],
-      ...(installedScan ? [[esc(t('Safety')), installedScan]] : []),
+      ...(fileScan ? [[esc(t('Safety')), fileScan]] : []),
       // An installed game shows the recomp's own numbers too, like one that isn't installed yet.
       ...(g && !g.local ? [[t('Latest release'), date(a.released)], [t('Size'), a.size]].filter(([, v]) => v).map(([k, v]) => [esc(k), esc(v)]) : []),
       ...(g || play?.last_played ? playtimeRows(a, play).map(([label, value]) => [esc(label), esc(value)]) : [[esc(t('Downloads')), esc(a.downloads ? fmtN(a.downloads) : '—')]]),
@@ -2618,7 +2614,7 @@
     TV.sheet = { items, prev: (focused() || {}).dataset?.key };
     const el = document.createElement('div');
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
-    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k"${x.raw ? ' data-raw' : ''}>${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
+    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k"${x.raw ? ' data-raw' : ''}>${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.pill || ''}</button>`).join('')}</div>`;
     stage().append(el);
     // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
     const at = Math.max(0, items.findIndex((x) => x.focus));
@@ -3371,7 +3367,7 @@
     try { list = await invoke('versions', { id }); } catch (e) { return fail(e); }
     const g = S.library[id];
     // By name, the newest too: with no version the install goes to the one the store let out (#393).
-    const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));
+    const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), pill: scanTag(g && !g.local && g.tag === v.tag ? haveFile(g) : nextFile(id, v.tag)), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));
     if (!items.length) return toast(t('No other versions for this PC.'));
     sheet(t('Other versions'), items);
   }

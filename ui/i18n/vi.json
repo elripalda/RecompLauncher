@@ -245,7 +245,6 @@
  "Checking your copy": "Đang kiểm tra bản sao của bạn",
  "Checking…": "Đang kiểm tra…",
  "Checks for new versions of your games when the launcher opens.": "Kiểm tra phiên bản mới của trò chơi khi mở trình khởi chạy.",
- "Checksum matched": "Checksum khớp",
  "Choose": "Chọn",
  "Choose Art": "Chọn ảnh",
  "Choose Art…": "Chọn ảnh…",
@@ -2843,7 +2842,6 @@
  "Open Backups": "Mở bản sao lưu",
  "How It Was Checked": "Cách kiểm tra",
  "Open the Report": "Mở báo cáo",
- "Checked Before It Was Published": "Đã kiểm tra trước khi công bố",
  "Using the DLSS file this game ships": "Đang dùng tệp DLSS đi kèm trò chơi này",
  "Off for this game": "Tắt cho trò chơi này",
  "Downloaded from NVIDIA": "Đã tải từ NVIDIA",
@@ -4276,5 +4274,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plugin thêm trang, công cụ và cửa hàng mod. Mỗi plugin chạy tách biệt, chỉ làm được những gì nó đã xin, và hỏi bạn trước khi tải bất cứ thứ gì hoặc kết nối tới một trang mới.",
  "That isn't a Thunderstore mod.": "Đó không phải là mod của Thunderstore.",
  "That mod needs too many others to install from here.": "Mod đó cần quá nhiều mod khác để cài từ đây.",
- "That plugin doesn't add that mod store.": "Plugin đó không thêm cửa hàng mod đó."
+ "That plugin doesn't add that mod store.": "Plugin đó không thêm cửa hàng mod đó.",
+ "Not Scanned": "Chưa quét",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Cửa hàng chưa quét tệp này. Điều đó không có nghĩa là tệp có vấn đề."
 }

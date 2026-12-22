@@ -245,7 +245,6 @@
  "Checking your copy": "ゲームデータを確認しています",
  "Checking…": "チェック中…",
  "Checks for new versions of your games when the launcher opens.": "ランチャーを開いたときに、ゲームの新しいバージョンを確認します。",
- "Checksum matched": "チェックサム一致",
  "Choose": "選択",
  "Choose Art": "アートを選ぶ",
  "Choose Art…": "アートを選ぶ…",
@@ -2843,7 +2842,6 @@
  "Open Backups": "バックアップを開く",
  "How It Was Checked": "チェック方法",
  "Open the Report": "レポートを開く",
- "Checked Before It Was Published": "公開前にチェック済み",
  "Using the DLSS file this game ships": "このゲームに同梱の DLSS ファイルを使用中",
  "Off for this game": "このゲームではオフ",
  "Downloaded from NVIDIA": "NVIDIA からダウンロード済み",
@@ -4276,5 +4274,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "プラグインはページやツール、MOD ストアを追加します。各プラグインは隔離されて動き、求めたことしかできず、何かをダウンロードする前や新しいサイトに接続する前に確認します。",
  "That isn't a Thunderstore mod.": "それは Thunderstore の MOD ではありません。",
  "That mod needs too many others to install from here.": "その MOD は必要な MOD が多すぎるため、ここからはインストールできません。",
- "That plugin doesn't add that mod store.": "そのプラグインはその MOD ストアを追加しません。"
+ "That plugin doesn't add that mod store.": "そのプラグインはその MOD ストアを追加しません。",
+ "Not Scanned": "未スキャン",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "ストアはこのファイルをスキャンしていません。問題があるという意味ではありません。"
 }

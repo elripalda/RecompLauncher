@@ -245,7 +245,6 @@
  "Checking your copy": "Memeriksa salinanmu",
  "Checking…": "Memeriksa…",
  "Checks for new versions of your games when the launcher opens.": "Memeriksa versi baru game-mu saat launcher dibuka.",
- "Checksum matched": "Checksum cocok",
  "Choose": "Pilih",
  "Choose Art": "Pilih gambar",
  "Choose Art…": "Pilih gambar…",
@@ -2843,7 +2842,6 @@
  "Open Backups": "Buka cadangan",
  "How It Was Checked": "Cara pemeriksaannya",
  "Open the Report": "Buka laporan",
- "Checked Before It Was Published": "Diperiksa sebelum diterbitkan",
  "Using the DLSS file this game ships": "Memakai file DLSS bawaan game ini",
  "Off for this game": "Mati untuk game ini",
  "Downloaded from NVIDIA": "Diunduh dari NVIDIA",
@@ -4276,5 +4274,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plugin menambahkan halaman, alat, dan toko mod. Masing-masing berjalan terpisah, hanya bisa melakukan apa yang dimintanya, dan bertanya dulu sebelum mengunduh apa pun atau terhubung ke situs baru.",
  "That isn't a Thunderstore mod.": "Itu bukan mod Thunderstore.",
  "That mod needs too many others to install from here.": "Mod itu membutuhkan terlalu banyak mod lain untuk dipasang dari sini.",
- "That plugin doesn't add that mod store.": "Plugin itu tidak menambahkan toko mod tersebut."
+ "That plugin doesn't add that mod store.": "Plugin itu tidak menambahkan toko mod tersebut.",
+ "Not Scanned": "Belum dipindai",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Toko belum memindai file ini. Itu tidak berarti ada yang salah dengannya."
 }

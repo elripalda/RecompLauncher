@@ -242,7 +242,6 @@
  "Checking your copy": "Verificando sua cópia",
  "Checking…": "Verificando…",
  "Checks for new versions of your games when the launcher opens.": "Procura versões novas dos seus jogos quando o launcher abre.",
- "Checksum matched": "Checksum confere",
  "Choose": "Escolher",
  "Choose Art": "Escolher imagens",
  "Choose Art…": "Escolher imagens…",
@@ -2839,7 +2838,6 @@
  "Open Backups": "Abrir backups",
  "How It Was Checked": "Como foi verificado",
  "Open the Report": "Abrir o relatório",
- "Checked Before It Was Published": "Verificado antes de ser publicado",
  "Using the DLSS file this game ships": "Usando o arquivo DLSS que vem com este jogo",
  "Off for this game": "Desativado para este jogo",
  "Downloaded from NVIDIA": "Baixado da NVIDIA",
@@ -4261,5 +4259,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins adicionam páginas, ferramentas e lojas de mods. Cada um roda isolado, só pode fazer o que pediu e pergunta a você antes de baixar qualquer coisa ou se conectar a um site novo.",
  "That isn't a Thunderstore mod.": "Isso não é um mod do Thunderstore.",
  "That mod needs too many others to install from here.": "Esse mod precisa de outros demais para ser instalado daqui.",
- "That plugin doesn't add that mod store.": "Esse plugin não adiciona essa loja de mods."
+ "That plugin doesn't add that mod store.": "Esse plugin não adiciona essa loja de mods.",
+ "Not Scanned": "Não analisado",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "A loja não analisou este arquivo. Isso não significa que haja algo errado com ele."
 }

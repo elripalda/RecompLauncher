@@ -1081,7 +1081,6 @@
  "Open Backups": "Ouvrir les copies de sauvegarde",
  "How It Was Checked": "Comment il a été vérifié",
  "Open the Report": "Ouvrir le rapport",
- "Checked Before It Was Published": "Vérifié avant sa publication",
  "Using the DLSS file this game ships": "Utilise le fichier DLSS fourni avec ce jeu",
  "Off for this game": "Désactivé pour ce jeu",
  "Downloaded from NVIDIA": "Téléchargé depuis NVIDIA",
@@ -1759,5 +1758,7 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Les extensions ajoutent des pages, des outils et des boutiques de mods. Chacune fonctionne à l'écart, ne peut faire que ce qu'elle a demandé et vous demande la permission avant de télécharger quoi que ce soit ou de se connecter à un nouveau site.",
  "That isn't a Thunderstore mod.": "Ce n'est pas un mod de Thunderstore.",
  "That mod needs too many others to install from here.": "Ce mod a besoin de trop d'autres mods pour être installé d'ici.",
- "That plugin doesn't add that mod store.": "Cette extension n'ajoute pas cette boutique de mods."
+ "That plugin doesn't add that mod store.": "Cette extension n'ajoute pas cette boutique de mods.",
+ "Not Scanned": "Non analysé",
+ "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Le store n'a pas analysé ce fichier. Ça ne veut pas dire qu'il pose problème."
 }
