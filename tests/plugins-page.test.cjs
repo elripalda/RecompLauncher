@@ -92,7 +92,7 @@ test('For Developers comes after Safety', () => {
 });
 
 test('the top text promises only what plugins can add today', () => {
-  assert.match(settings().draw(), /Plugins add pages and tools\. Each one runs walled off/);
+  assert.match(settings().draw(), /Plugins add pages, tools and mod stores\. Each one runs walled off/);
 });
 
 // ---------- Installed and Get Plugins ----------

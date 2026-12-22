@@ -309,6 +309,20 @@ pub fn override_refused(dir: &Path, game: &Path, home: Option<&Path>) -> Option<
     }
 }
 
+/// Folders every app shares, under the home folder: a save folder picked there would have backups
+/// and cloud saves sweep up everyone's settings. A game's own folder inside one is fine.
+const SHARED_IN_HOME: [&str; 8] = ["", ".local", ".config", ".var", ".steam", ".local/share", ".local/state", ".var/app"];
+
+/// Why `dir` can't be a save folder the player picks, when it's the home folder, a folder all apps
+/// share (~/.config, ~/.local/share and the like) or the Steam root.
+pub fn shared_refused(dir: &Path, home: Option<&Path>, steam: Option<&Path>) -> Option<&'static str> {
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let homes = home.map(crate::files::both_forms).unwrap_or_default();
+    let in_home = homes.iter().flat_map(|h| SHARED_IN_HOME.iter().flat_map(|s| crate::files::both_forms(&h.join(s))));
+    let mut shared = in_home.chain(steam.map(crate::files::both_forms).unwrap_or_default());
+    shared.any(|s| s == dir).then_some(OVERRIDE_TOO_BIG)
+}
+
 /// Fixed texts, so the window can translate them.
 pub(crate) const OVERRIDE_GAME_FOLDER: &str = "That's the game's own folder, or it holds programs. Pick the folder its saves are in.";
 pub(crate) const OVERRIDE_TOO_BIG: &str = "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.";
@@ -916,6 +930,21 @@ impl State {
         self.problem = None;
     }
 
+    /// A copy was put back here, one of this PC's or a cloud one. It counts as a change on this PC,
+    /// so what was last synced stays as it was: the upload after playing then only goes over that
+    /// save, and a newer one from another PC still makes Play ask. When the copy is the last synced
+    /// save itself, this PC would look unchanged and Play would replace it without asking, so the
+    /// sync is forgotten.
+    pub fn put_back(&mut self, hash: &str) {
+        self.last_hash = hash.to_string();
+        // The restore replaced the save that was queued. Its archive stays in local history, but a
+        // retry must not send it over the player's pick.
+        self.pending = None;
+        if self.synced_hash == hash {
+            self.synced_hash.clear();
+        }
+    }
+
     /// Another account (or nobody signed in): nothing the note says about the cloud holds for it
     /// (what was synced, the queue, a conflict, a problem). What this PC knows about its own
     /// saves stays, so changes to them are still noticed.
@@ -1053,16 +1082,19 @@ pub fn state(app_dir: &Path, id: &str) -> State {
 }
 
 pub fn set_state(app_dir: &Path, id: &str, s: &State) {
-    write_state(app_dir, id, s, false);
+    write_state(app_dir, id, s, |_| {});
 }
 
-/// After the saves here were replaced (a restore, a shared save): the copy queued to go up is
-/// superseded, whichever account it was queued for, so signing in to it again doesn't send it.
-fn set_state_saves_replaced(app_dir: &Path, id: &str, s: &State) {
-    write_state(app_dir, id, s, true);
+/// After the saves here were replaced (a restore, a shared save). `replaced` is what that changes
+/// in the note, whichever account the note belongs to: signing in to it again must not send the
+/// copy it had queued, or take the restored save for one that's still synced.
+fn set_state_saves_replaced(app_dir: &Path, id: &str, s: &State, replaced: impl Fn(&mut State)) {
+    let mut s = s.clone();
+    replaced(&mut s);
+    write_state(app_dir, id, &s, replaced);
 }
 
-fn write_state(app_dir: &Path, id: &str, s: &State, saves_replaced: bool) {
+fn write_state(app_dir: &Path, id: &str, s: &State, replaced: impl Fn(&mut State)) {
     let now = scope_now(app_dir);
     if s.read_under.as_ref().is_some_and(|r| *r != now) {
         crate::trail::note(format!("Saves: {id}'s sync note wasn't kept, the account changed meanwhile"));
@@ -1077,9 +1109,7 @@ fn write_state(app_dir: &Path, id: &str, s: &State, saves_replaced: bool) {
         if let Some((written, Some(owner))) = read_note(app_dir, id) {
             if owner != now && owned(&owner) {
                 keep.take_cloud_from(&written);
-                if saves_replaced {
-                    keep.pending = None;
-                }
+                replaced(&mut keep);
                 scope = owner;
             }
         }
@@ -1382,12 +1412,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     // A game reached through its save door gets the files only now. Before the copy counts as put
     // back: when the game didn't take them, its saves are as they were and must still be seen so.
     crate::door::push(g, &same)?;
-    let mut st = state(app_dir, id);
-    st.last_hash = man.hash.clone();
-    // A successful restore replaces the save that was queued for upload. Keep its archive in
-    // local history, but do not let a retry send it over the player's restored selection.
-    st.pending = None;
-    set_state_saves_replaced(app_dir, id, &st);
+    set_state_saves_replaced(app_dir, id, &state(app_dir, id), |s| s.put_back(&man.hash));
     Ok(n)
 }
 
@@ -1648,9 +1673,7 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
         return Err(changed());
     }
 
-    let mut s = state(app_dir, id);
-    s.pending = None;
-    set_state_saves_replaced(app_dir, id, &s);
+    set_state_saves_replaced(app_dir, id, &state(app_dir, id), |s| s.pending = None);
     Ok(())
 }
 
@@ -2119,6 +2142,27 @@ mod tests {
         let d = tmp("override-home");
         fs::create_dir_all(d.join("home")).unwrap();
         assert_eq!(override_refused(&d.join("home"), &d.join("game"), Some(&d.join("home"))), Some(OVERRIDE_TOO_BIG));
+    }
+
+    #[test]
+    fn a_save_folder_is_not_the_shared_config_folder() {
+        let d = tmp("shared-config");
+        fs::create_dir_all(d.join(".config")).unwrap();
+        assert_eq!(shared_refused(&d.join(".config"), Some(&d), None), Some(OVERRIDE_TOO_BIG));
+    }
+
+    #[test]
+    fn a_save_folder_can_be_a_game_s_own_folder_in_config() {
+        let d = tmp("shared-game");
+        fs::create_dir_all(d.join(".config/Game")).unwrap();
+        assert_eq!(shared_refused(&d.join(".config/Game"), Some(&d), None), None);
+    }
+
+    #[test]
+    fn a_save_folder_is_not_the_steam_folder() {
+        let d = tmp("shared-steam");
+        fs::create_dir_all(d.join("Steam")).unwrap();
+        assert_eq!(shared_refused(&d.join("Steam"), None, Some(&d.join("Steam"))), Some(OVERRIDE_TOO_BIG));
     }
 
     #[test]

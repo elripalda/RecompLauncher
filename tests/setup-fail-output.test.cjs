@@ -11,6 +11,8 @@ const ui = (f) => readFileSync(join(__dirname, '../ui', f), 'utf8');
 const app = ui('app.js');
 const tv = ui('tv.js');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
+// What Smart App Control blocking a program is said as, in every place it can happen.
+const unsignedSrc = between(app, '// Smart App Control stopped a program', '// The program the player starts the game through');
 const helpersSrc = between(app, '// A setup that stopped', '// Steps that finish quickly still show');
 // How a failure that names a wrong file is read: setup-steps.js's, as the page has it.
 const wrongSrc = between(ui('setup-steps.js'), '// A setup that failed because', '// Back to the steps');
@@ -29,7 +31,7 @@ function helpers({ library = {}, calls = [] } = {}) {
     invoke: async (cmd, args) => { calls.push([cmd, args]); },
     navigator: { clipboard: { writeText: async (s) => { calls.push(['clip', s]); } } },
   };
-  return runInNewContext(`${wrongSrc}\n${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailRetry, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
+  return runInNewContext(`${unsignedSrc}\n${wrongSrc}\n${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailRetry, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
 }
 
 const DEBIAN = [
@@ -93,8 +95,10 @@ test('a failed setup step is not blamed on the copy', () => {
 // The codes setup_spawn_error in lib.rs sends, and the sentence the first one stands for.
 const UNSIGNED = 'SETUP_UNSIGNED|prepare.exe';
 const DEFENDER = 'SETUP_BLOCKED';
-const UNSIGNED_KEY = 'Smart App Control blocked {program}, this game\'s setup program, because it isn\'t signed. Windows can\'t allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.';
-const UNSIGNED_SAID = UNSIGNED_KEY.replace('{program}', 'prepare.exe');
+const UNSIGNED_KEY = 'Smart App Control blocked {file}, this game\'s setup program, because it isn\'t signed.';
+const UNSIGNED_SIGN = 'Ask the game\'s developer to sign it.';
+const UNSIGNED_OFF = 'Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.';
+const UNSIGNED_SAID = `${UNSIGNED_KEY.replace('{file}', 'prepare.exe')} ${UNSIGNED_SIGN} ${UNSIGNED_OFF}`;
 
 test('a setup program Smart App Control blocked is titled as Windows blocking it', () => {
   assert.equal(helpers().setupFailTitle(UNSIGNED), 'Windows Blocked Its Setup Program');
@@ -189,13 +193,14 @@ test('the new texts are translated', () => {
 });
 
 test('the Windows block texts are translated, the program kept in each', () => {
-  const key = UNSIGNED_KEY;
   // en-GB and fr-CA read what they don't have from English and French.
   const own = readdirSync(join(__dirname, '../ui/i18n')).filter((f) => !['en-GB.json', 'fr-CA.json'].includes(f));
   for (const f of own) {
     const words = JSON.parse(ui(`i18n/${f}`));
     assert.ok(words['Windows Blocked Its Setup Program'], f);
     assert.ok(words['Windows Security stopped its setup program.'], f);
-    assert.ok(words[key].includes('{program}'), f);
+    assert.ok(words[UNSIGNED_KEY].includes('{file}'), f);
+    assert.ok(words[UNSIGNED_SIGN], f);
+    assert.ok(words[UNSIGNED_OFF], f);
   }
 });
