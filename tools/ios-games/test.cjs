@@ -52,7 +52,12 @@ const shot = (name) => sim(['io', udid, 'screenshot', '--type=png', path.join(ou
 const pid = () => { const m = /^(\d+)\s+\S+\s+UIKitApplication:com\.recomplauncher\.test\b/m.exec(sim(['spawn', udid, 'launchctl', 'list'], { mayFail: true })); return m ? Number(m[1]) : 0; };
 const hostPid = () => Number((/^(\d+) /.exec(read(docs('host-ready.txt'))) || [])[1] || 0);
 
-let asked = 0;
+// A launcher counts what it's asked from one, each time it starts.
+let asked = 0, asks = 0;
+function askFrom(host) {
+  if (host !== asks) asked = 0;
+  asks = host;
+}
 async function launcherUp(secs = 90) {
   // One that iOS stopped as it started isn't waited for all that time.
   let gone = 0;
@@ -61,7 +66,7 @@ async function launcherUp(secs = 90) {
     gone = now ? 0 : gone + 1;
     return gone > 60 ? -1 : now && now === hostPid() ? now : 0;
   });
-  asked = 0;
+  askFrom(p);
   return p > 0 ? p : 0;
 }
 async function start() {
@@ -71,7 +76,8 @@ async function start() {
 // next is still tested.
 async function recover() {
   const now = pid();
-  if (now && now === hostPid()) return;
+  // It can be back by itself: iOS opens an app again that closed as it started.
+  if (now && now === hostPid()) return askFrom(now);
   sim(['terminate', udid, APP], { mayFail: true });
   await start();
   await launcherUp();
@@ -315,7 +321,7 @@ async function realGames(dir) {
     shot(`real-${game}-later`);
     const s = session();
     const up = pid();
-    const ran = up && up !== was && s && s.state === 'on';
+    const ran = up && up !== was && up !== hostPid() && s && s.state === 'on';
     // Some games can't run on a simulator at all: a Mac's stand-in for the iPhone's graphics doesn't
     // do everything. Those aren't the launcher's to answer for.
     if (ran || !(await alone(dir, game))) check(ran, `${game} runs and stays up`, { pid: up, was, session: s, launcher: hostPid() });
