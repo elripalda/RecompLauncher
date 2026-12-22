@@ -10819,6 +10819,8 @@ function codeMeaning(code, secs, english = false) {
   const M = {
     0xC0000005: N_('it read or wrote memory it shouldn\'t (access violation)'),
     0xC0000409: N_('it stopped itself after a serious error'),
+    0xC000041D: N_('it stopped itself after a serious error'),
+    0xE06D7363: N_('it stopped itself after a serious error'),
     0xC0000374: N_('its memory got corrupted (heap corruption)'),
     0xC00000FD: N_('it ran out of stack space'),
     0xC000001D: N_('your processor doesn\'t have an instruction it needs'),
@@ -10936,13 +10938,19 @@ async function crashModal(p) {
   // something the player can fix, so no crash window.
   const tail = String((log && log[1]) || '').split('\n').slice(-8).join('\n');
   if (p.secs > 20 && /destruct ResourceManager|shutting down|shutdown complete|clean exit|exiting\.\.\./i.test(tail)) return;
-  const meaning = codeMeaning(p.code, p.secs);
+  // On Linux and the Mac a crash ends the game with a signal, told as 128 and its number: 139 for
+  // memory it shouldn't touch (and a bus error), 134 when it aborts. Said in the words Windows'
+  // codes for the same get. Others stay a number: 137 can be low memory or the player's own Force
+  // Quit, and .NET ends with some of them too.
+  const bySignal = { 134: 0xC0000409, 139: 0xC0000005, [S.os === 'macos' ? 138 : 135]: 0xC0000005 };
+  const crashCode = (S.os !== 'windows' && bySignal[p.code]) || p.code;
+  const meaning = codeMeaning(crashCode, p.secs);
   const codeShown = meaning ? `${p.code}: ${meaning}` : String(p.code);
   // 0xC000001D: the processor lacks an instruction it needs. Its meaning goes with the code, so the
   // window doesn't also blame missing game files for a start that stopped at once.
   const noInstruction = [-1073741795, 3221225501].includes(Number(p.code));
   // What's sent on (the details, the reports, Send) is in English, which the developers read.
-  const meaningSent = codeMeaning(p.code, p.secs, true);
+  const meaningSent = codeMeaning(crashCode, p.secs, true);
   const codeSent = meaningSent ? `${p.code}: ${meaningSent}` : String(p.code);
   const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
   // The game said it couldn't open one of its own files (the player's copy isn't where it looks).
@@ -11168,7 +11176,7 @@ async function crashModal(p) {
   const notReady = [...stopLines(said).matchAll(/([^\n:]{1,80}) (?:is not|isn't) (?:set up|built) yet/gi)];
   const named = notReady.some((m) => [g.name, p.id].some((n) => n && m[1].trim().toLowerCase() === String(n).toLowerCase()));
   // A memory crash, by its exit code or in the game's own words (some end with a plain code).
-  const memoryCrash = [-1073741819, 3221225477, -1073740940, 3221226356, -1073740791, 3221226505, -1073741571, 3221225725].includes(Number(p.code)) || /access violation|exception (?:0x)?c0000005|segmentation fault|stack overflow/i.test(said);
+  const memoryCrash = [-1073741819, 3221225477, -1073740940, 3221226356, -1073740791, 3221226505, -1073741571, 3221225725, -1073740771, 3221226525, -529697949, 3765269347].includes(Number(crashCode)) || /access violation|exception (?:0x)?c0000005|segmentation fault|\(signal 11\)|stack overflow/i.test(said);
   // The log counts only for a game that stopped early, with nothing else found that ended it: some
   // print a setup status and then crash, or run for an hour. What its developer says its exit code
   // means always counts.
