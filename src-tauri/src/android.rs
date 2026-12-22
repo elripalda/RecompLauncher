@@ -275,11 +275,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         verified: got.verified,
         installed_at: prev.as_ref().map(|p| p.installed_at).unwrap_or(now),
         updated_at: now,
-        played_secs: prev.as_ref().map(|p| p.played_secs).unwrap_or(0),
-        last_played: prev.as_ref().map(|p| p.last_played).unwrap_or(0),
-        sessions: prev.as_ref().map(|p| p.sessions.clone()).unwrap_or_default(),
         setup_checked: true,
-        ..Default::default()
+        ..prev.as_ref().map(Installed::choices).unwrap_or_default()
     };
     {
         let mut l = st.lib.lock().unwrap();
