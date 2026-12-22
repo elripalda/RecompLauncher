@@ -93,6 +93,7 @@ pub mod phone_copies;
 pub mod saves;
 pub mod setup_temp;
 pub mod shortcuts;
+mod start_wait;
 pub mod steam_sync;
 pub mod swap;
 pub mod trail;
@@ -2997,7 +2998,7 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
 // ---------- shortcuts and Steam ----------
 
 /// What a game's shortcut is made of: its name, icon, and the program it starts straight away
-/// (None: through the launcher).
+/// (None: through the launcher, the default).
 struct ShortcutParts {
     name: String,
     icon: Option<PathBuf>,
@@ -3009,12 +3010,20 @@ async fn shortcut_parts(st: &App, id: &str) -> Res<ShortcutParts> {
     // The player's icon (Customize) or the list's, else the game's program.
     let icon = game_art(st, id, &g).await.icon;
     let name = shown_name(st, id, &g).await;
-    // Straight to the game unless the player asked for shortcuts through the launcher (Settings),
-    // or the game can only be started by the launcher for now.
-    let direct_on = !st.lib.lock().unwrap().settings.ui.get("shortcut_launcher").and_then(Value::as_bool).unwrap_or(false);
-    // One game of several always goes through the launcher (it picks the game, and counts its time).
-    let direct = if direct_on && game_of(st, id).is_none() { direct_start(st, id, &g) } else { None };
+    let direct = shortcut_program(st, id, &g);
     Ok(ShortcutParts { name, icon, direct })
+}
+
+/// The program a new shortcut starts by itself. None, the default: it goes through the launcher, so
+/// the game gets its setup check, cloud saves, play time and shader. Settings can make shortcuts
+/// direct, for front ends like RetroBat.
+fn shortcut_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    let direct_on = st.lib.lock().unwrap().settings.ui.get("shortcut_direct").and_then(Value::as_bool).unwrap_or(false);
+    // One game of several always goes through the launcher (it picks the game, and counts its time).
+    if !direct_on || game_of(st, id).is_some() {
+        return None;
+    }
+    direct_start(st, id, g)
 }
 
 fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool, menu_too: bool) -> Result<Vec<shortcuts::Made>, Error> {
@@ -3045,7 +3054,7 @@ async fn move_shortcuts(st: State<'_, App>, from: String, to: String) -> Res<usi
     let parts = shortcut_parts(&st, &to).await?;
     let to2 = to.clone();
     // Shortcut folders can be slow (a synced desktop): not on the async workers.
-    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, |menu| make_shortcut(&to2, &parts, menu, false)))
+    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, &to2, |menu| make_shortcut(&to2, &parts, menu, false)))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
     let all_gone = st.lib.lock().unwrap().note_moved_shortcuts(&from, &to, &moved.new, &moved.left);
@@ -3161,6 +3170,10 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
     if !exe.is_file() {
         return None;
     }
+    // A Windows game on Linux: only the launcher starts it through Proton, with its prefix and saves.
+    if proton::needed_for(&exe) {
+        return None;
+    }
     // A shortcut can only carry arguments: variables or a wrapper command in the launch options need the launcher.
     let player = launch_options::parse(&g.args).ok()?;
     if !player.env.is_empty() || !player.wrapper.is_empty() {
@@ -3216,6 +3229,25 @@ async fn art_entry(st: &App, id: &str, pk: Option<&GamePick>) -> Value {
         Some(pk) => games::with_game_art(catalog::app(&cat, &pk.recomp).unwrap_or(&Value::Null), &pk.game),
         None => catalog::app(&cat, id).cloned().unwrap_or(Value::Null),
     }
+}
+
+/// A game's name and pictures from what's on this PC, with no question to the site: for the window a
+/// slow start shows.
+pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art) {
+    let Ok(g) = installed_or_game(st, id) else { return (String::new(), Default::default()) };
+    let pick = game_of(st, id);
+    let cat = cached_catalog(st);
+    let entry = catalog::app(&cat, pick.as_ref().map_or(id, |p| p.recomp.as_str())).unwrap_or(&Value::Null);
+    let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
+    let game_only = game_names_on(st);
+    let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
+    // The player's own pictures are the recomp's, not one of its games'.
+    let own = if pick.is_some() { [None; 3] } else { [g.hero_file.as_ref(), g.cover_file.as_ref(), g.logo_file.as_ref()] };
+    let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
+    let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
+    let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
+    let name = typed.or(pick.map(|p| p.game.name)).or(games_name).unwrap_or(g.name);
+    (name, found)
 }
 
 /// Show Game Names: recomps show their game's pictures, not their project's (catalog::art_url).
@@ -3840,6 +3872,113 @@ fn shortcut_start_in_tv() -> bool {
     LAUNCHER_IN_TV.load(Ordering::Relaxed)
 }
 
+/// Games whose shortcut was pressed and that haven't started yet: the cloud save is looked at first,
+/// which waits while the last session's save goes up.
+static SHORTCUT_STARTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// One of those, from the press until its game runs or the window says why it doesn't.
+struct ShortcutStart(AppHandle, String);
+
+impl ShortcutStart {
+    /// None when the game is on its way already: a shortcut pressed twice starts it once.
+    fn new(app: &AppHandle, id: &str) -> Option<Self> {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if starts.iter().any(|x| x == id) {
+            return None;
+        }
+        starts.push(id.to_string());
+        Some(Self(app.clone(), id.to_string()))
+    }
+
+    /// Cancelled: its shortcut can be pressed again, while the launcher stays until this is dropped.
+    fn free(&mut self) {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if let Some(x) = starts.iter_mut().find(|x| **x == self.1) {
+            x.clear();
+        }
+        self.1.clear();
+    }
+}
+
+impl Drop for ShortcutStart {
+    fn drop(&mut self) {
+        let mut starts = SHORTCUT_STARTS.lock().unwrap();
+        if let Some(at) = starts.iter().position(|x| *x == self.1) {
+            starts.remove(at);
+        }
+        drop(starts);
+        close_after_shortcut(&self.0);
+    }
+}
+
+/// A shortcut's game, from the press until it runs: the launcher that was open and the one the
+/// shortcut started go the same way. The window opens only when there's something to say.
+async fn play_shortcut(app: AppHandle, id: String, from: PlayFrom) {
+    let rid = recomp_of(&app.state::<App>(), &id);
+    let Some(mut start) = ShortcutStart::new(&app, &rid) else { return };
+    // Pressed again with the game open: it's there already, so nothing opens over it.
+    if app.state::<App>().running.lock().unwrap().contains_key(&rid) {
+        return;
+    }
+    if options_first(&app, &rid) {
+        return;
+    }
+    let ready = async {
+        ready_look(&app, &rid).await;
+        cloud::sync_quiet(&app, &id).await
+    };
+    let cancel = start_wait::Cancel::new();
+    let open = || if window_away(&app) { start_wait::open(&app, &id, &cancel) } else { None };
+    let Some(sync) = start_wait::watched(ready, start_wait::SLOW, &cancel, cloud::writing_a_save, open, start_wait::close).await else {
+        start.free();
+        trail::note(format!("{id}: its shortcut's start was cancelled"));
+        note_cancelled(&app.state::<App>().dir, &rid);
+        cloud::settled().await;
+        return;
+    };
+    if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
+        show_main(&app);
+        tell_when_ready(&app, e.to_string()).await;
+    }
+}
+
+/// Tells the process that waits for this game (wait_for_play) that it isn't coming.
+fn note_cancelled(dir: &Path, id: &str) {
+    let file = cancelled_file(dir, id);
+    let _ = file.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(file, b"");
+}
+
+fn cancelled_file(dir: &Path, id: &str) -> PathBuf {
+    dir.join("playing").join(format!("{}.cancelled", library::folder_name(id)))
+}
+
+/// The player cancelled this game's start after `since`. An older cancel is another start's.
+fn cancelled_since(dir: &Path, id: &str, since: std::time::SystemTime) -> bool {
+    std::fs::metadata(cancelled_file(dir, id)).and_then(|m| m.modified()).is_ok_and(|at| at >= since)
+}
+
+/// The launcher's own window can't tell the player anything now: closed, in the tray or minimized.
+fn window_away(app: &AppHandle) -> bool {
+    app.state::<App>().headless.load(Ordering::Relaxed) || AWAY.load(Ordering::Relaxed)
+}
+
+/// Started from a shortcut with no window: once no game runs and none is on its way, the launcher's
+/// job is done and it closes. A shortcut pressed again while the last save goes up is on its way:
+/// closing then would lose that start.
+fn close_after_shortcut(app: &AppHandle) {
+    let st = app.state::<App>();
+    let games = st.running.lock().unwrap().len();
+    let starts = SHORTCUT_STARTS.lock().unwrap().len();
+    if shortcut_job_done(st.headless.load(Ordering::Relaxed), games, starts) {
+        app.exit(0);
+    }
+}
+
+fn shortcut_job_done(headless: bool, games_running: usize, starts_on_their_way: usize) -> bool {
+    headless && games_running == 0 && starts_on_their_way == 0
+}
+
 fn start_game_from_shortcut(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
     let big_picture = shortcut_start_in_tv();
     // As play() does, so what reads the last start's mode (the problem report, an update) agrees.
@@ -3951,6 +4090,35 @@ mod steps_aside_tests {
         // Big Picture at start, or While Playing on: the launcher has no window to bring back.
         assert!(!steps_aside(true, false, true));
         assert!(!steps_aside(false, true, true));
+    }
+
+    #[test]
+    fn a_shortcut_pressed_while_the_last_save_goes_up_keeps_the_launcher_open() {
+        assert!(!shortcut_job_done(true, 0, 1));
+    }
+
+    #[test]
+    fn the_launcher_closes_after_the_shortcuts_game() {
+        assert!(shortcut_job_done(true, 0, 0));
+    }
+
+    #[test]
+    fn a_launcher_with_its_window_open_stays_after_the_shortcuts_game() {
+        assert!(!shortcut_job_done(false, 0, 0));
+    }
+
+    /// Steam shows the game as running until the process it started ends.
+    #[test]
+    fn the_process_waiting_for_the_game_hears_that_its_start_was_cancelled() {
+        let dir = std::env::temp_dir().join(format!("rl-cancelled-{}", std::process::id()));
+        let pressed = std::time::SystemTime::now() - std::time::Duration::from_secs(5);
+        assert!(!cancelled_since(&dir, "example-game", pressed));
+        note_cancelled(&dir, "example-game");
+        assert!(cancelled_since(&dir, "example-game", pressed));
+        assert!(!cancelled_since(&dir, "other-game", pressed));
+        let pressed_again = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        assert!(!cancelled_since(&dir, "example-game", pressed_again));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -4308,7 +4476,7 @@ fn start_game_with_monitor_context(
             flatpak::command(&app_id)
         }
         // A Windows program (or script) on Linux: through Proton (or Wine).
-        "exe" | "cmd" | "bat" if !cfg!(windows) => match proton::runner() {
+        _ if proton::needed_for(&exe) => match proton::runner() {
             Some(r) => proton::command(&r, &st.dir, &exe),
             None => return Err(Error::Msg("This is a Windows version, and it needs Proton to play on Linux. Settings → General → GE-Proton installs it in one press, then press Play again.".into())),
         },
@@ -4328,7 +4496,7 @@ fn start_game_with_monitor_context(
     // Started from a Steam shortcut: Steam's overlay goes back for the game, so Steam Link and
     // Remote Play can stream its window.
     #[cfg(target_os = "linux")]
-    if !matches!(ext.as_str(), "exe" | "cmd" | "bat") {
+    if !proton::needed_for(&exe) {
         sysenv::steam_overlay_for_game(&mut cmd, from.steam.as_ref());
     }
     cmd.args(&args).current_dir(&cwd).kill_on_drop(false);
@@ -4353,8 +4521,7 @@ fn start_game_with_monitor_context(
     if let Some(data) = profile_of(&st, id, &g).map(|_| profile::data_dir(&g.path)) {
         let _ = std::fs::create_dir_all(&data);
         let shown = data.to_string_lossy().to_string();
-        let through_proton = !cfg!(windows) && matches!(ext.as_str(), "exe" | "cmd" | "bat");
-        cmd.env("RECOMPLAUNCHER_DATA", if through_proton { profile::wine_path(&shown) } else { shown });
+        cmd.env("RECOMPLAUNCHER_DATA", if proton::needed_for(&exe) { profile::wine_path(&shown) } else { shown });
     }
     // The PC is older than the game says it needs: said, so a game that won't start isn't a mystery,
     // but it still starts (the developer may be wrong, or the PC may manage).
@@ -4746,10 +4913,7 @@ fn start_game_with_monitor_context(
             }
         }
         drop(after_steps);
-        // Started from a shortcut with no window: the launcher's job is done.
-        if st.headless.load(Ordering::Relaxed) && st.running.lock().unwrap().is_empty() {
-            app2.exit(0);
-        }
+        close_after_shortcut(&app2);
     });
     Ok(())
 }
@@ -6020,26 +6184,52 @@ fn plain_line(line: &str) -> String {
     without_codes(shown).trim().chars().take(300).collect()
 }
 
-/// A line without its colour and cursor codes, which a log file would show as junk.
+/// Text a program printed, each line without the codes it meant for a terminal.
+fn plain_text(text: &str) -> String {
+    let lines: Vec<String> = text.lines().map(without_codes).collect();
+    lines.join("\n")
+}
+
+/// A line without its terminal codes (colours, cursor moves, window titles, links), which a log
+/// file would show as junk.
 fn without_codes(line: &str) -> String {
     let mut out = String::new();
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        if c != '\u{1b}' {
-            out.push(c);
-            continue;
-        }
-        // ESC [ ... then one of @ to ~: a colour or cursor code.
-        if chars.next() != Some('[') {
-            continue;
-        }
-        for c in chars.by_ref() {
-            if ('@'..='~').contains(&c) {
-                break;
-            }
-        }
+    let mut rest = line;
+    while let Some(at) = rest.find('\u{1b}') {
+        out.push_str(&rest[..at]);
+        rest = after_code(&rest[at + 1..]);
     }
+    out.push_str(rest);
     out
+}
+
+/// What comes after a terminal code, given the text right after its ESC. An ESC that starts none
+/// of the codes below goes alone, so no letter of the log is lost.
+fn after_code(code: &str) -> &str {
+    // ESC [ ... then one of @ to ~: a colour or cursor code.
+    if let Some(csi) = code.strip_prefix('[') {
+        let end = csi.find(|c| ('@'..='~').contains(&c));
+        return end.map_or("", |i| &csi[i + 1..]);
+    }
+    // ESC ] ... then BEL or ESC \: a window title or a link.
+    if let Some(osc) = code.strip_prefix(']') {
+        return after_osc(osc);
+    }
+    // ESC ( and one letter: which character set the terminal uses.
+    if let Some(set) = code.strip_prefix(['(', ')']) {
+        let mut chars = set.chars();
+        chars.next();
+        return chars.as_str();
+    }
+    code
+}
+
+/// What comes after a title or link code. One that never ends keeps its text: the rest of the
+/// line may be what the game had to say.
+fn after_osc(osc: &str) -> &str {
+    let Some(end) = osc.find(['\u{7}', '\u{1b}']) else { return osc };
+    let rest = &osc[end..];
+    rest.strip_prefix('\u{7}').or_else(|| rest.strip_prefix("\u{1b}\\")).unwrap_or(rest)
 }
 
 /// A setup step that stopped with an error code: the launcher's line, then what it printed last
@@ -8340,6 +8530,7 @@ pub(crate) async fn ready_look(app: &AppHandle, id: &str) {
         cfg!(windows) && l.installed.get(id).map(|g| looks::find(&g.look).is_some()).unwrap_or(false)
     };
     if wants_look {
+        let _doing = start_wait::Doing::begin(app, "shader");
         let st = app.state::<App>();
         let mirror = reshade_mirror(&st);
         let app2 = app.clone();
@@ -8500,10 +8691,11 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     Some((p.to_string_lossy().into(), tail))
 }
 
-/// A log's last 60 lines, as the crash screen shows them.
+/// A log's last 60 lines, as the crash screen and the reports show them: without the colour codes
+/// a game prints for a terminal, which come out as junk anywhere else.
 fn last_lines(p: &Path) -> String {
     let text = log_end(p);
-    let text = String::from_utf8_lossy(&text);
+    let text = plain_text(&String::from_utf8_lossy(&text));
     let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(60)..].join("\n")
 }
@@ -9025,6 +9217,7 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     }
     // What it printed last time.
     if let Ok(text) = std::fs::read_to_string(game_output_path(&st.dir, &id)) {
+        let text = plain_text(&text);
         // It said it's missing something (its game files, most often).
         let missing = text.lines().rev().take(80).find(|l| {
             let l = l.to_lowercase();
@@ -9498,13 +9691,7 @@ fn say_why_it_stopped() {
         }
         let what = info.payload().downcast_ref::<String>().cloned().or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
         trail::note(format!("The launcher stopped: {what}"));
-        // Every window that fails to open reads "failed to create webview: WebView2 error", so the
-        // text can't tell a missing WebView2 from anything else: ask WebView2 for its version.
-        let text = if webview2_missing() {
-            format!("RecompLauncher couldn't open its window, because Microsoft Edge WebView2 isn't installed on this PC.\n\nInstall the WebView2 Runtime from Microsoft (search for \"WebView2 Runtime\"), then open RecompLauncher again.\n\n{what}")
-        } else {
-            format!("RecompLauncher couldn't start.\n\n{what}\n\nPlease report this at https://github.com/elripalda/RecompLauncher/issues and attach launcher-trail.log from %APPDATA%\\com.recomplauncher.app.")
-        };
+        let text = start_box_text(&what, webview2_version());
         #[link(name = "user32")]
         extern "system" {
             fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
@@ -9517,15 +9704,44 @@ fn say_why_it_stopped() {
     }));
 }
 
-/// True only when WebView2 says for sure it isn't there. It asks from a thread of its own: a panic
-/// inside the panic hook would end the launcher without the box, and a helper's panic only fails
-/// the join. Anything it can't tell counts as not missing.
+/// WebView2's answer to which version it is, or None when it gave none. It asks from a thread of
+/// its own: a panic inside the panic hook would end the launcher without the box, and a helper's
+/// panic only fails the join.
 #[cfg(windows)]
-fn webview2_missing() -> bool {
-    let Ok(asking) = std::thread::Builder::new().spawn(tauri::webview_version) else {
-        return false;
+fn webview2_version() -> Option<Result<String, String>> {
+    let asking = std::thread::Builder::new().spawn(tauri::webview_version).ok()?;
+    asking.join().ok().map(|r| r.map_err(|e| e.to_string()))
+}
+
+/// The errors from creating WebView2 that installing or repairing its runtime fixes. "Access denied"
+/// (0x80070005) and "server execution failed" (0x80080005) stay out: a locked data folder or a busy
+/// PC gives them too.
+#[cfg(any(windows, test))]
+const WEBVIEW2_BROKEN: [&str; 4] = [
+    "0x80070002", // File not found: its runtime isn't where it should be.
+    "0x800700c1", // Not a valid Windows program: a file of its runtime is damaged.
+    "0x800700d8", // Made for another kind of processor: the wrong runtime for this PC.
+    "0x8007064e", // Product uninstalled: the version it was using is gone.
+];
+
+/// What the box says when the launcher stopped before its window opened. Every window that fails to
+/// open reads "failed to create webview: WebView2 error", so the text alone can't tell a missing
+/// WebView2 from anything else. WebView2 is missing or damaged when it says it isn't there (no
+/// version, or an empty one), or when creating it failed with one of WEBVIEW2_BROKEN, even if the
+/// version question still answers. Anything else is for a report.
+#[cfg(any(windows, test))]
+fn start_box_text(what: &str, version: Option<Result<String, String>>) -> String {
+    let no_version = match &version {
+        Some(Ok(v)) => v.trim().is_empty(),
+        Some(Err(_)) => true,
+        None => false,
     };
-    matches!(asking.join(), Ok(Err(_)))
+    let said = what.to_lowercase();
+    let broken = said.contains("webview") && WEBVIEW2_BROKEN.iter().any(|code| said.contains(code));
+    if no_version || broken {
+        return format!("RecompLauncher couldn't open its window, because Microsoft Edge WebView2 is missing or damaged on this PC.\n\nIf it's missing, install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/\n\nIf it's damaged, repair it in Settings > Apps > Installed apps > Microsoft Edge WebView2 Runtime > Modify > Repair. If it isn't listed there, download it from the address above, right-click the file and choose Run as administrator. This needs the internet, and Windows may ask for administrator permission.\n\nThen open RecompLauncher again.\n\n{what}");
+    }
+    format!("RecompLauncher couldn't start.\n\n{what}\n\nPlease report this at https://github.com/elripalda/RecompLauncher/issues and attach launcher-trail.log from %APPDATA%\\com.recomplauncher.app.")
 }
 
 /// Where what a game printed on its last start is kept.
@@ -11688,6 +11904,8 @@ fn state_of(st: &App) -> Value {
         // Started at sign-in with Big Picture mode at start: the page waits in the desktop view
         // while the window is hidden, and Big Picture opens with the window (see show_main).
         "desktopArg": std::env::args().any(|a| a == "--desktop") || TV_LATER.load(Ordering::Relaxed),
+        // Started by a shortcut, with no window: the page doesn't update the launcher under the game.
+        "noWindow": st.headless.load(Ordering::Relaxed),
         "canStartAtLogin": autostart::supported(),
         "missing": missing,
         // Where the web view can't play a sound (an AppImage, run as one or unpacked, or a PC
@@ -12943,6 +13161,7 @@ fn wait_for_play(args: &[String]) -> bool {
     // One game of several: the recomp's marker is the one written.
     let id = games::split(&id).filter(|(r, _)| !lib.installed.contains_key(&id) && lib.installed.contains_key(*r)).map(|(r, _)| r.to_string()).unwrap_or(id);
     let Ok(exe) = std::env::current_exe() else { return false };
+    let pressed = std::time::SystemTime::now();
     let mut rest = sysenv::play_handoff_args(args, &|k| if cfg!(target_os = "linux") { std::env::var(k).ok() } else { None });
     let from_steam = sysenv::from_steam(&|k| std::env::var(k).ok());
     let host = play_host::hosts_game(cfg!(windows), from_steam).then(play_host::listen).flatten();
@@ -12960,7 +13179,7 @@ fn wait_for_play(args: &[String]) -> bool {
     // Setting a game up, a cloud save and a Look can come first: up to five minutes.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(300);
     while !fresh(&file) {
-        if std::time::Instant::now() > until {
+        if std::time::Instant::now() > until || cancelled_since(&dir, &id, pressed) {
             return true;
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
@@ -13026,19 +13245,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
         Some(id) => {
             let id = app.state::<App>().lib.lock().unwrap().resolve_project_id(&id);
             let from = PlayFrom::handoff(&argv);
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                let rid = recomp_of(&app.state::<App>(), &id);
-                if options_first(&app, &rid) {
-                    return;
-                }
-                ready_look(&app, &rid).await;
-                let sync = cloud::sync_quiet(&app, &id).await;
-                if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
-                    show_main(&app);
-                    tell_when_ready(&app, e.to_string()).await;
-                }
-            });
+            tauri::async_runtime::spawn(play_shortcut(app.clone(), id, from));
         }
         None => {
             show_main(app);
@@ -13547,18 +13754,7 @@ pub fn run() {
                     // both. Steam's launch context is this process's own, so it isn't taken from
                     // the handoff.
                     let from = PlayFrom { steam: None, host: play_host::Host::from_args(&std::env::args().collect::<Vec<_>>()) };
-                    tauri::async_runtime::spawn(async move {
-                        let rid = recomp_of(&handle.state::<App>(), &id);
-                        if options_first(&handle, &rid) {
-                            return;
-                        }
-                        ready_look(&handle, &rid).await;
-                        let sync = cloud::sync_quiet(&handle, &id).await;
-                        if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
-                            show_main(&handle);
-                            tell_when_ready(&handle, e.to_string()).await;
-                        }
-                    });
+                    tauri::async_runtime::spawn(play_shortcut(handle, id, from));
                 }
                 None => {
                     if let Some(w) = app.get_webview_window("main") {
@@ -13621,7 +13817,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            start_wait::starting_info, start_wait::starting_cancel, take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
@@ -17469,6 +17665,126 @@ mod tests {
     #[test]
     fn a_setup_step_that_printed_nothing_shows_only_its_code() {
         assert_eq!(step_failed("2", ""), "Its setup step stopped with code 2.");
+    }
+
+    fn assert_says_install_or_repair(text: &str) {
+        assert!(text.contains("install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/"), "{text}");
+        assert!(text.contains("Settings > Apps > Installed apps > Microsoft Edge WebView2 Runtime > Modify > Repair"), "{text}");
+        assert!(text.contains("If it isn't listed there, download it from the address above, right-click the file and choose Run as administrator."), "{text}");
+        assert!(!text.contains("Please report this"), "{text}");
+    }
+
+    // #866: creating WebView2 failed with "file not found", while its version still answered.
+    #[test]
+    fn a_webview2_that_cant_be_found_says_to_install_or_repair_it() {
+        let what = "Failed to setup app: runtime error: failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x80070002), message: \"The system cannot find the file specified.\" })";
+        let text = start_box_text(what, Some(Ok("131.0.2903.70".into())));
+        assert_says_install_or_repair(&text);
+    }
+
+    /// The box for a WebView2 that answers its version, but fails with this error when it's created.
+    fn start_box_for_error(code: &str) -> String {
+        let what = format!("Failed to setup app: runtime error: failed to create webview: WebView2 error: WindowsError(Error {{ code: HRESULT({code}), message: \"\" }})");
+        start_box_text(&what, Some(Ok("131.0.2903.70".into())))
+    }
+
+    #[test]
+    fn a_webview2_with_a_damaged_file_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x800700C1"));
+    }
+
+    #[test]
+    fn a_webview2_for_another_processor_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x800700D8"));
+    }
+
+    #[test]
+    fn a_webview2_that_was_uninstalled_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_for_error("0x8007064E"));
+    }
+
+    #[test]
+    fn errors_webview2_isnt_to_blame_for_ask_for_a_report() {
+        for code in ["0x80070578", "0x80080005", "0x80070005"] {
+            let text = start_box_for_error(code);
+            assert!(text.starts_with("RecompLauncher couldn't start."), "{text}");
+            assert!(text.contains("Please report this"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_webview2_without_a_version_says_to_install_or_repair_it() {
+        assert_says_install_or_repair(&start_box_text("failed to create webview: WebView2 error", Some(Ok(String::new()))));
+        assert_says_install_or_repair(&start_box_text("failed to create webview: WebView2 error", Some(Err("not found".into()))));
+    }
+
+    #[test]
+    fn a_crash_logs_lines_come_without_terminal_colour_codes() {
+        let d = std::env::temp_dir().join(format!("rl-last-lines-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let log = d.join("game.log");
+        std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
+        assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The detail of Troubleshoot's check titled `title`, for a game that printed `printed`.
+    fn troubleshoot_detail(name: &str, printed: &str, title: &str) -> Option<String> {
+        let d = std::env::temp_dir().join(format!("rl-{name}-{}", std::process::id()));
+        let st = game_with_logs(&d, "", printed);
+        let exe = d.join("game").join(if cfg!(windows) { "game.exe" } else { "game" });
+        std::fs::write(&exe, "x").unwrap();
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().exe = Some(exe);
+        let checks = troubleshoot_game(&st, "g".into(), None).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        checks.into_iter().find(|c| c.title == title).map(|c| c.detail)
+    }
+
+    #[test]
+    fn troubleshoot_shows_what_a_game_printed_without_terminal_colour_codes() {
+        let printed = "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32mINFO\u{1b}[0m window made\nplain line\n";
+        let detail = troubleshoot_detail("coloured-output", printed, "What it printed last time");
+        assert_eq!(detail.as_deref(), Some("12:00:00 INFO window made\nplain line"));
+    }
+
+    #[test]
+    fn troubleshoot_finds_what_is_missing_on_a_coloured_line() {
+        // The codes sit inside the words it looks for.
+        let printed = "\u{1b}[31mgame.iso\u{1b}[0m not \u{1b}[1mfound\u{1b}[0m\n";
+        let detail = troubleshoot_detail("coloured-missing", printed, "It says something it needs is missing");
+        assert_eq!(detail.as_deref(), Some("game.iso not found"));
+    }
+
+    #[test]
+    fn a_window_title_code_is_taken_out_whole() {
+        assert_eq!(without_codes("\u{1b}]0;My Game\u{7}FATAL: error"), "FATAL: error");
+    }
+
+    #[test]
+    fn a_link_code_leaves_only_its_words() {
+        let line = "see \u{1b}]8;;https://example.com\u{1b}\\the guide\u{1b}]8;;\u{1b}\\ first";
+        assert_eq!(without_codes(line), "see the guide first");
+    }
+
+    #[test]
+    fn a_title_code_that_never_ends_keeps_the_rest_of_the_line() {
+        assert_eq!(without_codes("\u{1b}]0;FATAL: error"), "0;FATAL: error");
+    }
+
+    #[test]
+    fn a_character_set_code_is_taken_out_whole() {
+        assert_eq!(without_codes("\u{1b}(Bready"), "ready");
+    }
+
+    #[test]
+    fn a_lone_escape_keeps_the_letter_after_it() {
+        assert_eq!(without_codes("\u{1b}Hello"), "Hello");
+    }
+
+    #[test]
+    fn brackets_that_are_no_code_stay_as_they_are() {
+        let line = "[INFO] [main] array[0] [1m]";
+        assert_eq!(without_codes(line), line);
     }
 
     #[test]

@@ -1489,7 +1489,7 @@ mod tests {
     }
 
     fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
-        crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false }
+        crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false, game: None }
     }
 
     #[test]
