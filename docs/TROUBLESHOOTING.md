@@ -99,3 +99,5 @@ Make sure you're signed in and cloud saves are on for that game in its **Saves**
 ## Reinstalling
 
 Uninstall from Windows Settings (or remove the app on Linux or Mac) and install the latest version from [Releases](https://github.com/elripalda/RecompLauncher/releases). Your data folder and games stay unless you delete them yourself.
+
+If the data folder is gone too (a new Windows, say) but your Recomp Library is still there, pick that folder in **Settings > Games and folders** and press **Look for My Games** in **Settings > Bring Your Games**. The games in it come back where they are. **Pick a Folder** there takes the library folder too, and also shows the ones it can't name by itself.

@@ -4,7 +4,7 @@
 // Library. From then on they update like the rest.
 
 const ADOPT = { list: [], move: false, busy: false, el: null };
-const FROM_WORD = { steam: N_('In Steam'), launcher: N_('From another launcher'), folder: N_('A folder you picked'), appimage: N_('An AppImage on this PC') };
+const FROM_WORD = { steam: N_('In Steam'), launcher: N_('From another launcher'), library: N_('Recomp Library'), folder: N_('A folder you picked'), appimage: N_('An AppImage on this PC') };
 
 function adoptName(f) { const a = f.id && byId(f.id); return a ? a.name : f.name; }
 function adoptKey(f) { return String(f.path).toLowerCase(); }
