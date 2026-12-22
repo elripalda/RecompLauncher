@@ -4279,5 +4279,12 @@
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "外掛程式可加入頁面、工具和模組商店。每個外掛程式都在隔離環境中執行，只能做它申請過的事，並且在下載任何內容或連線到新網站之前都會先問你。",
  "That isn't a Thunderstore mod.": "這不是 Thunderstore 的模組。",
  "That mod needs too many others to install from here.": "該模組需要的其他模組太多，無法從這裡安裝。",
- "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。"
+ "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。",
+ "Editions": "版本",
+ "1 edition": "1 個版本",
+ "{n} editions": "{n} 個版本",
+ "{console} edition": "{console} 版",
+ "Also on {consoles}": "也有 {consoles} 版",
+ "To play another, use Options → Change Edition…": "要玩其他版本，請用 選項 → 更換版本…",
+ "To play another, use \"…\" → Change Edition…": "要玩其他版本，請用「…」→ 更換版本…"
 }
