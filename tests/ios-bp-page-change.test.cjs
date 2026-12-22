@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const nextFrames =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'liftThenShow'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'clearTone', 'wearTone', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -23,7 +23,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // Just enough of an element for draw(): classes, style, a place among its parent's children, and
 // the animations started on it.
 class El {
-  constructor(page) { this.page = page; this.kids = []; this.up = null; this.style = { setProperty() {}, removeProperty() {} }; this.cls = new Set(); this.imgs = []; this.anims = []; this.html = ''; }
+  constructor(page) { this.page = page; this.kids = []; this.up = null; this.style = { setProperty() {}, removeProperty() {} }; this.cls = new Set(); this.imgs = []; this.blocks = []; this.anims = []; this.html = ''; }
   set className(v) { this.cls = new Set(v.split(/\s+/).filter(Boolean)); }
   get className() { return [...this.cls].join(' '); }
   get classList() { const c = this.cls; return { add: (...k) => k.forEach((x) => c.add(x)), remove: (...k) => k.forEach((x) => c.delete(x)), contains: (k) => c.has(k), toggle: (k, on) => (on ? c.add(k) : c.delete(k)) }; }
@@ -53,15 +53,15 @@ function picture(onScreen) {
 }
 
 // tv.js on a stand-in page, on the system named, with Home up.
-function page(os, pictures = []) {
+function page(os, pictures = [], blocks = []) {
   const P = {};
   P.root = new El(P);
   const stages = () => P.root.kids.flatMap((k) => (k.cls.has('tv-pane') ? k.kids : [k])).filter((k) => k.cls.has('tv-stage'));
-  const $$ = (q, el) => (q === '.tv-stage.leaving' ? stages().filter((s) => s.cls.has('leaving')) : q === 'img' ? el.imgs : []);
+  const $$ = (q, el) => (q === '.tv-stage.leaving' ? stages().filter((s) => s.cls.has('leaving')) : q === 'img' ? el.imgs : q.includes('.tv-block') ? el.blocks : []);
   const c = vm.createContext({
     S: { os, settings: { ui: {} }, library: {} },
     TV: { on: true, booting: false, flying: false, view: 'home', back: [], enter: null },
-    root: P.root, document: { createElement: () => { const el = new El(P); el.imgs = pictures; return el; }, body: { classList: { contains: () => false } } },
+    root: P.root, document: { createElement: () => { const el = new El(P); el.imgs = pictures; el.blocks = blocks; return el; }, body: { classList: { contains: () => false } } },
     stage: () => stages().find((s) => !s.cls.has('leaving')) || null,
     $: (q, el) => (q === '.tv-scroll' ? el.rows || null : null), $$, CSS: { escape: (x) => x },
     VIEWS: { home: () => '<p>Home</p>', library: () => '<p>Library</p>', soon: () => '<p>Soon</p>' }, pageHome: () => '<p>Home</p>',
@@ -71,7 +71,7 @@ function page(os, pictures = []) {
     requestAnimationFrame: (f) => setTimeout(() => f(Date.now()), 1), window: {},
     setTimeout, clearTimeout,
   });
-  vm.runInContext(CODE, c);
+  vm.runInContext(CODE + '\nfunction lazyLeft() { return LAZY.size; }', c);
   // Home, on screen.
   const home = new El(P);
   home.className = 'tv-stage';
@@ -94,7 +94,7 @@ test('an iPhone builds the new page over the one on screen, in a pane of its own
   assert.equal(pane(fresh).style.opacity, '0.001', 'not showing yet, but painted');
   assert.equal(pane(home).anims.length + pane(fresh).anims.length, 0, 'nothing fades yet');
   assert.equal(fresh.anims.length + home.anims.length, 0, 'a page is never faded by itself');
-  assert.equal(fresh.className, 'tv-stage', 'no row or tile comes in on its own');
+  assert.ok(![...fresh.cls].some((k) => k.startsWith('tvx-')), 'no row or tile comes in on its own');
   assert.equal(c.stage(), fresh, 'a press goes to the new page at once');
 });
 
@@ -205,29 +205,80 @@ test('Android still fades the new page in over the old one, with its entrance, a
   assert.deepEqual(stages(), [fresh]);
 });
 
-test('an iPhone\'s colours for the new page wait until it\'s in', async () => {
-  const { c, P } = page('ios');
-  const set = {};
-  P.root.style.setProperty = (k, v) => { set[k] = v; };
+// Every colour a page or Big Picture was given, in order.
+function tones(el) {
+  const now = {}, all = [];
+  el.style.setProperty = (k, v) => { now[k] = v; all.push([k, v]); };
+  el.style.removeProperty = (k) => { delete now[k]; };
+  return { now, all };
+}
+
+test('an iPhone\'s new page has its colours before it shows, and the page on screen keeps its own', async () => {
+  const pic = picture(true);
+  const { c, P, stages, home } = page('ios', [pic]);
+  const around = tones(P.root), old = tones(home);
+  let fresh = null;
+  c.document.createElement = () => { const el = new El(P); el.imgs = [pic]; el.tones = tones(el); return el; };
   c.byId = (id) => ({ id });
   c.toneOf = () => Promise.resolve({ h: 200, s: 60 });
-  c.TV.revealing = true;
-  c.setTone('a-game');
+  c.pageGame = () => '<p>Game</p>';
+  c.TV.view = 'game';
+  c.TV.arg = 'a-game';
+  c.draw();
+  fresh = stages()[1];
   await tick();
-  assert.equal(set['--acc'], undefined);
-  c.TV.revealing = false;
-  c.TV.afterReveal();
-  assert.equal(set['--acc'], 'hsl(200 60% 64%)');
+  assert.equal(fresh.tones.now['--acc'], 'hsl(200 60% 64%)');
+  assert.equal(around.all.length + old.all.length, 0, 'nothing around the two pages is painted again');
+  pic.done();
+  await later(20);
+  assert.equal(around.all.length, 0, 'not while it fades in either');
+  pane(fresh).anims[0].finish();
+  assert.equal(around.now['--acc'], 'hsl(200 60% 64%)', 'once it\'s in, all of Big Picture has them');
+  assert.deepEqual(fresh.tones.now, {}, 'and the page takes them from there again');
+});
+
+test('an iPhone\'s new page without colours of its own doesn\'t borrow the last page\'s', async () => {
+  const { c, P, stages } = page('ios', [picture(true)]);
+  const around = tones(P.root);
+  around.now['--acc'] = 'hsl(10 60% 64%)';
+  c.TV.view = 'soon';
+  c.draw();
+  const fresh = stages()[1];
+  assert.ok(fresh.cls.has('tv-plain'));
+  assert.equal(around.now['--acc'], 'hsl(10 60% 64%)');
+  await later(300);
+  pane(fresh).anims[0].finish();
+  assert.equal(around.now['--acc'], undefined);
+  assert.ok(!fresh.cls.has('tv-plain'));
+});
+
+test('colours that come while an iPhone\'s page fades in wait until it\'s in', async () => {
+  const { c, P, stages } = page('ios');
+  const around = tones(P.root);
+  let known;
+  c.byId = (id) => ({ id });
+  c.toneOf = () => new Promise((ok) => { known = ok; });
+  c.pageGame = () => '<p>Game</p>';
+  c.TV.view = 'game';
+  c.TV.arg = 'a-game';
+  c.draw();
+  await later(300);
+  assert.ok(c.TV.revealing);
+  known({ h: 200, s: 60 });
+  await tick();
+  assert.equal(around.all.length, 0);
+  pane(stages()[1]).anims[0].finish();
+  assert.equal(around.now['--acc'], 'hsl(200 60% 64%)');
 });
 
 // flyLight as far as the page it opens: the cover's lift, then go().
-function lift(os) {
-  const { c, P, stages, home } = page(os, [picture(true)]);
+function lift(os, pic = picture(true)) {
+  const { c, P, stages, home } = page(os, [pic]);
   const card = new El(P);
   P.root.put(card, 1);
   const landed = [];
   Object.assign(c, {
-    libAppOf: (id) => ({ id }), sfx() {}, setTone() {}, heroOf: () => '', preload() {}, PRE: new Map(),
+    libAppOf: (id) => ({ id }), sfx() {}, setTone() {}, toneOf() {}, heroOf: () => '', preload() {}, PRE: new Map(),
     shelfCard: () => null, tileCard: () => card, cardPose: (x, y, k) => `${x},${y},${k}`,
     landed: () => landed.push(Date.now()), FLY: { OUT: 'ease' },
     go: (view, id) => { c.TV.view = view; c.TV.arg = id; c.draw(); },
@@ -238,17 +289,37 @@ function lift(os) {
   return { c, card, stages, home, landed };
 }
 
-test('opening a game on an iPhone: the cover fades as the page shows, never before, and lands after', async () => {
-  const { card, stages, home, landed } = lift('ios');
-  assert.equal(card.anims.length, 1, 'the cover lifts');
+test('opening a game on an iPhone: the cover never stands still while the page is made ready', async () => {
+  const { card, stages } = lift('ios');
+  assert.equal(card.anims.length, 1);
+  const [{ frames, opts }] = card.anims;
+  assert.ok(opts.duration >= 1200, 'the move goes on well past the time a page takes');
+  // Where the cover is along the way: each step goes further than the one before, and the lift hands
+  // over to the rest at its speed (the end of its curve), so there's no jolt between them.
+  const [x, , k] = [0, 1, 2].map((i) => frames.map((f) => Number(f.transform.split(',')[i])));
+  assert.ok(x[0] < x[1] && x[1] < x[2] && k[0] < k[1] && k[1] < k[2]);
+  const [x1, y1, x2, y2] = /cubic-bezier\((.+)\)/.exec(frames[0].easing)[1].split(',').map(Number);
+  assert.ok(x1 < x2 && y1 < y2);
+  const lifted = frames[1].offset * opts.duration, rest = opts.duration - lifted;
+  const liftEnds = ((1 - y2) / (1 - x2)) * (k[1] - k[0]) / lifted, goesOn = (k[2] - k[1]) / rest;
+  assert.ok(Math.abs(liftEnds / goesOn - 1) < 0.1, `${liftEnds} then ${goesOn}`);
   await later(60);
-  assert.equal(stages().length, 2, 'the page is built while the cover lifts');
+  assert.equal(stages().length, 2, 'the page is built meanwhile');
+});
+
+test('opening a game on an iPhone: the cover fades as the page shows, never before, and lands after', async () => {
+  const pic = picture(true);
+  const { card, stages, home, landed } = lift('ios', pic);
+  await later(60);
   const fresh = stages()[1];
-  assert.equal(pane(fresh).anims.length, 0);
+  pic.done();
+  await later(20);
+  assert.equal(pane(fresh).anims.length, 0, 'not before the cover is on its way');
   assert.equal(card.anims.length, 1, 'the cover stays up');
-  await later(300);
-  assert.equal(pane(fresh).anims.length, 1, 'the page shows once the lift is done');
-  assert.equal(card.anims.length, 2, 'and the cover goes on and fades with it');
+  await later(120);
+  assert.equal(pane(fresh).anims.length, 1, 'the page shows as soon as it\'s ready, during the move');
+  assert.equal(card.anims.length, 2, 'and the cover fades with it');
+  assert.deepEqual(plain(card.anims[1].frames), [{ opacity: 1 }, { opacity: 0 }], 'its move goes on');
   assert.equal(landed.length, 0);
   pane(fresh).anims[0].finish();
   assert.ok(!home.isConnected);
@@ -262,4 +333,101 @@ test('opening a game on Android keeps its timer', async () => {
   assert.equal(card.anims.length, 2);
   assert.equal(stages().length, 2);
   assert.equal(landed.length, 1);
+});
+
+// A row or block of the new page, so far down.
+function block(P, top) {
+  const b = new El(P);
+  b.getBoundingClientRect = () => ({ top });
+  return b;
+}
+
+test('an iPhone doesn\'t paint what the new page has below the screen until the page is in', async () => {
+  const later1 = (b) => b.cls.has('tv-later');
+  const blocks = [];
+  const { c, P, stages } = page('ios', [], blocks);
+  blocks.push(block(P, 20), block(P, 400), ...Array.from({ length: 14 }, (_, i) => block(P, 430 + i * 50)));
+  c.TV.view = 'library';
+  c.draw();
+  await later(300);
+  assert.deepEqual(blocks.map(later1), blocks.map((_, i) => i >= 2), 'what\'s on screen, even in part, is there');
+  assert.ok(c.TV.revealing);
+  pane(stages()[1]).anims[0].finish();
+  assert.deepEqual(blocks.map(later1), blocks.map((_, i) => i >= 8), 'a few at a time, from the top');
+  await later(30);
+  assert.ok(!blocks.some(later1), 'and soon all of it');
+});
+
+test('a page on its way in when the next one is asked for doesn\'t keep anything hidden', async () => {
+  const blocks = [];
+  const { c, P } = page('ios', [], blocks);
+  blocks.push(block(P, 900));
+  c.TV.view = 'library';
+  c.draw();
+  await later(300);
+  assert.ok(c.TV.revealing && blocks[0].cls.has('tv-later'));
+  c.revealCut();
+  assert.ok(!blocks[0].cls.has('tv-later'));
+});
+
+// The Catalog's covers, on a stage as wide as an iPhone 15 Pro Max's.
+function catalog(os) {
+  const { c } = page(os);
+  const list = Array.from({ length: 300 }, (_, i) => ({ id: 'g' + i }));
+  Object.assign(c, { SX: 60, evenCols: () => 8, poster: (a) => `<i>${a.id}</i>` });
+  c.TV.w = 1952;
+  c.VIEWS.discover = () => c.grid(list, 'd');
+  c.TV.view = 'discover';
+  const shown = () => (c.grid(list, 'd').match(/<i>/g) || []).length;
+  return { c, list, shown };
+}
+
+test('the Catalog on an iPhone starts with its first rows again, however far it was scrolled before', () => {
+  const { c, shown } = catalog('ios');
+  assert.equal(shown(), 40);
+  c.TV.gridShown = { 'discover:d:300:g0': 280 };
+  assert.equal(shown(), 280, 'a refresh of the page keeps the rows that are there');
+  c.draw();
+  assert.equal(shown(), 40, 'opened anew, it has the first ones');
+});
+
+test('Back to the Catalog on an iPhone has the rows down to the game you were on, and a few more', () => {
+  const { c, shown } = catalog('ios');
+  c.TV.focusKey = 'd:g100';
+  assert.equal(shown(), 128, 'row 13 has it, and three more follow');
+  c.TV.focusKey = null;
+  assert.equal(shown(), 128, 'a refresh right after keeps them');
+  c.TV.gridShown = {};
+  c.TV.focusKey = 'm:g100';
+  assert.equal(shown(), 40, 'another row\'s game is not this grid\'s');
+});
+
+test('other systems keep eight rows at first, and the ones scrolled past', () => {
+  const { c, shown } = catalog('windows');
+  assert.equal(shown(), 64);
+  c.TV.gridShown = { 'discover:d:300:g0': 280 };
+  c.TV.focusKey = 'd:g100';
+  assert.equal(shown(), 280);
+});
+
+test('grids that are gone from the page aren\'t kept in mind', () => {
+  const { c, shown } = catalog('windows');
+  for (let i = 0; i < 5; i++) shown();
+  c.$ = (q) => (q === '[data-lazy="z5"]' ? {} : null);
+  c.dropLazy();
+  c.$ = () => null;
+  assert.equal(c.lazyLeft(), 1);
+});
+
+test('the lifted cover is drawn together with its picture, not dark first', () => {
+  const pic = { loading: 'lazy', decoding: 'async' };
+  const { c, P } = page('ios');
+  const made = new El(P);
+  made.querySelectorAll = () => [pic];
+  let when;
+  P.root.append = (el) => { when = { ...pic, el }; };
+  c.document.createElement = () => made;
+  c.flatCard('<img>', 1, 2, 3, 4);
+  assert.deepEqual(when, { loading: 'eager', decoding: 'sync', el: made }, 'asked for before it goes on the page');
+  assert.equal(made.style.left + made.style.top + made.style.width + made.style.height, '1px2px3px4px');
 });

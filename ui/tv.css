@@ -606,6 +606,10 @@ body.light .tv-poster{box-shadow:0 16px 30px -16px rgba(14,22,38,.35),0 0 0 1px 
 @property --accd{syntax:'<color>';inherits:true;initial-value:#0B1220}
 #tv{--acc:#34F2E8;--accd:#0B1220;--accink:#08101C;transition:--acc .8s ease,--accd .8s ease}
 body.light #tv{--acc:#077570;--accd:#E6EBF1;--accink:#F7F8FA}
+/* An iPhone's or iPad's new page with no colours of its own, while the last page's are still around it (tv.js wearTone). */
+.tv-stage.tv-plain{--acc:#34F2E8;--accd:#0B1220;--accink:#08101C}
+body.light .tv-stage.tv-plain{--acc:#077570;--accd:#E6EBF1;--accink:#F7F8FA}
+body.oled .tv-stage.tv-plain{--accd:#000}
 body.oled #tv{background:#000;--accd:#000}
 body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,16,20;--tvcard:#0d1016}
 
@@ -1000,6 +1004,8 @@ html.ios .tv-fcase.f .plate{box-shadow:0 0 14px color-mix(in srgb,color-mix(in s
 .tv-pane{position:absolute;inset:0;z-index:1;will-change:opacity}
 html.ios .tv-stage.leaving>.tv-bar,html.ios .tv-stage.leaving>.tv-hints{visibility:visible}
 html.ios .tv-stage.leaving>.tv-region{animation:none}
+/* What the new page has below the screen, until it's in (tv.js outOfSight). */
+.tv-later{visibility:hidden}
 .tv-stage .ph{animation:none!important}
 body.light .tv-stage .tv-flow-row .tv-fcase{opacity:1!important}
 

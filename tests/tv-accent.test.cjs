@@ -16,14 +16,14 @@ function bigPicture(ui, light = false) {
   const props = {}, asked = [];
   const c = vm.createContext({
     S: { settings: { ui }, library: {} },
-    TV: {},
+    TV: {}, ios: () => false,
     document: { body: { classList: { contains: (k) => k === 'light' && light } } },
-    root: { style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; } } },
+    root: { style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; } }, classList: { remove() {} } },
     byId: (id) => ({ id, cover: id + '.jpg' }),
     libApp: () => null,
     toneOf: (a) => { asked.push(a.id); return { then: (f) => f({ h: 5, s: 70 }) }; },
   });
-  vm.runInContext(line('const ACCENTS =') + fnTv('setTone'), c);
+  vm.runInContext(line('const ACCENTS =') + line('const TONE_VARS =') + fnTv('clearTone') + fnTv('wearTone') + fnTv('setTone'), c);
   return { setTone: c.setTone, props, asked };
 }
 

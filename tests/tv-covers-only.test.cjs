@@ -16,7 +16,7 @@ const line = (start) => tv.split('\n').find((l) => l.trimStart().startsWith(star
 function library(ui) {
   const c = vm.createContext({
     S: { settings: { ui } },
-    TV: { w: 1920, view: 'library' }, SX: 96, LAZY: new Map(), lazyN: 0,
+    TV: { w: 1920, view: 'library' }, SX: 96, LAZY: new Map(), lazyN: 0, ios: () => false,
     stageSize: () => [1920, 1080],
     poster: (a) => `<div class="tv-cell"><button class="tv-poster"></button><span class="tv-name">${a.id}</span></div>`,
   });

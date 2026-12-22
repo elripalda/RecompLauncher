@@ -547,17 +547,36 @@
   // The phone's own Big Picture (phone.js, Android) takes its Game Art accent from the same colours.
   window.tvToneOf = toneOf;
   // The colours for the game in view (none: the launcher's own).
+  const TONE_VARS = ['--acc', '--accd', '--accink'];
+  function clearTone(el) {
+    for (const k of TONE_VARS) el.style.removeProperty(k);
+    el.classList.remove('tv-plain');
+  }
+  // No tone (`tn` null) is the launcher's own colours: what `root` has without any, and what a page
+  // on its own asks for by name (tv.css), as `root` may still have the last page's.
+  function wearTone(el, tn) {
+    clearTone(el);
+    if (!tn) { if (el !== root) el.classList.add('tv-plain'); return; }
+    const light = document.body.classList.contains('light');
+    el.style.setProperty('--acc', light ? `hsl(${tn.h} ${Math.min(tn.s, 75)}% 38%)` : `hsl(${tn.h} ${tn.s}% 64%)`);
+    el.style.setProperty('--accd', light ? `hsl(${tn.h} 40% 90%)` : `hsl(${tn.h} ${Math.round(tn.s * 0.55)}% 13%)`);
+    el.style.setProperty('--accink', light ? '#FFFFFF' : '#08101C');
+  }
   function setTone(id) {
     TV.toneWant = id || null;
     const paint = (tn) => {
       if (TV.toneWant !== (id || null)) return;
-      // An iPhone or iPad changing page: new colours restyle both pages, so they wait until it's in.
-      if (TV.revealing && ios()) { TV.afterReveal = () => paint(tn); return; }
-      const light = document.body.classList.contains('light');
-      if (!tn) { root.style.removeProperty('--acc'); root.style.removeProperty('--accd'); root.style.removeProperty('--accink'); return; }
-      root.style.setProperty('--acc', light ? `hsl(${tn.h} ${Math.min(tn.s, 75)}% 38%)` : `hsl(${tn.h} ${tn.s}% 64%)`);
-      root.style.setProperty('--accd', light ? `hsl(${tn.h} 40% 90%)` : `hsl(${tn.h} ${Math.round(tn.s * 0.55)}% 13%)`);
-      root.style.setProperty('--accink', light ? '#FFFFFF' : '#08101C');
+      // An iPhone or iPad changing page: the page being got ready takes the colours by itself, before
+      // it's painted for the first time, and Big Picture around it once it's in. Set around both pages
+      // at once, each was painted again, its shade and its lights over the whole screen, in the
+      // middle of the change. Colours that come while the page fades in wait until it's in.
+      const R = ios() && TV.reveal;
+      if (R) {
+        if (!R.started) wearTone(R.st, tn);
+        TV.afterReveal = () => { if (TV.toneWant === (id || null)) wearTone(root, tn); clearTone(R.st); };
+        return;
+      }
+      wearTone(root, tn);
     };
     const pick = (S.settings.ui || {}).tv_accent;
     if (pick === 'teal') return paint(null);
@@ -1153,14 +1172,20 @@
 
   // Big grids come in a few rows at a time: eight rows at first, and more as you get near the end,
   // so a page with hundreds of games opens at once and moving around it stays quick.
+  // An iPhone or iPad starts with five, two more than its screen shows.
   const LAZY = new Map();
   let lazyN = 0;
+  // Grids no longer on the page.
+  function dropLazy() { for (const id of LAZY.keys()) if (!$(`[data-lazy="${id}"]`, root)) LAZY.delete(id); }
   function grid(list, key, opts = {}) {
     const w = TV.w || stageSize()[0];
     const cols = evenCols(list.length, w - SX * 2, opts.min || 210, opts.gap || 30);
     TV.gridShown = TV.gridShown || {};
     const sig = `${TV.view}:${key}:${list.length}:${list[0] ? list[0].id : ''}`;
-    const want = Math.max(cols * 8, TV.gridShown[sig] || 0);
+    // Going back to a game further down: its row and three more, kept through refreshes of the page.
+    const back = ios() ? backTo(list, key) : -1;
+    if (back >= 0) TV.gridShown[sig] = Math.max(TV.gridShown[sig] || 0, back + 1 + cols * 3);
+    const want = Math.max(cols * (ios() ? 5 : 8), TV.gridShown[sig] || 0);
     const first = list.length <= cols * 10 ? list.length : Math.min(list.length, Math.ceil(want / cols) * cols);
     let lazy = '';
     if (first < list.length) {
@@ -1169,6 +1194,11 @@
       lazy = ` data-lazy="${gid}"`;
     }
     return `<div class="tv-grid ${opts.cls || ''}"${lazy} style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${list.slice(0, first).map((a, i) => (opts.item ? opts.item(a, i) : poster(a, key + ':' + a.id))).join('')}</div>`;
+  }
+  // The place in a grid of the game you're going back to (-1: none).
+  function backTo(list, key) {
+    const to = TV.focusKey;
+    return to && to.startsWith(key + ':') ? list.findIndex((a) => key + ':' + a.id === to) : -1;
   }
   // The next rows of a grid, once the one you're on is within three rows of the end of what's there.
   function growGrid(el) {
@@ -1521,31 +1551,32 @@
   // Where the picture of the cover is: moved and grown, and turned like the block it stands for
   // (the block you're on rests turned a touch), or flat.
   const cardPose = (x, y, k, turned) => `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)}) perspective(1500px) rotateY(${turned ? REST.y : 0}deg) rotateX(${turned ? REST.x : 0}deg)`;
+  function flatCard(face, left, top, w, h) {
+    const c = document.createElement('div');
+    c.className = 'tv-thru-card';
+    Object.assign(c.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
+    c.innerHTML = face;
+    // Its picture has loaded already, so it's drawn together with the card. Left to the browser, the
+    // card went dark for about a tenth of a second first, right where the cover was.
+    for (const im of c.querySelectorAll('img')) { im.loading = 'eager'; im.decoding = 'sync'; }
+    root.append(c);
+    return c;
+  }
   // A flat picture of a Cover Flow block's cover, over everything, exactly where the cover is.
   function shelfCard(el, r) {
     if (!el.matches('.tv-fcase')) return null;
     const face = faceHtml($('.front', el));
     if (!face) return null;
-    const c = document.createElement('div');
-    c.className = 'tv-thru-card';
     // Its true size (the box on screen is a touch narrower, as the block stands turned), centred on it.
     const f = $('.front', el), st = el.closest('.tv-stage'), k = st ? st.getBoundingClientRect().width / st.offsetWidth : 1;
     const w = f ? f.offsetWidth * k : r.width, h = f ? f.offsetHeight * k : r.height;
-    Object.assign(c.style, { left: r.left + r.width / 2 - w / 2 + 'px', top: r.top + r.height / 2 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
-    c.innerHTML = face;
-    root.append(c);
-    return c;
+    return flatCard(face, r.left + r.width / 2 - w / 2, r.top + r.height / 2 - h / 2, w, h);
   }
   // A flat picture of any other cover (a tile on a row or in the Library), exactly where it is.
   function tileCard(el, r) {
     const face = faceHtml(el);
     if (!face || !r.width) return null;
-    const c = document.createElement('div');
-    c.className = 'tv-thru-card';
-    Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    c.innerHTML = face;
-    root.append(c);
-    return c;
+    return flatCard(face, r.left, r.top, r.width, r.height);
   }
   // A phone or tablet: the cover you picked lifts toward you, then the game's page fades in over the
   // shelf (draw). Only the flat picture of the cover moves, one small layer, so a phone's graphics
@@ -1555,8 +1586,10 @@
     const a = libAppOf(id), D = 240;
     sfx('open');
     TV.flying = true;
-    clearTimeout(TV.flyGuard); TV.flyGuard = setTimeout(() => { if (TV.flying) landed(); }, D * 4);
-    setTone(id);
+    // On an iPhone or iPad the page may take longer to be ready, and its colours come with it (draw):
+    // they're only worked out here.
+    clearTimeout(TV.flyGuard); TV.flyGuard = setTimeout(() => { if (TV.flying) landed(); }, ios() ? COME.MS * 2 : D * 4);
+    if (ios()) toneOf(a); else setTone(id);
     const src = heroOf(a);
     preload(src);
     const im = src && PRE.get(src);
@@ -1566,25 +1599,35 @@
     const card = shelfCard(el, r) || tileCard(el, r);
     // A third of the way to the middle of the screen, a little bigger.
     const dx = (innerWidth / 2 - r.left - r.width / 2) * 0.3, dy = (innerHeight / 2 - r.top - r.height / 2) * 0.3;
-    if (card) {
-      el.style.visibility = 'hidden';
-      card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx, dy, 1.18, false) }], { duration: D, easing: FLY.OUT, fill: 'forwards' });
-    }
+    if (card) el.style.visibility = 'hidden';
+    if (ios()) return comeThenShow(card, id, turned, [dx, dy]);
+    if (card) card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx, dy, 1.18, false) }], { duration: D, easing: FLY.OUT, fill: 'forwards' });
     const t0 = performance.now();
-    if (ios()) return liftThenShow(card, id, D, t0, [dx, dy]);
     Promise.race([ready, wait(D)]).then(() => wait(Math.max(0, D * 0.6 - (performance.now() - t0)))).then(() => {
       go('game', id, { quiet: true });
       if (card) card.animate([{ transform: cardPose(dx, dy, 1.18, false), opacity: 1 }, { transform: cardPose(dx * 1.4, dy * 1.4, 1.32, false), opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).onfinish = () => card.remove();
       setTimeout(landed, 220);
     });
   }
-  // An iPhone or iPad: the game's page is built under the shelf while the cover lifts (once the lift
-  // is on screen the graphics chip moves it, so building the page doesn't hold it up), and shows once
-  // the lift is done and the page's pictures are decoded (draw). The cover goes on toward you and
-  // fades as the page shows, never before, so the shelf never shows alone without it.
-  function liftThenShow(card, id, D, t0, [dx, dy]) {
+  // An iPhone or iPad: the cover lifts and then keeps coming toward you, in one move that the graphics
+  // chip makes by itself, while the game's page is built under the shelf. It never stands still,
+  // however long the page takes: a lift that stopped and waited for the page looked stuck. The page
+  // shows as soon as it's ready, from the middle of the lift on, and the cover fades as it does, never
+  // before, so the shelf never shows alone without it.
+  // The lift ends as fast as the rest of the way goes on (the slope of EASE's end is that speed), so
+  // there's no step between the two.
+  const COME = { LIFT: 240, MS: 1400, EASE: 'cubic-bezier(.2,.7,.4,.876)' };
+  function comeThenShow(card, id, turned, [dx, dy]) {
+    const t0 = performance.now();
+    if (card) {
+      card.animate([
+        { transform: cardPose(0, 0, 1, turned), offset: 0, easing: COME.EASE },
+        { transform: cardPose(dx, dy, 1.18, false), offset: COME.LIFT / COME.MS, easing: 'linear' },
+        { transform: cardPose(dx * 2, dy * 2, 1.36, false), offset: 1 },
+      ], { duration: COME.MS, fill: 'forwards' });
+    }
     nextFrames(2).then(() => {
-      TV.revealGate = wait(Math.max(0, D - (performance.now() - t0)));
+      TV.revealGate = wait(Math.max(0, COME.LIFT / 2 - (performance.now() - t0)));
       go('game', id, { quiet: true });
       TV.revealGate = null;
       const R = TV.reveal;
@@ -1592,7 +1635,7 @@
       const done = R ? R.done : Promise.resolve();
       shown.then(() => {
         if (!card) return;
-        const fade = card.animate([{ transform: cardPose(dx, dy, 1.18, false), opacity: 1 }, { transform: cardPose(dx * 1.4, dy * 1.4, 1.32, false), opacity: 0 }], { duration: REVEAL_MS + 20, easing: 'ease-in-out', fill: 'forwards' });
+        const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: REVEAL_MS + 20, easing: 'ease-in-out', fill: 'forwards' });
         fade.onfinish = fade.oncancel = () => card.remove();
       });
       done.then(landed);
@@ -3759,6 +3802,9 @@
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
+    // An iPhone or iPad: a page opened anew has its first rows again, or those up to the game you go
+    // back to (backTo). With every row ever scrolled past, the Catalog took longer to open each time.
+    if (!keep && ios()) TV.gridShown = {};
     const html = v === 'game' ? pageGame(TV.arg) : v === 'shots' ? pageShots(TV.arg) : v === 'mods' ? pageMods(TV.arg) : v === 'gsettings' ? pageGameSettings(TV.arg) : v === 'gsaves' ? pageGameSaves(TV.arg) : v === 'player' ? pagePlayerTV(TV.arg) : (VIEWS[v] || pageHome)();
     const anim = keep ? '' : TV.enter || 'in';
     if (!keep) TV.panelKey = null;
@@ -3837,7 +3883,8 @@
     requestAnimationFrame(() => window.tvRails && window.tvRails());
     movePill();
     moveTabPill(!keep);
-    if (!keep || TV.view !== 'home') setTone(GAMEVIEWS.includes(v) ? TV.arg : v === 'home' ? TV.hero : v === 'library' ? libTone() : null);
+    const tone = () => { if (!keep || TV.view !== 'home') setTone(GAMEVIEWS.includes(v) ? TV.arg : v === 'home' ? TV.hero : v === 'library' ? libTone() : null); };
+    if (!hold) tone();
     const pick = (k) => k && $(`.tv-stage:not(.leaving) > :not(.tv-sheet) [data-key="${CSS.escape(k)}"]`, root);
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
@@ -3854,7 +3901,9 @@
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
-    if (hold) revealOver(fresh, hold);
+    dropLazy();
+    // Its colours after, so they're the new page's own until it's in (setTone).
+    if (hold) { revealOver(fresh, hold); tone(); }
   }
   // An iPhone or iPad: each page sits in a pane of its own, the screen's size and not scaled, which
   // the graphics chip keeps as one picture at the screen's own pixels. The page in it is laid out
@@ -3896,6 +3945,8 @@
     // Looked at once whatever drew the page is done with it (Back scrolls it to where it was).
     const ready = Promise.resolve().then(() => {
       if (TV.reveal !== R) return null;
+      R.below = outOfSight(st);
+      for (const x of R.below) x.classList.add('tv-later');
       const decoded = Promise.all(inSight(st).map((im) => im.decode().catch(() => {})));
       return Promise.all([Promise.race([decoded, wait(250)]), gate]);
     });
@@ -3917,6 +3968,7 @@
   }
   function revealEnd(R) {
     R.under.remove();
+    showLater(R.below);
     R.onShown();
     R.onDone();
     if (TV.reveal !== R) return;
@@ -3938,11 +3990,23 @@
     TV.afterReveal = null;
     const held = !R.started && R.old.isConnected && R.pane.isConnected;
     if (held) R.pane.remove();
-    else R.under.remove();
+    else { R.under.remove(); showLater(R.below); }
     if (R.show) R.show.cancel();
     R.onShown();
     R.onDone();
     return held ? R.old : null;
+  }
+  // What a page has below the screen isn't painted until the page is in (tv.css .tv-later): painted
+  // with the rest, it held up the first picture of the page, and nobody sees it yet. It keeps its
+  // place, so nothing moves, and the controller can go there at any time.
+  function outOfSight(st) {
+    return $$('.tv-scroll .tv-sec, .tv-scroll .tv-block, .tv-scroll .tv-grid > *', st).filter((x) => x.getBoundingClientRect().top >= innerHeight);
+  }
+  // Then a few at a time, from the top, so no single frame has them all to paint.
+  function showLater(list) {
+    if (!list || !list.length) return;
+    for (const x of list.splice(0, 6)) x.classList.remove('tv-later');
+    requestAnimationFrame(() => showLater(list));
   }
   // The pictures on a page that are on screen (a page is drawn larger than the screen and scrolled).
   function inSight(st) {

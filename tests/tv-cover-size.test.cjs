@@ -15,7 +15,7 @@ const line = (start) => tv.split('\n').find((l) => l.trimStart().startsWith(star
 function libraryGrid(covers, games = 40, width = 1920) {
   const c = vm.createContext({
     S: { settings: { ui: covers === undefined ? {} : { tv_covers: covers } } },
-    TV: { w: width, view: 'library' }, SX: 96, LAZY: new Map(), lazyN: 0,
+    TV: { w: width, view: 'library' }, SX: 96, LAZY: new Map(), lazyN: 0, ios: () => false,
     stageSize: () => [width, 1080],
     poster: (a) => `<i>${a.id}</i>`,
   });
