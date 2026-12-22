@@ -1816,6 +1816,8 @@ body.light .scan-pill.built{color:#5b3fd1!important}
 /* Safe shows VirusTotal's mark in the pill's own green, not a filled dot. */
 .scan-pill.ok{padding-left:7px}
 .scan-pill.ok i{background:none;color:inherit;border-radius:0}
+/* The green above is made for a dark page: on the light theme it was too pale to read. */
+body.light .scan-pill.ok{color:var(--ok)!important;border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .scan-pill i svg{width:13px;height:13px;display:block}
 .scan-pill.warn{color:#FFC861!important;border-color:rgba(255,200,97,.32);background:rgba(255,200,97,.08)}
 .scan-pill.warn i{background:#FFC861;color:#1d1300}
