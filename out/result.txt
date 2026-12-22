@@ -1,0 +1,159 @@
+23:45:41 iPhone 16, iOS 26.2
+23:49:19 OK      the launcher starts with the games part in it
+23:49:20 OK      its games part loads
+23:49:31         status -> {"answer":{"certificate":false,"store":"","team":""},"error":null,"steps":0}
+23:49:31 OK      a new launcher says it has no certificate
+23:49:31         install -> {"answer":null,"error":"no-certificate","steps":0}
+23:49:31 OK      Get without one says so
+23:49:32         keep -> {"answer":{"ok":false,"why":"password"},"error":null,"steps":0}
+23:49:32 OK      a wrong password is told apart
+23:49:32         keep -> {"answer":{"ok":false,"why":"password"},"error":null,"steps":0}
+23:49:32 OK      something that isn't a certificate is refused
+23:49:32         keep -> {"answer":{"ok":true},"error":null,"steps":0}
+23:49:32 OK      the right one is kept and signs
+23:49:33         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":""},"error":null,"steps":0}
+23:49:33 OK      the launcher says it has one, and until when
+23:49:33 OK      the password isn't in the launcher's settings
+23:49:33         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Applications/older.app","bundle":"test.older","title":"An Older Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Data/Application/older","size":171155,"version":"1.2.3"},"error":null,"steps":1}
+23:49:33 OK      Get: older
+23:49:33 OK      older is in its place, without its widgets
+23:49:33         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Applications/newer.app","bundle":"test.newer","title":"A Newer Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Data/Application/newer","size":171779,"version":"1.2.3"},"error":null,"steps":1}
+23:49:33 OK      Get: newer
+23:49:33 OK      newer is in its place, without its widgets
+23:49:34         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Applications/turned.app","bundle":"test.turned","title":"A Landscape Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Data/Application/turned","size":171198,"version":"1.2.3"},"error":null,"steps":1}
+23:49:34 OK      Get: turned
+23:49:34 OK      turned is in its place, without its widgets
+23:49:34         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Applications/broken.app","bundle":"test.broken","title":"A Broken Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Data/Application/broken","size":99506,"version":"1.2.3"},"error":null,"steps":1}
+23:49:34 OK      Get: broken
+23:49:34 OK      broken is in its place, without its widgets
+23:49:34         install -> {"answer":null,"error":"old-ios 99.0","steps":0}
+23:49:34 OK      a game for a later iOS is refused with the version it needs
+23:49:35         install -> {"answer":null,"error":"unknown","steps":0}
+23:49:35 OK      a game's id can't point outside its folder
+23:49:35         list -> {"answer":{"games":[{"bundle":"test.older","title":"An Older Game","game":"older","version":"1.2.3"},{"bundle":"test.newer","title":"A Newer Game","game":"newer","version":"1.2.3"},{"bundle":"test.turned","title":"A Landscape Game","game":"turned","version":"1.2.3"},{"bundle":"test.broken","title":"A Broken Game","game":"broken","version":"1.2.3"}]},"error":null,"steps":0}
+23:49:35 OK      the list has the four
+23:49:39         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:49:43 OK      Play: older starts as itself (4944 ms)
+23:49:47 OK      it sees its own name
+23:49:47 OK      its own home folder
+23:49:47 OK      its own files
+23:49:47 OK      its own library
+23:49:47 OK      and its own settings
+23:49:47 OK      and the file the player added
+23:49:55 OK      back to the launcher from older
+23:49:56         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983379,"state":"quit","played":9,"game":"older","ended":1797983391}},"error":null,"steps":0}
+23:49:56 OK      older ended well
+23:49:59         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:50:03 OK      Play: newer starts as itself (4537 ms)
+23:50:06 OK      it sees its own name
+23:50:06 OK      its own home folder
+23:50:06 OK      its own files
+23:50:06 OK      its own library
+23:50:06 OK      and its own settings
+23:50:11 OK      back to the launcher from newer
+23:50:11         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983399,"state":"quit","played":7,"game":"newer","ended":1797983409}},"error":null,"steps":0}
+23:50:11 OK      newer ended well
+23:50:13         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:50:17 OK      Play: turned starts as itself (3679 ms)
+23:50:19 OK      it sees its own name
+23:50:19 OK      its own home folder
+23:50:19 OK      its own files
+23:50:19 OK      its own library
+23:50:19 OK      and its own settings
+23:50:19 OK      and is turned on its side
+23:50:23 OK      back to the launcher from turned
+23:50:24         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983413,"state":"quit","played":6,"game":"turned","ended":1797983421}},"error":null,"steps":0}
+23:50:24 OK      turned ended well
+23:50:25         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:50:28 OK      newer starts, for its menu
+23:50:29 OK      a controller is there
+23:50:31 OK      the game feels it both ways
+23:50:33         newer by itself: waited 18 ms for a frame
+23:50:39         newer as its menu opens: waited 49 ms for a frame
+23:50:40 OK      holding View opens the menu, and the game is paused
+23:50:43 OK      B closes it, and the game goes on
+23:50:43 OK      the game felt none of that
+23:50:45 OK      and has the controller again
+23:50:47 OK      View and RB take a screenshot, to the photos
+23:50:47 OK      with the game in it
+23:50:51         newer as its menu opens again: waited 21 ms for a frame
+23:51:00 OK      Quit Game opens the launcher
+23:51:00 OK      and the game was told, so it could save
+23:51:01         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983425,"state":"quit","played":26,"game":"newer","ended":1797983453}},"error":null,"steps":0}
+23:51:01 OK      newer ended well
+23:51:04         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:51:07 OK      turned starts, for its menu
+23:51:08 OK      a controller is there
+23:51:09 OK      the game feels it both ways
+23:51:11         turned by itself: waited 24 ms for a frame
+23:51:17         turned as its menu opens: waited 1869 ms for a frame
+23:51:18 OK      holding View opens the menu, and the game is paused
+23:51:21 OK      B closes it, and the game goes on
+23:51:21 OK      the game felt none of that
+23:51:22 OK      and has the controller again
+23:51:24 OK      View and RB take a screenshot, to the photos
+23:51:25 OK      with the game in it
+23:51:28         turned as its menu opens again: waited 18 ms for a frame
+23:51:33 OK      Quit Game opens the launcher
+23:51:33 OK      and the game was told, so it could save
+23:51:33         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983463,"state":"quit","played":24,"game":"turned","ended":1797983490}},"error":null,"steps":0}
+23:51:33 OK      turned ended well
+23:51:34         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:51:37 OK      a game's settings are there the next time
+23:51:47 OK      a game left with the Home button is known as left
+23:51:53 OK      the launcher's icon brings back the same game
+23:51:57 OK      a launcher link during a game is kept for the launcher
+23:51:57 OK      and the game doesn't get it
+23:52:00 OK      the button opens the launcher again
+23:52:01         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983494,"state":"quit","played":9,"game":"older","ended":1797983517},"link":"recomplauncher://install/some-game?x=1"},"error":null,"steps":0}
+23:52:01 OK      and it knows what was played, for how long, and that it ended well
+23:52:01 OK      and has the link
+23:52:01         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":""},"error":null,"steps":0}
+23:52:01 OK      told once
+23:52:03         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:52:09 OK      newer starts, to exit
+23:52:13 OK      after a game's exit the icon opens the launcher
+23:52:13         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983523,"state":"quit","played":3,"game":"newer","ended":1797983529}},"error":null,"steps":0}
+23:52:13 OK      its exit is known (quit)
+23:52:15         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:52:19 OK      newer starts, to crash
+23:52:28 OK      after a game's crash the icon opens the launcher
+23:52:29         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983535,"state":"on","played":0,"game":"newer","ended":1797983537}},"error":null,"steps":0}
+23:52:29 OK      its crash is known (on)
+23:52:37         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:52:48 OK      newer starts, to throw
+23:52:54 OK      after a game's throw the icon opens the launcher
+23:52:54         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983557,"state":"on","played":4,"game":"newer","error":"thrown by the test game\nCall stack: (\n\t0   CoreFoundation                      0x00000001804f71d0 __exceptionPreprocess + 172\n\t1   libobjc.A.dylib                     0x000000018009c094 objc_exception_throw + 72\n\t2   CoreFoundation                      0x00000001804f70e0 -[NSException initWithCoder:] + 0\n\t3   newer                               0x0000000102471f90 __begin_block_invoke + 300\n\t4   Foundation                          0x000000
+23:52:54 OK      its throw is known (on)
+23:52:54 OK      with what it said
+23:52:56         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:53:02 OK      after closing a game the icon opens the launcher
+23:53:02         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983576,"state":"on","played":0,"game":"newer","ended":1797983577}},"error":null,"steps":0}
+23:53:02 OK      and it knows which was on
+23:53:03         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:53:07 OK      a game that can't start gives the launcher back by itself
+23:53:08         status -> {"answer":{"certificate":true,"store":"","until":1823903371,"team":"","last":{"started":1797983583,"state":"none","played":0,"game":"broken","error":"dlopen(/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Applications/broken.app/broken, 0x0109): Library not loaded: @rpath/Part.framework/Part\n  Referenced from: <F3B5DC04-3760-3F69-BC9E-F40600A38E75> /Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/6
+23:53:08 OK      and it says why
+23:53:08         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Applications/older.app","bundle":"test.older","title":"An Older Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/1E47703E-84C6-46F2-9646-B30E93E8BCAE/data/Containers/Data/Application/60E55279-AE92-4112-8A13-1A0EB6894CB5/Documents/Data/Application/older","size":171155,"version":"1.2.3"},"error":null,"steps":1}
+23:53:08 OK      a new version replaces the old one
+23:53:08 OK      and the player's files stay
+23:53:09         keep -> {"answer":{"ok":true},"error":null,"steps":0}
+23:53:09 OK      a renewed certificate takes the place of the first
+23:53:10         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+23:53:13 OK      and a game signed with the first still starts
+23:53:16 OK      and gives the launcher back
+23:53:17         remove -> {"answer":{"left":true},"error":null,"steps":0}
+23:53:17 OK      Uninstall leaves the saves
+23:53:17         remove -> {"answer":{"left":false},"error":null,"steps":0}
+23:53:17 OK      or takes them too when asked
+23:53:17         launch -> {"answer":null,"error":"no-app","steps":0}
+23:53:17 OK      a game that's gone doesn't start
+23:53:17 2026-12-22 23:50:38.975 Df Host[13544:8efc] (TweakLoader.dylib) [RL] menu opened: made 2450, pads 1, told 2, laid out 88, drawn 34 ms
+23:53:17 2026-12-22 23:50:39.220 Df Host[13544:8efc] (TweakLoader.dylib) [RL] menu opened: there after 2821 ms
+23:53:17 2026-12-22 23:50:49.911 Df Host[13544:8efc] (TweakLoader.dylib) [RL] menu opened: made 3, pads 0, told 1, laid out 5, drawn 3 ms
+23:53:17 2026-12-22 23:50:50.154 Df Host[13544:8efc] (TweakLoader.dylib) [RL] menu opened: there after 254 ms
+23:53:17 2026-12-22 23:51:17.101 Df Host[15111:9f84] (TweakLoader.dylib) [RL] menu opened: made 1849, pads 1, told 1, laid out 12, drawn 12 ms
+23:53:17 2026-12-22 23:51:17.354 Df Host[15111:9f84] (TweakLoader.dylib) [RL] menu opened: there after 2128 ms
+23:53:17 2026-12-22 23:51:26.934 Df Host[15111:9f84] (TweakLoader.dylib) [RL] menu opened: made 4, pads 0, told 1, laid out 5, drawn 0 ms
+23:53:17 2026-12-22 23:51:27.187 Df Host[15111:9f84] (TweakLoader.dylib) [RL] menu opened: there after 263 ms
+23:53:22 all OK
