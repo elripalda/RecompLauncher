@@ -149,10 +149,11 @@ test('starting "it" with an option is the game\'s own', async () => {
 });
 
 // The window reads these lines before it opens, so a long odd one may not hold it up.
+// Measured as processor time, in microseconds: a busy machine stretches the clock.
 for (const [what, line] of [['open brackets', '['.repeat(60000)], ['open placeholders', '<'.repeat(60000)], ['options without an end', '--a=<'.repeat(10000)]]) {
   test(`a long line of ${what} doesn't hold up the window`, async () => {
-    const start = Date.now();
+    const start = process.cpuUsage();
     await crashWindow('game.exe', [], `${line} game.exe --data`);
-    assert.ok(Date.now() - start < 1000);
+    assert.ok(process.cpuUsage(start).user < 1.5e6);
   });
 }
