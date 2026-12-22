@@ -42,8 +42,9 @@ same saves have the same hash. The launcher remembers the hash it last agreed on
 
 A copy the player puts back on purpose (an older cloud save, or one of this PC's own copies) counts
 as a change on this PC. Play keeps it and it goes up afterwards, unless the cloud's newest isn't the
-save this PC last agreed on: then both changed, and the player picks. Restoring the save this PC last
-agreed on makes the launcher forget that hash, so Play asks there too instead of replacing it.
+save this PC last agreed on: then both changed, and the player picks. That holds for restoring the
+save this PC last agreed on too: a newer cloud save is asked about instead of put over it, and while
+the cloud's newest is still that save, playing on from it goes up without a question.
 
 ## The account page
 

@@ -1132,7 +1132,7 @@ async fn upload_one(app: &AppHandle, id: &str, name: &str) -> Res<()> {
         saves::set_state(&st.dir, id, &state);
         return Ok(());
     }
-    if top.hash != state.synced_hash {
+    if top.hash != state.last_agreed() {
         state.conflict = Some(top.v.clone());
         saves::set_state(&st.dir, id, &state);
         return Err(Error::Msg(SYNC_CONFLICT.into()));
@@ -1906,7 +1906,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         let n = taken?;
         return Ok(json!({"action": "restored", "files": n, "cloud": top}));
     }
-    if top.hash == s.synced_hash {
+    if top.hash == s.last_agreed() {
         if manual {
             upload_current(&app, &id, g, spots, local, top.made).await?;
             return Ok(json!({"action": "uploaded"}));
@@ -1949,10 +1949,10 @@ pub fn saves_play_without_cloud(app: AppHandle, id: String, v: String, hash: Str
 /// it held the sync.
 fn hold_for_pick(s: &mut saves::State, cloud_v: &str, cloud_hash: &str, why: &str) -> bool {
     s.problem = Some(saves::Problem { kind: "error".into(), text: why.to_string(), at: crate::library::now() });
-    if cloud_hash.is_empty() || s.synced_hash != cloud_hash {
+    if cloud_hash.is_empty() || s.last_agreed() != cloud_hash {
         return false;
     }
-    s.synced_hash.clear();
+    s.forget_sync();
     s.conflict = Some(cloud_v.to_string());
     true
 }
@@ -3417,6 +3417,14 @@ mod sync_tests {
     }
 
     #[test]
+    fn playing_without_the_cloud_save_never_uploads_over_it_after_it_was_put_back_here() {
+        let mut s = agreed_on("progress");
+        s.put_back("progress");
+        assert!(hold_for_pick(&mut s, "v7", "progress", WHY));
+        assert_ne!(s.last_agreed(), "progress");
+    }
+
+    #[test]
     fn playing_without_a_cloud_save_from_another_pc_leaves_the_sync_as_it_was() {
         // The cloud changed since this PC's last sync: the upload already stops as a conflict.
         let mut s = agreed_on("progress");
@@ -4027,22 +4035,22 @@ mod put_back_tests {
         /// What check_saves decides before Play, in its order.
         fn at_play(&self, newest: &Sent) -> Play {
             let (entries, _, local, _) = saves::current(&self.spots, &self.game);
-            let synced = saves::state(&self.app, "g").synced_hash;
+            let state = saves::state(&self.app, "g");
             let cloud = &newest.copy.hash;
             if *cloud == local {
                 return Play::KeepsThisPcs;
             }
-            if should_restore(&local, &synced, cloud, entries.is_empty()) {
+            if should_restore(&local, &state.synced_hash, cloud, entries.is_empty()) {
                 return Play::TakesTheClouds;
             }
-            if *cloud == synced { Play::KeepsThisPcs } else { Play::Asks }
+            if cloud == state.last_agreed() { Play::KeepsThisPcs } else { Play::Asks }
         }
 
         /// Whether the save of a session played now goes up over the cloud's newest (upload_one).
         fn next_save_goes_over(&self, newest: &Sent) -> bool {
             self.plays("played after the restore");
             let waiting = newest_unsent(&self.app, "g", &self.game).is_some();
-            waiting && saves::state(&self.app, "g").synced_hash == newest.copy.hash
+            waiting && saves::state(&self.app, "g").last_agreed() == newest.copy.hash
         }
 
         fn save(&self) -> String {
@@ -4160,5 +4168,52 @@ mod put_back_tests {
         saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
         assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
         assert_eq!(pc.save(), "last synced");
+    }
+
+    /// This PC's own copy of the synced save put back after playing on from it.
+    fn synced_save_put_back(pc: &Pc) -> Sent {
+        let synced = pc.sends("1", "last synced");
+        pc.plays("played here since");
+        saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
+        synced
+    }
+
+    #[test]
+    fn playing_on_from_the_synced_save_put_back_goes_up_over_it() {
+        let dir = Folder::new("own-played");
+        let pc = Pc::new(&dir, "desk");
+        let synced = synced_save_put_back(&pc);
+        assert!(pc.next_save_goes_over(&synced));
+        assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
+    }
+
+    #[test]
+    fn playing_on_from_the_synced_save_put_back_does_not_go_over_an_unseen_newer_one() {
+        let dir = Folder::new("own-played-unseen");
+        let pc = Pc::new(&dir, "desk");
+        synced_save_put_back(&pc);
+        let unseen = Pc::new(&dir, "deck").sends("2", "from the deck");
+        assert!(!pc.next_save_goes_over(&unseen));
+        assert_eq!(pc.at_play(&unseen), Play::Asks);
+    }
+
+    #[test]
+    fn an_older_copy_put_back_after_the_synced_save_goes_up_too() {
+        let dir = Folder::new("own-twice");
+        let pc = Pc::new(&dir, "desk");
+        let older = pc.sends("0", "older");
+        let synced = synced_save_put_back(&pc);
+        saves::restore(&pc.app, "g", &older.archive, &pc.spots, &pc.game).unwrap();
+        assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
+        assert!(pc.next_save_goes_over(&synced));
+    }
+
+    #[test]
+    fn a_later_sync_ends_what_the_synced_save_put_back_allowed() {
+        let dir = Folder::new("own-then-sync");
+        let pc = Pc::new(&dir, "desk");
+        let synced = synced_save_put_back(&pc);
+        pc.sends("2", "sent since");
+        assert!(!pc.next_save_goes_over(&synced));
     }
 }
