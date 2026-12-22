@@ -5117,7 +5117,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     // 1. Each file with known good dumps, read whole and compared with them. A game on several
     // discs: one bar for all of them, each line naming the disc it's on, and a result for every disc.
     let to_read: Vec<(&inputs::Input, PathBuf)> = p.inputs.iter().filter(|i| i.picked() && !i.dumps.is_empty()).filter_map(|i| inputs::picked(g, &i.id).filter(|x| x.is_file()).map(|x| (i, x))).collect();
-    let all: u64 = to_read.iter().map(|(_, x)| std::fs::metadata(x).map(|m| m.len()).unwrap_or(0)).sum();
+    let all: u64 = to_read.iter().map(|(_, x)| whole_files(x).map_or(0, |f| whole_size(&f))).sum();
     let several = to_read.len() > 1;
     let mut before = 0u64;
     let mut results: Vec<(String, Option<String>)> = vec![];
@@ -5318,48 +5318,72 @@ fn and_list(items: &[String]) -> String {
     }
 }
 
-/// A file read whole to check it's all there, its CRC32 for the known dumps: the one read before,
+/// The files a copy is read from when it's checked whole: a sheet's data tracks, in disc order,
+/// or the file itself. None when a sheet has no data track beside it to read.
+fn whole_files(path: &Path) -> Option<Vec<PathBuf>> {
+    let files = roms::data_files(path);
+    (!files.is_empty()).then_some(files)
+}
+
+/// The bytes those files hold together, as they are now.
+fn whole_size(files: &[PathBuf]) -> u64 {
+    files.iter().map(|f| std::fs::metadata(f).map(|m| m.len()).unwrap_or(0)).sum()
+}
+
+/// A copy read whole to check it's all there, its CRC32 for the known dumps: the one read before,
 /// unchanged since (Set Up Again for a new option, say), isn't read again. What was read is kept
-/// straight away: it's a fact about the file, not a choice a failed setup takes back.
+/// straight away: it's a fact about the files, not a choice a failed setup takes back.
+///
+/// A .cue, .gdi or .m3u is read through its data tracks, one after the other: that's the copy's
+/// data, which `dumps` names, not the sheet that lists it.
 fn read_whole(st: &App, rid: &str, i: &inputs::Input, path: &Path, g: &Installed, part: &ReadPart, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, u64), String> {
-    let total = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    let file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // Which disc couldn't be read, when there are several.
     let which = if part.label.is_empty() { String::new() } else { format!("{}: ", part.label) };
-    if let Some(crc) = g.input_checks.get(&i.id).and_then(|c| c.still(path)) {
+    let Some(files) = whole_files(path) else { return Err(format!("{which}{}", roms::no_tracks_said(path))) };
+    let total = whole_size(&files);
+    if let Some(crc) = g.input_checks.get(&i.id).and_then(|c| c.still(&files)) {
         trail::note(format!("Set up {rid}: {} is the one read whole before, unchanged; not read again", i.id));
         return Ok((crc.to_string(), total));
     }
-    let mut f = std::fs::File::open(path).map_err(|_| format!("{which}Couldn't open it."))?;
-    let mut h = crc32fast::Hasher::new();
-    let mut buf = vec![0u8; 4 << 20];
-    let (mut done, mut last) = (0u64, Instant::now());
-    loop {
-        if stopped() {
-            return Err("Stopped.".into());
-        }
-        let n = match std::io::Read::read(&mut f, &mut buf) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) => return Err(format!("{which}Part of it couldn't be read ({e}). The copy may be damaged.")),
-        };
-        h.update(&buf[..n]);
-        done += n as u64;
-        if last.elapsed().as_millis() >= 80 {
-            last = Instant::now();
-            // The bar is for every file read whole; done and total are this one's.
-            let pct = (part.before + done) as f32 / part.all.max(total).max(1) as f32;
-            emit(SetupEv { step: "verify".into(), pct, done, total, part: part.label.clone(), file: file.clone(), ..Default::default() });
-        }
-    }
-    let crc = format!("{:08x}", h.finalize());
-    remember_check(st, rid, &i.id, path, &crc);
+    let (crc, _) = hash_whole(&files, part, total, &which, emit, stopped)?;
+    remember_check(st, rid, &i.id, &files, &crc);
     Ok((crc, total))
 }
 
-fn remember_check(st: &App, rid: &str, input: &str, path: &Path, crc32: &str) {
-    let Some((size, modified)) = library::CopyCheck::stamp(path) else { return };
-    let check = library::CopyCheck { path: path.to_path_buf(), size, modified, crc32: crc32.to_string() };
+/// Reads files whole, one after the other as one stream, its CRC32 for the known dumps: hashing
+/// as it goes and saying where the read is. Gives back the CRC32 and the bytes read.
+fn hash_whole(files: &[PathBuf], part: &ReadPart, total: u64, which: &str, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, u64), String> {
+    let mut h = crc32fast::Hasher::new();
+    let mut buf = vec![0u8; 4 << 20];
+    let (mut done, mut last) = (0u64, Instant::now());
+    for file in files {
+        let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let mut f = std::fs::File::open(file).map_err(|_| format!("{which}Couldn't open it."))?;
+        loop {
+            if stopped() {
+                return Err("Stopped.".into());
+            }
+            let n = match std::io::Read::read(&mut f, &mut buf) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) => return Err(format!("{which}Part of it couldn't be read ({e}). The copy may be damaged.")),
+            };
+            h.update(&buf[..n]);
+            done += n as u64;
+            if last.elapsed().as_millis() >= 80 {
+                last = Instant::now();
+                // The bar is for every file read whole; done and total are this copy's.
+                let pct = (part.before + done) as f32 / part.all.max(total).max(1) as f32;
+                emit(SetupEv { step: "verify".into(), pct, done, total, part: part.label.clone(), file: name.clone(), ..Default::default() });
+            }
+        }
+    }
+    Ok((format!("{:08x}", h.finalize()), done))
+}
+
+fn remember_check(st: &App, rid: &str, input: &str, files: &[PathBuf], crc32: &str) {
+    let Some(read) = files.iter().map(|f| library::CheckFile::stamp(f)).collect::<Option<Vec<_>>>() else { return };
+    let check = library::CopyCheck { files: read, crc32: crc32.to_string() };
     if let Some(x) = st.lib.lock().unwrap().installed.get_mut(rid) {
         x.input_checks.insert(input.to_string(), check);
     }
@@ -18802,5 +18826,86 @@ mod new_listings_tests {
         assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
         let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
         assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
+    }
+}
+
+#[cfg(test)]
+mod whole_check_tests {
+    use super::*;
+
+    fn crc_of(bytes: &[u8]) -> String {
+        let mut h = crc32fast::Hasher::new();
+        h.update(bytes);
+        format!("{:08x}", h.finalize())
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-whole-check-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_cue_copy_is_read_through_its_data_track_not_the_cue() {
+        let d = scratch("cue");
+        let cue = d.join("game.cue");
+        let data = d.join("game (Track 1).bin");
+        let music = d.join("game (Track 2).bin");
+        std::fs::write(&cue, "FILE \"game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"game (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n").unwrap();
+        std::fs::write(&data, b"the disc's data").unwrap();
+        std::fs::write(&music, b"the music").unwrap();
+
+        let files = whole_files(&cue).unwrap();
+        assert_eq!(files, vec![data.clone()]);
+        let total = whole_size(&files);
+        let (crc, read) = hash_whole(&files, &ReadPart { label: String::new(), before: 0, all: total }, total, "", &|_| {}, &|| false).unwrap();
+        assert_eq!((crc.as_str(), read), (crc_of(b"the disc's data").as_str(), total));
+        assert_ne!(crc, crc_of(&std::fs::read(&cue).unwrap()), "the .cue itself isn't hashed");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_gdi_copy_reads_its_data_tracks_in_disc_order_and_leaves_the_audio_out() {
+        let d = scratch("gdi");
+        let gdi = d.join("game.gdi");
+        let low = d.join("track01.bin");
+        let audio = d.join("track02.raw");
+        let high = d.join("track03.bin");
+        std::fs::write(&gdi, "3\n1 0 4 2352 track01.bin 0\n2 450 0 2352 track02.raw 0\n3 45000 4 2352 track03.bin 0\n").unwrap();
+        std::fs::write(&low, b"low density data").unwrap();
+        std::fs::write(&audio, b"music, not data").unwrap();
+        std::fs::write(&high, b"high density data").unwrap();
+
+        let files = whole_files(&gdi).unwrap();
+        assert_eq!(files, vec![low.clone(), high.clone()]);
+        let total = whole_size(&files);
+        let (crc, read) = hash_whole(&files, &ReadPart { label: String::new(), before: 0, all: total }, total, "", &|_| {}, &|| false).unwrap();
+        let mut both = std::fs::read(&low).unwrap();
+        both.extend(std::fs::read(&high).unwrap());
+        assert_eq!((crc, read), (crc_of(&both), total));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_disc_image_is_read_as_its_own_file() {
+        let d = scratch("iso");
+        let iso = d.join("game.iso");
+        std::fs::write(&iso, b"disc image bytes").unwrap();
+        assert_eq!(whole_files(&iso), Some(vec![iso.clone()]));
+        let total = whole_size(&[iso.clone()]);
+        let (crc, read) = hash_whole(&[iso.clone()], &ReadPart { label: String::new(), before: 0, all: total }, total, "", &|_| {}, &|| false).unwrap();
+        assert_eq!((crc.as_str(), read), (crc_of(b"disc image bytes").as_str(), total));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cue_without_its_track_has_nothing_to_read() {
+        let d = scratch("gone");
+        let cue = d.join("game.cue");
+        std::fs::write(&cue, "FILE \"missing.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n").unwrap();
+        assert_eq!(whole_files(&cue), None);
+        assert_eq!(roms::data_files(&cue), Vec::<PathBuf>::new());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
