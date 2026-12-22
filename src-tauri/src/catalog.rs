@@ -1304,15 +1304,7 @@ pub fn own_download(repo: &str, url: &str, project_id: Option<u64>) -> bool {
 pub fn take_newer(cat: &mut Value, version: &str) {
     let Some(o) = cat.as_object_mut() else { return };
     let Some(groups) = o.remove("apps_min") else { return };
-    let mine = crate::boot::ver_key(version);
-    let mut add: Vec<Value> = vec![];
-    for g in groups.as_array().into_iter().flatten() {
-        let Some(min) = g.get("min").and_then(Value::as_str) else { continue };
-        if crate::boot::ver_key(min) > mine {
-            continue;
-        }
-        add.extend(g.get("apps").and_then(Value::as_array).into_iter().flatten().filter(|a| a.get("id").and_then(Value::as_str).is_some()).cloned());
-    }
+    let add: Vec<Value> = newer_apps(&groups, version).cloned().collect();
     if add.is_empty() {
         return;
     }
@@ -1326,6 +1318,25 @@ pub fn take_newer(cat: &mut Value, version: &str) {
             apps.push(a);
         }
     }
+}
+
+/// The entries in the groups of `apps_min` (`groups`) this launcher is new enough for.
+fn newer_apps<'a>(groups: &'a Value, version: &str) -> impl Iterator<Item = &'a Value> {
+    let mine = crate::boot::ver_key(version);
+    let fits = move |g: &&Value| g.get("min").and_then(Value::as_str).is_some_and(|min| crate::boot::ver_key(min) <= mine);
+    let usable = groups.as_array().into_iter().flatten().filter(fits);
+    let apps = usable.flat_map(|g| g.get("apps").and_then(Value::as_array).into_iter().flatten());
+    apps.filter(|a| a.get("id").and_then(Value::as_str).is_some())
+}
+
+/// One app's entry in the list as the site sends it, by id: the one `take_newer` would leave in
+/// the catalog, without changing or copying the list.
+pub fn app_in_list<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
+    if let Some(a) = app(list, id) {
+        return Some(a);
+    }
+    let mut newer = newer_apps(list.get("apps_min")?, env!("CARGO_PKG_VERSION"));
+    newer.find(|a| a.get("id").and_then(Value::as_str) == Some(id))
 }
 
 pub fn mark_hosts(cat: &mut Value) {

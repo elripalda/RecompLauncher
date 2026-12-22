@@ -7194,12 +7194,8 @@ fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
 /// One recomp's entry as `cached_catalog` has it (Null when it isn't listed), without copying the
 /// whole list: a page of labels asks for one entry each.
 fn cached_entry(dir: &Path, id: &str) -> Value {
-    let only = |cat: &Value, key: &str| -> Vec<Value> {
-        let list = cat.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-        list.iter().filter(|a| str_of(a, "id") == id).cloned().collect()
-    };
-    let one = look_in_catalog(&dir.join("cache/pc-catalog.json"), |cat| json!({ "apps": only(cat, "apps"), "apps_min": only(cat, "apps_min") }));
-    let one = catalog::with_mine(dir, one);
+    let listed = look_in_catalog(&dir.join("cache/pc-catalog.json"), |list| catalog::app_in_list(list, id).cloned());
+    let one = catalog::with_mine(dir, json!({ "apps": Vec::from_iter(listed) }));
     catalog::app(&one, id).cloned().unwrap_or(Value::Null)
 }
 
@@ -10411,7 +10407,10 @@ fn lacks_store_release(dir: &Path, repo: &str, data: &Value, age: u64) -> bool {
     if age < 600 {
         return false;
     }
-    let Some(cat) = catalog::list_on_disk(dir) else { return false };
+    let Some(mut cat) = catalog::list_on_disk(dir) else { return false };
+    // The list as the site sends it: its groups opened, and its repos written as the page asks for them.
+    catalog::take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
+    catalog::mark_hosts(&mut cat);
     let rels: Vec<Release> = serde_json::from_value(data.clone()).unwrap_or_default();
     behind_store(&rels, &store_tags(&cat, repo), age)
 }
@@ -15316,6 +15315,24 @@ mod tests {
         assert!(super::lacks_store_release(&d, "a/b", &f.data, f.age));
     }
 
+    /// A games list whose one game, at v1.1.0, is in a group for launchers from `min` on.
+    fn list_with_group(min: &str) -> serde_json::Value {
+        let game = serde_json::json!({ "id": "g", "host": "forgejo", "repo": "git.example.dev/a/b", "tag": "v1.1.0" });
+        serde_json::json!({ "apps": [], "apps_min": [{ "min": min, "apps": [game] }] })
+    }
+
+    #[test]
+    fn a_game_page_asks_again_for_a_game_in_a_group_this_launcher_is_new_enough_for() {
+        let (d, f) = page_releases("group-ours", Some(list_with_group(env!("CARGO_PKG_VERSION"))), 3600);
+        assert!(super::lacks_store_release(&d, "forgejo:git.example.dev/a/b", &f.data, f.age));
+    }
+
+    #[test]
+    fn a_game_page_does_not_ask_again_for_a_game_in_a_group_for_a_later_launcher() {
+        let (d, f) = page_releases("group-later", Some(list_with_group("99.0.0")), 3600);
+        assert!(!super::lacks_store_release(&d, "forgejo:git.example.dev/a/b", &f.data, f.age));
+    }
+
     #[test]
     fn a_game_page_without_a_games_list_on_disk_does_not_ask_again() {
         let (d, f) = page_releases("nolist", None, 3600);
@@ -17134,6 +17151,43 @@ mod tests {
             assert_eq!(Some(&cached_entry(&d, id)), catalog::app(&all, id), "{id}");
         }
         assert!(cached_entry(&d, "nope").is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A data folder whose games list on disk has one game in `apps` and two in `apps_min`: one in
+    /// a group for this launcher's version, one in a group for a later launcher.
+    fn grouped_list(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-grouped-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let ours = json!({ "min": env!("CARGO_PKG_VERSION"), "apps": [{ "id": "grouped", "repo": "g/p", "host": "gitlab" }] });
+        let later = json!({ "min": "99.0.0", "apps": [{ "id": "later", "repo": "me/later" }] });
+        let list = json!({ "apps": [{ "id": "plain", "repo": "me/plain" }], "apps_min": [later, ours] });
+        std::fs::write(d.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+        d
+    }
+
+    #[test]
+    fn one_entry_is_found_among_the_games_every_launcher_reads() {
+        let d = grouped_list("plain");
+        assert_eq!(cached_entry(&d, "plain")["repo"], "me/plain");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_entry_is_found_in_a_group_this_launcher_is_new_enough_for() {
+        let d = grouped_list("ours");
+        let all = cached_catalog(&app_in(&d, Library::default()));
+        let entry = cached_entry(&d, "grouped");
+        assert_eq!(entry["repo"], "gitlab:g/p");
+        assert_eq!(Some(&entry), catalog::app(&all, "grouped"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_entry_in_a_group_for_a_later_launcher_is_not_listed() {
+        let d = grouped_list("later");
+        assert!(cached_entry(&d, "later").is_null());
         let _ = std::fs::remove_dir_all(&d);
     }
 
