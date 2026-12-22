@@ -19,3 +19,6 @@ packaging/flatpak/.flatpak-builder/
 /result
 /result-*
 __pycache__/
+
+# Put there by the Mac test build (.github/workflows/mac-test.yml).
+/src-tauri/carried/
