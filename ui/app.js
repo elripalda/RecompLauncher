@@ -2628,8 +2628,16 @@ window.bannerApps = () => {
   const vis = new Set(visible().map((a) => a.id));
   // Six at the most (the site picks up to six for each system, and they change every day).
   const list = uniq(ids).map(byId).filter((a) => a && vis.has(a.id) && !a.soon && forOS(a) && (a.hero || a.cover)).slice(0, 6);
-  return list.length ? list : null;
+  if (!list.length) return null;
+  return S.os === 'ios' && ids === S.cat.banner ? bannerFill(list) : list;
 };
+// iOS with no list of its own on the website yet: the picks made for every system are mostly games
+// with no iPhone app, which left a banner of one. The best known here fill it up.
+function bannerFill(picked) {
+  const here = oneEach(visible().filter((a) => forOS(a) && !a.soon)).sort(byDl);
+  const lead = here.filter((a) => a.featured && (a.hero || a.cover)), wide = here.filter((a) => a.hero);
+  return uniq([...picked, ...lead, ...wide, ...here].map((a) => a.id)).map(byId).slice(0, 6);
+}
 // Ruben's own tag and line for a game on the banner, if he gave it one.
 window.bannerInfo = (id) => (S.cat && S.cat.bannerInfo && typeof S.cat.bannerInfo === 'object' && S.cat.bannerInfo[id]) || {};
 // Why a game is on the banner, in the player's language: the kind of pick the site made ("kind": Trending,

@@ -20,23 +20,34 @@ const t = (s) => s;
 const asks = (how) => ({ IOS: !!how, hands: () => how === 'store', inside: () => how === 'inside' });
 
 // ---------- Home ----------
-function featured(ios, banners, picked) {
+// The banner's games, from app.js: the phone's Home and Big Picture's first row both show these.
+function banner(os, banners) {
   const game = (id, dl, hero = true) => ({ id, downloads: dl, hero });
   const all = [game('a', 9), game('b', 8), game('c', 7), game('d', 6), game('e', 5), game('f', 4), game('g', 3)];
-  const src = cut(phone, '  function featured() {', '  function avatarBtn() {');
-  const f = new Function('pool', 'window', 'IOS', 'S', 'byDl', 'uniq', 'byId', `${src}\nreturn featured;`);
-  const by = Object.fromEntries(all.map((a) => [a.id, a]));
-  return f(() => all, { bannerApps: () => picked && picked.map((id) => by[id]) }, ios, { cat: { banners } }, (x, y) => y.downloads - x.downloads, (l) => [...new Set(l)], (id) => by[id])().map((a) => a.id);
+  const by = Object.fromEntries(all.map((a) => [a.id, a])), window = {};
+  const src = cut(app, 'function bannerIds(cat, os) {', "// Ruben's own tag and line for a game on the banner");
+  new Function('window', 'S', 'visible', 'forOS', 'byId', 'uniq', 'oneEach', 'byDl', src)(window, { os, cat: { banner: ['pc-only', 'e'], banners } },
+    () => [...all], () => true, (id) => by[id], (l) => [...new Set(l)], (l) => l, (x, y) => y.downloads - x.downloads);
+  const list = window.bannerApps();
+  return list && list.map((a) => a.id);
 }
 
 test('iOS without picks of its own fills the banner up, the website\'s picks first', () => {
-  assert.deepEqual(featured(true, { windows: ['x'] }, ['e']), ['e', 'a', 'b', 'c', 'd', 'f']);
-  assert.deepEqual(featured(true, undefined, null), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.deepEqual(banner('ios', { windows: ['b'] }), ['e', 'a', 'b', 'c', 'd', 'f']);
+  assert.deepEqual(banner('ios', undefined), ['e', 'a', 'b', 'c', 'd', 'f']);
 });
 
-test('iOS with picks of its own shows just those, and Android shows its picks as before', () => {
-  assert.deepEqual(featured(true, { ios: ['e', 'g'] }, ['e', 'g']), ['e', 'g']);
-  assert.deepEqual(featured(false, { windows: ['x'] }, ['e']), ['e']);
+test('iOS with picks of its own shows just those, and every other system shows its picks as before', () => {
+  assert.deepEqual(banner('ios', { ios: ['e', 'g'] }), ['e', 'g']);
+  assert.deepEqual(banner('android', { windows: ['b'] }), ['e']);
+  assert.deepEqual(banner('windows', { windows: ['b'] }), ['b']);
+});
+
+test('the phone\'s Home shows the banner\'s games, and the best known when there are none', () => {
+  const featured = (picked) => new Function('pool', 'window', 'byDl', 'uniq', 'byId', `${cut(phone, '  function featured() {', '  function avatarBtn() {')}\nreturn featured();`)(
+    () => [{ id: 'a', downloads: 1, hero: 1 }, { id: 'b', downloads: 2, hero: 1 }], { bannerApps: () => picked }, (x, y) => y.downloads - x.downloads, (l) => [...new Set(l)], (id) => id);
+  assert.deepEqual(featured(['x', 'y']), ['x', 'y']);
+  assert.deepEqual(featured(null), ['b', 'a']);
 });
 
 function rows(how) {
@@ -231,6 +242,19 @@ test('Settings on iOS: Storage and Ask After Playing, unless a store installs th
   assert.deepEqual(split('inside'), ['cat', 'stor']);
   assert.deepEqual(split('store'), ['cat']);
   assert.deepEqual(split(''), ['cat', 'stor']);
+});
+
+test('Storage before the first game: iOS says so, Android shows the game copies alone', () => {
+  const page = (ios, mine) => new Function('IOS', 'S', 'mine', `
+    const esc = (x) => x, t = (x) => x, tn = (n) => n, N_ = (x) => x, copiesLine = () => '', stor = (a) => a.id;
+    const total = 0, bytes = [], empty = (icon, html) => \`none:\${html}\`, panel = (key) => \`panel:\${key} \`, link = () => '';
+    ${cut(phone, '  const libNone = ', '  function libLine(')}
+    ${cut(phone, '    const storNone = ', '    const stor = (a, i)')}
+    return ({ ${cut(phone, '      stor: () =>', '      ease: () =>')} }).stor();`)(ios, { os: ios ? 'ios' : 'android' }, mine).trim();
+  assert.equal(page(true, []), 'none:Your games show up here once you get one.');
+  assert.equal(page(true, [{ id: 'a' }]), 'panel:stor');
+  assert.equal(page(false, []), 'panel:ezs');
+  assert.equal(page(false, [{ id: 'a' }]), 'panel:ezs panel:stor');
 });
 
 test('Settings on iOS: Copy Logs and Launcher Updates are there', () => {
