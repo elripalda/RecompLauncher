@@ -40,6 +40,11 @@ same saves have the same hash. The launcher remembers the hash it last agreed on
 - Only this PC changed: play; it goes up afterwards.
 - Both changed: the player picks. The other one is always kept as a copy.
 
+A copy the player puts back on purpose (an older cloud save, or one of this PC's own copies) counts
+as a change on this PC. Play keeps it and it goes up afterwards, unless the cloud's newest isn't the
+save this PC last agreed on: then both changed, and the player picks. Restoring the save this PC last
+agreed on makes the launcher forget that hash, so Play asks there too instead of replacing it.
+
 ## The account page
 
 With the website's sign-in cookie: `GET ?a=pcs`, `POST ?a=pc-remove {id}`, `GET ?a=cloud`,
