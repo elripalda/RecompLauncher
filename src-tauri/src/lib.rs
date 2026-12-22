@@ -3053,7 +3053,7 @@ async fn move_shortcuts(st: State<'_, App>, from: String, to: String) -> Res<usi
     let parts = shortcut_parts(&st, &to).await?;
     let to2 = to.clone();
     // Shortcut folders can be slow (a synced desktop): not on the async workers.
-    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, |menu| make_shortcut(&to2, &parts, menu, false)))
+    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, &to2, |menu| make_shortcut(&to2, &parts, menu, false)))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
     let all_gone = st.lib.lock().unwrap().note_moved_shortcuts(&from, &to, &moved.new, &moved.left);
