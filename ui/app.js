@@ -1469,8 +1469,9 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name) {
   if (wide && four) return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph">${esc(name)}</span>${four}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   // A wide tile shows the game's Grid picture: the website's wide picture, made with the game's
   // title in it, so the tile needs nothing drawn over it.
-  if (wide && a.grid) {
-    return `<div class="poster wide wgridp${lb ? ' local' : ''}"><span class="ph"></span><img class="wgrid" src="${esc(media(thumbOf(a.grid, 640)))}" alt="" loading="lazy" decoding="async">${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
+  const grid = wide ? gridOf(a) : '';
+  if (grid) {
+    return `<div class="poster wide wgridp${lb ? ' local' : ''}"><span class="ph"></span><img class="wgrid" src="${esc(media(thumbOf(grid, 640)))}" alt="" loading="lazy" decoding="async">${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   }
   if (wide) {
     // A game with no Grid picture yet: its art, blurred and darkened, with its logo in the middle
@@ -1684,13 +1685,22 @@ function logoOf(a) {
   const shown = byId(a.id) || a;
   return ownPic(shown, 'logo') ? shown.logo : '';
 }
+// The wide picture with the title in it, '' where a wide tile is made from the background instead. A
+// pack's catalog one is one of its games', so it gives way to a background of the pack's own. Every
+// place that draws a wide tile asks here.
+function gridOf(a) {
+  if (!isPackPage(a)) return a.grid || '';
+  const shown = byId(a.id) || a;
+  return ownPic(shown, 'hero') && !ownPic(shown, 'grid') ? '' : shown.grid || '';
+}
 // The covers a pack shows as its picture: its games', at most WALL_MAX different ones. [] when it has
 // a picture of its own for that spot, when fewer than two of its games have a cover, and for anything
 // that isn't a pack: there the usual picture shows. Every place that draws a pack asks here.
 // spot: 'cover' (a tall tile), 'grid' (a wide one) or 'hero' (the background), each with the
-// pictures that fill it, the way the page and the tiles fall back from one to the next.
+// pictures of its own that fill it: a wide tile is made from the background when there's no wide
+// picture. A cover fills neither, as the background it would bring back is one game's.
 const WALL_MAX = 8;
-const WALL_SPOTS = { cover: ['cover'], grid: ['grid', 'hero', 'cover'], hero: ['hero', 'cover'] };
+const WALL_SPOTS = { cover: ['cover'], grid: ['grid', 'hero'], hero: ['hero'] };
 function packWall(a, spot = 'cover') {
   if (!isPackPage(a)) return [];
   // Big Picture's lists hand over the catalog's own objects: byId puts the pictures that show on them.

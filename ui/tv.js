@@ -410,7 +410,7 @@
   const wideArt = (a) => (!a || !(a.hero || a.cover) ? '' : media(android() ? sharpOf(a.hero || a.cover, 460 * (TV.k || 1)) : thumbOf(a.hero || a.cover, 960)));
   // A game's Grid picture (the website's wide picture, made with the game's title in it), sized the
   // same way: on a wide tile it shows whole, with no name written over it.
-  const gridArt = (a) => (!a || !a.grid ? '' : media(android() ? sharpOf(a.grid, 460 * (TV.k || 1)) : thumbOf(a.grid, 960)));
+  const gridArt = (a) => { const grid = a ? gridOf(a) : ''; return !grid ? '' : media(android() ? sharpOf(grid, 460 * (TV.k || 1)) : thumbOf(grid, 960)); };
   // ---------- colour from the cover ----------
   // Each game's cover gives the page its colours: a light accent (buttons, the line over the
   // title, the glow) and a deep shade that tints the backdrop. Worked out once per cover from a

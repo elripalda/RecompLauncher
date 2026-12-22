@@ -99,7 +99,7 @@ function tile(a, wide) {
   const same = (x) => x;
   const c = vm.createContext({
     S: { library: {}, owned: {}, jobs: {}, missing: new Set() }, status: () => 'none', esc: same, t: same, tf: same, tn: same,
-    packWall: () => [], packFour: () => '', logoOf: (a) => a.logo || '', media: same, thumbOf: same, pct: () => 0, verGroup: () => null, easyTag: () => false, needsSetup: () => false, setupDone: () => true,
+    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', media: same, thumbOf: same, pct: () => 0, verGroup: () => null, easyTag: () => false, needsSetup: () => false, setupDone: () => true,
     isSaved: () => false, savedSoon: () => false, favMark: () => '', coverLabelPush: () => '', coverLabel: () => '', pic: (u) => `<img src="${u}">`,
     tileThumb: () => 160, fmtNum: same,
   });

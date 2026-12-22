@@ -58,6 +58,7 @@ const draw = (c, id = 'p') => {
     tv: pics(vm.runInContext("bp.poster(a, 'k')", c)).slice(1), tvWide: pics(vm.runInContext("bp.poster(a, 'k', '', 0, '', true)", c)).slice(1),
     tvBack: pics(vm.runInContext("bp.backdrop(a, 'game')", c)),
     phone: pics(vm.runInContext('ph.coverBox(a)', c)), phoneWide: pics(vm.runInContext('ph.wideBox(a)', c)),
+    phoneBack: vm.runInContext('ph.pageArt(a)', c),
   };
 };
 
@@ -128,6 +129,39 @@ test('a logo the player set keeps the wide tile as it was: their logo over the b
   assert.deepEqual(d.tile, FOUR, 'the tall tile has no logo on it');
 });
 
+test('a cover of its own alone leaves the wide tile and the background to the games\' covers', () => {
+  const own = [[{ project_cover: 'mine.jpg' }, {}, 'mine.jpg'], [{}, { arts: { p: { cover_file: 'my.png' } } }, 'file:my.png']];
+  for (const [art, options, cover] of own) {
+    const d = draw(load([pack(4, art)], options));
+    for (const place of ['tile', 'cover', 'tv', 'phone']) assert.deepEqual(d[place], [cover], place);
+    for (const place of ['wide', 'tvWide', 'phoneWide']) assert.deepEqual(d[place], FOUR, place);
+    for (const place of ['back', 'tvBack']) assert.deepEqual([...new Set(d[place])].sort(), FOUR, place);
+    assert.equal(d.phoneBack, '', 'the phone\'s page shows the wall');
+  }
+});
+
+test('a wide tile is made from the pack\'s own background, not the catalog\'s wide picture', () => {
+  const d = draw(load([pack(4, { project_hero: 'mine-hero.jpg' })]));
+  for (const place of ['wide', 'tvWide', 'phoneWide']) assert.deepEqual(d[place], ['mine-hero.jpg'], place);
+  assert.match(d.phoneBack, /mine-hero\.jpg$/);
+});
+
+test('a wide tile puts the pack\'s own logo over its own background', () => {
+  const d = draw(load([pack(4, { project_hero: 'mine-hero.jpg', project_logo: 'mine-logo.png' })]));
+  assert.deepEqual(d.wide, ['mine-hero.jpg', 'mine-logo.png']);
+});
+
+test('a background the player set makes the wide tile, over the project\'s wide picture too', () => {
+  const d = draw(load([pack(4, PROJECT)], { arts: { p: { hero_file: 'my-hero.png' } } }));
+  for (const place of ['wide', 'tvWide', 'phoneWide', 'back', 'tvBack']) assert.deepEqual(d[place], ['file:my-hero.png'], place);
+});
+
+test('a single game with a background of its own keeps the catalog\'s wide picture', () => {
+  const solo = { id: 's', name: 'Port', cover: 'game.jpg', hero: 'game-hero.jpg', grid: 'game-grid.jpg', project_hero: 'mine-hero.jpg' };
+  const d = draw(load([solo]), 's');
+  assert.deepEqual([d.wide, d.tvWide, d.phoneWide], Array(3).fill(['game-grid.jpg']));
+});
+
 test('project art for the logo alone doesn\'t stop the collage', () => {
   assert.deepEqual(draw(load([pack(4, { project_logo: 'mine-logo.png' })])).wide, FOUR);
 });
@@ -171,8 +205,8 @@ test('a single game keeps its logo', () => {
   everyLogo(logos({}, {}, 's'), 'solo-logo.png');
 });
 
-test('a wide tile with no wide picture writes the pack\'s name over its own background', () => {
-  const c = load([pack(4, { grid: '', project_hero: 'mine-hero.jpg' })]);
+test('a wide tile with no logo of its own writes the pack\'s name over its own background', () => {
+  const c = load([pack(4, { project_hero: 'mine-hero.jpg' })]);
   const html = c.poster(vm.runInContext("byId('p')", c), false, 0, true);
   assert.deepEqual(pics(html), ['mine-hero.jpg']);
   assert.match(html, /<span class="wname">Pack<\/span>/);

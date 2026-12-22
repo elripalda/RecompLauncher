@@ -22,7 +22,7 @@ function helpers(ui = {}) {
     img: (u) => `<img src="${u}">`,
     heroUrl: (a, css) => (a.hero ? 'M:' + a.hero + '@' + css : ''),
     easyDot: () => '',
-    packFour: () => '',
+    packFour: () => '', gridOf: (a) => a.grid || '',
     window: { devicePixelRatio: 1 },
   };
   vm.runInNewContext(phone.slice(start, end) + ';this.gridUrl = gridUrl; this.wideBox = wideBox;', ctx);

@@ -202,7 +202,7 @@
   // the site marks to push the art down sits above the picture rather than over its top (app.js).
   // Grid art: the website's wide picture of a game (920x430, its title in it), for wide tiles. A game
   // without one shows its background with its name over it (not with Covers Only on).
-  const gridUrl = (a, css = 240) => (a && a.grid ? media(sharpOf(a.grid, css)) : '');
+  const gridUrl = (a, css = 240) => { const grid = a ? gridOf(a) : ''; return grid ? media(sharpOf(grid, css)) : ''; };
   // A pack's collage in place of its cover, asked for at this screen's sharpness like any picture here.
   const fourBox = (a, css, spot) => packFour(a, css * Math.min(window.devicePixelRatio || 1, 3), spot);
   const wideBox = (a, cls = '', css = 240) => { const four = fourBox(a, css, 'grid'), g = four ? '' : gridUrl(a, css); return `<span class="ph-cover wide ${cls}"><i>${esc(a.name)}</i>${four || img(g || heroUrl(a, css))}${g || ui().hide_names ? '' : `<b class="cap" dir="auto">${esc(a.name)}</b>`}${easyDot(a)}</span>`; };
