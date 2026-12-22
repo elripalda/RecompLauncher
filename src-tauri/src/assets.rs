@@ -143,7 +143,7 @@ fn tool_build(name: &str, assets: &[Asset]) -> bool {
 }
 
 /// The files a build is guessed from when no list pattern names one: every file but the tools'.
-fn guessable(assets: &[Asset]) -> Vec<&Asset> {
+pub(crate) fn guessable(assets: &[Asset]) -> Vec<&Asset> {
     assets.iter().filter(|a| !tool_build(&a.name, assets)).collect()
 }
 

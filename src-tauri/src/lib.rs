@@ -271,6 +271,15 @@ fn plain_fallback(a: &assets::Asset, repo: &str, project_id: Option<u64>, sf: bo
     tarball && (!sf || checked) && catalog::own_download(repo, &a.browser_download_url, project_id)
 }
 
+/// The tarball an install takes when the release's AppImage won't unpack. The list's name isn't
+/// used: it names the AppImage, so it matches no tarball. Which files are the game's tools (its
+/// server) is told by the whole release: a lone server tarball would look like the game.
+fn plain_build(rel: &Release, repo: &str, arch: &str, sf: bool) -> Option<assets::Asset> {
+    let games = assets::guessable(&rel.assets).into_iter();
+    let tarballs: Vec<assets::Asset> = games.filter(|a| plain_fallback(a, repo, rel.project_id, sf)).cloned().collect();
+    assets::pick(&tarballs, "linux", arch, None).cloned()
+}
+
 pub struct App {
     dir: PathBuf,
     http: reqwest::Client,
@@ -947,8 +956,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         // release's tarball, when it has one. Never the AppImage as it is.
         Err(Error::Msg(m)) if m.starts_with(install::APPIMAGE_UNPACK) => {
             trail::note(format!("Install {id}: {}", m.trim_start_matches(install::APPIMAGE_UNPACK)));
-            let tarballs: Vec<assets::Asset> = rel.assets.iter().filter(|a| plain_fallback(a, &repo, rel.project_id, sf)).cloned().collect();
-            let tarball = file_for(&entry, &tarballs, os, arch).ok_or_else(|| Error::Msg(NO_PLAIN_BUILD.into()))?;
+            let tarball = plain_build(rel, &repo, arch, sf).ok_or_else(|| Error::Msg(NO_PLAIN_BUILD.into()))?;
             trail::note(format!("Install {id}: its AppImage didn't unpack, so {} instead", tarball.name));
             let _ = std::fs::remove_file(&got.file);
             asset = tarball;
@@ -17392,6 +17400,30 @@ mod tests {
     fn one_file_for_every_system_is_one_build() {
         let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game.zip", "browser_download_url": "" }] })).unwrap();
         assert!(both_builds(&json!({ "id": "game", "systems": ["windows", "linux"] }), &rel.assets, "x64").is_none());
+    }
+
+    /// What an install falls back on when the AppImage of a release with `names` won't unpack.
+    fn tarball_of(names: &[&str]) -> Option<String> {
+        let url = |n: &str| format!("https://github.com/me/game/releases/download/v1/{n}");
+        let files: Vec<Value> = names.iter().map(|n| json!({ "name": n, "browser_download_url": url(n) })).collect();
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": files })).unwrap();
+        plain_build(&rel, "me/game", "x64", false).map(|a| a.name)
+    }
+
+    #[test]
+    fn an_appimage_that_does_not_unpack_gives_way_to_the_linux_tarball() {
+        let names = ["Game-1.0-x86_64.AppImage", "Game-1.0-linux-x64.tar.gz", "Game-server-1.0-linux-x64.tar.gz", "Game-1.0-windows-x64.tar.gz"];
+        assert_eq!(tarball_of(&names).as_deref(), Some("Game-1.0-linux-x64.tar.gz"));
+    }
+
+    #[test]
+    fn a_windows_tarball_never_stands_in_for_the_appimage() {
+        assert_eq!(tarball_of(&["Game-1.0-x86_64.AppImage", "Game-1.0-windows-x64.tar.gz"]), None);
+    }
+
+    #[test]
+    fn a_server_tarball_never_stands_in_for_the_appimage() {
+        assert_eq!(tarball_of(&["Game-1.0-x86_64.AppImage", "Game-server-1.0-linux-x64.tar.gz"]), None);
     }
 
     fn both_of_two_regions() -> Option<(assets::Asset, assets::Asset)> {
