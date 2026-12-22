@@ -1,0 +1,92 @@
+// The game's own last error in the crash window, when the window has nothing else to say about the
+// crash: what the game printed as an error, or its very last line when that says what went wrong.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+const GUESS = 'That usually means it couldn\'t find your game files';
+
+// The crash window for one exit, with the game's log: its html, and the line it shows as the last error.
+async function crashWindow(code, secs, log, os = 'windows') {
+  let html = '';
+  const c = vm.createContext({
+    S: { library: { g: { name: 'Game', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os, version: '1.0.0' },
+    OS_NAME: { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
+    invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
+    modal: (h) => { html = h; return {}; },
+    troubleshootModal() {}, loadSetup: async () => {},
+    byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
+  });
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
+  const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
+  vm.runInContext(`${lines}\n${code_}`, c);
+  await c.crashModal({ id: 'g', code, secs, started: 0 });
+  const m = /<p class="fatal-line"><b>[^<]*<\/b><code>([^]*?)<\/code><\/p>/.exec(html);
+  return { html, error: m ? m[1] : '' };
+}
+
+// How games mark an error: the shapes in the logs of the crash reports.
+for (const line of [
+  '[ERROR] The runtime can\'t find the game\'s disc files in:',
+  '2026-12-08 14:21:33.523 ERROR: This is not a disc image.',
+  '[2026-12-15 01:14:39.675] [error] [core] [t59493] Cannot read rom/default.xex',
+  '[   0.273318] Core <Critical> core/core.cpp:Load:412: Failed to obtain loader',
+  'ninja: error: loading \'build.ninja\': The system cannot find the file specified.',
+  'STOP: this CPU lacks instruction sets the game\'s code uses: AVX',
+  '11:43:20 [crash] Game stopped because of an error (exefs/main is missing or unreadable',
+]) {
+  test(`its error line is shown: ${line.slice(0, 48)}`, async () => {
+    const { error } = await crashWindow(1, 0, ['starting', line, 'Open the settings to set the game up again.']);
+    assert.equal(error, line);
+  });
+}
+
+test('its very last line is shown when it says what went wrong', async () => {
+  const { error } = await crashWindow(1, 1, ['build: release', 'Cannot open disc: Operation not permitted (os error 1)']);
+  assert.equal(error, 'Cannot open disc: Operation not permitted (os error 1)');
+});
+
+test('with its own error shown, a stop at start isn\'t blamed on missing game files too', async () => {
+  assert.ok(!(await crashWindow(2, 0, ['No dump filename provided.'])).html.includes(GUESS));
+});
+
+test('a stop at start with nothing said still says it usually means missing game files', async () => {
+  const { html, error } = await crashWindow(2, 0, ['starting', 'vsync = true']);
+  assert.ok(html.includes(GUESS));
+  assert.equal(error, '');
+});
+
+for (const line of [
+  '[prep] left out: 0 already there, 4296 without their shaders, 0 failed to build',
+  'game copy: 0 of 745 files missing, 2 with another size',
+  '[2026-12-07 16:53:40.538] [warning] [krnl] [NtCreateFile] FAILED: path=\'d:\\main.gfx\'',
+  'shader cache not found, starting fresh',
+  'Proton: Error: unable to use parent for game drive, path',
+  '0024:err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.',
+  '[crash] The game crashed',
+]) {
+  test(`not taken for its last error: ${line.slice(0, 48)}`, async () => {
+    assert.equal((await crashWindow(1, 90, ['starting', line], 'linux')).error, '');
+  });
+}
+
+test('an error long before the end isn\'t its last one', async () => {
+  const log = ['[error] no gamepad', ...Array.from({ length: 12 }, (_, i) => `frame ${i} drawn`)];
+  assert.equal((await crashWindow(1, 90, log)).error, '');
+});
+
+test('a crash the window explains doesn\'t get another error line', async () => {
+  const { html, error } = await crashWindow(1, 90, ['VK_ERROR_DEVICE_LOST', '[error] no upload buffer']);
+  assert.ok(html.includes('Your graphics driver stopped responding'));
+  assert.equal(error, '');
+});
+
+test('a runtime\'s FATAL line still comes first', async () => {
+  const { error } = await crashWindow(70, 90, ['FATAL: gpu: unsupported logic op 1', '[error] audio stream closed']);
+  assert.equal(error, 'FATAL: gpu: unsupported logic op 1');
+});
