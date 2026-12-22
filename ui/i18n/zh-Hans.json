@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "{n}/{total} 分",
  "Unlock Sound": "解锁音效",
  "A short chime with each toast over the game.": "游戏上方每次弹出通知时播放一声短促的提示音。",
+ "Unlock Pop-Ups": "解锁弹出通知",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "游玩时在游戏上方显示这款游戏的解锁。关闭后解锁仍会计入，只有新等级、奖励或活动会弹出。",
  "No achievements for this game yet.": "这款游戏还没有成就。",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "有列表后会显示在这里。如需测试，请将列表以 <game id>.json 放入 achievements\\dev-lists 文件夹。",
  "That address isn't a hex number.": "该地址不是十六进制数。",

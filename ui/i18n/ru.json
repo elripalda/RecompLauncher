@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "Очки: {n} из {total}",
  "Unlock Sound": "Звук достижения",
  "A short chime with each toast over the game.": "Короткий звон при каждом уведомлении поверх игры.",
+ "Unlock Pop-Ups": "Уведомления о достижениях",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Показывать достижения этой игры поверх неё во время игры. Если выключить, они всё равно засчитываются, а появляются только новый уровень, награда или событие.",
  "No achievements for this game yet.": "Для этой игры пока нет достижений.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "Список появится здесь, как только он будет. Для проверки положите его в папку achievements\\dev-lists под именем <game id>.json.",
  "That address isn't a hex number.": "Этот адрес — не шестнадцатеричное число.",

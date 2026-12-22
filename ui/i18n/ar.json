@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "النقاط: {n} من {total}",
  "Unlock Sound": "صوت فتح الإنجاز",
  "A short chime with each toast over the game.": "رنّة قصيرة مع كل إشعار فوق اللعبة.",
+ "Unlock Pop-Ups": "إشعارات فتح الإنجاز",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "اعرض إنجازات هذه اللعبة فوقها أثناء اللعب. عند إيقافها تبقى الإنجازات محتسبة، ولا يظهر إلا مستوى جديد أو مكافأة أو حدث.",
  "No achievements for this game yet.": "لا توجد إنجازات لهذه اللعبة بعد.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "ستظهر قائمة لها هنا عند توفرها. للاختبار، ضع قائمة في مجلد achievements\\dev-lists باسم <game id>.json.",
  "That address isn't a hex number.": "هذا العنوان ليس رقمًا ست عشريًا.",

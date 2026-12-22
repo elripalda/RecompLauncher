@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "{n}/{total} điểm",
  "Unlock Sound": "Âm thanh mở khóa",
  "A short chime with each toast over the game.": "Một tiếng chuông ngắn kèm mỗi thông báo trên trò chơi.",
+ "Unlock Pop-Ups": "Thông báo mở khóa",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Hiện thành tựu của trò chơi này trên màn hình trò chơi khi bạn đang chơi. Khi tắt, chúng vẫn được tính, và chỉ hiện cấp mới, phần thưởng hoặc sự kiện.",
  "No achievements for this game yet.": "Trò chơi này chưa có thành tựu.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "Danh sách sẽ hiện ở đây khi có. Để thử, hãy đặt một danh sách vào thư mục achievements\\dev-lists với tên <game id>.json.",
  "That address isn't a hex number.": "Địa chỉ đó không phải số hex.",

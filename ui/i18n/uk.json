@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "Бали: {n} з {total}",
  "Unlock Sound": "Звук досягнення",
  "A short chime with each toast over the game.": "Короткий дзвін із кожним сповіщенням поверх гри.",
+ "Unlock Pop-Ups": "Сповіщення про досягнення",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Показувати досягнення цієї гри поверх неї під час гри. Якщо вимкнути, вони все одно зараховуються, а з'являються лише новий рівень, нагорода чи подія.",
  "No achievements for this game yet.": "Для цієї гри поки немає досягнень.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "Список з'явиться тут, щойно він буде. Для перевірки поклади його в папку achievements\\dev-lists як <game id>.json.",
  "That address isn't a hex number.": "Ця адреса — не шістнадцяткове число.",

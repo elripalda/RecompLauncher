@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "{n} dari {total} poin",
  "Unlock Sound": "Suara pencapaian",
  "A short chime with each toast over the game.": "Bunyi singkat di setiap notifikasi di atas game.",
+ "Unlock Pop-Ups": "Notifikasi pencapaian",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Tampilkan pencapaian game ini di atasnya saat kamu bermain. Jika dimatikan, pencapaian tetap dihitung, dan hanya level baru, hadiah, atau event yang muncul.",
  "No achievements for this game yet.": "Belum ada pencapaian untuk game ini.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "Daftarnya akan muncul di sini begitu ada. Untuk pengujian, taruh satu di folder achievements\\dev-lists sebagai <game id>.json.",
  "That address isn't a hex number.": "Alamat itu bukan angka hex.",

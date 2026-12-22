@@ -122,6 +122,8 @@
  "A shader (ReShade) and your own launch options are on. If it won't start, try once without them.": "Включени са шейдър (ReShade) и твоите опции за стартиране. Ако играта не тръгне, опитай веднъж без тях.",
  "A shader (ReShade) is on. If it won't start, try once without it.": "Включен е шейдър (ReShade). Ако играта не тръгне, опитай веднъж без него.",
  "A short chime with each toast over the game.": "Кратък звън при всяко известие върху играта.",
+ "Unlock Pop-Ups": "Известия при отключване",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Показвай отключените постижения над играта, докато играеш. Ако е изключено, те пак се броят, а се появяват само ново ниво, награда или събитие.",
  "A shortcut that starts it": "Пряк път, който я стартира",
  "A site took too long to answer. Try again in a minute.": "Сайтът се забави с отговора. Опитай отново след минута.",
  "A small card the first time a new version opens. Off: the notes stay in Settings → Changelog.": "Малка карта при първото отваряне на нова версия. Ако изключиш опцията, бележките остават в „Настройки“ → „Списък с промени“.",

@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "{n} / {total} puan",
  "Unlock Sound": "Başarım sesi",
  "A short chime with each toast over the game.": "Oyunun üzerindeki her bildirimle kısa bir çan sesi.",
+ "Unlock Pop-Ups": "Başarım bildirimleri",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Oynarken bu oyunda açtığın başarımları oyunun üzerinde göster. Kapalıyken yine sayılırlar ve yalnızca yeni bir seviye, ödül veya etkinlik görünür.",
  "No achievements for this game yet.": "Bu oyun için henüz başarım yok.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "Bir liste olduğunda burada görünür. Test için achievements\\dev-lists klasörüne <game id>.json olarak bir tane koyun.",
  "That address isn't a hex number.": "Bu adres onaltılık bir sayı değil.",

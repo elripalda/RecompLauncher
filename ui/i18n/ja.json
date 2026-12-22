@@ -2598,6 +2598,8 @@
  "{n} of {total} points": "{n}/{total} ポイント",
  "Unlock Sound": "解除サウンド",
  "A short chime with each toast over the game.": "ゲーム上の通知ごとに短いチャイムを鳴らします。",
+ "Unlock Pop-Ups": "解除のポップアップ",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "プレイ中、このゲームで解除した実績をゲームの上に表示します。オフにしても実績は記録され、新しいレベル、報酬、イベントだけが表示されます。",
  "No achievements for this game yet.": "このゲームにはまだ実績がありません。",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "リストができるとここに表示されます。テストするには、achievements\\dev-lists フォルダーに <game id>.json として置いてください。",
  "That address isn't a hex number.": "そのアドレスは 16 進数ではありません。",
