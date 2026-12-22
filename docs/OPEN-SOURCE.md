@@ -8,7 +8,7 @@ Almost every recomp stands on work that somebody else gave away. N64Recomp is op
 
 A project that takes from all of this and closes its own code gives nothing back. Nobody can learn from it, fix it, or keep it alive when its developer stops. That goes against what this community is built on, and the more projects close, the worse it gets for everyone.
 
-We make these projects because we love the games, and we share them for free. Open code shows that: anyone can see that a project is its developers' own work, and that no game files are in it.
+We make these projects because we love the games, and we share them for free. Open code shows that: anyone can check that a project is its developers' own work, and that no game files are in it.
 
 ## Players can see what they run
 
