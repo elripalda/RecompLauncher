@@ -23,6 +23,21 @@ jobs:
           while read -r name sha; do [ -n "$name" ] || continue
             mkdir -p "src/$name"; curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$sha" | tar xz -C "src/$name" --strip-components 1; ls "src/$name/ui" | head -3
           done < perf/pages.txt
+      - name: The simulators' own loader
+        continue-on-error: true
+        run: |
+          x=$(node "src/$(ls src | head -1)/tools/ios-sim/xcode.cjs" | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
+          sudo xcode-select -s "$x"; mkdir -p probe
+          xcrun -sdk iphonesimulator clang perf/probe.c -target arm64-apple-ios16.4-simulator -o probe/probe && codesign --force --sign - probe/probe
+          for rt in $(xcrun simctl list runtimes -j | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimes.filter(x=>x.isAvailable&&/iOS/.test(x.name)).map(x=>x.identifier).join(" ")'); do
+            id=$(xcrun simctl create probe com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max "$rt")
+            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" >/dev/null
+            { echo "== $rt"; xcrun simctl spawn "$id" "$PWD/probe/probe"; } 2>&1 | tee -a probe/found.txt
+            xcrun simctl shutdown "$id"
+          done
+          git config user.name tryout; git config user.email tryout@users.noreply.github.com
+          t=$(git hash-object -w probe/found.txt); t=$(printf '100644 blob %s\tfound.txt\n' "$t" | git mktree)
+          git push -f origin "$(git commit-tree "$t" -m Probe):refs/heads/claude/project-thread-anblte-ios-tabtry-probe"
       - name: Measure
         run: |
           set -eu
