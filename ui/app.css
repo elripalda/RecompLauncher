@@ -263,6 +263,8 @@ input.sw:disabled{opacity:.45;cursor:default}
 .con-row{display:flex;align-items:center;gap:7px;min-width:0}
 .con-row b{font-weight:700;overflow:hidden;text-overflow:ellipsis}
 .con-row small{opacity:.6;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+/* A pack's game: a long name shortens before its console does. */
+.con-row.game small{flex:none;max-width:50%}
 .con-row.con-rest{opacity:.7;font-weight:700}
 body.light .con-pop{background:#fff;color:#0C1420;border-color:rgba(14,22,38,.12);box-shadow:0 12px 28px rgba(14,22,38,.18)}
 body.nonames .tile .con-line{display:none}

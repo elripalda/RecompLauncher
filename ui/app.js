@@ -1527,9 +1527,10 @@ function tileBasedOn(a, conShown) {
   if (a.game) return `${DISC_S}<span>${esc(a.game)}</span>`;
   return conShown ? '' : `<span>${consoleHTML(a)}</span>`;
 }
-// The console line's list on the desktop (each edition, version or pack console): one floating box at
-// the line, as a tile clips what spills out of it. On hover, and on keyboard focus of the tile, so
-// the versions count the Games view's line gave up stays in reach without a mouse.
+// The console line's list on the desktop (each edition, version, or game or console of a pack): one
+// floating box at the line, inside the window, as a tile clips what spills out of it. On hover, and
+// on keyboard focus of the tile, so the versions count the Games view's line gave up stays in reach
+// without a mouse.
 function conPopShow(line) {
   let pop = document.getElementById('con-pop');
   const tip = line && line.querySelector('.con-tip');
@@ -1541,7 +1542,7 @@ function conPopShow(line) {
   pop.innerHTML = tip.innerHTML;
   pop.classList.toggle('eds', tip.classList.contains('eds'));
   document.body.append(pop);
-  pop.style.left = Math.max(8, r.left - 6) + 'px';
+  pop.style.left = Math.max(8, Math.min(r.left - 6, innerWidth - pop.offsetWidth - 8)) + 'px';
   pop.style.top = Math.max(8, r.top - pop.offsetHeight - 8) + 'px';
 }
 // The console line with a list on the tile that has keyboard or controller focus, if any, or the
@@ -1556,7 +1557,16 @@ function focusedConLine() {
 }
 // Off a tile's line, the focused tile (if any) keeps its list.
 const HOVER_LINES = '.tile .con-line.has-tip, .gp-name .con-line.has-tip';
-document.addEventListener('mouseover', (e) => conPopShow((e.target.closest && e.target.closest(HOVER_LINES)) || focusedConLine()));
+// The line whose list the pointer opens: the one it's on, or a pack's from anywhere on its tile.
+function hoveredConLine(el) {
+  if (!el.closest) return null;
+  const line = el.closest(HOVER_LINES);
+  if (line) return line;
+  const over = el.closest('.tile');
+  const games = over && over.querySelector('.con-tip.games');
+  return games && games.closest('.con-line');
+}
+document.addEventListener('mouseover', (e) => conPopShow(hoveredConLine(e.target) || focusedConLine()));
 document.addEventListener('focusin', () => conPopShow(focusedConLine()));
 // Scrolling closes a list opened by the mouse; a focused tile's list moves with it (a controller
 // focuses a tile before it scrolls the tile into view).
@@ -7052,7 +7062,7 @@ function pageSettings() {
         + row(t('Covers Only'), t('Hide the names under game covers in the Library and on Home.'), sw('hide_names', ui.hide_names, t('Covers Only'), 'ui-toggle'))
         + row(t('Show Versions Under Names'), t('The newest version of each recomp in the Catalog, and the version you have installed in the Library.'), sw('show_versions', ui.show_versions, t('Show Versions Under Names'), 'ui-toggle'))
         + row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cover_labels', ui.cover_labels, t('Console Labels on Covers'), 'ui-toggle'))
-        + row(t('Consoles Under Names'), t('A line under each game\'s name with its console. Point at it, or move to the game, for every edition, version or console of a pack. Off while Console Labels on Covers is on.'), sw('hide_tile_consoles', !ui.hide_tile_consoles, t('Consoles Under Names'), 'ui-toggle'))
+        + row(t('Consoles Under Names'), t('A line under each game\'s name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.'), sw('hide_tile_consoles', !ui.hide_tile_consoles, t('Consoles Under Names'), 'ui-toggle'))
         + row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.'), sw('game_names', ui.game_names, t('Show Game Names'), 'game-names'))
         + row(t('Show Game Media'), t('Every version of a game shows the same cover, background, logo and icon: the recommended version\'s. The versions list keeps each one\'s own icon, and pictures you picked yourself stay.'), sw('game_media', ui.game_media, t('Show Game Media'), 'ui-toggle'))
         // Linux: how the window is drawn, read when the launcher starts.

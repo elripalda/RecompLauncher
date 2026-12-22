@@ -53,7 +53,7 @@ function ctx(ui = {}) {
   return c;
 }
 // The names in a line's list, in order.
-const rowsOf = (html) => [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b>/g)].map((m) => m[1]);
+const rowsOf = (html) => [...html.matchAll(/<span class="con-row(?: game)?">[^]*?<b>([^<]+)<\/b>/g)].map((m) => m[1]);
 const run = (code, vars, ui) => vm.runInContext(code, Object.assign(ctx(ui), vars));
 // A tile's text in order (name, console line, its own line), tags dropped.
 const lineOf = (html, cls) => {
@@ -99,15 +99,18 @@ test('a pack on several consoles says how many, with their dots as a game in sev
   assert.match(html, /<span class="s">By Noah/);
 });
 
-test('a pack on several consoles lists their names on hover or focus', () => {
-  assert.deepEqual(rowsOf(run('tile(pack, {})', { pack })), ['PlayStation 2', 'Xbox 360']);
+test('a pack on several consoles lists its games on hover or focus, each with its console', () => {
+  const html = run('tile(pack, {})', { pack });
+  const rows = [...html.matchAll(/<span class="con-row game">.*?--c:([^"]+)".*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => m.slice(1));
+  assert.deepEqual(rows, [['#3d7dd8', 'Guitar Hero', 'PlayStation 2'], ['#5dc21e', 'Guitar Hero II (Xbox 360)', 'Xbox 360']]);
 });
 
-test('a pack whose games share one console says its name, with no list', () => {
+test('a pack whose games share one console says its name, and lists its games without repeating it', () => {
   const same = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2', name: 'Guitar Hero II' }] };
   const html = run('tile(same, {})', { same });
-  assert.equal(lineOf(html, 'con-line'), 'PlayStation 2');
-  assert.doesNotMatch(html, /con-tip|has-tip/);
+  assert.match(html, /<span class="con-name">PlayStation 2<\/span><span class="con-tip games"/);
+  assert.deepEqual(rowsOf(html), ['Guitar Hero', 'Guitar Hero II']);
+  assert.doesNotMatch(html, /<small>PlayStation 2/);
 });
 
 test('a pack with no known console has no console line', () => {
@@ -172,7 +175,7 @@ test('Big Picture puts the console line between a cover\'s name and its own line
 test('Big Picture\'s focused cover opens its list: it follows the cover the focus ring is on', () => {
   const html = tvPoster(pack);
   // The list sits in the cell right after the cover's button, where the stylesheet opens it for .f.
-  assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip" id="con-\d+">[^]*<span class="con-tip" role="tooltip">/);
+  assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip" id="con-\d+">[^]*<span class="con-tip games" role="tooltip">/);
   const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
   assert.match(css, /\.tv-poster:not\(\.f\)~\.tv-con \.con-tip\{[^}]*clip-path:inset\(50%\)/);
 });
@@ -249,19 +252,39 @@ test('Big Picture leaves the line off with the setting off', () => {
   assert.doesNotMatch(tvPoster(d3, { hide_tile_consoles: true }), /tv-con/);
 });
 
-test('a long list stops at eight rows and says how many more', () => {
-  const big = { id: 'big', name: 'Big Pack', origin: 'ps2', games: Array.from({ length: 12 }, (_, i) => ({ id: `g${i}`, name: `Game ${i}`, origin: `con${i}` })) };
+// The tile of a pack of `n` games on one console: how many its list names, and its last line.
+function packList(n) {
+  const big = { id: 'big', name: 'Big Pack', origin: 'ps2', games: Array.from({ length: n }, (_, i) => ({ id: `g${i}`, name: `Game ${i}` })) };
   const html = run('tile(big, {})', { big });
-  assert.equal((html.match(/<span class="con-row">/g) || []).length, 8);
-  assert.match(html, /<span class="con-row con-rest">\+4<\/span>/);
-  assert.match(html, /12 Consoles/);
+  const rest = html.match(/<span class="con-row con-rest">([^<]+)<\/span>/);
+  return { names: rowsOf(html), rest: rest ? rest[1] : '' };
+}
+
+test('a pack of five games lists all five', () => {
+  assert.deepEqual(packList(5), { names: ['Game 0', 'Game 1', 'Game 2', 'Game 3', 'Game 4'], rest: '' });
+});
+
+test('a pack of six games lists four, and the fifth line says two more', () => {
+  assert.deepEqual(packList(6), { names: ['Game 0', 'Game 1', 'Game 2', 'Game 3'], rest: '+2' });
+});
+
+test('a pack of 44 games lists four and says forty more', () => {
+  assert.deepEqual(packList(44), { names: ['Game 0', 'Game 1', 'Game 2', 'Game 3'], rest: '+40' });
+});
+
+test('a list of versions is cut by the same rule', () => {
+  const many = Array.from({ length: 6 }, (_, i) => ({ id: `v${i}`, name: `Version ${i}`, origin: 'n64' }));
+  const html = run('verGroup = () => ({ list: many }); discTile(zelda)', { zelda, many });
+  assert.equal(rowsOf(html).length, 4);
+  assert.match(html, /<span class="con-row con-rest">\+2<\/span>/);
 });
 
 test('a pack\'s game in two editions counts both consoles, each once', () => {
   const editions = [{ id: 'x', console: 'x360' }, { id: 'p', console: 'ps2' }];
   const mixed = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II', editions }] };
   const html = run('tile(mixed, {})', { mixed });
-  assert.deepEqual(rowsOf(html), ['PlayStation 2', 'Xbox 360']);
+  assert.deepEqual(rowsOf(html), ['Guitar Hero', 'Guitar Hero II']);
+  assert.match(html, /<small>Xbox 360 · PlayStation 2<\/small>/);
   assert.match(html, /2 Consoles/);
 });
 

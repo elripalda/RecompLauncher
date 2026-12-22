@@ -156,18 +156,56 @@ test('on the desktop, a pack\'s page opens its console names when its line has k
   const c = load([GDE]);
   const kick = c.consoleLine(c.byId('gde'), 'con-line', '', { page: true });
   assert.match(kick, /^<span class="con-line has-tip" tabindex="0">/);
-  const pop = { classList: { toggle() {} }, style: {}, setAttribute() {}, remove() {} };
+  const pop = { classList: { toggle() {} }, style: {}, offsetWidth: 150, setAttribute() {}, remove() {} };
   const tip = { innerHTML: kick.slice(kick.indexOf('role="tooltip">')), classList: { contains: () => false } };
   const focusedLine = { querySelector: () => tip, getBoundingClientRect: () => ({ top: 300, bottom: 320, left: 40 }) };
   focusedLine.closest = (sel) => (sel === '.gp-name .con-line.has-tip' ? focusedLine : null);
   const on = {};
   const shown = [];
   c.innerHeight = 900;
+  c.innerWidth = 1440;
   c.document = { activeElement: focusedLine, getElementById: () => null, createElement: () => pop, body: { append: (x) => shown.push(x) }, addEventListener: (name, f) => { on[name] = f; } };
   vm.runInContext(app.slice(app.indexOf('function conPopShow('), app.indexOf('function tile(')), c);
   on.focusin();
   assert.deepEqual(shown, [pop]);
   assert.match(pop.innerHTML, /PlayStation 2[^]*Xbox 360/);
+});
+
+// The floating list app.js opens for a line at `left`, when the pointer goes over `target`.
+function pointAt(target, line, { left = 40, width = 200 } = {}) {
+  const c = load([GDE]);
+  const pop = { classList: { toggle() {} }, style: {}, offsetWidth: width, offsetHeight: 100, setAttribute() {}, remove() {} };
+  const on = {};
+  const shown = [];
+  line.getBoundingClientRect = () => ({ top: 300, bottom: 320, left });
+  Object.assign(c, { innerHeight: 900, innerWidth: 1000 });
+  c.document = { activeElement: null, getElementById: () => null, createElement: () => pop, body: { append: (x) => shown.push(x) }, addEventListener: (name, f) => { on[name] = f; } };
+  vm.runInContext(app.slice(app.indexOf('function conPopShow('), app.indexOf('function tile(')), c);
+  on.mouseover({ target });
+  return shown[0];
+}
+// A tile's line, and the tile around it as the pointer finds it from its cover.
+function coverOf(kind) {
+  const tip = { innerHTML: 'the list', classList: { contains: () => false } };
+  const line = { querySelector: () => tip };
+  tip.closest = () => line;
+  const around = { querySelector: () => (kind === 'games' ? tip : null) };
+  return { line, cover: { closest: (sel) => (sel === '.tile' ? around : null) } };
+}
+
+test('pointing anywhere at a pack\'s tile opens its games', () => {
+  const { line, cover } = coverOf('games');
+  assert.equal(pointAt(cover, line).innerHTML, 'the list');
+});
+
+test('pointing at another game\'s cover opens nothing: its list opens from its line', () => {
+  const { line, cover } = coverOf('versions');
+  assert.equal(pointAt(cover, line), undefined);
+});
+
+test('a list at the window\'s right edge stays inside it', () => {
+  const { line, cover } = coverOf('games');
+  assert.equal(pointAt(cover, line, { left: 950, width: 300 }).style.left, '692px');
 });
 
 test('on the desktop, a pack\'s page has that line above its name', () => {
@@ -200,7 +238,7 @@ test('a pack on one console has no list on its page', () => {
   assert.doesNotMatch(vm.runInContext(`(() => { ${fn(tv, 'conChip')} return conChip(byId('p')); })()`, c), /data-f|con-tip/);
 });
 
-test('a pack\'s page names every console, past the eight a tile\'s list stops at', () => {
+test('a pack\'s page names every console, however many there are', () => {
   const c = load([pack('p', '', Array.from({ length: 12 }, (_, i) => 'con' + i))]);
   assert.equal(c.consoleLine(c.byId('p'), 'con-line', '', { page: true }).match(/class="con-row"/g).length, 12);
 });
@@ -210,7 +248,7 @@ test('a pack on many consoles shows three dots, and its count has no "+N"', () =
   const line = c.consoleLine(c.byId('p'));
   const dots = line.match(/<span class="con-dots">(.*?)<\/span>/)[1];
   assert.equal(dots.match(/class="con-dot"/g).length, 3);
-  assert.match(line, /<span class="con-name">12 Consoles<\/span><span class="con-tip"/);
+  assert.match(line, /<span class="con-name">12 Consoles<\/span><span class="con-tip games"/);
 });
 
 test('Console Labels on Covers: a pack on several consoles wears no one console\'s label', () => {

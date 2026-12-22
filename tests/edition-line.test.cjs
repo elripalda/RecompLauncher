@@ -108,6 +108,15 @@ test('after an edition is picked, the list puts it first as your edition and say
   assert.match(tip, /<span class="con-row con-hint">To play another, use &quot;…&quot; → Change Edition…<\/span>/);
 });
 
+test('a list of editions that is cut keeps the one played, wherever it comes in the release', () => {
+  const c = setUp();
+  const games = Array.from({ length: 6 }, (_, i) => ({ id: 'e' + i, name: 'Edition ' + i, console: i === 5 ? 'switch' : 'ps4', ...(i ? { edition_of: 'e0' } : {}) }));
+  c.S.gameSets.d3 = { games, editions: { e0: 'e5' } };
+  const html = run(c, 'tile(a, {})');
+  assert.deepEqual(rows(html), ['Nintendo Switch / Your edition', 'PlayStation 4 / Edition 0', 'PlayStation 4 / Edition 1', 'PlayStation 4 / Edition 2']);
+  assert.match(html, /<span class="con-row con-rest">\+2<\/span>/);
+});
+
 test('a game on two consoles that isn\'t one game in editions keeps #1578\'s line', () => {
   const html = run(setUp({ picked: true }), 'tile(duo, {})');
   assert.equal(text(lineOnly(html, 'con-line')), 'Nintendo Switch +1');
