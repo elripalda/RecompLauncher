@@ -459,6 +459,7 @@ html.ios .ph-grid.long .ph-gcard{content-visibility:visible}
 .ph-about p{font-size:14px;line-height:1.55;color:var(--mut);user-select:text;-webkit-user-select:text}
 .ph-about p+p{margin-top:10px}
 /* Your play time: small boxes, three then two to a row. */
+.ph-playbox:empty{display:none}
 .ph-play{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .ph-play>div{grid-column:span 2}
 .ph-play>div:nth-child(n+4){grid-column:span 3}
@@ -1248,14 +1249,14 @@ html.ios .ph-btn.wide.ph-achsign{width:calc(100% - var(--ol) - var(--or))}
 .ph-gpt .tags .ph-tag{height:auto;padding:0;border-radius:0;background:none;color:var(--acc);font:800 10.5px/1.4 var(--ff);letter-spacing:.11em;text-transform:uppercase}
 .ph-gpt .tags .ph-tag+.ph-tag::before{content:"·";margin-right:8px;opacity:.7}
 /* Play time: one panel with dividers, like the launcher's */
-.ph-gpb>.ph-play{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--p2);border:1px solid var(--edge);overflow:hidden}
-.ph-gpb>.ph-play>div,.ph-gpb>.ph-play>div:nth-child(n+4){grid-column:auto;background:none;border:0;border-radius:0;padding:11px 12px;border-left:1px solid var(--edge)}
-.ph-gpb>.ph-play>div:nth-child(3n+1){border-left:0}
-.ph-gpb>.ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
-.ph-gpb>.ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
+.ph-playbox>.ph-play{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--p2);border:1px solid var(--edge);overflow:hidden}
+.ph-playbox>.ph-play>div,.ph-playbox>.ph-play>div:nth-child(n+4){grid-column:auto;background:none;border:0;border-radius:0;padding:11px 12px;border-left:1px solid var(--edge)}
+.ph-playbox>.ph-play>div:nth-child(3n+1){border-left:0}
+.ph-playbox>.ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
+.ph-playbox>.ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
 /* Only the time played (no session counted yet): one box across the row, not one cell and an empty filler beside it. */
-.ph-gpb>.ph-play.one{grid-template-columns:1fr}
-.ph-gpb>.ph-play.one::after{display:none}
+.ph-playbox>.ph-play.one{grid-template-columns:1fr}
+.ph-playbox>.ph-play.one::after{display:none}
 /* What's In It: the recomp's features as one even list with their icons, after About */
 .ph-win{display:flex;flex-direction:column;gap:8px}
 .ph-win h2{font:700 17px var(--ff);margin:0}

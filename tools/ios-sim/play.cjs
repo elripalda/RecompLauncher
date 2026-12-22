@@ -86,7 +86,7 @@ async function start() {
     gone = pid() ? 0 : gone + 1;
     if (gone > 30) return { gone };
     const s = await control.evalIn(at, steps.PROBE, {}, 3000);
-    return s && s.booted ? s : null;
+    return s && (s.booted || s.bigScreen) ? s : null;
   });
   if (up && up.gone) say('        it closed as it started');
   return up && !up.gone ? up : null;
@@ -155,6 +155,9 @@ async function get(id) {
   const from = Date.now();
   await page('layer("gp").querySelector(\'[data-act="install"][data-id="\' + args.id + \'"]\').click(); await sleep(2500);', { id });
   shot(`${id}-getting`);
+  // One with several games in it says which first, and waits for a yes.
+  const several = await page('const w = [...document.querySelectorAll(".scrim")].find((s) => s.querySelector(".pack-list")); if (!w) return 0; const n = w.querySelectorAll(".pack-list li").length; w.querySelector(".btn.main").click(); await sleep(1500); return n;');
+  if (several) say(`        it says it has ${several} games in it`);
   let last = '', put = false;
   const have = await until(`${id} to be installed`, GET_WAIT, async () => {
     const s = await page('const j = S.jobs[args.id], last = S.recent.find((r) => r.id === args.id); return { have: !!S.library[args.id], phase: j ? j.phase : last ? last.phase : "", msg: last && last.msg || "", window: inFront() };', { id });
@@ -172,29 +175,39 @@ async function get(id) {
   return check(fs.existsSync(docs('Applications', `${id}.app`)), 'its files are in the launcher\'s own folder');
 }
 
+// The full Big Picture, up to the game's page there.
+async function bigPicture(id) {
+  await page('const sp = await stylePage(); if (styleNow() !== "full") await styleTap(sp, "full"); layer("sp").querySelector(\'[data-act="tv"]\').click(); await tvUp(); if (!S.settings.data_asked) await sleep(1000);', {}, 60000);
+  await page('await tvSection("library"); await gameOpen(args.id); await settle();', { id }, 60000);
+  shot(`${id}-big`);
+}
+
 // Play, until the game is on the screen and has stayed there.
-async function play(id) {
-  const was = pid();
+async function play(id, big = false) {
+  const name = big ? `${id}-big` : id;
+  const was = pid(), button = big ? 'tvFind(\'[data-tvact="play"]\')' : 'layer("gp").querySelector(\'[data-act="play"][data-id="\' + args.id + \'"]\')';
   // The page goes away under the question, so it isn't waited for.
-  page('layer("gp").querySelector(\'[data-act="play"][data-id="\' + args.id + \'"]\').click(); await sleep(400);', { id }, 5000).catch(() => {});
+  page(`${button}.click(); await sleep(400);`, { id }, 5000).catch(() => {});
   await sleep(450);
-  shot(`${id}-starting`);
+  shot(`${name}-starting`);
   let now = await until('iOS to open it again as the game', 20, () => { const p = pid(); return p && p !== was ? p : 0; });
   check(now, 'iOS opens the launcher again by itself, as the game');
   if (!now) { sim(['launch', udid, bundle], { mayFail: true, timeout: 120000 }); now = await until('the game to start', 20, pid); }
   await sleep(4000);
-  shot(`${id}-playing`);
+  shot(`${name}-playing`);
   await sleep(14000);
-  shot(`${id}-playing-later`);
+  shot(`${name}-playing-later`);
   const s = session();
   const runs = check(now && pid() === now && s && s.state === 'on', `${id} runs and stays up`, { pid: pid(), started: now, session: s });
   await sleep(12000);
-  shot(`${id}-playing-30s`);
+  shot(`${name}-playing-30s`);
   return runs;
 }
 
 // The launcher after a game: where Play was pressed, with the time that was played.
-async function back(id, ran) {
+const time = {};
+async function back(id, ran, big = false) {
+  const name = big ? `${id}-big` : id;
   // Closed the way a player closes one: left first, then swept away.
   sim(['launch', udid, 'com.apple.Preferences'], { mayFail: true });
   await sleep(2500);
@@ -202,10 +215,12 @@ async function back(id, ran) {
   await sleep(800);
   if (!check(await start(), 'after a game the launcher starts as itself')) return;
   await sleep(2500);
-  shot(`${id}-back`);
-  const s = await page('const g = S.library[args.id] || {}; return { page: window.phoneTop(), secs: g.played_secs || 0, last: g.last_played || 0, sheet: isOn("sheet") ? squash(layer("sheet").innerText).slice(0, 300) : "" };', { id });
-  check(s.page === id, 'on the page Play was pressed on', s);
-  if (ran) check(s.secs >= 10 && s.last > 0 && !s.sheet, `and knows it was played (${s.secs} s)`, s);
+  shot(`${name}-back`);
+  const s = await page('const g = S.library[args.id] || {}, tv = tvAt(); return { page: bigScreen() ? (tv.view === "game" ? tv.arg : "") : window.phoneTop(), big: bigScreen(), secs: g.played_secs || 0, last: g.last_played || 0, box: bigScreen() ? "" : squash((layer("gp").querySelector("[data-playbox]") || {}).innerText || ""), sheet: isOn("sheet") ? squash(layer("sheet").innerText).slice(0, 300) : "" };', { id });
+  check(s.page === id && s.big === big, big ? 'in Big Picture, on the page Play was pressed on' : 'on the page Play was pressed on', s);
+  const secs = s.secs - (time[id] || 0);
+  time[id] = s.secs;
+  if (ran) check(secs >= 10 && s.last > 0 && !s.sheet && !(s.secs >= 60 && /under a minute/i.test(s.box)), `and knows it was played (${secs} s)`, s);
   else say(`        it says: ${s.sheet || 'nothing'}`);
   if (s.sheet) await page('window.phoneBack(); await settle();');
 }
@@ -240,19 +255,35 @@ async function main() {
     const st = await page('return await window.iosGames.look();');
     if (!check(st && st.part === true, 'it has the part that runs games', st)) return;
     if (!(await setUp())) return;
+    const played = new Set();
     for (const id of games) {
       say(`---- ${id}`);
       try {
         if (!(await get(id))) continue;
         const ran = await play(id);
         await back(id, ran);
+        if (ran) played.add(id);
       } catch (e) {
         check(false, `${id}: ${e.message}`);
         shot(`${id}-stopped`);
         await start();
       }
     }
-    await page('await toTabs(); await openTab("library"); await settle();');
+    // Once more from the full Big Picture, with the last that ran: a player with a controller lands
+    // back there.
+    const again = [...played].pop();
+    if (again) {
+      say(`---- ${again}, from Big Picture`);
+      try {
+        await bigPicture(again);
+        await back(again, await play(again, true), true);
+      } catch (e) {
+        check(false, `Big Picture: ${e.message}`);
+        shot('big-stopped');
+      }
+      await start();
+    }
+    await page('await toTabs(); await openTab("library"); await settle();', {}, 60000);
     shot('library');
     const first = await page('return Object.keys(S.library)[0] || "";');
     if (first) { await page('window.phoneGame(args.id); await until(() => isOn("gp"), 8000, "its page"); await settle();', { id: first }); await uninstall(first); }

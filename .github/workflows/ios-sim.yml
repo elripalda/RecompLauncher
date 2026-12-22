@@ -174,7 +174,7 @@ jobs:
         id: play
         timeout-minutes: 40
         continue-on-error: true
-        run: node tools/ios-sim/play.cjs --app "${{ steps.app.outputs.path }}" --out "$RUNNER_TEMP/play" --games "gen1recomp,techmino,dusklight"
+        run: node tools/ios-sim/play.cjs --app "${{ steps.app.outputs.path }}" --out "$RUNNER_TEMP/play" --games "gen1recomp,dusklight,techmino"
 
       # Right away: the tour takes an hour.
       - name: Publish how the games went

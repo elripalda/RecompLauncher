@@ -20,7 +20,7 @@ test('it explains Score next to Points, here and in Big Picture', () => {
 });
 
 test("a game's page lists its achievements, under Play, and redraws when they come in", () => {
-  assert.match(phone, /\$\{playBox\(a\)\}\r?\n\s*<div class="ph-achbox" data-achbox="\$\{id\}">\$\{achBox\(a\)\}<\/div>/);
+  assert.match(phone, /\$\{playBox\(a\)\}<\/div>\r?\n\s*<div class="ph-achbox" data-achbox="\$\{id\}">\$\{achBox\(a\)\}<\/div>/);
   assert.match(phone, /\[data-achbox\]/);
   assert.match(phone, /case 'ach-all': return achAllSheet\(id\);/);
 });
