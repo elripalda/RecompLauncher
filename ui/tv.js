@@ -2268,6 +2268,7 @@
     const a = byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
     if (!a) return pageHome();
     const g = S.library[id];
+    if (!g && window.readUnlisted) window.readUnlisted(a);
     const shots = g ? S.shots[id] : null;
     if (g && !shots) loadShots(id).then(() => TV.on && TV.view === 'game' && draw(true));
     if (S.mods[id] === undefined) loadMods(id);

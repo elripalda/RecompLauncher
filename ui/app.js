@@ -960,7 +960,7 @@ function hiddenModal() {
 let IDX = { key: '', cat: null, ids: new Map(), titles: new Map() };
 function index() {
   const apps = all();
-  const key = apps.length + '|' + Object.keys(S.library).length + '|' + Object.keys(S.builds || {}).length + '|' + (S.gameSetsV || 0) + '|' + (S.supV || 0);
+  const key = apps.length + '|' + Object.keys(S.library).length + '|' + Object.values(S.builds || {}).filter(Boolean).length + '|' + (S.gameSetsV || 0) + '|' + (S.supV || 0);
   if (IDX.cat !== S.cat || IDX.key !== key) {
     // A recomp that is one game in several editions wears the edition played (games.js).
     for (const a of apps) wearEdition(a);
@@ -1193,7 +1193,7 @@ function sideBySide(list) {
   }
   return out;
 }
-const forOS = (a) => (a.systems || []).includes(S.os) || !!(a.assets && a.assets[S.os]) || !!S.builds[a.id] || viaProton(a);
+const forOS = (a) => (a.systems || []).includes(S.os) || !!(a.assets && a.assets[S.os]) || !!S.builds[parentId(a.id)] || viaProton(a);
 // On Linux with Proton on, a recomp with only a Windows version plays through Proton.
 const viaProton = (a) => S.os === 'linux' && !!S.settings.proton && ((a.systems || []).includes('windows') || !!(a.assets && a.assets.windows));
 // A Windows build to fall back on (through Proton on Linux).
@@ -1226,7 +1226,7 @@ async function useProton(id) {
   } catch (e) { fail(e); }
 }
 // The systems a recomp has a build for, in a fixed order.
-const runsOn = (a) => ['windows', 'linux', 'macos'].filter((k) => (a.systems || []).includes(k) || !!(a.assets && a.assets[k]) || (k === S.os && !!S.builds[a.id]));
+const runsOn = (a) => ['windows', 'linux', 'macos'].filter((k) => (a.systems || []).includes(k) || !!(a.assets && a.assets[k]) || (k === S.os && !!S.builds[parentId(a.id)]));
 // Runs On. On Linux: native builds, Linux or Proton, or Windows only, kept between launches.
 // Android: ones that also have an Android version, for playing on a phone too.
 const RUNS_LINUX = [['', N_('Any')], ['linux', N_('Linux (native)')], ['proton', N_('Linux or Proton')], ['winonly', N_('Windows only')], ['android', 'Android']];
@@ -3192,6 +3192,7 @@ function pageGame(id) {
   if (!a && S.library[id]) a = libApp(S.library[id]);
   if (!a) return S.cat ? `<div class="page"><div class="empty"><h2>${esc(t('This recomp isn\'t listed anymore'))}</h2><button type="button" class="btn" data-go="discover">${esc(t('Back to Catalog'))}</button></div></div>` : `<div class="loading">${esc(t('Loading…'))}</div>`;
   const inst = S.library[id];
+  if (!inst && window.readUnlisted) window.readUnlisted(a);
   if (S.mods[id] === undefined) loadMods(id);
   if (inst && S.setup[id] === undefined) loadSetup(id);
   // Console first, with its colour dot, then the genre: the same line the website and Big Picture show.
@@ -7898,7 +7899,8 @@ async function loadCatalog(force, asked) {
     const urls = uniq(S.cat.apps.filter((a) => S.library[a.id]).flatMap((a) => [thumbOf(catalogArt(a, 'cover'), tileThumb()), catalogArt(a, 'hero') || '', catalogArt(a, 'logo')]).filter(Boolean).map(webUrl)).filter((u) => /^https?:/.test(u));
     if (urls.length) setTimeout(() => invoke('prefetch_images', { urls }).catch(() => {}), 15000);
     // The list says there's no version for this system: check the releases themselves.
-    // Only for entries that don't say which systems they're for: the list's own answer is trusted.
+    // Only for entries that don't say which systems they're for: the rest are asked about when their
+    // page opens (unlisted.js).
     const ask = S.cat.apps.filter((a) => a.repo && !a.soon && !(a.systems || []).length && !(a.assets && Object.keys(a.assets).length)).map((a) => a.id);
     if (ask.length) invoke('build_check', { ids: ask }).then((b) => { S.builds = Object.assign({}, S.builds, b); if (Object.values(b).some(Boolean)) { render(true); if (window.tvRefresh) window.tvRefresh(); } }).catch(() => {});
   } catch (e) {
@@ -8017,6 +8019,7 @@ async function loadRels(repo, force) {
     // release only it has would read "No build for your system": the tab asks again.
     S.updInfo = {};
     statusChanged = archived !== previous;
+    if (window.askUnlisted) window.askUnlisted(repo);
   } catch (e) {
     // Offline, or GitHub's limit: what it had stays, and the tab says this one couldn't be read.
     S.rels[repo] = { list: had.list || [], error: String(e), archived: previous, key };

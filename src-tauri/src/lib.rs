@@ -10998,6 +10998,14 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
         .collect())
 }
 
+/// Whether installing a recomp finds a build for `os`, by the same rule (`file_for`): in the release
+/// the store let out, or in the newest one.
+fn has_build_for(entry: &Value, rels: &[Release], os: &str, arch: &str) -> bool {
+    let builds = |r: &Release| file_for(entry, &r.assets, os, arch).is_some();
+    let store = catalog_tag_for(entry, os).and_then(|t| rels.iter().find(|r| !r.draft && same_tag(&r.tag_name, &t)));
+    store.is_some_and(&builds) || catalog::latest(rels).is_some_and(&builds)
+}
+
 /// Recomps the catalog lists without a version for this system: does their latest release have
 /// one after all? id -> true for the ones that do. Answered from the release info on disk (any
 /// age); only recomps never looked at before are asked for, a few per launch, one at a time.
@@ -11024,10 +11032,7 @@ async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String
             None => continue,
         };
         let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
-        let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-        if let Some(r) = catalog::latest(&rels) {
-            out.insert(id.clone(), assets::pick(&r.assets, os, arch, pattern).is_some());
-        }
+        out.insert(id.clone(), has_build_for(entry, &rels, os, arch));
     }
     Ok(out)
 }
@@ -17958,6 +17963,41 @@ mod tests {
     fn a_server_for_linux_beside_a_windows_game_is_no_linux_build() {
         let rel: Release = serde_json::from_value(json!({ "tag_name": "v1", "assets": [{ "name": "Game-windows.zip", "browser_download_url": "" }, { "name": "Game-server-linux.tar.gz", "browser_download_url": "" }] })).unwrap();
         assert!(file_for(&json!({ "id": "game", "systems": ["windows"] }), &rel.assets, "linux", "x64").is_none());
+    }
+
+    /// Releases, newest first, each with its tag and files.
+    fn releases_of(list: &[(&str, &[&str])]) -> Vec<Release> {
+        let files = |names: &[&str]| names.iter().map(|n| json!({ "name": n, "browser_download_url": "" })).collect::<Vec<_>>();
+        list.iter().map(|(tag, names)| serde_json::from_value(json!({ "tag_name": tag, "assets": files(names) })).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_build_the_list_does_not_name_yet_is_there_for_linux_and_mac() {
+        let entry = json!({ "id": "game", "systems": ["windows"] });
+        let rels = releases_of(&[("v2", &["Game-windows.zip", "Game-linux-x64.tar.gz", "Game-macos-arm64.zip"])]);
+        assert!(has_build_for(&entry, &rels, "linux", "x64"));
+        assert!(has_build_for(&entry, &rels, "macos", "arm64"));
+    }
+
+    #[test]
+    fn a_file_that_names_no_system_is_no_build_for_one_the_list_leaves_out() {
+        let entry = json!({ "id": "game", "systems": ["windows"] });
+        let rels = releases_of(&[("v2", &["Game.zip"])]);
+        assert!(!has_build_for(&entry, &rels, "linux", "x64"), "Install refuses it too");
+        assert!(has_build_for(&json!({ "id": "game" }), &rels, "linux", "x64"), "a recomp listed for no system at all");
+    }
+
+    #[test]
+    fn a_windows_file_the_list_does_not_name_is_no_build() {
+        let entry = json!({ "id": "game", "systems": ["linux"] });
+        assert!(!has_build_for(&entry, &releases_of(&[("v2", &["Game-windows.zip", "Game-linux.tar.gz"])]), "windows", "x64"));
+    }
+
+    #[test]
+    fn the_release_the_store_let_out_counts_when_a_newer_one_has_no_build() {
+        let rels = releases_of(&[("v3", &["Game-windows.zip"]), ("v2", &["Game-windows.zip", "Game-linux.tar.gz"])]);
+        assert!(has_build_for(&json!({ "id": "game", "systems": ["windows"], "tag": "v2" }), &rels, "linux", "x64"));
+        assert!(!has_build_for(&json!({ "id": "game", "systems": ["windows"], "tag": "v3" }), &rels, "linux", "x64"), "a build the project stopped making");
     }
 
     #[test]
