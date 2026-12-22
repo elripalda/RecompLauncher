@@ -113,9 +113,11 @@ async function readDisk() {
   if (!setupOpen()) for (const id of Object.keys(S.setup)) if (!shown.includes(id)) forgetSetup(id);
   S.updInfo = {};
   loadPc();
-  const pages = shown.filter((id) => S.library[id]).flatMap((id) => [rereadSetup(id), loadMods(id, true), loadShots(id)]);
+  const pages = shown.filter((id) => S.library[id]).flatMap((id) => [rereadSetup(id), rereadLooks(id), loadMods(id, true), loadShots(id)]);
   const shots = S.allShots ? loadAllShots() : null;
-  await Promise.all([loadOwned(), loadEasy(true), loadPlugins(), loadLibs(), shots, ...pages]);
+  const saves = S.view === 'saves' ? loadSavesAll() : null;
+  const tvSaves = window.tvSavesAllAgain ? window.tvSavesAllAgain() : null;
+  await Promise.all([loadOwned(), loadEasy(true), loadPlugins(), loadLibs(), shots, saves, tvSaves, ...pages]);
 }
 
 // Everything from the website, once the new list is in. Nothing waits for it: each part draws
@@ -123,7 +125,10 @@ async function readDisk() {
 function readSite() {
   const shown = gamesOnScreen();
   forgetGames(shown, [S.reports, S.info, S.modList, S.gb, S.allSt]);
-  for (const id of shown) if (S.reports[id] !== undefined) loadReports(id);
+  for (const id of shown) {
+    if (S.reports[id] !== undefined) loadReports(id);
+    rereadInfo(id);
+  }
   // Read again as they're shown (relsFor), with the list they had until then.
   for (const r of Object.values(S.rels)) r.key = '';
   COUNTS.at = 0;
@@ -144,7 +149,6 @@ function readAccount() {
   loadMyReports();
   loadBetas();
   if (window.achStatusAgain) window.achStatusAgain();
-  if (S.view === 'saves') loadSavesAll();
   if (window.tvSavesAgain) window.tvSavesAgain();
   for (const id of gamesOnScreen()) if (S.saves[id]) loadSaves(id);
 }

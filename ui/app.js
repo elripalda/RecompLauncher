@@ -2229,6 +2229,16 @@ async function loadInfo(id) {
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
+// The same for a game whose page is up: what it shows stays until the new answer is in.
+async function rereadInfo(id) {
+  if (S.info[id] === undefined || S.info[id] === 'loading') return;
+  let found;
+  try { found = await invoke('game_info', { id }); } catch (e) { return; }
+  if (!found) return;
+  S.info[id] = found;
+  if (S.view === 'game' && S.arg === id) refreshGame();
+  if (window.tvRefresh) window.tvRefresh();
+}
 // Screenshots from the recomp's own page, in an even grid; a click shows one big.
 function devShots(a) { return (Array.isArray(a.screenshots) ? a.screenshots : []).filter((u) => /^https:\/\//.test(u)); }
 function shotsCard(a) {
@@ -5432,6 +5442,17 @@ async function loadLooks(id) {
   await Looks.ready;
   if (S.view === 'game' && S.arg === id && S.tab === 'looks') refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+}
+// The same for a game whose page is up: its Looks tab stays as it is until the new answer is in,
+// and the shader picked in the window stays picked (setLook may still be saving it).
+async function rereadLooks(id) {
+  if (!S.looks[id] || S.looks[id] === 'loading') return;
+  let found;
+  try { found = await invoke('looks_info', { id }); } catch (e) { return; }
+  const li = S.looks[id];
+  if (!li || li === 'loading') return;
+  const picked = 'look' in li ? { look: li.look, amount: li.amount } : {};
+  Object.assign(li, found, picked);
 }
 function forgetLooks(id) {
   if (S.looks[id] !== 'loading') delete S.looks[id];

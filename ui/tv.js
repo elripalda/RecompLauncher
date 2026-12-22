@@ -2039,12 +2039,9 @@
     loadSaveStatus(saveIdOf(id));
     if (TV.on && TV.view === 'gsaves' && TV.arg === id) draw(true);
   }
-  // The saves on screen, asked again (refresh.js).
-  window.tvSavesAgain = () => {
-    if (!TV.on) return;
-    if (TV.view === 'gsaves') loadGameSaves(TV.arg);
-    if (TV.view === 'saves') readSavesAll();
-  };
+  // The saves on screen, read again (refresh.js): a game's asks the cloud, the overview is this PC's.
+  window.tvSavesAgain = () => { if (TV.on && TV.view === 'gsaves') loadGameSaves(TV.arg); };
+  window.tvSavesAllAgain = () => (TV.on && TV.view === 'saves' ? readSavesAll() : null);
   // The desktop's next steps as this page's actions. Reporting a problem stays in the desktop view.
   const TV_STEP = { 'acc-signin': 'account', 'saves-cloud': 'gs-cloud', 'saves-sync': 'gs-sync', 'saves-place': 'gs-place' };
   // The status, as the item that leads the page.
