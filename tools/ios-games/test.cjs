@@ -53,9 +53,15 @@ const hostPid = () => Number((/^(\d+) /.exec(read(docs('host-ready.txt'))) || []
 
 let asked = 0;
 async function launcherUp(secs = 90) {
-  const p = await until('the launcher to be up', secs, () => { const h = hostPid(); return h && h === pid() ? h : 0; });
+  // One that iOS stopped as it started isn't waited for all that time.
+  let gone = 0;
+  const p = await until('the launcher to be up', secs, () => {
+    const now = pid();
+    gone = now ? 0 : gone + 1;
+    return gone > 60 ? -1 : now && now === hostPid() ? now : 0;
+  });
   asked = 0;
-  return p;
+  return p > 0 ? p : 0;
 }
 async function start() {
   sim(['launch', udid, APP], { mayFail: true, timeout: 240000 });
