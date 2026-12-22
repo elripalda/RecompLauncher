@@ -7707,7 +7707,8 @@ async function refreshState() {
   const before = S.settings;
   const st = await invoke('get_state');
   // A setting the player changed while the core answered is newer than the answer. Settings another
-  // read brought in meanwhile aren't the player's change.
+  // read brought in meanwhile aren't the player's change. A change must replace S.settings to be
+  // seen here, not write into it.
   const edited = !S.settingsMissing && S.settings !== before && S.settings !== S.settingsRead;
   const settings = edited ? S.settings : st.settings || S.settings;
   if (!edited) S.settingsRead = settings;
@@ -9886,7 +9887,7 @@ async function steamRemoveAll(launcher, restart) {
     const [, n, self] = String(r).split(':');
     const games = Number(n) || 0;
     // The launcher turned sync off itself, so it doesn't put them back.
-    S.settings.steam_sync = false;
+    S.settings = Object.assign({}, S.settings, { steam_sync: false });
     if (self === '1') await saveUi({ in_steam: false }, true);
     if (games) toast(tn(games, '1 game removed from Steam.', '{n} games removed from Steam.'));
     else toast(t('RecompLauncher is out of your Steam library.'));
