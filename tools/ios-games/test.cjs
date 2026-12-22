@@ -324,11 +324,19 @@ async function menuOver(game) {
   };
   await make('pad');
   check(/pad view:1/.test(heard()), 'a controller is there', heard());
-  await make('tap a', 'tap b');
-  check(/saw a 1\n/.test(heard()) && /told b 1\n/.test(heard()), 'the game feels it both ways', heard());
+  await make('tap a', 'tap b', 'tap down');
+  check(/saw a 1\n/.test(heard()) && /told b 1\n/.test(heard()) && /saw down 1\n/.test(heard()), 'the game feels it both ways', heard());
+  const longest = async () => {
+    await make('wait');
+    return said(game).match(/waited \d+ ms/g).pop();
+  };
+  await longest();
+  await wait(1100);
+  say(`        ${game} by itself: ${await longest()} for a frame`);
   from = said(game).length;
   await make('hold view');
-  await wait(1100);
+  await wait(2500);
+  say(`        ${game} as its menu opens: ${await longest()} for a frame`);
   shot(`${game}-menu`);
   check(heard().includes('paused\n'), 'holding View opens the menu, and the game is paused', heard());
   await make('free view', 'tap down');
@@ -336,7 +344,7 @@ async function menuOver(game) {
   await make('tap b');
   await wait(600);
   check(heard().includes('active\n'), 'B closes it, and the game goes on', heard());
-  check(!/told b 1|saw a 1/.test(heard()), 'the game felt none of that', heard());
+  check(!/told b 1|saw a 1|saw down 1/.test(heard()), 'the game felt none of that', heard());
   shot(`${game}-menu-closed`);
   from = said(game).length;
   await make('tap a', 'tap b');

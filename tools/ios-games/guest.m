@@ -26,6 +26,11 @@ static GCControllerButtonInput *button(NSString *name) {
     NSDictionary *paths = @{ @"view": @"buttonOptions", @"rb": @"rightShoulder", @"a": @"buttonA", @"b": @"buttonB", @"down": @"dpad.down" };
     return [pad.extendedGamepad valueForKeyPath:paths[name]];
 }
+// The cross is one part with four sides, which can't be pressed one by one.
+static void press(NSString *name, float value) {
+    if ([name isEqualToString:@"down"]) [pad.extendedGamepad.dpad setValueForXAxis:0 yAxis:-value];
+    else [button(name) setValue:value];
+}
 static void connectPad(void) {
     pad = [GCController controllerWithExtendedGamepad];
     method_setImplementation(class_getClassMethod(GCController.class, @selector(controllers)), imp_implementationWithBlock(^NSArray *(id me) { return @[pad]; }));
@@ -34,9 +39,16 @@ static void connectPad(void) {
     say([NSString stringWithFormat:@"pad view:%d a:%@", button(@"view") != nil, NSStringFromClass([button(@"a") class])]);
 }
 static void lookAtPad(void) {
-    static BOOL was;
-    BOOL is = button(@"a").isPressed;
-    if (is != was) say([NSString stringWithFormat:@"saw a %d", was = is]);
+    static BOOL a, down;
+    if (button(@"a").isPressed != a) say([NSString stringWithFormat:@"saw a %d", a = !a]);
+    if (button(@"down").isPressed != down) say([NSString stringWithFormat:@"saw down %d", down = !down]);
+}
+// The longest the game went without a frame since the last time it was asked.
+static double lastFrame, longest;
+static void frame(void) {
+    double now = CACurrentMediaTime();
+    if (lastFrame) longest = MAX(longest, now - lastFrame);
+    lastFrame = now;
 }
 
 @interface MetalView : UIView
@@ -79,6 +91,7 @@ static void lookAtPad(void) {
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (void)draw {
     lookAtPad();
+    frame();
     id<CAMetalDrawable> to = ((CAMetalLayer *)self.view.layer).nextDrawable;
     if (!to) return;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -129,9 +142,13 @@ static void begin(UIWindow *window) {
         if ([what isEqualToString:@"exit"]) exit(0);
         if ([what isEqualToString:@"pad"]) connectPad();
         NSArray<NSString *> *words = [what componentsSeparatedByString:@" "];
-        if ([words[0] isEqualToString:@"hold"] || [words[0] isEqualToString:@"tap"]) [button(words[1]) setValue:1];
-        if ([words[0] isEqualToString:@"free"]) [button(words[1]) setValue:0];
-        if ([words[0] isEqualToString:@"tap"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [button(words[1]) setValue:0]; });
+        if ([words[0] isEqualToString:@"hold"] || [words[0] isEqualToString:@"tap"]) press(words[1], 1);
+        if ([words[0] isEqualToString:@"free"]) press(words[1], 0);
+        if ([words[0] isEqualToString:@"tap"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ press(words[1], 0); });
+        if ([what isEqualToString:@"wait"]) {
+            say([NSString stringWithFormat:@"waited %d ms", (int)(longest * 1000)]);
+            longest = 0;
+        }
         if ([what isEqualToString:@"back"]) [NSClassFromString(@"RLGuest") performSelector:NSSelectorFromString(@"goBack")];
     }];
 }
