@@ -69,7 +69,7 @@ const MOVES = {
   ],
   full: [
     ['along Home\'s row', 12, KEY + 'for (let i = 0; i < args.n; i++) { key(i % 12 < 6 ? "ArrowRight" : "ArrowLeft"); await sleep(420); }'],
-    ['open a game, go back', 10, 'const ids = Object.keys(S.library); await tvSection("library"); await sleep(900); for (let i = 0; i < args.n; i++) { await gameOpen(ids[i % ids.length]); await sleep(900); tvBack(); await sleep(900); }'],
+    ['open a game, go back', 10, 'const ids = Object.keys(S.library); await tvSection("library"); await sleep(900); for (let i = 0; i < args.n; i++) { await gameOpen(ids[i % ids.length]); await sleep(900); tvBack(); await sleep(900); await until(() => tvAt().view === "library" && !!tvFind(".tv-tab"), 8000, "the Library to be back"); }'],
     ['Home to Library and back', 10, 'for (let i = 0; i < args.n; i++) { await tvSection("home"); await sleep(800); await tvSection("library"); await sleep(800); }'],
     ['Catalog: 14 rows down, a game, back', 3, KEY + 'for (let i = 0; i < args.n; i++) { await tvSection("discover"); await sleep(900); for (let j = 0; j < 14; j++) { key("ArrowDown"); await sleep(140); } await sleep(500); key("Enter"); await sleep(1100); tvBack(); await sleep(1100); await tvSection("home"); await sleep(800); }'],
   ],
