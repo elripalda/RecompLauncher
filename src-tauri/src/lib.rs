@@ -10407,7 +10407,10 @@ fn lacks_store_release(dir: &Path, repo: &str, data: &Value, age: u64) -> bool {
     if age < 600 {
         return false;
     }
-    let Some(cat) = catalog::list_on_disk(dir) else { return false };
+    let Some(mut cat) = catalog::list_on_disk(dir) else { return false };
+    // The list as the site sends it: its groups opened, and its repos written as the page asks for them.
+    catalog::take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
+    catalog::mark_hosts(&mut cat);
     let rels: Vec<Release> = serde_json::from_value(data.clone()).unwrap_or_default();
     behind_store(&rels, &store_tags(&cat, repo), age)
 }
@@ -15310,6 +15313,24 @@ mod tests {
     fn a_game_page_asks_again_when_the_games_list_on_disk_names_a_newer_release() {
         let (d, f) = page_releases("newer", Some(serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }] })), 3600);
         assert!(super::lacks_store_release(&d, "a/b", &f.data, f.age));
+    }
+
+    /// A games list whose one game, at v1.1.0, is in a group for launchers from `min` on.
+    fn list_with_group(min: &str) -> serde_json::Value {
+        let game = serde_json::json!({ "id": "g", "host": "forgejo", "repo": "git.example.dev/a/b", "tag": "v1.1.0" });
+        serde_json::json!({ "apps": [], "apps_min": [{ "min": min, "apps": [game] }] })
+    }
+
+    #[test]
+    fn a_game_page_asks_again_for_a_game_in_a_group_this_launcher_is_new_enough_for() {
+        let (d, f) = page_releases("group-ours", Some(list_with_group(env!("CARGO_PKG_VERSION"))), 3600);
+        assert!(super::lacks_store_release(&d, "forgejo:git.example.dev/a/b", &f.data, f.age));
+    }
+
+    #[test]
+    fn a_game_page_does_not_ask_again_for_a_game_in_a_group_for_a_later_launcher() {
+        let (d, f) = page_releases("group-later", Some(list_with_group("99.0.0")), 3600);
+        assert!(!super::lacks_store_release(&d, "forgejo:git.example.dev/a/b", &f.data, f.age));
     }
 
     #[test]
