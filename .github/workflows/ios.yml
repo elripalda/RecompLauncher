@@ -47,8 +47,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The names say what each file is for: an iPhone's never opens in Xcode's Simulator, whose own
+  # comes from ios-sim.yml.
   ipa:
-    name: iOS test IPA (${{ matrix.runner }})
+    name: iPhone app (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -60,11 +62,11 @@ jobs:
           # whose tools give the tab bar (plugins/ios-frame) iOS 27's Liquid Glass, and on each
           # older iOS the bar that iOS has.
           - runner: xcode-27
-            artifact: RecompLauncher-ios-test
+            artifact: iPhone-RecompLauncher
           # The same app from a runner with Xcode 26: the one to install if Xcode 27's doesn't build,
           # doesn't start, or GitHub has no Mac with it free (it gives up on a job after 15 minutes).
           - runner: macos-26
-            artifact: RecompLauncher-ios-test-macos-26
+            artifact: iPhone-RecompLauncher-spare
     steps:
       - uses: actions/checkout@v6
 
@@ -139,7 +141,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: ${{ matrix.artifact }}-for-AltStore-or-SideStore
           path: ${{ steps.ipa.outputs.path }}
           retention-days: 7
 
@@ -195,7 +197,7 @@ jobs:
       - if: steps.signed.outputs.path != ''
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}-signed
+          name: ${{ matrix.artifact }}-signed-for-our-iPhones
           path: ${{ steps.signed.outputs.path }}
           retention-days: 7
 

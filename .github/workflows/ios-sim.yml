@@ -157,15 +157,24 @@ jobs:
           lipo -info "$app/$exe"
           codesign -dv "$app" 2>&1 || true
           echo "path=$app" >> "$GITHUB_OUTPUT"
-          # Zipped with its folder, so it unpacks to an .app that can be dropped on a simulator.
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/RecompLauncher-simulator.zip"
+          # Zipped in a folder, with how to open it beside it.
+          box="$RUNNER_TEMP/RecompLauncher for Simulator"
+          mkdir -p "$box"
+          ditto "$app" "$box/RecompLauncher.app"
+          printf '%s\n' \
+            'This one is for the Simulator on a Mac with an Apple chip. It does not go on an iPhone.' '' \
+            '1. In Xcode, choose Xcode > Open Developer Tool > Simulator.' \
+            '2. In Simulator, choose File > Open Simulator and pick an iPhone or iPad.' \
+            '3. Drag RecompLauncher.app from this folder onto the simulated screen.' \
+            '4. Open RecompLauncher from its Home Screen.' > "$box/How to Open.txt"
+          ditto -c -k --keepParent "$box" "$RUNNER_TEMP/RecompLauncher-Simulator.zip"
 
-      # The same app, to try by hand in Xcode's Simulator on a Mac with an Apple chip: unzip it and
-      # drag it onto a simulator's window. Kept before the tour, which takes an hour.
+      # The same app, to try by hand in Xcode's Simulator on a Mac with an Apple chip. Kept before the
+      # tour, which takes an hour.
       - uses: actions/upload-artifact@v4
         with:
-          name: RecompLauncher-simulator-app-${{ matrix.image }}
-          path: ${{ runner.temp }}/RecompLauncher-simulator.zip
+          name: Simulator-RecompLauncher-${{ matrix.image == 'xcode-27' && 'iOS-27' || 'iOS-26' }}
+          path: ${{ runner.temp }}/RecompLauncher-Simulator.zip
           retention-days: 7
 
       # First-time setup, Get, Play, back and Uninstall with real games, on one simulator. Before the
