@@ -135,3 +135,16 @@ test('the folders that are dropped are the ones written longest ago', () => {
   assert.deepEqual(publish.commits(dir).map((c) => c.sha), ['bbbb222', 'aaaa111']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('what the games\' test said is kept, on a page with its pictures', { skip }, async (t) => {
+  const r = repos(t);
+  const from = path.join(r.dir, 'play');
+  fs.mkdirSync(from);
+  fs.writeFileSync(path.join(from, 'result.txt'), 'NOT OK  the launcher starts\n1 NOT OK\n');
+  fs.writeFileSync(path.join(from, '01-no-start.jpg'), 'a picture');
+  await send(r, from, 'abc1234', 'play-macos-15', '2026-12-21T06:00:00.000Z');
+  assert.match(show(r, 'abc1234/play-macos-15/result.txt'), /^NOT OK {2}the launcher starts\n/);
+  const page = show(r, 'abc1234/play-macos-15/index.md');
+  assert.match(page, /NOT OK {2}the launcher starts/);
+  assert.match(page, /01-no-start\.jpg/);
+});

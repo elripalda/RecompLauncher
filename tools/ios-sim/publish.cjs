@@ -72,10 +72,18 @@ function readme(dir) {
   return lines.join('\n') + '\n';
 }
 
-// A tour that never ran still leaves a page saying so, so a missing folder never means "passed".
+// The page the README links to, for a test that doesn't write its own (the games'): what it said,
+// then its pictures. One that never ran still leaves a page saying so, so a missing folder never
+// means "passed".
 function stub(from, run) {
   fs.mkdirSync(from, { recursive: true });
   if (fs.existsSync(path.join(from, 'index.md'))) return;
+  if (fs.existsSync(path.join(from, 'result.txt'))) {
+    const said = fs.readFileSync(path.join(from, 'result.txt'), 'utf8').trim();
+    const pictures = fs.readdirSync(from).filter((f) => /\.(png|jpg)$/.test(f)).sort();
+    fs.writeFileSync(path.join(from, 'index.md'), ['# What worked', '', '```', said, '```', '', ...pictures.map((f) => `### ${f}\n\n<img src="${f}" width="300">\n`)].join('\n'));
+    return;
+  }
   const kept = fs.readdirSync(from).filter((f) => !f.startsWith('.')).map((f) => `\`${f}\``).join(', ');
   const text = `# iPhone simulator tour: it never ran\n\nThe job stopped before any simulator was started (the build, most likely).${run ? ` [The run's log](${run}) says where.` : ''}${kept ? ` Kept here: ${kept}.` : ''}\n`;
   fs.writeFileSync(path.join(from, 'index.md'), text);
