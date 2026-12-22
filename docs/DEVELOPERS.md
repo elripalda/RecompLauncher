@@ -16,9 +16,10 @@ RecompLauncher can set your recomp up for the player. They drop in their disc im
 checked and set up, change your video settings on the game's page, and press Play. They never
 open a config file or your own launcher.
 
-All of it comes from one file you write, `recomplauncher.json`. Your recomp doesn't have to
-change: the launcher only does what a player would do by hand. It edits your settings file,
-passes command-line arguments and starts your executable.
+All of it comes from one file you write, `recomplauncher.json`. [Any launcher can use
+it](#any-launcher-can-use-this-file), not only this one. Your recomp doesn't have to change: the
+launcher only does what a player would do by hand. It edits your settings file, passes
+command-line arguments and starts your executable.
 
 It has four parts. Add the ones your game needs: a game that reads the player's disc while it
 runs is completely set up without a `prepare` step.
@@ -52,6 +53,22 @@ your name there.
 
 Launch takes about ten minutes. Before any of them, your releases need to install cleanly, which
 most already do: see [Releases that install cleanly](#releases-that-install-cleanly).
+
+## Any launcher can use this file
+
+`recomplauncher.json` has our name because it started here, but it isn't only for us. The format
+is open: any launcher or tool may read the file in your release and set up your game with it.
+Nobody has to ask us.
+
+It already works that way. [Quiver](https://github.com/QuiverLauncher/quiver-launcher), another
+launcher, reads the same file and uses it for its own Easy Setup, with our full support. You add
+the file once, and players of both launchers get the setup.
+
+The file doesn't tie your recomp to RecompLauncher either. It sits next to your program, and your
+recomp still runs without any launcher.
+
+Once the format has settled, we plan to give it a neutral name and move its documentation to a
+repo that we share with other launchers, so that it belongs to the whole community.
 
 ## Releases that install cleanly
 
