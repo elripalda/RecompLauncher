@@ -24,9 +24,16 @@ function post(port, token, body, timeoutMs) {
   });
 }
 
+// What test control says to a request that didn't arrive whole in time (src-tauri/src/test_control/http.rs).
+const TOO_LATE = 'The request took too long to arrive.';
+
 // One of test control's tools. Answers with what the tool gave; throws what it said went wrong.
 async function call(at, tool, args, timeoutMs = 30000) {
-  const res = await post(at.port, at.token, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args || {} } }, timeoutMs);
+  const message = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args || {} } };
+  let res = await post(at.port, at.token, message, timeoutMs);
+  // A Mac still busy starting its simulator can bring a request too late. It was turned away before
+  // the tool ran, so asking again is safe.
+  for (let i = 0; i < 3 && res && res.error && res.error.message === TOO_LATE; i++) res = await post(at.port, at.token, message, timeoutMs);
   if (!res) throw new Error('test control gave no answer');
   // A request it turned away before the tool ran (a wrong token, say).
   if (res.error) throw new Error(res.error.message || JSON.stringify(res.error));
