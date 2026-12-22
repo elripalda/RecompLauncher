@@ -33,6 +33,8 @@ impl CheckFile {
 /// files; any other copy is its one file.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct CopyCheck {
+    /// Empty for a record from before they were kept: that copy is read once more.
+    #[serde(default)]
     pub files: Vec<CheckFile>,
     pub crc32: String,
 }
@@ -1718,6 +1720,28 @@ mod tests {
         std::fs::write(d.join("library.json"), b"{broken").unwrap();
         assert!(Library::load(&d).installed.is_empty());
         assert!(d.join("library.broken.json").is_file());
+    }
+
+    #[test]
+    fn a_copy_check_without_its_files_loads_and_counts_as_not_read() {
+        let d = std::env::temp_dir().join(format!("rl-lib-old-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let copy = d.join("game.iso");
+        std::fs::write(&copy, b"disc bytes").unwrap();
+        let read = CheckFile::stamp(&copy).unwrap();
+        let saved = serde_json::json!({ "format": crate::library_convert::FORMAT, "installed": { "z": {
+            "id": "z", "name": "Z", "tag": "v1", "path": d.join("Z"), "played_secs": 40,
+            "input_checks": { "game": { "path": read.path, "size": read.size, "modified": read.modified, "crc32": "0011aabb" } }
+        } }, "settings": { "library_dir": d, "setup_done": true } });
+        std::fs::write(d.join("library.json"), saved.to_string()).unwrap();
+
+        let l = Library::load(&d);
+        assert!(!d.join("library.broken.json").exists());
+        let z = &l.installed["z"];
+        assert_eq!((z.name.as_str(), z.tag.as_str(), z.played_secs), ("Z", "v1", 40));
+        assert_eq!(z.input_checks["game"].still(&[copy]), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A data folder with a library of one game, "z", saved the usual way.

@@ -23,15 +23,11 @@
 //! covered every installed game while it was on, without changing their mode. With it on, each
 //! installed game takes it as its own mode, so nothing changes for the player now that installed
 //! games go by their mode alone.
-//!
-//! Format 5: a copy read whole (`input_checks.<id>`) keeps the files it was read from: one for a
-//! file, or a sheet's data tracks. Before, it kept only the picked file, so a .cue was remembered
-//! by the .cue alone and hashed as the .cue itself.
 
 use serde_json::Value;
 
 /// The format this launcher writes.
-pub const FORMAT: u32 = 5;
+pub const FORMAT: u32 = 4;
 
 /// A program the player picked (`Installed::exe_rules`): the launcher never picks again over it.
 const PLAYER_PICK: u64 = u8::MAX as u64;
@@ -49,35 +45,9 @@ pub fn to_current(v: &mut Value) -> bool {
         two_roads(v);
         one_way_inputs(v);
     }
-    if from < 5 {
-        checks_as_files(v);
-    }
     skip_all_is_each_games(v);
     v["format"] = FORMAT.into();
     true
-}
-
-/// Format 4 -> 5: a copy read whole becomes the files it was read from. See the top of this file.
-fn checks_as_files(v: &mut Value) {
-    let Some(games) = v.get_mut("installed").and_then(Value::as_object_mut) else { return };
-    for g in games.values_mut() {
-        let Some(checks) = g.get_mut("input_checks").and_then(Value::as_object_mut) else { continue };
-        for check in checks.values_mut() {
-            let Some(check) = check.as_object_mut() else { continue };
-            if check.contains_key("files") {
-                continue;
-            }
-            let Some(path) = check.remove("path") else { continue };
-            let mut file = serde_json::Map::new();
-            file.insert("path".into(), path);
-            for field in ["size", "modified"] {
-                if let Some(x) = check.remove(field) {
-                    file.insert(field.into(), x);
-                }
-            }
-            check.insert("files".into(), Value::Array(vec![Value::Object(file)]));
-        }
-    }
 }
 
 /// Format 3 -> 4: with Skip Easy Setup on in Settings, every installed game takes it as its own
@@ -238,23 +208,10 @@ mod tests {
     }
 
     #[test]
-    fn a_format_5_library_is_left_as_it_is() {
-        let mut v = json!({ "format": 5, "installed": { "hopper": {} }, "settings": { "ui": { "easy_skip_all": true } } });
+    fn a_format_4_library_is_left_as_it_is() {
+        let mut v = json!({ "format": 4, "installed": { "hopper": {} }, "settings": { "ui": { "easy_skip_all": true } } });
         assert!(!to_current(&mut v));
         assert_eq!(mode(&v, "hopper"), None);
-    }
-
-    #[test]
-    fn a_copy_read_whole_becomes_the_files_it_was_read_from() {
-        let mut v = json!({ "format": 4, "installed": { "hopper": {
-            "id": "hopper", "name": "Hopper", "tag": "v1", "path": "/games/hopper",
-            "input_checks": { "game": { "path": "/games/hopper.iso", "size": 10, "modified": 20, "crc32": "0011aabb" } }
-        } } });
-        assert!(to_current(&mut v));
-        let check = &v["installed"]["hopper"]["input_checks"]["game"];
-        assert_eq!(check, &json!({ "files": [{ "path": "/games/hopper.iso", "size": 10, "modified": 20 }], "crc32": "0011aabb" }));
-        let read: crate::library::Installed = serde_json::from_value(v["installed"]["hopper"].clone()).unwrap();
-        assert_eq!(read.input_checks["game"].files.len(), 1);
     }
 
     #[test]
@@ -360,7 +317,6 @@ mod tests {
         let g = &v["installed"]["hopper"];
         assert_eq!(g["setup_inputs"], json!({ "game": "/games/hopper.iso", "update": "/games/tu.bin", "dlc": "/games/dlc.bin" }));
         assert_eq!(g["input_checks"]["game"]["crc32"], json!("0011aabb"));
-        assert_eq!(g["input_checks"]["game"]["files"], json!([{ "path": "/games/hopper.iso", "size": 1, "modified": 2 }]));
         for old in ["game_copy", "update_copy", "copy_check"] {
             assert!(g.get(old).is_none(), "{old}");
         }
