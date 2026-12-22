@@ -2647,9 +2647,6 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
     .map_err(|e| Error::Msg(e.to_string()))
 }
 
-/// The player's games that have recomps: by name, and for recomps the launcher sets up, by
-/// looking inside each disc image or game folder for the files that game has. `games` are the
-/// installed ones, `proton` as in support_for.
 /// The profile a game's found copy is judged by: an installed game's own release, as its setup
 /// reads it, else the build it would install first.
 fn copy_profile(a: &Value, games: &HashMap<String, Installed>, proton: bool) -> Option<profile::Profile> {
@@ -2703,6 +2700,9 @@ impl<'a> CopyTypes<'a> {
     }
 }
 
+/// The player's games that have recomps: by name, and for recomps the launcher sets up, by
+/// looking inside each disc image or game folder for the files that game has. `games` are the
+/// installed ones, `proton` as in support_for.
 fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Installed>, proton: bool) -> HashMap<String, roms::RomFile> {
     // A game the launcher installed isn't anyone's copy of itself (its own programs are refused by
     // the copy's checks). An Xbox 360 update or DLC carries its game's title ID, so it would pass a
