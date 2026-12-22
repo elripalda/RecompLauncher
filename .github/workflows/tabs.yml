@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-15, xcode-27]
+        image: [macos-15]
     steps:
       - uses: actions/checkout@v6
       - name: Build and picture each variant
@@ -26,9 +26,9 @@ jobs:
           id=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices,v=process.argv[1].split(".")[0];const all=Object.entries(d).filter(([k])=>k.includes("iOS-"+v+"-")).flatMap(([k,l])=>l.map(x=>({...x,k})));const p=all.find(x=>/^iPhone 1[67]$/.test(x.name))||all.find(x=>/^iPhone/.test(x.name));console.error(p.name,p.k);console.log(p.udid)' "$ver")
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" Tabs.app
-          for v in a b c d e f g; do
-            SIMCTL_CHILD_VARIANT=$v xcrun simctl launch --terminate-running-process "$id" test.tabs
-            sleep 8
+          for v in a e h i j k l m n o p q r; do
+            (SIMCTL_CHILD_VARIANT=$v xcrun simctl launch --console-pty --terminate-running-process "$id" test.tabs > "out/$v.txt" 2>&1 & )
+            sleep 7
             xcrun simctl io "$id" screenshot --type=jpeg "out/$v.jpg"
           done
       - name: Keep the pictures
