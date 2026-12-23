@@ -86,9 +86,9 @@ through us, and every release you publish reaches players the next time the laun
 - **A Linux download is a real Linux build.** The game itself is a Linux program. A package that
   starts the Windows program through Proton or Wine isn't one, even when its setup runs natively on
   Linux or it brings its own Wine, and the store doesn't list it as a Linux build. Without a Linux
-  build, ship the Windows zip only: on Linux and the Steam Deck, with Proton on, the launcher offers
-  it and runs it through Proton. Its [`prepare`](#prepare-your-own-setup-step) step runs through the
-  same Proton, so make sure it works there.
+  build, add no Linux download: on Linux and the Steam Deck, with Proton on, the launcher offers
+  your Windows zip and runs it through Proton. Its [`prepare`](#prepare-your-own-setup-step) step
+  runs through the same Proton, so make sure it works there.
 - **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
   not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
   run it on their own and pick the program it installed. On Windows, ship a `.zip` (or `.7z`) of

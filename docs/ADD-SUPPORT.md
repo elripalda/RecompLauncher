@@ -83,9 +83,9 @@ For raw copies, put the file name after
      recomplauncher.com doesn't show the file before the download. For an AppImage, see
      "AppImages" in DEVELOPERS.md.
    - **A Linux build is a Linux program.** Don't make a Linux download that runs the Windows
-     program through Proton or Wine. Without a native Linux build, the project ships the Windows zip
-     only, and its setup step has to work through Proton. In DEVELOPERS.md: "Releases that install
-     cleanly".
+     program through Proton or Wine. Without a native Linux build, the project adds no Linux
+     download: the Windows zip covers Linux, and its setup step has to work through Proton. In
+     DEVELOPERS.md: "Releases that install cleanly".
    - **A mods folder gets a button.** When the project keeps mods in a folder of its own
      (`folders.mods`), add an `actions` button that opens it:
      `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. Without it, players don't know
