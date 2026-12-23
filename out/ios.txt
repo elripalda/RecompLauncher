@@ -1,0 +1,2 @@
+com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4
+com.apple.CoreSimulator.SimDeviceType.iPhone-Duo

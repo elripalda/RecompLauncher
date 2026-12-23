@@ -1,0 +1,7 @@
+-- trying with (
+    "Button Options"
+)
+configured
+made <GCVirtualController: 0x107478320>
+virtual controller: (null) <GCController 0x103f88dc0 'Touch Controller'/'Touch Controller'>
+controllers 0, (null) (null)
