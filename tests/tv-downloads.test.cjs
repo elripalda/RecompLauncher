@@ -174,6 +174,18 @@ test('one game with an update has no Update All', () => {
   assert.doesNotMatch(c.pageDownloads(), /u:@all/);
 });
 
+test("Update on a game's own page starts the version the page shows", async () => {
+  const c = twoReady();
+  await c.activate({ dataset: { tvact: 'install', id: 'zelda' }, closest: () => null });
+  assert.deepEqual(c.calls, ['zelda v6']);
+});
+
+test("Install on a game that isn't installed lets the install pick the version", async () => {
+  const c = twoReady();
+  await c.activate({ dataset: { tvact: 'install', id: 'newgame' }, closest: () => null });
+  assert.deepEqual(c.calls, ['newgame undefined']);
+});
+
 // The pictures of a row, in the order they're drawn.
 const picsOf = (a) => [...downloadsContext(null).dlPic(a).matchAll(/src="([^"]*)"/g)].map((m) => m[1]);
 
