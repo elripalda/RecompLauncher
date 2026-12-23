@@ -135,10 +135,11 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
     self.backgroundColor = rgb(kInk, .38);
     self.accessibilityViewIsModal = YES;
 
-    // As on a computer, and not iOS's glass: that blurs the game anew for each picture it draws.
+    // Plain as on a computer, and not iOS's glass: that blurs the game anew for each picture it draws. A
+    // little less see-through than there, as the screen is small and the words stand over the game's.
     UIView *panel = [UIView new];
     panel.translatesAutoresizingMaskIntoConstraints = NO;
-    panel.backgroundColor = rgb(0x090e18, .92);
+    panel.backgroundColor = rgb(0x090e18, .97);
     self.panel = panel;
     [self addSubview:panel];
     UIView *edge = [UIView new];
