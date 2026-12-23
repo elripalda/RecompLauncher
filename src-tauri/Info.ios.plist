@@ -45,6 +45,11 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 
+	<!-- Games run inside this app, so it's iOS's Game Mode that gives them the processor first and a
+	     controller less delay, as when each is an app of its own. -->
+	<key>LSSupportsGameMode</key>
+	<true/>
+
 	<!-- Only the encryption iOS itself gives (HTTPS), so no export paperwork is asked for. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
