@@ -1161,6 +1161,19 @@ fn shared_file<'a>(entry: &'a Value, build_os: &str) -> Option<&'a Value> {
     entry.get("launcher").filter(|v| !v.is_null() && may_start_on(v, build_os))
 }
 
+/// The list as the window gets it: without the shared files a build for `build_os` can't use. The
+/// window reads the copy a game asks for and its editions from `launcher` before install, and has
+/// to see the same file Install does.
+pub(crate) fn drop_unusable_files(cat: &mut Value, build_os: &str) {
+    let apps = cat.get_mut("apps").and_then(Value::as_array_mut);
+    for entry in apps.into_iter().flatten() {
+        let unusable = entry.get("launcher").is_some_and(|file| !may_start_on(file, build_os));
+        if unusable {
+            entry["launcher"] = Value::Null;
+        }
+    }
+}
+
 /// The catalog's copy of the project's file for a build for `build_os`: `launcher`, good for every
 /// system that can start something in it, else that build's own in `launcher_for`. The second is for
 /// a project whose file isn't in every system's download: it would set up the wrong build anywhere
@@ -4309,6 +4322,22 @@ mod tests {
         e["tag"] = "v3".into();
         assert!(find_for(&g, &e).is_none());
         assert!(catalog_games(&g, &e).is_none());
+    }
+
+    #[test]
+    fn the_window_gets_the_list_without_the_files_a_mac_cant_use() {
+        let good = shared_entry(&["Game.exe", "Game.app"]);
+        let list = serde_json::json!({ "apps": [shared_entry(&["Game.exe", "game.AppImage"]), good, windows_only_entry()] });
+        let mut mac = list.clone();
+        drop_unusable_files(&mut mac, "macos");
+        assert!(mac["apps"][0]["launcher"].is_null());
+        assert_eq!(mac["apps"][1], list["apps"][1]);
+        assert_eq!(mac["apps"][2], list["apps"][2]);
+        for os in ["windows", "linux"] {
+            let mut same = list.clone();
+            drop_unusable_files(&mut same, os);
+            assert_eq!(same, list, "{os}");
+        }
     }
 
     #[test]

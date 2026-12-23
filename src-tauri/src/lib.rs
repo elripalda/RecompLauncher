@@ -10417,6 +10417,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move { catalog_in_background(&app).await });
             }
+            profile::drop_unusable_files(&mut f.data, assets::os_now());
             return Ok(f);
         }
     }
@@ -10428,6 +10429,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
     if !f.offline {
         note_new_apps(&app, &st, &f.data);
     }
+    profile::drop_unusable_files(&mut f.data, assets::os_now());
     Ok(f)
 }
 
