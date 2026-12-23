@@ -3244,7 +3244,7 @@
  "That file isn't one the launcher can convert.": "런처가 변환할 수 없는 파일입니다.",
  "That isn't a CSO or ZSO file.": "CSO나 ZSO 파일이 아닙니다.",
  "The CHD ends before its last track does.": "CHD가 마지막 트랙이 끝나기 전에 끝납니다.",
- "The copy it was set up with": "설정에 사용한 사본",
+ "The image ends before the disc does.": "이미지가 디스크보다 먼저 끝납니다.", "The copy it was set up with": "설정에 사용한 사본",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "내 사본으로 빌드한 게임이 더 이상 {folder}에 없습니다. 내 사본을 고르면 다시 빌드됩니다.",
  "The game built from your copy isn't there anymore": "내 사본으로 빌드한 게임이 더 이상 없습니다",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "런처가 옆에 압축 안 된 사본을 만들고 그것으로 게임을 설정할 수 있습니다. 원래 파일은 그대로 남습니다.",

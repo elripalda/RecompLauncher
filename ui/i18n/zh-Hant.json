@@ -3244,7 +3244,7 @@
  "That file isn't one the launcher can convert.": "啟動器無法轉換這個檔案。",
  "That isn't a CSO or ZSO file.": "這不是 CSO 或 ZSO 檔案。",
  "The CHD ends before its last track does.": "CHD 在最後一個音軌結束前就結束了。",
- "The copy it was set up with": "設定時使用的副本",
+ "The image ends before the disc does.": "映像在光碟結束之前就結束了。", "The copy it was set up with": "設定時使用的副本",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "用您的副本建置的遊戲已不在 {folder} 中。選擇您的副本，就會重新建置。",
  "The game built from your copy isn't there anymore": "用您的副本建置的遊戲已經不在了",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "啟動器可以在旁邊製作一份未壓縮的副本，並用它設定遊戲。您自己的檔案保持不變。",

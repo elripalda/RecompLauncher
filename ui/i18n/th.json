@@ -3244,7 +3244,7 @@
  "That file isn't one the launcher can convert.": "ตัวเปิดเกมแปลงไฟล์นี้ไม่ได้",
  "That isn't a CSO or ZSO file.": "นี่ไม่ใช่ไฟล์ CSO หรือ ZSO",
  "The CHD ends before its last track does.": "CHD จบก่อนแทร็กสุดท้ายจะจบ",
- "The copy it was set up with": "สำเนาที่ใช้ตั้งค่า",
+ "The image ends before the disc does.": "อิมเมจสิ้นสุดก่อนที่ดิสก์จะสิ้นสุด", "The copy it was set up with": "สำเนาที่ใช้ตั้งค่า",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "เกมที่สร้างจากสำเนาของคุณไม่อยู่ใน {folder} แล้ว เลือกสำเนาของคุณแล้วระบบจะสร้างใหม่",
  "The game built from your copy isn't there anymore": "เกมที่สร้างจากสำเนาของคุณไม่อยู่แล้ว",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "ตัวเปิดเกมทำสำเนาที่ไม่บีบอัดไว้ข้างๆ แล้วตั้งค่าเกมด้วยสำเนานั้นได้ ไฟล์ของคุณยังเหมือนเดิม",

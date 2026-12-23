@@ -3244,7 +3244,7 @@
  "That file isn't one the launcher can convert.": "Dat bestand kan de launcher niet omzetten.",
  "That isn't a CSO or ZSO file.": "Dat is geen CSO- of ZSO-bestand.",
  "The CHD ends before its last track does.": "De CHD houdt op voor het einde van het laatste spoor.",
- "The copy it was set up with": "Het exemplaar waarmee hij is ingesteld",
+ "The image ends before the disc does.": "Het image eindigt voordat de schijf eindigt.", "The copy it was set up with": "Het exemplaar waarmee hij is ingesteld",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "De game die uit je exemplaar is gebouwd, staat niet meer in {folder}. Kies je exemplaar, dan wordt hij opnieuw gebouwd.",
  "The game built from your copy isn't there anymore": "De game die uit je exemplaar is gebouwd, is er niet meer",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "De launcher kan er een ongecomprimeerde kopie naast maken en de game daarmee instellen. Je eigen bestand blijft zoals het is.",

@@ -3244,7 +3244,7 @@
  "That file isn't one the launcher can convert.": "لا يستطيع المشغّل تحويل هذا الملف.",
  "That isn't a CSO or ZSO file.": "هذا ليس ملف CSO أو ZSO.",
  "The CHD ends before its last track does.": "ينتهي ملف CHD قبل أن ينتهي مساره الأخير.",
- "The copy it was set up with": "النسخة التي أُعدّت بها",
+ "The image ends before the disc does.": "تنتهي الصورة قبل أن ينتهي القرص.", "The copy it was set up with": "النسخة التي أُعدّت بها",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "اللعبة المبنية من نسختك لم تعد في {folder}. اختر نسختك وستُبنى من جديد.",
  "The game built from your copy isn't there anymore": "اللعبة المبنية من نسختك لم تعد موجودة",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "يستطيع المشغّل إنشاء نسخة غير مضغوطة بجانبها وإعداد اللعبة بها. يبقى ملفك كما هو.",

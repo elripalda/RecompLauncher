@@ -3244,7 +3244,7 @@
  "That file isn't one the launcher can convert.": "Launcher nie może przekonwertować tego pliku.",
  "That isn't a CSO or ZSO file.": "To nie jest plik CSO ani ZSO.",
  "The CHD ends before its last track does.": "Plik CHD kończy się przed końcem ostatniej ścieżki.",
- "The copy it was set up with": "Kopia, z którą ją skonfigurowano",
+ "The image ends before the disc does.": "Obraz kończy się przed końcem płyty.", "The copy it was set up with": "Kopia, z którą ją skonfigurowano",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "Gry zbudowanej z Twojej kopii nie ma już w {folder}. Wybierz swoją kopię, a zostanie zbudowana ponownie.",
  "The game built from your copy isn't there anymore": "Gry zbudowanej z Twojej kopii już tam nie ma",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "Launcher może zrobić obok nieskompresowaną kopię i skonfigurować z nią grę. Twój plik zostaje bez zmian.",
