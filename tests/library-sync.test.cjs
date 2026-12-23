@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
-const library = source.slice(source.indexOf('const saved ='), source.indexOf('const setupDone ='));
+const library = source.slice(source.indexOf('const saved ='), source.indexOf('// Where a recomp lives'));
 const addOwned = source.match(/^async function addOwned\([^]*?^}/m)[0];
 
 function fixture(ui = {}, remote = {}) {
