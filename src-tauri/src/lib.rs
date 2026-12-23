@@ -577,6 +577,86 @@ fn picked_by_player(tag: &str, newest: &str, fell_back: bool, store: Option<&str
     store != Some(tag)
 }
 
+/// Said when the release the store let out, or the version the player picked, is gone.
+pub(crate) const NOT_AVAILABLE: &str = "This version isn't available right now. Try again later.";
+
+/// Said when the release the store let out has no file for this system: the words the Updates tab
+/// has for such a release.
+pub(crate) const NO_BUILD_HERE: &str = "No build for your system";
+
+/// The release the launcher takes by itself for a game's build for a system.
+#[derive(Debug)]
+enum StorePick<'a> {
+    /// The list names none: the project's newest, by the usual rules.
+    Usual,
+    /// The one the store let out.
+    Release(&'a Release),
+    /// The store let one out, and it has no file for this system.
+    NoBuild,
+    /// The store let one out, and it isn't among these releases.
+    Missing,
+}
+
+/// The one rule for which release the launcher takes when the player named none. The store lets a
+/// release out once it's checked, so when that one can't be installed no other is taken: a newer
+/// one can be held for a flag or not scanned yet, and an older one can have been held too.
+fn store_pick<'a>(entry: &Value, os: &str, rels: &'a [Release]) -> StorePick<'a> {
+    let Some(tag) = catalog_tag_for(entry, os) else { return StorePick::Usual };
+    let Some(r) = rels.iter().find(|r| !r.draft && same_tag(&r.tag_name, &tag)) else { return StorePick::Missing };
+    if file_for(entry, &r.assets, os, assets::arch_now()).is_none() {
+        return StorePick::NoBuild;
+    }
+    StorePick::Release(r)
+}
+
+/// The project's releases for an install, with the one the store let out among them: looked up by
+/// its tag when the list lacks it. Not for a version the player picked (`tag`), unless it's that
+/// one (an update comes by name). An error when that release is gone.
+async fn releases_to_install(st: &App, entry: &Value, id: &str, tag: Option<&str>) -> Res<Vec<Release>> {
+    let repo = str_of(entry, "repo");
+    let f = catalog::releases_within(&st.http, &st.dir, repo, 600).await?;
+    let mut rels = serde_json::from_value(f.data)?;
+    let store_tag = catalog_tag_for(entry, os_for(st, entry, id)).filter(|s| tag.map_or(true, |t| same_tag(t, s)));
+    let Some(t) = store_tag else { return Ok(rels) };
+    if !catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, f.offline, true).await? {
+        trail::note(format!("Install {id}: {t}, the version the store let out, isn't on its project anymore"));
+        return Err(Error::Msg(NOT_AVAILABLE.into()));
+    }
+    Ok(rels)
+}
+
+/// The release an install takes, and whether that's where updates go anyway (see picked_by_player):
+/// the version the player picked (`tag`), else the store's (`store`), else `newest` or the newest
+/// one after it with a build for this PC.
+fn release_to_install<'a>(tag: Option<&str>, store: &StorePick<'a>, rels: &'a [Release], newest: &'a Release, has_build: impl Fn(&Release) -> bool) -> Res<(&'a Release, bool)> {
+    if let Some(t) = tag {
+        // Change Build sends the installed tag, which can lack the release's "v".
+        let picked = release_on(rels, t).ok_or_else(|| Error::Msg(format!("{t} isn't one of its releases.")))?;
+        return Ok((picked, false));
+    }
+    match store {
+        StorePick::Release(r) => Ok((r, true)),
+        StorePick::NoBuild => Err(Error::Msg(NO_BUILD_HERE.into())),
+        StorePick::Missing => Err(Error::Msg(NOT_AVAILABLE.into())),
+        StorePick::Usual if has_build(newest) => Ok((newest, false)),
+        StorePick::Usual => Ok(catalog::with_build(rels, newest, &has_build).map_or((newest, false), |r| (r, true))),
+    }
+}
+
+/// The release a download goes on with when its file wasn't there anymore: the same one, when the
+/// project still has it (`fresh`). `only_this`: the store let it out or the player picked it, so
+/// another never takes its place. Otherwise see `replacement`.
+fn release_after_404<'a>(fresh: &'a [Release], rel: &Release, only_this: bool, have: &str, fits: impl Fn(&Release) -> bool) -> Res<Option<&'a Release>> {
+    let same = |r: &&Release| r.tag_name == rel.tag_name || (only_this && same_tag(&r.tag_name, &rel.tag_name));
+    if let Some(same) = fresh.iter().find(same) {
+        return Ok(Some(same));
+    }
+    if only_this {
+        return Err(Error::Msg(NOT_AVAILABLE.into()));
+    }
+    Ok(replacement(fresh, rel.prerelease, have, fits))
+}
+
 /// The same release name, give or take a leading "v" and letter case.
 fn same_tag(a: &str, b: &str) -> bool {
     let n = |s: &str| s.trim().trim_start_matches(['v', 'V']).trim_start_matches('.').to_ascii_lowercase();
@@ -721,7 +801,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         }
         None => {
             trail::note(format!("Install {id}: list read, asking {repo} for its releases"));
-            serde_json::from_value(getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?.data)?
+            getting_ready(releases_to_install(st, &entry, id, tag.as_deref()), &cancel).await?
         }
     };
     trail::note(format!("Install {id}: {} releases", rels.len()));
@@ -739,35 +819,21 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
             && assets::pick(&named_for(&r.assets, os0), os0, assets::arch_now(), None).is_some()
     };
     let has_build = |r: &Release| assets::pick(&r.assets, os0, assets::arch_now(), pattern0).is_some() || named_build(r);
-    let mut fell_back = false;
     // The release the store checked and let out (the list's "tag"): that one, unless the player
-    // picked a version. When it's gone from GitHub or has nothing for this system, the usual rules.
-    let listed = catalog_tag_for(&entry, os0).filter(|_| !from_backup).and_then(|t| rels.iter().find(|r| !r.draft && same_tag(&r.tag_name, &t))).filter(|r| has_build(r));
-    if let (None, Some(r)) = (&tag, listed) {
-        if r.tag_name != newest.tag_name {
-            trail::note(format!("Install {id}: {} is the version the store let out", r.tag_name));
-        }
-    }
-    let rel = match &tag {
-        // Change Build sends the installed tag, which can lack the release's "v".
-        Some(t) => release_on(&rels, t).ok_or_else(|| Error::Msg(format!("{t} isn't one of its releases.")))?,
-        None if listed.is_some() => {
-            fell_back = true;
-            listed.unwrap()
-        }
-        None if !has_build(newest) => match catalog::with_build(&rels, newest, &has_build) {
-            Some(r) => {
-                trail::note(format!("Install {id}: {} has no build for this PC, so {} instead", newest.tag_name, r.tag_name));
-                fell_back = true;
-                r
-            }
-            None => newest,
-        },
-        None => newest,
+    // picked a version. When it has nothing for this system, no other takes its place.
+    let store_pick = if from_backup { StorePick::Usual } else { store_pick(&entry, os0, &rels) };
+    let (rel, usual) = release_to_install(tag.as_deref(), &store_pick, &rels, newest, has_build)?;
+    let listed = match store_pick {
+        StorePick::Release(r) => Some(r),
+        _ => None,
     };
+    if tag.is_none() && rel.tag_name != newest.tag_name {
+        let why = if listed.is_some() { "is the version the store let out".to_string() } else { format!("instead: {} has no build for this PC", newest.tag_name) };
+        trail::note(format!("Install {id}: {} {why}", rel.tag_name));
+    }
     let have_pinned = st.lib.lock().unwrap().installed.get(id).is_some_and(|g| g.pinned);
     let store = listed.map(|r| r.tag_name.as_str());
-    let pinned = picked_by_player(&rel.tag_name, &newest.tag_name, fell_back, store, (have.as_str(), have_pinned));
+    let pinned = picked_by_player(&rel.tag_name, &newest.tag_name, usual, store, (have.as_str(), have_pinned));
     let arch = assets::arch_now();
     let BuildPick { os, asset: picked_asset, ask } = pick_build(st, &entry, rel, id, system.as_deref())?;
     if let Some(question) = ask {
@@ -883,22 +949,18 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
                 Ok(f) => Some(f),
                 Err(_) => catalog::releases(&st.http, &st.dir, &repo, true).await.ok().filter(|f| !f.offline),
             };
-            let fresh: Vec<Release> = fresh_from.and_then(|f| serde_json::from_value(f.data).ok()).unwrap_or_default();
+            let mut fresh: Vec<Release> = fresh_from.and_then(|f| serde_json::from_value(f.data).ok()).unwrap_or_default();
             // The release itself gone (taken down and put up again under a new name): the newest
-            // one with a build for this PC.
-            // Not for a version the player picked, and never the one they already have.
-            let same = fresh.iter().find(|r| r.tag_name == rel.tag_name);
+            // one with a build for this PC, never the one they already have. Not for a version the
+            // store let out or the player picked: then it says that one isn't available.
             let have_tag = st.lib.lock().unwrap().installed.get(id).map(|g| g.tag.clone()).unwrap_or_default();
-            let newest_now = if same.is_none() && !pinned && !fresh.is_empty() {
-                replacement(&fresh, rel.prerelease, &have_tag, |r| file_for(&entry, &r.assets, os, arch).is_some())
-            } else {
-                None
-            };
-            if let Some(r) = newest_now {
+            let only_this = pinned || catalog_tag_for(&entry, os).is_some();
+            let answered = !fresh.is_empty() && (!only_this || catalog::find_release(&st.http, &st.dir, &repo, &mut fresh, &rel.tag_name, false, true).await.is_ok());
+            let next = if answered { release_after_404(&fresh, rel, only_this, &have_tag, |r| file_for(&entry, &r.assets, os, arch).is_some())? } else { None };
+            if let Some(r) = next.filter(|r| r.tag_name != rel.tag_name) {
                 trail::note(format!("Install {id}: {} isn't there anymore, so {} instead", rel.tag_name, r.tag_name));
             }
-            let again = same
-                .or(newest_now)
+            let again = next
                 .inspect(|r| tag_got = r.tag_name.clone())
                 .and_then(|r| file_for(&entry, &r.assets, os, arch));
             match again {
@@ -1356,7 +1418,17 @@ async fn next_file(st: &App, entry: &Value, id: &str, tag: &str, file: Option<&s
     let backup = if catalog::backup_on(entry) { catalog::backup_release(&st.http, id, os_for(st, entry, id)).await.ok() } else { None };
     let rels: Vec<Release> = match backup.filter(|r| same_tag(&r.tag_name, tag)) {
         Some(r) => vec![r],
-        None => serde_json::from_value(catalog::releases(&st.http, &st.dir, str_of(entry, "repo"), false).await?.data)?,
+        None => {
+            let repo = str_of(entry, "repo");
+            let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
+            let offline = f.offline;
+            let mut rels = serde_json::from_value(f.data)?;
+            // The store's release can be older than the list, as for an install.
+            if let Some(t) = catalog_tag_for(entry, os_for(st, entry, id)).filter(|t| same_tag(t, tag)) {
+                catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, offline, false).await?;
+            }
+            rels
+        }
     };
     file_of_release(st, entry, &rels, id, tag, file).ok_or_else(|| Error::Msg(format!("{tag} isn't one of its releases.")))
 }
@@ -10494,7 +10566,7 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
             failed += 1;
             continue;
         };
-        let age = f.age;
+        let (age, mut offline) = (f.age, f.offline);
         let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
         // The store let out a release the list on disk doesn't have yet (behind_store): the release
         // checked for the build this game plays (a Linux or Mac build can have its own), as the
@@ -10502,12 +10574,19 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         let approved = checked_tag(&g, entry);
         let behind = behind_store(&rels, approved.as_slice(), age);
         if behind && !force {
-            if let Some(newer) = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()) {
+            let fresh = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok();
+            if let Some((newer, still_offline)) = fresh.and_then(|f| Some((serde_json::from_value(f.data).ok()?, f.offline))) {
                 rels = newer;
+                offline = still_offline;
                 if let Some(app) = app {
                     let _ = app.emit("releases-fresh", json!({ "repo": repo }));
                 }
             }
+        }
+        // Still not in it: older than the newest 30, or gone. When the project can't be asked now, or
+        // says it's gone, nothing is offered (offered_update) and the check goes on.
+        if let Some(t) = approved.as_deref().filter(|t| !offline && !g.pinned && !same_tag(t, &g.tag)) {
+            let _ = catalog::find_release(&st.http, &st.dir, &repo, &mut rels, t, offline, force).await;
         }
         // Added from the player's own folder without a version: the release out when its program
         // was made is the one they have, so an update isn't offered for the version they're on.
@@ -10568,7 +10647,7 @@ fn checked_tag(g: &Installed, entry: Option<&Value>) -> Option<String> {
 /// The one rule for whether a game has an update, used by the Library's badge, Settings > Check and
 /// the Updates tab alike: the release the store has checked (the list's "tag") when it's newer than
 /// the installed one and has a build for this system (Windows for a game played through Proton).
-/// Without a checked release, the newest one GitHub has. Releases still being checked wait.
+/// When the list names no release, the newest one GitHub has. Releases still being checked wait.
 fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Option<String> {
     if g.pinned {
         return None;
@@ -10578,11 +10657,11 @@ fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Opt
     let builds = |r: &Release| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some();
     if let Some(t) = checked_tag(g, entry) {
         let at = |tag: &str| rels.iter().position(|r| same_tag(&r.tag_name, tag));
-        if let Some(i) = at(&t) {
-            let r = &rels[i];
-            let newer = at(&g.tag).map(|j| i < j).unwrap_or_else(|| newer_than_gone(r, g));
-            return (!same_tag(&r.tag_name, &g.tag) && newer && builds(r)).then(|| r.tag_name.clone());
-        }
+        // When that one is gone or has no file here, nothing is offered: never another (store_pick).
+        let StorePick::Release(r) = store_pick(entry?, build_os(g), rels) else { return None };
+        let i = at(&t)?;
+        let newer = at(&g.tag).map(|j| i < j).unwrap_or_else(|| newer_than_gone(r, g));
+        return (!same_tag(&r.tag_name, &g.tag) && newer).then(|| r.tag_name.clone());
     }
     let r = catalog::update_for(rels, &g.tag, builds)?;
     let known = rels.iter().any(|x| same_tag(&x.tag_name, &g.tag));
@@ -10630,7 +10709,8 @@ fn listed_repo(g: &Installed, entry: Option<&Value>) -> String {
 }
 
 /// What the Updates tab shows for each release, by the same rule as the badge: the update on offer,
-/// the release the store has checked, and which releases have a build for this system.
+/// the release the store has checked, which releases have a build for this system, and whether the
+/// store's own has one (`no_build`: Go to the newest has nowhere to go then).
 #[tauri::command]
 async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
@@ -10645,7 +10725,8 @@ async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
     let os_g = build_os(&g);
     let pattern = entry.and_then(|e| e.get("assets")).and_then(|a| a.get(os_g)).and_then(Value::as_str);
     let builds: Vec<&str> = rels.iter().filter(|r| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some()).map(|r| r.tag_name.as_str()).collect();
-    Ok(json!({ "offered": offered_update(&g, entry, &rels), "checked": checked_tag(&g, entry), "builds": builds }))
+    let no_build = entry.is_some_and(|e| matches!(store_pick(e, build_os(&g), &rels), StorePick::NoBuild));
+    Ok(json!({ "offered": offered_update(&g, entry, &rels), "checked": checked_tag(&g, entry), "builds": builds, "no_build": no_build }))
 }
 
 /// Saves the release a game is on as `tag`, unless it was moved or changed since `g` was read.
@@ -11007,11 +11088,16 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
         .collect())
 }
 
-/// Recomps the catalog lists without a version for this system: does their latest release have
-/// one after all? id -> true for the ones that do. Answered from the release info on disk (any
+/// Recomps the catalog lists without a version for this system: does the release an install takes
+/// have one after all? id -> true for the ones that do. Answered from the release info on disk (any
 /// age); only recomps never looked at before are asked for, a few per launch, one at a time.
 #[tauri::command]
 async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String, bool>> {
+    builds_here(&st, ids).await
+}
+
+/// What build_check answers. Its own function so tests can ask it without a window.
+async fn builds_here(st: &App, ids: Vec<String>) -> Res<HashMap<String, bool>> {
     const NEW_PER_LAUNCH: usize = 5;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let (os, arch) = (assets::os_now(), assets::arch_now());
@@ -11032,10 +11118,27 @@ async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String
             }
             None => continue,
         };
-        let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        // A list that's old by now can't say a release is gone.
+        let old = f.offline || f.age >= catalog::RELEASES_FRESH;
+        let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        // The store's release can be older than the list. Unknown until the project has answered.
+        if let (StorePick::Missing, Some(t)) = (store_pick(entry, os, &rels), catalog_tag_for(entry, os)) {
+            if asked >= NEW_PER_LAUNCH || net::offline() {
+                continue;
+            }
+            asked += 1;
+            if catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, old, false).await.is_err() {
+                continue;
+            }
+        }
         let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-        if let Some(r) = catalog::latest(&rels) {
-            out.insert(id.clone(), assets::pick(&r.assets, os, arch, pattern).is_some());
+        let has = match store_pick(entry, os, &rels) {
+            StorePick::Release(_) => Some(true),
+            StorePick::NoBuild | StorePick::Missing => Some(false),
+            StorePick::Usual => catalog::latest(&rels).map(|r| assets::pick(&r.assets, os, arch, pattern).is_some()),
+        };
+        if let Some(has) = has {
+            out.insert(id.clone(), has);
         }
     }
     Ok(out)
@@ -15538,6 +15641,108 @@ mod tests {
         // Windows (and Proton on Linux) always use the checked release.
         assert_eq!(catalog_tag_for(&entry, "windows").as_deref(), Some("v1.0.2"));
         assert_eq!(catalog_tag_for(&serde_json::json!({ "id": "g" }), "linux"), None);
+    }
+
+    // The store let out v2.1.0. v2.2.0 is held: engines flag it.
+    fn flagged_newest(tag: &str) -> serde_json::Value {
+        serde_json::json!({ "id": "g", "tag": tag })
+    }
+
+    /// A release with a file for a system no PC is: nothing to install here.
+    fn no_file_here(tag: &str) -> super::Release {
+        let file = serde_json::json!({ "name": "game-android-arm64.apk", "browser_download_url": "", "size": 10 });
+        serde_json::from_value(serde_json::json!({ "tag_name": tag, "published_at": "2026-11-02T00:00:00Z", "assets": [file] })).unwrap()
+    }
+
+    /// The release an install with no version named takes, or what it says.
+    fn install_takes(entry: &serde_json::Value, rels: &[super::Release], tag: Option<&str>) -> Result<String, String> {
+        let os = crate::assets::os_now();
+        let newest = super::catalog::latest(rels).unwrap();
+        let has_build = |r: &super::Release| super::file_for(entry, &r.assets, os, crate::assets::arch_now()).is_some();
+        let took = super::release_to_install(tag, &super::store_pick(entry, os, rels), rels, newest, has_build);
+        took.map(|(r, _)| r.tag_name.clone()).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn a_release_the_store_let_out_is_installed_not_the_held_newest() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.1.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap(), "v2.1.0");
+    }
+
+    #[test]
+    fn a_deleted_let_out_release_never_installs_the_held_newest() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.0.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap_err(), super::NOT_AVAILABLE);
+    }
+
+    #[test]
+    fn a_deleted_let_out_release_never_offers_the_held_newest_as_an_update() {
+        let g = super::Installed { id: "g".into(), tag: "v2.0.0".into(), ..Default::default() };
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.0.0", false)];
+        assert_eq!(super::offered_update(&g, Some(&flagged_newest("v2.1.0")), &rels), None);
+    }
+
+    #[test]
+    fn a_let_out_release_with_no_file_here_never_installs_an_older_one() {
+        let rels = [no_file_here("v2.1.0"), tagged_release("v2.0.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap_err(), super::NO_BUILD_HERE);
+    }
+
+    #[test]
+    fn a_let_out_release_with_no_file_here_never_installs_a_newer_one() {
+        let rels = [tagged_release("v2.2.0", false), no_file_here("v2.1.0")];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap_err(), super::NO_BUILD_HERE);
+    }
+
+    #[test]
+    fn a_let_out_release_whose_tag_only_lacks_the_v_is_installed() {
+        let rels = [tagged_release("v2.0", false), tagged_release("v1.0", false)];
+        assert_eq!(install_takes(&flagged_newest("1.0"), &rels, None).unwrap(), "v1.0");
+    }
+
+    #[test]
+    fn a_project_that_moved_with_nothing_let_out_installs_nothing() {
+        let rels = [tagged_release("v0.2.21", false), tagged_release("v0.2.16", false)];
+        assert_eq!(install_takes(&flagged_newest("moved:v0.2.16"), &rels, None).unwrap_err(), super::NOT_AVAILABLE);
+    }
+
+    #[test]
+    fn a_version_the_player_picks_installs_though_the_let_out_one_is_gone() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.0.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, Some("v2.2.0")).unwrap(), "v2.2.0");
+    }
+
+    #[test]
+    fn a_game_the_store_names_no_release_for_gets_the_newest() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.1.0", false)];
+        assert_eq!(install_takes(&serde_json::json!({ "id": "g" }), &rels, None).unwrap(), "v2.2.0");
+    }
+
+    #[test]
+    fn a_game_the_store_names_no_release_for_gets_the_newest_with_a_file_here() {
+        let rels = [no_file_here("v2.2.0"), tagged_release("v2.1.0", false)];
+        assert_eq!(install_takes(&serde_json::json!({ "id": "g" }), &rels, None).unwrap(), "v2.1.0");
+    }
+
+    #[test]
+    fn a_let_out_or_picked_release_gone_at_download_is_not_replaced() {
+        let fresh = [tagged_release("v2.2.0", false)];
+        let e = super::release_after_404(&fresh, &tagged_release("v2.1.0", false), true, "", |_| true).unwrap_err();
+        assert_eq!(e.to_string(), super::NOT_AVAILABLE);
+    }
+
+    #[test]
+    fn a_release_still_there_at_download_is_tried_again() {
+        let fresh = [tagged_release("v2.2.0", false), tagged_release("v2.1.0", false)];
+        let r = super::release_after_404(&fresh, &tagged_release("v2.1.0", false), true, "", |_| true).unwrap();
+        assert_eq!(r.unwrap().tag_name, "v2.1.0");
+    }
+
+    #[test]
+    fn a_release_gone_at_download_is_replaced_when_the_store_names_none() {
+        let fresh = [tagged_release("v2.2.0", false)];
+        let r = super::release_after_404(&fresh, &tagged_release("v2.1.0", false), false, "", |_| true).unwrap();
+        assert_eq!(r.unwrap().tag_name, "v2.2.0");
     }
 
     // #773 follow-up: the Updates tab marks as checked the release the badge offers from, so on
