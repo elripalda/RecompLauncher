@@ -9395,13 +9395,17 @@ function updateGame(id) {
     pumpUpdates();
   });
 }
-// What Update All on Downloads starts, the desktop's and Big Picture's: every update that's ready,
-// except for a game that's running.
+// What Update All starts, the desktop's and Big Picture's: every update that's ready, except for a
+// game that's running or being uninstalled.
 function updatesForAll() {
-  return Object.keys(S.updates).filter((id) => S.library[id] && !S.jobs[id] && !S.running.has(id) && !(S.paused || {})[id]);
+  const busy = (id) => S.jobs[id] || S.running.has(id) || S.uninstalling.has(parentId(id)) || (S.paused || {})[id];
+  return Object.keys(S.updates).filter((id) => S.library[id] && !busy(id));
 }
+// Starts them (downloads wait their turn). Returns the games it started.
 function updateAllGames() {
-  for (const id of updatesForAll()) updateGame(id);
+  const ids = updatesForAll();
+  for (const id of ids) updateGame(id);
+  return ids;
 }
 // What each download was started with, so Resume carries on with the same version and folder.
 function dlArgs(id, args) { (S.dlArgs = S.dlArgs || {})[id] = args; }
@@ -11877,9 +11881,7 @@ async function act(el, e) {
     case 'pin': { const p = (S.settings.ui || {}).pins || []; const on = p.includes(id); await saveUi({ pins: on ? p.filter((x) => x !== id) : [...p, id] }); return toast(on ? t('Unpinned.') : t('Pinned to the sidebar.')); }
     case 'fav': { const f = (S.settings.ui || {}).favs || []; const on = f.includes(id); await saveUi({ favs: on ? f.filter((x) => x !== id) : [...f, id] }); toast(on ? t('Removed from Favorites.') : t('Added to Favorites.')); return render(true); }
     case 'update-all': {
-      // Every game with an update, one after another (downloads wait their turn).
-      const ids = Object.keys(S.updates).filter((x) => S.library[x] && !S.running.has(x) && !S.jobs[x] && !(S.paused || {})[x]);
-      for (const x of ids) updateGame(x);
+      const ids = updateAllGames();
       if (ids.length) toast(updatingLine(ids));
       return;
     }
@@ -12046,7 +12048,6 @@ async function act(el, e) {
     case 'goback': return startInstall(id, undefined, el.dataset.tag);
     case 'wine-tools': return wineTools();
     case 'have-it': return haveIt(id);
-    case 'update-all': return updateAllGames();
     case 'cancel': return cancelDownload(id);
     case 'dl-pause': return invoke('pause', { id });
     case 'dl-pause-all': return pauseAll();

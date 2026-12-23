@@ -70,7 +70,7 @@ test('a fresh install says the version it installed', () => {
 function tvPage(more = {}) {
   const c = vm.createContext({
     ...helpers, ...tvDownloadsParts, TV: {},
-    S: { running: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
     libAppOf: (id) => ({ id, name: id }), SCAN_TIP: '', progress: () => '', cleanMsg: String,

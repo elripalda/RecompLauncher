@@ -38,7 +38,7 @@ test('an update installs the version on offer by name', () => {
 
 test('automatic updates, Update All and the Update buttons all go through updateGame', () => {
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
-  assert.match(app, /for \(const x of ids\) updateGame\(x\);/);
+  assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
   assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\);/);
   assert.match(tv, /run: \(\) => updateGame\(id\)/);
 });
