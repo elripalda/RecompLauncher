@@ -10,10 +10,12 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const appFn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 // What the desktop Check for Updates button says, shared with Big Picture's Downloads line.
 const { scanCode } = require('./scan-context.cjs');
+const { tvDownloadsCode, tvDownloadsParts } = require('./tv-downloads-context.cjs');
 const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 
 function downloadsContext(launcherUpd) {
   const c = vm.createContext({
+    ...tvDownloadsParts,
     S: { jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
@@ -25,19 +27,18 @@ function downloadsContext(launcherUpd) {
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     hints: (list) => `<footer>${list.map(([k, l]) => `[${k}] ${l}`).join(' · ')}</footer>`,
-    libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
+    libAppOf: (id) => ({ id, name: id }), SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
     sfx: () => {}, calls: [],
   });
   c.selfUpdate = () => c.calls.push('selfUpdate');
-  const latestPerGame = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8').match(/^function latestPerGame\([^]*?^}/m)[0];
-  vm.runInContext(looks + latestPerGame + scanCode + tv.match(/^  const scanTag = .*$/m)[0] + fn(tv, 'pageDownloads'), c);
+  vm.runInContext(looks + scanCode + tvDownloadsCode, c);
   vm.runInContext(fn(tv, 'activate'), c);
   return c;
 }
 
 test('Big Picture Downloads lists the launcher update the badge counts', () => {
   const html = downloadsContext({ version: '0.90.0-beta.40' }).pageDownloads();
-  assert.match(html, /data-key="u:@launcher" data-tvact="selfupdate"><img class="mark" src="img\/mark.svg"/);
+  assert.match(html, /data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img\/mark.svg"/);
   assert.match(html, /RecompLauncher 0.90.0-beta.40 is ready<small>You have 0.90.0-beta.39\./);
   assert.doesNotMatch(html, /Nothing downloading\./);
 });
@@ -58,13 +59,13 @@ function checkedRow(check) {
   const c = downloadsContext(null);
   c.S.dlHist = [{ id: 'prime', tag: 'v0.0.11', file: 'prime.zip', sha256: 'aa' }];
   c.S.scans['prime@v0.0.11|have|prime.zip|aa'] = { check, link: 'https://www.virustotal.com/gui/file/aa' };
-  c.thumbOf = String;
   return c.pageDownloads();
 }
 
-test('a checked download shows the Safe pill and opens the game', () => {
+// A checked mark is only for what can be started from here, so the history can't look like an update.
+test('a Recent row opens the game and has no Safe mark, also for a checked download', () => {
   const html = checkedRow('ok');
-  assert.match(html, /<span class="scan-pill ok"[^>]*title="Checked by the RecompStore team"><i>.*?<\/i>Safe<\/span><\/button>/);
+  assert.doesNotMatch(html, /scan-pill/);
   assert.match(html, /<small>Installed v0\.0\.11<\/small>/);
   assert.match(html, /data-go-game="prime"/);
   assert.doesNotMatch(html, /data-tvact="scan"/);
@@ -77,7 +78,7 @@ test('an update-ready row shows how the new version was checked', () => {
   c.S.library.prime.asset = 'prime-0.0.10.zip';
   c.S.scans['prime@v0.0.11|next||prime-0.0.10.zip'] = { check: 'ok', link: '' };
   const html = c.pageDownloads();
-  assert.match(html, /Update ready: v0\.0\.10 → v0\.0\.11<\/small><\/span><span class="scan-pill ok"[^>]*><i>.*?<\/i>Safe Update</);
+  assert.match(html, /<small>v0\.0\.10 → <span class="gs-new">v0\.0\.11<\/span><\/small><\/span><span class="scan-pill ok"[^>]*><i>.*?<\/i>Safe Update</);
 });
 
 // The Check for Updates line under the title: the same state and words as the desktop button.
@@ -129,4 +130,95 @@ test('Y on other Big Picture pages does not check for updates', () => {
   const c = pressOn('library');
   try { c.press('y'); } catch (e) { /* the rest of Y needs more of Big Picture */ }
   assert.equal(c.checks, 0);
+});
+
+// Two games with an update, and the launcher's own.
+function twoReady() {
+  const c = downloadsContext({ version: '0.90.0-beta.40' });
+  c.S.library = { prime: { tag: 'v1' }, zelda: { tag: 'v5' } };
+  c.S.updates = { prime: 'v2', zelda: 'v6' };
+  c.S.running = new Set(); c.S.uninstalling = new Set();
+  c.parentId = String;
+  c.buildsAfterUpdate = () => false;
+  c.draw = () => {};
+  c.startInstall = async (id, exe, tag) => { c.calls.push(`${id} ${tag}`); };
+  vm.runInContext(appFn('updateGame') + appFn('updateAllGames'), c);
+  return c;
+}
+// Presses A on a row or button of the page as it's drawn.
+function pressA(c, key) {
+  const button = c.pageDownloads().match(new RegExp(`<button[^>]*data-key="${key}"[^>]*>`))[0];
+  const of = (name) => (button.match(new RegExp(`data-${name}="([^"]*)"`)) || [])[1];
+  return c.activate({ dataset: { key, tvact: of('tvact'), id: of('id'), goGame: of('go-game') }, closest: () => null });
+}
+
+test("A on an update starts that row's game, at the version the row shows", async () => {
+  const c = twoReady();
+  await pressA(c, 'u:zelda');
+  assert.deepEqual(c.calls, ['zelda v6']);
+});
+
+test("Update All starts every game's update and leaves the launcher's own out", async () => {
+  const c = twoReady();
+  await pressA(c, 'u:@all');
+  assert.deepEqual(c.calls, ['prime v2', 'zelda v6']);
+});
+
+test('Update All says how many games it updates, without the launcher', () => {
+  assert.match(twoReady().pageDownloads(), /data-tvact="dl-update-all">Update All 2 Games<\/button>/);
+});
+
+test('one game with an update has no Update All', () => {
+  const c = twoReady();
+  delete c.S.updates.zelda;
+  assert.doesNotMatch(c.pageDownloads(), /u:@all/);
+});
+
+// The pictures of a row, in the order they're drawn.
+const picsOf = (a) => [...downloadsContext(null).dlPic(a).matchAll(/src="([^"]*)"/g)].map((m) => m[1]);
+
+test("a row's picture is the game's Grid picture first", () => {
+  assert.deepEqual(picsOf({ grid: 'grid', hero: 'hero', cover: 'cover' }), ['grid']);
+});
+
+test('without a Grid picture it is the background', () => {
+  assert.deepEqual(picsOf({ hero: 'hero', cover: 'cover' }), ['hero']);
+});
+
+test('with only a cover it is the cover, over a blurred copy of itself', () => {
+  assert.deepEqual(picsOf({ cover: 'cover' }), ['cover', 'cover']);
+});
+
+// draw's own line for where focus starts, on the page as it's drawn. The stand-in for $ knows only
+// what that line asks for: a button with data-f, and what it leaves out with :not([...]).
+function startsOn(html) {
+  const buttons = html.match(/<button[^>]*\bdata-f\b[^>]*>/g);
+  const $ = (selector) => {
+    if (selector.includes('.tv-btn.main')) return null;
+    const left = [...selector.matchAll(/:not\(\[([^\]]+)\]\)/g)].map((m) => m[1].replace('^="note:"', '="note:'));
+    return buttons.find((b) => !left.some((attr) => b.includes(attr)));
+  };
+  const line = tv.match(/^    const first = \$\(.*$/m)[0];
+  return vm.runInNewContext(`${line}\nfirst`, { $, fresh: {} }).match(/data-key="([^"]*)"/)[1];
+}
+
+test('the page starts on the first update, not on Update All above it', () => {
+  const html = twoReady().pageDownloads();
+  assert.ok(html.indexOf('u:@all') < html.indexOf('u:prime'), 'Update All is drawn first');
+  assert.equal(startsOn(html), 'u:prime');
+});
+
+// Where focus goes after an update starts, with `keys` the updates still listed.
+function focusAfter(key, keys) {
+  const c = vm.createContext({ stage: () => null, $$: () => keys.map((k) => ({ dataset: { key: k } })) });
+  vm.runInContext(fn(tv, 'upsAfter'), c);
+  return [...c.upsAfter({ dataset: { key } })];
+}
+
+test("after the last game's update starts, focus never goes on to the launcher's own", () => {
+  assert.deepEqual(focusAfter('u:zelda', ['u:prime', 'u:zelda']), ['u:prime', 'd:zelda']);
+});
+
+test('after Update All, focus goes to the downloads it started', () => {
+  assert.deepEqual(focusAfter('u:@all', ['u:prime', 'u:zelda']), ['d:prime', 'd:zelda']);
 });

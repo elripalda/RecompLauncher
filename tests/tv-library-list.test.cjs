@@ -89,7 +89,7 @@ test('Moving to a row shows that game in the panel', () => {
 function startsOn(tv_view, TV) {
   const want = vm.runInNewContext(`${line('const lastOn = ')}\n${line('let want = ')}\nwant`, {
     S: { settings: { ui: { tv_view } } }, TV: Object.assign({ view: 'library' }, TV),
-    pick: (k) => (['L:z', 'L:m'].includes(k) ? k : null), prevKey: 'tab:store', first: 'L:z',
+    pick: (k) => (['L:z', 'L:m'].includes(k) ? k : null), prevKey: 'tab:store', nextUps: [], first: 'L:z',
   });
   return want;
 }

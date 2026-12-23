@@ -202,53 +202,46 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-gridwrap.swap .tv-cell:nth-child(2){animation-delay:.03s}.tv-gridwrap.swap .tv-cell:nth-child(3){animation-delay:.06s}.tv-gridwrap.swap .tv-cell:nth-child(4){animation-delay:.09s}.tv-gridwrap.swap .tv-cell:nth-child(5){animation-delay:.12s}.tv-gridwrap.swap .tv-cell:nth-child(6){animation-delay:.15s}.tv-gridwrap.swap .tv-cell:nth-child(7){animation-delay:.18s}.tv-gridwrap.swap .tv-cell:nth-child(n+8){animation-delay:.21s}
 .tv-empty{font-size:22px;color:var(--tvmuted,#a7b3c4);margin:10px 0}
 .tv-rowview.chips{padding-top:6px;padding-bottom:22px}
-/* Downloads: each part has its heading and count, and what can be done with all of it at the end. */
-.tv-dl{--dlw:1300px}
-.tv-dlh{display:flex;align-items:center;gap:14px;min-height:56px;margin:26px 0 12px;max-width:var(--dlw)}
+/* Downloads: parts with a heading and a count, and rows with the game's wide picture (460 x 215, the
+   Grid picture's shape) filling their left end. */
+.tv-dl{--row:124px;position:relative}
+.tv-dl.low{--row:108px}
+.tv-dl .tv-head{margin-bottom:14px}
+.tv-dl .tv-chk{position:absolute;right:0;top:20px;margin:0}
+.tv-dlh{display:flex;align-items:center;gap:14px;min-height:56px;margin:22px 0 12px}
+.tv-dl.low .tv-dlh{margin:14px 0 8px}
 .tv-dlh h3{margin:0;font:700 semi-expanded 27px Archivo,sans-serif;letter-spacing:-.01em}
 .tv-dlh .n{font-size:22px;font-weight:600;color:var(--tvdim,#8f9cb0)}
 .tv-dlh .tv-chip{margin-left:auto}
-.tv-dl .tv-chk+.tv-dlh{margin-top:0}
-.tv-dl .tv-item{min-height:84px;padding:10px 22px}
-.tv-dl .tv-item :is(img,.ph){width:44px;height:64px;border-radius:8px}
-.tv-dl .gs-new,.tv-upc .cap .gs-new{color:var(--acc,#34F2E8);font-weight:700}
-.tv-pill.go{display:inline-flex;align-items:center;gap:10px}
-.tv-pill.go .glyph{display:none;width:24px;height:24px;color:inherit}
-.f>.tv-pill.go{background:var(--acc,#34F2E8);color:var(--accink)}
-.f>.tv-pill.go .glyph{display:block}
-/* The history: no boxes, smaller and dimmer than what's above it. */
-.tv-past{margin-top:44px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.12);max-width:var(--dlw)}
-.tv-past .tv-dlh{margin:14px 0 4px}
+.tv-dl .tv-list{max-width:none}
+.tv-dl.low .tv-list{gap:10px}
+.tv-item.tv-dlrow{height:var(--row);min-height:0;padding:0 30px 0 0;gap:28px;font-size:27px;border-radius:12px;overflow:hidden}
+.tv-item.tv-dlrow .k small{font-size:20px}
+.tv-dlrow .nm{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tv-dlrow .gs-new{color:var(--acc,#34F2E8);font-weight:700}
+.tv-dlpic{position:relative;flex:none;align-self:stretch;aspect-ratio:460/215;overflow:hidden;background:var(--tvcard)}
+.tv-dlrow .tv-dlpic img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:none}
+.tv-dlrow .tv-dlpic.tall img:not(.soft),.tv-dlrow .tv-dlpic .mark{object-fit:contain}
+.tv-dlrow .tv-dlpic .mark{inset:22% 0;height:56%}
+.tv-dlrow .tv-dlpic .soft{inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);filter:blur(12px) brightness(.6)}
+body.cpu-draw .tv-dlrow .tv-dlpic .soft{display:none}
+.tv-item.tv-dlrow .prog{width:min(620px,42%)}
+.tv-dlrow .prog .lbl{font-size:18px}
+.tv-dlrow .tv-btn{height:60px;min-width:172px;padding:0 24px;justify-content:center;gap:12px;font-size:22px}
+.tv-item.tv-dlrow:not(.f) .tv-btn .glyph{display:none}
+.tv-past{margin-top:36px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.12)}
+.tv-past .tv-dlh{margin:12px 0 4px}
 .tv-past .tv-dlh h3{font-size:22px;color:var(--tvmuted,#a7b3c4)}
 .tv-past .tv-dlh .n{display:none}
-.tv-past .tv-list{gap:2px}
-.tv-dl .tv-item.past{min-height:64px;padding:6px 22px;font-size:20px;color:var(--tvsoft,#c9d3e0)}
-.tv-dl .tv-item.past:not(.f){background:none;border-color:transparent}
-.tv-dl .tv-item.past :is(img,.ph){width:34px;height:50px;opacity:.75}
-.tv-dl .past .gs-new{color:inherit;font-weight:inherit}
-.tv-dl .past .scan-pill{background:none;border-color:transparent;opacity:.75}
-.tv-item .when{flex:none;min-width:130px;text-align:right;font-size:17px;font-weight:500;color:var(--tvmuted,#a7b3c4)}
-.tv-item .when::first-letter{text-transform:uppercase}
-/* Its other look: updates as cards, then two columns. */
-.tv-dl.cards{--dlw:none}
-.tv-dl.cards .tv-list{max-width:none}
-.tv-dlchk{position:absolute;right:var(--sx);top:36px;display:flex;align-items:center;gap:20px}
-.tv-dlchk>span{font-size:17px;color:var(--tvmuted,#a7b3c4)}
-.tv-ups{display:flex;flex-direction:column}
-.tv-ups .tv-dlh{order:-1;margin:0}
-.tv-upc{width:412px;height:232px}
-.tv-upc .scan-pill{position:absolute;left:14px;top:14px;background:rgba(var(--tvrgb),.82)}
-.tv-upc .tv-pill{position:absolute;right:16px;bottom:18px}
-.tv-upc:not(.f) .tv-pill{display:none}
-.tv-upc img.mark{inset:34px 0 auto;height:96px;object-fit:contain}
-.tv-dl2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px}
-.tv-dl2 .tv-dlh{margin-top:0}
-.tv-dl2>div>.tv-list+.tv-dlh{margin-top:22px}
-.tv-dl2 .tv-past{margin-top:0;border-top:0;border-left:1px solid rgba(var(--tvinkrgb,244,248,252),.12);padding-left:28px}
-.tv-dl2 .tv-item.past{padding:6px 12px;gap:16px}
-.tv-dl2 .tv-item .when{min-width:96px}
-.tv-dl2 .tv-past .tv-dlh{margin:0 0 12px}
-.tv-dl2 .tv-item .prog{width:300px}
+.tv-past .tv-list{gap:6px}
+.tv-item.tv-dlrow.past{height:72px;gap:22px;font-size:21px;color:var(--tvsoft,#c9d3e0)}
+.tv-item.tv-dlrow.past .k small{font-size:18px}
+.tv-item.tv-dlrow.past:not(.f){background:none;border-color:transparent}
+.tv-item.tv-dlrow.past:not(.f) .tv-dlpic{opacity:.6}
+.tv-dlrow.past .tv-dlpic{border-radius:8px}
+.tv-dlrow.past .gs-new{color:inherit;font-weight:inherit}
+.tv-dlrow .when{flex:none;font-size:18px;font-weight:500;color:var(--tvmuted,#a7b3c4)}
+.tv-dlrow .when::first-letter{text-transform:uppercase}
 /* The filter chips stop before the page's scroll rail on the right, instead of running under it. */
 .tv-rowview.chips{clip-path:inset(-20px calc(var(--sx,96px) - 40px) -20px 0)}
 .tv-chips{gap:10px}
