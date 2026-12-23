@@ -10417,6 +10417,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move { catalog_in_background(&app).await });
             }
+            profile::drop_unusable_files(&mut f.data, assets::os_now());
             return Ok(f);
         }
     }
@@ -10428,6 +10429,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
     if !f.offline {
         note_new_apps(&app, &st, &f.data);
     }
+    profile::drop_unusable_files(&mut f.data, assets::os_now());
     Ok(f)
 }
 
@@ -15209,7 +15211,7 @@ mod tests {
 
     #[test]
     fn launcher_support_gives_the_file_itself_only_when_its_for_one_build() {
-        let launcher = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] } });
+        let launcher = serde_json::json!({ "format": 1, "start": { "program": ["game"] } });
         let found = super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": launcher }), false).unwrap();
         assert!(found.get("file").is_none());
     }
@@ -15291,7 +15293,7 @@ mod tests {
     #[test]
     fn an_older_profile_of_ours_gives_no_launcher_support() {
         // A catalog from before launcher_from, or one that says "store": not the release's file, not ours.
-        let launcher = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": serde_json::from_str::<serde_json::Value>(START).unwrap() });
+        let launcher = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
         assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher": launcher.clone() }), false).is_none());
         assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "store", "launcher": launcher }), false).is_none());
     }
@@ -16824,7 +16826,7 @@ mod tests {
         std::fs::write(&wrong, vec![0u8; 8192]).unwrap();
         let found = roms::RomFile { path: wrong, system: "nds".into(), title: "Super Mario 64 DS".into(), region: String::new(), size: 8192 };
         let cat = json!({ "apps": [{ "id": "pants", "game": "The Fancy Pants Adventures", "origin": "x360", "repo": "example/pants",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "iso_or_folder", "check": { "file": "58410A9F/000D0000/package" }
             } } }] });
         let dirs = HashMap::new();
@@ -16847,7 +16849,7 @@ mod tests {
     /// A Switch game whose copy input takes these file types, checked by its title ID.
     fn switch_game_taking(extensions: &[&str]) -> Value {
         json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "inputs": [
                 { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }],
                   "check": { "ids": ["0100F2C0115B6000"] } }
             ] } }] })
@@ -16885,7 +16887,7 @@ mod tests {
     /// takes these file types.
     fn switch_game_by_name(extensions: &[&str]) -> Value {
         json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "inputs": [
                 { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }] }
             ] } }] })
     }
@@ -16940,7 +16942,7 @@ mod tests {
         let found = roms::scan(&[d.clone()]);
         assert_eq!(found.len(), 2);
         let cat = json!({ "apps": [{ "id": "sanctuary", "game": "Diablo III", "origin": "ps4", "repo": "example/sanctuary",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "folder", "check": { "file": "eboot.bin", "ids": ["CUSA00243", "CUSA00242"] }
             } } }] });
         let matched = copies_for(&cat, &found, &HashMap::new(), false);
@@ -16955,7 +16957,7 @@ mod tests {
         roms::tests::ps4_folder(&d.join("CUSA00242"), "Diablo III: Reaper of Souls – Ultimate Evil Edition", "CUSA00242");
         let found = roms::scan(&[d.clone()]);
         let cat = json!({ "apps": [{ "id": "sanctuary", "game": "Diablo III", "origin": "ps4", "repo": "example/sanctuary",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "folder", "check": { "file": "eboot.bin" }
             } } }] });
         assert!(copies_for(&cat, &found, &HashMap::new(), false).is_empty());
@@ -16969,7 +16971,7 @@ mod tests {
         std::fs::write(d.join("data.bin"), b"another game's data").unwrap();
         let folder = roms::RomFile { path: d.clone(), system: "x360".into(), title: "Other Game".into(), region: String::new(), size: 0 };
         let cat = json!({ "apps": [{ "id": "disc-game", "game": "My Disc Game", "repo": "example/disc-game",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "iso_or_folder", "check": { "iso9660": "SLUS_206.51" }
             } } }] });
         assert!(copies_for(&cat, &[folder], &HashMap::new(), false).is_empty());
@@ -16992,7 +16994,7 @@ mod tests {
         let ours = rom("backup-07.nup", &id);
         let other = rom("other.nup", &[9u8; 32]);
         let cat = json!({ "apps": [{ "id": "hs", "name": "Hookshot", "game": "Some Game", "origin": "switch2", "repo": "a/hs",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["g.exe"] }, "game": { "kind": "iso_or_folder", "label": "Your .nup", "check": { "nup_build_id": "e0f3ccfa" } } } }] });
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["g"] }, "game": { "kind": "iso_or_folder", "label": "Your .nup", "check": { "nup_build_id": "e0f3ccfa" } } } }] });
         let dirs = HashMap::new();
         assert!(copies_for(&cat, &[other.clone()], &dirs, false).is_empty());
         assert_eq!(copies_for(&cat, &[other, ours.clone()], &dirs, false).get("hs").map(|r| r.path.clone()), Some(ours.path));
@@ -17011,7 +17013,7 @@ mod tests {
         std::fs::write(&p, &h).unwrap();
         std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_len(51 * 1024 * 1024).unwrap();
         let found = roms::scan(&[d.clone()]);
-        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "RZDE"] } }, "start": { "program": ["dusklight.exe"] } });
+        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "RZDE"] } }, "start": { "program": ["dusklight"] } });
         let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight", "tag": "v1", "launcher": own, "launcher_from": "release" }] });
         let matched = copies_for(&cat, &found, &HashMap::new(), false);
         // The same header is readable by copy_id, so treating the cartridge as a candidate
@@ -17071,7 +17073,7 @@ mod tests {
         let sms = gc("Super Mario Sunshine (USA).iso", b"GMSE01");
         let ps2 = { let p = d.join("Some PS2 Game.iso"); std::fs::write(&p, vec![0u8; 0x400]).unwrap(); roms::RomFile { path: p, system: "ps2".into(), title: "Some PS2 Game".into(), region: "US".into(), size: 0x400 } };
         // The release's own file, as the catalog carries it (its disc IDs are what tells games apart).
-        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "GZ2P", "GZ2J", "RZDE", "RZDP", "RZDJ"] } }, "start": { "program": ["dusklight.exe"], "args": ["--dvd", "{game}"] } });
+        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "GZ2P", "GZ2J", "RZDE", "RZDP", "RZDJ"] } }, "start": { "program": ["dusklight"], "args": ["--dvd", "{game}"] } });
         let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight", "tag": "v1", "launcher": own, "launcher_from": "release" }] });
         let dirs = HashMap::new();
         assert!(copies_for(&cat, &[sms.clone(), ps2.clone()], &dirs, false).is_empty());
@@ -17117,7 +17119,7 @@ mod tests {
                 "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "cia"] }],
                 "check": { "ids": ["00040000000ABC00"] }
             }],
-            "start": { "program": ["skyracer3d.exe"], "args": ["{input:game}"] }
+            "start": { "program": ["skyracer3d"], "args": ["{input:game}"] }
         });
         let cat = json!({ "apps": [{ "id": "skyracer3d", "name": "SkyRacer 3D", "game": "SkyRacer 3D", "origin": "3ds", "repo": "a/sr3d", "tag": "v1", "launcher": launcher, "launcher_from": "release" }] });
         let dirs = HashMap::new();

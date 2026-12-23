@@ -20,7 +20,7 @@ async function openWindow(code, secs, log, more = {}, needs = {}) {
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
     modal: (h, onClick) => { html = h; click = onClick; return {}; },
     troubleshootModal() {}, forgetSetup() {}, loadSetup: async (id) => { setup[id] = needs[id] ? { needs: needs[id] } : null; }, setupModal: (id) => setUp.push(id),
-    byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    byId: () => null, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
