@@ -10,20 +10,20 @@ const pose=(x,y,k)=>`translate(${x}px,${y}px) scale(${k}) perspective(1500px) ro
 const three=(p)=>[{transform:p(0,0,1),offset:0,easing:'cubic-bezier(.2,.7,.4,.876)'},{transform:p(95,-20,1.18),offset:240/1400,easing:'linear'},{transform:p(190,-40,1.36),offset:1}];
 const O={duration:1400,fill:'forwards'};
 const block=(ms)=>{const t=performance.now();while(performance.now()-t<ms);};
+const after=(n)=>async()=>{await frames(n);await sleep(0)}, ready=async(a)=>{if(a&&a.ready)await a.ready;await frames(2);await sleep(0)};
 const V=[
- ['as it is',(c)=>c.animate(three(pose),O),2],
- ['no perspective',(c)=>c.animate(three(flat),O),2],
- ['two steps',(c)=>c.animate([{transform:flat(0,0,1)},{transform:flat(190,-40,1.36)}],{...O,easing:'ease-out'}),2],
- ['two steps, perspective',(c)=>c.animate([{transform:pose(0,0,1)},{transform:pose(190,-40,1.36)}],{...O,easing:'ease-out'}),2],
- ['as it is, 4 frames',(c)=>c.animate(three(pose),O),4],
- ['css',(c)=>{c.style.animation='k 1.4s linear forwards'},2],
- ['no fill',(c)=>c.animate(three(flat),{duration:1400}),2],
- ['no perspective, 60 ms',(c)=>c.animate(three(flat),O),6],
- ['plain, nothing in it',(c)=>{c.style.boxShadow='none';c.style.overflow='visible';c.style.borderRadius='0';c.animate(three(flat),O)},2],
+ ['as it was, 2 frames',(c)=>c.animate(three(pose),O),2],
+ ['1 frame and a task',(c)=>c.animate(three(pose),O),after(1)],
+ ['2 frames and a task',(c)=>c.animate(three(pose),O),after(2)],
+ ['ready, 2 frames and a task',(c)=>c.animate(three(pose),O),ready],
+ ['4 frames',(c)=>c.animate(three(pose),O),4],
+ ['no perspective, 2 frames',(c)=>c.animate(three(flat),O),2],
+ ['no perspective, ready',(c)=>c.animate(three(flat),O),ready],
+ ['css, 2 frames',(c)=>{c.style.animation='k 1.4s linear forwards'},2],
 ];
 (async()=>{await sleep(3000);for(let r=0;r<2;r++)for(let i=0;i<V.length;i++){const [name,go,n]=V[i];
  document.getElementById('n').style.width=(20+i*20)+'px';
  const c=document.createElement('div');c.className='card';c.innerHTML='<img alt="">';document.body.append(c);await sleep(700);
- go(c);await frames(n);webkit.messageHandlers.anims.postMessage(name+' (before the block)');block(900);webkit.messageHandlers.anims.postMessage(name+' (after)');await sleep(900);c.remove();await sleep(200);}
+ const move=go(c);await (typeof n==='function'?n(move):frames(n));webkit.messageHandlers.anims.postMessage(name+' (before the block)');block(900);webkit.messageHandlers.anims.postMessage(name+' (after)');await sleep(900);c.remove();await sleep(200);}
 webkit.messageHandlers.anims.postMessage('END');})();
 </script>
