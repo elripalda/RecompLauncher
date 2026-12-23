@@ -209,6 +209,9 @@ async function main() {
     a = await ask('status', { last: true });
     check(a.answer && !a.answer.last && !a.answer.link, 'told once', a);
 
+    // ---- Over and over: each time the app closes, iOS has to open it again
+    check(await overAndOver('older', 20) === 0, 'played and left 20 times, iOS opens the app again each time');
+
     // ---- Games that end by themselves
     for (const [what, state] of [['exit', 'quit'], ['crash', 'on'], ['throw', 'on']]) {
       p = await play('newer');
@@ -408,6 +411,20 @@ async function back1(game) {
   await back(game, `back to the launcher from ${game}`);
   const a = await ask('status', { last: true });
   check(a.answer && a.answer.last && a.answer.last.state === 'quit', `${game} ended well`, a);
+}
+
+// How often the player was left on the Home Screen, by Play or by the button back.
+async function overAndOver(game, times) {
+  let missed = 0;
+  for (let i = 1; i <= times; i++) {
+    const p = await play(game, {}, 25);
+    if (p.drew) tell(game, 'back');
+    if (p.drew && await launcherUp(25)) continue;
+    missed++;
+    say(`        time ${i}: left on the Home Screen ${p.drew ? 'after the game' : 'before it'}`);
+    await recover();
+  }
+  return missed;
 }
 
 // Games from the Catalog (real.sh), a folder with its Payload for each: what a player would get.
