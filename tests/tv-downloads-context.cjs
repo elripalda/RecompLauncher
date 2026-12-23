@@ -10,7 +10,7 @@ const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]
 const tvLine = (name) => tv.match(new RegExp(`^  const ${name} = .*$`, 'm'))[0];
 
 const fromApp = ['latestPerGame', 'withNewVer', 'didWhat', 'dayOf', 'dlTitle', 'updatesForAll'].map(appFn);
-const lines = ['upsReady', 'scanTag'].map(tvLine);
+const lines = ['upsReady', 'scanTag', 'pastOnes', 'pastKey'].map(tvLine);
 const parts = ['dlPic', 'dlRow', 'dlPart', 'dlMoving', 'dlUpdates', 'dlFailed', 'dlPast', 'dlHints', 'pageDownloads'].map(tvFn);
 const tvDownloadsCode = [...fromApp, ...lines, ...parts].join('\n') + '\n';
 

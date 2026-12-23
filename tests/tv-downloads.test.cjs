@@ -16,7 +16,7 @@ const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CH
 function downloadsContext(launcherUpd) {
   const c = vm.createContext({
     ...tvDownloadsParts,
-    S: { running: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, version: '0.90.0-beta.39', buildQ: [] },
+    S: { running: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
     TV: {},
@@ -236,17 +236,100 @@ test('the page starts on the first update, not on Update All above it', () => {
   assert.equal(startsOn(html), 'u:prime');
 });
 
-// Where focus goes after an update starts, with `keys` the updates still listed.
-function focusAfter(key, keys) {
-  const c = vm.createContext({ stage: () => null, $$: () => keys.map((k) => ({ dataset: { key: k } })) });
-  vm.runInContext(fn(tv, 'upsAfter'), c);
-  return [...c.upsAfter({ dataset: { key } })];
+// draw's own lines for where focus goes, run over the page before and after `change`. Focus is on
+// `key`; an element is its key here. Returns the key focus ends on.
+const drawBody = fn(tv, 'draw');
+const before = drawBody.match(/^    const dlOn = [^]*?dlNext = .*$/m)[0];
+const after = drawBody.slice(drawBody.indexOf('    const first = $('), drawBody.indexOf('    TV.focusKey = null;'));
+function redraw(c, key, change) {
+  const rowsOf = (html) => [...html.matchAll(/<button[^>]*data-key="([^"]*)"[^>]*>/g)].map((m) => ({ row: m[0].includes('tv-dlrow'), dataset: { key: m[1], goGame: (m[0].match(/data-go-game="([^"]*)"/) || [])[1] } }));
+  const old = rowsOf(c.pageDownloads()).filter((r) => r.row);
+  vm.runInContext(['dlOwnRows', 'dlGame', 'dlAfter'].map((name) => fn(tv, name)).join('\n'), c);
+  Object.assign(c.TV, { view: 'downloads' });
+  Object.assign(c, { stage: () => null, $$: () => old, keep: true, prevKey: key, fresh: {}, topSheet: () => 'sheet' });
+  change();
+  c.keys = rowsOf(c.pageDownloads()).map((r) => r.dataset.key);
+  c.$ = (selector, scope) => {
+    if (scope === 'sheet') return 'sheet:0';
+    if (selector === '.tv-tab.on') return 'tab:downloads';
+    if (selector.includes('.tv-btn.main')) return null;
+    return c.keys.find((k) => k !== 'u:@all');
+  };
+  return vm.runInContext(`(() => { ${before}
+    const pick = (k) => k && (k === 'tab:downloads' || keys.includes(k)) ? k : null;
+    ${after} return want; })()`, c);
 }
+// Prime downloads while Zelda's update and the launcher's own are listed.
+function primeDownloads() {
+  const c = twoReady();
+  delete c.S.updates.prime;
+  c.S.jobs = { prime: {} };
+  return c;
+}
+const primeDone = (c) => () => { c.S.jobs = {}; };
+const primeInRecent = (c) => () => { c.S.dlHist = [{ id: 'prime', tag: 'v2', when: 1 }]; };
 
-test("after the last game's update starts, focus never goes on to the launcher's own", () => {
-  assert.deepEqual(focusAfter('u:zelda', ['u:prime', 'u:zelda']), ['u:prime', 'd:zelda']);
+test('the download in focus finishes: focus goes to its row in Recent, not to an update', () => {
+  const c = primeDownloads();
+  assert.equal(redraw(c, 'd:prime', () => { primeDone(c)(); primeInRecent(c)(); }), 'scan:prime@v2');
 });
 
-test('after Update All, focus goes to the downloads it started', () => {
-  assert.deepEqual(focusAfter('u:@all', ['u:prime', 'u:zelda']), ['d:prime', 'd:zelda']);
+test('until Recent has it, focus waits on the tab, then goes to its row there', () => {
+  const c = primeDownloads();
+  assert.equal(redraw(c, 'd:prime', primeDone(c)), 'tab:downloads');
+  assert.equal(redraw(c, 'tab:downloads', () => {}), 'tab:downloads', 'a refresh in between leaves it there');
+  assert.equal(redraw(c, 'tab:downloads', primeInRecent(c)), 'scan:prime@v2');
+});
+
+test('once the player has moved, focus does not go to Recent by itself', () => {
+  const c = primeDownloads();
+  redraw(c, 'd:prime', primeDone(c));
+  Object.assign(c, { focused: () => null, $$: () => [] });
+  vm.runInContext(fn(tv, 'move'), c);
+  c.move('up');
+  assert.equal(redraw(c, 'tab:downloads', primeInRecent(c)), 'tab:downloads');
+});
+
+test('a finished game that was in Recent before keeps focus when its row there gets the new version', () => {
+  const c = primeDownloads();
+  c.S.dlHist = [{ id: 'prime', tag: 'v1', when: 1 }];
+  assert.equal(redraw(c, 'd:prime', primeDone(c)), 'scan:prime@v1');
+  assert.equal(redraw(c, 'scan:prime@v1', primeInRecent(c)), 'scan:prime@v2');
+});
+
+test('with another download running, focus goes on to that one', () => {
+  const c = primeDownloads();
+  c.S.jobs.luigi = {};
+  assert.equal(redraw(c, 'd:prime', () => { delete c.S.jobs.prime; }), 'd:luigi');
+});
+
+test('a build in focus finishes: focus goes to its row in Recent', () => {
+  const c = primeDownloads();
+  c.S.jobs = {};
+  c.buildsNow = () => ['prime'];
+  primeInRecent(c)();
+  assert.equal(redraw(c, 'b:prime', () => { c.buildsNow = () => []; }), 'scan:prime@v2');
+});
+
+test('it finishes with its options open: closing them goes back to its row in Recent', () => {
+  const c = primeDownloads();
+  c.TV.sheet = { prev: 'd:prime' };
+  assert.equal(redraw(c, 'sheet:0', () => { primeDone(c)(); primeInRecent(c)(); }), 'sheet:0');
+  assert.equal(c.TV.sheet.prev, 'scan:prime@v2');
+});
+
+test("the last game's update starts: focus goes to an update before it, never the launcher's own", () => {
+  const c = twoReady();
+  assert.equal(redraw(c, 'u:zelda', () => { c.S.jobs = { zelda: {} }; }), 'u:prime');
+});
+
+test("the only game's update starts: focus goes to its download, never the launcher's own", () => {
+  const c = twoReady();
+  delete c.S.updates.prime;
+  assert.equal(redraw(c, 'u:zelda', () => { c.S.jobs = { zelda: {} }; }), 'd:zelda');
+});
+
+test('after Update All, focus goes to the first download it started', () => {
+  const c = twoReady();
+  assert.equal(redraw(c, 'u:@all', () => { c.S.jobs = { prime: {}, zelda: {} }; }), 'd:prime');
 });

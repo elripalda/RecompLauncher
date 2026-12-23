@@ -1842,11 +1842,13 @@
     const failed = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error').slice(0, 6);
     return dlPart(t('Didn\'t finish'), failed.map((r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)) })));
   }
-  // The history: each game's newest download, what it did and when. Smaller, without boxes and
-  // without the store's mark, so nothing in it looks like an update that's ready.
+  // The history: each game's newest download.
+  const pastOnes = () => latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6);
+  const pastKey = (h) => `scan:${h.id}@${h.tag}`;
+  // Each with what it did and when. Smaller, without boxes and without the store's mark, so nothing
+  // in it looks like an update that's ready.
   function dlPast() {
-    const done = latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6);
-    const rows = done.map((h) => dlRow(h.id, `scan:${h.id}@${h.tag}`, { cls: 'past', sub: didWhat(h), end: `<span class="when">${esc(dayOf(h.when))}</span>` }));
+    const rows = pastOnes().map((h) => dlRow(h.id, pastKey(h), { cls: 'past', sub: didWhat(h), end: `<span class="when">${esc(dayOf(h.when))}</span>` }));
     return rows.length ? `<section class="tv-past">${dlPart(t('Recent'), rows)}</section>` : '';
   }
   function pageDownloads() {
@@ -3587,18 +3589,35 @@
     if (!anim || cpuDraw()) return '';
     return ' tvx-' + anim;
   }
-  // An update that starts leaves the updates on Downloads: focus goes to the next game's, else the one
-  // before it, else to the download it became. Never on to the launcher's own update: a second press
-  // of A would close the launcher in the middle of the downloads.
-  function upsAfter(el) {
-    const key = el ? el.dataset.key || '' : '';
-    if (!key.startsWith('u:')) return [];
-    const keys = $$('[data-tvact="dl-update"]', stage()).map((e) => e.dataset.key);
-    const started = keys.map((k) => 'd:' + k.slice(2));
-    if (key === 'u:@all') return started;
-    const at = keys.indexOf(key);
-    if (at < 0) return [];
-    return keys.slice(at + 1).concat(keys.slice(0, at).reverse(), started[at]);
+  // A game's rows on Downloads that only open it: downloading, building, didn't finish, Recent.
+  function dlOwnRows(id) {
+    const past = pastOnes().find((h) => h.id === id);
+    return ['d:' + id, 'b:' + id, 'r:' + id].concat(past ? pastKey(past) : []);
+  }
+  // The game whose row on Downloads has this key. On the tab: the game whose row went while focus was
+  // on it, until Recent has it or the player moves on.
+  function dlGame(key) {
+    if (key === 'tab:downloads') return TV.dlGone;
+    return $$('.tv-dlrow', stage()).find((e) => e.dataset.key === key)?.dataset.goGame;
+  }
+  // Where focus on Downloads goes when what it's on (`key`) goes away, best first; that itself while
+  // it's still there. With none of these on the page it's the section's tab, never the page's first
+  // item: that can be an update, and A pressed to open a game that just finished would start it.
+  function dlAfter(key) {
+    const keys = $$('.tv-dlrow', stage()).map((e) => e.dataset.key);
+    const updates = keys.filter((k) => k.startsWith('u:') && k !== 'u:@launcher');
+    if (key === 'u:@all') return [key].concat(updates.map((k) => 'd:' + k.slice(2)));
+    if (key === 'u:@launcher') return [key];
+    const id = dlGame(key);
+    if (!id) return [];
+    if (key === 'tab:downloads') return dlOwnRows(id);
+    // The ones after it on the page, then the ones before it, the nearest first.
+    const around = (list) => { const at = list.indexOf(key); return at < 0 ? [] : list.slice(at + 1).concat(list.slice(0, at).reverse()); };
+    // An update that starts: on to the next game's, else to the download it became. Never on to the
+    // launcher's own: a second press of A would close the launcher in the middle of the downloads.
+    if (key.startsWith('u:')) return [key].concat(around(updates), 'd:' + id);
+    const moving = keys.filter((k) => /^[db]:/.test(k));
+    return [key, 'd:' + id, 'b:' + id].concat(around(moving), dlOwnRows(id));
   }
   function draw(keep) {
     expandLib();
@@ -3613,7 +3632,9 @@
     if (keep && android() && inLeft > 0) { TV.inWait = setTimeout(() => draw(true), inLeft + 20); return; }
     if (!keep) TV.inUntil = android() && !calm() ? performance.now() + 600 : 0;
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
-    const nextUps = keep && TV.view === 'downloads' ? upsAfter(focused()) : [];
+    // Downloads: under a sheet, it's the row the sheet goes back to that may have gone.
+    const dlOn = keep && TV.view === 'downloads' ? (TV.sheet ? TV.sheet.prev : prevKey) : null;
+    const dlOnGame = dlOn ? dlGame(dlOn) : null, dlNext = dlOn ? dlAfter(dlOn) : [];
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
     const html = v === 'game' ? pageGame(TV.arg) : v === 'shots' ? pageShots(TV.arg) : v === 'mods' ? pageMods(TV.arg) : v === 'gsettings' ? pageGameSettings(TV.arg) : v === 'gsaves' ? pageGameSaves(TV.arg) : v === 'player' ? pagePlayerTV(TV.arg) : (VIEWS[v] || pageHome)();
@@ -3682,9 +3703,12 @@
     const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"])', fresh);
     // The game you were last on in the Library's Cover Flow or List.
     const lastOn = (S.settings.ui || {}).tv_view === 'list' ? TV.listId : TV.flowId;
-    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(prevKey) || pick(nextUps.find(pick)) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || first;
+    const dlTo = dlNext.find(pick);
+    TV.dlGone = dlNext.length && !dlTo ? dlOnGame : null;
+    if (TV.sheet && dlNext.length) TV.sheet.prev = dlTo || 'tab:downloads';
+    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(dlTo) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || (dlNext.length ? null : first);
     TV.parked = false;
-    if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = true; }
+    if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = !dlNext.length; }
     TV.focusKey = null;
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
@@ -4087,6 +4111,7 @@
   // Up, down, left and right: the nearest thing in that direction, rows first.
   function move(dir) {
     TV.parked = false;
+    if (!TV.sheet) TV.dlGone = null;
     const cur = focused();
     const scope = (TV.sheet && topSheet()) || stage();
     const all = $$('[data-f]', scope).filter((e) => (!e.disabled || e === cur) && !e.closest('.tv-sheet.out'));
