@@ -16,13 +16,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// In the order they're asked. Which ones Apple takes: `cargo test which_apple_takes -- --ignored --nocapture`.
+/// In the order they're asked: the two Apple took first, on 2026-12-23. The others answered, and Apple
+/// turned what they said away (-29004, "possible environment mismatch"), which changes every few weeks.
+/// To see it again: `cargo test which_apple_takes -- --ignored --nocapture`.
 pub const HELPERS: &[&str] = &[
-    "https://ani.iloader.app",
     "https://mac-ani.jkcoxson.com",
+    "https://ani.846969.xyz",
+    "https://ani.iloader.app",
     "https://new.ani.sidestore.io",
     "https://ani.sidestore.app",
-    "https://ani.846969.xyz",
     "https://ani.sidestore.io",
 ];
 
@@ -198,7 +200,7 @@ mod tests {
 
     #[test]
     fn another_helper_is_tried_for_what_a_helper_can_change() {
-        assert!(worth_another("GrandSlam error during initial login request: -80045"));
+        assert!(worth_another("Auth error -29004: This action could not be completed due to possible environment mismatch."));
         assert!(worth_another("Received error response: 503 Service Temporarily Unavailable"));
         assert!(!worth_another("Auth error -20101: Your Apple ID or password is incorrect."));
         assert!(!worth_another("No 2FA code provided, aborting"));

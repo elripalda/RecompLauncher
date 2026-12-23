@@ -36,7 +36,7 @@ pub fn plainly(why: &Report) -> String {
 /// Apple's answers that mean something the player can act on, whichever step they came at.
 pub fn word_for(said: &str) -> Option<&'static str> {
     let has = |parts: &[&str]| parts.iter().any(|p| said.contains(p));
-    if has(&["-20101", "-22406"]) {
+    if has(&["-20101", "-20970", "-22406"]) {
         return Some("password");
     }
     if has(&["-20209", "-20283"]) {
@@ -227,6 +227,7 @@ mod tests {
     #[test]
     fn what_apple_says_becomes_a_word_the_player_gets_a_sentence_for() {
         assert_eq!(word_for("Auth error -20101: Your Apple ID or password is incorrect."), Some("password"));
+        assert_eq!(word_for("Auth error -20970: Your account information was entered incorrectly."), Some("password"));
         assert_eq!(word_for("Developer error 7460: You already have a current Development certificate"), Some("certificates"));
         assert_eq!(word_for("Developer error 9120: Your maximum App ID limit has been reached."), Some("too-many-ids"));
         assert_eq!(word_for("something else"), None);
