@@ -1,0 +1,92 @@
+{
+  "at": {
+    "bigPicture": false,
+    "bigScreen": "library",
+    "game": false,
+    "height": 2130,
+    "page": false,
+    "search": false,
+    "sheet": false,
+    "tab": "",
+    "wall": false,
+    "width": 1480
+  },
+  "bodyClass": "mini-side idle tv-on lighter",
+  "devicePixelRatio": 2,
+  "htmlClass": "droid ios",
+  "inFront": "",
+  "innerHeight": 2130,
+  "innerWidth": 1480,
+  "iosFrame": {
+    "device": {
+      "answer": {
+        "model": "iPad16,9",
+        "system": "iPadOS 27.2"
+      }
+    },
+    "edges": {
+      "answer": {
+        "bottom": 20,
+        "left": 0,
+        "right": 0,
+        "top": 0
+      }
+    },
+    "room": {
+      "answer": {
+        "height": 0,
+        "tint": "#34f2e8"
+      }
+    }
+  },
+  "layout": {
+    "height": 2130,
+    "width": 1480
+  },
+  "offline": false,
+  "os": "ios",
+  "safeArea": {
+    "bottom": 20,
+    "left": 0,
+    "right": 0,
+    "top": 0
+  },
+  "screen": {
+    "height": 1180,
+    "width": 820
+  },
+  "stage": {
+    "bottom": 2130,
+    "className": "tv-stage narrow tv-plain",
+    "cut": "0px",
+    "height": 2130,
+    "left": 0,
+    "right": 1480,
+    "top": 0,
+    "transform": "none",
+    "width": 1480,
+    "zoom": ""
+  },
+  "textOut": [],
+  "turn": 0,
+  "tv": {
+    "bottom": 2130,
+    "left": 0,
+    "right": 1480,
+    "top": 0
+  },
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+  "view": {
+    "arg": null,
+    "starting": false,
+    "view": "library"
+  },
+  "viewport": "initial-scale=0.554053,minimum-scale=0.554053,maximum-scale=0.554053,user-scalable=no,viewport-fit=cover,shrink-to-fit=no",
+  "visual": {
+    "height": 2130,
+    "left": 0,
+    "scale": 0.55,
+    "top": 0,
+    "width": 1480
+  }
+}

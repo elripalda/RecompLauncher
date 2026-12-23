@@ -1,0 +1,340 @@
+{
+  "at": {
+    "bigPicture": false,
+    "bigScreen": "home",
+    "game": false,
+    "height": 2130,
+    "page": false,
+    "search": false,
+    "sheet": false,
+    "tab": "",
+    "wall": false,
+    "width": 1480
+  },
+  "game": "dusklight",
+  "lighter": true,
+  "motion": [
+    {
+      "change": "open-game",
+      "frames": 12,
+      "loadingAsShown": 0,
+      "longestGap": 108,
+      "mixedFrames": 3,
+      "mixedFrom": 411,
+      "mixedLongestGap": 72,
+      "mixedMs": 106,
+      "ms": 583,
+      "perSecond": 21,
+      "syncMs": 3,
+      "timeline": [
+        [
+          0,
+          1,
+          100
+        ],
+        [
+          33,
+          1,
+          100
+        ],
+        [
+          70,
+          1,
+          100
+        ],
+        [
+          100,
+          1,
+          100
+        ],
+        [
+          133,
+          2,
+          0
+        ],
+        [
+          222,
+          2,
+          0
+        ],
+        [
+          330,
+          2,
+          0
+        ],
+        [
+          411,
+          2,
+          14
+        ],
+        [
+          483,
+          2,
+          78
+        ],
+        [
+          517,
+          2,
+          94
+        ],
+        [
+          550,
+          2,
+          100
+        ],
+        [
+          583,
+          1,
+          100
+        ]
+      ]
+    },
+    {
+      "change": "back",
+      "frames": 8,
+      "loadingAsShown": 0,
+      "longestGap": 251,
+      "mixedFrames": 2,
+      "mixedFrom": 521,
+      "mixedLongestGap": 94,
+      "mixedMs": 94,
+      "ms": 683,
+      "perSecond": 12,
+      "syncMs": 71,
+      "timeline": [
+        [
+          0,
+          1,
+          100
+        ],
+        [
+          251,
+          2,
+          0
+        ],
+        [
+          374,
+          2,
+          0
+        ],
+        [
+          521,
+          2,
+          17
+        ],
+        [
+          615,
+          2,
+          94
+        ],
+        [
+          639,
+          2,
+          98
+        ],
+        [
+          651,
+          2,
+          100
+        ],
+        [
+          683,
+          1,
+          100
+        ]
+      ]
+    },
+    {
+      "change": "to-home",
+      "frames": 6,
+      "loadingAsShown": null,
+      "longestGap": 240,
+      "mixedFrames": 0,
+      "mixedFrom": null,
+      "mixedLongestGap": 0,
+      "mixedMs": 0,
+      "ms": 907,
+      "perSecond": 7,
+      "syncMs": 44,
+      "timeline": [
+        [
+          0,
+          1,
+          100
+        ],
+        [
+          233,
+          2,
+          0
+        ],
+        [
+          395,
+          2,
+          0
+        ],
+        [
+          477,
+          2,
+          0
+        ],
+        [
+          667,
+          2,
+          100
+        ],
+        [
+          907,
+          1,
+          100
+        ]
+      ]
+    },
+    {
+      "change": "to-library",
+      "frames": 5,
+      "loadingAsShown": null,
+      "longestGap": 141,
+      "mixedFrames": 0,
+      "mixedFrom": null,
+      "mixedLongestGap": 0,
+      "mixedMs": 0,
+      "ms": 495,
+      "perSecond": 10,
+      "syncMs": 21,
+      "timeline": [
+        [
+          0,
+          1,
+          100
+        ],
+        [
+          121,
+          2,
+          0
+        ],
+        [
+          233,
+          2,
+          1
+        ],
+        [
+          374,
+          2,
+          99
+        ],
+        [
+          495,
+          1,
+          100
+        ]
+      ]
+    },
+    {
+      "change": "to-soon",
+      "frames": 5,
+      "loadingAsShown": 0,
+      "longestGap": 187,
+      "mixedFrames": 1,
+      "mixedFrom": 244,
+      "mixedLongestGap": 0,
+      "mixedMs": 0,
+      "ms": 431,
+      "perSecond": 12,
+      "syncMs": 12,
+      "timeline": [
+        [
+          0,
+          1,
+          100
+        ],
+        [
+          72,
+          2,
+          0
+        ],
+        [
+          165,
+          2,
+          0
+        ],
+        [
+          244,
+          2,
+          41
+        ],
+        [
+          431,
+          1,
+          100
+        ]
+      ]
+    },
+    {
+      "change": "to-home",
+      "frames": 9,
+      "loadingAsShown": 0,
+      "longestGap": 246,
+      "mixedFrames": 4,
+      "mixedFrom": 548,
+      "mixedLongestGap": 48,
+      "mixedMs": 85,
+      "ms": 700,
+      "perSecond": 13,
+      "syncMs": 33,
+      "timeline": [
+        [
+          0,
+          1,
+          100
+        ],
+        [
+          246,
+          2,
+          0
+        ],
+        [
+          386,
+          2,
+          0
+        ],
+        [
+          548,
+          2,
+          32
+        ],
+        [
+          596,
+          2,
+          76
+        ],
+        [
+          624,
+          2,
+          91
+        ],
+        [
+          633,
+          2,
+          94
+        ],
+        [
+          666,
+          2,
+          100
+        ],
+        [
+          700,
+          1,
+          100
+        ]
+      ]
+    }
+  ],
+  "pictures": {
+    "broken": 0,
+    "inSight": 16,
+    "loading": 0
+  },
+  "stillMoving": 0,
+  "turn": 0
+}

@@ -1,0 +1,51 @@
+        Warn CFBundleVersion cannot have prerelease tag; stripping from 0.95.0-beta.2
+        Warn CFBundleShortVersionString cannot have prerelease tag; stripping from 0.95.0-beta.2
+        Warn "0.95.0.2" is not a valid CFBundleShortVersionString since it must contain exactly three dot separated integers; setting it to 0.95.0 instead
+        Warn No code signing certificates found. You must add one and set the certificate development team ID on the `bundle > iOS > developmentTeam` config value or the `APPLE_DEVELOPMENT_TEAM` environment variable. To list the available certificates, run `tauri info`.
+        Info Looking up installed tauri packages to check mismatched versions...
+        Warn The bundle identifier "com.recomplauncher.app" set in `"tauri.conf.json" identifier` ends with `.app`. This is not recommended because it conflicts with the application bundle extension on macOS.
+Setting version of project recomplauncher to: 
+    0.95.0.2.
+
+Also setting CFBundleVersion key (assuming it exists)
+
+Updating CFBundleVersion in Info.plist(s)...
+
+Updated CFBundleVersion in "recomplauncher.xcodeproj/../recomplauncher_iOS/Info.plist" to 0.95.0.2
+
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, id:dvtdevice-DVTiOSDeviceSimulatorPlaceholder-iphonesimulator:placeholder, name:Any iOS Simulator Device }
+{ platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-iphoneos:placeholder, name:Any iOS Device }
+{ platform:iOS Simulator, arch:arm64, id:AF1AB73E-9A53-4501-B2F1-8FAF1E704E40, OS:27.0, name:iPad (A16) }
+{ platform:iOS Simulator, arch:arm64, id:6B8BB7FC-886A-41FC-BC7D-EA9DDDEAA624, OS:27.2, name:iPad (A16) }
+{ platform:iOS Simulator, arch:arm64, id:E4C979B6-7BA6-4BFA-AFC6-8AD2B0606964, OS:27.0, name:iPad Air 11-inch (M4) }
+{ platform:iOS Simulator, arch:arm64, id:B2B45ECA-B121-42D8-86CA-3F787C0C0D54, OS:27.2, name:iPad Air 11-inch (M4) }
+{ platform:iOS Simulator, arch:arm64, id:3075A677-B56E-43FF-BBD6-C883013293CF, OS:27.0, name:iPad Air 13-inch (M4) }
+{ platform:iOS Simulator, arch:arm64, id:D4F1CCB4-E658-404D-8AF3-1821603E8401, OS:27.2, name:iPad Air 13-inch (M4) }
+{ platform:iOS Simulator, arch:arm64, id:AFB5081C-5C5C-4641-9D87-655A12D168E5, OS:27.0, name:iPad Pro 11-inch (M5) }
+{ platform:iOS Simulator, arch:arm64, id:1EEB425B-5A57-400D-A945-61577C0AC32F, OS:27.2, name:iPad Pro 11-inch (M5) }
+{ platform:iOS Simulator, arch:arm64, id:2A4C13B2-DA79-4D93-9813-EFC7026E7A8C, OS:27.0, name:iPad Pro 13-inch (M5) }
+{ platform:iOS Simulator, arch:arm64, id:85A84C82-EE92-4D03-9047-DA9CD73E095D, OS:27.2, name:iPad Pro 13-inch (M5) }
+{ platform:iOS Simulator, arch:arm64, id:CDBE4D77-F8A3-4133-BAB8-7768CD7A6AD9, OS:27.0, name:iPad mini (A17 Pro) }
+{ platform:iOS Simulator, arch:arm64, id:4274A68D-72E4-4858-AC3B-3C501186BA69, OS:27.2, name:iPad mini (A20 Pro) }
+{ platform:iOS Simulator, arch:arm64, id:67A19394-84B0-410F-B0E3-A58B4380B622, OS:27.0, name:iPhone 17 }
+{ platform:iOS Simulator, arch:arm64, id:05C22DCA-6EC8-42A1-8643-809849D2E8EC, OS:27.2, name:iPhone 17 }
+{ platform:iOS Simulator, arch:arm64, id:FEE5AA99-E41B-40E7-94AA-3E9AAFF2632B, OS:27.0, name:iPhone 17e }
+{ platform:iOS Simulator, arch:arm64, id:E0512A00-C77B-4564-9BF2-EE24E6EBFC23, OS:27.2, name:iPhone 17e }
+{ platform:iOS Simulator, arch:arm64, id:60A4A74A-640F-4600-ABC5-2D85354622DE, OS:27.0, name:iPhone 18 Pro }
+{ platform:iOS Simulator, arch:arm64, id:F852F897-E237-4900-A00E-504F5C61EED1, OS:27.2, name:iPhone 18 Pro }
+{ platform:iOS Simulator, arch:arm64, id:F009E434-8C1E-4D9B-B5D1-8995E032D0AB, OS:27.0, name:iPhone 18 Pro Max }
+{ platform:iOS Simulator, arch:arm64, id:8032D466-0CD8-413E-84DF-4E303703E126, OS:27.2, name:iPhone 18 Pro Max }
+{ platform:iOS Simulator, arch:arm64, id:B883A340-82CD-4A04-82B4-3E4F736D7CE5, OS:27.0, name:iPhone Air }
+{ platform:iOS Simulator, arch:arm64, id:148FB4DA-67C9-427F-9871-08BCB3F2B4B4, OS:27.2, name:iPhone Air }
+{ platform:iOS Simulator, arch:arm64, id:02705C03-0C87-48E3-9E18-DA670F27CAE9, OS:27.1, name:iPhone Duo }
+{ platform:iOS Simulator, arch:arm64, id:76F23A9A-4125-41F1-BB30-303F85A79E46, OS:27.2, name:iPhone Duo }
+{ platform:visionOS Simulator, arch:arm64, variant:Designed for [iPad,iPhone], id:CA15349B-3DB5-46DF-8A2C-58BE7C7E4EFD, OS:27.0, name:Apple Vision Pro }
+{ platform:visionOS Simulator, arch:arm64, variant:Designed for [iPad,iPhone], id:8F1B4A74-06E7-46D5-922C-FF4632ED4487, OS:27.2, name:Apple Vision Pro }
+{ platform:macOS, arch:arm64, variant:Designed for [iPad,iPhone], id:5a6cfd7a8a5f81c1bece696834b8f82a2a0c2774, name:My Mac }
+2026-12-23 08:11:27.020 xcodebuild[7327:24496] [MT] IDESchemeActionsInvocationRecord: Device <DVTiOSDeviceSimulatorPlaceholder: 0x765579cf00 (Any iOS Simulator Device | undefined_arch)> is missing operatingSystemVersion, operatingSystemVersionWithBuildNumber.
+        Info connection; remote_addr=127.0.0.1:49216 conn_id=0
+    Finished 1 iOS Bundle at:
+        /Users/runner/work/RecompLauncher/RecompLauncher/src-tauri/gen/apple/build/arm64-sim/RecompLauncher.app
+

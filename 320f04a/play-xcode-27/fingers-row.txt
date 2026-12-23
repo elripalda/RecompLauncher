@@ -1,0 +1,67 @@
+Command line invocation:
+    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/rl-fingers-1tUKOy/Fingers.xcodeproj -scheme Fingers -destination id=E484DFC2-5FE4-4EE0-9B26-0E9EDF5B3A01 -derivedDataPath /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/rl-fingers-1tUKOy/built "-only-testing:Fingers/Fingers/testRow"
+
+2026-12-23 08:35:57.411337+0000 Fingers-Runner[52437:136128] [Default] Running tests...
+    t =      nans Interface orientation changed to Landscape Right
+Test Suite 'Selected tests' started at 2026-12-23 08:36:11.436.
+Test Suite 'Fingers.xctest' started at 2026-12-23 08:36:11.436.
+Test Suite 'Fingers' started at 2026-12-23 08:36:11.437.
+Test Case '-[Fingers.Fingers testRow]' started.
+    t =     0.01s Start Test at 2026-12-23 08:36:11.442
+    t =     0.09s Set Up
+    t =     0.09s     Open com.recomplauncher.app
+    t =     0.09s         Activate com.recomplauncher.app
+    t =     0.33s             Wait for com.recomplauncher.app to idle
+objc[52437]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.8YcFRY/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x109908310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.8YcFRY/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10995c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     1.47s     Press Application 'com.recomplauncher.app'[0.50, 0.72] for 0.0 seconds, then drag to Application 'com.recomplauncher.app'[0.50, 0.60] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =     1.47s         Wait for com.recomplauncher.app to idle
+    t =     1.48s         Find the Application 'com.recomplauncher.app'
+    t =     1.69s         Check for interrupting elements affecting "RecompLauncher" Application
+    t =     1.82s         Synthesize event
+    t =     1.84s             Find the Application 'com.recomplauncher.app'
+    t =     1.89s             Find the Application 'com.recomplauncher.app'
+    t =     1.94s             Find the Application 'com.recomplauncher.app'
+    t =     2.03s             Find the Application 'com.recomplauncher.app'
+    t =     2.45s             Find the Application 'com.recomplauncher.app'
+    t =     2.89s         Wait for com.recomplauncher.app to idle
+    t =     6.08s Press Application 'com.recomplauncher.app'[0.70, 0.55] for 0.0 seconds, then drag to Application 'com.recomplauncher.app'[0.35, 0.55] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =     6.08s     Wait for com.recomplauncher.app to idle
+    t =     6.08s     Find the Application 'com.recomplauncher.app'
+    t =     6.18s     Check for interrupting elements affecting "RecompLauncher" Application
+    t =     6.25s     Synthesize event
+    t =     6.27s         Find the Application 'com.recomplauncher.app'
+    t =     6.33s         Find the Application 'com.recomplauncher.app'
+    t =     6.40s         Find the Application 'com.recomplauncher.app'
+    t =     6.49s         Find the Application 'com.recomplauncher.app'
+    t =     6.59s         Find the Application 'com.recomplauncher.app'
+    t =     7.39s     Wait for com.recomplauncher.app to idle
+    t =    11.13s Press Application 'com.recomplauncher.app'[0.40, 0.55] for 0.0 seconds, then drag to Application 'com.recomplauncher.app'[0.60, 0.55] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    11.13s     Wait for com.recomplauncher.app to idle
+    t =    11.14s     Find the Application 'com.recomplauncher.app'
+    t =    11.23s     Check for interrupting elements affecting "RecompLauncher" Application
+    t =    11.29s     Synthesize event
+    t =    11.31s         Find the Application 'com.recomplauncher.app'
+    t =    11.38s         Find the Application 'com.recomplauncher.app'
+    t =    11.44s         Find the Application 'com.recomplauncher.app'
+    t =    11.50s         Find the Application 'com.recomplauncher.app'
+    t =    11.57s         Find the Application 'com.recomplauncher.app'
+    t =    12.07s     Wait for com.recomplauncher.app to idle
+    t =    16.07s Tear Down
+Test Case '-[Fingers.Fingers testRow]' passed (16.297 seconds).
+Test Suite 'Fingers' passed at 2026-12-23 08:36:27.739.
+	 Executed 1 test, with 0 failures (0 unexpected) in 16.297 (16.303) seconds
+Test Suite 'Fingers.xctest' passed at 2026-12-23 08:36:27.744.
+	 Executed 1 test, with 0 failures (0 unexpected) in 16.297 (16.307) seconds
+Test Suite 'Selected tests' passed at 2026-12-23 08:36:27.744.
+	 Executed 1 test, with 0 failures (0 unexpected) in 16.297 (16.309) seconds
+
+Test session results, code coverage, and logs:
+	/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/rl-fingers-1tUKOy/built/Logs/Test/Test-Fingers-2026.12.23_08-35-45-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
+
+2026-12-23 08:36:29.219 xcodebuild[51884:134654] [MT] IDETestOperationsObserverDebug: 42.902 elapsed -- Testing started completed.
+2026-12-23 08:36:29.219 xcodebuild[51884:134654] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-23 08:36:29.219 xcodebuild[51884:134654] [MT] IDETestOperationsObserverDebug: 42.902 sec, +42.902 sec -- end

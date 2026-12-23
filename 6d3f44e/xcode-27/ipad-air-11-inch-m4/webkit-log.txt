@@ -1,0 +1,765 @@
+getpwuid_r did not find a match for uid 501
+Filtering the log data using "process BEGINSWITH "com.apple.WebKit" AND (logType == 16 OR logType == 17)"
+Timestamp               Ty Process[PID:TID]
+2026-12-23 07:47:52.897 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.browserEngineKit:RenderingExtension] sandbox_enable_local_state_flag failed: errno = 22
+2026-12-23 07:47:53.002 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.coremedia.plist due to No such file or directory
+2026-12-23 07:47:53.002 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.coremedia.plist due to No such file or directory
+2026-12-23 07:47:53.002 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.coremedia.plist due to No such file or directory
+2026-12-23 07:47:53.002 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/.GlobalPreferences.plist due to No such file or directory
+2026-12-23 07:47:53.003 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.coremedia.plist due to No such file or directory
+2026-12-23 07:47:53.003 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.coremedia..plist due to No such file or directory
+2026-12-23 07:47:53.003 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/.GlobalPreferences..plist due to No such file or directory
+2026-12-23 07:47:53.259 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/mobile/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:47:53.259 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:47:53.259 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:47:53.259 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/mobile/.GlobalPreferences.plist due to No such file or directory
+2026-12-23 07:47:53.260 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:47:53.260 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.WebKit.Networking..plist due to No such file or directory
+2026-12-23 07:47:53.260 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/.GlobalPreferences..plist due to No such file or directory
+2026-12-23 07:47:53.274 E  com.apple.WebKit.Networking[86127:37b44] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/.GlobalPreferences.plist due to No such file or directory
+2026-12-23 07:47:53.982 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.WebKit:PrivateClickMeasurement] 0x10d1740c0 - DatabaseUtilities::setBusyTimeout failed, error message: not an error
+2026-12-23 07:47:53.991 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.WebKit:PrivateClickMeasurement] 0x10d1740c0 - DatabaseUtilities::migrateDataToNewTablesIfNecessary failed to rename table, error message: not an error
+2026-12-23 07:47:53.992 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.WebKit:PrivateClickMeasurement] 0x10d1740c0 - DatabaseUtilities::enableForeignKeys failed, error message: not an error
+2026-12-23 07:47:54.585 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.coreaudio.plist due to No such file or directory
+2026-12-23 07:47:54.585 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.coreaudio.plist due to No such file or directory
+2026-12-23 07:47:54.585 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.coreaudio..plist due to No such file or directory
+2026-12-23 07:47:54.675 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/.GlobalPreferences.plist due to No such file or directory
+2026-12-23 07:47:54.690 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.audio.ComponentRegistrationOverrides.plist due to No such file or directory
+2026-12-23 07:47:54.691 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.audio.ComponentRegistrationOverrides.plist due to No such file or directory
+2026-12-23 07:47:54.691 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.audio.ComponentRegistrationOverrides.plist due to No such file or directory
+2026-12-23 07:47:54.691 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.audio.ComponentRegistrationOverrides.plist due to No such file or directory
+2026-12-23 07:47:54.691 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.audio.ComponentRegistrationOverrides..plist due to No such file or directory
+2026-12-23 07:47:54.697 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.coreanimation.plist due to No such file or directory
+2026-12-23 07:47:54.697 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.coreanimation.plist due to No such file or directory
+2026-12-23 07:47:54.697 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.coreanimation.plist due to No such file or directory
+2026-12-23 07:47:54.697 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.coreanimation.plist due to No such file or directory
+2026-12-23 07:47:54.697 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.coreanimation..plist due to No such file or directory
+2026-12-23 07:47:54.710 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.WebKit.GPU.plist due to No such file or directory
+2026-12-23 07:47:54.710 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.WebKit.GPU.plist due to No such file or directory
+2026-12-23 07:47:54.710 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.WebKit.GPU.plist due to No such file or directory
+2026-12-23 07:47:54.710 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.WebKit.GPU.plist due to No such file or directory
+2026-12-23 07:47:54.711 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.WebKit.GPU..plist due to No such file or directory
+2026-12-23 07:47:54.715 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.metal.plist due to No such file or directory
+2026-12-23 07:47:54.716 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.metal.plist due to No such file or directory
+2026-12-23 07:47:54.716 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.metal.plist due to No such file or directory
+2026-12-23 07:47:54.716 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.metal.plist due to No such file or directory
+2026-12-23 07:47:54.716 E  com.apple.WebKit.GPU[86126:37b2c] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.metal..plist due to No such file or directory
+2026-12-23 07:47:54.737 E  com.apple.WebKit.GPU[86126:37b2d] (libCoreFSCache.dylib) fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-23 07:47:55.162 E  com.apple.WebKit.GPU[86126:37b2d] (libCoreFSCache.dylib) fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-23 07:47:55.444 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.Accessibility.plist due to No such file or directory
+2026-12-23 07:47:55.444 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.Accessibility.plist due to No such file or directory
+2026-12-23 07:47:55.445 E  com.apple.WebKit.GPU[86126:37b2d] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.Accessibility..plist due to No such file or directory
+2026-12-23 07:47:56.631 E  com.apple.WebKit.GPU[86126:37c2b] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.corevideo.plist due to No such file or directory
+2026-12-23 07:47:56.632 E  com.apple.WebKit.GPU[86126:37c2b] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.corevideo.plist due to No such file or directory
+2026-12-23 07:47:56.632 E  com.apple.WebKit.GPU[86126:37c2b] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.corevideo.plist due to No such file or directory
+2026-12-23 07:47:56.632 E  com.apple.WebKit.GPU[86126:37c2b] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.corevideo.plist due to No such file or directory
+2026-12-23 07:47:56.632 E  com.apple.WebKit.GPU[86126:37c2b] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.corevideo..plist due to No such file or directory
+2026-12-23 07:47:57.426 F  com.apple.WebKit.GPU[86126:37c2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.437 F  com.apple.WebKit.GPU[86126:37c2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.460 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.465 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.468 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.480 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.489 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.519 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.525 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.528 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.903 F  com.apple.WebKit.GPU[86126:37c2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.954 F  com.apple.WebKit.GPU[86126:37c2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.965 F  com.apple.WebKit.GPU[86126:37c2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:57.969 F  com.apple.WebKit.GPU[86126:37c2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:58.589 F  com.apple.WebKit.GPU[86126:37b2d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:58.591 F  com.apple.WebKit.GPU[86126:37b2d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:58.606 F  com.apple.WebKit.GPU[86126:37b2d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:58.622 F  com.apple.WebKit.GPU[86126:37b2d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:58.625 F  com.apple.WebKit.GPU[86126:37b2d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:58.637 F  com.apple.WebKit.GPU[86126:37b2d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:58.641 F  com.apple.WebKit.GPU[86126:37b2d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:59.654 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:59.663 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:59.711 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:59.747 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:59.762 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:47:59.908 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:00.217 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:00.227 F  com.apple.WebKit.GPU[86126:37b2c] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:07.447 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:07.913 F  com.apple.WebKit.GPU[86126:37e46] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:21.411 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:25.125 F  com.apple.WebKit.GPU[86126:385ea] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:30.894 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:31.309 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:40.333 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:40.336 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:40.340 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:40.344 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:40.352 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:40.355 F  com.apple.WebKit.GPU[86126:37c48] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.170 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.220 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.452 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.470 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.521 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.814 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.818 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.821 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.825 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.857 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.863 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.867 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.879 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.887 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.892 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.908 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.920 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.924 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.926 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.928 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.932 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.938 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.941 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.950 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.952 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.957 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:44.963 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.072 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.077 F  com.apple.WebKit.GPU[86126:38eac] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.248 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.398 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.406 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.499 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.913 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:48.916 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:49.722 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:52.760 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:53.229 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:57.289 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:57.434 F  com.apple.WebKit.GPU[86126:385e9] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:57.911 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:57.928 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:57.937 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:58.030 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:58.032 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:58.039 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:48:58.043 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:07.994 F  com.apple.WebKit.GPU[86126:38e0e] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:08.134 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:08.136 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:08.248 F  com.apple.WebKit.GPU[86126:38e0e] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:08.263 F  com.apple.WebKit.GPU[86126:38e0e] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:08.497 F  com.apple.WebKit.GPU[86126:38e0e] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:08.498 F  com.apple.WebKit.GPU[86126:38e0e] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:19.998 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:19.999 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.024 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.025 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.027 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.033 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.392 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.393 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.497 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.510 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:20.511 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:29.046 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:29.359 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:33.537 F  com.apple.WebKit.GPU[86126:39b2a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:33.553 F  com.apple.WebKit.GPU[86126:39b2a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:33.579 F  com.apple.WebKit.GPU[86126:39b2a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:37.774 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:37.794 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:37.813 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:43.125 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:49:44.127 E  com.apple.WebKit.GPU[86126:37b31] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.metal.plist due to No such file or directory
+2026-12-23 07:49:44.127 E  com.apple.WebKit.GPU[86126:37b31] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.metal.plist due to No such file or directory
+2026-12-23 07:49:44.127 E  com.apple.WebKit.GPU[86126:37b31] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/.GlobalPreferences.plist due to No such file or directory
+2026-12-23 07:49:44.128 E  com.apple.WebKit.GPU[86126:37b31] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/.GlobalPreferences..plist due to No such file or directory
+2026-12-23 07:49:54.272 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:54.288 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:54.308 F  com.apple.WebKit.GPU[86126:39b2b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:58.348 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:58.360 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:58.379 F  com.apple.WebKit.GPU[86126:37b31] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:49:58.797 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:49:59.799 E  com.apple.WebKit.GPU[86126:37b31] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/.GlobalPreferences..plist due to No such file or directory
+2026-12-23 07:50:07.423 F  com.apple.WebKit.GPU[86126:395a1] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:07.459 F  com.apple.WebKit.GPU[86126:395a1] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:07.511 F  com.apple.WebKit.GPU[86126:395a1] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:14.060 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:50:18.179 F  com.apple.WebKit.GPU[86126:3ada6] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:18.205 F  com.apple.WebKit.GPU[86126:3ada6] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:18.303 F  com.apple.WebKit.GPU[86126:3ada6] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:21.171 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:50:22.173 E  com.apple.WebKit.GPU[86126:3ada8] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/.GlobalPreferences..plist due to No such file or directory
+2026-12-23 07:50:30.698 F  com.apple.WebKit.GPU[86126:3ada6] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:30.737 F  com.apple.WebKit.GPU[86126:3ada6] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:30.786 F  com.apple.WebKit.GPU[86126:3ada6] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:31.730 F  com.apple.WebKit.GPU[86126:3b38b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:33.846 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:33.861 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:33.865 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:33.968 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:34.518 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:34.785 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:34.789 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:34.791 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:34.797 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:34.800 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:34.803 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.369 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.375 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.378 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.383 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.410 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.423 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.428 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.431 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.434 F  com.apple.WebKit.GPU[86126:3b38a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.586 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.732 F  com.apple.WebKit.GPU[86126:3ada6] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.793 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.795 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.955 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:35.964 F  com.apple.WebKit.GPU[86126:3b3c3] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.013 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.018 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.026 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.294 F  com.apple.WebKit.GPU[86126:3b3c3] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.295 F  com.apple.WebKit.GPU[86126:3b3c3] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.352 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.364 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.367 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.373 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.382 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:50:36.436 F  com.apple.WebKit.GPU[86126:3b3c3] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:04.651 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:04.946 F  com.apple.WebKit.GPU[86126:3b3c5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:20.155 F  com.apple.WebKit.GPU[86126:3ba87] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:20.159 F  com.apple.WebKit.GPU[86126:3ba87] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:20.568 F  com.apple.WebKit.GPU[86126:3b80a] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:34.271 E  com.apple.WebKit.GPU[86126:37b13] [com.apple.CFBundle:plugin] AddInstanceForFactory: No factory registered for id <CFUUID 0x101d9c720> F8BB1C28-BAE8-11D6-9C31-00039315CD46
+2026-12-23 07:51:34.370 E  com.apple.WebKit.GPU[86126:37b13] [com.apple.WebKit:WebRTC] Failed to get attribution bundleID from audit token with error: The operation couldn’t be completed. (OSStatus error -9499.).
+2026-12-23 07:51:34.449 E  com.apple.WebKit.GPU[86126:3ba94] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.coremedia.plist due to No such file or directory
+2026-12-23 07:51:34.449 E  com.apple.WebKit.GPU[86126:3ba94] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.coremedia.plist due to No such file or directory
+2026-12-23 07:51:34.450 E  com.apple.WebKit.GPU[86126:3ba94] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/.GlobalPreferences..plist due to No such file or directory
+2026-12-23 07:51:34.539 E  com.apple.WebKit.GPU[86126:3ba94] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.coreaudio.plist due to No such file or directory
+2026-12-23 07:51:34.539 E  com.apple.WebKit.GPU[86126:3ba94] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.coreaudio.plist due to No such file or directory
+2026-12-23 07:51:34.559 E  com.apple.WebKit.GPU[86126:3ba93] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/mobile/com.apple.mobileipod.plist due to No such file or directory
+2026-12-23 07:51:34.559 E  com.apple.WebKit.GPU[86126:3ba93] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/GPUExtension.appex/Library/Managed Preferences/com.apple.mobileipod.plist due to No such file or directory
+2026-12-23 07:51:34.561 E  com.apple.WebKit.GPU[86126:3ba93] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.mobileipod.plist due to No such file or directory
+2026-12-23 07:51:34.561 E  com.apple.WebKit.GPU[86126:3ba93] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.mobileipod.plist due to No such file or directory
+2026-12-23 07:51:34.561 E  com.apple.WebKit.GPU[86126:3ba93] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.mobileipod..plist due to No such file or directory
+2026-12-23 07:51:34.604 E  com.apple.WebKit.GPU[86126:3c022] [com.apple.coreaudio:EnhanceDialogueProcessor] EnhanceDialogueProcessor.cpp:658   EnhanceDialogueProcessor has no tuning for unrecognized device type
+2026-12-23 07:51:34.605 E  com.apple.WebKit.GPU[86126:3c022] [com.apple.coreaudio:EnhanceDialogueProcessor] EnhanceDialogueProcessor.cpp:268   EnhanceDialogueProcessor() - Product does not have valid tuning at ''
+2026-12-23 07:51:34.605 E  com.apple.WebKit.GPU[86126:3c022] [com.apple.coreaudio:EnhanceDialogueProcessor] EnhanceDialogueProcessor.cpp:658   EnhanceDialogueProcessor has no tuning for unrecognized device type
+2026-12-23 07:51:34.606 E  com.apple.WebKit.GPU[86126:3c022] [com.apple.coreaudio:EnhanceDialogueProcessor] EnhanceDialogueProcessor.cpp:268   EnhanceDialogueProcessor() - Product does not have valid tuning at ''
+2026-12-23 07:51:34.630 E  com.apple.WebKit.GPU[86126:3ba93] [com.apple.coreaudio:aqme]        MEMixerChannel.cpp:5044  GetParameters unimplemented for param 14
+2026-12-23 07:51:34.633 E  com.apple.WebKit.GPU[86126:3ba93] [com.apple.coreaudio:aqme]        MEMixerChannel.cpp:5044  GetParameters unimplemented for param 14
+2026-12-23 07:51:36.533 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.553 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.555 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.559 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.563 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.581 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.589 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.644 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.649 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.651 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.661 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.670 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.828 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.854 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.857 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:36.962 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:37.026 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:37.144 F  com.apple.WebKit.GPU[86126:3ba94] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:41.949 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:41.953 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:41.960 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:41.968 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:41.978 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:42.718 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:42.936 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:42.975 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:43.028 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:43.041 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:43.099 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:45.611 E  com.apple.WebKit.GPU[86126:3c022] [com.apple.coreaudio:aqme]        MEMixerChannel.cpp:5044  GetParameters unimplemented for param 14
+2026-12-23 07:51:45.612 E  com.apple.WebKit.GPU[86126:3c022] [com.apple.coreaudio:aqme]        MEMixerChannel.cpp:5044  GetParameters unimplemented for param 14
+2026-12-23 07:51:45.789 F  com.apple.WebKit.GPU[86126:3ba94] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:45.791 F  com.apple.WebKit.GPU[86126:3ba94] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:45.809 F  com.apple.WebKit.GPU[86126:3ba94] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:45.841 F  com.apple.WebKit.GPU[86126:3ba94] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:49.502 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:49.502 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:49.503 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:49.504 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:50.028 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:50.029 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:50.029 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:50.029 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:50.201 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:50.278 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:53.707 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.708 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.709 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.709 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.710 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.711 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.711 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.711 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.711 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.712 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.712 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.712 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.829 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.830 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.834 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.835 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.835 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.835 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.835 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.836 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.932 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:53.940 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.940 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:53.941 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:53.950 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:53.952 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:53.954 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:53.958 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:54.001 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:54.001 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:54.001 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:54.002 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:54.002 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:54.669 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.382 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.383 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.383 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.383 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.383 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.405 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.406 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.407 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.407 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.627 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.628 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.629 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.680 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.683 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.687 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.691 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.694 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.696 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.698 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.699 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.710 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.716 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.752 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.795 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.849 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:57.920 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:57.920 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:51:58.110 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:58.175 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:58.180 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:51:58.198 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:01.612 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:01.613 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:01.614 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:01.616 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:01.669 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:01.699 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:01.791 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:01.820 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:01.879 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:01.925 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:01.942 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.107 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/mobile/.GlobalPreferences.plist due to No such file or directory
+2026-12-23 07:52:01.956 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.108 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/.GlobalPreferences.plist due to No such file or directory
+2026-12-23 07:52:02.109 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/.GlobalPreferences..plist due to No such file or directory
+2026-12-23 07:52:01.957 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.107 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.119 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.134 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.142 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.124 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.CFNetwork.plist due to No such file or directory
+2026-12-23 07:52:02.151 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.286 E  com.apple.WebKit.Networking[86127:37b43] [com.apple.network:] nw_utilities_port_for_string Unable to convert "tauri" to port: nodename nor servname provided, or not known
+2026-12-23 07:52:02.200 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.282 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.311 E  com.apple.WebKit.Networking[86127:3c9cf] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/mobile/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:52:02.311 E  com.apple.WebKit.Networking[86127:3c9cf] [com.apple.defaults:cfprefsd] Couldn't open /var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.bwNuCx/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/ExtensionKit/Extensions/NetworkingExtension.appex/Library/Managed Preferences/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:52:02.311 E  com.apple.WebKit.Networking[86127:3c9cf] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:52:02.311 E  com.apple.WebKit.Networking[86127:3c9cf] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/com.apple.WebKit.Networking.plist due to No such file or directory
+2026-12-23 07:52:02.311 E  com.apple.WebKit.Networking[86127:3c9cf] [com.apple.defaults:cfprefsd] Couldn't open /Users/runner/Library/Developer/CoreSimulator/Devices/10D29790-BE66-4761-82A5-4CB9D07601EA/data/Library/Preferences/ByHost/com.apple.WebKit.Networking..plist due to No such file or directory
+2026-12-23 07:52:02.346 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.351 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.383 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.383 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.383 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.384 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.437 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.482 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.483 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.483 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.483 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.484 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.576 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:02.816 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.817 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.818 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.818 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.818 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:02.819 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:03.520 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:03.520 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:03.522 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:03.522 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:03.522 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:03.522 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:03.522 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:03.536 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:04.265 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.265 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.267 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.267 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.267 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.267 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.273 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:04.764 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.765 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.766 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.766 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.766 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.767 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.767 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.767 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:04.968 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.069 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.069 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.071 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.071 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.072 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.073 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.074 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.078 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.080 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.089 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.091 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.112 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.131 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.138 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.204 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.227 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.301 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.302 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.302 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.303 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.305 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.311 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.339 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.341 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.428 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.428 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.437 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.442 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.443 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.444 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.445 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.445 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.462 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.486 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.490 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.492 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.500 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.664 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.666 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.709 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.714 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.745 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.746 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.746 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.746 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.881 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.883 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.886 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.886 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.886 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.972 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.975 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:05.981 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.996 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:05.998 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:06.004 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:06.085 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:06.104 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:06.197 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:06.346 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:06.349 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:06.349 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:06.350 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:06.350 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:06.353 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.190 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.190 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.190 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.190 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.191 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.191 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.192 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.278 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.348 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.350 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.371 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.372 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.381 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.386 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.389 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.392 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.502 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.505 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.507 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.509 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.512 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.515 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.520 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.530 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.540 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.575 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.579 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.623 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.626 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.626 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.626 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.627 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.628 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.628 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.628 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.631 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.632 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.634 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.641 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.710 F  com.apple.WebKit.GPU[86126:3c322] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.806 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.818 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.831 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.832 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.832 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.833 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:07.849 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.882 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.888 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.905 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:07.918 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:08.165 E  com.apple.WebKit.Networking[86127:3c9d2] [com.apple.WebKit:ResourceLoadStatistics] 0x10d1740c0 - [sessionID=1, error=101, message=no more rows available] - ResourceLoadStatisticsStore::domainID: failed to step statement
+2026-12-23 07:52:08.231 E  com.apple.WebKit.Networking[86127:3c9d2] [com.apple.WebKit:ResourceLoadStatistics] 0x10d1740c0 - [sessionID=1, error=101, message=no more rows available] - ResourceLoadStatisticsStore::domainID: failed to step statement
+2026-12-23 07:52:08.234 E  com.apple.WebKit.Networking[86127:3c9d2] [com.apple.WebKit:ResourceLoadStatistics] 0x10d1740c0 - [sessionID=1, error=101, message=no more rows available] - ResourceLoadStatisticsStore::domainID: failed to step statement
+2026-12-23 07:52:08.756 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.757 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.759 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.759 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.760 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.760 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:08.760 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.927 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:08.936 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.936 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:08.948 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:08.970 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:08.973 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:08.988 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:08.996 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.006 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.008 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.020 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.090 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.098 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.099 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.099 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.100 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.101 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.104 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.115 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.116 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.120 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.190 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.367 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.368 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.376 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.640 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.641 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.641 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.641 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.641 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.642 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:09.729 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.784 F  com.apple.WebKit.GPU[86126:3c3f5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:09.803 F  com.apple.WebKit.GPU[86126:3c3f5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:10.458 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.474 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.475 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.476 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.487 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.501 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.503 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:10.560 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.560 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.561 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.561 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.567 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:10.667 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.672 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.674 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.675 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.678 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.721 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.944 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.945 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:10.945 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.675 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.676 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.678 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:11.684 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.684 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.728 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.728 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.749 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:11.820 F  com.apple.WebKit.GPU[86126:3c3f5] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:11.860 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.861 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.894 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.903 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.906 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.909 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.923 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:11.924 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.101 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.101 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.964 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.965 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.973 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.977 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.978 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.984 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.985 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.986 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.987 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.990 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:12.990 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.131 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.133 F  com.apple.WebKit.GPU[86126:3c048] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.192 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.193 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.194 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.194 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.195 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.210 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.212 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.218 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.223 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.289 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.290 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.299 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.301 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.310 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.319 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.332 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.370 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.435 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.436 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.489 F  com.apple.WebKit.GPU[86126:3ba93] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:13.597 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.597 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.597 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.602 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.602 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:13.854 F  com.apple.WebKit.GPU[86126:3c402] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:14.680 F  com.apple.WebKit.GPU[86126:3c022] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:28.260 E  com.apple.WebKit.GPU[86126:3cf40] [com.apple.coreaudio:aqme]        MEMixerChannel.cpp:5044  GetParameters unimplemented for param 14
+2026-12-23 07:52:28.261 E  com.apple.WebKit.GPU[86126:3cf40] [com.apple.coreaudio:aqme]        MEMixerChannel.cpp:5044  GetParameters unimplemented for param 14
+2026-12-23 07:52:28.269 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.271 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.273 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.273 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.273 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.273 F  com.apple.WebKit.GPU[86126:3cf40] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:28.274 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.274 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.281 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.283 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.284 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.378 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.378 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.379 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.380 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.380 F  com.apple.WebKit.GPU[86126:3cb4d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:28.387 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.389 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.454 F  com.apple.WebKit.GPU[86126:3cb4d] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:28.536 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.537 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.538 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.538 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.538 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.540 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.677 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.678 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.679 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.679 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:28.679 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:34.679 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:37.763 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:37.763 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:37.766 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:37.766 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:37.900 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:37.903 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:37.909 F  com.apple.WebKit.GPU[86126:3cf40] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:37.912 F  com.apple.WebKit.GPU[86126:3cf40] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:37.956 F  com.apple.WebKit.GPU[86126:3cf40] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:38.062 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:38.063 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.777 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.778 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.778 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.778 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.824 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.824 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.824 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.824 E  com.apple.WebKit.GPU[86126:37c2a] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003
+2026-12-23 07:52:41.946 F  com.apple.WebKit.GPU[86126:3cf42] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:41.951 F  com.apple.WebKit.GPU[86126:3cf42] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:41.953 F  com.apple.WebKit.GPU[86126:3cf42] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:42.331 F  com.apple.WebKit.GPU[86126:3cf42] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:42.641 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.709 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.857 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.869 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.878 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.884 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.894 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.899 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.902 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.907 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.944 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.958 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:43.970 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.090 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.096 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.102 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.125 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.135 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.150 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.155 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.201 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.203 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.206 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.209 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.212 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.217 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.220 F  com.apple.WebKit.GPU[86126:3d2ee] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.320 F  com.apple.WebKit.GPU[86126:3cf42] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-23 07:52:44.354 F  com.apple.WebKit.GPU[86126:3cf42] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+Child process terminated with signal 15: Terminated

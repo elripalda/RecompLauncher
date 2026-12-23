@@ -1,0 +1,59 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/rl-fingers-DHf3Q6/Fingers.xcodeproj -scheme Fingers -destination id=38D3C0B5-C738-4632-AC4E-A9A87FBAF31B -derivedDataPath /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/rl-fingers-DHf3Q6/built "-only-testing:Fingers/Fingers/testRow"
+
+2026-12-23 06:29:38.907269+0000 Fingers-Runner[73008:209767] [Default] Running tests...
+    t =      nans Interface orientation changed to Landscape Right
+Test Suite 'Selected tests' started at 2026-12-23 06:29:41.860.
+Test Suite 'Fingers.xctest' started at 2026-12-23 06:29:41.864.
+Test Suite 'Fingers' started at 2026-12-23 06:29:41.865.
+Test Case '-[Fingers.Fingers testRow]' started.
+    t =     0.00s Start Test at 2026-12-23 06:29:41.866
+    t =     0.15s Set Up
+    t =     0.16s     Open com.recomplauncher.app
+    t =     0.16s         Activate com.recomplauncher.app
+    t =     1.03s             Wait for com.recomplauncher.app to idle
+    t =     2.12s Press Application 'com.recomplauncher.app'[0.70, 0.55] for 0.0 seconds, then drag to Application 'com.recomplauncher.app'[0.35, 0.55] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =     2.12s     Wait for com.recomplauncher.app to idle
+    t =     2.19s     Find the Application 'com.recomplauncher.app'
+    t =     2.40s     Check for interrupting elements affecting "RecompLauncher" Application
+objc[73008]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x109d64310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x109c48398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     2.83s     Synthesize event
+    t =     3.03s         Find the Application 'com.recomplauncher.app'
+    t =     3.09s         Find the Application 'com.recomplauncher.app'
+    t =     3.14s         Find the Application 'com.recomplauncher.app'
+    t =     3.32s         Find the Application 'com.recomplauncher.app'
+    t =     3.57s         Find the Application 'com.recomplauncher.app'
+    t =     4.34s     Wait for com.recomplauncher.app to idle
+    t =     5.96s Press Application 'com.recomplauncher.app'[0.40, 0.55] for 0.0 seconds, then drag to Application 'com.recomplauncher.app'[0.60, 0.55] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =     5.97s     Wait for com.recomplauncher.app to idle
+    t =     6.02s     Find the Application 'com.recomplauncher.app'
+    t =     6.14s     Check for interrupting elements affecting "RecompLauncher" Application
+    t =     6.24s     Synthesize event
+    t =     6.25s         Find the Application 'com.recomplauncher.app'
+    t =     6.31s         Find the Application 'com.recomplauncher.app'
+    t =     6.39s         Find the Application 'com.recomplauncher.app'
+    t =     6.46s         Find the Application 'com.recomplauncher.app'
+    t =     6.54s         Find the Application 'com.recomplauncher.app'
+    t =     7.36s     Wait for com.recomplauncher.app to idle
+    t =     9.23s Tear Down
+Test Case '-[Fingers.Fingers testRow]' passed (9.324 seconds).
+Test Suite 'Fingers' passed at 2026-12-23 06:29:51.192.
+	 Executed 1 test, with 0 failures (0 unexpected) in 9.324 (9.328) seconds
+Test Suite 'Fingers.xctest' passed at 2026-12-23 06:29:51.194.
+	 Executed 1 test, with 0 failures (0 unexpected) in 9.324 (9.329) seconds
+Test Suite 'Selected tests' passed at 2026-12-23 06:29:51.196.
+	 Executed 1 test, with 0 failures (0 unexpected) in 9.324 (9.337) seconds
+
+Test session results, code coverage, and logs:
+	/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/rl-fingers-DHf3Q6/built/Logs/Test/Test-Fingers-2026.12.23_06-29-16-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:38D3C0B5-C738-4632-AC4E-A9A87FBAF31B, OS:26.5, name:play }
+{ platform:iOS Simulator, arch:x86_64, id:38D3C0B5-C738-4632-AC4E-A9A87FBAF31B, OS:26.5, name:play }
+2026-12-23 06:29:52.047 xcodebuild[72220:207736] [MT] IDETestOperationsObserverDebug: 31.084 elapsed -- Testing started completed.
+2026-12-23 06:29:52.047 xcodebuild[72220:207736] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-23 06:29:52.047 xcodebuild[72220:207736] [MT] IDETestOperationsObserverDebug: 31.084 sec, +31.084 sec -- end

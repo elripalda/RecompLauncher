@@ -1,0 +1,8 @@
+2026-12-23 07:31:42 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 07:31:43 UTC  Test control: on, MCP at http://127.0.0.1:47811/mcp
+2026-12-23 07:39:57 UTC  Window: Big Picture: library was ready in 78 ms and stood still for 189 ms
+2026-12-23 07:40:03 UTC  Window: Big Picture: discover was ready in 523 ms and stood still for 207 ms
+2026-12-23 07:40:14 UTC  Window: Big Picture: discover was ready in 297 ms and stood still for 237 ms
+2026-12-23 07:40:21 UTC  Window: Big Picture: 10 page changes in 1 min, ready in 234 ms (longest 523), standing still 128 ms at most (longest 237), 29 pictures a second on a screen that does 60, heat: normal
+2026-12-23 07:40:27 UTC  Window: Big Picture: soon was ready in 28 ms and stood still for 159 ms
+2026-12-23 07:40:32 UTC  Window: Big Picture: settings was ready in 59 ms and stood still for 160 ms

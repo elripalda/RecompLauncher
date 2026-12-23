@@ -1,0 +1,47 @@
+2026-12-23 08:20:52 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:20:53 UTC  Test control: on, MCP at http://127.0.0.1:47801/mcp
+2026-12-23 08:21:33 UTC  Games (iOS): ask: {"ok":false}
+2026-12-23 08:22:24 UTC  Games (iOS): ask: {"ok":true}
+2026-12-23 08:22:27 UTC  Games (iOS): a certificate came in: {"ok":true}
+2026-12-23 08:22:57 UTC  Install gen1recomp (iOS): bryanthaboi/gen1recomp v0.4.20
+2026-12-23 08:22:58 UTC  Install gen1recomp (iOS): com.theboisclub.gen1recompplusplus v0.4.20 is in the launcher, 44.8 MB in 1.6 s (find 0.3, download 0.8, unpack 0.4, wait its turn 0.0, sign and place 0.2)
+2026-12-23 08:22:58 UTC  Install gen1recomp: done
+2026-12-23 08:23:08 UTC  Play gen1recomp (iOS): com.theboisclub.gen1recompplusplus v0.4.20 inside the launcher
+2026-12-23 08:24:15 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:24:15 UTC  Test control: on, MCP at http://127.0.0.1:47801/mcp
+2026-12-23 08:24:24 UTC  Play gen1recomp (iOS): ended after 50 s
+2026-12-23 08:24:35 UTC  Install dusklight (iOS): TwilitRealm/dusklight v2.0.4
+2026-12-23 08:24:37 UTC  Install dusklight (iOS): dev.twilitrealm.dusk v2.0.4 is in the launcher, 37.1 MB in 2.3 s (find 0.3, download 0.8, unpack 0.9, wait its turn 0.0, sign and place 0.3)
+2026-12-23 08:24:37 UTC  Install dusklight: done
+2026-12-23 08:24:45 UTC  Play dusklight (iOS): dev.twilitrealm.dusk v2.0.4 inside the launcher
+2026-12-23 08:27:11 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:27:11 UTC  Test control: on, MCP at http://127.0.0.1:47801/mcp
+2026-12-23 08:27:20 UTC  Play dusklight (iOS): ended after 122 s
+2026-12-23 08:27:49 UTC  Install techmino (iOS): 26F-Studio/Techmino v0.17.14
+2026-12-23 08:27:52 UTC  Install techmino (iOS): org.26f-studio.techmino v0.17.14 is in the launcher, 66.9 MB in 2.8 s (find 0.4, download 1.9, unpack 0.4, wait its turn 0.0, sign and place 0.1)
+2026-12-23 08:27:52 UTC  Install techmino: done
+2026-12-23 08:27:59 UTC  Play techmino (iOS): org.26f-studio.techmino v0.17.14 inside the launcher
+2026-12-23 08:29:15 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:29:16 UTC  Test control: on, MCP at http://127.0.0.1:47801/mcp
+2026-12-23 08:29:23 UTC  Play techmino (iOS): ended after 57 s
+2026-12-23 08:29:36 UTC  Window: Big Picture: library was ready in 201 ms and stood still for 169 ms
+2026-12-23 08:29:40 UTC  Window: Big Picture: game was ready in 333 ms and stood still for 167 ms
+2026-12-23 08:29:46 UTC  Play techmino (iOS): org.26f-studio.techmino v0.17.14 inside the launcher
+2026-12-23 08:30:46 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:30:47 UTC  Test control: on, MCP at http://127.0.0.1:47801/mcp
+2026-12-23 08:30:52 UTC  Window: Big Picture: game was ready in 465 ms and stood still for 261 ms
+2026-12-23 08:30:53 UTC  Play techmino (iOS): ended after 37 s
+2026-12-23 08:30:59 UTC  Play techmino (iOS): org.26f-studio.techmino v0.17.14 inside the launcher
+2026-12-23 08:32:03 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:32:10 UTC  Window: Big Picture: game was ready in 751 ms and stood still for 502 ms
+2026-12-23 08:32:10 UTC  Play techmino (iOS): ended after 50 s
+2026-12-23 08:32:16 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:32:16 UTC  Test control: on, MCP at http://127.0.0.1:47801/mcp
+2026-12-23 08:32:34 UTC  Window: Big Picture: library was ready in 331 ms and stood still for 278 ms
+2026-12-23 08:32:37 UTC  Window: Big Picture: game was ready in 549 ms and stood still for 264 ms
+2026-12-23 08:33:28 UTC  Window: Big Picture: discover was ready in 888 ms and stood still for 629 ms
+2026-12-23 08:34:52 UTC  Window: Big Picture: game was ready in 1961 ms and stood still for 1546 ms
+2026-12-23 08:35:26 UTC  Window: Big Picture: home was ready in 614 ms and stood still for 346 ms
+2026-12-23 08:36:43 UTC  RecompLauncher 0.95.0-beta.2 started on ios
+2026-12-23 08:36:43 UTC  Test control: on, MCP at http://127.0.0.1:47801/mcp
+2026-12-23 08:36:59 UTC  Uninstall dusklight (iOS): {"left":true}

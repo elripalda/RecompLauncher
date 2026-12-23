@@ -1,0 +1,82 @@
+{
+  "at": {
+    "bigPicture": true,
+    "bigScreen": "",
+    "game": false,
+    "height": 806,
+    "page": false,
+    "search": false,
+    "sheet": false,
+    "tab": "home",
+    "wall": false,
+    "width": 560
+  },
+  "bodyClass": "mini-side phone-on idle",
+  "darkSystem": true,
+  "devicePixelRatio": 2,
+  "games": 116,
+  "htmlClass": "droid ios",
+  "inFront": "",
+  "innerHeight": 806,
+  "innerWidth": 560,
+  "iosFrame": {
+    "device": {
+      "answer": {
+        "model": "iPad16,9",
+        "system": "iPadOS 27.2"
+      }
+    },
+    "edges": {
+      "answer": {
+        "bottom": 20,
+        "left": 0,
+        "right": 0,
+        "top": 0
+      }
+    },
+    "room": {
+      "answer": {
+        "height": 0,
+        "tint": "#34f2e8"
+      }
+    }
+  },
+  "lessMotion": false,
+  "offline": false,
+  "os": "ios",
+  "page": {
+    "bar": "47.12px",
+    "bottom": "13.66px",
+    "left": "0.00px",
+    "right": "0.00px",
+    "scale": "1.0000",
+    "top": "0.00px",
+    "transform": "none",
+    "zoom": "1"
+  },
+  "phoneClass": "ph-bpon ph-under",
+  "safeArea": {
+    "bottom": 20,
+    "left": 0,
+    "right": 0,
+    "top": 0
+  },
+  "screen": {
+    "height": 1180,
+    "width": 820
+  },
+  "stateOs": "ios",
+  "tabs": [
+    "home",
+    "catalog",
+    "library",
+    "ach",
+    "settings"
+  ],
+  "tauri": true,
+  "theme": "dark",
+  "turn": 0,
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+  "version": "0.95.0-beta.2",
+  "viewport": "initial-scale=1.464284,minimum-scale=1.464284,maximum-scale=1.464284,user-scalable=no,viewport-fit=cover,shrink-to-fit=no"
+}

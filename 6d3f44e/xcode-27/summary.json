@@ -1,0 +1,664 @@
+{
+  "app": {
+    "bundle": "com.recomplauncher.app",
+    "exe": "RecompLauncher",
+    "version": "0.95.0",
+    "minOs": "16.4",
+    "sdk": "iphonesimulator27.2",
+    "xcode": "2720"
+  },
+  "meta": {
+    "sha": "6d3f44e",
+    "image": "xcode-27",
+    "run": "https://github.com/elripalda/RecompLauncher/actions/runs/51268753970",
+    "when": "2026-12-23 07:24 UTC"
+  },
+  "results": [
+    {
+      "name": "iPhone Duo",
+      "slug": "iphone-duo",
+      "role": "asked",
+      "os": "27.2",
+      "points": "393x852",
+      "steps": [
+        {
+          "step": "boot-first",
+          "result": "OK",
+          "file": "01-boot-first.jpg",
+          "note": "asked for 0 ms after the app was started"
+        },
+        {
+          "step": "booted",
+          "result": "OK",
+          "file": "02-booted.jpg",
+          "note": "what shows once the start-up screen has gone, 81072 ms after the app was started (the page began loading 45190 ms after the app was started, and its start-up screen had gone 35815 ms after that)"
+        },
+        {
+          "step": "setup-hello",
+          "result": "OK",
+          "file": "03-setup-hello.jpg",
+          "note": "buttons: [\"Get Started\"]; dot: 1 of 7; page: hello; title: Welcome to RecompLauncher"
+        },
+        {
+          "step": "setup-games",
+          "result": "OK",
+          "file": "04-setup-games.jpg",
+          "note": "buttons: [\"Connect AltStore\",\"Connect SideStore\",\"Use a Certificate File\",\"How It Works\",\"Later\"]; dot: 2 of 7; page: games; title: Let RecompLauncher Install Games"
+        },
+        {
+          "step": "setup-share",
+          "result": "OK",
+          "file": "05-setup-share.jpg",
+          "note": "buttons: [\"Continue\"]; dot: 3 of 7; page: share; title: Help improve RecompLauncher?"
+        },
+        {
+          "step": "setup-account",
+          "result": "OK",
+          "file": "06-setup-account.jpg",
+          "note": "buttons: [\"Sign In or Create an Account\",\"Maybe Later\"]; dot: 4 of 7; page: account; title: Create an Account"
+        },
+        {
+          "step": "setup-get",
+          "result": "OK",
+          "file": "07-setup-get.jpg",
+          "note": "buttons: [\"Next\",\"Skip\"]; dot: 5 of 7; page: get; title: Tap Get, Then Play"
+        },
+        {
+          "step": "home",
+          "result": "OK",
+          "file": "08-home.jpg",
+          "note": "games: 95"
+        },
+        {
+          "step": "home-scrolled",
+          "result": "OK",
+          "file": "09-home-scrolled.jpg",
+          "note": "scrolledTo: 679"
+        },
+        {
+          "step": "catalog",
+          "result": "OK",
+          "file": "10-catalog.jpg",
+          "note": "games: 60"
+        },
+        {
+          "step": "game",
+          "result": "OK",
+          "file": "11-game.jpg",
+          "note": "game: dusklight; name: Dusklight"
+        },
+        {
+          "step": "get-sheet",
+          "result": "OK",
+          "file": "12-get-sheet.jpg",
+          "note": "ways: [\"store:altstore\",\"store:sidestore\",\"pick\",\"why\"]"
+        },
+        {
+          "step": "library",
+          "result": "OK",
+          "file": "13-library.jpg",
+          "note": "games: 0; 7 pictures in sight were still loading"
+        },
+        {
+          "step": "achievements",
+          "result": "OK",
+          "file": "14-achievements.jpg",
+          "note": "7 pictures in sight were still loading"
+        },
+        {
+          "step": "settings",
+          "result": "OK",
+          "file": "15-settings.jpg",
+          "note": "groups: [\"look\",\"covers\",\"bp\",\"cat\",\"stor\",\"ease\",\"help\",\"about\"]; 3 pictures in sight were still loading"
+        },
+        {
+          "step": "learn",
+          "result": "OK",
+          "file": "16-learn.jpg",
+          "note": "lessons: 7; 2 pictures in sight were still loading"
+        },
+        {
+          "step": "lesson",
+          "result": "OK",
+          "file": "17-lesson.jpg",
+          "note": "title: Your First Game; 2 pictures in sight were still loading"
+        },
+        {
+          "step": "settings-look",
+          "result": "OK",
+          "file": "",
+          "note": "title: Appearance; 2 pictures in sight were still loading"
+        },
+        {
+          "step": "settings-covers",
+          "result": "OK",
+          "file": "",
+          "note": "title: Covers and Names"
+        },
+        {
+          "step": "settings-bp",
+          "result": "OK",
+          "file": "20-settings-bp.jpg",
+          "note": "title: Big Picture Mode"
+        },
+        {
+          "step": "settings-cat",
+          "result": "OK",
+          "file": "21-settings-cat.jpg",
+          "note": "title: Catalog and Updates"
+        },
+        {
+          "step": "settings-stor",
+          "result": "OK",
+          "file": "22-settings-stor.jpg",
+          "note": "title: Storage"
+        },
+        {
+          "step": "settings-ease",
+          "result": "OK",
+          "file": "23-settings-ease.jpg",
+          "note": "title: Accessibility"
+        },
+        {
+          "step": "settings-help",
+          "result": "OK",
+          "file": "24-settings-help.jpg",
+          "note": "title: Help and Privacy"
+        },
+        {
+          "step": "settings-about",
+          "result": "OK",
+          "file": "25-settings-about.jpg",
+          "note": "title: About"
+        },
+        {
+          "step": "search",
+          "result": "OK",
+          "file": "26-search.jpg",
+          "note": "typingIn: true"
+        },
+        {
+          "step": "search-results",
+          "result": "OK",
+          "file": "27-search-results.jpg",
+          "note": "results: 1; word: dus"
+        },
+        {
+          "step": "home-landscape",
+          "result": "OK",
+          "file": "28-home-landscape.jpg",
+          "note": "; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "big-picture",
+          "result": "OK",
+          "file": "29-big-picture.jpg",
+          "note": "wide: true; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "full-bp-home",
+          "result": "OK",
+          "file": "30-full-bp-home.jpg",
+          "note": "games: 37; styleWas: not picked; wide: true; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "full-bp-library",
+          "result": "OK",
+          "file": "31-full-bp-library.jpg",
+          "note": "games: 0; says: Install a recomp from the Catalog and it shows up here; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "full-bp-catalog",
+          "result": "OK",
+          "file": "32-full-bp-catalog.jpg",
+          "note": "games: 25; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "full-bp-game",
+          "result": "OK",
+          "file": "33-full-bp-game.jpg",
+          "note": "game: dusklight; name: Dusklight; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "full-bp-motion",
+          "result": "OK",
+          "file": "34-full-bp-motion.jpg",
+          "note": "game: dusklight; lighter: true; motion: [{\"change\":\"open-game\",\"frames\":16,\"loadingAsShown\":0,\"longestGap\":52,\"mixedFrames\":4,\"mixedFrom\":334,\"mixedLongestGap\":35,\"mixedMs\":99,\"ms\":500,\"perSecond\":32,\"syncMs\":3,\"timeline\":[[0,1,100],[42,1,100],[67,1,100],[100,1,100],[133,2,0],[185,2,0],[215,2,0],[246,2,0],[277,2,0],[302,2,2],[334,2,18],[367,2,50],[402,2,82],[433,2,95],[467,2,100],[500,1,100]]},{\"change\":\"back\",\"frames\":12,\"loadingAsShown\":0,\"longestGap\":153,\"mixedFrames\":5,\"mixedFrom\":388,\"mixedLongestGap\":34,\"mixedMs\":112,\"ms\":567,\"perSecond\":21,\"syncMs\":42,\"timeline\":[[0,1,100],[153,2,0],[246,2,0],[321,2,0],[355,2,1],[388,2,14],[400,2,29],[433,2,58],[467,2,83],[500,2,96],[534,2,100],[567,1,100]]},{\"change\":\"to-home\",\"frames\":6,\"loadingAsShown\":0,\"longestGap\":152,\"mixedFrames\":1,\"mixedFrom\":390,\"mixedLongestGap\":0,\"mixedMs\":0,\"ms\":483,\"perSecond\":12,\"syncMs\":36,\"timeline\":[[0,1,100],[152,2,0],[268,2,2],[390,2,94],[439,2,100],[483,1,100]]},{\"change\":\"to-library\",\"frames\":7,\"loadingAsShown\":0,\"longestGap\":103,\"mixedFrames\":2,\"mixedFrom\":248,\"mixedLongestGap\":76,\"mixedMs\":76,\"ms\":405,\"perSecond\":17,\"syncMs\":21,\"timeline\":[[0,1,100],[103,2,0],[134,2,0],[155,2,0],[248,2,15],[324,2,88],[405,1,100]]},{\"change\":\"to-soon\",\"frames\":11,\"loadingAsShown\":0,\"longestGap\":45,\"mixedFrames\":5,\"mixedFrom\":167,\"mixedLongestGap\":34,\"mixedMs\":133,\"ms\":334,\"perSecond\":33,\"syncMs\":11,\"timeline\":[[0,1,100],[37,2,0],[82,2,0],[115,2,0],[134,2,0],[167,2,7],[201,2,33],[233,2,66],[267,2,88],[300,2,98],[334,1,100]]},{\"change\":\"to-home\",\"frames\":12,\"loadingAsShown\":0,\"longestGap\":140,\"mixedFrames\":5,\"mixedFrom\":401,\"mixedLongestGap\":50,\"mixedMs\":114,\"ms\":584,\"perSecond\":21,\"syncMs\":21,\"timeline\":[[0,1,100],[102,2,0],[164,2,0],[225,2,0],[261,2,0],[401,2,12],[451,2,60],[478,2,82],[482,2,83],[515,2,96],[548,2,100],[584,1,100]]}]; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "full-bp-cover-flow",
+          "result": "SKIPPED",
+          "file": "35-full-bp-cover-flow.jpg",
+          "note": "Coming Soon has no game to save, and Cover Flow needs one in the Library"
+        },
+        {
+          "step": "full-bp-settings",
+          "result": "OK",
+          "file": "36-full-bp-settings.jpg",
+          "note": "rows: 23; the simulator's picture was 2853x2007"
+        },
+        {
+          "step": "home-again",
+          "result": "OK",
+          "file": "37-home-again.jpg",
+          "note": "games: 107"
+        }
+      ],
+      "failures": [],
+      "notes": [
+        "the start-up could not be filmed (simctl recordVideo wrote nothing)",
+        "no picture could be taken of settings-look",
+        "no picture could be taken of settings-covers",
+        "full-bp-home: iOS's safe area is bottom 34, right 84 points here, and Big Picture keeps 199px of its own pixels clear at each side for the camera"
+      ],
+      "errors": [],
+      "facts": {
+        "at": {
+          "bigPicture": false,
+          "bigScreen": "",
+          "game": false,
+          "height": 754,
+          "page": false,
+          "search": false,
+          "sheet": false,
+          "tab": "home",
+          "wall": false,
+          "width": 518
+        },
+        "bodyClass": "mini-side phone-on idle",
+        "darkSystem": true,
+        "devicePixelRatio": 3,
+        "games": 116,
+        "htmlClass": "droid ios",
+        "inFront": "",
+        "innerHeight": 754,
+        "innerWidth": 518,
+        "iosFrame": {
+          "device": {
+            "answer": {
+              "model": "iPhone19,4",
+              "system": "iOS 27.2"
+            }
+          },
+          "edges": {
+            "answer": {
+              "bottom": 34,
+              "left": 0,
+              "right": 84,
+              "top": 0
+            }
+          },
+          "room": {
+            "answer": {
+              "height": 83,
+              "tint": "#34f2e8"
+            }
+          }
+        },
+        "lessMotion": false,
+        "offline": false,
+        "os": "ios",
+        "page": {
+          "bar": "92.26px",
+          "bottom": "37.79px",
+          "left": "0.00px",
+          "right": "93.37px",
+          "scale": "1.0000",
+          "top": "0.00px",
+          "transform": "none",
+          "zoom": "1"
+        },
+        "phoneClass": "ph-cam",
+        "safeArea": {
+          "bottom": 34,
+          "left": 0,
+          "right": 84,
+          "top": 0
+        },
+        "screen": {
+          "height": 678,
+          "width": 466
+        },
+        "stateOs": "ios",
+        "tabs": [
+          "home",
+          "catalog",
+          "library",
+          "ach",
+          "settings"
+        ],
+        "tauri": true,
+        "theme": "dark",
+        "turn": 0,
+        "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+        "version": "0.95.0-beta.2",
+        "viewport": "initial-scale=0.899612,minimum-scale=0.899612,maximum-scale=0.899612,user-scalable=no,viewport-fit=cover,shrink-to-fit=no"
+      },
+      "startedInMs": 81072,
+      "pageBeganMs": 45190,
+      "startUpScreenMs": 35815
+    },
+    {
+      "name": "iPad Air 11-inch (M4)",
+      "slug": "ipad-air-11-inch-m4",
+      "role": "asked",
+      "os": "27.2",
+      "points": "834x1210",
+      "steps": [
+        {
+          "step": "boot-first",
+          "result": "OK",
+          "file": "01-boot-first.jpg",
+          "note": "asked for 0 ms after the app was started"
+        },
+        {
+          "step": "booted",
+          "result": "OK",
+          "file": "02-booted.jpg",
+          "note": "what shows once the start-up screen has gone, 22852 ms after the app was started (the page began loading 15270 ms after the app was started, and its start-up screen had gone 7527 ms after that)"
+        },
+        {
+          "step": "setup-hello",
+          "result": "OK",
+          "file": "03-setup-hello.jpg",
+          "note": "buttons: [\"Get Started\"]; dot: 1 of 7; page: hello; title: Welcome to RecompLauncher"
+        },
+        {
+          "step": "setup-games",
+          "result": "OK",
+          "file": "04-setup-games.jpg",
+          "note": "buttons: [\"Connect AltStore\",\"Connect SideStore\",\"Use a Certificate File\",\"How It Works\",\"Later\"]; dot: 2 of 7; page: games; title: Let RecompLauncher Install Games"
+        },
+        {
+          "step": "setup-share",
+          "result": "OK",
+          "file": "05-setup-share.jpg",
+          "note": "buttons: [\"Continue\"]; dot: 3 of 7; page: share; title: Help improve RecompLauncher?"
+        },
+        {
+          "step": "setup-account",
+          "result": "OK",
+          "file": "06-setup-account.jpg",
+          "note": "buttons: [\"Sign In or Create an Account\",\"Maybe Later\"]; dot: 4 of 7; page: account; title: Create an Account"
+        },
+        {
+          "step": "setup-get",
+          "result": "OK",
+          "file": "07-setup-get.jpg",
+          "note": "buttons: [\"Next\",\"Skip\"]; dot: 5 of 7; page: get; title: Tap Get, Then Play"
+        },
+        {
+          "step": "home",
+          "result": "OK",
+          "file": "08-home.jpg",
+          "note": "games: 95"
+        },
+        {
+          "step": "home-scrolled",
+          "result": "OK",
+          "file": "09-home-scrolled.jpg",
+          "note": "scrolledTo: 944"
+        },
+        {
+          "step": "catalog",
+          "result": "OK",
+          "file": "10-catalog.jpg",
+          "note": "games: 60"
+        },
+        {
+          "step": "game",
+          "result": "OK",
+          "file": "11-game.jpg",
+          "note": "game: dusklight; name: Dusklight"
+        },
+        {
+          "step": "get-sheet",
+          "result": "OK",
+          "file": "12-get-sheet.jpg",
+          "note": "ways: [\"store:altstore\",\"store:sidestore\",\"pick\",\"why\"]"
+        },
+        {
+          "step": "library",
+          "result": "OK",
+          "file": "13-library.jpg",
+          "note": "games: 0; 12 pictures in sight were still loading"
+        },
+        {
+          "step": "achievements",
+          "result": "OK",
+          "file": "14-achievements.jpg",
+          "note": "8 pictures in sight were still loading"
+        },
+        {
+          "step": "settings",
+          "result": "OK",
+          "file": "15-settings.jpg",
+          "note": "groups: [\"look\",\"covers\",\"bp\",\"cat\",\"stor\",\"ease\",\"help\",\"about\"]"
+        },
+        {
+          "step": "learn",
+          "result": "OK",
+          "file": "16-learn.jpg",
+          "note": "lessons: 7"
+        },
+        {
+          "step": "lesson",
+          "result": "OK",
+          "file": "17-lesson.jpg",
+          "note": "title: Your First Game"
+        },
+        {
+          "step": "settings-look",
+          "result": "OK",
+          "file": "18-settings-look.jpg",
+          "note": "title: Appearance"
+        },
+        {
+          "step": "settings-covers",
+          "result": "OK",
+          "file": "19-settings-covers.jpg",
+          "note": "title: Covers and Names"
+        },
+        {
+          "step": "settings-bp",
+          "result": "OK",
+          "file": "20-settings-bp.jpg",
+          "note": "title: Big Picture Mode"
+        },
+        {
+          "step": "settings-cat",
+          "result": "OK",
+          "file": "21-settings-cat.jpg",
+          "note": "title: Catalog and Updates"
+        },
+        {
+          "step": "settings-stor",
+          "result": "OK",
+          "file": "22-settings-stor.jpg",
+          "note": "title: Storage"
+        },
+        {
+          "step": "settings-ease",
+          "result": "OK",
+          "file": "23-settings-ease.jpg",
+          "note": "title: Accessibility"
+        },
+        {
+          "step": "settings-help",
+          "result": "OK",
+          "file": "24-settings-help.jpg",
+          "note": "title: Help and Privacy"
+        },
+        {
+          "step": "settings-about",
+          "result": "OK",
+          "file": "25-settings-about.jpg",
+          "note": "title: About"
+        },
+        {
+          "step": "search",
+          "result": "OK",
+          "file": "26-search.jpg",
+          "note": "typingIn: true"
+        },
+        {
+          "step": "search-results",
+          "result": "OK",
+          "file": "27-search-results.jpg",
+          "note": "results: 1; word: dus"
+        },
+        {
+          "step": "home-landscape",
+          "result": "SKIPPED",
+          "file": "28-home-landscape.jpg",
+          "note": "the page stayed upright after ios_frame orient (it answered null)"
+        },
+        {
+          "step": "big-picture",
+          "result": "OK",
+          "file": "29-big-picture.jpg",
+          "note": "wide: false; the simulator's picture was 1640x2360"
+        },
+        {
+          "step": "full-bp-home",
+          "result": "OK",
+          "file": "30-full-bp-home.jpg",
+          "note": "games: 37; styleWas: not picked; wide: false; the simulator's picture was 1640x2360"
+        },
+        {
+          "step": "full-bp-library",
+          "result": "OK",
+          "file": "31-full-bp-library.jpg",
+          "note": "games: 0; says: Install a recomp from the Catalog and it shows up here; the simulator's picture was 1640x2360"
+        },
+        {
+          "step": "full-bp-catalog",
+          "result": "OK",
+          "file": "32-full-bp-catalog.jpg",
+          "note": "games: 25; the simulator's picture was 1640x2360"
+        },
+        {
+          "step": "full-bp-game",
+          "result": "OK",
+          "file": "33-full-bp-game.jpg",
+          "note": "game: dusklight; name: Dusklight; the simulator's picture was 1640x2360"
+        },
+        {
+          "step": "full-bp-motion",
+          "result": "OK",
+          "file": "34-full-bp-motion.jpg",
+          "note": "game: dusklight; lighter: true; motion: [{\"change\":\"open-game\",\"frames\":12,\"loadingAsShown\":0,\"longestGap\":108,\"mixedFrames\":3,\"mixedFrom\":411,\"mixedLongestGap\":72,\"mixedMs\":106,\"ms\":583,\"perSecond\":21,\"syncMs\":3,\"timeline\":[[0,1,100],[33,1,100],[70,1,100],[100,1,100],[133,2,0],[222,2,0],[330,2,0],[411,2,14],[483,2,78],[517,2,94],[550,2,100],[583,1,100]]},{\"change\":\"back\",\"frames\":8,\"loadingAsShown\":0,\"longestGap\":251,\"mixedFrames\":2,\"mixedFrom\":521,\"mixedLongestGap\":94,\"mixedMs\":94,\"ms\":683,\"perSecond\":12,\"syncMs\":71,\"timeline\":[[0,1,100],[251,2,0],[374,2,0],[521,2,17],[615,2,94],[639,2,98],[651,2,100],[683,1,100]]},{\"change\":\"to-home\",\"frames\":6,\"loadingAsShown\":null,\"longestGap\":240,\"mixedFrames\":0,\"mixedFrom\":null,\"mixedLongestGap\":0,\"mixedMs\":0,\"ms\":907,\"perSecond\":7,\"syncMs\":44,\"timeline\":[[0,1,100],[233,2,0],[395,2,0],[477,2,0],[667,2,100],[907,1,100]]},{\"change\":\"to-library\",\"frames\":5,\"loadingAsShown\":null,\"longestGap\":141,\"mixedFrames\":0,\"mixedFrom\":null,\"mixedLongestGap\":0,\"mixedMs\":0,\"ms\":495,\"perSecond\":10,\"syncMs\":21,\"timeline\":[[0,1,100],[121,2,0],[233,2,1],[374,2,99],[495,1,100]]},{\"change\":\"to-soon\",\"frames\":5,\"loadingAsShown\":0,\"longestGap\":187,\"mixedFrames\":1,\"mixedFrom\":244,\"mixedLongestGap\":0,\"mixedMs\":0,\"ms\":431,\"perSecond\":12,\"syncMs\":12,\"timeline\":[[0,1,100],[72,2,0],[165,2,0],[244,2,41],[431,1,100]]},{\"change\":\"to-home\",\"frames\":9,\"loadingAsShown\":0,\"longestGap\":246,\"mixedFrames\":4,\"mixedFrom\":548,\"mixedLongestGap\":48,\"mixedMs\":85,\"ms\":700,\"perSecond\":13,\"syncMs\":33,\"timeline\":[[0,1,100],[246,2,0],[386,2,0],[548,2,32],[596,2,76],[624,2,91],[633,2,94],[666,2,100],[700,1,100]]}]; the simulator's picture was 1640x2360"
+        },
+        {
+          "step": "full-bp-cover-flow",
+          "result": "SKIPPED",
+          "file": "35-full-bp-cover-flow.jpg",
+          "note": "Coming Soon has no game to save, and Cover Flow needs one in the Library"
+        },
+        {
+          "step": "full-bp-settings",
+          "result": "OK",
+          "file": "36-full-bp-settings.jpg",
+          "note": "rows: 23; the simulator's picture was 1640x2360"
+        },
+        {
+          "step": "home-again",
+          "result": "OK",
+          "file": "37-home-again.jpg",
+          "note": "games: 107"
+        }
+      ],
+      "failures": [],
+      "notes": [
+        "full-bp-home: iOS's safe area is bottom 20 points here, and Big Picture keeps 0px of its own pixels clear at each side for the camera"
+      ],
+      "errors": [],
+      "facts": {
+        "at": {
+          "bigPicture": false,
+          "bigScreen": "",
+          "game": false,
+          "height": 1049,
+          "page": false,
+          "search": false,
+          "sheet": false,
+          "tab": "home",
+          "wall": false,
+          "width": 729
+        },
+        "bodyClass": "mini-side phone-on",
+        "darkSystem": true,
+        "devicePixelRatio": 2,
+        "games": 116,
+        "htmlClass": "droid ios",
+        "inFront": "",
+        "innerHeight": 1049,
+        "innerWidth": 729,
+        "iosFrame": {
+          "device": {
+            "answer": {
+              "model": "iPad16,9",
+              "system": "iPadOS 27.2"
+            }
+          },
+          "edges": {
+            "answer": {
+              "bottom": 20,
+              "left": 0,
+              "right": 0,
+              "top": 32
+            }
+          },
+          "room": {
+            "answer": {
+              "height": 0,
+              "tint": "#34f2e8"
+            }
+          }
+        },
+        "lessMotion": false,
+        "offline": false,
+        "os": "ios",
+        "page": {
+          "bar": "17.78px",
+          "bottom": "17.78px",
+          "left": "0.00px",
+          "right": "0.00px",
+          "scale": "1.0000",
+          "top": "28.45px",
+          "transform": "none",
+          "zoom": "1"
+        },
+        "phoneClass": "ph-rail",
+        "safeArea": {
+          "bottom": 20,
+          "left": 0,
+          "right": 0,
+          "top": 32
+        },
+        "screen": {
+          "height": 1180,
+          "width": 820
+        },
+        "stateOs": "ios",
+        "tabs": [
+          "home",
+          "catalog",
+          "library",
+          "ach",
+          "settings"
+        ],
+        "tauri": true,
+        "theme": "dark",
+        "turn": 0,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+        "version": "0.95.0-beta.2",
+        "viewport": "initial-scale=1.124827,minimum-scale=1.124827,maximum-scale=1.124827,user-scalable=no,viewport-fit=cover,shrink-to-fit=no"
+      },
+      "startedInMs": 22852,
+      "pageBeganMs": 15270,
+      "startUpScreenMs": 7527
+    }
+  ],
+  "toCome": []
+}
