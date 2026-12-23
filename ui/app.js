@@ -9395,6 +9395,12 @@ function updateGame(id) {
     pumpUpdates();
   });
 }
+// Update All on Downloads, the desktop's and Big Picture's: every update that's ready, except for a
+// game that's running.
+function updateAllGames() {
+  const ready = Object.keys(S.updates).filter((id) => S.library[id] && !S.jobs[id] && !S.running.has(id) && !(S.paused || {})[id]);
+  for (const id of ready) updateGame(id);
+}
 // What each download was started with, so Resume carries on with the same version and folder.
 function dlArgs(id, args) { (S.dlArgs = S.dlArgs || {})[id] = args; }
 // Carries on a paused download from where it stopped (the part file is still there).
@@ -12038,7 +12044,7 @@ async function act(el, e) {
     case 'goback': return startInstall(id, undefined, el.dataset.tag);
     case 'wine-tools': return wineTools();
     case 'have-it': return haveIt(id);
-    case 'update-all': for (const u of Object.keys(S.updates)) if (S.library[u] && !S.jobs[u] && !S.running.has(u) && !(S.paused || {})[u]) updateGame(u); return;
+    case 'update-all': return updateAllGames();
     case 'cancel': return cancelDownload(id);
     case 'dl-pause': return invoke('pause', { id });
     case 'dl-pause-all': return pauseAll();
