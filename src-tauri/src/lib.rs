@@ -6151,7 +6151,19 @@ fn new_prepare_options(st: &App, id: &str) -> Vec<String> {
 
 // ---------- plain copies of compressed images ----------
 
-static CONVERT_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// What stops the plain copy asked for last.
+static CONVERT_STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+/// Held while a plain copy is made: two of the same image would write the same file.
+static CONVERTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A plain copy is asked for: the one before it stops, and this is what stops the new one.
+fn next_convert() -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    if let Some(before) = CONVERT_STOP.lock().unwrap().replace(stop.clone()) {
+        before.store(true, Ordering::Relaxed);
+    }
+    stop
+}
 
 #[derive(Clone, Serialize)]
 struct ConvertEv {
@@ -6171,7 +6183,9 @@ fn convert_plan(path: String) -> Res<Value> {
 /// goes. Returns the file to pick.
 #[tauri::command(async)]
 async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
-    CONVERT_STOP.store(false, Ordering::Relaxed);
+    let stop = next_convert();
+    // Once the one before has stopped and taken its own half-made file away.
+    let _turn = CONVERTING.lock().await;
     trail::note(format!("Convert: {path}"));
     let a = app.clone();
     let out = tokio::task::spawn_blocking(move || {
@@ -6185,7 +6199,7 @@ async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
                     let _ = a.emit("convert", ConvertEv { done, total });
                 }
             },
-            &|| CONVERT_STOP.load(Ordering::Relaxed),
+            &|| stop.load(Ordering::Relaxed),
         )
     })
     .await
@@ -6197,7 +6211,9 @@ async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
 
 #[tauri::command]
 fn convert_cancel() {
-    CONVERT_STOP.store(true, Ordering::Relaxed);
+    if let Some(stop) = CONVERT_STOP.lock().unwrap().as_ref() {
+        stop.store(true, Ordering::Relaxed);
+    }
 }
 
 /// The ticks the player set for a game's setup step options, kept for its next setup or rebuild.
@@ -14383,6 +14399,15 @@ mod tests {
         std::fs::create_dir_all(home.join("Games")).unwrap();
         let guard = crate::files::Guard::new(Some(&home), Some(&home.join(".local/share/Steam")));
         (home, guard)
+    }
+
+    #[test]
+    fn a_new_plain_copy_stops_the_one_before_and_not_itself() {
+        let first = next_convert();
+        let second = next_convert();
+        assert!(first.load(Ordering::Relaxed) && !second.load(Ordering::Relaxed));
+        convert_cancel();
+        assert!(second.load(Ordering::Relaxed));
     }
 
     #[test]

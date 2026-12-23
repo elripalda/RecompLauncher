@@ -326,6 +326,7 @@
     // back, and the dark lifts once it has settled.
     if (android()) {
       if (!touchHere() || root.classList.contains('out')) return;
+      tsLeft();
       // Full on a phone is for while it's up: once out of it, a controller brings the phone's own Big
       // Picture back rather than Full again (the pick goes back to the device's own, droidPhone).
       if ((S.settings.ui || {}).bp_style === 'full' && droidPhoneSized()) saveUi({ bp_style: null }, true).catch(() => {});
@@ -346,6 +347,7 @@
       root.style.opacity = '';
       return;
     }
+    tsLeft();
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
     TV.on = false;
@@ -3438,9 +3440,10 @@
   async function tsConvert() {
     // Pressed twice: the first press is still working out where the copy goes.
     if (TS.stage !== 'error') return;
-    const id = TS.id, src = TS.path;
-    // False once the player left the screen or chose something else on it meanwhile.
-    const at = (stage) => TS.id === id && TS.stage === stage;
+    const id = TS.id, src = TS.path, job = {};
+    TS.job = job;
+    // False once the player left the screen, chose something else on it or started another meanwhile.
+    const at = (stage) => TS.job === job && TS.id === id && TS.stage === stage;
     TS.stage = 'plan';
     const plan = await invoke('convert_plan', { path: src }).catch((e) => ({ failed: String(e && e.message ? e.message : e) }));
     if (!at('plan')) return;
@@ -3462,6 +3465,11 @@
       TS.err = stopped ? '' : msg;
       tsDraw();
     }
+  }
+  // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
+  // stops, or it would start the setup later. A setup that's running goes on.
+  function tsLeft() {
+    if (TS.id && ['plan', 'convert'].includes(TS.stage)) closeSheet();
   }
   // How far the plain copy is, for its bar and the line under it.
   function tsConvLine() {

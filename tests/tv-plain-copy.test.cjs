@@ -16,6 +16,7 @@ const APP = [
   fn('verifyLine'),
 ].join('\n');
 const SCREEN = between(tv, '  const TS = {', '  async function versionsSheet(');
+const LEAVE = tv.match(/^  async function leave\(\) \{[^]*?^  }/m)[0];
 
 const REFUSED = 'CONVERT|That\'s a compressed .rvz image, and this recomp reads plain .iso files.';
 const SAID = /That&#39;s a compressed \.rvz image, and this recomp reads plain \.iso files\./;
@@ -44,14 +45,18 @@ async function screen({ says = { '/games/Hopper.rvz': REFUSED }, plan = {} } = {
     $: (sel) => found[sel] || null, $$: () => [],
     closeSheet: () => { w.closed = true; c.TV.sheet.onClose(); c.TV.sheet = null; },
     MediaArt: require('../ui/media-art.js'), byId: () => ({ id: 'g', name: 'Hopper' }), parentId: (id) => id, idOnPage: (id) => id,
+    saverClose() {}, android: () => false, root: { classList: { add() {} } }, still: () => true, wait: async () => { throw new Error('left'); },
     setupOpened() {}, setupClosed() {}, setupWaits: () => false, stepLeft: () => '', stepEvent: (was, ev) => ev,
     toast: (s) => w.calls.push(['toast', s]), fail: (e) => { throw e; }, fmtB: (n) => `${n} B`, playGame() {},
   });
   c.S.setup.g = { kind: 'iso', needs: 'Your disc', copy: '/games/Hopper.rvz', inputs: [], prepare_options: [] };
-  vm.runInContext(`${APP}\n${SCREEN}\nObject.assign(this, { TS, tsBegin });`, c);
-  Object.assign(c.TS, { id: 'g', stage: 'steps', named: { at: 0 } });
-  await c.tsBegin('/games/Hopper.rvz');
-  await settle();
+  vm.runInContext(`${APP}\n${SCREEN}\n${LEAVE}\nObject.assign(this, { TS, tsBegin, leave });`, c);
+  w.open = async () => {
+    Object.assign(c.TS, { id: 'g', stage: 'steps', named: { at: 0 } });
+    await c.tsBegin('/games/Hopper.rvz');
+    await settle();
+  };
+  await w.open();
 
   w.stage = () => c.TS.stage;
   w.button = (label) => w.html.match(new RegExp(`data-sheet="(\\d+)">(?:<[^>]*>)*${label}<`));
@@ -62,6 +67,7 @@ async function screen({ says = { '/games/Hopper.rvz': REFUSED }, plan = {} } = {
     await settle();
   };
   w.close = () => c.closeSheet();
+  w.leave = () => c.leave().catch((e) => { if (!/left/.test(e)) throw e; });
   w.progress = (done, total) => { w.hears.convert({ payload: { done, total } }); return { bar: bar.style.width, far: far.textContent }; };
   w.names = () => w.calls.map(([name]) => name);
   w.setUpWith = () => w.calls.filter(([name]) => name === 'setup_copy').map(([, path]) => path);
@@ -134,6 +140,34 @@ test('the screen closed meanwhile stops it, and nothing is set up after', async 
   w.made('/games/Hopper.iso');
   await settle();
   assert.deepEqual(w.setUpWith(), ['/games/Hopper.rvz']);
+});
+
+test('Big Picture left meanwhile (F11, a controller gone) stops it, and nothing is set up after', async () => {
+  const w = await screen();
+  await w.press('Make a Plain Copy');
+  await w.leave();
+  assert.ok(w.names().includes('convert_cancel'));
+  w.made('/games/Hopper.iso');
+  await settle();
+  assert.deepEqual(w.setUpWith(), ['/games/Hopper.rvz']);
+});
+
+test('a setup that runs goes on when Big Picture is left', async () => {
+  const w = await screen({ says: {} });
+  await w.leave();
+  assert.equal(w.closed, false);
+});
+
+test('a plain copy stopped late doesn\'t end the next one of the same game', async () => {
+  const w = await screen();
+  await w.press('Make a Plain Copy');
+  const late = w.stopped;
+  w.close();
+  await w.open();
+  await w.press('Make a Plain Copy');
+  late(new Error('Stopped.'));
+  await settle();
+  assert.equal(w.stage(), 'convert');
 });
 
 test('a copy refused for another reason gets no such offer', async () => {
