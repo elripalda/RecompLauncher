@@ -11125,8 +11125,13 @@ async function crashModal(p) {
   // Vulkan's loader couldn't use the graphics card: an old driver, or an overlay's Vulkan add-on
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);
+  // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
+  // shader_cache.bin, starting fresh") don't say why it stopped.
+  const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
+  const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l)).join('\n');
   // "This is not a GameCube disc image", "game.iso is not a disc image this port plays".
-  const wrongDisc = /no game archives|not the right disc|wrong disc|\b(?:is not|isn't) an? (?:[\w-]+ ){0,3}disc image\b/i.test(said);
+  const NO_DISC_IMAGE = /\b(?:is not|isn't) an? (?:[\w-]+ ){0,3}disc image\b/i;
+  const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(said) || NO_DISC_IMAGE.test(stopLines(said));
   // Windows itself stopped the program: Smart App Control, or an app control policy. Windows words
   // its message in the player's language, so its error number (4551, 4556) counts on its own.
   const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
@@ -11150,8 +11155,8 @@ async function crashModal(p) {
   ].some((r) => new RegExp(r, 'im').test(said));
   // The copy's version, about the copy itself: "This disc is not the version this port is built for",
   // "The game files in the data folder are not version 1.4.0 of …".
-  const OTHER_VERSION = /\b(?:disc|disk|rom|iso|dump|copy|game files?)\b(?:[^\n.:]|\.(?=\S)){0,120} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
-  const wrongCopy = !armProton && (OTHER_VERSION.test(said) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
+  const OTHER_VERSION = /\b(?:disc|disk|rom|iso|dump|copy|game files?)\b(?:[^\n.:,;]|\.(?=\S)){0,120} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
+  const wrongCopy = !armProton && (OTHER_VERSION.test(stopLines(said)) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
   // A file of the player's copy it couldn't open or find: named right after the words (a path or
   // "the disc image" before it is fine), or right before "missing"/"not found". Not a name elsewhere
   // on a line that's about something else ("the patch was not found in this eboot.bin").
@@ -11159,12 +11164,11 @@ async function crashModal(p) {
   const COPY_PATH = '(?:[\'"](?:[^\\n\'"]{0,400}[\\\\/ ])?|(?:[a-z]:|~|\\.{1,2})?[\\\\/](?:[^\\n\'"]{0,400}[\\\\/])?|(?:[^\\s\'":]{0,400}[\\\\/])?)';
   const lostBefore = new RegExp(`(?:(?:cannot|can't|couldn't|could not|failed to|unable to) (?:open|read)|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
   const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
-  // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
-  // shader_cache.bin, starting fresh") don't say why it stopped.
-  const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
-  const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l)).join('\n');
   const logLines = stopLines(log && log[1]);
-  const miss = logLines.match(lostBefore) || logLines.match(lostAfter);
+  // Not a save or a cache, by its name or its folder's: the game makes those itself.
+  const ITS_OWN = /(?:^|[^a-z])(?:saves?|cache)(?![a-z])[^\\/]*(?:[\\/][^\\/]*)?$/i;
+  const lost = (r) => [...logLines.matchAll(new RegExp(r, 'gi'))].find((m) => !ITS_OWN.test(m[0]));
+  const miss = lost(lostBefore) || lost(lostAfter);
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
@@ -11174,10 +11178,10 @@ async function crashModal(p) {
   const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
   // Or it asks for the copy it was started without: "Put your decrypted game dump (.3ds) in the games
   // folder", "Place your US … ISO beside …".
-  const ASKS_COPY = /\b(?:put|place|copy) your (?:[\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\b/i;
+  const ASKS_COPY = /\b(?:put|place|copy) your (?:(?!saves?\b)[\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\b/i;
   // Or it says to run its setup: "Run XSetup.exe to finish building this PC copy", "run the setup
   // (x-setup) to unpack it", "Run setup or pass --disc", "set the game up again".
-  const RUN_SETUP = /\brun (?:the |its |your )?(?:[\w.\/\\-]{0,60})?set-?up(?:\.(?:exe|sh|bat|cmd|py))?(?= again\b| first\b| or\b| to (?:finish|unpack|build|install|pick|choose|add)\b| \(|\.(?:\s|$)|$)|\bset (?:the|your|this) game up\b/im;
+  const RUN_SETUP = /\brun (?:the |its |your )?(?:[\w.\/\\-]{0,60})?set-?up(?:\.(?:exe|sh|bat|cmd|py))?(?: again)?(?= first\b| or\b| and (?:pick|choose)\b| to (?:finish|unpack|build|install|pick|choose|add)\b| \(|,|\.(?:\s|$)|$)(?![^\n]{0,80}\b(?:buttons?|controllers?|gamepads?)\b)|\bset (?:the|your|this) game up\b/im;
   // "Longshot isn't set up yet": the game by its name.
   const notReady = [...stopLines(said).matchAll(/([^\n:]{1,80}) (?:is not|isn't) (?:set up|built) yet/gi)];
   const named = notReady.some((m) => [g.name, p.id].some((n) => n && m[1].trim().toLowerCase() === String(n).toLowerCase()));

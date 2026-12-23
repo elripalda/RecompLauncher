@@ -39,6 +39,7 @@ for (const line of [
   '     The game\'s data comes from your own disc image; run the setup (harbor-setup) to unpack it.',
   'Run the setup again and pick your disc, or set the game up in Harbor Hub.',
   'harbor2: Run setup or pass --disc <path-to-iso>.',
+  'Harbor has no game data yet. Run setup again, then start it.',
 ]) {
   test(`asks for the copy it has none of: ${line.slice(0, 50)}`, async () => {
     const html = await crashWindow([line]);
@@ -46,6 +47,10 @@ for (const line of [
     assert.ok(html.includes(SET_UP));
   });
 }
+
+test('a file of the copy in a folder of the player\'s saves is still named', async () => {
+  assert.ok((await crashWindow(['Cannot read "D:\\Save Games\\Harbor\\rom\\harbor.iso"'])).includes('It couldn\'t find harbor.iso, part of your copy of the game.'));
+});
 
 test('a file of the copy it couldn\'t read is named', async () => {
   const html = await crashWindow(['[error] [core] Cannot read rom/default.xex']);
@@ -82,6 +87,15 @@ for (const line of [
   'audio: running setup of 3 buses',
   'Run the controller setup to change your buttons',
   'input: run setup again to map your buttons, skipping',
+  'input: run setup again to map your buttons',
+  'input: Run setup to pick your controller.',
+  'save: Place your save dump in the saves folder',
+  'mods: bonus.iso is not a GameCube disc image, skipping',
+  'mods: this disc is not the version this port is built for, ignoring it',
+  'ROM loaded, shader cache is not the version this driver uses, making it again',
+  'Cannot read shader_cache.bin',
+  'Cannot read saves/slot1.bin',
+  'Failed to open C:\\Games\\Harbor\\cache\\pipelines.bin',
 ]) {
   test(`not about the copy: ${line.slice(0, 50)}`, async () => {
     const html = await crashWindow([line]);
