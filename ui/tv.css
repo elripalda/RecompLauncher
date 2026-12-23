@@ -384,6 +384,7 @@ body.tv-on .modal{font-size:18px}
 /* An iPhone or iPad draws the whole page at the stage's scale (tv.js iosPage). These aren't part of
    the stage: they keep the size they have on the rest of the app, a pixel to an iOS point (--ipt). */
 html.ios body.tv-on :is(.toasts,.isl,.scrim>.modal,.ios-start>.in){zoom:var(--ipt,1)}
+html.ios body.tv-on .toast{max-width:420px;font-size:12.5px;padding:9px 15px}
 html.ios body.tv-on .scrim>.modal{max-height:calc(90vh / var(--ipt,1))}
 html.ios body.tv-on #anbar.anb-tv{min-height:calc(44px * var(--ipt,1));padding:calc(6px * var(--ipt,1)) calc(20px * var(--ipt,1));font-size:calc(15px * var(--ipt,1))}
 html.ios body.tv-on #anbar.anb-tv .anb-ic{width:1.3em;height:1.3em}

@@ -237,7 +237,7 @@ test('another desktop tab, opened after a failed check, asks nothing', async () 
 function tvGo(view) {
   const opened = [];
   const TV = { sheet: null, back: [], view: 'game', arg: 'g', saves: {} };
-  const stubs = { TV, root: null, $$: () => [], focused: () => null, GAMEVIEWS: ['game', 'mods'], sfx() {}, draw() {}, modsOpened: (id) => opened.push(id) };
+  const stubs = { TV, root: null, $$: () => [], focused: () => null, rowAt: () => 0, GAMEVIEWS: ['game', 'mods'], sfx() {}, draw() {}, modsOpened: (id) => opened.push(id) };
   const tvSrc = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
   const own = tvSrc.match(/^ {2}function go\([^]*?^ {2}}/m)[0];
   new Function(...Object.keys(stubs), `${own}; return go;`)(...Object.values(stubs))(view, 'g');

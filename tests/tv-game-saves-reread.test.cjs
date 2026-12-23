@@ -19,7 +19,7 @@ function bigPicture(answers) {
   const heard = {};
   const c = vm.createContext({
     TV: { on: true, view: 'game', arg: 'zelda', back: [], saves: {}, sheet: null, scrollY: 0 },
-    S: { saveNext: {} }, GAMEVIEWS: ['game', 'gsaves'], asked: [], heard, focused: () => null, calm: () => true,
+    S: { saveNext: {} }, GAMEVIEWS: ['game', 'gsaves'], asked: [], heard, focused: () => null, calm: () => true, ios: () => false,
     sfx() {}, setScroll() {}, saveIdOf: (id) => id, loadSaveStatus() {},
     T: { event: { listen: (name, f) => { heard[name] = f; } } },
     invoke: async (cmd, { id }) => { c.asked.push(`${cmd} ${id}`); return answers.shift(); },
@@ -29,7 +29,7 @@ function bigPicture(answers) {
       c.loadGameSaves(c.TV.arg);
     },
   });
-  vm.runInContext([fnTv('loadGameSaves'), fnTv('go'), fnTv('back'), savesListener()].join('\n'), c);
+  vm.runInContext([fnTv('loadGameSaves'), fnTv('go'), fnTv('rowAt'), fnTv('back'), savesListener()].join('\n'), c);
   return c;
 }
 const settled = () => new Promise((r) => setImmediate(r));

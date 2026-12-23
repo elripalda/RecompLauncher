@@ -28,6 +28,8 @@ On each Mac (the one the test app is built on, and the one with the next Xcode):
 5. Before the tour, plays real games in the app on one more simulator (`play.cjs`): first-time setup
    with a certificate made up for the test, Get, Play, back in the launcher, Uninstall. Its pictures
    and what worked are in `play-<image>/`, as soon as it's done.
+   Then a finger flicks and taps in Big Picture through iOS itself (`fingers/`, an Xcode UI test), while
+   the page writes down where its lists are in every picture (`flicks.cjs` reads that).
 6. Puts the pictures and logs on the results branch (`publish.cjs`) and keeps them with the run.
 
 The steps: the start-up (first moment, after a second, the start-up screen, what shows once it has

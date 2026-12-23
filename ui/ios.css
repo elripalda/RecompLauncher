@@ -186,7 +186,29 @@ html.ios .tv-stage.narrow .tv-bar{left:calc(56px + var(--cut-left,0px));right:ca
 html.ios .tv-rail{right:10px}
 .ios .tv-scroll{padding-left:var(--sl);padding-right:var(--sr)}
 .ios .tv-hints{padding:0 var(--sr) 0 var(--sl)}
-.ios .tv-rowview{margin-left:calc(-1 * var(--sl));margin-right:calc(-1 * var(--sr));padding-left:var(--sl);padding-right:var(--sr)}
+.ios .tv-rowview{margin-left:calc(-1 * var(--sl));margin-right:calc(-1 * var(--sr));padding-left:var(--sl);padding-right:0}
+/* The page and its rows are the system's own scrolling lists, so a finger moves them as it does in every
+   other app (tv.js scrollPage). A row's free end is part of the row, or it would scroll only until its
+   last game touched the screen's edge. Cover Flow turns under the finger instead (tv.js drawDrag). */
+.ios .tv-region:not(.flowreg){overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none}
+.ios .tv-rowview{overflow:auto hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.ios :is(.tv-region,.tv-rowview)::-webkit-scrollbar{display:none}
+.ios .tv-scroll{transition:none;will-change:auto}
+.ios .tv-row{transition:none;padding-right:var(--sr)}
+/* The rail stands beside the region, as long as it was inside it, and is where the page is. */
+.ios .tv-stage>.tv-rail{top:154px;bottom:122px}
+.ios .tv-stage>.tv-rail i{transition:none}
+/* Kept in view by the page itself, and not moved after it. */
+.ios :is(.tv-setpanel,.tv-lpane){position:sticky;top:24px;transition:none}
+.ios .tv-game .tv-panel{position:relative}
+/* A row of buttons is a picture of its own. Painted with the page, a button whose name got shorter
+   (Installing to Play) left thin lines where its old one ended. */
+.ios .tv-acts{width:max-content;max-width:100%;will-change:transform}
+/* What lights up or slides under the controller sets off softly: iOS shows a move from its second or
+   third frame on, and these were most of the way there by then (tv.js softly). */
+.ios .tv-stage :is([data-f]:not(.tv-fcase),.tv-tab-pill,.tv-chip-pill){transition-timing-function:cubic-bezier(.35,0,.25,1)}
+/* It has its whole size from its first frame: held to the screen's edges it got it later (tv.js watchSize). */
+html.ios #tv{position:absolute}
 .ios .tv-rowview.chips{clip-path:inset(-20px calc(var(--sr) - 40px) -20px 0)}
 /* The settings where it's narrow (a closed Duo, an iPad held upright): the
    setting in focus takes a share of the width and not a TV's 640, which left the list a third of it,

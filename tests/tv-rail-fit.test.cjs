@@ -19,12 +19,12 @@ function page(regionH, pageH, view = 'library', panel = null) {
   const reg = { clientHeight: regionH, append: (el) => { railMade = el; } };
   const sc = { scrollHeight: pageH, parentElement: reg, style: {} };
   const c = vm.createContext({
-    TV: { view }, heldMax: null, root: {},
+    TV: { view }, heldMax: null, root: {}, ios: () => false,
     $: (sel) => (sel.includes('#tv-scroll') ? sc : sel === ':scope > .tv-rail' ? railMade : panel && sel.split(', ').includes('#' + panel.id) ? panel : null),
     document: { createElement: () => Object.assign(rail, { setAttribute() {}, set innerHTML(v) {} }) },
     requestAnimationFrame: () => {},
   });
-  vm.runInContext(line('const scrollMax =') + fn('rail') + fn('setScroll'), c);
+  vm.runInContext(line('const scrollMax =') + fn('rail') + fn('setScroll') + fn('clearTop'), c);
   return { c, sc, rail: () => railMade };
 }
 

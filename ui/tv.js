@@ -302,6 +302,14 @@
     root.style.setProperty('--k', k);
   }
   addEventListener('resize', () => { fit(); if (TV.on && !TV.booting && !$('.tv-boot', root)) draw(true); });
+  // An iPhone or iPad gives the page the size it asked for a moment later, and says so to nobody: the
+  // start-up screen was drawn for the size before, half as big as the screen, and stood small in the
+  // middle of it until Home came.
+  function watchSize() {
+    if (!ios() || watchSize.on) return;
+    watchSize.on = new ResizeObserver(() => { if (TV.on) fit(); });
+    watchSize.on.observe(root);
+  }
 
   // A name is its element's own text. A verified developer's tick after it stays beside it, and the
   // tick's spoken label ("Verified developer", inside the picture) is never read as part of the name.
@@ -386,6 +394,7 @@
     TV.booting = true;
     hookAndroidBack();
     TV.enteredAt = performance.now();
+    watchSize();
     root.innerHTML = '';
     root.hidden = false;
     root.classList.add('tv-cover');
@@ -1235,12 +1244,23 @@
     if (i < L.shown - L.cols * 3) return;
     // An iPhone or iPad takes just enough for three to follow: one for each step down, so no single
     // step has six rows to build.
-    const rows = ios() ? Math.ceil((i + 1 + L.cols * 3 - L.shown) / L.cols) : 6;
+    moreRows(g, L, ios() ? Math.ceil((i + 1 + L.cols * 3 - L.shown) / L.cols) : 6);
+  }
+  function moreRows(g, L, rows) {
     const from = L.shown, next = L.list.slice(from, from + L.cols * rows);
     L.shown += next.length;
     TV.gridShown[L.sig] = L.shown;
     g.insertAdjacentHTML('beforeend', next.map((a, j) => (L.opts.item ? L.opts.item(a, from + j) : poster(a, L.key + ':' + a.id))).join(''));
     if (L.shown >= L.list.length) { LAZY.delete(g.dataset.lazy); g.removeAttribute('data-lazy'); }
+  }
+
+  // The same for a finger, which scrolls without moving the focus (an iPhone or iPad): the next rows
+  // once the end of what's there is within two screens. Without them the Catalog ended at its fifth row.
+  function growDown(reg) {
+    for (const g of $$('.tv-grid[data-lazy]', reg)) {
+      const L = LAZY.get(g.dataset.lazy);
+      if (L && r0(g).bottom < r0(reg).bottom + r0(reg).height * 2) moreRows(g, L, 2);
+    }
   }
 
   // How narrow a cover in the Library grid may be (Settings, Cover Size): at full size a row fits 9,
@@ -1650,8 +1670,9 @@
   // over the whole screen behind it, both moved by the graphics chip. The page is built meanwhile and
   // what's on it shows as soon as it's ready, over the art it opens on. The cover never waits for the
   // page: standing in the middle of the screen, or only just going on, it looked stuck.
-  // It's still on its way as it fades (the curve doesn't end flat), so it's never seen to stop.
-  const COME = { LIFT: 320, ART: 260, FAR: 1.7, BIG: 1.5, EASE: 'cubic-bezier(.2,.5,.6,.85)' };
+  // It fades while it's moving fastest, so it's never seen to stop, and the page starts to show (PAGE)
+  // while it does: the two overlap, with no moment of only the art between them.
+  const COME = { LIFT: 440, ART: 240, PAGE: 190, FAR: 1.7, BIG: 1.5, EASE: 'cubic-bezier(.42,0,.6,1)' };
   function comeThenShow(card, id, el, turned, [dx, dy], old) {
     const ahead = artAhead(old, id);
     const pic = card && card.querySelector('img');
@@ -1659,18 +1680,18 @@
     const painted = pic && pic.decode ? Promise.race([pic.decode().catch(() => {}), wait(120)]) : Promise.resolve();
     painted.then(() => nextFrames(1)).then(() => {
       const t0 = performance.now();
-      ahead.animate([{ opacity: HELD }, { opacity: 1 }], { duration: COME.ART, delay: 40, easing: 'ease-out', fill: 'both' });
+      softly(ahead, { opacity: HELD }, { opacity: 1 }, COME.ART);
       let lift = null;
       if (card) {
         el.style.visibility = 'hidden';
         card.style.opacity = '';
-        lift = card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx * COME.FAR, dy * COME.FAR, COME.BIG, false) }], { duration: COME.LIFT, easing: COME.EASE, fill: 'forwards' });
-        const fade = card.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0, offset: 0.9 }, { opacity: 0 }], { duration: COME.LIFT, easing: 'linear', fill: 'forwards' });
+        lift = softly(card, { transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx * COME.FAR, dy * COME.FAR, COME.BIG, false) }, COME.LIFT, { ease: COME.EASE });
+        const fade = softly(card, { opacity: 1 }, { opacity: 0 }, COME.LIFT * 0.45, { after: COME.LIFT * 0.3 });
         fade.onfinish = fade.oncancel = () => card.remove();
       }
       return handedOver(lift).then(() => t0);
     }).then((t0) => {
-      TV.revealGate = wait(Math.max(0, COME.ART + 40 - (performance.now() - t0)));
+      TV.revealGate = wait(Math.max(0, COME.PAGE - (performance.now() - t0)));
       go('game', id, { quiet: true });
       TV.revealGate = null;
       const R = TV.reveal;
@@ -3942,7 +3963,8 @@
     keepers.forEach((k) => { k.style.animation = 'none'; k.classList.add('kept'); fresh.append(k); });
     fitAll();
     TV.swap = false;
-    if (keep) setScroll(prevScroll, true);
+    // Patched in place on an iPhone or iPad, the page is where it was, and may be moving under a finger.
+    if (keep && !(patch && ios())) setScroll(prevScroll, true);
     requestAnimationFrame(() => window.tvRails && window.tvRails());
     movePill();
     moveTabPill(!keep);
@@ -3989,15 +4011,25 @@
   // at most) and whatever opened it is ready to let it show (TV.revealGate, a game's cover lifting).
   // Only the two panes' opacity changes while it does, which the graphics chip does on its own; the
   // colours that come with the page wait until it's in (setTone).
-  const REVEAL_MS = 180;
+  const REVEAL_MS = 190;
   // How long the old page's rows and hints take to go, and how much of that the new page waits for: the two
   // are never read through each other. The old page's art stays under the new one until it's in, so
   // nothing blinks dark between them.
-  const CLEAR_MS = 90, CLEAR_LEAD = 60;
+  const CLEAR_MS = 110, CLEAR_LEAD = 60;
   // How much a page being got ready shows: none that can be seen, but not none at all, so that it's
   // painted while it waits. At no opacity its pane wasn't painted until it began to show, a whole
   // screen of painting in the first frame of its fade.
   const HELD = 0.001;
+  // The graphics chip takes a move over two or three frames after it began, and shows it from there: one
+  // that starts fast was a third of the way in its first picture, a leap. So a move holds still for that
+  // long (STILL), then sets off softly. It has to hold still as part of the move: one that begins later
+  // (a delay) is handed over later too.
+  // from, to: what changes, as in animate(). after: how long until it sets off.
+  const STILL = 40, SOFT = 'cubic-bezier(.4,0,.4,1)';
+  function softly(el, from, to, ms, { after = 0, ease = SOFT, fill = 'forwards' } = {}) {
+    const all = STILL + after + ms;
+    return el.animate([from, { ...from, offset: (STILL + after) / all, easing: ease }, to], { duration: all, easing: 'linear', fill });
+  }
   function revealOver(st, old, began) {
     const R = { st, pane: paneOf(st), old, under: paneOf(old), started: false };
     // How long it takes goes in the launcher's record (ios-pace.js).
@@ -4021,14 +4053,15 @@
       TV.revealing = true;
       if (R.pace) R.pace.in();
       // A refresh of the page waits until it's in (draw).
-      TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + CLEAR_LEAD + REVEAL_MS + 60);
+      TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + STILL + CLEAR_LEAD + REVEAL_MS + 60);
       R.pane.style.opacity = '';
       // The art the page opens on is up already, over the old one (artAhead): only what's on it comes in.
       const onArt = !!$(':scope > .tv-ahead', old);
-      // The rows are on a layer of their own already (tv.css .tv-scroll), so this paints nothing again.
-      if (!onArt) for (const x of [$('.tv-scroll', old), $('.tv-hints', old)]) if (x) x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_MS, easing: 'ease-out', fill: 'forwards' });
-      const show = R.show = R.pane.animate([{ opacity: HELD }, { opacity: 1 }], { duration: REVEAL_MS, delay: onArt ? 0 : CLEAR_LEAD, easing: 'ease-out', fill: 'backwards' });
-      if (!onArt) R.under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_LEAD + REVEAL_MS, easing: 'ease-in', fill: 'forwards' });
+      const after = onArt ? 0 : CLEAR_LEAD;
+      // The rows are on a layer of their own already (the region scrolls), so this paints nothing again.
+      if (!onArt) for (const x of [$('.tv-region', old), $('.tv-hints', old)]) if (x) softly(x, { opacity: 1 }, { opacity: 0 }, CLEAR_MS);
+      const show = R.show = softly(R.pane, { opacity: HELD }, { opacity: 1 }, REVEAL_MS, { after, fill: 'none' });
+      if (!onArt) softly(R.under, { opacity: 1 }, { opacity: 0 }, REVEAL_MS, { after, ease: 'ease-in' });
       show.onfinish = show.oncancel = () => revealEnd(R);
     });
   }
@@ -4114,7 +4147,8 @@
   const focused = () => $('.tv-stage:not(.leaving) [data-f].f', root);
   const r0 = (e) => e.getBoundingClientRect();
 
-  function focus(el, instant) {
+  // tapped: a finger picked it, so it's in view. Nothing moves under the finger.
+  function focus(el, instant, tapped) {
     if (!el) return;
     const old = focused();
     if (old && old !== el) old.classList.remove('f');
@@ -4134,7 +4168,7 @@
     if (TV.view === 'gsettings' || setView()) setPanel(el);
     if (el.classList.contains('tv-fcase')) { flowLayout(el, instant); settle(el, libAppOf(el.dataset.hero), instant); return; }
     if (el.classList.contains('tv-lrow')) { listFollow(el); settle(el, libAppOf(el.dataset.hero), instant); }
-    keepInView(el, instant);
+    if (!tapped) keepInView(el, instant);
     conTipSide(el);
   }
   // A game page's first chip: its console, or the line of a game in several editions or a pack on
@@ -4299,16 +4333,19 @@
   // How far the page scrolls: to its end and 40 px past it, so its last row clears the bottom edge.
   // A page that fits doesn't scroll at all: Cover Flow is exactly as tall as the region, and the
   // 40 px added to it gave it a scroll and a rail with nothing to scroll to.
-  const scrollMax = (sc, reg) => (sc.scrollHeight <= reg.clientHeight ? 0 : sc.scrollHeight - reg.clientHeight + 40);
+  // An iPhone or iPad scrolls the region itself (scrollPage), as far as there is page.
+  const scrollMax = (sc, reg) => (ios() ? reg.scrollHeight - reg.clientHeight : sc.scrollHeight <= reg.clientHeight ? 0 : sc.scrollHeight - reg.clientHeight + 40);
   // A slim rail at the page's right edge: where you are in a long page (a controller can't drag
   // it, so it only shows the place). Not on Home, which moves row by row, nor on a page that fits.
   function rail(y) {
     const sc = $('.tv-stage:not(.leaving) #tv-scroll', root) || $('#tv-scroll', root);
     if (!sc) return;
     const reg = sc.parentElement, H = reg.clientHeight, max = scrollMax(sc, reg), total = H + max;
-    let r = $(':scope > .tv-rail', reg);
+    // Where the region itself scrolls, the rail stands beside it, or it would scroll away with the page.
+    const host = ios() ? reg.parentElement : reg;
+    let r = $(':scope > .tv-rail', host);
     if (TV.view === 'home' || !max) { if (r) r.hidden = true; return; }
-    if (!r) { r = document.createElement('div'); r.className = 'tv-rail'; r.setAttribute('aria-hidden', 'true'); r.innerHTML = '<i></i>'; reg.append(r); }
+    if (!r) { r = document.createElement('div'); r.className = 'tv-rail'; r.setAttribute('aria-hidden', 'true'); r.innerHTML = '<i></i>'; host.append(r); }
     r.hidden = false;
     const track = r.clientHeight || H - 40, th = Math.max(48, Math.round(track * (H / total)));
     if (r.firstChild.style.height !== th + 'px') r.firstChild.style.height = th + 'px';
@@ -4337,6 +4374,7 @@
     const sc = $('#tv-scroll', root);
     if (!sc) return;
     const reg = sc.parentElement;
+    if (ios()) return scrollPage(reg, y, instant);
     const max = heldMax != null ? heldMax : scrollMax(sc, reg);
     y = Math.max(0, Math.min(max, y));
     TV.scrollY = y;
@@ -4360,11 +4398,42 @@
       if (instant) requestAnimationFrame(() => { sp.style.transition = ''; });
     }
     if (instant && moves) requestAnimationFrame(() => { if (heldMax == null) sc.style.transition = ''; });
+    clearTop(y);
+  }
+  // Home's hero and its arrow down show at the page's top only.
+  function clearTop(y) {
     const hero = $('#tv-hero', root);
     if (hero) hero.style.opacity = y > 60 ? '0' : '1';
     const down = $('.tv-down', root);
     if (down) down.style.opacity = y > 60 ? '0' : '';
   }
+  // An iPhone or iPad: the region and the rows are the system's own scrolling lists (tv.css), so a
+  // finger moves them as it does in every other app, at the screen's full speed however busy the page
+  // is. Moved by the page (as Android's still are), each flick leapt three times as far in the first
+  // picture after the finger let go. The controller moves the same lists (ios-glide.js).
+  function scrollPage(reg, y, instant) {
+    TV.scrollY = Math.max(0, Math.min(scrollMax(null, reg), y));
+    glide(reg, 'scrollTop', TV.scrollY, instant);
+    rail(reg.scrollTop);
+    clearTop(TV.scrollY);
+  }
+  const glide = (box, way, to, instant) => window.iosGlide.to(box, way, to, instant || calm());
+  // A finger on the screen stops what the controller set going, and the page is where it stopped.
+  function holdStill() {
+    window.iosGlide.stop();
+    const sc = $('#tv-scroll', root);
+    if (sc) TV.scrollY = sc.parentElement.scrollTop;
+  }
+  // While the controller moves the page, where it's going counts, not where it is.
+  root.addEventListener('scroll', (e) => {
+    const reg = ios() && e.target;
+    if (!reg || !reg.classList.contains('tv-region') || reg.parentElement !== stage()) return;
+    rail(reg.scrollTop);
+    if (window.iosGlide.on(reg)) return;
+    TV.scrollY = Math.max(0, reg.scrollTop);
+    clearTop(TV.scrollY);
+    growDown(reg);
+  }, true);
   function keepInView(el, instant) {
     // In the setup steps, the list scrolls inside its page: the focused item is brought into it.
     const inputs = el.closest('.ss-scroll');
@@ -4384,9 +4453,8 @@
       // A tile can sit in a wrapper (for its badges), so measure the row's own child.
       const cell = lead && ([...r.children].find((c) => c.contains(lead)) || lead);
       const x = i === 0 || !cell ? 0 : Math.max(0, Math.min(cell.offsetLeft, maxX));
-      if (instant) r.style.transition = 'none';
-      r.style.transform = `translateX(${-x}px)`;
-      if (instant) requestAnimationFrame(() => { r.style.transition = ''; });
+      if (ios()) glide(view, 'scrollLeft', x, instant);
+      else slideRow(r, x, instant);
     }
     // The file browser's lists and a long sheet scroll on their own.
     const box = el.closest('.tb-list, .tb-side, .tv-sheet-in');
@@ -4422,6 +4490,12 @@
       if (top < 260 || top + h < H - pad) y = 0;
     }
     setScroll(y, instant);
+  }
+
+  function slideRow(r, x, instant) {
+    if (instant) r.style.transition = 'none';
+    r.style.transform = `translateX(${-x}px)`;
+    if (instant) requestAnimationFrame(() => { r.style.transition = ''; });
   }
 
   // The genre chips' highlight slides from one to the next.
@@ -4570,7 +4644,7 @@
   function go(view, arg, opts = {}) {
     // A sheet left open doesn't follow to the next page.
     if (TV.sheet) { TV.sheet = null; for (const sh of $$('.tv-sheet', root)) sh.remove(); }
-    TV.back.push({ view: TV.view, arg: TV.arg, key: (opts.fly && opts.fly.key) || (focused() || {}).dataset?.key, y: TV.scrollY, fly: opts.fly || null });
+    TV.back.push({ view: TV.view, arg: TV.arg, key: (opts.fly && opts.fly.key) || (focused() || {}).dataset?.key, y: TV.scrollY, x: rowAt(focused()), fly: opts.fly || null });
     if (GAMEVIEWS.includes(view)) TV.from = GAMEVIEWS.includes(TV.view) ? TV.from : TV.view;
     TV.view = view; TV.arg = arg;
     // Its saves are read again each time its page is opened: a session made a copy since, or the
@@ -4602,10 +4676,30 @@
     TV.view = b.view; TV.arg = b.arg; TV.focusKey = b.key;
     TV.enter = b.fly && !calm() ? 'thruback' : 'back';
     draw();
-    if (b.y) { setScroll(b.y, true); const f = focused(); if (f) keepInView(f, true); }
+    if (ios()) putBack(b);
+    else if (b.y) { setScroll(b.y, true); const f = focused(); if (f) keepInView(f, true); }
     if (b.fly) requestAnimationFrame(() => flyBack(b.fly));
     // Back from signing in, say: the page stands as it was, and is read again.
     if (TV.view === 'gsaves') loadGameSaves(TV.arg);
+  }
+
+  // An iPhone or iPad: the page and the row you left are where a finger left them, and move only if the
+  // game you were on isn't in view there (a row that's gone, a shorter list).
+  function rowAt(el) {
+    const view = ios() && el && el.closest('.tv-rowview');
+    return view ? view.scrollLeft : 0;
+  }
+  function putBack(b) {
+    const f = focused(), view = f && f.closest('.tv-rowview');
+    if (view) glide(view, 'scrollLeft', b.x || 0, true);
+    setScroll(b.y || 0, true);
+    if (f && !seen(f)) keepInView(f, true);
+  }
+  function seen(el) {
+    const reg = el.closest('.tv-region');
+    if (!reg) return true;
+    const a = r0(el), b = r0(reg);
+    return a.bottom > b.top && a.top < b.bottom && a.right > b.left && a.left < b.right;
   }
 
   function tab(step) {
@@ -5440,7 +5534,7 @@
     if (!el) return;
     if (el.matches('.tv-fcase') && !el.classList.contains('f')) { e.stopPropagation(); return focus(el); }
     e.stopPropagation();
-    if (!el.classList.contains('f')) focus(el);
+    if (!el.classList.contains('f')) focus(el, false, ios());
     // A setting with its choices in a row (Size, Theme, Backdrop): a tap or click on one of them picks
     // that one. A press anywhere else on the row, or A, still moves to the next.
     const seg = el.dataset.seg && e.target.closest('.tv-seg > span');
@@ -5481,6 +5575,11 @@
     if (e.touches.length !== 1 || TV.sheet) { touch.at = null; return; }
     const p = e.touches[0];
     const row = e.target.closest('.tv-row');
+    // An iPhone or iPad scrolls by itself (scrollPage): only Cover Flow is dragged from here.
+    if (ios()) {
+      holdStill();
+      if (!row || !row.classList.contains('tv-flow-row')) { touch.at = null; root.classList.remove('mouse-off'); return; }
+    }
     touch.at = { x: p.clientX, y: p.clientY, row, axis: '', dx: 0, dy: 0, trail: [[performance.now(), p.clientX, p.clientY]] };
     root.classList.remove('mouse-off');
   }, { passive: true });

@@ -20,6 +20,7 @@ const control = require('./control.cjs');
 const devices = require('./devices.cjs');
 const steps = require('./steps.cjs');
 const { certificate } = require('../ios-games/cert.cjs');
+const { flicks } = require('./flicks.cjs');
 
 const arg = (name) => { const at = process.argv.indexOf('--' + name); return at >= 0 ? process.argv[at + 1] || '' : ''; };
 const app = path.resolve(arg('app'));
@@ -186,9 +187,13 @@ async function get(id) {
   return check(fs.existsSync(docs('Applications', `${id}.app`)), 'its files are in the launcher\'s own folder');
 }
 
-// The full Big Picture, up to the game's page there.
+// The full Big Picture, up to the game's page there. Its start-up screen on the way: that it fills
+// the screen, where it was once drawn half as big in the middle.
 async function bigPicture(id) {
-  await page('const sp = await stylePage(); if (styleNow() !== "full") await styleTap(sp, "full"); layer("sp").querySelector(\'[data-act="tv"]\').click(); await tvUp(); if (!S.settings.data_asked) await sleep(1000);', {}, 60000);
+  const filled = await page('const sp = await stylePage(); if (styleNow() !== "full") await styleTap(sp, "full"); layer("sp").querySelector(\'[data-act="tv"]\').click(); return await startUp();', {}, 60000);
+  shot(`${id}-big-starts`);
+  check(filled > 0.99, 'Big Picture\'s start-up screen fills the screen', { filled });
+  await page('await tvUp(); if (!S.settings.data_asked) await sleep(1000);', {}, 60000);
   await page('await tvSection("library"); await settle();', {}, 60000);
   const filmed = await film(`${id}-big-opens`);
   await sleep(500);
@@ -196,6 +201,51 @@ async function bigPicture(id) {
   await sleep(1500);
   await filmed();
   shot(`${id}-big`);
+}
+
+// A finger's flicks and taps in Big Picture, made by iOS (fingers/Fingers.swift), while the page
+// writes down where its lists are in every picture it draws. A list goes on after the finger lets go,
+// at the speed it had: no leap in any picture, and nothing moves under a tap.
+const WATCH = `
+  const F = window.__fingers = { log: [], on: true };
+  const lists = () => [...tvStage().querySelectorAll('.tv-region, .tv-rowview')].map((x) => [x.scrollTop, x.scrollLeft]);
+  for (const kind of ['touchstart', 'touchend', 'touchcancel', 'click']) document.addEventListener(kind, (e) => { const t = e.touches && e.touches[0]; F.log.push({ kind, t: performance.now(), at: t && [Math.round(t.clientX), Math.round(t.clientY)] }); }, { capture: true, passive: true });
+  const tick = (t) => { if (!F.on) return; F.log.push({ kind: 'picture', t, lists: lists(), view: tvAt().view }); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+`;
+let fingersBuilt = '';
+function buildFingers() {
+  const to = fs.mkdtempSync(path.join(os.tmpdir(), 'rl-fingers-'));
+  fs.cpSync(path.join(__dirname, 'fingers'), to, { recursive: true });
+  run('xcodegen', ['generate', '--spec', path.join(to, 'project.yml'), '--project', to]);
+  run('xcodebuild', ['build-for-testing', '-quiet', '-project', path.join(to, 'Fingers.xcodeproj'), '-scheme', 'Fingers', '-destination', `id=${udid}`, '-derivedDataPath', path.join(to, 'built')], { timeout: 600000 });
+  fingersBuilt = to;
+}
+async function finger(test, name) {
+  await page(WATCH);
+  const filmed = await film(`fingers-${name}`);
+  const did = spawnSync('xcodebuild', ['test-without-building', '-project', path.join(fingersBuilt, 'Fingers.xcodeproj'), '-scheme', 'Fingers', '-destination', `id=${udid}`, '-derivedDataPath', path.join(fingersBuilt, 'built'), `-only-testing:Fingers/Fingers/${test}`], { encoding: 'utf8', timeout: 300000, maxBuffer: 64 * 1024 * 1024 });
+  await filmed();
+  fs.writeFileSync(path.join(out, `fingers-${name}.txt`), `${did.stdout || ''}\n${did.stderr || ''}`.slice(-60000));
+  const log = await page('const F = window.__fingers; F.on = false; return F.log;');
+  fs.writeFileSync(path.join(out, `fingers-${name}.json`), JSON.stringify(log));
+  check(did.status === 0, `the finger did its part: ${name}`, (did.stdout || '').split('\n').filter((l) => /error:|failed/i.test(l)).slice(0, 3));
+  return log;
+}
+async function fingers() {
+  buildFingers();
+  await page('await tvSection("discover"); await until(() => tvFind("[data-go-game]"), 30000, "games to show"); await settle();', {}, 60000);
+  const long = flicks(await finger('testLongPage', 'long-page'));
+  say(`        ${JSON.stringify(long.flicks)}`);
+  check(long.flicks.length >= 3 && long.flicks.every((f) => f.after > f.held * 3), 'a flick scrolls a long page, and it goes on after the finger lets go');
+  check(long.flicks.every((f) => f.most <= Math.max(12, f.held * 1.5)), 'it goes on at the speed it had, without a leap');
+  check(long.tap && long.tap.moved === 0, 'nothing moves under a tap', long.tap);
+  shot('fingers-tapped');
+  await page('await until(() => tvAt().view === "game", 8000, "the game\'s page"); await settle(); await tvSection("home"); await settle(); const row = [...tvStage().querySelectorAll(".tv-rowview")].find((v) => v.scrollWidth > v.clientWidth + 400); const reg = tvStage().querySelector(".tv-region"); reg.scrollTop = 0; await settle(); const r = row.getBoundingClientRect(); reg.scrollTop = r.top + r.height / 2 - innerHeight * 0.55; await settle();', {}, 60000);
+  const row = flicks(await finger('testRow', 'row'));
+  say(`        ${JSON.stringify(row.flicks)}`);
+  check(row.flicks.length >= 2 && row.flicks.every((f) => f.after > f.held * 3 && f.most <= Math.max(12, f.held * 1.5)), 'a row of games does the same');
+  shot('fingers-row');
 }
 
 // Play, until the game is on the screen and has stayed there.
@@ -318,6 +368,15 @@ async function main() {
       } catch (e) {
         check(false, `Big Picture: ${e.message}`);
         shot('big-stopped');
+      }
+      await start();
+      say('---- a finger in Big Picture');
+      try {
+        await bigPicture(again);
+        await fingers();
+      } catch (e) {
+        check(false, `the finger: ${e.message}`);
+        shot('fingers-stopped');
       }
       await start();
     }

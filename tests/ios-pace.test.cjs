@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '../ui/ios-pace.js'), 'utf8');
 const tick = () => new Promise((ok) => setImmediate(ok));
 
-function device(os, heat = { heat: 'warm', low: false }) {
+function device(os, heat = { heat: 'warm', low: false, screen: 120 }) {
   const notes = [], frames = [], hidden = [];
   const clock = { now: 1000 };
   const invoke = async (cmd, args) => {
@@ -44,7 +44,7 @@ test('ten page changes make one line, with the usual time, the longest and the h
   assert.deepEqual(d.notes, []);
   d.change(300, 60);
   await tick();
-  assert.deepEqual(d.notes, ['Big Picture: 10 page changes in 1 min, ready in 105 ms (longest 300), standing still 20 ms at most (longest 60), heat: warm']);
+  assert.deepEqual(d.notes, ['Big Picture: 10 page changes in 1 min, ready in 105 ms (longest 300), standing still 20 ms at most (longest 60), 100 pictures a second on a screen that does 120, heat: warm']);
 });
 
 test('a page change that took long says so by itself', () => {

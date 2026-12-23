@@ -133,6 +133,8 @@ struct Device: Encodable {
 struct Heat: Encodable {
   let heat: String
   let low: Bool
+  // The most pictures a second the screen shows.
+  let screen: Int
 }
 
 // The bar says when its size changed without anyone asking (the phone turned, an iPad's window was
@@ -224,6 +226,28 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
 
   // MARK: The page
 
+  // The web view draws what the page moves itself, and the first pictures of everything else that
+  // moves, 60 times a second, on a screen that does 120 too, unless this setting of its own is off.
+  // Apple has no public name for it, so each step asks whether it's there: where it isn't, the page
+  // stays at 60. iOS still slows it down by itself in Low Power Mode and with Limit Frame Rate on.
+  private func fullSpeed(_ webview: WKWebView) {
+    let preferences = webview.configuration.preferences
+    let all = NSSelectorFromString("_features"), set = NSSelectorFromString("_setEnabled:forFeature:")
+    guard WKPreferences.responds(to: all), preferences.responds(to: set),
+      let features = (WKPreferences.self as AnyObject).perform(all)?.takeUnretainedValue() as? [NSObject],
+      let near60 = features.first(where: { $0.value(forKey: "key") as? String == "PreferPageRenderingUpdatesNear60FPSEnabled" })
+    else {
+      return
+    }
+    typealias Setter = @convention(c) (NSObject, Selector, Bool, NSObject) -> Void
+    unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, false, near60)
+    // The page was told the screen's speed when the web view was made, as 60: it's told again.
+    let tell = NSSelectorFromString("_updateForScreen:")
+    for part in webview.scrollView.subviews where part.responds(to: tell) {
+      part.perform(tell, with: webview.window?.screen ?? UIScreen.main)
+    }
+  }
+
   private func settle(_ webview: WKWebView) {
     web = webview
     let scroll = webview.scrollView
@@ -240,6 +264,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     scroll.delegate = self
     webview.allowsLinkPreview = false
     webview.allowsBackForwardNavigationGestures = false
+    fullSpeed(webview)
     // Safari on a Mac can open the page's inspector, in every build.
     if #available(iOS 16.4, *) {
       webview.isInspectable = true
@@ -926,8 +951,8 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     }
   }
 
-  // How warm the device is, in Apple's four steps, and whether it saves power: both slow it down,
-  // so the record of how Big Picture keeps up carries them (ui/ios-pace.js).
+  // How warm the device is, in Apple's four steps, whether it saves power, and how fast its screen
+  // is: the record of how Big Picture keeps up carries them (ui/ios-pace.js).
   @objc public func heat(_ invoke: Invoke) throws {
     let now = ProcessInfo.processInfo
     let word: String
@@ -938,7 +963,10 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     case .critical: word = "too hot"
     @unknown default: word = "not known"
     }
-    invoke.resolve(Heat(heat: word, low: now.isLowPowerModeEnabled))
+    DispatchQueue.main.async {
+      let screen = self.web?.window?.screen ?? UIScreen.main
+      invoke.resolve(Heat(heat: word, low: now.isLowPowerModeEnabled, screen: screen.maximumFramesPerSecond))
+    }
   }
 }
 

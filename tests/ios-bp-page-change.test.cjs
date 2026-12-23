@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'artAhead', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const STILL =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'softly', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'artAhead', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -65,7 +65,7 @@ function page(os, pictures = [], blocks = []) {
     TV: { on: true, booting: false, flying: false, view: 'home', back: [], enter: null },
     root: P.root, document: { createElement: () => { const el = new El(P); el.imgs = pictures; el.blocks = blocks; return el; }, body: { classList: { contains: () => false } } },
     stage: () => stages().find((s) => !s.cls.has('leaving')) || null,
-    $: (q, el) => (q === '.tv-scroll' ? el.rows || null : q === ':scope > .tv-ahead' ? el.kids.find((k) => k.cls.has('tv-ahead')) || null : null), $$, CSS: { escape: (x) => x },
+    $: (q, el) => (q === '.tv-region' ? el.rows || null : q === ':scope > .tv-ahead' ? el.kids.find((k) => k.cls.has('tv-ahead')) || null : null), $$, CSS: { escape: (x) => x },
     VIEWS: { home: () => '<p>Home</p>', library: () => '<p>Library</p>', soon: () => '<p>Soon</p>' }, pageHome: () => '<p>Home</p>',
     GAMEVIEWS: ['game'], focused: () => null, focus() {}, expandLib() {}, ambient() {}, morph() {}, fit() {}, fitAll() {}, setScroll() {},
     movePill() {}, moveTabPill() {}, sponsWatch() {}, libTone: () => null, calm: () => false, cpuDraw: () => false,
@@ -83,6 +83,8 @@ function page(os, pictures = [], blocks = []) {
 }
 
 const pane = (st) => st.up;
+// A move or fade of tv.js's softly(): what it goes from and to, when it sets off and when it's there.
+const soft = (a) => ({ from: a.frames[0], still: a.frames[1], to: a.frames[2], sets: Math.round(a.frames[1].offset * a.opts.duration), done: a.opts.duration });
 
 test('an iPhone builds the new page over the one on screen, in a pane of its own, without showing it', () => {
   const { c, P, stages, home } = page('ios', [picture(true)]);
@@ -112,16 +114,15 @@ test('an iPhone shows the new page once its pictures on screen are decoded, then
   assert.equal(far.decodes, 0, 'a picture off screen isn\'t waited for');
   near.done();
   await later(20);
-  assert.deepEqual(plain(pane(fresh).anims.map((a) => a.frames)), [[{ opacity: 0.001 }, { opacity: 1 }]]);
-  assert.deepEqual(plain(pane(home).anims.map((a) => a.frames)), [[{ opacity: 1 }, { opacity: 0 }]]);
+  assert.deepEqual([pane(fresh).anims.length, pane(home).anims.length], [1, 1]);
   assert.equal(pane(fresh).style.opacity, '');
   // The old page's rows are as good as gone by the time the new page's can be read.
-  const [rows] = home.rows.anims, [show] = pane(fresh).anims, [under] = pane(home).anims;
-  assert.deepEqual(plain(rows.frames), [{ opacity: 1 }, { opacity: 0 }]);
-  assert.ok(rows.opts.duration - show.opts.delay <= 40);
-  assert.equal(show.opts.fill, 'backwards', 'not showing until its turn');
+  const [rows, show, under] = [home.rows, pane(fresh), pane(home)].map((el) => soft(el.anims[0]));
+  assert.deepEqual([rows.from.opacity, rows.to.opacity], [1, 0]);
+  assert.deepEqual([show.from.opacity, show.still.opacity, show.to.opacity], [0.001, 0.001, 1], 'not showing until its turn');
+  assert.ok(rows.done - show.sets <= 60);
   // Its art stays under the new page until that one is in.
-  assert.equal(under.opts.duration, show.opts.delay + show.opts.duration);
+  assert.deepEqual([under.from.opacity, under.to.opacity, under.done], [1, 0, show.done]);
   assert.ok(c.TV.revealing);
   pane(fresh).anims[0].finish();
   assert.deepEqual(stages(), [fresh]);
@@ -319,11 +320,22 @@ test('opening a game on an iPhone: the cover lifts and is gone on its own, while
   const { card, stages } = lift('ios');
   await later(30);
   assert.equal(stages().length, 2, 'the page is being built');
-  const [move, fade] = card.anims;
-  assert.ok(move.opts.duration <= 400 && move.opts.duration === fade.opts.duration, 'its whole way, and gone at the end of it');
-  assert.equal(fade.frames.at(-1).opacity, 0);
-  fade.finish();
+  const [move, fade] = card.anims.map(soft);
+  assert.ok(fade.done <= 400, 'gone in less than half a second');
+  assert.ok(fade.done < move.done, 'while it\'s still on its way: it\'s never seen to stop');
+  assert.equal(fade.to.opacity, 0);
+  card.anims[1].finish();
   assert.ok(!card.isConnected);
+});
+
+test('a move on an iPhone stands still until iOS has taken it over, and only then sets off, softly', async () => {
+  const { card } = lift('ios');
+  await later(30);
+  const move = soft(card.anims[0]);
+  assert.equal(card.anims[0].opts.delay, undefined, 'one that begins later is taken over later too');
+  assert.equal(move.still.transform, move.from.transform);
+  assert.ok(move.sets >= 35 && move.sets <= 50);
+  assert.match(move.still.easing, /^cubic-bezier\(\.\d+,0,/, 'from a standstill');
 });
 
 test('opening a game on an iPhone: its art comes in over the shelf with the cover, not with the page', async () => {
@@ -383,15 +395,18 @@ test('opening a game on an iPhone: iOS moves the cover itself before the page is
   assert.equal(builtOn, true);
 });
 
-test('opening a game on an iPhone: the page shows once the art is in, over it, and lands after', async () => {
+test('opening a game on an iPhone: the page comes in as the cover goes, over the art, and lands after', async () => {
   const pic = picture(true);
-  const { stages, home, landed } = lift('ios', pic);
+  const { card, stages, home, landed } = lift('ios', pic);
   await later(60);
   const fresh = stages()[1];
   pic.done();
   await later(60);
-  assert.equal(pane(fresh).anims.length, 0, 'not before the art is in');
-  await later(300);
+  assert.equal(pane(fresh).anims.length, 0, 'not while the cover is on its own');
+  const asked = Date.now();
+  await later(180);
+  assert.ok(Date.now() - asked < 400, 'a slow computer can\'t say');
+  assert.ok(soft(card.anims[1]).sets < 200 && soft(card.anims[1]).done > 230, 'the two overlap');
   assert.equal(pane(fresh).anims.length, 1);
   assert.equal(pane(home).anims.length, 0, 'the art stays whole under it: nothing blinks darker');
   assert.equal(landed.length, 0);
@@ -525,7 +540,7 @@ function growing(os, at, list = 100) {
   c.TV.gridShown = {};
   c.poster = () => '|';
   c.games = Array.from({ length: list }, (_, i) => ({ id: 'g' + i }));
-  vm.runInContext(fn('growGrid') + "\nLAZY.set('z1', { list: games, key: 'k', opts: {}, shown: 35, cols: 7, sig: 's' });", c);
+  vm.runInContext(fn('growGrid') + fn('moreRows') + "\nLAZY.set('z1', { list: games, key: 'k', opts: {}, shown: 35, cols: 7, sig: 's' });", c);
   c.growGrid(el);
   return g.added;
 }
@@ -536,4 +551,19 @@ test('on an iPhone a step down a long list builds one row, and three always foll
   assert.equal(growing('ios', 34), 21, 'a jump to the last row');
   assert.equal(growing('ios', 14, 38), 3, 'no more than there are');
   assert.equal(growing('android', 14), 42);
+});
+
+test('a finger that scrolls down a long list on an iPhone gets its next rows two screens ahead', () => {
+  const { c } = page('ios');
+  const g = { dataset: { lazy: 'z1' }, bottom: 0, added: 0, insertAdjacentHTML(_, html) { this.added += html.split('|').length - 1; }, removeAttribute() {}, getBoundingClientRect() { return { bottom: this.bottom }; } };
+  const reg = { getBoundingClientRect: () => ({ bottom: 800, height: 684 }) };
+  Object.assign(c, { $$: () => [g], r0: (e) => e.getBoundingClientRect(), poster: () => '|', games: Array.from({ length: 100 }, (_, i) => ({ id: 'g' + i })) });
+  c.TV.gridShown = {};
+  vm.runInContext(fn('growDown') + fn('moreRows') + "\nLAZY.set('z1', { list: games, key: 'k', opts: {}, shown: 35, cols: 7, sig: 's' });", c);
+  g.bottom = 2300;
+  c.growDown(reg);
+  assert.equal(g.added, 0, 'its end is further away');
+  g.bottom = 2100;
+  c.growDown(reg);
+  assert.equal(g.added, 14);
 });

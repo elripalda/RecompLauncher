@@ -141,6 +141,16 @@ const tvTap = (q, what) => {
 const tvBack = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 // It is up, and its start-up screen has gone.
 const tvUp = () => until(() => bigScreen() && document.body.classList.contains('tv-on') && !tvAt().starting && !!tvStage() && !tv.querySelector('.tv-boot'), 20000, 'the big-screen Big Picture to start');
+// Its start-up screen, a second after it began to show: how much of the page it fills (1: all of it),
+// or null where there was none by then.
+const startUp = async () => {
+  const boot = () => tv.querySelector('.tv-boot');
+  await until(() => bigScreen() && tvStage(), 20000, 'the big-screen Big Picture to start');
+  if (boot()) await sleep(1000);
+  if (!boot()) return null;
+  const r = boot().getBoundingClientRect(), html = document.documentElement;
+  return Math.min(1, r.width / html.clientWidth, r.height / html.clientHeight);
+};
 // One of its sections, by a tap on its name in the bar. A question left open would swallow the
 // tap, so it's closed first, the way Back closes it.
 const tvSection = async (k) => {
@@ -670,7 +680,9 @@ const STEPS = {
         await until(() => full() && full().classList.contains('on'), 8000, 'the Big Picture Style switch to show Full');
       }
       layer('sp').querySelector('[data-act="tv"]').click();
+      const filled = await startUp();
       await tvUp();
+      if (filled !== null && filled < 0.99) throw new Error('its start-up screen filled only ' + Math.round(filled * 100) + '% of the screen');
     } catch (e) {
       // It never came up: the switch isn't left on Full for the steps after this one.
       if (!bigScreen()) await styleBack(changed).catch(() => {});

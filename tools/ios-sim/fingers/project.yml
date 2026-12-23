@@ -1,0 +1,21 @@
+# The finger of tools/ios-sim/play.cjs (Fingers.swift), as a project Xcode can run. XcodeGen makes it.
+name: Fingers
+options:
+  bundleIdPrefix: test.fingers
+targets:
+  Fingers:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.4"
+    sources: [Fingers.swift]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  Fingers:
+    build:
+      targets:
+        Fingers: [test]
+    test:
+      targets: [Fingers]
