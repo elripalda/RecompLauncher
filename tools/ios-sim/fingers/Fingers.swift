@@ -10,6 +10,10 @@ final class Fingers: XCTestCase {
     continueAfterFailure = false
     app.activate()
     sleep(1)
+    // The first touch of a run lands as if the screen were held upright, wherever it's meant to go:
+    // this one is made for that, and play.cjs leaves it out.
+    at(0.5, 0.72).press(forDuration: 0.01, thenDragTo: at(0.5, 0.6))
+    sleep(1)
   }
 
   // A share of the screen's width and height.

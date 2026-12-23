@@ -41,8 +41,8 @@ catalog comes from recomplauncher.com.
 
 The big-screen Big Picture is the one an iPad has, and an iPhone when Settings > Big Picture Style
 is Full. It is started the way a player starts it: Settings > Big Picture, Full picked on the
-switch where it isn't on already, then Open Big Picture Now. Once its start-up screen has gone its
-pages are pictured by taps on what they show: Home (`full-bp-home`), the Library, empty on a fresh
+switch where it isn't on already, then Open Big Picture Now. A start-up screen that doesn't fill the
+page is a failure. Once it has gone its pages are pictured by taps on what they show: Home (`full-bp-home`), the Library, empty on a fresh
 simulator (`full-bp-library`), the Catalog (`full-bp-catalog`), the first game's page
 (`full-bp-game`), Cover Flow (`full-bp-cover-flow`) and Settings (`full-bp-settings`).
 Between the game's page and Cover Flow its page changes are timed (`full-bp-motion`): a game opened

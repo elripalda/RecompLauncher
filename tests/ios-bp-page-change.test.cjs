@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const STILL =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'softly', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'artAhead', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const STILL =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + line('const AHEAD_AFTER =') + line('const coversAhead =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'softly', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'artAhead', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -535,7 +535,7 @@ test('the lifted cover is drawn together with its picture, not dark first', () =
 function growing(os, at, list = 100) {
   const { c } = page(os);
   const el = {}, drawn = Array.from({ length: 35 }, (_, i) => ({ contains: (x) => x === el && i === at }));
-  const g = { dataset: { lazy: 'z1' }, children: drawn, added: 0, insertAdjacentHTML(_, html) { this.added = html.split('|').length - 1; }, removeAttribute() {} };
+  const g = { dataset: { lazy: 'z1' }, closest: () => null, children: drawn, added: 0, insertAdjacentHTML(_, html) { this.added = html.split('|').length - 1; }, removeAttribute() {} };
   el.closest = () => g;
   c.TV.gridShown = {};
   c.poster = () => '|';
@@ -555,7 +555,7 @@ test('on an iPhone a step down a long list builds one row, and three always foll
 
 test('a finger that scrolls down a long list on an iPhone gets its next rows two screens ahead', () => {
   const { c } = page('ios');
-  const g = { dataset: { lazy: 'z1' }, bottom: 0, added: 0, insertAdjacentHTML(_, html) { this.added += html.split('|').length - 1; }, removeAttribute() {}, getBoundingClientRect() { return { bottom: this.bottom }; } };
+  const g = { dataset: { lazy: 'z1' }, closest: () => null, bottom: 0, added: 0, insertAdjacentHTML(_, html) { this.added += html.split('|').length - 1; }, removeAttribute() {}, getBoundingClientRect() { return { bottom: this.bottom }; } };
   const reg = { getBoundingClientRect: () => ({ bottom: 800, height: 684 }) };
   Object.assign(c, { $$: () => [g], r0: (e) => e.getBoundingClientRect(), poster: () => '|', games: Array.from({ length: 100 }, (_, i) => ({ id: 'g' + i })) });
   c.TV.gridShown = {};
@@ -566,4 +566,17 @@ test('a finger that scrolls down a long list on an iPhone gets its next rows two
   g.bottom = 2100;
   c.growDown(reg);
   assert.equal(g.added, 14);
+});
+
+test('an iPhone keeps the place of the saves line while where they stand is looked up', () => {
+  const room = (os, saveStat, library = { zelda: {} }) => {
+    const { c } = page(os);
+    Object.assign(c, { S: { ...c.S, library, saveStat }, parentId: (id) => id, saveIdOf: (id) => id });
+    vm.runInContext(fn('sbRoom'), c);
+    return c.sbRoom('zelda') !== '';
+  };
+  assert.equal(room('ios', {}), true);
+  assert.equal(room('ios', { zelda: null }), false, 'no answer: there is no line');
+  assert.equal(room('ios', {}, {}), false, 'not installed');
+  assert.equal(room('android', {}), false);
 });

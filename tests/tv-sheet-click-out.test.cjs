@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 // Where a press began and the click handler on Big Picture's root, as they are in tv.js.
 const downAt = tv.indexOf("  root.addEventListener('pointerdown', (e) => { TV.pressedOn");
 const clickAt = tv.indexOf("  root.addEventListener('click', (e) => {", downAt);
-const handlers = tv.slice(downAt, tv.indexOf('\n  });\n', clickAt) + '\n  });\n'.length);
+const handlers = tv.match(/^  function namedBy\([^]*?^  }\n/m)[0] + tv.slice(downAt, tv.indexOf('\n  });\n', clickAt) + '\n  });\n'.length);
 
 // A pop-up: the dimmed layer over the page, with its panel inside (or none, for the full-screen ones).
 function sheetEl({ panel = true } = {}) {
@@ -116,4 +116,17 @@ test('on an iPhone a tap does nothing while a cover flies to its game\'s page', 
   const still = bigPicture({ open: false, ios: true });
   still.click(card);
   assert.deepEqual(still.activated, [card]);
+});
+
+// The name under a cover isn't part of its button. On an iPhone's own Home Screen it opens the app.
+test('on an iPhone a tap on a game\'s name opens the game', () => {
+  const cover = { dataset: {}, classList: { contains: () => true }, matches: () => false };
+  const cell = { querySelector: (sel) => (sel === '[data-f]' ? cover : null) };
+  const name = { closest: (sel) => (sel === '.tv-cell' ? cell : null) };
+  const iphone = bigPicture({ open: false, ios: true });
+  iphone.click(name);
+  assert.deepEqual(iphone.activated, [cover]);
+  const computer = bigPicture({ open: false });
+  computer.click(name);
+  assert.deepEqual(computer.activated, []);
 });

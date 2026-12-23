@@ -1209,6 +1209,8 @@
   // An iPhone or iPad starts with five, two more than its screen shows.
   const LAZY = new Map();
   let lazyN = 0;
+  // How long after it's asked for a new page has come in, so what it needs itself is fetched first.
+  const AHEAD_AFTER = 700;
   // Grids no longer on the page.
   function dropLazy() { for (const id of LAZY.keys()) if (!$(`[data-lazy="${id}"]`, root)) LAZY.delete(id); }
   function grid(list, key, opts = {}) {
@@ -1252,7 +1254,10 @@
     TV.gridShown[L.sig] = L.shown;
     g.insertAdjacentHTML('beforeend', next.map((a, j) => (L.opts.item ? L.opts.item(a, from + j) : poster(a, L.key + ':' + a.id))).join(''));
     if (L.shown >= L.list.length) { LAZY.delete(g.dataset.lazy); g.removeAttribute('data-lazy'); }
+    coversAhead(g.closest('.tv-region'), 0);
   }
+  // An iPhone or iPad fetches the covers further along before they come on the screen (ios-ahead.js).
+  const coversAhead = (reg, wait) => { if (reg && window.iosAhead) window.iosAhead(reg, wait); };
 
   // The same for a finger, which scrolls without moving the focus (an iPhone or iPad): the next rows
   // once the end of what's there is within two screens. Without them the Catalog ended at its fifth row.
@@ -2555,6 +2560,12 @@
     return [version, safety, ...rest].filter(([, v]) => v);
   }
 
+  // The first time a game's page opens on an iPhone or iPad, where its saves stand is known a moment
+  // later: the line's place is kept, or Play would jump down under the finger as it came in.
+  function sbRoom(id) {
+    const asked = ios() && S.library[parentId(id)] && S.saveStat[saveIdOf(id)] === undefined;
+    return asked ? '<p class="tv-sbadge room" aria-hidden="true"><b>&nbsp;</b></p>' : '';
+  }
   function pageGame(id) {
     wantCounts();
     const a = byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
@@ -2602,7 +2613,7 @@
     // Where its saves stand (account.js), above the buttons as on the desktop: a line, not a button.
     const sb = g && window.saveBadgeFor ? window.saveBadgeFor(id) : null;
     const sbNote = sb && sb.note ? `<small>${esc(sb.note)}</small>` : '';
-    const sbLine = sb ? `<p class="tv-sbadge sb-${sb.tone}" role="status" aria-label="${esc(t('Cloud saves'))}">${window.saveBadgeIcon(sb.mark, 26)}<b>${esc(sb.label)}</b>${sbNote}</p>` : '';
+    const sbLine = sb ? `<p class="tv-sbadge sb-${sb.tone}" role="status" aria-label="${esc(t('Cloud saves'))}">${window.saveBadgeIcon(sb.mark, 26)}<b>${esc(sb.label)}</b>${sbNote}</p>` : sbRoom(id);
     const acts = [
       mainButton(a, 'g-main', true),
       // Once it's set up, its steps stay a press away without calling it a to-do (the desktop's How to Set Up card).
@@ -3987,6 +3998,7 @@
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
     dropLazy();
+    coversAhead($('.tv-region', fresh), hold ? AHEAD_AFTER : 0);
     // Its colours after, so they're the new page's own until it's in (setTone).
     if (hold) { revealOver(fresh, hold, began); tone(); }
   }
@@ -5518,6 +5530,11 @@
   }, true);
 
   root.addEventListener('mousemove', () => root.classList.remove('mouse-off'));
+  // An iPhone or iPad: a tap on the name under a cover is a tap on the cover, as on its Home Screen.
+  function namedBy(el) {
+    const cell = ios() && el.closest('.tv-cell');
+    return cell ? $('[data-f]', cell) : null;
+  }
   // Where the last press began (see the dimmed page beside a pop-up, below).
   root.addEventListener('pointerdown', (e) => { TV.pressedOn = e.target; }, true);
   root.addEventListener('click', (e) => {
@@ -5530,7 +5547,7 @@
     if (beside && $(':scope > .tv-sheet-in', e.target)) { e.stopPropagation(); return press('b'); }
     const fk = e.target.closest('.tv-fake[data-hact]');
     if (fk) { e.stopPropagation(); const id = fk.dataset.id; if (fk.dataset.hact === 'page') { const d = $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()); return d ? fly(d, id) : go('game', id); } const m = mainItem(libAppOf(id)); return m ? m.run() : go('game', id); }
-    const el = e.target.closest('[data-f]');
+    const el = e.target.closest('[data-f]') || namedBy(e.target);
     if (!el) return;
     if (el.matches('.tv-fcase') && !el.classList.contains('f')) { e.stopPropagation(); return focus(el); }
     e.stopPropagation();
