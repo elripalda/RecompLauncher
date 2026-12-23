@@ -68,3 +68,8 @@ test('the game page and Big Picture read the store\'s version through storeVersi
   assert.match(app, /latestRel\(a, r\.list, inst\)/);
   assert.doesNotMatch(tv, /a\.version/);
 });
+
+test('no release is the latest in place of a store release that is gone', () => {
+  const held = [{ tag_name: 'v2.2.0' }, { tag_name: 'v2.0.0' }];
+  assert.equal(on('windows').latestRel({ tag: 'v2.1.0', version: '2.1.0' }, held), '');
+});
