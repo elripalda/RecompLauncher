@@ -24,16 +24,18 @@ static id mine(NSString *key) { return [NSBundle.mainBundle objectForInfoDiction
 // GCController doesn't, and hid that a button let go of was missed. The game reads it both ways games
 // do: A by looking at it for each frame, B by being told.
 static GCVirtualController *hand;
+static NSString *ways;
 static GCExtendedGamepad *pad(void) { return hand.controller.extendedGamepad; }
 static void press(NSString *name, float value) {
     NSDictionary *buttons = @{ @"view": GCInputButtonOptions, @"rb": GCInputRightShoulder, @"a": GCInputButtonA, @"b": GCInputButtonB };
     if (buttons[name]) return [hand setValue:value forButtonElement:buttons[name]];
-    BOOL stick = [name hasPrefix:@"stick"];
-    [hand setPosition:CGPointMake(0, [name hasSuffix:@"up"] ? value : -value) forDirectionPadElement:stick ? GCInputLeftThumbstick : GCInputDirectionPad];
+    [hand setPosition:CGPointMake(0, [name isEqualToString:@"up"] ? value : -value) forDirectionPadElement:ways];
 }
-static void connectPad(void) {
+// Apple's has a direction pad or a stick for the left hand, never both.
+static void connectPad(NSString *left) {
+    ways = left;
     GCVirtualControllerConfiguration *with = [GCVirtualControllerConfiguration new];
-    with.elements = [NSSet setWithArray:@[GCInputButtonOptions, GCInputRightShoulder, GCInputButtonA, GCInputButtonB, GCInputDirectionPad, GCInputLeftThumbstick]];
+    with.elements = [NSSet setWithArray:@[GCInputButtonOptions, GCInputRightShoulder, GCInputButtonA, GCInputButtonB, ways]];
     with.hidden = YES;
     hand = [[GCVirtualController alloc] initWithConfiguration:with];
     [hand connectWithReplyHandler:^(NSError *error) {
@@ -51,7 +53,8 @@ static NSString *lit(void) {
 static void lookAtPad(void) {
     static BOOL a, down;
     if (pad().buttonA.isPressed != a) say([NSString stringWithFormat:@"saw a %d", a = !a]);
-    if (pad().dpad.down.isPressed != down) say([NSString stringWithFormat:@"saw down %d", down = !down]);
+    GCControllerDirectionPad *left = ways == GCInputLeftThumbstick ? pad().leftThumbstick : pad().dpad;
+    if (left.down.isPressed != down) say([NSString stringWithFormat:@"saw down %d", down = !down]);
 }
 // The longest the game went without a frame since the last time it was asked.
 static double lastFrame, longest;
@@ -153,7 +156,8 @@ static void begin(UIWindow *window) {
         if ([what isEqualToString:@"crash"]) { volatile int *p = NULL; *p = 1; }
         if ([what isEqualToString:@"throw"]) [NSException raise:@"TestError" format:@"thrown by the test game"];
         if ([what isEqualToString:@"exit"]) exit(0);
-        if ([what isEqualToString:@"pad"]) connectPad();
+        if ([what isEqualToString:@"pad"]) connectPad(GCInputDirectionPad);
+        if ([what isEqualToString:@"stick"]) connectPad(GCInputLeftThumbstick);
         NSArray<NSString *> *words = [what componentsSeparatedByString:@" "];
         if ([words[0] isEqualToString:@"hold"] || [words[0] isEqualToString:@"tap"]) press(words[1], 1);
         if ([words[0] isEqualToString:@"free"]) press(words[1], 0);

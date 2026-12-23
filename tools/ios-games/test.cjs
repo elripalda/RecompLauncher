@@ -176,7 +176,8 @@ async function main() {
     // ---- Play
     fs.writeFileSync(gameHome('older', 'Documents', 'game.rom'), 'a file the player added');
     for (const game of ['older', 'newer', 'turned']) if (await play1(game)) await back1(game);
-    for (const game of ['newer', 'turned']) await menuOver(game);
+    await menuOver('newer', 'pad');
+    await menuOver('turned', 'stick');
 
     // ---- A second start keeps the game's own settings
     let p = await play('older');
@@ -310,7 +311,7 @@ function colorOf(file) {
   fs.rmSync(small);
   return [b[at + 2], b[at + 1], b[at]];
 }
-async function menuOver(game) {
+async function menuOver(game, hand) {
   const p = await play(game, { menu: MENU, total: 5400 });
   if (!check(p.drew, `${game} starts, for its menu`, p.text)) return;
   let from = 0;
@@ -323,7 +324,7 @@ async function menuOver(game) {
       await wait(250);
     }
   };
-  await make('pad');
+  await make(hand);
   await until('a controller', 20, () => /pad view/.test(heard()));
   check(/pad view:1/.test(heard()), 'a controller is there', heard());
   await wait(1000);
@@ -353,16 +354,13 @@ async function menuOver(game) {
   await make('free view', 'tap down');
   shot(`${game}-menu-second`);
   await wait(1500);
-  check(await lit() === '1', 'one press down moves one down, and stays there', await lit());
-  await make('hold stick-down', 'free stick-down');
-  await wait(1500);
-  check(await lit() === '2', 'and so does the stick', await lit());
-  await make('hold stick-up');
+  check(await lit() === '1', `one press down on the ${hand} moves one down, and stays there`, await lit());
+  await make('hold up');
   await wait(1200);
   const held = await lit();
   await wait(600);
-  check(await lit() !== held, 'the stick held goes on through them', held);
-  await make('free stick-up');
+  check(await lit() !== held, 'held, it goes on through them', held);
+  await make('free up');
   await wait(300);
   const rests = await lit();
   await wait(1500);
