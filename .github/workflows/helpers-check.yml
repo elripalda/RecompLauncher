@@ -1,0 +1,26 @@
+name: Sign-in helpers
+
+# Which of the helper servers in tools/iphone-install/src/helpers.rs Apple takes a sign-in from, tried
+# with an account that doesn't exist. On this branch only, for a commit that says "[helpers]".
+on:
+  push:
+    branches: ['claude/project-thread-anblte-iphone-from-pc']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: contains(github.event.head_commit.message, '[helpers]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/iphone-install -> target
+          key: helpers
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y libdbus-1-dev pkg-config
+      - working-directory: tools/iphone-install
+        run: cargo test --locked which_apple_takes -- --ignored --nocapture

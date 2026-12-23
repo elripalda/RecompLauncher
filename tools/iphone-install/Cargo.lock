@@ -1488,6 +1488,7 @@ dependencies = [
 name = "iphone-install"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "idevice",
  "isideload",
  "plist",

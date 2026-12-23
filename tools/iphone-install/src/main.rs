@@ -18,10 +18,12 @@
 //!      {"done":{"free":true,"until":1829000000,"trusted":false,"developer_mode":false}}
 //!      {"games":null}  (no RecompLauncher there) or {"games":[{"id":"…","name":"…","files":[{"name":"…","size":1}]}]}
 //!      {"sending":"game","pct":40}  {"sent":{"game":"…","files":[…]}}
+//!      {"log":"…"}  (for the launcher's log)
 //!      {"error":"password|code|busy|no-phone|…","detail":"…"}  (with "game":"…" for a send)
 
 mod apple;
 mod games;
+mod helpers;
 mod phone;
 mod setup;
 #[cfg(test)]
@@ -37,6 +39,11 @@ pub type Answers = Arc<Mutex<mpsc::UnboundedReceiver<Value>>>;
 
 pub fn say(line: Value) {
     println!("{line}");
+}
+
+/// A line for the launcher's log, which a player sends along with a report.
+pub fn log(line: String) {
+    say(json!({ "log": line }));
 }
 
 /// The player's next answer among the ones a question takes. Null when none is coming any more.

@@ -100,6 +100,10 @@ fn start(app: &AppHandle, exe: &Path) -> Result<(Child, ChildStdin), Error> {
             if let Some(why) = said["error"].as_str() {
                 crate::trail::note(format!("iPhone: {why}: {}", without_emails(said["detail"].as_str().unwrap_or(""))));
             }
+            if let Some(line) = said["log"].as_str() {
+                crate::trail::note(format!("iPhone: {}", without_emails(line)));
+                continue;
+            }
             let _ = app.emit(EVENT, said);
         }
         // It ended: a page waiting on it isn't left waiting.

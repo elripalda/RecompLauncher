@@ -1,7 +1,7 @@
 //! The player's Apple ID: signing in with it, and staying signed in for the renewal a week later.
 
-use crate::{ask, say, Answers};
-use isideload::anisette::remote_v3::RemoteV3AnisetteProvider;
+use crate::helpers::{worth_another, Helpers, HELPERS};
+use crate::{ask, log, say, Answers};
 use isideload::anisette::AnisetteDataGenerator;
 use isideload::auth::apple_account::{AppToken, AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse};
 use isideload::dev::developer_session::DeveloperSession;
@@ -11,11 +11,14 @@ use isideload::util::storage::SideloadingStorage;
 use rootcause::prelude::*;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
 const KEPT_AS: &str = "RecompLauncher iPhone";
 const SESSION: &str = "session";
+/// The helper server that worked last (helpers.rs).
+const HELPER: &str = "helper";
 /// What Apple calls the part of an account that signs apps. Nothing else in the account opens with it.
 const SIGNS_APPS: &str = "xcode.auth";
 
@@ -46,10 +49,34 @@ fn private_folder() -> PathBuf {
 /// Signs in, asking for the code Apple sends. `keep` stays signed in on this computer, with a key
 /// from Apple that only signs apps: the password itself is never kept.
 pub async fn sign_in(email: &str, password: &str, keep: bool, answers: Answers) -> Result<DeveloperSession, Report> {
-    let mut account = AppleAccount::builder(email)
-        .anisette_provider(RemoteV3AnisetteProvider::default_provider()?.set_storage(storage()))
-        .login(password, move |p: TwoFactorCallbackParams| code(answers.clone(), p))
-        .await?;
+    let at = Arc::new(AtomicUsize::new(helper_kept()));
+    let asked = Arc::new(AtomicBool::new(false));
+    let mut account = loop {
+        let (answers, was_asked) = (answers.clone(), asked.clone());
+        let with_code = move |p: TwoFactorCallbackParams| {
+            was_asked.store(true, Ordering::SeqCst);
+            code(answers.clone(), p)
+        };
+        let signing_in = AppleAccount::builder(email).anisette_provider(Helpers::new(at.clone(), storage)?).login(password, with_code);
+        let why = match signing_in.await {
+            Ok(account) => break account,
+            Err(why) => why,
+        };
+        let (said, now) = (crate::setup::plainly(&why), at.load(Ordering::SeqCst));
+        if !worth_another(&said) || now + 1 >= HELPERS.len() {
+            keep_helper(0);
+            return Err(why);
+        }
+        log(format!("sign-in helper {}: {said}", now + 1));
+        at.store(now + 1, Ordering::SeqCst);
+        // Asked for a code already: a second one out of nowhere looks like something's wrong. The next
+        // try starts with the next helper.
+        if asked.load(Ordering::SeqCst) {
+            keep_helper(now + 1);
+            return Err(why);
+        }
+    };
+    keep_helper(at.load(Ordering::SeqCst));
     let key = account.get_app_token(SIGNS_APPS).await?;
     let id = account.spd.as_ref().and_then(|s| s.get("adsid")?.as_string().map(str::to_string)).ok_or_else(|| report!("Apple sent no account id"))?;
     if keep {
@@ -61,13 +88,23 @@ pub async fn sign_in(email: &str, password: &str, keep: bool, answers: Answers) 
     Ok(DeveloperSession::new(key, id, account.grandslam_client.clone(), account.anisette_generator.clone()))
 }
 
+/// Which helper worked last, by its place in the list.
+fn helper_kept() -> usize {
+    let kept = storage().retrieve(HELPER).ok().flatten();
+    HELPERS.iter().position(|h| kept.as_deref() == Some(h)).unwrap_or(0)
+}
+
+fn keep_helper(at: usize) {
+    let _ = storage().store(HELPER, HELPERS[at]);
+}
+
 /// The one kept from last time, with the email it belongs to. None: the player signs in again.
 pub async fn stayed() -> Option<(String, DeveloperSession)> {
     let kept: Value = serde_json::from_str(&storage().retrieve(SESSION).ok()??).ok()?;
     let text = |k: &str| kept[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
     let (email, id, token) = (text("email")?, text("id")?, text("key")?);
     let key = AppToken { token, duration: kept["duration"].as_u64()?, expiry: kept["expiry"].as_u64()? };
-    let from = RemoteV3AnisetteProvider::default_provider().ok()?.set_storage(storage());
+    let from = Helpers::new(Arc::new(AtomicUsize::new(helper_kept())), storage).ok()?;
     let account = AppleAccount::new(&email, AnisetteDataGenerator::new(Arc::new(RwLock::new(from))), false, None, None).await.ok()?;
     Some((email, DeveloperSession::new(key, id, account.grandslam_client.clone(), account.anisette_generator.clone())))
 }

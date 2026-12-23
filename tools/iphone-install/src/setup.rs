@@ -21,9 +21,16 @@ pub struct Stopped {
 
 fn stopped(word: &'static str) -> impl Fn(Report) -> Stopped {
     move |why| {
-        let detail = format!("{why}");
+        let detail = plainly(&why);
         Stopped { word: word_for(&detail).unwrap_or(word), detail }
     }
+}
+
+/// What was really said, from the outside in, without the places in the code: the log keeps only the
+/// first few hundred letters of a line, and those filled it.
+pub fn plainly(why: &Report) -> String {
+    let parts: Vec<String> = why.iter_reports().map(|r| r.format_current_context().to_string()).collect();
+    parts.join(": ")
 }
 
 /// Apple's answers that mean something the player can act on, whichever step they came at.
@@ -48,6 +55,9 @@ pub fn word_for(said: &str) -> Option<&'static str> {
     }
     if has(&["7460"]) {
         return Some("certificates");
+    }
+    if has(&["No helper answers"]) {
+        return Some("helper");
     }
     if has(&["429 Too Many", "503 Service"]) {
         return Some("busy");

@@ -27,6 +27,7 @@
     'too-many-apps': N_('Apple lets a free account keep three apps installed this way. Remove one from your iPhone, then try again.'),
     certificates: N_('This Apple Account has no room for another certificate. Try again and pick one to replace.'),
     busy: N_('Apple\'s servers are turning sign-ins away right now. Wait a few minutes, then try again.'),
+    helper: N_('The servers that help with signing in to Apple aren\'t answering right now. It isn\'t your password. Try again in a few minutes.'),
     'no-phone': N_('Your iPhone went away. Plug it in, unlock it, then try again.'),
     certificate: N_('RecompLauncher is on your iPhone, but its games aren\'t set up yet. Open it there and follow its one set-up page.'),
     'sign-in': N_('Signing in to Apple didn\'t work. Check your internet, then try again.'),
