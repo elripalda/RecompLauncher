@@ -2,10 +2,11 @@
 //! or in a folder they point at. Each one is matched to its recomp in the catalog and added to the
 //! Library where it is (or moved into the Recomp Library), and from then on it updates like any other.
 
-use crate::{catalog, install, library::Installed, shortcuts, App, Error};
+use crate::{catalog, install, library::{Installed, Library}, shortcuts, App, Error};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::State;
 
 type Res<T> = Result<T, Error>;
@@ -585,12 +586,20 @@ pub async fn migrate_scan(st: State<'_, App>) -> Res<Vec<Found>> {
     look_for_games(&st, true).await
 }
 
+/// The player's Recomp Libraries and the games the launcher knows of, read under one lock: a second
+/// one in the same statement would wait for the first forever.
+fn libraries_and_games(lib: &Mutex<Library>) -> (Vec<PathBuf>, Vec<Installed>) {
+    let lib = lib.lock().unwrap();
+    (lib.settings.all_libraries(), lib.installed.values().cloned().collect())
+}
+
 async fn look_for_games(st: &App, every: bool) -> Res<Vec<Found>> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let installed = || st.lib.lock().unwrap().installed.values().cloned().collect::<Vec<Installed>>();
-    let (libs, have) = (st.lib.lock().unwrap().settings.all_libraries(), installed());
+    let (libs, have) = libraries_and_games(&st.lib);
     let mut found = tokio::task::spawn_blocking(move || scan(&cat, every, &libs, &have)).await.map_err(|e| Error::Msg(e.to_string()))?;
-    mark(&mut found, &installed());
+    // Looked at again: a game can have been added while the folders were read.
+    let (_, have) = libraries_and_games(&st.lib);
+    mark(&mut found, &have);
     Ok(found)
 }
 
@@ -621,9 +630,12 @@ fn read_repo(dir: &Path) -> String {
 const SHARED: &str = "That folder holds more than the game, like Downloads or a whole drive. Put the game in a folder of its own, then pick that folder.";
 
 /// The folders inside a folder of games that could each be one: not hidden ones (a library's own
-/// .downloads and .staging), nor a folder that holds more than one thing.
+/// .downloads and .staging), nor a folder that holds more than one thing. Every one in the player's
+/// own library, however many games it has; at most 300 in any other folder.
 fn folders_in(dir: &Path, libs: &[PathBuf]) -> Vec<PathBuf> {
-    let inside = std::fs::read_dir(dir).into_iter().flatten().flatten().take(300).map(|e| e.path());
+    let own = libs.iter().any(|l| crate::library::same_path(l, dir));
+    let most = if own { usize::MAX } else { 300 };
+    let inside = std::fs::read_dir(dir).into_iter().flatten().flatten().take(most).map(|e| e.path());
     let hidden = |p: &Path| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
     inside.filter(|p| p.is_dir() && !hidden(p) && !crate::library::shared_folder(p, libs)).collect()
 }
@@ -1513,6 +1525,25 @@ mod tests {
         assert_eq!(ids(&lib.left(&[])), ["skyracer"]);
         let have = Installed { id: "skyracer".into(), path, ..Default::default() };
         assert!(lib.left(&[have]).is_empty());
+    }
+
+    #[test]
+    fn a_library_with_hundreds_of_games_gives_every_one() {
+        let lib = Lib::new("many");
+        for n in 0..301 {
+            lib.game(&format!("game-{n}"), "Game.exe");
+        }
+        assert_eq!(lib.pick("windows").unwrap().len(), 301);
+    }
+
+    #[test]
+    fn reading_the_libraries_and_the_games_doesnt_wait_for_itself() {
+        let mut lib = Library::default();
+        lib.installed.insert("skyracer".into(), Installed { id: "skyracer".into(), ..Default::default() });
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tell.send(libraries_and_games(&Mutex::new(lib))));
+        let read = told.recv_timeout(std::time::Duration::from_secs(20)).expect("it never came back");
+        assert_eq!(read.1[0].id, "skyracer");
     }
 
     #[test]
