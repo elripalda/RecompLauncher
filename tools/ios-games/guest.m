@@ -10,6 +10,7 @@
 #include <mach-o/dyld.h>
 
 extern NSString *part_says(void);
+static UIWindow *kept;
 static NSString *docs(void) { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]; }
 static void say(NSString *what) {
     NSString *path = [docs() stringByAppendingPathComponent:@"said.txt"];
@@ -18,30 +19,39 @@ static void say(NSString *what) {
 }
 static id mine(NSString *key) { return [NSBundle.mainBundle objectForInfoDictionaryKey:key]; }
 
-// A controller of the test's own, as a simulator has none: every part of the app that asks for the
-// controllers gets this one. The game reads it both ways games do: A by looking at it for each
-// frame, B by being told.
-static GCController *pad;
-static GCControllerButtonInput *button(NSString *name) {
-    NSDictionary *paths = @{ @"view": @"buttonOptions", @"rb": @"rightShoulder", @"a": @"buttonA", @"b": @"buttonB", @"down": @"dpad.down" };
-    return [pad.extendedGamepad valueForKeyPath:paths[name]];
-}
-// The cross is one part with four sides, which can't be pressed one by one.
+// A controller of Apple's own that's pressed from here (GCVirtualController), as a simulator has no
+// other. What it's told goes through the same code of Apple's as what a real one sends: a made-up
+// GCController doesn't, and hid that a button let go of was missed. The game reads it both ways games
+// do: A by looking at it for each frame, B by being told.
+static GCVirtualController *hand;
+static GCExtendedGamepad *pad(void) { return hand.controller.extendedGamepad; }
 static void press(NSString *name, float value) {
-    if ([name isEqualToString:@"down"]) [pad.extendedGamepad.dpad setValueForXAxis:0 yAxis:-value];
-    else [button(name) setValue:value];
+    NSDictionary *buttons = @{ @"view": GCInputButtonOptions, @"rb": GCInputRightShoulder, @"a": GCInputButtonA, @"b": GCInputButtonB };
+    if (buttons[name]) return [hand setValue:value forButtonElement:buttons[name]];
+    BOOL stick = [name hasPrefix:@"stick"];
+    [hand setPosition:CGPointMake(0, [name hasSuffix:@"up"] ? value : -value) forDirectionPadElement:stick ? GCInputLeftThumbstick : GCInputDirectionPad];
 }
 static void connectPad(void) {
-    pad = [GCController controllerWithExtendedGamepad];
-    method_setImplementation(class_getClassMethod(GCController.class, @selector(controllers)), imp_implementationWithBlock(^NSArray *(id me) { return @[pad]; }));
-    button(@"b").pressedChangedHandler = ^(GCControllerButtonInput *b, float value, BOOL pressed) { say([NSString stringWithFormat:@"told b %d", pressed]); };
-    [NSNotificationCenter.defaultCenter postNotificationName:GCControllerDidConnectNotification object:pad];
-    say([NSString stringWithFormat:@"pad view:%d a:%@", button(@"view") != nil, NSStringFromClass([button(@"a") class])]);
+    GCVirtualControllerConfiguration *with = [GCVirtualControllerConfiguration new];
+    with.elements = [NSSet setWithArray:@[GCInputButtonOptions, GCInputRightShoulder, GCInputButtonA, GCInputButtonB, GCInputDirectionPad, GCInputLeftThumbstick]];
+    with.hidden = YES;
+    hand = [[GCVirtualController alloc] initWithConfiguration:with];
+    [hand connectWithReplyHandler:^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            pad().buttonB.pressedChangedHandler = ^(GCControllerButtonInput *b, float value, BOOL pressed) { say([NSString stringWithFormat:@"told b %d", pressed]); };
+            say([NSString stringWithFormat:@"pad view:%d a:%@ %@", pad().buttonOptions != nil, NSStringFromClass([pad().buttonA class]), error ?: @""]);
+        });
+    }];
+}
+// Which of the menu's choices is lit, when it's open.
+static NSString *lit(void) {
+    for (UIView *view in kept.subviews) if ([view isKindOfClass:NSClassFromString(@"RLMenuView")]) return [[view valueForKey:@"at"] stringValue];
+    return @"none";
 }
 static void lookAtPad(void) {
     static BOOL a, down;
-    if (button(@"a").isPressed != a) say([NSString stringWithFormat:@"saw a %d", a = !a]);
-    if (button(@"down").isPressed != down) say([NSString stringWithFormat:@"saw down %d", down = !down]);
+    if (pad().buttonA.isPressed != a) say([NSString stringWithFormat:@"saw a %d", a = !a]);
+    if (pad().dpad.down.isPressed != down) say([NSString stringWithFormat:@"saw down %d", down = !down]);
 }
 // The longest the game went without a frame since the last time it was asked.
 static double lastFrame, longest;
@@ -107,7 +117,6 @@ static void frame(void) {
 }
 @end
 
-static UIWindow *kept;
 static void surroundings(void) {
     char path[4096];
     uint32_t n = sizeof(path);
@@ -150,6 +159,7 @@ static void begin(UIWindow *window) {
             say([NSString stringWithFormat:@"waited %d ms", (int)(longest * 1000)]);
             longest = 0;
         }
+        if ([what isEqualToString:@"lit"]) say([@"lit " stringByAppendingString:lit()]);
         if ([what isEqualToString:@"back"]) [NSClassFromString(@"RLGuest") performSelector:NSSelectorFromString(@"goBack")];
     }];
 }

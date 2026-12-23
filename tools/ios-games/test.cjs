@@ -323,9 +323,15 @@ async function menuOver(game) {
     }
   };
   await make('pad');
+  await until('a controller', 20, () => /pad view/.test(heard()));
   check(/pad view:1/.test(heard()), 'a controller is there', heard());
+  await wait(1000);
   await make('tap a', 'tap b', 'tap down');
   check(/saw a 1\n/.test(heard()) && /told b 1\n/.test(heard()) && /saw down 1\n/.test(heard()), 'the game feels it both ways', heard());
+  const lit = async () => {
+    await make('lit');
+    return said(game).match(/^lit \w+/gm).pop().slice(4);
+  };
   const longest = async () => {
     await make('wait');
     return said(game).match(/waited \d+ ms/g).pop();
@@ -345,6 +351,21 @@ async function menuOver(game) {
   check(heard().includes('paused\n'), 'holding View opens the menu, and the game is paused', heard());
   await make('free view', 'tap down');
   shot(`${game}-menu-second`);
+  await wait(1500);
+  check(await lit() === '1', 'one press down moves one down, and stays there', await lit());
+  await make('hold stick-down', 'free stick-down');
+  await wait(1500);
+  check(await lit() === '2', 'and so does the stick', await lit());
+  await make('hold stick-up');
+  await wait(1200);
+  const held = await lit();
+  await wait(600);
+  check(await lit() !== held, 'the stick held goes on through them', held);
+  await make('free stick-up');
+  await wait(300);
+  const rests = await lit();
+  await wait(1500);
+  check(await lit() === rests, 'until it is let go', { rests, now: await lit() });
   await make('tap b');
   await wait(600);
   check(heard().includes('active\n'), 'B closes it, and the game goes on', heard());
