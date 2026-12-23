@@ -70,11 +70,39 @@ for (const line of [
   'Proton: Error: unable to use parent for game drive, path',
   '0024:err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.',
   '[crash] The game crashed',
+  '[ERROR] The game crashed',
+  '<Critical> Application has stopped unexpectedly.',
+  '[warning] Error: Failed to load optional font',
+  '[info] ERROR: 0 files missing',
+  '[error] cannot open shader_cache.bin, starting fresh',
 ]) {
   test(`not taken for its last error: ${line.slice(0, 48)}`, async () => {
     assert.equal((await crashWindow(1, 90, ['starting', line], 'linux')).error, '');
   });
 }
+
+for (const line of ['Cannot open the shader cache', '[error] cannot open the shader cache']) {
+  test(`an error the game carried on after isn't its last one: ${line}`, async () => {
+    const { html, error } = await crashWindow(2, 0, ['starting', line, 'starting fresh']);
+    assert.equal(error, '');
+    assert.ok(html.includes(GUESS), 'the guess stays');
+  });
+}
+
+test('a stop at start that says it crashed and no more still says what it usually means', async () => {
+  assert.ok((await crashWindow(2, 0, ['starting', '[ERROR] The game crashed'])).html.includes(GUESS));
+});
+
+test('an error line that says why it crashed is shown', async () => {
+  const line = '[ERROR] The game crashed: the audio device is gone';
+  assert.equal((await crashWindow(1, 90, ['starting', line])).error, line);
+});
+
+test('with a FATAL line shown, a stop at start isn\'t blamed on missing game files too', async () => {
+  const { html, error } = await crashWindow(70, 0, ['FATAL: gpu: unsupported logic op 1', ...Array.from({ length: 9 }, (_, i) => `register r${i} = 0`)]);
+  assert.equal(error, 'FATAL: gpu: unsupported logic op 1');
+  assert.ok(!html.includes(GUESS));
+});
 
 test('an error long before the end isn\'t its last one', async () => {
   const log = ['[error] no gamepad', ...Array.from({ length: 12 }, (_, i) => `frame ${i} drawn`)];
