@@ -104,7 +104,7 @@ function formValue(body, label) {
 function whatHappened(body) {
   const answer = String(body || '').split(/^### What happened\?/mi)[1] || '';
   const own = answer.split(/^### Your PC/mi)[0];
-  return own.replace(/^```[^]*?^```/gm, '').replace(/!?\[[^\]]*\]\([^)]*\)|https?:\/\/\S+/g, '');
+  return own.replace(/^ {0,3}```[^]*?^ {0,3}```/gm, '').replace(/!?\[[^\]]*\]\([^)]*\)|https?:\/\/\S+/g, '');
 }
 
 function findGame(issue, apps) {

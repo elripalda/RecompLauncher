@@ -194,6 +194,11 @@ test('a pasted log that names the launcher does not keep a game\'s problem open'
   assert.equal(done.closed, true);
 });
 
+test('a log pasted a few spaces in does not keep a game\'s problem open', async () => {
+  const done = await file('It closes in the second level.\n\n  ```\n  loading C:/RecompLauncher/AkiBot/data.bin\n  ```');
+  assert.equal(done.closed, true);
+});
+
 test('the launcher\'s exported logs attached do not keep a game\'s problem open', async () => {
   const done = await file('It closes in the second level.\n\n[RecompLauncher-logs.zip](https://github.com/user-attachments/files/1/RecompLauncher-logs.zip)');
   assert.equal(done.closed, true);
