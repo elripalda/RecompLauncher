@@ -197,6 +197,63 @@ fn manual_checks_keep_cached_approval_when_the_site_fails() {
     });
 }
 
+// The store let out v9, which its project took down. v3 is the newest, and held.
+#[test]
+fn a_check_offers_nothing_and_says_nothing_when_the_let_out_release_is_gone() {
+    if isolated("update_check_tests::a_check_offers_nothing_and_says_nothing_when_the_let_out_release_is_gone") { return; }
+    let site = Site::new(9);
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, None, true)).unwrap();
+    assert!(updates.is_empty(), "{updates:?}");
+}
+
+/// What build_check says of the site's game, with its list on disk `age` seconds old.
+fn build_known(approved: usize, age: u64) -> Option<bool> {
+    let site = Site::new(approved);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    rt.block_on(catalog::releases(&site.app.http, &site.app.dir, REPO, true)).unwrap();
+    let list = std::fs::read_dir(site.app.dir.join("cache/releases")).unwrap().next().unwrap().unwrap().path();
+    let then = std::time::SystemTime::now() - Duration::from_secs(age);
+    std::fs::File::options().append(true).open(list).unwrap().set_modified(then).unwrap();
+    rt.block_on(builds_here(&site.app, vec!["game".into()])).unwrap().get("game").copied()
+}
+
+#[test]
+fn a_let_out_release_in_the_list_counts_as_a_build() {
+    if isolated("update_check_tests::a_let_out_release_in_the_list_counts_as_a_build") { return; }
+    assert_eq!(build_known(2, 0), Some(true));
+}
+
+#[test]
+fn a_let_out_release_that_is_gone_is_no_build() {
+    if isolated("update_check_tests::a_let_out_release_that_is_gone_is_no_build") { return; }
+    assert_eq!(build_known(9, 0), Some(false));
+}
+
+#[test]
+fn an_old_list_does_not_say_a_let_out_release_is_no_build() {
+    if isolated("update_check_tests::an_old_list_does_not_say_a_let_out_release_is_no_build") { return; }
+    assert_eq!(build_known(9, catalog::RELEASES_FRESH + 60), None);
+}
+
+/// What an install of the site's game finds, with the store's release `approved` and `tag` picked.
+fn found_to_install(approved: usize, tag: Option<&str>) -> Res<Vec<Release>> {
+    let site = Site::new(approved);
+    let entry = json!({"id": "game", "repo": REPO, "tag": format!("v{approved}")});
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(releases_to_install(&site.app, &entry, "game", tag))
+}
+
+#[test]
+fn an_install_says_a_let_out_release_that_is_gone_isnt_available() {
+    if isolated("update_check_tests::an_install_says_a_let_out_release_that_is_gone_isnt_available") { return; }
+    assert_eq!(found_to_install(9, None).unwrap_err().to_string(), NOT_AVAILABLE);
+}
+
+#[test]
+fn a_version_picked_by_hand_installs_though_the_let_out_release_is_gone() {
+    if isolated("update_check_tests::a_version_picked_by_hand_installs_though_the_let_out_release_is_gone") { return; }
+    assert_eq!(found_to_install(9, Some("v2")).unwrap().len(), 3);
+}
+
 /// Hookshot installed from its GitHub project at v2.1.0, after the catalog moved it to its own
 /// Forgejo server, where v2.3.2 came out. Both projects' release lists are on disk and fresh, so
 /// nothing is asked of the network.
