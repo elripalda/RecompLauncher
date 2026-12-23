@@ -9395,11 +9395,13 @@ function updateGame(id) {
     pumpUpdates();
   });
 }
-// Update All on Downloads, the desktop's and Big Picture's: every update that's ready, except for a
-// game that's running.
+// What Update All on Downloads starts, the desktop's and Big Picture's: every update that's ready,
+// except for a game that's running.
+function updatesForAll() {
+  return Object.keys(S.updates).filter((id) => S.library[id] && !S.jobs[id] && !S.running.has(id) && !(S.paused || {})[id]);
+}
 function updateAllGames() {
-  const ready = Object.keys(S.updates).filter((id) => S.library[id] && !S.jobs[id] && !S.running.has(id) && !(S.paused || {})[id]);
-  for (const id of ready) updateGame(id);
+  for (const id of updatesForAll()) updateGame(id);
 }
 // What each download was started with, so Resume carries on with the same version and folder.
 function dlArgs(id, args) { (S.dlArgs = S.dlArgs || {})[id] = args; }

@@ -16,7 +16,7 @@ const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CH
 function downloadsContext(launcherUpd) {
   const c = vm.createContext({
     ...tvDownloadsParts,
-    S: { jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, version: '0.90.0-beta.39', buildQ: [] },
+    S: { running: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
     TV: {},
@@ -137,7 +137,7 @@ function twoReady() {
   const c = downloadsContext({ version: '0.90.0-beta.40' });
   c.S.library = { prime: { tag: 'v1' }, zelda: { tag: 'v5' } };
   c.S.updates = { prime: 'v2', zelda: 'v6' };
-  c.S.running = new Set(); c.S.uninstalling = new Set();
+  c.S.uninstalling = new Set();
   c.parentId = String;
   c.buildsAfterUpdate = () => false;
   c.draw = () => {};
@@ -166,6 +166,22 @@ test("Update All starts every game's update and leaves the launcher's own out", 
 
 test('Update All says how many games it updates, without the launcher', () => {
   assert.match(twoReady().pageDownloads(), /data-tvact="dl-update-all">Update All 2 Games<\/button>/);
+});
+
+test('Update All counts and starts the same games: one that is running is left out', async () => {
+  const c = twoReady();
+  c.S.library.luigi = { tag: 'v8' };
+  c.S.updates.luigi = 'v9';
+  c.S.running.add('prime');
+  assert.match(c.pageDownloads(), />Update All 2 Games</);
+  await pressA(c, 'u:@all');
+  assert.deepEqual(c.calls, ['zelda v6', 'luigi v9']);
+});
+
+test('with only one game that can start, there is no Update All', () => {
+  const c = twoReady();
+  c.S.running.add('prime');
+  assert.doesNotMatch(c.pageDownloads(), /u:@all/);
 });
 
 test('one game with an update has no Update All', () => {
