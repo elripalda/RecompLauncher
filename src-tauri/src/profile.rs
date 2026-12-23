@@ -951,8 +951,7 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
     let mut kept = entry.clone();
     kept["tag"] = Value::String(g.tag.clone());
     if let Some(f) = file {
-        kept["launcher"] = f.clone();
-        kept["launcher_from"] = Value::String("release".into());
+        put_back(&mut kept, f, &g.release_file_for);
     } else if file_release(entry, build_os) != g.tag {
         // A newer release's file, which the installed release's tag above would otherwise pass off
         // as its own.
@@ -965,11 +964,29 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
     find(&g.path, &g.tag, &kept, build_os)
 }
 
+/// A release file an install kept, back in the entry where it came from: `launcher`, or its system's
+/// place in `launcher_for` (`only_for`). A Mac download's own file isn't held to `may_start_on`.
+fn put_back(entry: &mut Value, file: &Value, only_for: &str) {
+    if only_for.is_empty() {
+        entry["launcher"] = file.clone();
+        entry["launcher_from"] = Value::String("release".into());
+        return;
+    }
+    entry["launcher"] = Value::Null;
+    entry["launcher_for"] = serde_json::json!({ only_for: file });
+    // The file is the installed release's, which the entry's `tag` now names: not the one that
+    // system's newest build comes from.
+    entry["linux_tag"] = Value::Null;
+    entry["macos_tag"] = Value::Null;
+}
+
 /// The release file this install kept, when it's good for the build it has now: one kept for the
 /// Windows build says nothing about the Linux build of the same release.
 fn kept_file<'a>(g: &'a crate::library::Installed, build_os: &str) -> Option<&'a Value> {
-    let fits = g.release_file_for.is_empty() || g.release_file_for == build_os;
-    g.release_file.as_ref().filter(|_| fits)
+    let file = g.release_file.as_ref()?;
+    let shared = g.release_file_for.is_empty();
+    let fits = if shared { may_start_on(file, build_os) } else { g.release_file_for == build_os };
+    fits.then_some(file)
 }
 
 /// What an installed game keeps from the catalog for when a newer release is out: `release_file`,
@@ -1114,12 +1131,55 @@ pub(crate) struct CatalogFile<'a> {
     pub only_for: &'a str,
 }
 
+/// Whether a file made for every system can start anything in a build for `build_os`. The store sends
+/// one out as soon as it names something besides a Windows program, so a Mac build can get a file with
+/// only an .exe and an AppImage in it, and then a setup step that can't run. Only names that can
+/// never run on a Mac count against it: one with no ending can be a Mac program. A Mac download's own
+/// file isn't asked: its .exe can still stand for the Mac program of the same name (native_twin).
+fn may_start_on(file: &Value, build_os: &str) -> bool {
+    if build_os != "macos" {
+        return true;
+    }
+    let listed = |part: &str| file.get(part).and_then(|p| p.get("program")).and_then(Value::as_array);
+    let mut programs = ["start", "prepare"].into_iter().filter_map(listed).flatten().filter_map(Value::as_str).peekable();
+    // It names no program at all: nothing says it's for another system.
+    if programs.peek().is_none() {
+        return true;
+    }
+    programs.any(|name| !never_on_a_mac(name))
+}
+
+/// A Windows program or an AppImage, by its name.
+fn never_on_a_mac(name: &str) -> bool {
+    let path = Path::new(name.trim());
+    let appimage = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("appimage"));
+    appimage || crate::proton::is_windows_program(path)
+}
+
+/// The catalog's file made for every system (`launcher`), when a build for `build_os` can use it.
+fn shared_file<'a>(entry: &'a Value, build_os: &str) -> Option<&'a Value> {
+    entry.get("launcher").filter(|v| !v.is_null() && may_start_on(v, build_os))
+}
+
+/// The list as the window gets it: without the shared files a build for `build_os` can't use. The
+/// window reads the copy a game asks for and its editions from `launcher` before install, and has
+/// to see the same file Install does.
+pub(crate) fn drop_unusable_files(cat: &mut Value, build_os: &str) {
+    let apps = cat.get_mut("apps").and_then(Value::as_array_mut);
+    for entry in apps.into_iter().flatten() {
+        let unusable = entry.get("launcher").is_some_and(|file| !may_start_on(file, build_os));
+        if unusable {
+            entry["launcher"] = Value::Null;
+        }
+    }
+}
+
 /// The catalog's copy of the project's file for a build for `build_os`: `launcher`, good for every
-/// system, else that build's own in `launcher_for`. The second is for a project whose file isn't in
-/// every system's download: it would set up the wrong build anywhere else, so a system without one
-/// of its own has none.
+/// system that can start something in it, else that build's own in `launcher_for`. The second is for
+/// a project whose file isn't in every system's download: it would set up the wrong build anywhere
+/// else, so a system without one of its own has none.
 pub(crate) fn catalog_file<'a>(entry: &'a Value, build_os: &'a str) -> Option<CatalogFile<'a>> {
-    if let Some(file) = entry.get("launcher").filter(|v| !v.is_null()) {
+    if let Some(file) = shared_file(entry, build_os) {
         let from_release = entry.get("launcher_from").and_then(Value::as_str) == Some("release");
         return from_release.then(|| CatalogFile { file, release: listed_release(entry).into(), only_for: "" });
     }
@@ -1146,7 +1206,7 @@ fn file_release(entry: &Value, build_os: &str) -> String {
     if let Some(f) = catalog_file(entry, build_os) {
         return f.release;
     }
-    if entry.get("launcher").is_some_and(|v| !v.is_null()) {
+    if shared_file(entry, build_os).is_some() {
         return listed_release(entry).into();
     }
     crate::catalog_tag_for(entry, build_os).unwrap_or_default()
@@ -3836,7 +3896,7 @@ mod tests {
     fn release_entry() -> Value {
         serde_json::json!({
             "tag": "v2", "launcher_from": "release",
-            "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "settings": [] },
+            "launcher": { "format": 1, "start": { "program": ["game"] }, "settings": [] },
         })
     }
 
@@ -3853,9 +3913,9 @@ mod tests {
 
     #[test]
     fn a_catalog_profile_that_doesnt_say_its_the_releases_isnt_used() {
-        let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
+        let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game"] } } });
         assert!(find(Path::new(""), "", &old, crate::assets::os_now()).is_none());
-        let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
+        let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game"] } } });
         assert!(find(Path::new(""), "", &store, crate::assets::os_now()).is_none());
         let boot = serde_json::json!({ "tag": "v2", "boot": { "start": "game.exe", "files": { "how": "flag", "flag": "--game", "accepts": "folder" } } });
         assert!(find(Path::new(""), "", &boot, crate::assets::os_now()).is_none());
@@ -4103,7 +4163,7 @@ mod tests {
         e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] }, "settings": [{ "id": "x", "label": "X" }], "saves": ["{local}/Game"] } });
         let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Release);
-        assert_eq!(p.start.unwrap().program, ["game.exe"]);
+        assert_eq!(p.start.unwrap().program, ["game"]);
         assert!(p.settings.is_empty(), "the project's own (empty) settings stay theirs");
         assert_eq!(p.saves, ["{local}/Game"]);
         assert_eq!(p.ours_parts, ["saves"]);
@@ -4144,11 +4204,147 @@ mod tests {
         assert_eq!(program_of("", &e, "windows").as_deref(), Some("win.exe"));
     }
 
+    /// An entry whose file for every system starts these programs, with a setup step of the same.
+    fn shared_entry(programs: &[&str]) -> Value {
+        serde_json::json!({
+            "tag": "v2", "launcher_from": "release",
+            "launcher": { "format": 1, "start": { "program": programs }, "prepare": { "program": programs }, "saves": ["{appdata}/Game"] },
+        })
+    }
+
+    #[test]
+    fn a_mac_build_gets_nothing_from_a_file_with_only_windows_programs_and_appimages() {
+        for programs in [&["Game.exe", "game-x86_64.AppImage"][..], &["Game.EXE", "setup.bat", "setup.cmd"], &["GAME.APPIMAGE"]] {
+            assert!(find(Path::new(""), "", &shared_entry(programs), "macos").is_none(), "{programs:?}");
+            assert!(find(Path::new(""), "v2", &shared_entry(programs), "macos").is_none(), "{programs:?}");
+        }
+    }
+
+    #[test]
+    fn a_windows_or_linux_build_still_gets_a_file_with_nothing_for_a_mac() {
+        let e = shared_entry(&["Game.exe", "game-x86_64.AppImage"]);
+        for os in ["windows", "linux"] {
+            let p = find(Path::new(""), "", &e, os).unwrap();
+            assert_eq!(p.start.unwrap().program, ["Game.exe", "game-x86_64.AppImage"], "{os}");
+            assert!(p.prepare.is_some(), "{os}");
+            assert_eq!(p.saves, ["{appdata}/Game"], "{os}");
+        }
+    }
+
+    #[test]
+    fn a_mac_build_keeps_a_file_that_may_have_a_mac_program() {
+        for mac in ["Game.app", "Game.app/Contents/MacOS/Game", "bounce", "game.sh", "setup.command", "pd.x86_64"] {
+            let p = find(Path::new(""), "", &shared_entry(&["Game.exe", mac]), "macos").unwrap();
+            assert_eq!(p.start.unwrap().program, ["Game.exe", mac]);
+        }
+    }
+
+    #[test]
+    fn a_mac_setup_step_is_enough_to_keep_the_file() {
+        let mut e = shared_entry(&["Game.exe"]);
+        e["launcher"]["prepare"]["program"] = serde_json::json!(["setup.sh"]);
+        assert!(find(Path::new(""), "", &e, "macos").is_some());
+    }
+
+    #[test]
+    fn a_file_that_names_no_program_still_counts_on_a_mac() {
+        let e = serde_json::json!({ "tag": "v2", "launcher_from": "release", "launcher": { "format": 1, "saves": ["{appdata}/Game"] } });
+        assert_eq!(find(Path::new(""), "", &e, "macos").unwrap().saves, ["{appdata}/Game"]);
+    }
+
+    #[test]
+    fn a_mac_downloads_own_file_counts_when_the_shared_one_cant_start_there() {
+        let mut e = shared_entry(&["Game.exe", "game.AppImage"]);
+        e["launcher_for"] = serde_json::json!({ "macos": { "format": 1, "start": { "program": ["Game.app"] } } });
+        assert_eq!(program_of("", &e, "macos").as_deref(), Some("Game.app"));
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("Game.exe"));
+        assert_eq!(program_of("", &e, "linux").as_deref(), Some("Game.exe"));
+    }
+
+    #[test]
+    fn a_mac_downloads_own_file_may_name_only_the_windows_program() {
+        let e = serde_json::json!({ "tag": "v2", "launcher": null, "launcher_for": { "macos": { "format": 1, "start": { "program": ["Game.exe"] } } } });
+        assert_eq!(program_of("", &e, "macos").as_deref(), Some("Game.exe"));
+    }
+
+    #[test]
+    fn an_installed_mac_builds_own_file_wins_over_a_shared_one_that_cant_start_there() {
+        let d = std::env::temp_dir().join(format!("rl-mac-own-file-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{ "format": 1, "start": { "program": ["Game.app"] } }"#).unwrap();
+        let p = find(&d, "v2", &shared_entry(&["Game.exe", "game.AppImage"]), "macos").unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(p.origin, Origin::Folder);
+        assert_eq!(p.start.unwrap().program, ["Game.app"]);
+    }
+
+    /// An install at v2 that kept this release file, for one system's build or ("") for every one.
+    fn install_that_kept(programs: &[&str], only_for: &str) -> crate::library::Installed {
+        let file = shared_entry(programs)["launcher"].clone();
+        crate::library::Installed { tag: "v2".into(), release_file: Some(file), release_file_for: only_for.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_kept_shared_file_that_cant_start_on_a_mac_isnt_used_there() {
+        let g = install_that_kept(&["Game.exe", "game.AppImage"], "");
+        assert!(kept_file(&g, "macos").is_none());
+        assert!(kept_file(&g, "windows").is_some());
+        assert!(kept_file(&g, "linux").is_some());
+    }
+
+    #[test]
+    fn a_file_kept_from_the_mac_download_may_name_only_the_windows_program() {
+        let g = install_that_kept(&["Game.exe"], "macos");
+        let mut entry = shared_entry(&["New.exe", "new.AppImage"]);
+        entry["macos_tag"] = "v3-mac".into();
+        put_back(&mut entry, kept_file(&g, "macos").unwrap(), &g.release_file_for);
+        assert_eq!(program_of("v2", &entry, "macos").as_deref(), Some("Game.exe"));
+    }
+
+    #[test]
+    fn a_mac_build_has_no_file_from_the_release_its_own_build_comes_from() {
+        let mut e = shared_entry(&["Game.exe", "game.AppImage"]);
+        e["macos_tag"] = "v2-mac".into();
+        assert_eq!(file_release(&e, "macos"), "v2-mac");
+        assert_eq!(file_release(&e, "windows"), "v2");
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn an_installed_mac_build_drops_the_shared_file_it_kept_and_its_games() {
+        let g = install_that_kept(&["Game.exe", "game.AppImage"], "");
+        let mut e = shared_entry(&["Game.exe", "game.AppImage"]);
+        e["launcher"]["games"] = serde_json::json!([{ "id": "one" }, { "id": "two" }]);
+        assert!(find_for(&g, &e).is_none());
+        assert!(catalog_games(&g, &e).is_none());
+        assert!(copies_to_keep(&g, &e).unwrap().release_file.is_none());
+        // The same with the list at a newer release.
+        e["tag"] = "v3".into();
+        assert!(find_for(&g, &e).is_none());
+        assert!(catalog_games(&g, &e).is_none());
+    }
+
+    #[test]
+    fn the_window_gets_the_list_without_the_files_a_mac_cant_use() {
+        let good = shared_entry(&["Game.exe", "Game.app"]);
+        let list = serde_json::json!({ "apps": [shared_entry(&["Game.exe", "game.AppImage"]), good, windows_only_entry()] });
+        let mut mac = list.clone();
+        drop_unusable_files(&mut mac, "macos");
+        assert!(mac["apps"][0]["launcher"].is_null());
+        assert_eq!(mac["apps"][1], list["apps"][1]);
+        assert_eq!(mac["apps"][2], list["apps"][2]);
+        for os in ["windows", "linux"] {
+            let mut same = list.clone();
+            drop_unusable_files(&mut same, os);
+            assert_eq!(same, list, "{os}");
+        }
+    }
+
     #[test]
     fn the_file_good_for_every_system_wins_over_one_for_a_system() {
         let mut e = release_entry();
         e["launcher_for"] = windows_only_entry()["launcher_for"].clone();
-        assert_eq!(program_of("", &e, "windows").as_deref(), Some("game.exe"));
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("game"));
     }
 
     #[test]
@@ -4317,10 +4513,10 @@ mod tests {
         keep(&mut g, &v2);
         assert!(copies_to_keep(&g, &v2).is_none(), "kept once, nothing new the second time");
         // v3 is out: the catalog carries v3's file, and the v2 install still gets v2's own.
-        let v3 = serde_json::json!({ "tag": "v3", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["new.exe"] } } });
+        let v3 = serde_json::json!({ "tag": "v3", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["new"] } } });
         let p = find_for(&g, &v3).unwrap();
         assert_eq!(p.origin, Origin::Release);
-        assert_eq!(p.start.unwrap().program, ["game.exe"]);
+        assert_eq!(p.start.unwrap().program, ["game"]);
         assert!(copies_to_keep(&g, &v3).is_none(), "the catalog at another release keeps nothing");
     }
 
@@ -4848,7 +5044,7 @@ mod tests {
 
     #[test]
     fn built_in_profiles_load() {
-        let f = find(Path::new("/nope"), "", &as_release(FIFA), crate::assets::os_now()).unwrap();
+        let f = find(Path::new("/nope"), "", &as_release(FIFA), "windows").unwrap();
         assert!(f.settings.iter().any(|s| s.id == "resolution"));
         let s = find(Path::new("/nope"), "", &as_release(STREETBALL), crate::assets::os_now()).unwrap();
         assert_eq!(s.main_copy().unwrap().check.iso9660, "SLUS_206.51");
@@ -5066,7 +5262,7 @@ mod tests {
         let d = tmp("fifa");
         std::fs::write(d.join("portable.txt"), "").unwrap();
         std::fs::write(d.join("fifawc14.exe"), "").unwrap();
-        let p = find(&d, "", &as_release(FIFA), crate::assets::os_now()).unwrap();
+        let p = find(&d, "", &as_release(FIFA), "windows").unwrap();
         p.prepare(&d, Some(Path::new("C:\\Games\\FIFA 14.iso"))).unwrap();
         let t = std::fs::read_to_string(d.join("fifawc14.toml")).unwrap();
         assert!(t.contains("game_data_root = \"C:/Games/FIFA 14.iso\""), "{t}");
