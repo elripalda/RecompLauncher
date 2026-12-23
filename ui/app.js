@@ -237,9 +237,6 @@ function sideOnce() {
 }
 // (A game in several editions: the edition played's game, else each edition's, games.js basedGame.)
 function based(a) { const game = basedGame(a); return game ? `<div class="based">${DISC_S}<span>${htmlFill(t('Based on {game}'), { game })}</span></div>` : ''; }
-// Not while the launcher sets it up here (feedsCopy): the list's steps are the same for every system,
-// and the project's setup file can be for one system's build alone.
-const needsSetup = (a) => !!(a && a.setup_required) && !feedsCopy(a);
 // Settings → Auto-Install: a finished download goes straight on to its setup. On
 // unless the player turned it off (settings saved before the switch existed have no value).
 const autoInstall = () => S.settings.auto_install !== false;
@@ -603,9 +600,6 @@ async function consoleFolderNames() {
 // Brought in from a folder where it already plays, or played a while already (one session of two
 // minutes or more): whatever it needed set up, by Easy Setup or by hand, is in place.
 const playsAlready = (g) => !!g && (!!g.files_in_place || (g.sessions || []).some((x) => Array.isArray(x) && x[1] >= 120));
-// Set up: its Easy Setup finished, or it plays already. A game set up by hand, by following its
-// developer's steps, has no Easy Setup to finish, so playing it is what says it's set up.
-const setupDone = (id) => !!(((S.settings && S.settings.ui) || {}).setup_ok || {})[id] || playsAlready(S.library && S.library[id]);
 // Where a recomp lives: GitHub, GitLab for a project kept as gitlab:group/project, SourceForge
 // for sourceforge:<name>, or a Forgejo server for forgejo:<server>/<owner>/<name>.
 const isLab = (repo) => /^gitlab:/i.test(String(repo || ''));
@@ -1729,7 +1723,8 @@ const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 // `want`: the game's own page, where Save (Coming Soon) and Add to Library carry how many want it.
 // lone: only the one main thing for the game's state (Play, Add to Library, Install, Easy Setup,
 // Update, its progress...), for the Home banner, which shows that and Details. The rest (Locate
-// Installed, the "…" menu, the other-version arrow on Play, Close Game, Pause and Cancel) stays on the game's page.
+// Installed, the "…" menu, the other-version arrow on Play, Close Game, Pause and Cancel) stays on
+// the game's page.
 function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const st = status(a), id = esc(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
   const extra = (html) => (lone ? '' : html);
@@ -5021,17 +5016,9 @@ async function onSetupFinished(id, watching) {
   await loadSetup(id);
   const a = byId(id) || { name: (S.library[id] || {}).name || id };
   const curSaved = saved();
-  const curOk = (S.settings.ui || {}).setup_ok || {};
-  const patch = {};
   if (!curSaved[id]) {
-    patch.saved = Object.assign({}, curSaved, { [id]: Math.floor(Date.now() / 1000) });
     libSend(id, true);
-  }
-  if (!curOk[id]) {
-    patch.setup_ok = Object.assign({}, curOk, { [id]: true });
-  }
-  if (Object.keys(patch).length > 0) {
-    await saveUi(patch, true);
+    await saveUi({ saved: Object.assign({}, curSaved, { [id]: Math.floor(Date.now() / 1000) }) }, true);
   }
   await refreshState();
   render(true);
@@ -9121,10 +9108,6 @@ async function resetPlaytime(id) {
   const buttons = [{ label: t('Keep it'), sub: t('Nothing changes'), v: 'no', focus: true }, { label: t('Reset Play Time'), v: 'yes', main: true, last: true }];
   const v = await ask(tf('Reset play time for {name}?', { name: g.name }), `<p>${esc(text)}</p>`, buttons);
   if (v !== 'yes') return;
-  // Its sessions are what say it's set up (playsAlready): kept as a mark first, so Setup Required
-  // doesn't come back with its play time gone.
-  const ok = (S.settings.ui || {}).setup_ok || {};
-  if (needsSetup(byId(id)) && playsAlready(g) && !ok[id]) await saveUi({ setup_ok: Object.assign({}, ok, { [id]: true }) }, true).catch(() => {});
   let r = {};
   try { r = (await invoke('playtime_reset', { id })) || {}; } catch (err) { return fail(err); }
   await refreshState();
