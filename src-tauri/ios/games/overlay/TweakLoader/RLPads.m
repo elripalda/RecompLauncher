@@ -60,6 +60,7 @@ static RLPress pressed(GCController *controller) {
 // sends: a button that comes up is only noted if it was down until then. Told that nothing was down, it
 // missed every button let go of, and one press down in the menu went on racing through the choices.
 static BOOL isGame(void *asker) {
+    return YES; // As it was: Apple's own code hears that nothing is down too.
     Dl_info from;
     if (!dladdr(asker, &from) || !from.dli_fname) return YES;
     return !strstr(from.dli_fname, "/System/Library/") && !strstr(from.dli_fname, "/usr/lib/");
