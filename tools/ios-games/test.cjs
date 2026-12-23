@@ -428,6 +428,12 @@ async function realGames(dir) {
     // do everything. Those aren't the launcher's to answer for.
     if (ran || !(await alone(dir, game))) check(ran, `${game} runs and stays up`, { pid: up, was, session: s, launcher: hostPid() });
     else say(`-        ${game} closes, and it does as an app of its own too`);
+    // It says how long it's been played every 15 seconds. One that stopped saying so stands still: the
+    // picture of it as an app of its own tells whether that's the launcher's doing.
+    if (ran && Date.now() / 1000 - s.last > 17) {
+      say(`-        ${game} stands still, see its picture as an app of its own`);
+      await alone(dir, game);
+    }
     await recover();
     a = await ask('status', { last: true });
     say(`        ${game}: files ${fs.existsSync(gameHome(game, 'Documents')) ? fs.readdirSync(gameHome(game, 'Documents')).slice(0, 20).join(', ') : 'none'}`);
