@@ -128,7 +128,7 @@ async function main() {
   sim(['spawn', udid, 'defaults', 'write', 'com.apple.launchservices.schemeapproval', 'com.apple.CoreSimulator.CoreSimulatorBridge-->recomplauncher', APP], { mayFail: true });
   const all = path.join(out, 'log-all.txt');
   const log = fs.openSync(all, 'w');
-  const stream = spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'stream', '--level', 'info', '--style', 'compact', '--predicate', 'process == "Host" OR (process == "SpringBoard" AND eventMessage CONTAINS "com.recomplauncher.test") OR eventMessage CONTAINS "Host.app"'], { stdio: ['ignore', log, log] });
+  const stream = spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'stream', '--level', 'info', '--style', 'compact', '--predicate', 'process == "Host" OR (process == "SpringBoard" AND eventMessage CONTAINS "com.recomplauncher.test") OR eventMessage CONTAINS "Host.app" OR process == "lsd"'], { stdio: ['ignore', log, log] });
   try {
     sim(['install', udid, path.join(built, 'Host.app')], { timeout: 300000 });
     home = sim(['get_app_container', udid, APP, 'data']);
@@ -178,7 +178,7 @@ async function main() {
     await menuOver('newer', 'pad');
     await menuOver('turned', 'stick');
 
-    return await realGames(path.resolve(arg('games')));
+    return await reopenings();
     let p = await play('older');
     check(p.text.includes('start 2\n'), "a game's settings are there the next time", p.text);
     // ---- Away and back: the button to the launcher
@@ -391,6 +391,25 @@ async function menuOver(game, hand) {
   check(heard().includes('away\n'), 'and the game was told, so it could save', heard());
   const a = await ask('status', { last: true });
   check(a.answer && a.answer.last && a.answer.last.state === 'quit', `${game} ended well`, a);
+}
+// Try-out: how long the app has to stay after iOS' first answer for the next one to be opened, and how
+// often it has to ask.
+async function reopenings() {
+  for (const [stay, tries, rounds] of [[0, 2, 25], [5, 2, 25], [10, 2, 12], [20, 2, 12], [40, 2, 12], [5, 3, 25], [20, 3, 12], [80, 3, 8]]) {
+    fs.writeFileSync(path.join(home, 'Library', 'rl-try.txt'), `${stay} ${tries}`);
+    let noGame = 0, noLauncher = 0;
+    for (let i = 0; i < rounds; i++) {
+      const p = await play('older', {}, 20);
+      if (!p.drew) { noGame++; say(`        no game: ${JSON.stringify(p)}`); await recover(); continue; }
+      const was = pid();
+      tell('older', 'back');
+      if (await until('the launcher', 12, () => { const now = pid(); return now && now !== was && now === hostPid(); })) { askFrom(hostPid()); continue; }
+      noLauncher++;
+      say(`        no launcher, there is ${pid()}, there was ${was}`);
+      await recover();
+    }
+    say(`REOPEN stay ${stay} ms, ${tries} asks, ${rounds} rounds: ${noGame} without a game, ${noLauncher} without the launcher`);
+  }
 }
 // Back with the button, and when that doesn't work, the hard way: what comes after is still tested.
 async function back(game, what) {
