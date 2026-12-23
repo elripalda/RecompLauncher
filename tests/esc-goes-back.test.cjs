@@ -41,16 +41,30 @@ class El {
   after(c) { this.parent.append(c); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
   contains(el) { return !!el && (el === this || this.contains(el.parent)); }
+  // This element alone against one part of a selector, like ".ds-panel:not([hidden])".
+  fits(part) {
+    const except = [...part.matchAll(/:not\(([^)]*)\)/g)].map((m) => m[1]);
+    if (except.some((one) => this.fits(one))) return false;
+    return part.replace(/:not\([^)]*\)/g, '').match(/\[[^\]]+\]|[.#]?[\w-]+/g).every((bit) => {
+      if (bit[0] === '.') return this.classes().includes(bit.slice(1));
+      if (bit[0] === '#') return this.id === bit.slice(1);
+      if (bit[0] !== '[') return this.tag === bit;
+      const [k, v] = bit.slice(1, -1).split('=');
+      return k in this.attrs && (v === undefined || this.attrs[k] === v.replace(/"/g, ''));
+    });
+  }
+  // And what it's inside of, for "#main [data-act]".
   is(sel) {
     return sel.split(',').some((one) => {
-      const last = one.trim().split(' ').pop().replace(/:not\([^)]*\)/g, '');
-      return last.match(/\[[^\]]+\]|[.#]?[\w-]+/g).every((part) => {
-        if (part[0] === '.') return this.classes().includes(part.slice(1));
-        if (part[0] === '#') return this.id === part.slice(1);
-        if (part[0] !== '[') return this.tag === part;
-        const [k, v] = part.slice(1, -1).split('=');
-        return k in this.attrs && (v === undefined || this.attrs[k] === v.replace(/"/g, ''));
-      });
+      const parts = one.trim().split(/\s+/);
+      if (!this.fits(parts.pop())) return false;
+      let up = this.parent;
+      for (const part of parts.reverse()) {
+        while (up && !up.fits(part)) up = up.parent;
+        if (!up) return false;
+        up = up.parent;
+      }
+      return true;
     });
   }
   matches(sel) { return this.is(sel); }
@@ -117,6 +131,13 @@ test('Escape goes back with a button of the page in focus', () => {
 
 test('Escape does nothing on a page without a Back button', () => {
   const { c, key } = page({ backButton: false });
+  key('Escape');
+  assert.equal(c.wentBack, 0);
+});
+
+test('Escape does nothing for a Back button outside the page itself', () => {
+  const { c, body, key } = page({ backButton: false });
+  body.append(new El('button', { 'data-act': 'back' }));
   key('Escape');
   assert.equal(c.wentBack, 0);
 });
