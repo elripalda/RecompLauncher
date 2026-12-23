@@ -1,0 +1,104 @@
+00:00:32 iPhone 17, iOS 27.2
+00:06:11 OK      the launcher starts with the games part in it
+00:06:11 OK      its games part loads
+00:06:23         status -> {"answer":{"certificate":false,"store":"","team":""},"error":null,"steps":0}
+00:06:23 OK      a new launcher says it has no certificate
+00:06:23         install -> {"answer":null,"error":"no-certificate","steps":0}
+00:06:23 OK      Get without one says so
+00:06:24         keep -> {"answer":{"ok":false,"why":"password"},"error":null,"steps":0}
+00:06:24 OK      a wrong password is told apart
+00:06:24         keep -> {"answer":{"ok":false,"why":"password"},"error":null,"steps":0}
+00:06:24 OK      something that isn't a certificate is refused
+00:06:24         keep -> {"answer":{"ok":true},"error":null,"steps":0}
+00:06:24 OK      the right one is kept and signs
+00:06:24         status -> {"answer":{"certificate":true,"store":"","until":1823904382,"team":""},"error":null,"steps":0}
+00:06:24 OK      the launcher says it has one, and until when
+00:06:24 OK      the password isn't in the launcher's settings
+00:06:25         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Applications/older.app","bundle":"test.older","title":"An Older Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Data/Application/older","size":171155,"version":"1.2.3"},"error":null,"steps":1}
+00:06:25 OK      Get: older
+00:06:25 OK      older is in its place, without its widgets
+00:06:25         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Applications/newer.app","bundle":"test.newer","title":"A Newer Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Data/Application/newer","size":171779,"version":"1.2.3"},"error":null,"steps":1}
+00:06:25 OK      Get: newer
+00:06:25 OK      newer is in its place, without its widgets
+00:06:26         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Applications/turned.app","bundle":"test.turned","title":"A Landscape Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Data/Application/turned","size":171198,"version":"1.2.3"},"error":null,"steps":1}
+00:06:26 OK      Get: turned
+00:06:26 OK      turned is in its place, without its widgets
+00:06:26         install -> {"answer":{"path":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Applications/broken.app","bundle":"test.broken","title":"A Broken Game","home":"/Users/runner/Library/Developer/CoreSimulator/Devices/A9C3F1AE-E4AC-4DD3-AE93-E93CD12D6D6B/data/Containers/Data/Application/24E00B4F-9C04-4D77-A19D-FE6E72837CEC/Documents/Data/Application/broken","size":99506,"version":"1.2.3"},"error":null,"steps":1}
+00:06:26 OK      Get: broken
+00:06:26 OK      broken is in its place, without its widgets
+00:06:26         install -> {"answer":null,"error":"old-ios 99.0","steps":0}
+00:06:26 OK      a game for a later iOS is refused with the version it needs
+00:06:27         install -> {"answer":null,"error":"unknown","steps":0}
+00:06:27 OK      a game's id can't point outside its folder
+00:06:27         list -> {"answer":{"games":[{"bundle":"test.older","title":"An Older Game","game":"older","version":"1.2.3"},{"bundle":"test.newer","title":"A Newer Game","game":"newer","version":"1.2.3"},{"bundle":"test.turned","title":"A Landscape Game","game":"turned","version":"1.2.3"},{"bundle":"test.broken","title":"A Broken Game","game":"broken","version":"1.2.3"}]},"error":null,"steps":0}
+00:06:27 OK      the list has the four
+00:06:29         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+00:06:32 OK      Play: older starts as itself (3869 ms)
+00:06:45 OK      it sees its own name
+00:06:45 OK      its own home folder
+00:06:45 OK      its own files
+00:06:45 OK      its own library
+00:06:45 OK      and its own settings
+00:06:45 OK      and the file the player added
+00:07:02 OK      back to the launcher from older
+00:07:02         status -> {"answer":{"certificate":true,"store":"","until":1823904382,"team":"","last":{"started":1797984388,"state":"quit","played":28,"game":"older","ended":1797984420}},"error":null,"steps":0}
+00:07:02 OK      older ended well
+00:07:05         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+00:07:08 OK      Play: newer starts as itself (3615 ms)
+00:07:11 OK      it sees its own name
+00:07:11 OK      its own home folder
+00:07:11 OK      its own files
+00:07:11 OK      its own library
+00:07:11 OK      and its own settings
+00:07:16 OK      back to the launcher from newer
+00:07:16         status -> {"answer":{"certificate":true,"store":"","until":1823904382,"team":"","last":{"started":1797984424,"state":"quit","played":8,"game":"newer","ended":1797984434}},"error":null,"steps":0}
+00:07:16 OK      newer ended well
+00:07:19         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+00:07:22 OK      Play: turned starts as itself (4036 ms)
+00:07:26 OK      it sees its own name
+00:07:26 OK      its own home folder
+00:07:26 OK      its own files
+00:07:26 OK      its own library
+00:07:26 OK      and its own settings
+00:07:26 OK      and is turned on its side
+00:07:38 OK      back to the launcher from turned
+00:07:38         status -> {"answer":{"certificate":true,"store":"","until":1823904382,"team":"","last":{"started":1797984439,"state":"quit","played":10,"game":"turned","ended":1797984451}},"error":null,"steps":0}
+00:07:38 OK      turned ended well
+00:07:40         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+00:07:45 OK      newer starts, for its menu
+00:07:45 OK      a controller is there
+00:07:47 OK      the game feels it both ways
+00:07:49         newer by itself: waited 17 ms for a frame
+00:07:55         newer as its menu opens: waited 1600 ms for a frame
+00:07:57 OK      holding View opens the menu, and the game is paused
+00:08:01 OK      B closes it, and the game goes on
+00:08:01 OK      the game felt none of that
+00:08:04 OK      and has the controller again
+00:08:06 OK      View and RB take a screenshot, to the photos
+00:08:06 OK      with the game in it
+00:08:10         newer as its menu opens again: waited 33 ms for a frame
+00:08:15 OK      Quit Game opens the launcher
+00:08:15 OK      and the game was told, so it could save
+00:08:16         status -> {"answer":{"certificate":true,"store":"","until":1823904382,"team":"","last":{"started":1797984460,"state":"quit","played":30,"game":"newer","ended":1797984492}},"error":null,"steps":0}
+00:08:16 OK      newer ended well
+00:08:18         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+00:08:22 OK      turned starts, for its menu
+00:08:22 OK      a controller is there
+00:08:24 OK      the game feels it both ways
+00:08:26         turned by itself: waited 17 ms for a frame
+00:08:33         turned as its menu opens: waited 28 ms for a frame
+00:08:34 OK      holding View opens the menu, and the game is paused
+00:08:37 OK      B closes it, and the game goes on
+00:08:37 OK      the game felt none of that
+00:08:40 OK      and has the controller again
+00:08:42 OK      View and RB take a screenshot, to the photos
+00:08:42 OK      with the game in it
+00:08:47         turned as its menu opens again: waited 19 ms for a frame
+00:08:52 OK      Quit Game opens the launcher
+00:08:52 OK      and the game was told, so it could save
+00:08:52         status -> {"answer":{"certificate":true,"store":"","until":1823904382,"team":"","last":{"started":1797984497,"state":"quit","played":30,"game":"turned","ended":1797984529}},"error":null,"steps":0}
+00:08:52 OK      turned ended well
+00:08:54         launch -> {"answer":{"ok":true},"error":null,"steps":0}
+00:09:02 OK      a game's settings are there the next time
+00:09:16 OK      a game left with the Home button is known as left
+00:09:26 OK      the launcher's icon brings back the same game
