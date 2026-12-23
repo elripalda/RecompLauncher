@@ -51,6 +51,7 @@ test('a crash the game reports by its signal is its developer\'s to fix', async 
 for (const [os, code] of [['linux', 137], ['linux', 131], ['linux', 138], ['macos', 135], ['windows', 139], ['windows', 134]]) {
   test(`code ${code} on ${os} stays a number`, async () => {
     const html = await crashWindow(os, code);
+    assert.ok(html.includes(`code ${code}`));
     assert.ok(!html.includes(MEMORY) && !html.includes(STOPPED_ITSELF));
     assert.ok(!html.includes(TELL_ITS_DEVELOPER));
   });
