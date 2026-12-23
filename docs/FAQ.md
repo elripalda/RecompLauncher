@@ -12,7 +12,11 @@ Some recomps also need keys or other files from your own console. The launcher n
 
 ## Does it cost anything?
 
-No. The launcher is free and open source under the GPL v3, and so is every recomp listed on it. Accounts are free and optional.
+No. The launcher is free and open source under the GPL v3. The recomps listed on it are free too, and each developer picks the license for their own code. Accounts are free and optional.
+
+## Why are only open source recomps listed?
+
+Recomps are built on work that other people shared, and when the code is in a public git repo as normal files, not in a source zip, anyone can look at what a program does before running it. We don't check every project's code ourselves, so a listing doesn't mean we did: see [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 
 ## What systems does it run on?
 
@@ -114,3 +118,7 @@ If it's the game itself, its developer. Every game page links to the developer's
 ## I make recomps. How do I get mine listed?
 
 Submit it on [recomplauncher.com](https://recomplauncher.com). To get one-click setup, your settings inside the launcher and Big Picture mode support, add a `recomplauncher.json` to your release. The guide is in [DEVELOPERS.md](DEVELOPERS.md), and [How Recommended is picked](DEVELOPERS.md#how-recommended-is-picked) explains the Recommended tag on a game with several versions.
+
+## Is recomplauncher.json only for RecompLauncher?
+
+No. The format is open, and any launcher may use the file. Quiver already does. [DEVELOPERS.md](DEVELOPERS.md#any-launcher-can-use-this-file) says more.
