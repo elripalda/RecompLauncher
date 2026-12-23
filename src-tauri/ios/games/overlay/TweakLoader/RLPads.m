@@ -5,15 +5,22 @@
 // just one handler on each button, so none of them is ever taken from it to do this.
 
 @import ObjectiveC;
+@import Darwin;
 #import "RLGuest.h"
 
 typedef NS_OPTIONS(NSUInteger, RLPress) {
     RLView = 1 << 0, RLShot = 1 << 1, RLUp = 1 << 2, RLDown = 1 << 3, RLPick = 1 << 4, RLBack = 1 << 5, RLOther = 1 << 6,
 };
+static const RLPress kWays = RLUp | RLDown;
 static const double kHold = .7, kRepeatAfter = .4, kRepeatEvery = .12;
+// How far the stick goes before it counts as a direction, and how near the middle it's let go again.
+// With one line for both, a stick resting on it counted as pressed over and over.
+static const float kPushed = .6, kLetGo = .35;
 
 static NSTimer *timer;
 static BOOL taken, letGo;
+// What's down now, and which of it was down already as the menu opened: that's not for the menu.
+static RLPress last, before;
 static NSMutableArray<dispatch_block_t> *handlers;
 // This part reads the buttons as they are while the game is told they're all up.
 static __thread BOOL reading;
@@ -23,6 +30,12 @@ static double clockNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 // iPhone's name for View and Create. A controller without one has only Menu.
 static GCControllerButtonInput *viewOf(GCExtendedGamepad *pad) { return pad.buttonOptions ?: pad.buttonMenu; }
 
+static RLPress way(float stick) {
+    if (stick > (last & RLUp ? kLetGo : kPushed)) return RLUp;
+    if (stick < -(last & RLDown ? kLetGo : kPushed)) return RLDown;
+    return 0;
+}
+
 static RLPress pressed(GCController *controller) {
     GCExtendedGamepad *pad = controller.extendedGamepad;
     if (!pad) return 0;
@@ -31,8 +44,9 @@ static RLPress pressed(GCController *controller) {
     RLPress now = 0;
     if (view.isPressed) now |= RLView;
     if (pad.rightShoulder.isPressed) now |= RLShot;
-    if (pad.dpad.up.isPressed || pad.leftThumbstick.yAxis.value > .5) now |= RLUp;
-    if (pad.dpad.down.isPressed || pad.leftThumbstick.yAxis.value < -.5) now |= RLDown;
+    now |= way(pad.leftThumbstick.yAxis.value);
+    if (pad.dpad.up.isPressed) now |= RLUp;
+    if (pad.dpad.down.isPressed) now |= RLDown;
     if (pad.buttonA.isPressed) now |= RLPick;
     if (pad.buttonB.isPressed || (pad.buttonMenu.isPressed && pad.buttonMenu != view)) now |= RLBack;
     if (pad.buttonX.isPressed || pad.buttonY.isPressed || pad.leftShoulder.isPressed || pad.leftTrigger.isPressed || pad.rightTrigger.isPressed || pad.dpad.left.isPressed || pad.dpad.right.isPressed) now |= RLOther;
@@ -42,8 +56,18 @@ static RLPress pressed(GCController *controller) {
 
 // ---- What the game is told while the menu has the controllers
 
-// `what` of every element of this kind answers nothing while the menu is open. Whichever class of
-// Apple's really answers it is found from the element itself.
+// Whether the one who asks is the game. Apple's own code asks too, as it takes in what the controller
+// sends: a button that comes up is only noted if it was down until then. Told that nothing was down, it
+// missed every button let go of, and one press down in the menu went on racing through the choices.
+static BOOL isGame(void *asker) {
+    Dl_info from;
+    if (!dladdr(asker, &from) || !from.dli_fname) return YES;
+    return !strstr(from.dli_fname, "/System/Library/") && !strstr(from.dli_fname, "/usr/lib/");
+}
+#define HIDDEN (taken && !reading && isGame(__builtin_extract_return_addr(__builtin_return_address(0))))
+
+// `what` of every element of this kind answers nothing to the game while the menu is open. Whichever
+// class of Apple's really answers it is found from the element itself.
 static void quiet(GCControllerElement *element, SEL what, BOOL decimal) {
     static NSMutableSet<NSValue *> *done;
     if (!done) done = [NSMutableSet new];
@@ -55,8 +79,8 @@ static void quiet(GCControllerElement *element, SEL what, BOOL decimal) {
     float (*number)(id, SEL) = (float (*)(id, SEL))was;
     BOOL (*yes)(id, SEL) = (BOOL (*)(id, SEL))was;
     id now = decimal
-        ? (id)^float(id me) { return taken && !reading ? 0 : number(me, what); }
-        : (id)^BOOL(id me) { return taken && !reading ? NO : yes(me, what); };
+        ? (id)^float(id me) { return HIDDEN ? 0 : number(me, what); }
+        : (id)^BOOL(id me) { return HIDDEN ? NO : yes(me, what); };
     method_setImplementation(method, imp_implementationWithBlock(now));
 }
 
@@ -153,7 +177,6 @@ static void hush(GCController *controller) {
 + (void)giveBack { letGo = taken; }
 
 + (void)look {
-    static RLPress last;
     static double since;
     static BOOL used;
     if (!RLGuest.playing) return;
@@ -166,6 +189,7 @@ static void hush(GCController *controller) {
     }
     RLPress came = now & ~last;
     last = now;
+    before &= now;
     if (letGo) {
         if (now) return;
         letGo = taken = NO;
@@ -173,7 +197,7 @@ static void hush(GCController *controller) {
         handlers = nil;
         return;
     }
-    if (RLMenu.open) return [self steer:now came:came];
+    if (RLMenu.open) return [self steer:now & ~before came:came];
     if (came & RLView) {
         since = clockNow();
         used = NO;
@@ -187,15 +211,15 @@ static void hush(GCController *controller) {
     if (now & ~RLView) used = YES;
     if (used || clockNow() - since < kHold) return;
     used = YES;
+    before = now;
     [RLMenu openFor:holding];
 }
 
 // A direction held down repeats, like a keyboard.
 + (void)steer:(RLPress)now came:(RLPress)came {
     static double next;
-    RLPress ways = RLUp | RLDown;
-    BOOL fresh = (came & ways) != 0;
-    if (fresh || ((now & ways) && clockNow() > next)) {
+    BOOL fresh = (came & kWays) != 0, both = (now & kWays) == kWays;
+    if (!both && (fresh || ((now & kWays) && clockNow() > next))) {
         next = clockNow() + (fresh ? kRepeatAfter : kRepeatEvery);
         [RLMenu move:now & RLUp ? -1 : 1];
     }
