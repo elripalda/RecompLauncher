@@ -218,12 +218,16 @@
 
   // The iPhone has the launcher already: its games come first, and installing it again is a press away.
   const installed = (s) => Array.isArray(s.games) && !s.again;
+  // What Apple or the iPhone really said, small, under a reason that doesn't name the cause: it's in
+  // the picture a player sends along when they ask for help.
+  const UNNAMED = ['sign-in', 'sign', 'install'];
+  const really = (s) => (s.said && UNNAMED.includes(s.error) ? `<small>${esc(s.said.slice(-300))}</small>` : '');
 
   window.iphoneSection = () => {
     const s = st();
     look();
     const ready = !!s.phone && s.phone.ready === 'yes';
-    const why = s.error ? `<p class="ip-why" role="alert">${esc(t(WHY[s.error] || WHY.install))}</p>` : '';
+    const why = s.error ? `<p class="ip-why" role="alert">${esc(t(WHY[s.error] || WHY.install))}${really(s)}</p>` : '';
     const has = ready && installed(s) && !s.busy && !s.done && !s.broken;
     const again = `<div class="ip-foot"><span>${esc(t('RecompLauncher is on it.'))}</span><button type="button" class="btn sm" data-ip="install-again">${esc(t('Install or Renew It'))}</button></div>`;
     const inside = s.broken ? broken(s.broken) : s.done ? finished(s.done) : s.busy ? phoneRow() + working(s) : phoneRow() + why + (has ? again : signIn(s, ready && !s.sending));
@@ -313,7 +317,7 @@
     if (m.done) { Object.assign(s, { busy: false, ask: null, done: m.done }); if (s.keep) keepDay(m.done); else saveUi({ iphone: null }); }
     // The program closed in the middle of an install (it was stopped by the computer, say).
     if (m.ended && s.busy) m = { error: 'install' };
-    if (m.error && s.busy) Object.assign(s, { busy: false, ask: null, error: m.error === 'stopped' ? '' : m.error });
+    if (m.error && s.busy) Object.assign(s, { busy: false, ask: null, error: m.error === 'stopped' ? '' : m.error, said: m.detail || '' });
     if (seen() !== was) draw();
   }
   function heardSending(s, m) {

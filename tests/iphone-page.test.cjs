@@ -77,6 +77,17 @@ test('what stopped it is said, and the page is ready to try again', () => {
   assert.match(p.html(), /Install on iPhone/);
 });
 
+test('a sign-in that failed shows what Apple really said, and a wrong password doesn\'t', () => {
+  const p = page();
+  p.hear({ phone: PHONE });
+  p.c.S.iphone.busy = true;
+  p.hear({ error: 'sign-in', detail: 'Auth error -22410: Try again.' });
+  assert.match(p.html(), /<small>Auth error -22410: Try again\.<\/small>/);
+  p.c.S.iphone.busy = true;
+  p.hear({ error: 'password', detail: 'Auth error -20101' });
+  assert.doesNotMatch(p.html(), /-20101/);
+});
+
 test('the program closing half way isn\'t left looking busy', () => {
   const p = page();
   p.html();

@@ -96,9 +96,10 @@ fn start(app: &AppHandle, exe: &Path) -> Result<(Child, ChildStdin), Error> {
     tauri::async_runtime::spawn(async move {
         let mut lines = BufReader::new(says).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            let Ok(said) = serde_json::from_str::<Value>(&line) else { continue };
-            if let Some(why) = said["error"].as_str() {
-                crate::trail::note(format!("iPhone: {why}: {}", without_emails(said["detail"].as_str().unwrap_or(""))));
+            let Ok(mut said) = serde_json::from_str::<Value>(&line) else { continue };
+            if let Some(detail) = said["detail"].as_str().map(without_emails) {
+                crate::trail::note(format!("iPhone: {}: {detail}", said["error"].as_str().unwrap_or("")));
+                said["detail"] = json!(detail);
             }
             if let Some(line) = said["log"].as_str() {
                 crate::trail::note(format!("iPhone: {}", without_emails(line)));

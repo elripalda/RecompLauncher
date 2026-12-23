@@ -1,6 +1,6 @@
 //! The player's Apple ID: signing in with it, and staying signed in for the renewal a week later.
 
-use crate::helpers::{worth_another, Helpers, HELPERS};
+use crate::helpers::{apple_said, worth_another, Helpers, HEARD_BY_APPLE, HELPERS};
 use crate::{ask, log, say, Answers};
 use isideload::anisette::AnisetteDataGenerator;
 use isideload::auth::apple_account::{AppToken, AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse};
@@ -51,6 +51,7 @@ fn private_folder() -> PathBuf {
 pub async fn sign_in(email: &str, password: &str, keep: bool, answers: Answers) -> Result<DeveloperSession, Report> {
     let at = Arc::new(AtomicUsize::new(helper_kept()));
     let asked = Arc::new(AtomicBool::new(false));
+    let mut heard = 0;
     let mut account = loop {
         let (answers, was_asked) = (answers.clone(), asked.clone());
         let with_code = move |p: TwoFactorCallbackParams| {
@@ -63,6 +64,7 @@ pub async fn sign_in(email: &str, password: &str, keep: bool, answers: Answers) 
             Err(why) => why,
         };
         let (said, now) = (crate::setup::plainly(&why), at.load(Ordering::SeqCst));
+        heard += usize::from(apple_said(&said));
         if !worth_another(&said) || now + 1 >= HELPERS.len() {
             keep_helper(0);
             return Err(why);
@@ -70,8 +72,8 @@ pub async fn sign_in(email: &str, password: &str, keep: bool, answers: Answers) 
         log(format!("sign-in helper {}: {said}", now + 1));
         at.store(now + 1, Ordering::SeqCst);
         // Asked for a code already: a second one out of nowhere looks like something's wrong. The next
-        // try starts with the next helper.
-        if asked.load(Ordering::SeqCst) {
+        // try starts with the next helper, and so does the one after Apple said no often enough.
+        if asked.load(Ordering::SeqCst) || heard >= HEARD_BY_APPLE {
             keep_helper(now + 1);
             return Err(why);
         }

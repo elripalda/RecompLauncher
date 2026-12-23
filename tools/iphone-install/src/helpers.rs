@@ -20,13 +20,15 @@ use std::time::Duration;
 pub const HELPERS: &[&str] = &[
     "https://ani.iloader.app",
     "https://mac-ani.jkcoxson.com",
-    "https://ani.sidestore.io",
     "https://new.ani.sidestore.io",
     "https://ani.sidestore.app",
     "https://ani.846969.xyz",
-    "https://anisette.lillq.me",
-    "https://ani.neoarz.com",
+    "https://ani.sidestore.io",
 ];
+
+/// How many of them may take one sign-in as far as Apple. Apple locks an account that's tried again
+/// and again, for a while.
+pub const HEARD_BY_APPLE: usize = 3;
 
 /// How long one may take to answer, and to introduce this computer to Apple, which it does once.
 const ANSWER: Duration = Duration::from_secs(15);
@@ -131,6 +133,11 @@ impl AnisetteProvider for Helpers {
     }
 }
 
+/// Whether it was Apple that answered, and not a helper that was down.
+pub fn apple_said(said: &str) -> bool {
+    said.contains("Auth error")
+}
+
 /// Whether another helper could do better. Apple's word on the account itself is the same through all
 /// of them, and so is a computer without internet.
 pub fn worth_another(said: &str) -> bool {
@@ -199,6 +206,12 @@ mod tests {
     }
 
     #[test]
+    fn a_helper_thats_down_isnt_an_answer_from_apple() {
+        assert!(apple_said("Failed to log in to Apple ID: GrandSlam error during initial login request: Auth error -22410: This action could not be completed. Try again."));
+        assert!(!apple_said("Failed to get anisette data for login: Failed to provision: HTTP error: 502 Bad Gateway"));
+    }
+
+    #[test]
     fn each_helper_has_a_drawer_of_its_own() {
         let drawer = Drawer { helper: "https://ani.example", inside: Box::new(InMemoryStorage::new()) };
         drawer.store("ani_state", "x").unwrap();
@@ -212,16 +225,21 @@ mod tests {
     #[ignore = "asks the real servers"]
     async fn which_apple_takes() {
         crate::get_ready();
+        let nobody = format!("nobody.{}@icloud.com", a_number_of_now());
         for helper in HELPERS {
             let started = std::time::Instant::now();
-            let said = how_far(helper).await;
+            let said = how_far(helper, &nobody).await;
             println!("HELPER {helper}: {:?} in {:?}: {said}", crate::setup::word_for(&said), started.elapsed());
         }
     }
 
-    async fn how_far(helper: &'static str) -> String {
+    fn a_number_of_now() -> u128 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+    }
+
+    async fn how_far(helper: &'static str, nobody: &str) -> String {
         let storage = Box::new(InMemoryStorage::new());
-        let ask = AppleAccount::builder("nobody.recomplauncher@example.com")
+        let ask = AppleAccount::builder(nobody)
             .anisette_provider(one(helper, storage).unwrap())
             .login("not a password", |_: TwoFactorCallbackParams| async { Ok::<_, Report>(TwoFactorCallbackResponse::Abort) });
         match tokio::time::timeout(Duration::from_secs(60), ask).await {
