@@ -43,6 +43,8 @@ jobs:
         run: |
           run=$(printf '%s' "$SAID" | sed -n 's/.*\[mac test \([0-9][0-9]*\)\].*/\1/p' | head -1)
           test -n "$run"
+          # Said in the file's name: which of the iPhone's test builds this one installs.
+          echo "CARRIES=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" -q '.head_sha[0:7]')" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/ipa" src-tauri/carried
           for name in iPhone-RecompLauncher iPhone-RecompLauncher-spare; do
             gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name-for-AltStore-or-SideStore" -D "$RUNNER_TEMP/ipa" && break
@@ -77,10 +79,10 @@ jobs:
       - name: Name it
         run: |
           mkdir -p out
-          cp src-tauri/target/release/bundle/dmg/*.dmg out/Mac-RecompLauncher-test.dmg
+          cp src-tauri/target/release/bundle/dmg/*.dmg "out/Mac-RecompLauncher-with-iPhone-build-$CARRIES.dmg"
       - uses: actions/upload-artifact@v6
         with:
-          name: Mac-RecompLauncher-test-${{ matrix.os }}
+          name: Mac-RecompLauncher-with-iPhone-build-${{ env.CARRIES }}-${{ matrix.os }}
           path: out/*.dmg
           if-no-files-found: error
           retention-days: 7
