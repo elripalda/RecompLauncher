@@ -2775,6 +2775,12 @@ impl<'a> CopyTypes<'a> {
         if !takes_extras && roms::only_adds(&r.path, &listed_ids(a, need)) {
             return false;
         }
+        // Another game's by its ID, or the base game for one made from an update's files. A full copy
+        // can carry only its update's ID, so an update's says nothing here.
+        let other_id = need.and_then(|n| profile::wrong_copy_id(n, &r.path)).filter(|id| !roms::is_switch_extra(id));
+        if other_id.is_some() {
+            return false;
+        }
         let Some((Some(main), need)) = b.as_deref() else { return true };
         box_takes_type(main, need, &r.path, |p| p.is_dir())
     }
@@ -16805,6 +16811,24 @@ mod tests {
         cat["apps"][0]["launcher"]["inputs"][0]["check"]["ids"] = json!(["0100ABCD1234A800"]);
         let files = [(BASE, blank()), (UPDATE, blank())];
         assert_eq!(offered("wants-update", &cat, &files).as_deref(), Some(UPDATE));
+    }
+
+    /// The files the phone's list offers a game made from `UPDATE`.
+    fn offered_on_the_phone(tag: &str, files: &[(&str, Vec<u8>)]) -> Vec<String> {
+        let (d, found) = found_in_order(tag, files);
+        let mut cat = switch_game_taking(&["nsp"]);
+        cat["apps"][0]["game"] = json!("Hopper");
+        cat["apps"][0]["launcher"]["inputs"][0]["check"]["ids"] = json!(["0100ABCD1234A800"]);
+        let none = HashMap::new();
+        let list = phone_copies::copies(&cat, &found, &d, &CopyTypes::new(&none, false));
+        let _ = std::fs::remove_dir_all(&d);
+        list.into_iter().map(|c| c.name).collect()
+    }
+
+    #[test]
+    fn the_phone_offers_a_game_made_from_an_update_that_update_too() {
+        assert_eq!(offered_on_the_phone("phone-update-last", &[(BASE, blank()), (UPDATE, blank())]), [UPDATE]);
+        assert_eq!(offered_on_the_phone("phone-update-first", &[(UPDATE, blank()), (BASE, blank())]), [UPDATE]);
     }
 
     #[test]

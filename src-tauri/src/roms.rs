@@ -1882,8 +1882,12 @@ pub fn only_adds(p: &Path, listed: &[String]) -> bool {
 
 /// Whether nothing about a file says it's an update or DLC, not its name nor a Switch dump's ticket.
 fn seems_the_game(p: &Path) -> bool {
-    let is_switch_extra = |id: String| switch_title_id(&id).is_some() && !id.ends_with("000");
-    part_of_file(p).kind == "game" && !copy_id(p).is_some_and(is_switch_extra)
+    part_of_file(p).kind == "game" && !copy_id(p).is_some_and(|id| is_switch_extra(&id))
+}
+
+/// Whether an ID is a Switch update's or DLC's.
+pub fn is_switch_extra(id: &str) -> bool {
+    switch_title_id(id).is_some() && !id.ends_with("000")
 }
 
 /// Every found file that belongs to this catalog entry's game: its discs, updates and extra
