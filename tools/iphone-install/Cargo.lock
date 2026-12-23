@@ -1493,6 +1493,7 @@ dependencies = [
  "isideload",
  "plist",
  "rootcause",
+ "rustls",
  "serde_json",
  "tokio",
 ]

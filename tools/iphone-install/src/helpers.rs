@@ -211,18 +211,23 @@ mod tests {
     #[tokio::test]
     #[ignore = "asks the real servers"]
     async fn which_apple_takes() {
-        isideload::init().unwrap();
+        crate::get_ready();
         for helper in HELPERS {
-            let storage = Box::new(InMemoryStorage::new());
-            let ask = AppleAccount::builder("nobody.recomplauncher@example.com")
-                .anisette_provider(one(helper, storage).unwrap())
-                .login("not a password", |_: TwoFactorCallbackParams| async { Ok::<_, Report>(TwoFactorCallbackResponse::Abort) });
-            let said = match tokio::time::timeout(Duration::from_secs(60), ask).await {
-                Ok(Ok(_)) => "signed in?".to_string(),
-                Ok(Err(why)) => crate::setup::plainly(&why),
-                Err(_) => "no answer in a minute".to_string(),
-            };
-            println!("HELPER {helper}: {:?}: {said}", crate::setup::word_for(&said));
+            let started = std::time::Instant::now();
+            let said = how_far(helper).await;
+            println!("HELPER {helper}: {:?} in {:?}: {said}", crate::setup::word_for(&said), started.elapsed());
+        }
+    }
+
+    async fn how_far(helper: &'static str) -> String {
+        let storage = Box::new(InMemoryStorage::new());
+        let ask = AppleAccount::builder("nobody.recomplauncher@example.com")
+            .anisette_provider(one(helper, storage).unwrap())
+            .login("not a password", |_: TwoFactorCallbackParams| async { Ok::<_, Report>(TwoFactorCallbackResponse::Abort) });
+        match tokio::time::timeout(Duration::from_secs(60), ask).await {
+            Ok(Ok(_)) => "signed in?".to_string(),
+            Ok(Err(why)) => crate::setup::plainly(&why),
+            Err(_) => "no answer in a minute".to_string(),
         }
     }
 }

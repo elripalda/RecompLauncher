@@ -69,9 +69,16 @@ async fn send(order: Value) {
     }
 }
 
+/// What talking to Apple needs before the first word: reasons that can be read, and what secures the
+/// connection, which nothing below sets up unless an iPhone was talked to first.
+pub fn get_ready() {
+    let _ = isideload::init();
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 #[tokio::main]
 async fn main() {
-    let _ = isideload::init();
+    get_ready();
     let (tx, rx) = mpsc::unbounded_channel();
     let answers: Answers = Arc::new(Mutex::new(rx));
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
