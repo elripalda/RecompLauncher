@@ -7,8 +7,10 @@
 (() => {
   'use strict';
   if (window.__RL_OS__ !== 'ios') return;
-  // How hard the spring pulls: there in about a third of a second, whatever the way.
-  const PULL = 16;
+  // How hard the spring pulls: there in about a quarter of a second. It pulls harder the further
+  // there is to go, so the page keeps up with a direction held down: the game it's on stays on the
+  // screen.
+  const PULL = 20, HARDER = 14, FAR = 600;
   // A page that stood still for longer (a busy moment) goes on from where it was, without a leap.
   const LONGEST = 1 / 30;
   // Everything on its way: the list that scrolls -> which way it goes, where to, where it is, how fast.
@@ -16,9 +18,11 @@
   let frame = 0;
 
   function step(g, dt) {
-    const off = g.at - g.to, slow = Math.exp(-PULL * dt), push = (g.speed + PULL * off) * dt;
+    const off = g.at - g.to;
+    const pull = PULL + HARDER * Math.min(1, Math.abs(off) / FAR);
+    const slow = Math.exp(-pull * dt), push = (g.speed + pull * off) * dt;
     g.at = g.to + (off + push) * slow;
-    g.speed = (g.speed - PULL * push) * slow;
+    g.speed = (g.speed - pull * push) * slow;
     return Math.abs(g.at - g.to) < 0.5 && Math.abs(g.speed) < 20;
   }
   function draw(now) {

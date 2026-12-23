@@ -29,8 +29,8 @@ test('a controller\'s step sets off softly and gets there without going past', (
   const box = { scrollTop: 0 }, seen = [];
   it.to(box, 'scrollTop', 400);
   for (let i = 0; i < 80; i++) { frames(1); seen.push(box.scrollTop); }
-  assert.ok(seen[0] < 8, `no leap in the first picture: ${seen[0]}`);
-  assert.ok(Math.max(...seen.map((y, i) => y - (seen[i - 1] || 0))) < 30, 'nor in any other');
+  assert.ok(seen[0] < 400 * 0.03, `no leap in the first picture: ${seen[0]}`);
+  assert.ok(Math.max(...seen.map((y, i) => y - (seen[i - 1] || 0))) < 400 * 0.09, 'nor in any other');
   assert.ok(seen[40] > 380, `most of the way in a third of a second: ${seen[40]}`);
   assert.deepEqual([box.scrollTop, Math.max(...seen)], [400, 400]);
   assert.ok(idle(), 'and it rests');
@@ -163,4 +163,14 @@ function back(left) {
 test('Back finds the page and the row where the finger left them', () => {
   assert.deepEqual(back(400), { row: 910, went: [640] });
   assert.deepEqual(back(2400), { row: 910, went: [640, 'moved'] }, 'moved only when the game isn\'t in view there');
+});
+
+test('a direction held down never leaves the page far behind', () => {
+  const { it, frames } = spring(), box = { scrollTop: 0 }, row = 290, behind = [];
+  for (let n = 1; n <= 10; n++) {
+    behind.push(n * row - box.scrollTop);
+    it.to(box, 'scrollTop', n * row);
+    frames(14); // a held direction steps every 120 ms
+  }
+  assert.ok(Math.max(...behind) < row * 1.4, `at most this far to go right after a step: ${Math.max(...behind)}`);
 });
