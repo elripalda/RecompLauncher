@@ -3,7 +3,8 @@
 // is no Mac. It keeps what it's asked in $FAKE_SIM_DIR/calls.txt and behaves as that folder says:
 //   runtimes.json, devicetypes.json   what `simctl list ... --json` prints
 //   how.json                          { "<udid>": how that simulator's app goes wrong }: "dies" (it closes
-//                                     at once), "no-console" (the attached start fails), or one of app.cjs's
+//                                     at once), "no-console" (the attached start fails), "two-screens" (a
+//                                     foldable, whose first picture never comes), or one of app.cjs's
 //   container/                        the app's data folder
 'use strict';
 
@@ -26,6 +27,18 @@ function blank(out) {
   head.writeUInt32BE(1179, 16);
   head.writeUInt32BE(2556, 20);
   fs.writeFileSync(out, head);
+}
+
+function screenshot(args) {
+  const how = JSON.parse(read('how.json', '{}'))[args[0]];
+  const out = args[args.length - 1];
+  if (how !== 'two-screens' || args.some((a) => a.startsWith('--display='))) return blank(out);
+  if (!fs.existsSync(file('asked'))) {
+    fs.writeFileSync(file('asked'), '');
+    process.exit(1);
+  }
+  console.error('Cannot choose between 2 displays. Specify one with --display:\n    --display=3  LCD-1 (primary-1) 2007x2853\n    --display=1  LCD (primary) 1398x2034');
+  process.exit(22);
 }
 
 // Films until it's told to stop the way Ctrl+C does, like the real one.
@@ -66,7 +79,7 @@ function terminate() {
 if (cmd === 'list') process.stdout.write(read(rest[0] + '.json', '{}'));
 else if (cmd === 'create') console.log('FAKE-' + rest[0]);
 else if (cmd === 'get_app_container') console.log(file('container'));
-else if (cmd === 'io' && rest[1] === 'screenshot') blank(rest[rest.length - 1]);
+else if (cmd === 'io' && rest[1] === 'screenshot') screenshot(rest);
 else if (cmd === 'io' && rest[1] === 'recordVideo') film(rest[rest.length - 1]);
 else if (cmd === 'spawn') setInterval(() => {}, 1000);
 else if (cmd === 'launch') launch(rest);

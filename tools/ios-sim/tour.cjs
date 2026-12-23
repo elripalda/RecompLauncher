@@ -135,10 +135,12 @@ async function screenshot(dev, file, display = dev.display) {
   const which = display ? [`--display=${display}`] : [];
   const shot = await simctl(['io', dev.udid, 'screenshot', ...which, '--type=png', file], { timeout: 45000, quiet: true });
   if (shot.code === 0 && fs.existsSync(file)) return true;
-  if (display || dev.displays) return false;
-  dev.displays = [...(shot.stderr + shot.stdout).matchAll(/--display=(\S+)/g)].map((m) => m[1]);
-  if (!dev.displays.length) return false;
-  dev.display = dev.displays[0];
+  if (display) return false;
+  // Only a refusal names them: a picture that took too long says nothing, and the next one is asked.
+  const displays = [...(shot.stderr + shot.stdout).matchAll(/--display=(\S+)/g)].map((m) => m[1]);
+  if (!displays.length) return false;
+  dev.displays = displays;
+  dev.display = displays[0];
   return screenshot(dev, file, dev.display);
 }
 // The foldable's other screens, beside the picture just taken, so all of it is seen.

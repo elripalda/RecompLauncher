@@ -199,6 +199,13 @@ describe('the tour, run against the stand-ins', { concurrency: true }, () => {
     assert.match(r.read('iphone-17/launcher-trail.txt'), /Test control: on/);
   });
 
+  test('a foldable has both its screens pictured at every step, also when its first picture never came', { skip }, async (t) => {
+    const r = await run(t, { 'FAKE-tour-iphone-17': 'two-screens' }, 'iPhone 17');
+    const home = stepsOf(r, 'iPhone 17').find((s) => s.step === 'home').file;
+    assert.match(home, /-home\.\w+$/, r.log);
+    assert.ok(fs.existsSync(path.join(r.out, 'iphone-17', home.replace('.', '-screen-1.'))), r.log);
+  });
+
   test('when the attached start fails, the app is started again the plain way and the tour goes on', { skip }, async (t) => {
     const r = await run(t, { 'FAKE-tour-iphone-17': 'no-console' }, 'iPhone 17');
     assert.equal(r.code, 0, r.log);
