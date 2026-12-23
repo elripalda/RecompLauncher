@@ -267,3 +267,34 @@ test('Big Picture\'s open sheet is closed, and answered, before the question', (
   assert.deepEqual(said, ['answered']);
   assert.equal(c.TV.sheet, null);
 });
+
+// tv.js's own tvAsk with a question open, and the ways off its page.
+function questionOpen() {
+  const inTv = (name) => tv.match(new RegExp(`^ {2}(?:async )?function ${name}\\([^]*?^ {2}\\}`, 'm'))[0];
+  const nothing = () => {};
+  const c = vm.createContext({
+    TV: { on: true, view: 'home', back: [], sheet: null }, GAMEVIEWS: [], window: {}, console,
+    root: { classList: { add: nothing, remove: nothing }, style: {}, innerHTML: '' },
+    document: { body: { classList: { remove: nothing } } },
+    W: { setFullscreen: async () => {} }, invoke: async () => {}, wait: async () => {}, still: () => true, android: () => false,
+    saverClose: nothing, unwatchNav: nothing, render: nothing, draw: nothing, sfx: nothing, focused: () => null, packStop: nothing, topSheet: () => null,
+    requestAnimationFrame: nothing, setTimeout: nothing, $: () => null, $$: () => [],
+    sheet: () => { c.TV.sheet = {}; },
+  });
+  const tvAsk = tv.match(/^ {2}window\.tvAsk = [^]*?^ {2}\}\);/m)[0];
+  vm.runInContext([tvAsk, ...['sheetGone', 'go', 'leave'].map(inTv)].join('\n'), c);
+  c.answer = c.window.tvAsk('Close?', [{ label: 'Cancel' }], '<h3></h3>');
+  return c;
+}
+
+test('leaving Big Picture with F11 answers its open question as closed', async () => {
+  const c = questionOpen();
+  c.leave();
+  assert.equal(await Promise.race([c.answer, settle()]), -1);
+});
+
+test('another page in Big Picture answers its open question as closed', async () => {
+  const c = questionOpen();
+  c.go('library');
+  assert.equal(await Promise.race([c.answer, settle()]), -1);
+});

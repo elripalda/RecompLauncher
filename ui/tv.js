@@ -331,6 +331,7 @@
       if ((S.settings.ui || {}).bp_style === 'full' && droidPhoneSized()) saveUi({ bp_style: null }, true).catch(() => {});
       root.classList.add('tv-cover', 'out');
       await wait(still() ? 0 : 220);
+      sheetGone();
       TV.on = false;
       unwatchNav();
       root.innerHTML = '';
@@ -348,6 +349,7 @@
     }
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
+    sheetGone();
     TV.on = false;
     unwatchNav();
     root.innerHTML = '';
@@ -2864,8 +2866,14 @@
     const fin = (v) => { if (!done) { done = true; res(v); } };
     sheet(title, items.map((x, i) => ({ ...x, run: () => fin(i) })), head ? 'sreq' : '', head);
     TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
+    TV.sheet.gone = () => fin(-1);
     packStop($('.tv-packs', topSheet()));
   });
+  // An open sheet goes away with its page: a question on it is answered as if it was closed, or
+  // whoever asked would wait for good.
+  function sheetGone() {
+    if (TV.sheet && TV.sheet.gone) TV.sheet.gone();
+  }
   // A question that can't wait (closing.js) takes the place of a sheet that's open.
   window.tvShutSheet = () => { if (TV.sheet) closeSheet(); };
   // The games in the question before a pack installs. A list that goes on past its edge is a stop
@@ -4111,7 +4119,7 @@
 
   function go(view, arg, opts = {}) {
     // A sheet left open doesn't follow to the next page.
-    if (TV.sheet) { TV.sheet = null; for (const sh of $$('.tv-sheet', root)) sh.remove(); }
+    if (TV.sheet) { sheetGone(); TV.sheet = null; for (const sh of $$('.tv-sheet', root)) sh.remove(); }
     TV.back.push({ view: TV.view, arg: TV.arg, key: (opts.fly && opts.fly.key) || (focused() || {}).dataset?.key, y: TV.scrollY, fly: opts.fly || null });
     if (GAMEVIEWS.includes(view)) TV.from = GAMEVIEWS.includes(TV.view) ? TV.from : TV.view;
     TV.view = view; TV.arg = arg;
