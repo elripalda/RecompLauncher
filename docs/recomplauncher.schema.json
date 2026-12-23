@@ -93,7 +93,7 @@
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   },
-                  "description": "IDs of any inputs in this manifest (any role, required or optional) shown only while a file of this format is picked in an input that is shown itself; any input's formats can use it. A Switch game names its prod.keys and title.keys on its XCI and NSP formats, never on .nup; an XCI can also name the update a .nup holds. An input cannot require itself, directly or through another, and the game's copy (the main input) cannot be named."
+                  "description": "IDs of any inputs in this manifest (any role, required or optional) shown only while a file of this format is picked in an input that is shown itself; any input's formats can use it. A Switch game names its prod.keys and title.keys on its XCI and NSP formats (and XCZ and NSZ, when it reads those), never on .nup; an XCI can also name the update a .nup holds. An input cannot require itself, directly or through another, and the game's copy (the main input) cannot be named."
                 }
               },
               "additionalProperties": false
@@ -767,7 +767,7 @@
       "type": "array",
       "minItems": 2,
       "maxItems": 512,
-      "description": "Several games in one release (a pack: a whole series), or one game from several consoles' copies (editions, joined with edition_of), or a pack with a game in editions. In a pack each game gets its own tile, play time, achievements and shortcuts; a game in editions is one tile and the player picks the edition they own. The install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
+      "description": "Several games in one release (a pack: a whole series), or one game from several consoles' copies (editions, joined with edition_of), or a pack with a game in editions. In a pack each game gets its own tile, play time, achievements and shortcuts; a game in editions is one tile and the player picks the edition they own. The install, updates and removal stay one. One game or none: the recomp shows as one game. A pack's games come only from this list, in the file in your release.",
       "items": {
         "type": "object",
         "required": [
@@ -784,7 +784,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "Shown on its tile."
+            "description": "Shown on its tile. Keep it to 120 characters: recomplauncher.com cuts off the rest."
           },
           "args": {
             "type": "array",
@@ -813,7 +813,7 @@
           "edition_of": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,16}$",
-            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own. Only this list groups editions, never the one on recomplauncher.com."
+            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own."
           },
           "saves": {
             "type": "array",
@@ -1081,7 +1081,7 @@
     },
     "inputDumps": {
       "type": "array",
-      "description": "Known good dumps (from Redump). Only a file with these is read whole on setup, for the verified badge. A .cue, .gdi or .m3u copy is read through its data tracks, in disc order: size/crc32 are theirs.",
+      "description": "Known good dumps (from Redump). Only a file with these is read whole on setup, for the verified badge. A .cue, .gdi or .m3u copy is read through its data tracks, in disc order: size/crc32 are theirs. When data and music share one .bin, the whole .bin counts, music included: give such a copy an entry of its own.",
       "items": {
         "type": "object",
         "required": [

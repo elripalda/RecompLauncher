@@ -101,6 +101,27 @@ test('Go to the newest can go to a newer pre-release for a game on one', () => {
   assert.match(c.pinnedCard('bb', { tag: 'linux-beta.1' }, list, 'windows-v1.9.8.6'), /data-tag="linux-beta\.2"/);
 });
 
+// The same card for a game the store names a release for (`checked`): never another release.
+function storeCard(info, list, store) {
+  const c = context();
+  c.S.updInfo = { bb: Object.assign({ checked: 'v2.1.0' }, info) };
+  vm.runInContext(fn('pinnedCard') + '\n' + fn('newestForBuild'), c);
+  return c.pinnedCard('bb', { tag: 'v2.0.0' }, list, store);
+}
+
+test('Go to the newest never goes past a store version with no build here', () => {
+  const list = [{ tag_name: 'v2.2.0' }, { tag_name: 'v2.1.0' }, { tag_name: 'v2.0.0' }];
+  assert.equal(storeCard({ builds: ['v2.2.0', 'v2.0.0'], no_build: true }, list, 'v2.1.0'), '');
+});
+
+test('Go to the newest names no other version when the store\'s is gone', () => {
+  const list = [{ tag_name: 'v2.2.0' }, { tag_name: 'v2.0.0' }];
+  const card = storeCard({ builds: ['v2.2.0', 'v2.0.0'], no_build: false }, list, '');
+  // With no version named the core looks the store's up, and says when it isn't available.
+  assert.match(card, /data-act="install"/);
+  assert.doesNotMatch(card, /v2\.2\.0/);
+});
+
 // pickBuild's own install, through Big Picture's picker (which calls back with the system).
 function pickedInstall(setup) {
   const sent = [];
