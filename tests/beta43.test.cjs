@@ -29,8 +29,8 @@ function fn(name) {
 
 const lib = new Function(`${konst('libMerge')} ${konst('libPending')} return { libMerge, libPending };`)();
 const search = new Function(`${konst('fold')} ${konst('sfold')} ${konst('sMatch')} return sMatch;`)();
-const hosts = new Function('t', 'tf', `${konst('isLab')} ${konst('isSF')} ${konst('isFJ')} ${konst('sfName')} ${konst('fjPath')} ${konst('fjServer')} ${konst('hostName')} ${konst('repoHome')} ${konst('repoIssues')} ${konst('repoReadme')} ${konst('repoFiles')} ${konst('viewOn')}
-  return { isFJ, hostName, repoHome, repoIssues, repoReadme, repoFiles, viewOn };`)((k) => k, (k, o) => k.replace(/\{(\w+)\}/g, (_, n) => o[n]));
+const hosts = new Function('t', 'tf', `${konst('isLab')} ${konst('isSF')} ${konst('isFJ')} ${konst('sfName')} ${konst('fjPath')} ${konst('fjServer')} ${konst('hostName')} ${konst('repoHome')} ${konst('repoIssues')} ${konst('repoFiles')} ${konst('viewOn')}
+  return { isFJ, hostName, repoHome, repoIssues, repoFiles, viewOn };`)((k) => k, (k, o) => k.replace(/\{(\w+)\}/g, (_, n) => o[n]));
 const verText = new Function(`${konst('verText')} return verText;`)();
 
 test('a game added while the account list is being read stays in the Library', () => {
@@ -62,7 +62,6 @@ test('a Forgejo project links to its own server, named by the server', () => {
   assert.equal(hosts.repoHome(repo), 'https://git.example.dev/Studio/Hopper');
   assert.equal(hosts.repoFiles(repo), 'https://git.example.dev/Studio/Hopper/releases');
   assert.equal(hosts.repoIssues(repo), 'https://git.example.dev/Studio/Hopper/issues');
-  assert.equal(hosts.repoReadme(repo), 'https://git.example.dev/Studio/Hopper');
   assert.equal(hosts.viewOn(repo), 'View on git.example.dev');
 });
 
