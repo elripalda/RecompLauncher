@@ -4280,5 +4280,6 @@
  "To play another, use Options → Change Edition…": "Чтобы играть в другое, откройте Параметры → Сменить издание…",
  "To play another, use \"…\" → Change Edition…": "Чтобы играть в другое, откройте «…» → Сменить издание…",
  "Update Plugins Automatically": "Обновлять плагины автоматически",
- "New versions install on their own. One that asks to do more waits for you.": "Новые версии устанавливаются сами. Версия, которая хочет делать больше, ждёт вас."
+ "New versions install on their own. One that asks to do more waits for you.": "Новые версии устанавливаются сами. Версия, которая хочет делать больше, ждёт вас.",
+ "This version isn't available right now. Try again later.": "Эта версия сейчас недоступна. Попробуйте позже."
 }
