@@ -19,6 +19,7 @@
 // Every command reads its arguments where it is called (a queue of the plugin system's own) and
 // does its work on the main thread, where UIKit lives.
 
+import CoreMotion
 import Tauri
 import UIKit
 import WebKit
@@ -195,6 +196,11 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
   private var immersive = false
   private var barsHidden: Bool?
 
+  // Kept sideways after a game (backSideways), and how the page has asked for the screen meanwhile.
+  private var held = false
+  private var asked = "any"
+  private lazy var motion = CMMotionManager()
+
   private var watching = false
   // False until the app's first screen is up: opening the app isn't coming back to it.
   private var live = false
@@ -240,6 +246,7 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     }
     // Nothing of the web view's own shows before the page has drawn: only the colour behind it.
     webview.isOpaque = false
+    backSideways()
     cover(webview)
     let edge = EdgeWatch(frame: webview.bounds)
     edge.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -254,6 +261,41 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     watch()
     tap.prepare()
     focus()
+  }
+
+  // MARK: Back from a game
+
+  // iOS opens an app upright on a phone whose rotation is locked, also while its player holds it
+  // sideways, as they did for the game a moment ago. The launcher comes back the way the game was
+  // (RLGuest.m `way`), and is let go of once the phone itself is held upright.
+  private func backSideways() {
+    guard UIDevice.current.userInterfaceIdiom == .phone,
+      let game = NSDictionary(contentsOfFile: NSHomeDirectory() + "/Library/rl-session.plist"),
+      let way = UIInterfaceOrientation(rawValue: game["way"] as? Int ?? 0), way.isLandscape,
+      Date().timeIntervalSince1970 - (game["last"] as? Double ?? 0) < 60
+    else { return }
+    held = true
+    NSLog("[RL] back from a game, sideways")
+    // The game's own side first, so the picture isn't upside down for whoever holds the phone. The
+    // window may not be in its scene yet, so once more when it is.
+    turn(asked, onto: way)
+    DispatchQueue.main.async { if self.held { self.turn(self.asked, onto: way) } }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if self.held { self.turn(self.asked) } }
+    if !motion.isAccelerometerAvailable { return }
+    motion.accelerometerUpdateInterval = 0.2
+    var upright = 0
+    motion.startAccelerometerUpdates(to: .main) { [weak self] now, _ in
+      guard let pull = now?.acceleration else { return }
+      upright = abs(pull.y) > 0.7 && abs(pull.x) < 0.4 ? upright + 1 : 0
+      if upright >= 3 { self?.letGo() }
+    }
+  }
+
+  private func letGo() {
+    guard held else { return }
+    held = false
+    motion.stopAccelerometerUpdates()
+    turn(asked)
   }
 
   // MARK: The start
@@ -770,15 +812,18 @@ class FramePlugin: Plugin, UITabBarDelegate, UIScrollViewDelegate {
     }
   }
 
-  private func turn(_ mode: String) {
+  private func turn(_ mode: String, onto side: UIInterfaceOrientation? = nil) {
+    asked = mode
+    let mode = held && mode == "any" ? "landscape" : mode
     guard let root = manager.viewController else { return }
     let pad = UIDevice.current.userInterfaceIdiom == .pad
-    let mask: UIInterfaceOrientationMask
+    var mask: UIInterfaceOrientationMask
     switch mode {
     case "landscape": mask = .landscape
     case "portrait": mask = pad ? [.portrait, .portraitUpsideDown] : .portrait
     default: mask = pad ? .all : .allButUpsideDown
     }
+    if let side = side { mask = UIInterfaceOrientationMask(rawValue: 1 << UInt(side.rawValue)) }
     // The window's controller is the window library's (tao), which keeps the ways it may turn in a
     // property of its own. Swift can't see that property, so its setter is called by name.
     let setter = Selector(("setSupportedInterfaceOrientations:"))

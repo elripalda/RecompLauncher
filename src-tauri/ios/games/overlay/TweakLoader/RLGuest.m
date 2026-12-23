@@ -7,7 +7,9 @@
 @import UIKit;
 @import Darwin;
 @import ObjectiveC.message;
+#import <notify.h>
 #import "../LiveContainer/LCSharedUtils.h"
+#import "../LiveContainer/RLCover.h"
 #import "../LiveContainer/utils.h"
 #import "RLGuest.h"
 
@@ -15,6 +17,8 @@ static NSDictionary *launch;
 static NSString *sessionPath, *linkPath;
 static double played, since;
 static BOOL left, over, telling;
+// Which way the game has the screen (UIInterfaceOrientation), for the launcher to come back that way.
+static NSInteger way;
 static UIView *shown;
 
 static double now(void) { return NSDate.date.timeIntervalSince1970; }
@@ -25,7 +29,12 @@ static void note(NSString *state) {
     static NSString *last;
     if (![last isEqualToString:state]) NSLog(@"[RL] %@: %@", launch[@"game"], last = state);
     double sum = played + (since ? now() - since : 0);
-    [@{ @"state": state, @"played": @((long long)sum), @"last": @((long long)now()) } writeToFile:sessionPath atomically:YES];
+    [@{ @"state": state, @"played": @((long long)sum), @"last": @((long long)now()), @"way": @(way) } writeToFile:sessionPath atomically:YES];
+}
+
+static void lookAtWay(void) {
+    UIInterfaceOrientation is = RLGuest.window.windowScene.interfaceOrientation;
+    if (is != UIInterfaceOrientationUnknown) way = is;
 }
 
 static void hide(UIView *view) {
@@ -152,15 +161,18 @@ static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationN
 
 + (void)quit {
     [self tellGame:RLLeaving];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [self goBack]; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [self goBack]; });
 }
 
 + (void)goBack {
+    if (over) return;
     NSLog(@"[RL] back to the launcher");
+    lookAtWay();
     note(@"quit");
     over = YES;
+    RLCover(self.window, self.launcher, .2);
     // Nothing is picked to play, so the app that opens is the launcher.
-    [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithClassicMode:0];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 260 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithClassicMode:0]; });
 }
 
 + (void)keepLink:(NSURL *)url {
@@ -177,6 +189,11 @@ static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationN
     // a big one can take a while to get there.
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        // The launch screen goes on over the game's first moments, which are often black or turning the
+        // screen, and then fades into it.
+        UIView *cover = RLCover(self.window, self.launcher, 0);
+        cover.userInteractionEnabled = NO;
+        [UIView animateWithDuration:.35 delay:.5 options:UIViewAnimationOptionCurveEaseOut animations:^{ cover.alpha = 0; } completion:^(BOOL done) { [cover removeFromSuperview]; }];
         if (launch[@"menu"]) [RLPads watch];
         if (![launch[@"hint"] length]) return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -229,6 +246,16 @@ static void RLGuestInit(void) {
     static dispatch_source_t tick;
     tick = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     dispatch_source_set_timer(tick, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 15 * NSEC_PER_SEC, NSEC_PER_SEC);
-    dispatch_source_set_event_handler(tick, ^{ if (since) note(@"on"); });
+    dispatch_source_set_event_handler(tick, ^{
+        if (!since) return;
+        lookAtWay();
+        note(@"on");
+    });
     dispatch_resume(tick);
+#if TARGET_OS_SIMULATOR
+    // A simulator has no controller to open the menu with: a test says Quit Game this way
+    // (tools/ios-sim/play.cjs).
+    static int quitting;
+    notify_register_dispatch("com.recomplauncher.test.quit", &quitting, dispatch_get_main_queue(), ^(int token) { [RLGuest quit]; });
+#endif
 }

@@ -13,6 +13,7 @@
 #import "LCAppInfo.h"
 #import "LCUtils.h"
 #import "../LiveContainer/LCSharedUtils.h"
+#import "../LiveContainer/RLCover.h"
 
 typedef void (^RLDone)(NSDictionary *answer, NSString *error);
 typedef void (^RLStep)(NSDictionary *step);
@@ -451,11 +452,14 @@ static RLGames *picking;
         [game writeToFile:playFile() atomically:YES encoding:NSUTF8StringEncoding error:nil];
         done(@{ @"ok": @YES }, nil);
         if ([args[@"stay"] boolValue]) return;
-        // Long enough for the page to draw the game's cover over itself.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 350 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-            [LCSharedUtils launchToGuestAppWithClassicMode:0];
+        // Long enough for the page to draw the game's cover over itself, which then turns into the
+        // launch screen iOS opens the game with.
+        dispatch_queue_t main = dispatch_get_main_queue();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 450 * NSEC_PER_MSEC), main, ^{
+            RLCover(topPage().view.window, NSBundle.mainBundle, .22);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 280 * NSEC_PER_MSEC), main, ^{ [LCSharedUtils launchToGuestAppWithClassicMode:0]; });
             // iOS never answered: the game is picked, so the next tap on the launcher's icon starts it.
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ exit(0); });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), main, ^{ exit(0); });
         });
     } progressHandler:^(NSProgress *progress) {
         if (step) step(@{ @"phase": @"sign", @"done": @0, @"total": @(progress.totalUnitCount) });
