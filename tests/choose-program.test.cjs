@@ -121,9 +121,20 @@ test('a picked executable counts as Set Up by You even while Easy Setup is still
   assert.equal(run(S)('g'), true);
 });
 
-test('Big Picture asks Set Up by You first, as the desktop does, then Easy Setup', () => {
+// The setup label Big Picture draws after "Based on", from its real page code.
+const tvLabel = ({ byYou, easy }) => {
   const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
-  assert.match(tv, /\$\{S\.library\[id\] && setUpByYou\(id\) \? `<span class="tv-easy">\$\{esc\(t\('Set Up by You'\)\)\}<\/span>` : easyTag\(a\) \? `<span class="tv-easy">\$\{esc\(t\('Easy Setup'\)\)\}<\/span>` : ''/);
+  const label = tv.match(/\$\{(S\.library\[id\] && setUpByYou\(id\) \? .*? : '')\}<\/p>/)[1];
+  const run = new Function('S', 'id', 'a', 'setUpByYou', 'easyTag', 'esc', 't', `return ${label};`);
+  return run({ library: { g: {} } }, 'g', { id: 'g' }, () => byYou, () => easy, (x) => x, (x) => x);
+};
+
+test('Big Picture says Set Up by You before Easy Setup, as the desktop does', () => {
+  assert.equal(tvLabel({ byYou: true, easy: true }), '<span class="tv-easy">Set Up by You</span>');
+});
+
+test('Big Picture says Easy Setup on a game the player didn\'t set up', () => {
+  assert.equal(tvLabel({ byYou: false, easy: true }), '<span class="tv-easy">Easy Setup</span>');
 });
 
 test('Use Default lets the pick go in the core', () => {
