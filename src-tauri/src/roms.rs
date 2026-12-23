@@ -1862,10 +1862,11 @@ fn is_ps3_patch(p: &Path) -> bool {
 }
 
 /// Whether a file is only an update or DLC, told by its IDs and never by a word in its name: a full
-/// copy's name can say which update or DLC it holds. `listed`: the IDs a game names its copy by, so
-/// one made from an update's files still takes that update.
+/// copy's name can say which update or DLC it holds. `listed`: the IDs a game names its copy by, or
+/// only their start, so one made from an update's files still takes that update.
 pub fn only_adds(p: &Path, listed: &[String]) -> bool {
-    let adds = |id: Option<String>| id.is_some_and(|id| !id.ends_with("000") && !listed.contains(&id));
+    let wanted = |id: &str| listed.iter().any(|l| id.starts_with(l.as_str()));
+    let adds = |id: Option<String>| id.is_some_and(|id| !id.ends_with("000") && !wanted(&id));
     match ext_of(p).as_str() {
         // Its ticket and its name both have to say so: a game with its update merged in can have
         // only the update's ticket.

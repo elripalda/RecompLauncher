@@ -16808,6 +16808,13 @@ mod tests {
     }
 
     #[test]
+    fn a_game_that_lists_only_the_start_of_its_id_still_gets_the_update_it_is_made_from() {
+        let mut cat = switch_game_taking(&["nsp"]);
+        cat["apps"][0]["launcher"]["inputs"][0]["check"]["ids"] = json!(["0100ABCD1234"]);
+        assert_eq!(offered("wants-start-of-id", &cat, &[(UPDATE, blank())]).as_deref(), Some(UPDATE));
+    }
+
+    #[test]
     fn a_ps3_update_package_isnt_offered_as_the_game_by_name_or_by_id() {
         let mut cat = switch_game_by_name(&["pkg"]);
         cat["apps"][0]["origin"] = json!("ps3");
