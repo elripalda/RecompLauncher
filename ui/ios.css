@@ -181,7 +181,9 @@ html.ios .ph-rail .ph-mini{bottom:calc(var(--sb) + 20px)}
 html.ios .tv-stage{--sl:calc(96px + var(--cut-left,0px));--sr:calc(96px + var(--cut-right,0px))}
 html.ios .tv-stage .tv-bar{left:var(--sl);right:var(--sr)}
 html.ios .tv-stage.narrow .tv-bar{left:calc(56px + var(--cut-left,0px));right:calc(56px + var(--cut-right,0px))}
-html.ios .tv-rail{right:calc(18px + var(--cut-right,0px))}
+/* At the screen's own edge, beside the camera and not before it: rows of covers run to that edge, and the
+   rail stood in the middle of one. */
+html.ios .tv-rail{right:10px}
 .ios .tv-scroll{padding-left:var(--sl);padding-right:var(--sr)}
 .ios .tv-hints{padding:0 var(--sr) 0 var(--sl)}
 .ios .tv-rowview{margin-left:calc(-1 * var(--sl));margin-right:calc(-1 * var(--sr));padding-left:var(--sl);padding-right:var(--sr)}
