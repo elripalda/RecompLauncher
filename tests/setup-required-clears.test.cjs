@@ -7,7 +7,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
-const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 
 const konst = (name) => {
   const line = app.split('\n').find((l) => l.startsWith(`const ${name} = `));
@@ -70,11 +69,4 @@ test('resetting its play time keeps it set up', async () => {
   assert.deepEqual(calls.map((c) => c[0]), ['saveUi', 'playtime_reset']);
   assert.deepEqual(S.settings.ui.setup_ok, { a: true });
   assert.equal(run.setupDone('a'), true);
-});
-
-test('Big Picture calls its steps How to Set Up once it is set up', () => {
-  assert.match(tv, /needsSetup\(a\) \? \(g && setupDone\(id\) \? btn\('g-sreq', 'setupreq', esc\(t\('How to Set Up'\)\), \{ id, icon: 'wrench' \}\) : btn\('g-sreq', 'setupreq', esc\(t\('Setup Required'\)\), \{ cls: 'warn-o', id, icon: 'wrench' \}\)\) : ''/);
-  // The cover's badge and the chip by "Based on" read the same setupDone.
-  assert.match(tv, /S\.library\[a\.id\] && needsSetup\(a\) && !a\.soon && !setupDone\(a\.id\)/);
-  assert.match(tv, /needsSetup\(a\) && !setupDone\(id\) \? `<span class="tv-easy sreq">/);
 });

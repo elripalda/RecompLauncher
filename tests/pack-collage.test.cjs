@@ -22,7 +22,7 @@ const pack = (n = 4, more = {}) => ({
 function load(apps, { ui = {}, library = {}, arts = {} } = {}) {
   const ids = new Map(apps.map((a) => [a.id, a]));
   const quiet = ['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote', 'badNote', 'stateNote', 'soonNote', 'includesBox', 'gameBody',
-    'coverLabel', 'coverLabelPush', 'sreqBadge', 'consoleLine', 'newConId', 'svg', 'easyDot', 'favMark'];
+    'coverLabel', 'coverLabelPush', 'consoleLine', 'newConId', 'svg', 'easyDot', 'favMark'];
   const c = vm.createContext({
     S: { settings: { ui }, library, arts, gameSets: {}, mods: {}, setup: {}, owned: {}, jobs: {}, running: new Set(), updates: {}, missing: new Set(), site: 'https://recomplauncher.com', thumbs: '' },
     T: { core: {} }, TV: { view: 'home' }, window: { devicePixelRatio: 1 }, devicePixelRatio: 1, LOADED: new Set(), GENRES: {}, OS_NAME: {}, CHEV_L: '', TICK: none,

@@ -9558,8 +9558,6 @@ window.askData = askData;
 // A developer's setup steps (setup_steps), to read: a note, never a gate. Play is on its own button
 // and just runs.
 function setupReqModal(id) {
-  // In Big Picture mode it's a sheet made for the controller.
-  if (window.tvSetupReq && window.tvSetupReq(id)) return;
   const a = byId(id);
   if (!a) return;
   const inst = S.library[id];
