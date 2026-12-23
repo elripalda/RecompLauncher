@@ -56,6 +56,7 @@ jobs:
           grep -v '^$' perf/plan.txt | while read -r name mode variants; do
             perl -e "alarm 900; exec @ARGV" node perf/perf.cjs "src/$name" "$mode" out "$id" "$name" "$variants" </dev/null || true
           done
+          cp "$HOME"/Library/Logs/DiagnosticReports/Perf* out/ 2>/dev/null || true
       - name: Keep the results
         if: always()
         run: |

@@ -14,7 +14,7 @@ class Layers: NSObject, WKScriptMessageHandler {
     guard let web = web else { return }
     var moving: [String] = [], rows: [(Double, String)] = [], total = 0.0, fresh = 0.0, count = 0, now = Set<ObjectIdentifier>()
     func walk(_ l: CALayer, _ depth: Int) {
-      for k in l.animationKeys() ?? [] { let a = l.animation(forKey: k); moving.append("\(type(of: a!)) \(k) \(Int((a?.duration ?? 0) * 1000)) ms on \(Int(l.bounds.width))x\(Int(l.bounds.height))") }
+      for k in l.animationKeys() ?? [] { let a = l.animation(forKey: k); moving.append("\(type(of: a!)) \(k) \(String(format: "%.0f", (a?.duration ?? 0) * 1000)) ms on \(Int(l.bounds.width))x\(Int(l.bounds.height))") }
       if let what = l.contents {
         let s = Double(l.contentsScale), w = Double(l.bounds.width) * s, h = Double(l.bounds.height) * s, mp = w * h / 1e6
         let id = ObjectIdentifier(what as AnyObject); now.insert(id)
