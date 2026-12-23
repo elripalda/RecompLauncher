@@ -1,0 +1,57 @@
+name: Opening again and controller try-out
+on:
+  push:
+    branches: [claude/project-thread-anblte-ios-tabtry]
+permissions:
+  contents: write
+jobs:
+  small:
+    if: contains(github.event.head_commit.message, '[small]')
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, xcode-27]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Try
+        run: |
+          set -eu
+          x=$(node tools/ios-sim/xcode.cjs | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
+          sudo xcode-select -s "$x"; xcodebuild -version
+          arch=$(uname -m); mkdir -p Snap.app Probe.app out
+          cp snap/Info.plist Snap.app/; cp probe2/Info.plist probe2/cover.html Probe.app/
+          xcrun ibtool --compile Snap.app/LaunchScreen.storyboardc snap/LaunchScreen.storyboard || true; ls Snap.app
+          xcrun -sdk iphonesimulator clang -fmodules -fobjc-arc -w snap/main.m -target "$arch-apple-ios16.4-simulator" -framework UIKit -framework MobileCoreServices -o Snap.app/Snap
+          xcrun -sdk iphonesimulator clang -fmodules -fobjc-arc -w probe2/main.m -target "$arch-apple-ios16.4-simulator" -framework WebKit -framework GameController -o Probe.app/Probe
+          codesign --force --sign - Snap.app; codesign --force --sign - Probe.app
+          ver=$(xcrun -sdk iphonesimulator --show-sdk-version)
+          rt=$(xcrun simctl list runtimes -j | node -e 'const r=JSON.parse(require("fs").readFileSync(0)).runtimes.filter(x=>x.isAvailable&&/iOS/.test(x.name)),v=process.argv[1].split(".")[0];const p=r.filter(x=>x.version.split(".")[0]===v).pop()||r.pop();console.error(p.name);console.log(p.identifier)' "$ver")
+          type=$(xcrun simctl list runtimes -j | node -e 'const r=JSON.parse(require("fs").readFileSync(0)).runtimes.find(x=>x.identifier===process.argv[1]);const t=(r.supportedDeviceTypes||[]).filter(x=>/iPhone/.test(x.name));const p=t.find(x=>/15 Pro Max/.test(x.name))||t.find(x=>/Pro Max/.test(x.name))||t[0];console.log(p.identifier)' "$rt")
+          echo "$rt $type" > out/ios.txt
+          id=$(xcrun simctl create small "$type" "$rt")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" Snap.app; xcrun simctl install "$id" Probe.app
+          for way in 0 1 2 4 5; do
+            SIMCTL_CHILD_SNAP=$way xcrun simctl launch "$id" test.snap || true; sleep 4
+            xcrun simctl launch "$id" com.apple.Preferences || true; sleep 4
+            xcrun simctl io "$id" recordVideo --codec=h264 --force "out/way-$way.mp4" & rec=$!
+            sleep 2; xcrun simctl launch "$id" test.snap || true; sleep 9
+            kill -INT $rec; wait $rec || true
+            xcrun simctl terminate "$id" test.snap || true; sleep 1
+          done
+          cp "$(xcrun simctl get_app_container "$id" test.snap data)/Documents/said.txt" out/snap.txt || true
+          wait_end() { for i in $(seq 1 "$2"); do grep -q END "$1" 2>/dev/null && return 0; sleep 1; done; echo "never ended: $1"; }
+          for n in 1 2; do
+            SIMCTL_CHILD_PAD=$n SIMCTL_CHILD_OUT="$PWD/out/pad-$n.txt" xcrun simctl launch "$id" test.probe || true
+            wait_end "out/pad-$n.txt" 60; xcrun simctl io "$id" screenshot "out/pad-$n.png" || true
+            xcrun simctl terminate "$id" test.probe || true; sleep 2
+          done
+          cp "$HOME"/Library/Logs/DiagnosticReports/Probe* "$HOME"/Library/Logs/DiagnosticReports/Snap* out/ 2>/dev/null || true
+      - name: Keep the results
+        if: always()
+        run: |
+          git config user.name tryout; git config user.email tryout@users.noreply.github.com
+          git checkout -q --orphan pics; git rm -rq --cached . ; git add -f out; git commit -qm "Results" out
+          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-small-${{ matrix.image }}"

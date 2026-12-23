@@ -35,12 +35,12 @@ static void quietAll(GCControllerElement *e) {
 }
 - (void)pad {
   who = [NSMutableDictionary new];
-  NSArray *sets = @[@[GCInputButtonOptions], @[GCInputButtonMenu], @[]];
+  NSArray *sets = @[@[GCInputButtonOptions], @[GCInputButtonOptions]];
   int from = atoi(getenv("PAD")) - 1; NSArray *more = sets[from];
   @try {
     say([NSString stringWithFormat:@"-- trying with %@", more]);
     GCVirtualControllerConfiguration *c = [GCVirtualControllerConfiguration new]; c.elements = [NSSet setWithArray:[@[GCInputButtonA, GCInputButtonB, GCInputLeftThumbstick, GCInputDirectionPad, GCInputRightShoulder] arrayByAddingObjectsFromArray:more]];
-    if (@available(iOS 17.0, *)) c.hidden = YES;
+    if (@available(iOS 17.0, *)) c.hidden = from;
     say(@"configured"); virt = [[GCVirtualController alloc] initWithConfiguration:c]; say([NSString stringWithFormat:@"made %@", virt]);
     [virt connectWithReplyHandler:^(NSError *e) { say([NSString stringWithFormat:@"virtual controller: %@ %@", e, self->virt.controller]); }];
   } @catch (NSException *e) { say([NSString stringWithFormat:@"threw %@: %@", e.name, e.reason]); }
@@ -48,7 +48,7 @@ static void quietAll(GCControllerElement *e) {
 }
 - (NSString *)read:(GCExtendedGamepad *)p { reading = YES; NSString *s = [NSString stringWithFormat:@"stick y %.2f, dpad up %d down %d, A %d", p.leftThumbstick.yAxis.value, p.dpad.up.isPressed, p.dpad.down.isPressed, p.buttonA.isPressed]; reading = NO; NSString *g = [NSString stringWithFormat:@"stick y %.2f, dpad up %d down %d, A %d", p.leftThumbstick.yAxis.value, p.dpad.up.isPressed, p.dpad.down.isPressed, p.buttonA.isPressed]; return [NSString stringWithFormat:@"we read: %@ | the game: %@", s, g]; }
 - (void)tryPad {
-  GCController *g = GCController.controllers.firstObject; GCExtendedGamepad *p = g.extendedGamepad; say([NSString stringWithFormat:@"controllers %lu, %@ %@", GCController.controllers.count, g.class, p.class]); if (!p) return;
+  GCController *g = GCController.controllers.firstObject ?: virt.controller; GCExtendedGamepad *p = g.extendedGamepad; say([NSString stringWithFormat:@"controllers %lu, %@ %@", GCController.controllers.count, g.class, p.class]); if (!p) return;
   void (^spin)(void) = ^{ [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.4]]; };
   void (^stick)(CGFloat) = ^(CGFloat y) { if (@available(iOS 17.0, *)) [self->virt setPosition:CGPointMake(0, y) forDirectionPadElement:GCInputLeftThumbstick]; spin(); };
   void (^dpad)(CGFloat) = ^(CGFloat y) { if (@available(iOS 17.0, *)) [self->virt setPosition:CGPointMake(0, y) forDirectionPadElement:GCInputDirectionPad]; spin(); };

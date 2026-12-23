@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   try:
+    if: contains(github.event.head_commit.message, '[cover]')
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     strategy:
