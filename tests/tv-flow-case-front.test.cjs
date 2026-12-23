@@ -19,7 +19,7 @@ function coverFlow(apps) {
     TV: { flowId: apps[0].id }, FLOW: {},
     flowGeom: () => ({ css: 'transform:none' }),
     packWall: () => [], packFour: () => '', esc: (s) => String(s), media: (u) => u, thumbOf: (u) => u, t: (s) => s,
-    sreqBadge: () => '', lighter: () => false, grid: () => 'grid', flowLayKey: () => '',
+    lighter: () => false, grid: () => 'grid', flowLayKey: () => '',
   });
   vm.runInContext(fn('libView'), c);
   return c.libView(apps);
