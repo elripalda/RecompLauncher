@@ -200,12 +200,21 @@
   // its smallest words under 9 pixels, Valve's floor for the Deck. It draws as a phone held sideways
   // does: Auto a step bigger, and Smaller (about today's) and Larger around it.
   const smallScreen = () => screen.width * (devicePixelRatio || 1) <= 1280;
+  // An iPad or an open Duo: this many of the stage's pixels to a point of the screen as it's held, so
+  // the words are a size to read upright too. As wide as a TV's at most, and as a phone's at least.
+  const PAD = { small: 1.95, medium: 1.7, large: 1.5 };
+  function padSize(k) {
+    const most = (SIZES[k] || SIZES.large)[0], least = PHONE_SIZES.large[0];
+    const w = Math.round(Math.min(most, Math.max(least, window.iosPoints().w * (PAD[k] || PAD.medium))));
+    return [w, Math.round(w * 9 / 16)];
+  }
   function stageSize() {
     let k = S.settings.tv_size;
     // An iPhone or iPad is told apart by its screen in points: its page is drawn at the phone
     // layout's scale (phone.js iosZoom), which makes an iPad's page fewer pixels tall than a phone's limit.
     const shortSide = ios() ? Math.min(screen.width, screen.height) : Math.min(innerWidth, innerHeight);
     if ((mobile() && shortSide < 600) || smallScreen()) return PHONE_SIZES[k] || PHONE;
+    if (ios()) return padSize(k);
     if (!SIZES[k]) { const w = screen.width * (devicePixelRatio || 1); k = w >= 3000 ? 'small' : w >= 2200 ? 'medium' : 'large'; }
     return SIZES[k];
   }
@@ -238,7 +247,7 @@
     if (page.moved) requestAnimationFrame(() => fit());
     if (window.announceFit) window.announceFit();
     const e = window.iosEdges();
-    CUT.side = Math.max(e.left, e.right);
+    Object.assign(CUT, { side: Math.max(e.left, e.right), left: e.left, right: e.right });
     return page.k;
   }
   window.tvInsets = () => { if (TV.on) readCut(); };
@@ -263,6 +272,8 @@
     st.style.height = H + 'px';
     st.style.setProperty('--H', H + 'px');
     st.style.setProperty('--cut', CUT.side ? Math.ceil(CUT.side / k) + 'px' : '0px');
+    // A Duo has its camera down one side only, and the other side is the page's (ios.css).
+    if (ios()) for (const side of ['left', 'right']) st.style.setProperty(`--cut-${side}`, `${Math.ceil((CUT[side] || 0) / k)}px`);
     // Under the full 1920 width (a phone or small tablet held sideways) the bar tightens up so every
     // section's name stays on one line.
     st.classList.toggle('narrow', W < 1800);

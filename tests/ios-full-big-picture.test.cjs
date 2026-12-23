@@ -14,29 +14,42 @@ const line = (start) => tv.split('\n').find((l) => l.trimStart().startsWith(star
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
 
 // tv.js's own stageSize and fit on a screen of w x h points, as the system named.
-function fitOn(os, w, h, dpr) {
+function fitOn(os, w, h, dpr, edges = { left: 0, right: 0 }) {
   const props = {}, style = { setProperty: (k, v) => { props[k] = v; } };
   const st = { style, classList: { toggle() {} } };
   const c = vm.createContext({
     S: { os, settings: {} },
-    TV: {}, CUT: { side: 0 },
-    screen: { width: w, height: h }, devicePixelRatio: dpr,
+    TV: { on: true }, CUT: { side: 0 },
+    screen: { width: w, height: h }, devicePixelRatio: dpr, iosPoints: () => ({ w, h }),
+    iosStage: (sw, sh) => ({ k: Math.min(w / sw, h / sh) }), iosEdges: () => edges,
     innerWidth: w, innerHeight: h,
     root: { clientWidth: w, clientHeight: h, style: { setProperty() {} } },
     zoomed: () => false, stage: () => st,
     setTimeout, clearTimeout,
   });
-  vm.runInContext(OS + line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('iosPage') + fn('fit'), c);
+  c.window = c;
+  vm.runInContext(OS + line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + line('const PAD =') + fn('padSize') + fn('stageSize') + fn('iosPage') + fn('fit'), c);
   c.fit();
-  return { fk: Number(props['--fk']), H: c.TV.h, W: c.TV.w };
+  return { fk: Number(props['--fk']), H: c.TV.h, W: c.TV.w, left: props['--cut-left'], right: props['--cut-right'] };
 }
 
 test('an iPad draws Cover Flow up to fill its taller screen', () => {
   const pad = fitOn('ios', 1194, 834, 2);
-  assert.deepEqual([pad.W, pad.H], [2133, 1490]);
+  assert.deepEqual([pad.W, pad.H], [1920, 1341]);
   assert.ok(pad.fk > 1.2 && pad.fk < 1.3, String(pad.fk));
   // The row (738 at full size) and the bar and hints (216) still fit the stage's height.
   assert.ok(738 * pad.fk + 216 < pad.H);
+});
+
+test('an iPad held upright and an open Duo draw it bigger than a TV would, so its words can be read', () => {
+  assert.equal(fitOn('ios', 834, 1194, 2).W, 1480);
+  assert.equal(fitOn('ios', 669, 951, 3).W, 1480);
+  assert.equal(fitOn('ios', 951, 669, 3).W, 1617);
+});
+
+test('a Duo keeps its camera\'s side clear, and only that one', () => {
+  const at = fitOn('ios', 678, 466, 3, { left: 0, right: 84 });
+  assert.deepEqual([at.left, at.right], ['0px', '199px']);
 });
 
 test('an iPhone held sideways keeps Cover Flow drawn down to fit, as before', () => {

@@ -175,3 +175,22 @@ html.ios .ph-rail .ph-mini{bottom:calc(var(--sb) + 20px)}
 .ph-folds .ph-ftsbody>:first-child{grid-column:1;grid-row:1/span 12;place-self:center}
 .ph-folds .ph-ftsbody>.ph-ltart{place-self:stretch}
 .ph-folds .ph-fts{--or:var(--ol)}
+/* ---------- the big-screen Big Picture (tv.css) ---------- */
+/* Only the camera's side is kept clear: iOS names both sides of an iPhone held sideways, and one of a
+   Duo, where keeping the other clear too took a third of the page. */
+html.ios .tv-stage{--sl:calc(96px + var(--cut-left,0px));--sr:calc(96px + var(--cut-right,0px))}
+html.ios .tv-stage .tv-bar{left:var(--sl);right:var(--sr)}
+html.ios .tv-stage.narrow .tv-bar{left:calc(56px + var(--cut-left,0px));right:calc(56px + var(--cut-right,0px))}
+html.ios .tv-rail{right:calc(18px + var(--cut-right,0px))}
+.ios .tv-scroll{padding-left:var(--sl);padding-right:var(--sr)}
+.ios .tv-hints{padding:0 var(--sr) 0 var(--sl)}
+.ios .tv-rowview{margin-left:calc(-1 * var(--sl));margin-right:calc(-1 * var(--sr));padding-left:var(--sl);padding-right:var(--sr)}
+.ios .tv-rowview.chips{clip-path:inset(-20px calc(var(--sr) - 40px) -20px 0)}
+/* The settings where it's narrow (a closed Duo, an iPad held upright): the
+   setting in focus takes a share of the width and not a TV's 640, which left the list a third of it,
+   and choices too wide to stand beside their name go under it. */
+.ios .narrow .tv-setwrap{grid-template-columns:minmax(0,1fr) 36%;gap:36px}
+.ios .narrow .tv-setpanel{padding:34px 32px;min-height:0}
+.ios .narrow .tv-setpanel :is(h3,.val b){font-size:32px}
+.ios .narrow .tv-setlist .tv-item:has(.tv-seg){flex-wrap:wrap;gap:12px 22px}
+.ios .narrow .tv-setlist .tv-item:has(.tv-seg) .k{flex-basis:220px}

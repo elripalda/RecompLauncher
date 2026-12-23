@@ -2970,6 +2970,7 @@
   const pt = (v) => v / PAGE.k;
   // The big-screen Big Picture (tv.js iosPage): the page as big as its stage, `w` by `h` at least.
   // k: what one of the page's pixels comes out at, in points. moved: that's new.
+  if (IOS) window.iosPoints = screenSize;
   if (IOS) window.iosStage = (w, h) => {
     const was = PAGE.k, scr = screenSize();
     iosZoom(Math.min(scr.w / w, scr.h / h));
