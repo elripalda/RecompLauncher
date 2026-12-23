@@ -35,7 +35,7 @@ Our advice: keep working on your own port and don't mind the forks. They won't e
 ## What we ask
 
 - **Your code is in your public git repo, as normal files.** All the code that builds your program, so that anyone can open it, read it, and see what changed between versions.
-- **A source zip is not enough.** That goes for a zip in the release and for a zip put in the repo. A repo with only a launcher, some scripts or a README doesn't count either.
+- **Files rather than a source zip, please.** In the repo, anyone can open your code and see what changed between versions, and a zip hides that. So we look for the code itself in the repo, not a zip of it, and not only a launcher, some scripts or a README.
 - **Keep it up to date.** The code in the repo is the code of the version players download. Code from another public repo is fine when you link to it.
 - **A license.** We ask for one, but we don't require it. It may forbid selling your work or sharing changed versions, as long as the licenses of the code you use allow that.
 - **No game files.** Leave the game's own files out of your repo and your download.

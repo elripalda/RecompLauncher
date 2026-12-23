@@ -1886,7 +1886,7 @@ Recomps on recomplauncher.com are in the launcher. Decomps are welcome too, and 
 reimplementation: new code that is neither a decomp nor a recomp. If yours isn't there yet:
 
 1. **Make your source public.** All the code that builds the program has to be in your public git
-   repo, as normal files. A source zip doesn't count, not in the release and not in the repo.
+   repo, as normal files rather than a source zip, so anyone can read it and see what changed.
    Any license is fine. We ask for one, but don't require it. What counts, and why we ask this, is in
    [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 2. **Put `recomplauncher.json` in your release first** (see [Where the file goes](#where-the-file-goes)).
