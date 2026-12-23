@@ -186,7 +186,12 @@ async function get(id) {
 // The full Big Picture, up to the game's page there.
 async function bigPicture(id) {
   await page('const sp = await stylePage(); if (styleNow() !== "full") await styleTap(sp, "full"); layer("sp").querySelector(\'[data-act="tv"]\').click(); await tvUp(); if (!S.settings.data_asked) await sleep(1000);', {}, 60000);
-  await page('await tvSection("library"); await gameOpen(args.id); await settle();', { id }, 60000);
+  await page('await tvSection("library"); await settle();', {}, 60000);
+  const filmed = film(`${id}-big-opens`);
+  await sleep(2000);
+  await page('await gameOpen(args.id); await settle();', { id }, 60000);
+  await sleep(1500);
+  await filmed();
   shot(`${id}-big`);
 }
 
