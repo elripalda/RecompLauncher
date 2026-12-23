@@ -1,0 +1,20 @@
+
+======== full / film-cat
+memory, phone Home:      web 90 MB  gpu 26 MB  app 22 MB  screen 58 MB
+size {"w":1951,"h":900,"dpr":3,"scale":0.47770199179649353,"nodes":784}
+dusklight (game)
+   frames, ms apart: 32 202 113 168 111 183 180 69 93 14 17 17 16 18 17 17 15 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 17 16 17 16 17 17 16 17 17 16 17 17 16 17 16 17 17 17 16 17 17 16 17 16 17
+   right after the click: 
+   two frames later: CAAnimationGroup group-2a5c7cca-aaae-43e2-b0e1-3173f9ca3465_4_0 inf ms on 259x170, CAAnimationGroup group-3aa33325-0cd1-4f0f-a93e-d27995a2146a_4_0 inf ms on 259x170, CAAnimationGroup group-99f357c5-604b-4f96-8003-2e44c4b50f8d_4_0 inf ms on 248x344, CAAnimationGroup group-404973bd-b231-45e1-af56-5f8551d635cb_4_0 inf ms on 248x344, CAAnimationGroup group-051bccc5-fc05-42b4-bfbb-dbb40878ffb3_4_0 inf ms on 414x509, CAAnimationGroup group-c7f449bd-c53d-40ab-b067-3023e6cca379_4_0 inf ms on 414x509
+gen1recomp--red (game)
+   frames, ms apart: 12 219 253 177 245 292 21 10 17 17 17 16 17 16 18 17 17 16 16 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 16 18 16 17 16 17 17 16 17 16 17 17 17 16 17 17 16 17 17 17 16 17 16 17 17 16 17 17 16 17
+   right after the click: 
+   two frames later: CAAnimationGroup group-88cdfd92-c1e2-40a4-a8d2-79ec6f647afe_4_0 inf ms on 312x411, CAAnimationGroup group-16c054cd-b510-4d9d-84f9-8ea8a8bb8cc5_4_0 inf ms on 312x411, CAAnimationGroup group-543ead8d-b25e-433d-8a5f-e623dd7ddded_4_0 inf ms on 253x348, CAAnimationGroup group-7dd0c454-c89b-4596-8fc4-310ab148831f_4_0 inf ms on 253x348, CAAnimationGroup group-8122c171-7835-4ff2-9bac-47cdc7ad2fba_4_0 inf ms on 414x509, CAAnimationGroup group-b14bc1c1-f11f-4e5b-b83d-e4615be0bb40_4_0 inf ms on 414x509
+gen1recomp--blue (game)
+   frames, ms apart: 8 161 78 354 78 159 17 130 111 5 16 18 16 16 17 17 16 17 17 16 17 17 16 17 18 17 16 17 15 17 17 16 17 17 16 17 17 16 17 17 17 16 17 16 17 17 17 17 16 17 16 17 16 17 17 17 16 17 16 17 17 16 17 17 18 17 15 16 17 17 16 17 17 16 17
+   right after the click: 
+   two frames later: CAAnimationGroup group-eefa33d0-076f-4472-8e03-5c3707ef67eb_4_0 inf ms on 312x412, CAAnimationGroup group-df93e17e-bc4a-4247-a7a4-6ba5d1d60781_4_0 inf ms on 312x412, CAAnimationGroup group-7c3dbb9c-868e-435c-9dce-56354245efc6_4_0 inf ms on 254x350, CAAnimationGroup group-77a33d11-74b8-480b-8678-afc728830057_4_0 inf ms on 254x350, CAAnimationGroup group-d67e2d98-db92-49a3-9cc4-83b0906d1f28_4_0 inf ms on 414x509, CAAnimationGroup group-e693ad1b-8bc3-4ab4-a51b-c26df9ce3dae_4_0 inf ms on 414x509
+gen1recomp--yellow (game)
+   frames, ms apart: 3 121 75 147 188 178 230 123 7 18 18 16 16 17 16 17 17 15 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 17 16 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17 16 17 17
+   right after the click: 
+   two frames later: CAAnimationGroup group-46541a06-be4b-4309-af2c-2c3bfa8ddba7_4_0 inf ms on 314x413, CAAnimationGroup group-c5458ef6-0ea9-4e37-a7c6-6e71c0a1e0cc_4_0 inf ms on 314x413, CAAnimationGroup group-c9b5ead8-e450-483e-b75e-a1611e693ba4_4_0 inf ms on 255x349, CAAnimationGroup group-57035795-7ef2-4a59-87a3-364a1d6b2c33_4_0 inf ms on 255x349, CAAnimationGroup group-b30a75c4-775a-4d61-b0c1-e3a1cb612947_4_0 inf ms on 414x509, CAAnimationGroup group-abfb4470-ecb2-4b9b-9a8a-38f25d481c40_4_0 inf ms on 414x509

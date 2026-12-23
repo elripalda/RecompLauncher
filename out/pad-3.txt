@@ -1,0 +1,6 @@
+-- trying with (
+)
+configured
+made <GCVirtualController: 0x1022b9ae0>
+virtual controller: (null) <GCController 0x102118500 'Touch Controller'/'Touch Controller'>
+controllers 0, (null) (null)

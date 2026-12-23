@@ -1,0 +1,33 @@
+508.225 as it was, 2 frames (before the block): CAAnimationGroup group-c5fbd773-71e0-4263-9372-aae0addff460_4_0 inf ms; CAAnimationGroup group-e830c11c-8ba2-4b92-9d72-8a282cb01d41_4_0 inf ms; at x 35 scale 1.06
+509.127 as it was, 2 frames (after): CAAnimationGroup group-c5fbd773-71e0-4263-9372-aae0addff460_4_0 inf ms; CAAnimationGroup group-e830c11c-8ba2-4b92-9d72-8a282cb01d41_4_0 inf ms; at x 195 scale 1.29
+510.942 1 frame and a task (before the block): NOTHING moves by itself
+511.837 1 frame and a task (after): CAAnimationGroup group-dcac619c-95d6-48ac-8ce5-e915e3af4b68_4_0 inf ms; CAAnimationGroup group-99f60c97-2da1-49c4-b245-e2ffda7a7ea5_4_0 inf ms; at x 191 scale 1.28
+513.651 2 frames and a task (before the block): CAAnimationGroup group-c7a46919-ddbb-4856-acf4-b18ddebb5e80_4_0 inf ms; CAAnimationGroup group-8b302c2e-7d7b-4b63-b0b6-209981a14ee0_4_0 inf ms; at x 13 scale 1.02
+514.551 2 frames and a task (after): CAAnimationGroup group-c7a46919-ddbb-4856-acf4-b18ddebb5e80_4_0 inf ms; CAAnimationGroup group-8b302c2e-7d7b-4b63-b0b6-209981a14ee0_4_0 inf ms; at x 192 scale 1.28
+516.402 ready, 2 frames and a task (before the block): CAAnimationGroup group-70ac287c-c495-40d3-bb24-8a5ecadca255_4_0 inf ms; CAAnimationGroup group-0f18a097-00b4-46a0-abf4-fca22371d2f0_4_0 inf ms; at x 35 scale 1.06
+517.301 ready, 2 frames and a task (after): CAAnimationGroup group-70ac287c-c495-40d3-bb24-8a5ecadca255_4_0 inf ms; CAAnimationGroup group-0f18a097-00b4-46a0-abf4-fca22371d2f0_4_0 inf ms; at x 195 scale 1.29
+519.168 4 frames (before the block): CAAnimationGroup group-7351eb11-d1ec-43ad-a242-2fa6695a6698_4_0 inf ms; CAAnimationGroup group-8a8febcc-ddad-444c-81a2-dc02ccc9cf1f_4_0 inf ms; at x 63 scale 1.11
+520.068 4 frames (after): CAAnimationGroup group-7351eb11-d1ec-43ad-a242-2fa6695a6698_4_0 inf ms; CAAnimationGroup group-8a8febcc-ddad-444c-81a2-dc02ccc9cf1f_4_0 inf ms; at x 199 scale 1.29
+521.885 no perspective, 2 frames (before the block): CAAnimationGroup group-a2d048f7-70b9-4b4a-a456-d9800113ffa5_4_0 inf ms; CAAnimationGroup group-22e03c4d-4ea1-4a2a-8a70-85a6c992e0c7_4_0 inf ms; at x 12 scale 1.02
+522.784 no perspective, 2 frames (after): CAAnimationGroup group-a2d048f7-70b9-4b4a-a456-d9800113ffa5_4_0 inf ms; CAAnimationGroup group-22e03c4d-4ea1-4a2a-8a70-85a6c992e0c7_4_0 inf ms; at x 192 scale 1.28
+524.602 no perspective, ready (before the block): CAAnimationGroup group-0922af37-805f-42dc-b47a-b041aed73bdc_4_0 inf ms; CAAnimationGroup group-89d25a78-a3be-4bdd-98fd-6db52d937606_4_0 inf ms; at x 15 scale 1.03
+525.501 no perspective, ready (after): CAAnimationGroup group-0922af37-805f-42dc-b47a-b041aed73bdc_4_0 inf ms; CAAnimationGroup group-89d25a78-a3be-4bdd-98fd-6db52d937606_4_0 inf ms; at x 192 scale 1.28
+527.318 css, 2 frames (before the block): CAAnimationGroup group-aaf9d883-d157-4e1a-9c65-befef81ab852_4_0 inf ms; CAAnimationGroup group-27e7fea6-b997-475c-a460-284c43e2dd6f_4_0 inf ms; at x 14 scale 1.03
+528.219 css, 2 frames (after): CAAnimationGroup group-aaf9d883-d157-4e1a-9c65-befef81ab852_4_0 inf ms; CAAnimationGroup group-27e7fea6-b997-475c-a460-284c43e2dd6f_4_0 inf ms; at x 193 scale 1.28
+530.037 as it was, 2 frames (before the block): CAAnimationGroup group-06763bd6-418e-4a8e-b1ea-3887fd6379ce_4_0 inf ms; CAAnimationGroup group-6ce54582-0bbe-4a4d-bd20-327ad5b8090c_4_0 inf ms; at x 14 scale 1.03
+530.935 as it was, 2 frames (after): CAAnimationGroup group-06763bd6-418e-4a8e-b1ea-3887fd6379ce_4_0 inf ms; CAAnimationGroup group-6ce54582-0bbe-4a4d-bd20-327ad5b8090c_4_0 inf ms; at x 192 scale 1.28
+532.743 1 frame and a task (before the block): NOTHING moves by itself
+533.644 1 frame and a task (after): CAAnimationGroup group-d77379ce-bd1f-4571-9872-8dd4175062ff_4_0 inf ms; CAAnimationGroup group-72a37d4b-f5fd-4205-a176-84f4b3be98e3_4_0 inf ms; at x 191 scale 1.28
+535.469 2 frames and a task (before the block): CAAnimationGroup group-4d59ffb0-0541-4ec3-abc8-344b6ba8e2b6_4_0 inf ms; CAAnimationGroup group-2c140271-1cc7-45c4-a2f9-f9962f63ef44_4_0 inf ms; at x 20 scale 1.04
+536.368 2 frames and a task (after): CAAnimationGroup group-4d59ffb0-0541-4ec3-abc8-344b6ba8e2b6_4_0 inf ms; CAAnimationGroup group-2c140271-1cc7-45c4-a2f9-f9962f63ef44_4_0 inf ms; at x 193 scale 1.28
+538.189 ready, 2 frames and a task (before the block): CAAnimationGroup group-00a6fd09-37bc-4f6f-8c7d-b958733a2afb_4_0 inf ms; CAAnimationGroup group-ff91235d-c531-4fee-bad9-2dcef178b4f4_4_0 inf ms; at x 19 scale 1.03
+539.087 ready, 2 frames and a task (after): CAAnimationGroup group-00a6fd09-37bc-4f6f-8c7d-b958733a2afb_4_0 inf ms; CAAnimationGroup group-ff91235d-c531-4fee-bad9-2dcef178b4f4_4_0 inf ms; at x 193 scale 1.28
+540.969 4 frames (before the block): CAAnimationGroup group-5c0be9f0-9799-4594-9b90-e828d15c1e1b_4_0 inf ms; CAAnimationGroup group-50eafff1-76b8-4829-9839-b60005dc7efd_4_0 inf ms; at x 72 scale 1.12
+541.869 4 frames (after): CAAnimationGroup group-5c0be9f0-9799-4594-9b90-e828d15c1e1b_4_0 inf ms; CAAnimationGroup group-50eafff1-76b8-4829-9839-b60005dc7efd_4_0 inf ms; at x 201 scale 1.29
+543.685 no perspective, 2 frames (before the block): CAAnimationGroup group-5e750b3e-1e79-407c-b4c7-6c1d9a11841b_4_0 inf ms; CAAnimationGroup group-0122ac1c-98b9-4885-bcb5-227e6a92343d_4_0 inf ms; at x 15 scale 1.03
+544.586 no perspective, 2 frames (after): CAAnimationGroup group-5e750b3e-1e79-407c-b4c7-6c1d9a11841b_4_0 inf ms; CAAnimationGroup group-0122ac1c-98b9-4885-bcb5-227e6a92343d_4_0 inf ms; at x 193 scale 1.28
+546.420 no perspective, ready (before the block): CAAnimationGroup group-df304f4d-08de-4523-8b66-4734e2f7f5b1_4_0 inf ms; CAAnimationGroup group-3232c730-e4bd-4d7f-be19-590968ea7413_4_0 inf ms; at x 35 scale 1.06
+547.319 no perspective, ready (after): CAAnimationGroup group-df304f4d-08de-4523-8b66-4734e2f7f5b1_4_0 inf ms; CAAnimationGroup group-3232c730-e4bd-4d7f-be19-590968ea7413_4_0 inf ms; at x 195 scale 1.29
+549.152 css, 2 frames (before the block): CAAnimationGroup group-65b36f9b-7cae-4034-a5c9-260e568423f1_4_0 inf ms; CAAnimationGroup group-10dbfda6-c4be-4a99-965f-1e79166f2080_4_0 inf ms; at x 26 scale 1.05
+550.052 css, 2 frames (after): CAAnimationGroup group-65b36f9b-7cae-4034-a5c9-260e568423f1_4_0 inf ms; CAAnimationGroup group-10dbfda6-c4be-4a99-965f-1e79166f2080_4_0 inf ms; at x 194 scale 1.29
+551.155 END: NOTHING moves by itself
