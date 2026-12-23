@@ -39,6 +39,7 @@ typedef NS_ENUM(NSInteger, RLWhere) { RLPlaying, RLPaused, RLLeaving };
 @interface RLMenu : NSObject
 @property (class, nonatomic, readonly) BOOL open;
 + (void)openFor:(GCController *)pad;
++ (void)readyFor:(GCController *)pad;
 + (void)close;
 // The game is leaving the screen: nothing to animate or to tell it.
 + (void)drop;

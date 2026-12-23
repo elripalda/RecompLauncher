@@ -265,6 +265,7 @@ async function main() {
     // The whole log is far too long to read: what it says about starts, ends and errors is.
     const lines = fs.readFileSync(all, 'utf8');
     fs.writeFileSync(path.join(out, 'log.txt'), lines.split('\n').filter((l) => /\[(RL|LC\w*)\]| [EF] +Host\[|FrontBoard:Process\]|SpringBoard:Workspace\]|request to open/.test(l)).join('\n'));
+    for (const l of lines.split('\n').filter((l) => /menu opened:/.test(l))) say(l);
     fs.writeFileSync(all + '.gz', zlib.gzipSync(lines));
     fs.rmSync(all);
     const reports = path.join(os.homedir(), 'Library', 'Logs', 'DiagnosticReports');
@@ -310,7 +311,7 @@ function colorOf(file) {
   return [b[at + 2], b[at + 1], b[at]];
 }
 async function menuOver(game) {
-  const p = await play(game, { menu: MENU, total: 5400 });
+  const p = await play(game, { menu: game === 'turned' ? { ...MENU, ahead: 'yes' } : MENU, total: 5400 });
   if (!check(p.drew, `${game} starts, for its menu`, p.text)) return;
   let from = 0;
   const heard = () => said(game).slice(from);
@@ -340,7 +341,7 @@ async function menuOver(game) {
   await make('hold view');
   await wait(2500);
   say(`        ${game} as its menu opens: ${await longest()} for a frame`);
-  watch.kill();
+  await new Promise((done) => { watch.on('exit', done); setTimeout(done, 25000); });
   shot(`${game}-menu`);
   check(heard().includes('paused\n'), 'holding View opens the menu, and the game is paused', heard());
   await make('free view', 'tap down');

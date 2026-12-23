@@ -54,6 +54,27 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
     return made;
 }
 
+static void steps(GCExtendedGamepad *pad, NSString *where) {
+    double t[8]; int n = 0;
+    t[n++] = CACurrentMediaTime();
+    NSString *name = pad.buttonA.sfSymbolsName;
+    t[n++] = CACurrentMediaTime();
+    UIImageSymbolConfiguration *look = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold];
+    UIImage *a = [UIImage systemImageNamed:@"play.fill" withConfiguration:look];
+    t[n++] = CACurrentMediaTime();
+    UIImage *b = [UIImage systemImageNamed:@"camera.viewfinder" withConfiguration:look], *c = [UIImage systemImageNamed:@"xmark" withConfiguration:look];
+    t[n++] = CACurrentMediaTime();
+    NSAttributedString *d = keys(@[pad.buttonA, pad.buttonB], 20);
+    t[n++] = CACurrentMediaTime();
+    UIImage *e = [UIImage imageNamed:@"LaunchMark" inBundle:RLGuest.launcher withConfiguration:nil];
+    t[n++] = CACurrentMediaTime();
+    NSString *f = [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
+    t[n++] = CACurrentMediaTime();
+    CGSize g = [@"Resume" sizeWithAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold] }];
+    t[n++] = CACurrentMediaTime();
+    NSLog(@"[RL] menu opened: %@: name %.0f, symbol %.0f, more %.0f, keys %.0f, mark %.0f, clock %.0f, font %.0f ms (%@ %d %f)", where, (t[1] - t[0]) * 1e3, (t[2] - t[1]) * 1e3, (t[3] - t[2]) * 1e3, (t[4] - t[3]) * 1e3, (t[5] - t[4]) * 1e3, (t[6] - t[5]) * 1e3, (t[7] - t[6]) * 1e3, name, a && b && c && d && e && f, g.width);
+}
+
 // ---- One of its three choices
 
 @interface RLChoice : UIControl
@@ -260,19 +281,30 @@ static RLMenuView *shown;
 + (void)openFor:(GCController *)controller {
     UIWindow *window = RLGuest.window;
     if (shown || !window || !word(@"resume").length) return;
+    if (!word(@"ahead").length) steps(controller.extendedGamepad, @"as it opens");
+    double t0 = CACurrentMediaTime();
     RLMenuView *view = [[RLMenuView alloc] initWithFrame:window.bounds pad:controller.extendedGamepad];
+    double t1 = CACurrentMediaTime();
     shown = view;
     view.at = 0;
     [RLPads take];
     [RLGuest tellGame:RLPaused];
     [window addSubview:view];
     [view layoutIfNeeded];
+    double t4 = CACurrentMediaTime();
+    dispatch_async(dispatch_get_main_queue(), ^{ NSLog(@"[RL] menu opened: made %.0f, the rest %.0f, drawn %.0f ms", (t1 - t0) * 1e3, (t4 - t1) * 1e3, (CACurrentMediaTime() - t4) * 1e3); });
     view.alpha = 0;
     view.panel.transform = CGAffineTransformMakeTranslation(-40, 0);
     [UIView animateWithDuration:.24 delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction animations:^{
         view.alpha = 1;
         view.panel.transform = CGAffineTransformIdentity;
     } completion:nil];
+}
+
++ (void)readyFor:(GCController *)controller {
+    if (!word(@"ahead").length) return;
+    GCExtendedGamepad *pad = controller.extendedGamepad;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ steps(pad, @"ahead"); });
 }
 
 + (void)close {

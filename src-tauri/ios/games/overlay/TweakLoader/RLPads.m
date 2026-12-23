@@ -125,10 +125,12 @@ static void hush(GCController *controller) {
 
 + (void)changed {
     BOOL any = NO;
+    GCController *first = nil;
     for (GCController *controller in GCController.controllers) {
         GCExtendedGamepad *pad = controller.extendedGamepad;
         if (!pad) continue;
         any = YES;
+        if (!first) first = controller;
         // iOS has its own use for holding this button (it saves a clip of the game).
         pad.buttonOptions.preferredSystemGestureState = GCSystemGestureStateDisabled;
     }
@@ -136,6 +138,7 @@ static void hush(GCController *controller) {
     [timer invalidate];
     timer = nil;
     if (!any) return [RLMenu close];
+    [RLMenu readyFor:first];
     timer = [NSTimer timerWithTimeInterval:1 / 30. target:self selector:@selector(look) userInfo:nil repeats:YES];
     timer.tolerance = .008;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
