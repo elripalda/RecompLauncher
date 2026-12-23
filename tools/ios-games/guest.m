@@ -139,6 +139,9 @@ static void begin(UIWindow *window) {
     window.rootViewController = [Page new];
     [window makeKeyAndVisible];
     surroundings();
+    int covers = 0;
+    for (UIView *view in window.subviews) covers += view.layer.zPosition == 10000;
+    say([NSString stringWithFormat:@"covered %d", covers]);
     // The test asks for these with a file: there's no hand to tap with.
     [NSTimer scheduledTimerWithTimeInterval:.3 repeats:YES block:^(NSTimer *t) {
         NSString *ask = [docs() stringByAppendingPathComponent:@"do.txt"];

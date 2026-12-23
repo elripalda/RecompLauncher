@@ -444,6 +444,7 @@ static RLGames *picking;
         if ([args[@"total"] isKindOfClass:NSNumber.class]) note[@"total"] = args[@"total"];
         [NSFileManager.defaultManager removeItemAtPath:sessionFile() error:nil];
         [note writeToFile:launchFile() atomically:YES];
+        RLKeepMark();
         NSUserDefaults *own = NSUserDefaults.standardUserDefaults;
         [own removeObjectForKey:@"error"];
         [own setObject:[game stringByAppendingPathExtension:@"app"] forKey:@"selected"];
@@ -456,8 +457,11 @@ static RLGames *picking;
         // launch screen iOS opens the game with.
         dispatch_queue_t main = dispatch_get_main_queue();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 450 * NSEC_PER_MSEC), main, ^{
-            RLCover(topPage().view.window, NSBundle.mainBundle, .22);
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 280 * NSEC_PER_MSEC), main, ^{ [LCSharedUtils launchToGuestAppWithClassicMode:0]; });
+            RLCover(topPage().view.window, .22);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 280 * NSEC_PER_MSEC), main, ^{
+                RLForgetPicture();
+                [LCSharedUtils launchToGuestAppWithClassicMode:0];
+            });
             // iOS never answered: the game is picked, so the next tap on the launcher's icon starts it.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), main, ^{ exit(0); });
         });

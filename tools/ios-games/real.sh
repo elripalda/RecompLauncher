@@ -2,7 +2,8 @@
 # Gets a few games of the Catalog's from their own releases, for test.cjs to play:
 #   real.sh <new folder>
 # One of each kind of game there is: different engines, sizes, and ways to draw. A release that's
-# gone or renamed is said and left out: the test is about the launcher, not about them.
+# gone or renamed is said and left out: the test is about the launcher, not about them. SpeedBreaker isn't
+# one of them: it hangs a Mac's whole simulator, on its own too, and nothing after it could be tested.
 set -euo pipefail
 mkdir "$1" || { echo "The games go into a folder that isn't there yet." >&2; exit 1; }
 out="$(cd "$1" && pwd)"
@@ -14,7 +15,6 @@ gen2recomped UNDERdecoded/Gen2Recomped v0.8.75 Gen2Recomped-*-ios.ipa
 devilutionx diasurgical/DevilutionX 1.5.5 devilutionx-iOS.ipa
 techmino 26F-Studio/Techmino v0.17.14 Techmino_iOS.ipa
 opentyrian wlfn1116/OpenTyrian2000-Engaged 1.5.3 OpenTyrian2000-Engaged-iOS.ipa
-speedbreaker SpeedBreakerProject/speedbreaker v0.2.8 SpeedBreaker-*-ios.ipa
 downhill skuza-oss/downhill-revived v0.8.13 DownhillRevived-*-ios-experimental.ipa
 dkr ThatGuyMcd/DKR-R Version1.0.8 DKR-R-1.0.8-iOS-arm64.ipa
 melee 999sian/melee-pc v0.4.2 Melee-iOS-arm64.ipa

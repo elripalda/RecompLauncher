@@ -14,8 +14,6 @@ typedef NS_ENUM(NSInteger, RLWhere) { RLPlaying, RLPaused, RLLeaving };
 // Seconds played since it started. 0 while the game isn't on the screen.
 @property (class, nonatomic, readonly) double playing;
 @property (class, nonatomic, readonly) UIWindow *window;
-// The launcher's own files, while NSBundle.mainBundle is the game.
-@property (class, nonatomic, readonly) NSBundle *launcher;
 + (void)tellGame:(RLWhere)where;
 // A short message at the top of the game, and taking away whatever is there.
 + (void)say:(NSString *)text;

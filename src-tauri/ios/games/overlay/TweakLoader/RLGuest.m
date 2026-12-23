@@ -68,7 +68,7 @@ static void show(NSString *text, BOOL button, double secs) {
     pill.clipsToBounds = YES;
     pill.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIImage *mark = [UIImage imageNamed:@"LaunchMark" inBundle:RLGuest.launcher withConfiguration:nil];
+    UIImage *mark = RLMark();
     UIImageView *icon = [[UIImageView alloc] initWithImage:mark];
     icon.contentMode = UIViewContentModeScaleAspectFit;
     icon.hidden = !mark;
@@ -116,6 +116,38 @@ static void show(NSString *text, BOOL button, double secs) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ hide(weak); });
 }
 
+// The launch screen goes on over the game's first moments, which are often black, white or turning the
+// screen, and then fades into it. On every window the game opens with, from its first frame: many show
+// one of their own first. Nil once the game has the screen.
+static NSMutableArray<UIView *> *covers;
+
+static void coverNew(UIWindow *window) {
+    // Above the status bar are iOS's own: the keyboard, its alerts.
+    if (!covers || window.windowLevel >= UIWindowLevelStatusBar || [window isKindOfClass:NSClassFromString(@"UITextEffectsWindow")]) return;
+    UIView *cover = RLCover(window, 0);
+    cover.userInteractionEnabled = NO;
+    // A game that never lets go of the app's main thread still gets the screen.
+    CABasicAnimation *anyway = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    anyway.fromValue = @1;
+    anyway.toValue = @0;
+    anyway.beginTime = CACurrentMediaTime() + 8;
+    anyway.duration = .35;
+    anyway.fillMode = kCAFillModeForwards;
+    anyway.removedOnCompletion = NO;
+    [cover.layer addAnimation:anyway forKey:@"anyway"];
+    [covers addObject:cover];
+}
+
+static void uncover(void) {
+    NSArray<UIView *> *all = covers;
+    covers = nil;
+    [UIView animateWithDuration:.35 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        for (UIView *cover in all) cover.alpha = 0;
+    } completion:^(BOOL done) {
+        for (UIView *cover in all) [cover removeFromSuperview];
+    }];
+}
+
 // iOS's own words to an app, said by us: to its scene when it has one, else to the app, and to
 // whoever listens for them.
 static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationName sceneNote) {
@@ -137,7 +169,6 @@ static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationN
 
 + (NSDictionary *)launch { return launch; }
 + (double)playing { return since ? played + now() - since : 0; }
-+ (NSBundle *)launcher { return NSUserDefaults.lcMainBundle; }
 
 + (UIWindow *)window {
     UIWindow *window = nil;
@@ -170,9 +201,12 @@ static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationN
     lookAtWay();
     note(@"quit");
     over = YES;
-    RLCover(self.window, self.launcher, .2);
+    RLCover(self.window, .2);
     // Nothing is picked to play, so the app that opens is the launcher.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 260 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithClassicMode:0]; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 260 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        RLForgetPicture();
+        [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithClassicMode:0];
+    });
 }
 
 + (void)keepLink:(NSURL *)url {
@@ -189,11 +223,8 @@ static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationN
     // a big one can take a while to get there.
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        // The launch screen goes on over the game's first moments, which are often black or turning the
-        // screen, and then fades into it.
-        UIView *cover = RLCover(self.window, self.launcher, 0);
-        cover.userInteractionEnabled = NO;
-        [UIView animateWithDuration:.35 delay:.5 options:UIViewAnimationOptionCurveEaseOut animations:^{ cover.alpha = 0; } completion:^(BOOL done) { [cover removeFromSuperview]; }];
+        // From when the game answers again: most load on the app's main thread first.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ uncover(); });
         if (launch[@"menu"]) [RLPads watch];
         if (![launch[@"hint"] length]) return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -224,6 +255,8 @@ static void tell(SEL app, NSNotificationName appNote, SEL scene, NSNotificationN
 
 + (void)ending { note(@"quit"); }
 
++ (void)opened:(NSNotification *)window { coverNew(window.object); }
+
 @end
 
 __attribute__((constructor))
@@ -235,8 +268,10 @@ static void RLGuestInit(void) {
     sessionPath = [library stringByAppendingPathComponent:@"rl-session.plist"];
     linkPath = [library stringByAppendingPathComponent:@"rl-link.txt"];
     note(@"start");
+    covers = [NSMutableArray new];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:RLGuest.class selector:@selector(active) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:RLGuest.class selector:@selector(opened:) name:UIWindowDidBecomeVisibleNotification object:nil];
     [center addObserver:RLGuest.class selector:@selector(inactive) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:RLGuest.class selector:@selector(away) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [center addObserver:RLGuest.class selector:@selector(ending) name:UIApplicationWillTerminateNotification object:nil];

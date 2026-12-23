@@ -2,6 +2,7 @@
 // Game. A view of the game's own window and not a window, which would answer for the game which way
 // the screen may turn. What it says comes from the launcher, in the player's language (ui/ios.js words).
 
+#import "../LiveContainer/RLCover.h"
 #import "RLGuest.h"
 
 static UIColor *rgb(int hex, double alpha) { return [UIColor colorWithRed:(hex >> 16 & 255) / 255. green:(hex >> 8 & 255) / 255. blue:(hex & 255) / 255. alpha:alpha]; }
@@ -33,7 +34,6 @@ static UILabel *text(NSString *is, UIFont *font, UIColor *color) {
 static UIImage *symbol(NSString *name) {
     return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]];
 }
-static UIImage *launchMark(void) { return [UIImage imageNamed:@"LaunchMark" inBundle:RLGuest.launcher withConfiguration:nil]; }
 static NSString *timeNow(void) { return [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]; }
 
 // A button of the controller as it looks on the one in the player's hands.
@@ -193,7 +193,7 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
 
 // RecompLauncher and the time, the game, and how long it's been played.
 - (UIView *)top {
-    UIImageView *mark = [[UIImageView alloc] initWithImage:launchMark()];
+    UIImageView *mark = [[UIImageView alloc] initWithImage:RLMark()];
     mark.contentMode = UIViewContentModeScaleAspectFit;
     [mark.widthAnchor constraintEqualToConstant:22].active = YES;
     [mark.heightAnchor constraintEqualToConstant:22].active = YES;
@@ -272,7 +272,7 @@ static RLMenuView *shown;
         for (NSString *icon in @[@"play.fill", @"camera.viewfinder", @"xmark"]) symbol(icon);
         if (pad.buttonOptions) keys(@[pad.buttonOptions, pad.rightShoulder], 15);
         keys(@[pad.buttonA, pad.buttonB], 20);
-        launchMark();
+        RLMark();
         timeNow();
     });
 }

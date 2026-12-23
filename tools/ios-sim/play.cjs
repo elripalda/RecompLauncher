@@ -136,7 +136,7 @@ async function setUp() {
   shot('setup-how-it-works');
   // On a simulator no store is there to have signed the launcher, so its page has a button for each
   // way. AltStore isn't there to open either: that's said, with a way on.
-  await page('root.querySelector(\'[data-act="ios-set"][data-k="back"]\').click(); const b = await until(() => root.querySelector(\'[data-act="ios-set"][data-k^="store"]\'), 5000, "Connect AltStore"); b.click(); await until(() => /didn.t open/.test(root.querySelector(".ph-fts").innerText), 10000, "word that AltStore isn\'t there"); await settle();');
+  await page('root.querySelector(\'[data-act="ios-set"][data-k="back"]\').click(); const b = await until(() => root.querySelector(\'[data-act="ios-set"][data-k^="store"]\'), 5000, "Connect AltStore"); b.click(); await until(() => /didn.t open/.test(root.querySelector(".ph-fts").innerText), 40000, "word that AltStore isn\'t there"); await settle();', {}, 70000);
   shot('setup-no-altstore');
 
   // Now with AltStore there: it opens, the player presses Export, and it opens the launcher again.

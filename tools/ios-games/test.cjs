@@ -287,6 +287,7 @@ async function play1(game) {
   check(t.includes(`/Documents/Data/Application/${game}\n`), 'its own home folder', t);
   check(t.includes(`resource words of ${game}\n`), 'its own files', t);
   check(t.includes('part Part.framework\n'), 'its own library', t);
+  check(t.includes('covered 1\n'), 'the launch screen is still over its first frame', t);
   check(t.includes('start 1\n'), 'and its own settings', t);
   if (game === 'older') check(t.includes('file a file the player added\n'), 'and the file the player added', t);
   if (game === 'turned') check(/drew \{\{0, 0\}, \{(\d+(?:\.\d+)?), (\d+(?:\.\d+)?)\}\}/.test(t) && Number(RegExp.$1) > Number(RegExp.$2), 'and is turned on its side', t);
