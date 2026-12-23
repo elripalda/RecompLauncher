@@ -60,7 +60,7 @@ If it shows a box instead of its window, the box says why:
 
 ## A game won't start
 
-1. Check the game's page. If it says **Setup Required**, do the steps under **How to Set Up** first.
+1. Read the recomp's README on the game's page. If the recomp needs something on your PC first, its README explains it.
 2. Make sure your copy of the game is the version the recomp asks for. The game's page says what it needs under **Before You Play**.
 3. Update your graphics driver.
 4. Try **Reinstall** from the game's page. Your saves stay.
