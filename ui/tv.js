@@ -2331,7 +2331,7 @@
       : info ? `<section class="tv-block"><h3>${esc(tf('About {title}', { title: info.title }))}</h3><p class="tv-about">${esc(info.text.split('\n\n')[0])}</p><p class="tv-src">${esc(t('From Wikipedia'))}</p></section>`
       : a.blurb && g ? `<section class="tv-block"><h3>${esc(t('About it'))}</h3><p class="tv-about">${esc(a.blurb)}</p></section>` : '';
     // The store's note on what it needs from the player (which copy, what the first start asks), as the desktop's page has it.
-    const needs = bootNote(a) ? `<section class="tv-block"><h3>${esc(t('What It Needs From You'))}</h3><div class="tv-panel" data-f data-key="g-needs"><p class="tv-about" dir="auto">${esc(bootNote(a))}</p></div></section>` : '';
+    const needs = bootNote(a) ? `<section class="tv-block"><h3>${esc(t('What It Needs From You'))}</h3><div class="tv-panel" data-f data-key="g-needs"><p class="tv-about tv-whole" dir="auto">${esc(bootNote(a))}</p></div></section>` : '';
     // Not installed yet: what the recomp is and who makes it come first; what it needs comes after.
     const devText = a.blurb || notesLine(a.description);
     const facts = storeFacts(a, fileScan);

@@ -52,3 +52,9 @@ for (const [view, src, name] of VIEWS.filter(([v]) => v !== 'the phone')) {
     assert.match(block(html), /^<div [^>]*\bdata-f\b/);
   });
 }
+
+test('Big Picture shows a long note whole', () => {
+  const html = draw(tv, 'pageGame', { id: 'g', name: 'Game', player_note: 'Pick your USA copy. '.repeat(80) });
+  assert.match(block(html), /<p class="tv-about tv-whole"/);
+  assert.match(ui('tv.css'), /^\.tv-about\.tv-whole\{[^}]*-webkit-line-clamp:none/m);
+});
