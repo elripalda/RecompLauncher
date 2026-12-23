@@ -111,11 +111,17 @@ fn setup(said: Option<&SetupEv>, id: String) -> Work {
 }
 
 fn installs(st: &App) -> Vec<Work> {
-    // One the player cancelled is on its way out already.
-    let live: Vec<String> = st.jobs.lock().unwrap().iter().filter(|(_, cancelled)| !cancelled.load(Ordering::Relaxed)).map(|(id, _)| id.clone()).collect();
+    let jobs: Vec<(String, bool)> = st.jobs.lock().unwrap().iter().map(|(id, cancelled)| (id.clone(), cancelled.load(Ordering::Relaxed))).collect();
     let seen = INSTALL_SEEN.lock().unwrap();
     let last = |id: &String| seen.as_ref().and_then(|m| m.get(id)).map(|(p, _)| (p.phase, p.done, p.total));
-    live.into_iter().map(|id| install(last(&id), id)).collect()
+    let ending = |(id, cancelled): &(String, bool)| *cancelled && cancel_stops(last(id).map(|(phase, ..)| phase));
+    jobs.into_iter().filter(|job| !ending(job)).map(|(id, _)| install(last(&id), id)).collect()
+}
+
+/// Cancel and Pause only stop an install up to the end of its download, its check included. One
+/// further along goes on to its end, so closing the launcher still cuts it short.
+fn cancel_stops(phase: Option<&str>) -> bool {
+    matches!(phase, None | Some("prepare" | "queued" | "download" | "verify"))
 }
 
 /// `last`: the phase it last said, and how much of how much is done.
@@ -210,6 +216,14 @@ mod tests {
         assert_eq!(found(&st, "unf-job").len(), 1);
         cancelled.store(true, Ordering::Relaxed);
         assert!(found(&st, "unf-job").is_empty());
+    }
+
+    #[test]
+    fn an_install_cancelled_after_its_download_goes_on() {
+        assert!(cancel_stops(Some("download")));
+        assert!(cancel_stops(Some("verify")));
+        assert!(!cancel_stops(Some("unpack")));
+        assert!(!cancel_stops(Some("swap")));
     }
 
     #[test]
