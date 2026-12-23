@@ -15,11 +15,11 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     S: { library: installed ? { p: {} } : {}, setup: {}, os: 'linux', setupJobs: {}, jobs: {} },
     status: () => state, esc: same, t: same, tf: same, tn: same,
     canSetUpAgain: () => false, newPrepOpts: () => [], wantTag: () => '', wantCount: () => 0,
-    isPackPage: () => pack, isSaved: () => false, turnkey: () => false, needsSetup: () => false,
+    isPackPage: () => pack, isSaved: () => false, turnkey: () => false,
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => [],
     withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
-    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', WRENCH: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
+    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
     ...more,
   };
   const run = new Function(...Object.keys(env), `${fn('actions')} return actions;`);
@@ -47,7 +47,7 @@ test('a pack that isn\'t installed: Install is its only main button, saved or no
   for (const isSaved of [() => false, () => true]) {
     const html = actionsFor('get', { isSaved })({ id: 'p' });
     assert.deepEqual(main(html), ['install', '[down]Install']);
-    assert.doesNotMatch(html, /pick-game|addlib|setupreq/, 'no Choose a Game or Add to Library beside it');
+    assert.doesNotMatch(html, /pick-game|addlib/, 'no Choose a Game or Add to Library beside it');
     assert.match(html, /data-act="have-it"/, 'Locate Installed stays, as in Big Picture');
   }
 });
