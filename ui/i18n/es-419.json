@@ -4243,5 +4243,6 @@
  "That mod needs too many others to install from here.": "Ese mod necesita demasiados otros para instalarlo desde aquí.",
  "That plugin doesn't add that mod store.": "Ese plugin no agrega esa tienda de mods.",
  "Update Plugins Automatically": "Actualizar los plugins automáticamente",
- "New versions install on their own. One that asks to do more waits for you.": "Las nuevas versiones se instalan solas. Una que pide hacer más te espera."
+ "New versions install on their own. One that asks to do more waits for you.": "Las nuevas versiones se instalan solas. Una que pide hacer más te espera.",
+ "This version isn't available right now. Try again later.": "Esta versión no está disponible en este momento. Vuelve a intentarlo más tarde."
 }

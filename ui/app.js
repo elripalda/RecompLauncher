@@ -4054,12 +4054,14 @@ function pinnedCard(id, inst, list, store) {
   const head = `<div class="k"><b>${esc(tf('You\'re on {tag}, picked by you', { tag: inst.tag }))}</b><span>${esc(t('Updates wait until you go back to the newest version.'))}</span></div>`;
   return `<div class="card pinned"><div class="set-row">${head}<button type="button" class="btn main" ${go} data-id="${esc(id)}">${esc(label)}</button></div></div>`;
 }
-// Where Go to the newest goes for the build that's installed: the store's version, unless
-// update_info said it has no build for it (a Linux build, when the store's version is Windows
-// only). Then the newest release that has one, pre-releases only for a game on one, as an install
-// with no version named picks. Until update_info answers, the store's version as before.
+// Where Go to the newest goes for the build that's installed: the version the store let out. When
+// update_info says that one has no build for it (`no_build`: a Linux build, when the store's
+// version is Windows only), nowhere: the version installed. For a game the store names no release
+// for, the newest release that has a build, pre-releases only for a game on one, as an install with
+// no version named picks. Until update_info answers, the store's version as before.
 function newestForBuild(id, inst, list, store) {
   const info = (S.updInfo || {})[id];
+  if (info && info.checked) return info.no_build ? inst.tag : store;
   const builds = info && Array.isArray(info.builds) ? info.builds : null;
   if (!store || !builds || builds.includes(store)) return store;
   const onPre = list.some((x) => x.prerelease && relKey(x.tag_name) === relKey(inst.tag));
@@ -4087,6 +4089,8 @@ function latestRel(a, list, inst) {
   const want = relKey(storeTag(a, inst) || a.version);
   const named = want ? list.find((x) => relKey(x.tag_name) === want) : null;
   if (named) return named.tag_name;
+  // The store let one out and it's gone: no other release is the latest in its place.
+  if (storeTag(a, inst)) return '';
   const stable = list.find((x) => !x.draft && !x.prerelease);
   return stable ? stable.tag_name : '';
 }
