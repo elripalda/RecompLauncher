@@ -213,6 +213,35 @@ pub fn take_certificate(app: &AppHandle, cert: String, password: String) {
     });
 }
 
+/// How long each part of an install took, for the trail (Copy Logs): "it takes longer sometimes" can
+/// be the project's server, the player's network or the iPhone itself, and only this tells which.
+#[cfg(any(target_os = "ios", test))]
+pub struct Took {
+    since: std::time::Instant,
+    parts: Vec<(&'static str, f64)>,
+}
+
+#[cfg(any(target_os = "ios", test))]
+impl Took {
+    #[cfg(target_os = "ios")]
+    pub fn new() -> Took {
+        Took { since: std::time::Instant::now(), parts: vec![] }
+    }
+
+    /// The part that just ended.
+    pub fn done(&mut self, what: &'static str) {
+        let secs = self.since.elapsed().as_secs_f64();
+        let before: f64 = self.parts.iter().map(|p| p.1).sum();
+        self.parts.push((what, secs - before));
+    }
+
+    fn line(&self, bytes: u64) -> String {
+        let all: f64 = self.parts.iter().map(|p| p.1).sum();
+        let parts: Vec<String> = self.parts.iter().map(|(what, secs)| format!("{what} {secs:.1}")).collect();
+        format!("{:.1} MB in {all:.1} s ({})", bytes as f64 / 1e6, parts.join(", "))
+    }
+}
+
 /// Keeps iOS from turning the screen off, and from stopping the launcher the moment it's left, while
 /// a game is being got.
 #[cfg(target_os = "ios")]
@@ -254,6 +283,8 @@ pub struct Pick {
     /// An older release the player picked: no update is offered over it.
     pub picked: bool,
     pub asset: Asset,
+    /// Counting since the install began.
+    pub took: Took,
 }
 
 /// Downloads the game, unpacks it, and has it signed and put in place. A new version that fails
@@ -261,7 +292,7 @@ pub struct Pick {
 #[cfg(target_os = "ios")]
 pub async fn install(app: &AppHandle, st: &App, id: &str, pick: Pick, cancel: Arc<AtomicBool>) -> Res<()> {
     let report = |p: Progress| crate::tell_install(app, p);
-    let Pick { entry, repo, tag, picked, asset } = pick;
+    let Pick { entry, repo, tag, picked, asset, mut took } = pick;
     let status = ask(app, "status", json!({})).await.map_err(Error::Msg)?;
     if status.get("certificate").and_then(Value::as_bool) != Some(true) {
         return Err(Error::Msg(SET_UP_FIRST.into()));
@@ -276,19 +307,20 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, pick: Pick, cancel: Ar
     }
     let _awake = Awake::new(app);
     let got = install::download(&st.http, &asset, &cache, id, cancel.clone(), &report).await?;
+    took.done("download");
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
     report(Progress::step(id, "unpack"));
     let staging = cache.join(format!("{}.unpacked", library::folder_name(id)));
     let _ = std::fs::remove_dir_all(&staging);
-    let done = place(app, id, str_of(&entry, "name"), &got.file, &staging, &report).await;
+    let done = place(app, id, str_of(&entry, "name"), &got.file, &staging, &report, &mut took).await;
     let _ = std::fs::remove_dir_all(&staging);
     let _ = std::fs::remove_file(&got.file);
     let answer = done?;
     let bundle = answer.get("bundle").and_then(Value::as_str).unwrap_or_default().to_string();
     let size = answer.get("size").and_then(Value::as_u64).unwrap_or(asset.size);
-    crate::trail::note(format!("Install {id} (iOS): {bundle} {tag} is in the launcher"));
+    crate::trail::note(format!("Install {id} (iOS): {bundle} {tag} is in the launcher, {}", took.line(asset.size)));
 
     let prev = st.lib.lock().unwrap().installed.get(id).cloned();
     let folder = st.lib.lock().unwrap().settings.library_dir.join(library::folder_name(id));
@@ -329,11 +361,13 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, pick: Pick, cancel: Ar
 
 /// Unpacks the `.ipa` (a zip) beside the download and gives it to the games part, one game at a time.
 #[cfg(target_os = "ios")]
-async fn place(app: &AppHandle, id: &str, name: &str, ipa: &Path, staging: &Path, report: &(dyn Fn(Progress) + Send + Sync)) -> Res<Value> {
+async fn place(app: &AppHandle, id: &str, name: &str, ipa: &Path, staging: &Path, report: &(dyn Fn(Progress) + Send + Sync), took: &mut Took) -> Res<Value> {
     let (from, to) = (ipa.to_path_buf(), staging.to_path_buf());
     tokio::task::spawn_blocking(move || install::unpack_ipa(&from, &to)).await.map_err(|e| Error::Msg(e.to_string()))??;
+    took.done("unpack");
     static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _one = ONE.lock().await;
+    took.done("wait its turn");
     report(Progress::new(id, "installing", 0, 0));
     let Some(games) = part(app) else { return Err(Error::Msg(NOT_PLACED.into())) };
     let (h, game) = (app.clone(), id.to_string());
@@ -342,10 +376,12 @@ async fn place(app: &AppHandle, id: &str, name: &str, ipa: &Path, staging: &Path
         let n = |k: &str| s.get(k).and_then(Value::as_u64).unwrap_or(0);
         crate::tell_install(&h, Progress::new(&game, "installing", n("done"), n("total")));
     };
-    games.run("install", args, step).await.map_err(|why| {
+    let answer = games.run("install", args, step).await.map_err(|why| {
         crate::trail::note(format!("Install {id} (iOS): {why}"));
         Error::Msg(sentence(&why).into())
-    })
+    });
+    took.done("sign and place");
+    answer
 }
 
 /// How many times a game says how to get back to the launcher, over all games.
@@ -447,6 +483,20 @@ async fn last(app: &AppHandle, st: &App) -> Res<Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_install_says_how_long_each_part_took() {
+        let took = Took { since: std::time::Instant::now(), parts: vec![("find", 0.42), ("download", 12.0), ("unpack", 1.04)] };
+        assert_eq!(took.line(17_250_000), "17.2 MB in 13.5 s (find 0.4, download 12.0, unpack 1.0)");
+    }
+
+    #[test]
+    fn each_part_of_an_install_is_timed_from_the_end_of_the_one_before() {
+        let from = std::time::Instant::now() - std::time::Duration::from_secs(10);
+        let mut took = Took { since: from, parts: vec![("find", 4.0)] };
+        took.done("download");
+        assert!((took.parts[1].1 - 6.0).abs() < 0.5, "{}", took.parts[1].1);
+    }
 
     #[test]
     fn a_certificate_link_gives_its_two_values_whole() {

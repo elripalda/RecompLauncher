@@ -114,6 +114,7 @@ pub async fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
 pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
     let report = |p: Progress| crate::tell_install(app, p);
     report(Progress::new(id, "prepare", 0, 0));
+    let mut took = ios_games::Took::new();
     let cat = crate::getting_ready(catalog::catalog(&st.http, &st.dir, false), &cancel).await?.data;
     let entry = catalog::app(&cat, id).ok_or_else(|| Error::Msg("This game isn't listed anymore.".into()))?.clone();
     let repo = str_of(&entry, "repo").to_string();
@@ -146,7 +147,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
             crate::trail::note(format!("Install {id} (iOS): {} isn't one of its own project's files", asset.name));
             return Err(Error::Msg("That file isn't in this recomp's own releases, so it wasn't downloaded.".into()));
         }
-        return ios_games::install(app, st, id, ios_games::Pick { entry, repo, tag, picked, asset }, cancel).await;
+        took.done("find");
+        return ios_games::install(app, st, id, ios_games::Pick { entry, repo, tag, picked, asset, took }, cancel).await;
     }
     let store = store_of(st);
     let link = catalog::ios_store_link(&store, &asset.browser_download_url);

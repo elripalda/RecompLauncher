@@ -326,6 +326,14 @@ pub async fn download(
     download_with_api(http, asset, dir, id, cancel, report, api).await
 }
 
+/// How long a server may say nothing before it's asked again, from where the download got to.
+/// An iPhone that was put away, or went from Wi-Fi to its own network, is left with a connection that
+/// never says another word, so there it's asked sooner, and later each time in case it's only slow.
+fn patience(usual: u64, tries: u32) -> Duration {
+    let secs = if cfg!(target_os = "ios") { (10 * tries as u64).min(usual) } else { usual };
+    Duration::from_secs(secs)
+}
+
 /// A download that couldn't connect, as the player sees it: named for the server that really
 /// failed (a project's link is often sent on to another server for the file), and written to the
 /// trail with its cause, so a report says which server and why without asking the player.
@@ -429,7 +437,7 @@ async fn download_with_api(
             }
             match tokio::time::timeout(Duration::from_millis(500), &mut send).await {
                 Ok(r) => break r,
-                Err(_) if started.elapsed() < Duration::from_secs(30) => continue,
+                Err(_) if started.elapsed() < patience(30, tries) => continue,
                 Err(_) if try_api(tries, &mut src, &mut by_api) => continue 'attempt,
                 Err(_) if tries < 4 => continue 'attempt,
                 Err(_) => return Err(Error::Msg(format!("{} isn't answering right now. Try again in a minute; the download carries on from where it got to.", site_of(&asset.browser_download_url)))),
@@ -508,8 +516,8 @@ async fn download_with_api(
             }
             let next = match tokio::time::timeout(Duration::from_millis(500), stream.next()).await {
                 Ok(n) => n,
-                Err(_) if quiet.elapsed() < Duration::from_secs(40) => continue,
-                // Nothing for 40 seconds: ask again from where it got to.
+                Err(_) if quiet.elapsed() < patience(40, tries) => continue,
+                // Nothing for that long: ask again from where it got to.
                 Err(_) if tries < 6 => { f.flush().await?; try_api(tries, &mut src, &mut by_api); continue 'attempt; }
                 Err(_) => return Err(Error::Msg(format!("The download of {} stopped. Press Install again; it carries on from where it got to.", asset.name))),
             };
