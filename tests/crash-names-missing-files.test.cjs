@@ -12,16 +12,18 @@ const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const block = (name) => app.match(new RegExp(`^const ${name} = [^]*?^};$`, 'm'))[0];
 const DLL_MISSING = -1073741515;
 
-// Presses one button of the crash window on Windows and gives what left the launcher: the text on
-// the clipboard, the address opened and the message sent.
+// Presses one button of the crash window on Windows, for a game with a log that Easy Setup set up,
+// and gives what left the launcher: the text on the clipboard, the address opened and the message
+// sent. `asked`: what the window asked the core.
 async function pressed(button, missing, code = DLL_MISSING) {
-  const out = { copied: '', opened: '', sent: '' };
-  let click;
-  const answers = { missing_files: missing, open_url: null, pc_specs: null };
+  const out = { copied: '', opened: '', sent: '', asked: [] };
+  let shown = '', click;
+  const answers = { missing_files: missing, recent_log: ['game.log', 'starting'] };
   const c = vm.createContext({
-    S: { library: { g: { name: 'Harbor', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os: 'windows', version: '1.0.0', arch: 'x64', looks: {}, homeDirs: { forms: [], names: [] } },
+    S: { library: { g: { name: 'Harbor', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os: 'windows', version: '1.0.0', arch: 'x64', looks: {}, easy: new Set(['g']), homeDirs: { forms: [], names: [] } },
     OS_NAME: { windows: 'Windows' },
     invoke: async (cmd, args) => {
+      out.asked.push(cmd);
       if (cmd === 'open_url') out.opened = decodeURIComponent(args.url).replace(/\+/g, ' ');
       if (cmd === 'send_report') out.sent = args.message;
       return answers[cmd] || null;
@@ -29,7 +31,7 @@ async function pressed(button, missing, code = DLL_MISSING) {
     navigator: { clipboard: { writeText: async (text) => { out.copied = text; } } },
     setTimeout: (f, ms) => setTimeout(f, ms).unref(),
     $: () => ({ value: 'It closed at the title screen.' }),
-    modal: (html, onClick) => { click = onClick; return {}; },
+    modal: (html, onClick) => { shown = html; click = onClick; return {}; },
     troubleshootModal() {}, toast() {}, fail(e) { throw e; },
     byId: () => ({ id: 'g', repo: 'dev/harbor' }), isServer: () => false, bootNote: () => '',
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
@@ -38,6 +40,7 @@ async function pressed(button, missing, code = DLL_MISSING) {
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
   vm.runInContext(`${lines}\n${block('ghCrashUrl')}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs: 0, started: 0 });
+  assert.ok(shown.includes(`data-x="${button}"`), `the window has the button ${button}`);
   await click({ dataset: { x: button } }, () => {});
   return out;
 }
@@ -69,5 +72,14 @@ test('with no name found the reports read as before', async () => {
 });
 
 test('another crash is not looked at for missing files', async () => {
-  assert.ok(!(await pressed('copy', missing, 1)).copied.includes('sound_mixer.dll'));
+  const { copied, asked } = await pressed('copy', missing, 1);
+  assert.ok(!copied.includes('sound_mixer.dll'));
+  assert.ok(!asked.includes('missing_files'));
+});
+
+// Nothing's missing then: a name beside "too old" would send its developer after the wrong file.
+test('a file that is too old isn\'t reported with the names of missing ones', async () => {
+  const { copied } = await pressed('copy', missing, -1073741511);
+  assert.ok(copied.includes('closed with code -1073741511'));
+  assert.ok(!copied.includes('sound_mixer.dll'));
 });

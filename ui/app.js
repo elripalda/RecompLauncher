@@ -11057,12 +11057,12 @@ async function crashModal(p) {
   // (then Visual C++ isn't what's missing, however often it's installed).
   let lacking = [];
   if (dll) { try { lacking = (await invoke('missing_files', { id: p.id })) || []; } catch (e) { lacking = []; } }
-  // Its developer can't do anything with "a DLL is missing" alone: the names go with it.
-  if (lacking.length) codeSent += ` (${lacking.join(', ')})`;
-  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
-  const low = lacking.map((d) => String(d).toLowerCase());
   // "Entry point not found": nothing's missing, a DLL is too old (almost always the Visual C++ runtime).
   const entryGone = [-1073741511, 3221225785].includes(Number(p.code));
+  // Its developer can't do anything with "a DLL is missing" alone: the names go with it.
+  if (lacking.length && !entryGone) codeSent += ` (${lacking.join(', ')})`;
+  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
+  const low = lacking.map((d) => String(d).toLowerCase());
   const dllVC = dll && (entryGone || !low.length || low.some((d) => /^(msvcp|vcruntime|concrt|vcomp|mfc1|vccorlib)/.test(d)));
   const dllDX = dll && !dllVC && low.some((d) => /^(d3dx9_|d3dx10_|d3dx11_|xinput1_3|x3daudio|xaudio2_7|d3dcompiler_4)/.test(d));
   let dllOwn = dll && !dllVC && !dllDX;
