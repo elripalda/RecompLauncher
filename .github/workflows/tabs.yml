@@ -43,9 +43,12 @@ jobs:
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" Perf.app; xcrun simctl install "$id" Probe.app
           wait_end() { for i in $(seq 1 "$2"); do grep -q END "$1" 2>/dev/null && return 0; sleep 1; done; echo "never ended: $1"; }
-          SIMCTL_CHILD_PAD=1 SIMCTL_CHILD_OUT="$PWD/out/pad.txt" xcrun simctl launch "$id" test.probe || true
-          wait_end out/pad.txt 60; xcrun simctl io "$id" screenshot out/pad.png || true
-          xcrun simctl terminate "$id" test.probe || true; sleep 2
+          for n in 1 2 3; do
+            SIMCTL_CHILD_PAD=$n SIMCTL_CHILD_OUT="$PWD/out/pad-$n.txt" xcrun simctl launch "$id" test.probe || true
+            wait_end "out/pad-$n.txt" 45; xcrun simctl io "$id" screenshot "out/pad-$n.png" || true
+            xcrun simctl terminate "$id" test.probe || true; sleep 2
+          done
+          cp "$HOME"/Library/Logs/DiagnosticReports/Probe* out/ 2>/dev/null || true
           xcrun simctl io "$id" recordVideo --codec=h264 --force out/cover.mp4 & rec=$!
           sleep 3
           SIMCTL_CHILD_OUT="$PWD/out/cover.txt" xcrun simctl launch "$id" test.probe || true
@@ -58,4 +61,4 @@ jobs:
         run: |
           git config user.name tryout; git config user.email tryout@users.noreply.github.com
           git checkout -q --orphan pics; git rm -rq --cached . ; git add -f out; git commit -qm "Results" out
-          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-${{ matrix.image }}"
+          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-pad-${{ matrix.image }}"

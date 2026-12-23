@@ -21,7 +21,8 @@ static void quietAll(GCControllerElement *e) {
 @interface Page : UIViewController <WKScriptMessageHandler> @end
 @implementation Page { WKWebView *web; GCVirtualController *virt; }
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskLandscapeRight; }
-- (void)viewDidLoad { [super viewDidLoad]; self.view.backgroundColor = UIColor.blackColor; if (getenv("PAD")) return [self pad]; [self page]; }
+- (void)viewDidLoad { [super viewDidLoad]; self.view.backgroundColor = UIColor.blackColor; if (!getenv("PAD")) [self page]; }
+- (void)viewDidAppear:(BOOL)a { [super viewDidAppear:a]; static BOOL once; if (!getenv("PAD") || once) return; once = YES; dispatch_after(dispatch_time(0, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self pad]; }); }
 - (void)page {
   WKWebViewConfiguration *c = [WKWebViewConfiguration new]; [c.userContentController addScriptMessageHandler:self name:@"anims"];
   web = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:c]; web.autoresizingMask = 18; web.scrollView.contentInsetAdjustmentBehavior = 2; [self.view addSubview:web];
@@ -34,8 +35,15 @@ static void quietAll(GCControllerElement *e) {
 }
 - (void)pad {
   who = [NSMutableDictionary new];
-  GCVirtualControllerConfiguration *c = [GCVirtualControllerConfiguration new]; c.elements = [NSSet setWithArray:@[GCInputButtonA, GCInputButtonB, GCInputLeftThumbstick, GCInputDirectionPad, GCInputRightShoulder, GCInputButtonOptions]];
-  virt = [[GCVirtualController alloc] initWithConfiguration:c]; [virt connectWithReplyHandler:^(NSError *e) { say([NSString stringWithFormat:@"virtual controller: %@ %@", e, self->virt.controller]); }];
+  NSArray *sets = @[@[GCInputButtonOptions], @[GCInputButtonMenu], @[]];
+  int from = atoi(getenv("PAD")) - 1; NSArray *more = sets[from];
+  @try {
+    say([NSString stringWithFormat:@"-- trying with %@", more]);
+    GCVirtualControllerConfiguration *c = [GCVirtualControllerConfiguration new]; c.elements = [NSSet setWithArray:[@[GCInputButtonA, GCInputButtonB, GCInputLeftThumbstick, GCInputDirectionPad, GCInputRightShoulder] arrayByAddingObjectsFromArray:more]];
+    if (@available(iOS 17.0, *)) c.hidden = YES;
+    say(@"configured"); virt = [[GCVirtualController alloc] initWithConfiguration:c]; say([NSString stringWithFormat:@"made %@", virt]);
+    [virt connectWithReplyHandler:^(NSError *e) { say([NSString stringWithFormat:@"virtual controller: %@ %@", e, self->virt.controller]); }];
+  } @catch (NSException *e) { say([NSString stringWithFormat:@"threw %@: %@", e.name, e.reason]); }
   dispatch_after(dispatch_time(0, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self tryPad]; });
 }
 - (NSString *)read:(GCExtendedGamepad *)p { reading = YES; NSString *s = [NSString stringWithFormat:@"stick y %.2f, dpad up %d down %d, A %d", p.leftThumbstick.yAxis.value, p.dpad.up.isPressed, p.dpad.down.isPressed, p.buttonA.isPressed]; reading = NO; NSString *g = [NSString stringWithFormat:@"stick y %.2f, dpad up %d down %d, A %d", p.leftThumbstick.yAxis.value, p.dpad.up.isPressed, p.dpad.down.isPressed, p.buttonA.isPressed]; return [NSString stringWithFormat:@"we read: %@ | the game: %@", s, g]; }
@@ -56,4 +64,5 @@ static void quietAll(GCControllerElement *e) {
 @implementation Scene - (void)scene:(UIScene *)s willConnectToSession:(UISceneSession *)e options:(UISceneConnectionOptions *)o { self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)s]; self.window.rootViewController = [Page new]; [self.window makeKeyAndVisible]; } @end
 @interface App : UIResponder <UIApplicationDelegate> @end
 @implementation App - (UISceneConfiguration *)application:(UIApplication *)a configurationForConnectingSceneSession:(UISceneSession *)s options:(UISceneConnectionOptions *)o { UISceneConfiguration *c = [[UISceneConfiguration alloc] initWithName:nil sessionRole:s.role]; c.delegateClass = Scene.class; return c; } @end
-int main(int c, char **v) { @autoreleasepool { return UIApplicationMain(c, v, nil, @"App"); } }
+static void threw(NSException *e) { say([NSString stringWithFormat:@"uncaught %@: %@ %@", e.name, e.reason, [[e.callStackSymbols subarrayWithRange:NSMakeRange(0, MIN(12, e.callStackSymbols.count))] componentsJoinedByString:@" | "]]); }
+int main(int c, char **v) { NSSetUncaughtExceptionHandler(threw); @autoreleasepool { return UIApplicationMain(c, v, nil, @"App"); } }
