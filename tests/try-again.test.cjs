@@ -105,3 +105,12 @@ test('Try again on a download this window never started asks as a new install do
   await d.again('example');
   assert.deepEqual(d.asked, ['example']);
 });
+
+test('Try again on an update still gets the one on offer when that changed before it failed', async () => {
+  const d = downloads({ library: { example: { tag: 'v1' } }, updates: { example: 'v2' } });
+  await d.c.updateGame('example');
+  d.S.updates.example = 'v3';
+  d.failed('example');
+  await d.again('example');
+  assert.deepEqual(plain(d.sent), [['install', { id: 'example', dir: null, tag: 'v3' }]]);
+});

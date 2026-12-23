@@ -9381,7 +9381,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
-  dlArgs(id, { id, dir: dir || null, tag: tag || null });
+  dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);
   try { await invoke('install', { id, dir: dir || null, tag: tag || null }); } catch (err) { delete S.jobs[id]; fail(err); render(true); }
 }
 // An update to the version the update check found (S.updates), by name: an install with no
@@ -9416,7 +9416,8 @@ function updateAllGames() {
   return ids;
 }
 // What each download was started with, so Resume and Try again go on with the same version and folder.
-function dlArgs(id, args) { (S.dlArgs = S.dlArgs || {})[id] = args; }
+// update: it's the update on offer, not a version or a build the player picked.
+function dlArgs(id, args, update = false) { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
 // Carries on a paused download from where it stopped (the part file is still there).
 function resumeDl(id) {
   const args = (S.dlArgs || {})[id] || { id, dir: null, tag: null };
@@ -12846,8 +12847,8 @@ onInstall(({ payload: p }) => {
     const name = byId(id)?.name || id;
     // The library isn't refreshed yet, so this still says whether it was here before this download.
     const wasInstalled = !!S.library[id];
-    // The update on offer, not a version or a build the player picked (Downloads' Try again).
-    p.update = wasInstalled && ((S.dlArgs || {})[id] || {}).tag === S.updates[id];
+    // Asked as it started: another version can be on offer by now (Downloads' Try again).
+    p.update = !!(S.dlUpdate || {})[id];
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       delete S.updates[id]; delete S.mods[id]; forgetSetup(id); loadNews();
