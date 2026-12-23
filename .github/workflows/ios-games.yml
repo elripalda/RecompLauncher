@@ -76,11 +76,11 @@ jobs:
       - name: Get a few real games
         env:
           GH_TOKEN: ${{ github.token }}
-        run: "true"
+        run: bash tools/ios-games/real.sh "$RUNNER_TEMP/real"
 
       - name: Play
         timeout-minutes: 45
-        run: node tools/ios-games/test.cjs --built "$RUNNER_TEMP/test" --out "$OUT"
+        run: node tools/ios-games/test.cjs --built "$RUNNER_TEMP/test" --out "$OUT" --games "$RUNNER_TEMP/real"
 
       - name: Publish the pictures and logs
         if: always()

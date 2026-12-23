@@ -9,15 +9,8 @@ mkdir "$1" || { echo "The games go into a folder that isn't there yet." >&2; exi
 out="$(cd "$1" && pwd)"
 
 games='
-dusklight TwilitRealm/dusklight v2.0.4 Dusklight-*-ios-arm64.ipa
 gen1recomp bryanthaboi/gen1recomp v0.4.18 gen1recomp++-*-ios.ipa
 gen2recomped UNDERdecoded/Gen2Recomped v0.8.75 Gen2Recomped-*-ios.ipa
-devilutionx diasurgical/DevilutionX 1.5.5 devilutionx-iOS.ipa
-techmino 26F-Studio/Techmino v0.17.14 Techmino_iOS.ipa
-opentyrian wlfn1116/OpenTyrian2000-Engaged 1.5.3 OpenTyrian2000-Engaged-iOS.ipa
-downhill skuza-oss/downhill-revived v0.8.13 DownhillRevived-*-ios-experimental.ipa
-dkr ThatGuyMcd/DKR-R Version1.0.8 DKR-R-1.0.8-iOS-arm64.ipa
-melee 999sian/melee-pc v0.4.2 Melee-iOS-arm64.ipa
 '
 
 get() { # id, repository, release, file

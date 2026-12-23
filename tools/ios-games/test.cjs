@@ -178,7 +178,7 @@ async function main() {
     await menuOver('newer', 'pad');
     await menuOver('turned', 'stick');
 
-    return;
+    return await realGames(path.resolve(arg('games')));
     let p = await play('older');
     check(p.text.includes('start 2\n'), "a game's settings are there the next time", p.text);
     // ---- Away and back: the button to the launcher
