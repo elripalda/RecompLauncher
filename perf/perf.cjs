@@ -91,6 +91,18 @@ async function one(name, v) {
   await page(S.STEPS[mode === 'full' ? 'full-bp-home' : 'big-picture'], {}, 60000).catch((e) => log('  opening: ' + e.message));
   await sleep(5000);
   log('size ' + JSON.stringify(await page('return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, scale: visualViewport.scale, nodes: document.getElementsByTagName("*").length };')));
+  if (v.filmCat) {
+    await page('await tvSection("discover"); await sleep(4000);', {}, 60000);
+    const go = 'const ids = [...document.querySelectorAll(".tv-stage:not(.leaving) [data-go-game]")].map((x) => x.dataset.goGame).filter((x, i, l) => x && l.indexOf(x) === i); const id = ids[args.i]; const t0 = performance.now(), at = []; let on = true; const tick = () => { at.push(Math.round(performance.now() - t0)); if (on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); const anims = []; const ask = (what) => webkit.messageHandlers.layers.postMessage(what); window.__layers = (x) => anims.push(x.asked + ": " + (x.anims || []).join(", ")); tvTap("[data-go-game=\'" + CSS.escape(id) + "\']", "cover"); ask("right after the click"); requestAnimationFrame(() => requestAnimationFrame(() => ask("two frames later"))); await sleep(2500); on = false; const from = at.filter((x) => x < 2200); await sleep(200); const r = { id, view: tvAt().view, frames: from.map((x, i) => x - (from[i - 1] || 0)).join(" "), anims }; tvBack(); await sleep(2500); return r;';
+    const file = path.join(out, `${tag}-${mode}.mp4`), rec = spawn('xcrun', ['simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', file], { stdio: 'ignore' });
+    await sleep(3000);
+    for (let i = 0; i < 4; i++) {
+      if (i === 2) { const p = procs(); for (const k of ['web', 'gpu', 'app']) if (p[k]) spawn('sudo', ['sample', String(p[k].pid), '3', '1', '-mayDie', '-file', path.join(path.resolve(out), `${tag}-${mode}-${k}.sample`)], { stdio: 'ignore' }); await sleep(500); }
+      try { const r = await page(go, { i }, 40000); log(`${r.id} (${r.view})\n   frames, ms apart: ${r.frames}\n   ${r.anims.join('\n   ')}`); } catch (e) { log('STOPPED: ' + e.message); }
+    }
+    rec.kill('SIGINT'); await sleep(4000);
+    return;
+  }
   const first = memory(procs()); log(`memory, Big Picture:     ${memLine(first)}`);
   for (const k of ['web', 'gpu', 'app']) log(`   ${k}: ${first[k + 'Top']}`);
   if (v.after) { log('after: ' + JSON.stringify(await page(v.after))); await sleep(2500); spawnSync('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=jpeg', path.join(out, `${tag}-${mode}-${name}-home.jpg`)], { timeout: 40000 }); }

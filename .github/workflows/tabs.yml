@@ -1,4 +1,4 @@
-name: In-game menu try-out
+name: Big Picture and controller try-out
 on:
   push:
     branches: [claude/project-thread-anblte-ios-tabtry]
@@ -10,29 +10,50 @@ concurrency:
 jobs:
   try:
     runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-15]
-    timeout-minutes: 45
+        image: [macos-15, macos-26, xcode-27]
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: claude/project-thread-anblte-ios-menu
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - name: Play
+      - name: The page
         run: |
-          x=$(node tools/ios-sim/xcode.cjs | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
+          set -eu
+          while read -r name sha; do [ -n "$name" ] || continue
+            mkdir -p "src/$name"; curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$sha" | tar xz -C "src/$name" --strip-components 1
+          done < perf/pages.txt
+      - name: Try
+        run: |
+          set -eu
+          first=$(ls src | head -1)
+          x=$(node "src/$first/tools/ios-sim/xcode.cjs" | node -p 'JSON.parse(require("fs").readFileSync(0)).app')
           sudo xcode-select -s "$x"; xcodebuild -version
-          bash src-tauri/ios/games/build.sh iphonesimulator "$RUNNER_TEMP/part-sim"
-          bash tools/ios-games/build.sh "$RUNNER_TEMP/part-sim/Frameworks" "$RUNNER_TEMP/test"
-          node tools/ios-games/test.cjs --built "$RUNNER_TEMP/test" --out "$RUNNER_TEMP/out"
+          arch=$(uname -m); mkdir -p Perf.app Probe.app out
+          cp perf/Info.plist Perf.app/; cp probe2/Info.plist probe2/cover.html Probe.app/
+          xcrun -sdk iphonesimulator clang -fmodules -fobjc-arc -w probe2/main.m -target "$arch-apple-ios16.4-simulator" -framework WebKit -framework GameController -o Probe.app/Probe
+          xcrun -sdk iphonesimulator swiftc -parse-as-library perf/main.swift -target "$arch-apple-ios16.4-simulator" -o Perf.app/Perf 2>/dev/null || xcrun -sdk iphonesimulator swiftc perf/main.swift -target "$arch-apple-ios16.4-simulator" -o Perf.app/Perf
+          codesign --force --sign - Perf.app; codesign --force --sign - Probe.app
+          ver=$(xcrun -sdk iphonesimulator --show-sdk-version)
+          rt=$(xcrun simctl list runtimes -j | node -e 'const r=JSON.parse(require("fs").readFileSync(0)).runtimes.filter(x=>x.isAvailable&&/iOS/.test(x.name)),v=process.argv[1].split(".")[0];const p=r.filter(x=>x.version.split(".")[0]===v).pop()||r.pop();console.error(p.name);console.log(p.identifier)' "$ver")
+          echo "$rt" > out/ios.txt
+          id=$(xcrun simctl create perf com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max "$rt")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" Perf.app; xcrun simctl install "$id" Probe.app
+          wait_end() { for i in $(seq 1 "$2"); do grep -q END "$1" 2>/dev/null && return 0; sleep 1; done; echo "never ended: $1"; }
+          SIMCTL_CHILD_PAD=1 SIMCTL_CHILD_OUT="$PWD/out/pad.txt" xcrun simctl launch "$id" test.probe || true
+          wait_end out/pad.txt 60; xcrun simctl io "$id" screenshot out/pad.png || true
+          xcrun simctl terminate "$id" test.probe || true; sleep 2
+          xcrun simctl io "$id" recordVideo --codec=h264 --force out/cover.mp4 & rec=$!
+          sleep 3
+          SIMCTL_CHILD_OUT="$PWD/out/cover.txt" xcrun simctl launch "$id" test.probe || true
+          wait_end out/cover.txt 90; sleep 1; kill -INT $rec; wait $rec || true
+          grep -v '^$' perf/plan.txt | while read -r name mode variants; do
+            perl -e "alarm 900; exec @ARGV" node perf/perf.cjs "src/$name" "$mode" out "$id" "$name" "$variants" </dev/null || true
+          done
       - name: Keep the results
         if: always()
         run: |
           git config user.name tryout; git config user.email tryout@users.noreply.github.com
-          rm -rf out; mkdir out; cp "$RUNNER_TEMP"/out/result.txt "$RUNNER_TEMP"/out/*.png "$RUNNER_TEMP"/out/*-menu-opens.txt out/ || true
-          git checkout -q --orphan pics; git rm -rq --cached .; git add -f out; git commit -qm "Results" out
-          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-menu-${{ matrix.image }}"
+          git checkout -q --orphan pics; git rm -rq --cached . ; git add -f out; git commit -qm "Results" out
+          git push -f origin "HEAD:refs/heads/claude/project-thread-anblte-ios-tabtry-${{ matrix.image }}"

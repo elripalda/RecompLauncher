@@ -12,8 +12,9 @@ class Layers: NSObject, WKScriptMessageHandler {
   var seen = Set<ObjectIdentifier>()
   func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
     guard let web = web else { return }
-    var rows: [(Double, String)] = [], total = 0.0, fresh = 0.0, count = 0, now = Set<ObjectIdentifier>()
+    var moving: [String] = [], rows: [(Double, String)] = [], total = 0.0, fresh = 0.0, count = 0, now = Set<ObjectIdentifier>()
     func walk(_ l: CALayer, _ depth: Int) {
+      for k in l.animationKeys() ?? [] { let a = l.animation(forKey: k); moving.append("\(type(of: a!)) \(k) \(Int((a?.duration ?? 0) * 1000)) ms on \(Int(l.bounds.width))x\(Int(l.bounds.height))") }
       if let what = l.contents {
         let s = Double(l.contentsScale), w = Double(l.bounds.width) * s, h = Double(l.bounds.height) * s, mp = w * h / 1e6
         let id = ObjectIdentifier(what as AnyObject); now.insert(id)
@@ -25,7 +26,7 @@ class Layers: NSObject, WKScriptMessageHandler {
     }
     walk(web.layer, 0); seen = now
     let top = rows.sorted { $0.0 > $1.0 }.prefix(12).map { $0.1 }
-    let d = try! JSONSerialization.data(withJSONObject: ["mp": total, "fresh": fresh, "layers": count, "top": top])
+    let d = try! JSONSerialization.data(withJSONObject: ["mp": total, "fresh": fresh, "layers": count, "top": top, "anims": moving, "asked": "\(m.body)"])
     web.evaluateJavaScript("window.__layers && window.__layers(\(String(data: d, encoding: .utf8)!))")
   }
 }
