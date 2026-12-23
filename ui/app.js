@@ -3042,11 +3042,10 @@ function endedBoxHtml(list) {
     + `<div id="ended-body" class="ended-body${S.endedOpen ? ' open' : ''}"><div class="ended-in"><div class="ended-pad"><div class="grid ended-grid" data-n="${list.length}">${list.map((a) => tile(a, { quick: true, name: a.name })).join('')}</div></div></div></div></section>`;
 }
 
-// An installed game with nothing left to do before Play: its copy is set up, its developer's steps
-// are done, and its folder is there.
+// An installed game with nothing left to do before Play: its copy is set up, its button doesn't say
+// Easy Setup, and its folder is there.
 function readyToPlay(g) {
-  if (needsCopySetup(g)) return false;
-  if (needsSetup(libApp(g)) && !setupDone(g.id)) return false;
+  if (needsCopySetup(g) || easyNotReady(g.id)) return false;
   return !(S.missing && S.missing.has(parentId(g.id)));
 }
 // The Ready to play filter's games. None while every installed game is ready: it would show the same
@@ -3118,7 +3117,8 @@ function pageLibrary() {
   }
   const n = Object.keys(S.updates).filter((id) => S.library[id]).length;
   const setup = libRecs().filter(needsCopySetup).length;
-  const ready = readyGames().length;
+  // One for each tile the filter shows: the versions of one game share a tile.
+  const ready = gameCount(readyGames().map(libApp));
   const nf = favs().length;
   // Consoles the player's games are from: a filter once there's more than one.
   const origins = libConsoles().sort((x, y) => originName(x).localeCompare(originName(y)));
