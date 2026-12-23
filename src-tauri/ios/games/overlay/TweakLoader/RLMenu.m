@@ -30,6 +30,12 @@ static UILabel *text(NSString *is, UIFont *font, UIColor *color) {
     return label;
 }
 
+static UIImage *symbol(NSString *name) {
+    return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]];
+}
+static UIImage *launchMark(void) { return [UIImage imageNamed:@"LaunchMark" inBundle:RLGuest.launcher withConfiguration:nil]; }
+static NSString *timeNow(void) { return [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]; }
+
 // A button of the controller as it looks on the one in the player's hands.
 static NSAttributedString *keys(NSArray<GCControllerButtonInput *> *buttons, double size) {
     NSMutableAttributedString *all = [NSMutableAttributedString new];
@@ -74,7 +80,7 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
     it.backgroundColor = rgb(danger ? kRed : kPaper, .08);
     it.layer.cornerRadius = 16;
     it.layer.cornerCurve = kCACornerCurveContinuous;
-    it.icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:icon withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]]];
+    it.icon = [[UIImageView alloc] initWithImage:symbol(icon)];
     it.icon.contentMode = UIViewContentModeCenter;
     it.label = text(name, [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], it.color);
     it.shortcut = [UILabel new];
@@ -186,12 +192,12 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
 
 // RecompLauncher and the time, the game, and how long it's been played.
 - (UIView *)top {
-    UIImageView *mark = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"LaunchMark" inBundle:RLGuest.launcher withConfiguration:nil]];
+    UIImageView *mark = [[UIImageView alloc] initWithImage:launchMark()];
     mark.contentMode = UIViewContentModeScaleAspectFit;
     [mark.widthAnchor constraintEqualToConstant:22].active = YES;
     [mark.heightAnchor constraintEqualToConstant:22].active = YES;
     UILabel *brand = text(@"RecompLauncher", [UIFont systemFontOfSize:15 weight:UIFontWeightBold], rgb(kPaper, 1));
-    UILabel *clock = text([NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle], [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], rgb(0xdbe5ee, 1));
+    UILabel *clock = text(timeNow(), [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], rgb(0xdbe5ee, 1));
     [clock setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [clock setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView *line = stack(@[mark, brand, clock], UILayoutConstraintAxisHorizontal, 9);
@@ -256,6 +262,19 @@ static UIStackView *stack(NSArray<UIView *> *views, UILayoutConstraintAxis axis,
 static RLMenuView *shown;
 
 + (BOOL)open { return shown != nil; }
+
+// The first of its symbols, buttons and times takes iOS a second or two, and the game would stand
+// still for it: asked for as the controller is found, beside the game. iOS keeps them.
++ (void)readyFor:(GCController *)controller {
+    GCExtendedGamepad *pad = controller.extendedGamepad;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        for (NSString *icon in @[@"play.fill", @"camera.viewfinder", @"xmark"]) symbol(icon);
+        if (pad.buttonOptions) keys(@[pad.buttonOptions, pad.rightShoulder], 15);
+        keys(@[pad.buttonA, pad.buttonB], 20);
+        launchMark();
+        timeNow();
+    });
+}
 
 + (void)openFor:(GCController *)controller {
     UIWindow *window = RLGuest.window;

@@ -38,6 +38,8 @@ typedef NS_ENUM(NSInteger, RLWhere) { RLPlaying, RLPaused, RLLeaving };
 
 @interface RLMenu : NSObject
 @property (class, nonatomic, readonly) BOOL open;
+// A controller is there: what the menu needs is got ready.
++ (void)readyFor:(GCController *)pad;
 + (void)openFor:(GCController *)pad;
 + (void)close;
 // The game is leaving the screen: nothing to animate or to tell it.

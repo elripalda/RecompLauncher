@@ -124,18 +124,19 @@ static void hush(GCController *controller) {
 }
 
 + (void)changed {
-    BOOL any = NO;
+    GCController *found = nil;
     for (GCController *controller in GCController.controllers) {
         GCExtendedGamepad *pad = controller.extendedGamepad;
         if (!pad) continue;
-        any = YES;
+        found = controller;
         // iOS has its own use for holding this button (it saves a clip of the game).
         pad.buttonOptions.preferredSystemGestureState = GCSystemGestureStateDisabled;
     }
-    if (any == self.any) return;
+    if (!found == !self.any) return;
     [timer invalidate];
     timer = nil;
-    if (!any) return [RLMenu close];
+    if (!found) return [RLMenu close];
+    [RLMenu readyFor:found];
     timer = [NSTimer timerWithTimeInterval:1 / 30. target:self selector:@selector(look) userInfo:nil repeats:YES];
     timer.tolerance = .008;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
