@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'artAhead', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -28,6 +28,8 @@ class El {
   get className() { return [...this.cls].join(' '); }
   get classList() { const c = this.cls; return { add: (...k) => k.forEach((x) => c.add(x)), remove: (...k) => k.forEach((x) => c.delete(x)), contains: (k) => c.has(k), toggle: (k, on) => (on ? c.add(k) : c.delete(k)) }; }
   set innerHTML(v) { this.html = v; }
+  querySelector(q) { return this.querySelectorAll(q)[0] || null; }
+  querySelectorAll(q) { return q === 'img' ? this.imgs : []; }
   get parentElement() { return this.up; }
   append(el) { this.put(el, this.kids.length); }
   get isConnected() { return this === this.page.root || (!!this.up && this.up.isConnected); }
@@ -63,7 +65,7 @@ function page(os, pictures = [], blocks = []) {
     TV: { on: true, booting: false, flying: false, view: 'home', back: [], enter: null },
     root: P.root, document: { createElement: () => { const el = new El(P); el.imgs = pictures; el.blocks = blocks; return el; }, body: { classList: { contains: () => false } } },
     stage: () => stages().find((s) => !s.cls.has('leaving')) || null,
-    $: (q, el) => (q === '.tv-scroll' ? el.rows || null : null), $$, CSS: { escape: (x) => x },
+    $: (q, el) => (q === '.tv-scroll' ? el.rows || null : q === ':scope > .tv-ahead' ? el.kids.find((k) => k.cls.has('tv-ahead')) || null : null), $$, CSS: { escape: (x) => x },
     VIEWS: { home: () => '<p>Home</p>', library: () => '<p>Library</p>', soon: () => '<p>Soon</p>' }, pageHome: () => '<p>Home</p>',
     GAMEVIEWS: ['game'], focused: () => null, focus() {}, expandLib() {}, ambient() {}, morph() {}, fit() {}, fitAll() {}, setScroll() {},
     movePill() {}, moveTabPill() {}, sponsWatch() {}, libTone: () => null, calm: () => false, cpuDraw: () => false,
@@ -300,7 +302,7 @@ function lift(os, pic = picture(true), card = null) {
   P.root.put(card, 1);
   const landed = [];
   Object.assign(c, {
-    libAppOf: (id) => ({ id }), sfx() {}, setTone() {}, toneOf() {}, heroOf: () => '', preload() {}, PRE: new Map(),
+    libAppOf: (id) => ({ id }), sfx() {}, setTone() {}, toneOf: () => Promise.resolve(null), heroOf: () => '', preload() {}, PRE: new Map(), backdrop: (a, cls) => `<div class="tv-full ${cls}" id="tv-bg"></div>`,
     shelfCard: () => null, tileCard: () => card, cardPose: (x, y, k) => `${x},${y},${k}`,
     landed: () => landed.push(Date.now()), FLY: { OUT: 'ease' },
     go: (view, id) => { c.TV.view = view; c.TV.arg = id; c.draw(); },
@@ -308,25 +310,42 @@ function lift(os, pic = picture(true), card = null) {
   c.pageGame = () => '<p>Game</p>';
   const el = { matches: () => false, style: {} };
   c.flyLight(el, 'a-game', home, { left: 0, top: 0, width: 100, height: 150 });
-  return { c, card, stages, home, landed };
+  return { c, card, stages, home, landed, el };
 }
 
-test('opening a game on an iPhone: the cover never stands still while the page is made ready', async () => {
+const artIn = (st) => st.kids.find((k) => k.cls.has('tv-ahead'));
+
+test('opening a game on an iPhone: the cover lifts and is gone on its own, while the page is made ready', async () => {
   const { card, stages } = lift('ios');
-  assert.equal(card.anims.length, 1);
-  const [{ frames, opts }] = card.anims;
-  assert.ok(opts.duration >= 1200, 'the move goes on well past the time a page takes');
-  // Where the cover is along the way: each step goes further than the one before, and the lift hands
-  // over to the rest at its speed (the end of its curve), so there's no jolt between them.
-  const [x, , k] = [0, 1, 2].map((i) => frames.map((f) => Number(f.transform.split(',')[i])));
-  assert.ok(x[0] < x[1] && x[1] < x[2] && k[0] < k[1] && k[1] < k[2]);
-  const [x1, y1, x2, y2] = /cubic-bezier\((.+)\)/.exec(frames[0].easing)[1].split(',').map(Number);
-  assert.ok(x1 < x2 && y1 < y2);
-  const lifted = frames[1].offset * opts.duration, rest = opts.duration - lifted;
-  const liftEnds = ((1 - y2) / (1 - x2)) * (k[1] - k[0]) / lifted, goesOn = (k[2] - k[1]) / rest;
-  assert.ok(Math.abs(liftEnds / goesOn - 1) < 0.1, `${liftEnds} then ${goesOn}`);
-  await later(60);
-  assert.equal(stages().length, 2, 'the page is built meanwhile');
+  await later(30);
+  assert.equal(stages().length, 2, 'the page is being built');
+  const [move, fade] = card.anims;
+  assert.ok(move.opts.duration <= 400 && move.opts.duration === fade.opts.duration, 'its whole way, and gone at the end of it');
+  assert.equal(fade.frames.at(-1).opacity, 0);
+  fade.finish();
+  assert.ok(!card.isConnected);
+});
+
+test('opening a game on an iPhone: its art comes in over the shelf with the cover, not with the page', async () => {
+  const { home, stages } = lift('ios');
+  const art = artIn(home);
+  assert.match(art.html, /tv-full game/);
+  assert.doesNotMatch(art.html, /id=/, 'the page that comes has that name');
+  assert.equal(Number(art.style.opacity) < 0.01, true, 'painted before it shows');
+  await later(30);
+  assert.equal(art.anims[0].frames.at(-1).opacity, 1);
+  assert.equal(pane(stages()[1]).anims.length, 0, 'the page isn\'t in yet');
+});
+
+test('opening a game on an iPhone: the shelf keeps its cover until the lifted one is painted', async () => {
+  const pic = picture(true), card = new El({});
+  card.imgs = [pic];
+  const { el } = lift('ios', picture(true), card);
+  await later(20);
+  assert.equal(el.style.visibility, undefined);
+  pic.done();
+  await later(20);
+  assert.equal(el.style.visibility, 'hidden');
 });
 
 // iOS 27's way of taking a move over: it has its start time in a task after the first frame, and is
@@ -347,7 +366,7 @@ function handingOver() {
       if (moves.some((m) => m.started)) seen.byItself = true;
       setImmediate(() => moves.forEach((m) => m.start()));
     })));
-    if (!seen.stop) setTimeout(frame, 4);
+    if (!seen.stop) setTimeout(frame, 4).unref();
   };
   setTimeout(frame, 4);
   return { card, seen, requestAnimationFrame: (f) => calls.push(f) };
@@ -364,23 +383,31 @@ test('opening a game on an iPhone: iOS moves the cover itself before the page is
   assert.equal(builtOn, true);
 });
 
-test('opening a game on an iPhone: the cover fades as the page shows, never before, and lands after', async () => {
+test('opening a game on an iPhone: the page shows once the art is in, over it, and lands after', async () => {
   const pic = picture(true);
-  const { card, stages, home, landed } = lift('ios', pic);
+  const { stages, home, landed } = lift('ios', pic);
   await later(60);
   const fresh = stages()[1];
   pic.done();
-  await later(20);
-  assert.equal(pane(fresh).anims.length, 0, 'not before the cover is on its way');
-  assert.equal(card.anims.length, 1, 'the cover stays up');
-  await later(120);
-  assert.equal(pane(fresh).anims.length, 1, 'the page shows as soon as it\'s ready, during the move');
-  assert.equal(card.anims.length, 2, 'and the cover fades with it');
-  assert.deepEqual(plain(card.anims[1].frames), [{ opacity: 1 }, { opacity: 0 }], 'its move goes on');
+  await later(60);
+  assert.equal(pane(fresh).anims.length, 0, 'not before the art is in');
+  await later(300);
+  assert.equal(pane(fresh).anims.length, 1);
+  assert.equal(pane(home).anims.length, 0, 'the art stays whole under it: nothing blinks darker');
   assert.equal(landed.length, 0);
   pane(fresh).anims[0].finish();
   assert.ok(!home.isConnected);
   await tick();
+  assert.equal(landed.length, 1);
+});
+
+test('a game left before its page was in gives the shelf back as it was', async () => {
+  const { c, el, home, landed } = lift('ios');
+  await later(40);
+  c.revealCut();
+  await tick();
+  assert.equal(artIn(home), undefined);
+  assert.equal(el.style.visibility, '');
   assert.equal(landed.length, 1);
 });
 

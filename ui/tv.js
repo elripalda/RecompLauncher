@@ -1610,16 +1610,17 @@
     return flatCard(face, r.left, r.top, r.width, r.height);
   }
   // A phone or tablet: the cover you picked lifts toward you, then the game's page fades in over the
-  // shelf (draw). Only the flat picture of the cover moves, one small layer, so a phone's graphics
-  // chip keeps up; flying the camera through a page three times its size flickered there. The art the
-  // page opens on is decoded on the way, so it's there when the page shows.
+  // shelf (draw; on an iPhone or iPad, comeThenShow). Only the flat picture of the cover moves, one
+  // small layer, so a phone's graphics chip keeps up; flying the camera through a page three times its
+  // size flickered there. The art the page opens on is decoded on the way, so it's there when the page
+  // shows.
   function flyLight(el, id, old, r) {
     const a = libAppOf(id), D = 240;
     sfx('open');
     TV.flying = true;
     // On an iPhone or iPad the page may take longer to be ready, and its colours come with it (draw):
     // they're only worked out here.
-    clearTimeout(TV.flyGuard); TV.flyGuard = setTimeout(() => { if (TV.flying) landed(); }, ios() ? COME.MS * 2 : D * 4);
+    clearTimeout(TV.flyGuard); TV.flyGuard = setTimeout(() => { if (TV.flying) landed(); }, ios() ? 2800 : D * 4);
     if (ios()) toneOf(a); else setTone(id);
     const src = heroOf(a);
     preload(src);
@@ -1632,8 +1633,11 @@
     const card = shelfCard(el, r) || tileCard(el, r);
     // A third of the way to the middle of the screen, a little bigger.
     const dx = (innerWidth / 2 - r.left - r.width / 2) * 0.3, dy = (innerHeight / 2 - r.top - r.height / 2) * 0.3;
+    if (ios()) {
+      if (card) card.style.opacity = String(HELD);
+      return comeThenShow(card, id, el, turned, [dx, dy], old);
+    }
     if (card) el.style.visibility = 'hidden';
-    if (ios()) return comeThenShow(card, id, turned, [dx, dy]);
     if (card) card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx, dy, 1.18, false) }], { duration: D, easing: FLY.OUT, fill: 'forwards' });
     const t0 = performance.now();
     Promise.race([ready, wait(D)]).then(() => wait(Math.max(0, D * 0.6 - (performance.now() - t0)))).then(() => {
@@ -1642,35 +1646,55 @@
       setTimeout(landed, 220);
     });
   }
-  // An iPhone or iPad: the cover lifts and then keeps coming toward you, in one move that the graphics
-  // chip makes by itself, while the game's page is built under the shelf. It never stands still,
-  // however long the page takes: a lift that stopped and waited for the page looked stuck. The page
-  // shows as soon as it's ready, from the middle of the lift on, and the cover fades as it does, never
-  // before, so the shelf never shows alone without it.
-  // The lift ends as fast as the rest of the way goes on (the slope of EASE's end is that speed), so
-  // there's no step between the two.
-  const COME = { LIFT: 240, MS: 1400, EASE: 'cubic-bezier(.2,.7,.4,.876)' };
-  function comeThenShow(card, id, turned, [dx, dy]) {
-    const t0 = performance.now();
-    const lift = card && card.animate([
-      { transform: cardPose(0, 0, 1, turned), offset: 0, easing: COME.EASE },
-      { transform: cardPose(dx, dy, 1.18, false), offset: COME.LIFT / COME.MS, easing: 'linear' },
-      { transform: cardPose(dx * 2, dy * 2, 1.36, false), offset: 1 },
-    ], { duration: COME.MS, fill: 'forwards' });
-    handedOver(lift).then(() => {
-      TV.revealGate = wait(Math.max(0, COME.LIFT / 2 - (performance.now() - t0)));
+  // An iPhone or iPad: the cover lifts off the shelf and passes into the game's own art, which comes in
+  // over the whole screen behind it, both moved by the graphics chip. The page is built meanwhile and
+  // what's on it shows as soon as it's ready, over the art it opens on. The cover never waits for the
+  // page: standing in the middle of the screen, or only just going on, it looked stuck.
+  // It's still on its way as it fades (the curve doesn't end flat), so it's never seen to stop.
+  const COME = { LIFT: 320, ART: 260, FAR: 1.7, BIG: 1.5, EASE: 'cubic-bezier(.2,.5,.6,.85)' };
+  function comeThenShow(card, id, el, turned, [dx, dy], old) {
+    const ahead = artAhead(old, id);
+    const pic = card && card.querySelector('img');
+    // Its picture first: put up before that, the card was a dark block where the cover had been.
+    const painted = pic && pic.decode ? Promise.race([pic.decode().catch(() => {}), wait(120)]) : Promise.resolve();
+    painted.then(() => nextFrames(1)).then(() => {
+      const t0 = performance.now();
+      ahead.animate([{ opacity: HELD }, { opacity: 1 }], { duration: COME.ART, delay: 40, easing: 'ease-out', fill: 'both' });
+      let lift = null;
+      if (card) {
+        el.style.visibility = 'hidden';
+        card.style.opacity = '';
+        lift = card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx * COME.FAR, dy * COME.FAR, COME.BIG, false) }], { duration: COME.LIFT, easing: COME.EASE, fill: 'forwards' });
+        const fade = card.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0, offset: 0.9 }, { opacity: 0 }], { duration: COME.LIFT, easing: 'linear', fill: 'forwards' });
+        fade.onfinish = fade.oncancel = () => card.remove();
+      }
+      return handedOver(lift).then(() => t0);
+    }).then((t0) => {
+      TV.revealGate = wait(Math.max(0, COME.ART + 40 - (performance.now() - t0)));
       go('game', id, { quiet: true });
       TV.revealGate = null;
       const R = TV.reveal;
-      const shown = R ? R.shown : Promise.resolve();
-      const done = R ? R.done : Promise.resolve();
-      shown.then(() => {
-        if (!card) return;
-        const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: REVEAL_MS + 20, easing: 'ease-in-out', fill: 'forwards' });
-        fade.onfinish = fade.oncancel = () => card.remove();
+      (R ? R.done : Promise.resolve()).then(() => {
+        // Another page was asked for before this one was in: the shelf is still there, as it was.
+        ahead.remove();
+        el.style.visibility = '';
+        landed();
       });
-      done.then(landed);
     });
+  }
+  // The art a game's page opens on, and its colours, over the page that's up (`old`). In that page, so
+  // it goes with it, and not showing yet, so it's painted by the time it does.
+  function artAhead(old, id) {
+    const a = libAppOf(id), art = document.createElement('div');
+    art.className = 'tv-ahead';
+    art.innerHTML = backdrop(a, 'game').replace(' id="tv-bg"', '');
+    for (const im of art.querySelectorAll('img')) im.decoding = 'sync';
+    const now = toneNow(id);
+    wearTone(art, now);
+    if (now === undefined) toneOf(a).then((tn) => wearTone(art, tn && !tn.grey ? tn : null));
+    art.style.opacity = String(HELD);
+    old.append(art);
+    return art;
   }
   // A move goes on while the page is busy only once iOS moves it itself. Since iOS 27 it's handed over
   // with the first frame drawn after the move has its start time, and that frame leaves the page after
@@ -3978,7 +4002,6 @@
     const R = { st, pane: paneOf(st), old, under: paneOf(old), started: false };
     // How long it takes goes in the launcher's record (ios-pace.js).
     R.pace = window.iosPace ? window.iosPace(TV.view, began) : null;
-    R.shown = new Promise((ok) => { R.onShown = ok; });
     R.done = new Promise((ok) => { R.onDone = ok; });
     TV.reveal = R;
     const gate = TV.revealGate;
@@ -4000,18 +4023,18 @@
       // A refresh of the page waits until it's in (draw).
       TV.inUntil = Math.max(TV.inUntil || 0, performance.now() + CLEAR_LEAD + REVEAL_MS + 60);
       R.pane.style.opacity = '';
+      // The art the page opens on is up already, over the old one (artAhead): only what's on it comes in.
+      const onArt = !!$(':scope > .tv-ahead', old);
       // The rows are on a layer of their own already (tv.css .tv-scroll), so this paints nothing again.
-      for (const x of [$('.tv-scroll', old), $('.tv-hints', old)]) if (x) x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_MS, easing: 'ease-out', fill: 'forwards' });
-      const show = R.show = R.pane.animate([{ opacity: HELD }, { opacity: 1 }], { duration: REVEAL_MS, delay: CLEAR_LEAD, easing: 'ease-out', fill: 'backwards' });
-      R.under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_LEAD + REVEAL_MS, easing: 'ease-in', fill: 'forwards' });
+      if (!onArt) for (const x of [$('.tv-scroll', old), $('.tv-hints', old)]) if (x) x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_MS, easing: 'ease-out', fill: 'forwards' });
+      const show = R.show = R.pane.animate([{ opacity: HELD }, { opacity: 1 }], { duration: REVEAL_MS, delay: onArt ? 0 : CLEAR_LEAD, easing: 'ease-out', fill: 'backwards' });
+      if (!onArt) R.under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLEAR_LEAD + REVEAL_MS, easing: 'ease-in', fill: 'forwards' });
       show.onfinish = show.oncancel = () => revealEnd(R);
-      R.onShown();
     });
   }
   function revealEnd(R) {
     R.under.remove();
     showLater(R.below);
-    R.onShown();
     R.onDone();
     if (TV.reveal !== R) return;
     TV.reveal = null;
@@ -4035,7 +4058,6 @@
     if (held) R.pane.remove();
     else { R.under.remove(); showLater(R.below); }
     if (R.show) R.show.cancel();
-    R.onShown();
     R.onDone();
     return held ? R.old : null;
   }
