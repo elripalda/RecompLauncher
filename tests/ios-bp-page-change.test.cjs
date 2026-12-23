@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -294,9 +294,9 @@ test('colours that come while an iPhone\'s page fades in wait until it\'s in', a
 });
 
 // flyLight as far as the page it opens: the cover's lift, then go().
-function lift(os, pic = picture(true)) {
+function lift(os, pic = picture(true), card = null) {
   const { c, P, stages, home } = page(os, [pic]);
-  const card = new El(P);
+  card = card || new El(P);
   P.root.put(card, 1);
   const landed = [];
   Object.assign(c, {
@@ -327,6 +327,41 @@ test('opening a game on an iPhone: the cover never stands still while the page i
   assert.ok(Math.abs(liftEnds / goesOn - 1) < 0.1, `${liftEnds} then ${goesOn}`);
   await later(60);
   assert.equal(stages().length, 2, 'the page is built meanwhile');
+});
+
+// iOS 27's way of taking a move over: it has its start time in a task after the first frame, and is
+// iOS's own from the end of the next frame, once that frame's calls have run.
+function handingOver() {
+  const card = new El({}), calls = [], moves = [];
+  const seen = { byItself: false };
+  card.animate = (frames, opts) => {
+    const move = { frames, opts, started: false };
+    move.ready = new Promise((ok) => { move.start = () => { move.started = true; ok(); }; });
+    moves.push(move);
+    return move;
+  };
+  const frame = () => {
+    calls.splice(0).forEach((f) => f(Date.now()));
+    // What those calls promised runs before the frame leaves the page.
+    queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => {
+      if (moves.some((m) => m.started)) seen.byItself = true;
+      setImmediate(() => moves.forEach((m) => m.start()));
+    })));
+    if (!seen.stop) setTimeout(frame, 4);
+  };
+  setTimeout(frame, 4);
+  return { card, seen, requestAnimationFrame: (f) => calls.push(f) };
+}
+
+test('opening a game on an iPhone: iOS moves the cover itself before the page is built', async () => {
+  const { card, seen, requestAnimationFrame } = handingOver();
+  const { c } = lift('ios', picture(true), card);
+  c.requestAnimationFrame = requestAnimationFrame;
+  let builtOn = null;
+  c.go = () => { builtOn = seen.byItself; };
+  await later(100);
+  seen.stop = true;
+  assert.equal(builtOn, true);
 });
 
 test('opening a game on an iPhone: the cover fades as the page shows, never before, and lands after', async () => {

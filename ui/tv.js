@@ -1652,14 +1652,12 @@
   const COME = { LIFT: 240, MS: 1400, EASE: 'cubic-bezier(.2,.7,.4,.876)' };
   function comeThenShow(card, id, turned, [dx, dy]) {
     const t0 = performance.now();
-    if (card) {
-      card.animate([
-        { transform: cardPose(0, 0, 1, turned), offset: 0, easing: COME.EASE },
-        { transform: cardPose(dx, dy, 1.18, false), offset: COME.LIFT / COME.MS, easing: 'linear' },
-        { transform: cardPose(dx * 2, dy * 2, 1.36, false), offset: 1 },
-      ], { duration: COME.MS, fill: 'forwards' });
-    }
-    nextFrames(2).then(() => {
+    const lift = card && card.animate([
+      { transform: cardPose(0, 0, 1, turned), offset: 0, easing: COME.EASE },
+      { transform: cardPose(dx, dy, 1.18, false), offset: COME.LIFT / COME.MS, easing: 'linear' },
+      { transform: cardPose(dx * 2, dy * 2, 1.36, false), offset: 1 },
+    ], { duration: COME.MS, fill: 'forwards' });
+    handedOver(lift).then(() => {
       TV.revealGate = wait(Math.max(0, COME.LIFT / 2 - (performance.now() - t0)));
       go('game', id, { quiet: true });
       TV.revealGate = null;
@@ -1674,6 +1672,11 @@
       done.then(landed);
     });
   }
+  // A move goes on while the page is busy only once iOS moves it itself. Since iOS 27 it's handed over
+  // with the first frame drawn after the move has its start time, and that frame leaves the page after
+  // its requestAnimationFrame calls: a page built inside one of those held the frame back, and the cover
+  // stood still a few pixels from the shelf until the page was done.
+  const handedOver = (move) => Promise.resolve(move && move.ready).catch(() => {}).then(() => nextFrames(2)).then(() => wait(0));
   const nextFrames = (n) => new Promise((ok) => { const step = () => (--n > 0 ? requestAnimationFrame(step) : ok()); requestAnimationFrame(step); });
   function fly(el, id) {
     if (TV.flying) return;
