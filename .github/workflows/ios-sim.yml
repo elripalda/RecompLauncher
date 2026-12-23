@@ -202,11 +202,37 @@ jobs:
         if: ${{ !contains(github.event.head_commit.message, '[no tour]') }}
         timeout-minutes: 60
         env:
-          IOS_SIM_DEVICES: ${{ inputs.devices }}
+          # "[duo and ipad]" in the commit's message: only those, when they're what changed.
+          IOS_SIM_DEVICES: ${{ inputs.devices || (contains(github.event.head_commit.message, '[duo and ipad]') && (matrix.image == 'xcode-27' && 'iPhone Duo, iPad Air 11-inch (M4)' || 'iPad Pro 11-inch (4th generation)')) || '' }}
           TOUR_SHA: ${{ env.SHORT }}
           TOUR_IMAGE: ${{ matrix.image }}
           TOUR_RUN: ${{ env.RUN_URL }}
         run: node tools/ios-sim/tour.cjs --app "${{ steps.app.outputs.path }}" --out "$OUT"
+
+      # Whether a simulated Duo can be opened from a command, which the tour can't do yet.
+      - name: Try to open a Duo
+        if: always() && steps.app.outcome == 'success' && matrix.image == 'xcode-27' && contains(github.event.head_commit.message, '[duo and ipad]')
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          to="$OUT/duo-open"; mkdir -p "$to"
+          {
+            xcrun simctl help || true
+            xcrun simctl help ui || true
+            xcrun simctl help io || true
+            id=$(xcrun simctl create duo-open "iPhone Duo")
+            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+            xcrun simctl install "$id" "${{ steps.app.outputs.path }}"
+            open -a Simulator --args -CurrentDeviceUDID "$id"; sleep 30
+            for menu in Device Features Window I/O; do
+              echo "== $menu"
+              osascript -e "tell application \"System Events\" to tell process \"Simulator\" to get name of every menu item of menu 1 of menu bar item \"$menu\" of menu bar 1" || true
+            done
+            xcrun simctl launch "$id" com.recomplauncher.app; sleep 45
+            for d in 1 3; do xcrun simctl io "$id" screenshot --display=$d "$to/closed-$d.png" || true; done
+            screencapture -x "$to/mac.png" || true
+            xcrun simctl delete "$id" || true
+          } 2>&1 | tee "$to/log.txt"
 
       # From here on, whatever happened above: a build that stopped still leaves its last lines on
       # the results branch, and a tour that failed half way its pictures.
