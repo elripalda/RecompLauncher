@@ -1,0 +1,37 @@
+428.133 as it is (before the block): CAAnimationGroup group-aa77513d-1a17-44e2-8a16-1d51b9fae7ed_4_0 inf ms; CAAnimationGroup group-ff3f5563-ed31-477a-90b9-510e21b20aa7_4_0 inf ms; at x 82 scale 1.14
+429.044 as it is (after): CAAnimationGroup group-aa77513d-1a17-44e2-8a16-1d51b9fae7ed_4_0 inf ms; CAAnimationGroup group-ff3f5563-ed31-477a-90b9-510e21b20aa7_4_0 inf ms; at x 205 scale 1.30
+430.874 no perspective (before the block): CAAnimationGroup group-c672f79f-fdfa-444d-948a-ccbfc0fed4f7_4_0 inf ms; CAAnimationGroup group-dd903fda-8b79-4986-bb68-92faff861e2d_4_0 inf ms; at x 33 scale 1.06
+431.784 no perspective (after): CAAnimationGroup group-c672f79f-fdfa-444d-948a-ccbfc0fed4f7_4_0 inf ms; CAAnimationGroup group-dd903fda-8b79-4986-bb68-92faff861e2d_4_0 inf ms; at x 196 scale 1.29
+433.603 two steps (before the block): CAAnimationGroup group-ad188948-509b-4988-a9b2-2fb212516c41_4_0 inf ms; CAAnimationGroup group-326a6938-4180-463d-9f12-44df65adc69e_4_0 inf ms; at x 5 scale 1.01
+434.503 two steps (after): CAAnimationGroup group-ad188948-509b-4988-a9b2-2fb212516c41_4_0 inf ms; CAAnimationGroup group-326a6938-4180-463d-9f12-44df65adc69e_4_0 inf ms; at x 207 scale 1.30
+436.341 two steps, perspective (before the block): CAAnimationGroup group-03c9a9fc-ccc4-416c-b5f4-4805c4a19879_4_0 inf ms; CAAnimationGroup group-44fc28ef-d78c-4276-a071-7dd59f2e450c_4_0 inf ms; at x 6 scale 1.01
+437.242 two steps, perspective (after): CAAnimationGroup group-03c9a9fc-ccc4-416c-b5f4-4805c4a19879_4_0 inf ms; CAAnimationGroup group-44fc28ef-d78c-4276-a071-7dd59f2e450c_4_0 inf ms; at x 208 scale 1.30
+439.102 as it is, 4 frames (before the block): CAAnimationGroup group-49fc98c4-ebf6-46e8-849d-310c826c458d_4_0 inf ms; CAAnimationGroup group-f9d1ee7e-c81b-47b4-b235-fd89d5a66948_4_0 inf ms; at x 57 scale 1.10
+440.002 as it is, 4 frames (after): CAAnimationGroup group-49fc98c4-ebf6-46e8-849d-310c826c458d_4_0 inf ms; CAAnimationGroup group-f9d1ee7e-c81b-47b4-b235-fd89d5a66948_4_0 inf ms; at x 198 scale 1.29
+441.835 css (before the block): CAAnimationGroup group-79b8fa16-c757-406f-b8ee-eac01fc72312_4_0 inf ms; CAAnimationGroup group-e37680a9-5521-4b94-8f57-dd0af56461f7_4_0 inf ms; at x 26 scale 1.05
+442.735 css (after): CAAnimationGroup group-79b8fa16-c757-406f-b8ee-eac01fc72312_4_0 inf ms; CAAnimationGroup group-e37680a9-5521-4b94-8f57-dd0af56461f7_4_0 inf ms; at x 194 scale 1.29
+444.552 no fill (before the block): CAAnimationGroup group-194e8ed3-dc6c-492a-a318-667984574e21_4_0 inf ms; CAAnimationGroup group-a59e1453-2285-478d-9a07-9ee546ab138e_4_0 inf ms; at x 15 scale 1.03
+445.451 no fill (after): CAAnimationGroup group-194e8ed3-dc6c-492a-a318-667984574e21_4_0 inf ms; CAAnimationGroup group-a59e1453-2285-478d-9a07-9ee546ab138e_4_0 inf ms; at x 193 scale 1.28
+447.368 no perspective, 60 ms (before the block): CAAnimationGroup group-29ad08f0-5a73-4f29-b437-75d93a9c692a_4_0 inf ms; CAAnimationGroup group-468d16ce-e4f7-4dc3-8e47-457937d48b01_4_0 inf ms; at x 87 scale 1.14
+448.268 no perspective, 60 ms (after): CAAnimationGroup group-29ad08f0-5a73-4f29-b437-75d93a9c692a_4_0 inf ms; CAAnimationGroup group-468d16ce-e4f7-4dc3-8e47-457937d48b01_4_0 inf ms; at x 205 scale 1.30
+450.086 plain, nothing in it (before the block): CAAnimationGroup group-30a9f072-3f5a-4ecc-82ee-ea0156692736_4_0 inf ms; CAAnimationGroup group-a06090b9-0b74-4682-b07d-5a89723e1b54_4_0 inf ms; at x 12 scale 1.02
+450.986 plain, nothing in it (after): CAAnimationGroup group-30a9f072-3f5a-4ecc-82ee-ea0156692736_4_0 inf ms; CAAnimationGroup group-a06090b9-0b74-4682-b07d-5a89723e1b54_4_0 inf ms; at x 192 scale 1.28
+452.810 as it is (before the block): CAAnimationGroup group-2405cf3c-81c7-49c3-b85e-11d9df564051_4_0 inf ms; CAAnimationGroup group-0e1ba53d-8263-44d9-978c-bb4e2e96becb_4_0 inf ms; at x 21 scale 1.04
+453.707 as it is (after): CAAnimationGroup group-2405cf3c-81c7-49c3-b85e-11d9df564051_4_0 inf ms; CAAnimationGroup group-0e1ba53d-8263-44d9-978c-bb4e2e96becb_4_0 inf ms; at x 193 scale 1.28
+455.518 no perspective (before the block): CAAnimationGroup group-257adc7e-a7bb-430a-9d94-515c6a241220_4_0 inf ms; CAAnimationGroup group-32fbc698-14b5-41bb-82ed-2f1fb38e8f22_4_0 inf ms; at x 9 scale 1.02
+456.419 no perspective (after): CAAnimationGroup group-257adc7e-a7bb-430a-9d94-515c6a241220_4_0 inf ms; CAAnimationGroup group-32fbc698-14b5-41bb-82ed-2f1fb38e8f22_4_0 inf ms; at x 192 scale 1.28
+458.235 two steps (before the block): CAAnimationGroup group-db66f75a-e7eb-4220-93de-7eaa75141107_4_0 inf ms; CAAnimationGroup group-944882f9-6a28-44b2-b349-567957677fe6_4_0 inf ms
+459.135 two steps (after): CAAnimationGroup group-db66f75a-e7eb-4220-93de-7eaa75141107_4_0 inf ms; CAAnimationGroup group-944882f9-6a28-44b2-b349-567957677fe6_4_0 inf ms; at x 205 scale 1.30
+460.968 two steps, perspective (before the block): CAAnimationGroup group-db1d1661-ec3b-4b64-8a26-f1046b41eea2_4_0 inf ms; CAAnimationGroup group-8a3f78a7-47c1-4e3d-91b6-4be69ac7ebcc_4_0 inf ms
+461.868 two steps, perspective (after): CAAnimationGroup group-db1d1661-ec3b-4b64-8a26-f1046b41eea2_4_0 inf ms; CAAnimationGroup group-8a3f78a7-47c1-4e3d-91b6-4be69ac7ebcc_4_0 inf ms; at x 206 scale 1.30
+463.719 as it is, 4 frames (before the block): CAAnimationGroup group-b5b26b28-ae4c-418a-aa58-cfda614d1b41_4_0 inf ms; CAAnimationGroup group-ade2c68c-885b-436b-94af-f36ba79e01ae_4_0 inf ms; at x 51 scale 1.09
+464.618 as it is, 4 frames (after): CAAnimationGroup group-b5b26b28-ae4c-418a-aa58-cfda614d1b41_4_0 inf ms; CAAnimationGroup group-ade2c68c-885b-436b-94af-f36ba79e01ae_4_0 inf ms; at x 197 scale 1.29
+466.435 css (before the block): CAAnimationGroup group-e974596c-6266-492d-8aa7-978c2fdcc159_4_0 inf ms; CAAnimationGroup group-4ee5ac98-fca2-45c3-98da-0a70275b2b38_4_0 inf ms; at x 14 scale 1.03
+467.335 css (after): CAAnimationGroup group-e974596c-6266-492d-8aa7-978c2fdcc159_4_0 inf ms; CAAnimationGroup group-4ee5ac98-fca2-45c3-98da-0a70275b2b38_4_0 inf ms; at x 193 scale 1.28
+469.157 no fill (before the block): CAAnimationGroup group-13c3e5d3-269c-452e-a6d8-8929e66fc156_4_0 inf ms; CAAnimationGroup group-697abcd3-198f-4014-b130-4328507f9c4b_4_0 inf ms; at x 16 scale 1.03
+470.053 no fill (after): CAAnimationGroup group-13c3e5d3-269c-452e-a6d8-8929e66fc156_4_0 inf ms; CAAnimationGroup group-697abcd3-198f-4014-b130-4328507f9c4b_4_0 inf ms; at x 192 scale 1.28
+471.957 no perspective, 60 ms (before the block): CAAnimationGroup group-e18b2139-95c5-400c-a593-eb76bed6aa7a_4_0 inf ms; CAAnimationGroup group-b8ed44ad-92bc-4d8e-a32c-ac4abff94ead_4_0 inf ms; at x 81 scale 1.14
+472.857 no perspective, 60 ms (after): CAAnimationGroup group-e18b2139-95c5-400c-a593-eb76bed6aa7a_4_0 inf ms; CAAnimationGroup group-b8ed44ad-92bc-4d8e-a32c-ac4abff94ead_4_0 inf ms; at x 203 scale 1.30
+474.687 plain, nothing in it (before the block): CAAnimationGroup group-5528b871-1832-4743-9b59-755846efdfad_4_0 inf ms; CAAnimationGroup group-95feaef0-439b-4f26-9f18-937dde071996_4_0 inf ms; at x 29 scale 1.05
+475.585 plain, nothing in it (after): CAAnimationGroup group-5528b871-1832-4743-9b59-755846efdfad_4_0 inf ms; CAAnimationGroup group-95feaef0-439b-4f26-9f18-937dde071996_4_0 inf ms; at x 194 scale 1.29
+476.688 END: NOTHING moves by itself

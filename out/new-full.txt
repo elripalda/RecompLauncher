@@ -1,0 +1,8 @@
+
+======== full / film-cat
+memory, phone Home:      web 84 MB  gpu 22 MB  app 21 MB  screen 57 MB
+size {"w":1951,"h":900,"dpr":3,"scale":0.47770199179649353,"nodes":784}
+STOPPED: no answer in 40000 ms
+STOPPED: no answer in 40000 ms
+STOPPED: no answer in 40000 ms
+STOPPED: no answer in 40000 ms
