@@ -2866,6 +2866,8 @@
     TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
     packStop($('.tv-packs', topSheet()));
   });
+  // A question that can't wait (closing.js) takes the place of a sheet that's open.
+  window.tvShutSheet = () => { if (TV.sheet) closeSheet(); };
   // The games in the question before a pack installs. A list that goes on past its edge is a stop
   // above the buttons: up and down scroll it, and let go at its ends. A short one is only text.
   function packStop(box) {
