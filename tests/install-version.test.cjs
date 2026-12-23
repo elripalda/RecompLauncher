@@ -152,3 +152,19 @@ test('picking the build of a first install keeps its version and folder', () => 
   assert.equal(args.tag, 'nightly-681');
   assert.equal(args.dir, 'D:/Games');
 });
+
+test('the question about a crashing update names its game above the text, also with a note of the store', async () => {
+  const asked = [];
+  const c = context({
+    subOf: () => '', gamesOf: () => [], hasGames: () => false, byId: () => null, libApp: (g) => g,
+    badVersion: () => ({ note: 'It stops at the title screen.' }),
+    ask: async (title, text, buttons, cards, tvHead) => { asked.push(text, tvHead); return null; },
+  });
+  c.S.library.longshot = { id: 'longshot', name: 'Longshot' };
+  c.S.updates.longshot = 'v2';
+  c.S.running = new Set();
+  vm.runInContext(fn('startInstall'), c);
+  await c.startInstall('longshot', undefined, 'v2');
+  assert.equal(asked.length, 2);
+  for (const text of asked) assert.match(text, /<b>Longshot<\/b><\/p><p[^>]*>It stops at the title screen\.</);
+});
