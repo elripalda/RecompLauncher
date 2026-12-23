@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
-const library = source.slice(source.indexOf('const saved ='), source.indexOf('const setupDone ='));
+const library = source.slice(source.indexOf('const saved ='), source.indexOf('// Where a recomp lives'));
 
 function fixture() {
   const S = { settings: { ui: { saved: { manual: 10 }, lib_synced: '', lib_queue: [] } }, account: { signedIn: true, user: { uid: 'player' } }, library: {}, view: 'library' };

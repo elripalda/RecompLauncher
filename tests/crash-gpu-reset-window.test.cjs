@@ -21,7 +21,7 @@ async function crashWindow(code, secs, log, app_ = null) {
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
     modal: (h, click) => { html = h; onClick = click; return {}; },
     troubleshootModal: (id, lastCode) => { shown = lastCode; },
-    byId: () => app_, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    byId: () => app_, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
