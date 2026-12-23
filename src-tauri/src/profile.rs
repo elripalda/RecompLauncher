@@ -3896,7 +3896,7 @@ mod tests {
     fn release_entry() -> Value {
         serde_json::json!({
             "tag": "v2", "launcher_from": "release",
-            "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "settings": [] },
+            "launcher": { "format": 1, "start": { "program": ["game"] }, "settings": [] },
         })
     }
 
@@ -3913,9 +3913,9 @@ mod tests {
 
     #[test]
     fn a_catalog_profile_that_doesnt_say_its_the_releases_isnt_used() {
-        let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
+        let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game"] } } });
         assert!(find(Path::new(""), "", &old, crate::assets::os_now()).is_none());
-        let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
+        let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game"] } } });
         assert!(find(Path::new(""), "", &store, crate::assets::os_now()).is_none());
         let boot = serde_json::json!({ "tag": "v2", "boot": { "start": "game.exe", "files": { "how": "flag", "flag": "--game", "accepts": "folder" } } });
         assert!(find(Path::new(""), "", &boot, crate::assets::os_now()).is_none());
@@ -4163,7 +4163,7 @@ mod tests {
         e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] }, "settings": [{ "id": "x", "label": "X" }], "saves": ["{local}/Game"] } });
         let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Release);
-        assert_eq!(p.start.unwrap().program, ["game.exe"]);
+        assert_eq!(p.start.unwrap().program, ["game"]);
         assert!(p.settings.is_empty(), "the project's own (empty) settings stay theirs");
         assert_eq!(p.saves, ["{local}/Game"]);
         assert_eq!(p.ours_parts, ["saves"]);
@@ -4344,7 +4344,7 @@ mod tests {
     fn the_file_good_for_every_system_wins_over_one_for_a_system() {
         let mut e = release_entry();
         e["launcher_for"] = windows_only_entry()["launcher_for"].clone();
-        assert_eq!(program_of("", &e, "windows").as_deref(), Some("game.exe"));
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("game"));
     }
 
     #[test]
@@ -4513,10 +4513,10 @@ mod tests {
         keep(&mut g, &v2);
         assert!(copies_to_keep(&g, &v2).is_none(), "kept once, nothing new the second time");
         // v3 is out: the catalog carries v3's file, and the v2 install still gets v2's own.
-        let v3 = serde_json::json!({ "tag": "v3", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["new.exe"] } } });
+        let v3 = serde_json::json!({ "tag": "v3", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["new"] } } });
         let p = find_for(&g, &v3).unwrap();
         assert_eq!(p.origin, Origin::Release);
-        assert_eq!(p.start.unwrap().program, ["game.exe"]);
+        assert_eq!(p.start.unwrap().program, ["game"]);
         assert!(copies_to_keep(&g, &v3).is_none(), "the catalog at another release keeps nothing");
     }
 
@@ -5044,7 +5044,7 @@ mod tests {
 
     #[test]
     fn built_in_profiles_load() {
-        let f = find(Path::new("/nope"), "", &as_release(FIFA), crate::assets::os_now()).unwrap();
+        let f = find(Path::new("/nope"), "", &as_release(FIFA), "windows").unwrap();
         assert!(f.settings.iter().any(|s| s.id == "resolution"));
         let s = find(Path::new("/nope"), "", &as_release(STREETBALL), crate::assets::os_now()).unwrap();
         assert_eq!(s.main_copy().unwrap().check.iso9660, "SLUS_206.51");
@@ -5262,7 +5262,7 @@ mod tests {
         let d = tmp("fifa");
         std::fs::write(d.join("portable.txt"), "").unwrap();
         std::fs::write(d.join("fifawc14.exe"), "").unwrap();
-        let p = find(&d, "", &as_release(FIFA), crate::assets::os_now()).unwrap();
+        let p = find(&d, "", &as_release(FIFA), "windows").unwrap();
         p.prepare(&d, Some(Path::new("C:\\Games\\FIFA 14.iso"))).unwrap();
         let t = std::fs::read_to_string(d.join("fifawc14.toml")).unwrap();
         assert!(t.contains("game_data_root = \"C:/Games/FIFA 14.iso\""), "{t}");
