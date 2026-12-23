@@ -357,9 +357,13 @@ async function menuOver(game, hand) {
   check(await lit() === '1', `one press down on the ${hand} moves one down, and stays there`, await lit());
   await make('hold up');
   await wait(1200);
-  const held = await lit();
-  await wait(600);
-  check(await lit() !== held, 'held, it goes on through them', held);
+  // Asked at uneven moments: at even ones it can be round to the same one each time.
+  const seen = [];
+  for (const ms of [0, 90, 170, 40, 230]) {
+    await wait(ms);
+    seen.push(await lit());
+  }
+  check(new Set(seen).size > 1, 'held, it goes on through them', seen);
   await make('free up');
   await wait(300);
   const rests = await lit();

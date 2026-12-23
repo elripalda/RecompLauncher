@@ -68,8 +68,11 @@ function shot(name) {
 }
 // What the screen shows from here on, until it's stopped: how Play and Quit Game look can't be told
 // from pictures.
-function film(name) {
-  const rec = spawn('xcrun', ['simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', path.join(out, `${name}.mp4`)], { stdio: 'ignore' });
+async function film(name) {
+  const rec = spawn('xcrun', ['simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', path.join(out, `${name}.mp4`)], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // It says so once its first picture is in, seconds later on a busy Mac.
+  const rolling = new Promise((ok) => rec.stderr.on('data', (d) => { if (/Recording started/.test(d)) ok(true); }));
+  if (!(await Promise.race([rolling, sleep(20000)]))) say(`        the film ${name} was slow to start`);
   return () => new Promise((ok) => { rec.on('exit', ok); rec.kill('SIGINT'); setTimeout(ok, 15000); });
 }
 const page = (code, args, ms = 20000) => control.evalIn(at, steps.page(code), args, ms);
@@ -187,8 +190,8 @@ async function get(id) {
 async function bigPicture(id) {
   await page('const sp = await stylePage(); if (styleNow() !== "full") await styleTap(sp, "full"); layer("sp").querySelector(\'[data-act="tv"]\').click(); await tvUp(); if (!S.settings.data_asked) await sleep(1000);', {}, 60000);
   await page('await tvSection("library"); await settle();', {}, 60000);
-  const filmed = film(`${id}-big-opens`);
-  await sleep(2000);
+  const filmed = await film(`${id}-big-opens`);
+  await sleep(500);
   await page('await gameOpen(args.id); await settle();', { id }, 60000);
   await sleep(1500);
   await filmed();
@@ -199,8 +202,8 @@ async function bigPicture(id) {
 async function play(id, big = false) {
   const name = big ? `${id}-big` : id;
   const was = pid(), button = big ? 'tvFind(\'[data-tvact="play"]\')' : 'layer("gp").querySelector(\'[data-act="play"][data-id="\' + args.id + \'"]\')';
-  const filmed = big ? film(`${name}-play`) : async () => {};
-  if (big) await sleep(2000);
+  const filmed = big ? await film(`${name}-play`) : async () => {};
+  if (big) await sleep(500);
   // The page goes away under the question, so it isn't waited for.
   page(`${button}.click(); await sleep(400);`, { id }, 5000).catch(() => {});
   await sleep(450);
@@ -225,8 +228,8 @@ async function play(id, big = false) {
 // Quit Game in a game's menu: iOS opens the launcher again by itself, the way the game was held.
 async function quit(id) {
   const was = pid(), way = (session() || {}).way;
-  const filmed = film(`${id}-quit`);
-  await sleep(2000);
+  const filmed = await film(`${id}-quit`);
+  await sleep(500);
   sim(['spawn', udid, 'notifyutil', '-p', 'com.recomplauncher.test.quit']);
   const now = await until('iOS to open the launcher again', 20, () => { const p = pid(); return p && p !== was ? p : 0; });
   check(now, 'Quit Game opens the launcher again by itself');
