@@ -128,7 +128,7 @@ test('iOS itself says where the clock, camera and Home bar are, when asked and o
   assert.match(swift, /window\.iosSafe && window\.iosSafe\(\{top:/);
   assert.match(swift, /@objc public func room\(_ invoke: Invoke\)/);
   assert.match(phone, /if \(IOS\) window\.iosSafe = iosSafe;/);
-  assert.match(phone, /if \(IOS\) frameCall\('edges'\)\.then\(iosSafe\);/);
+  assert.match(phone, /if \(IOS\) safeAsk\(\);/);
 });
 
 test('an iPhone held sideways and Big Picture have no clock over them', () => {

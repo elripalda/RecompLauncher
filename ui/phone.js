@@ -3069,6 +3069,12 @@
     if (!same && window.tvInsets) window.tvInsets();
   }
   if (IOS) window.iosSafe = iosSafe;
+  // An answer can come after what iOS said by itself meanwhile, and be older than it: as Big Picture
+  // closes the clock comes back, and Home's top stayed under it.
+  function safeAsk() {
+    const told = safeTold;
+    frameCall('edges').then((e) => { if (safeTold === told) iosSafe(e); });
+  }
   function safeWatch() {
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
@@ -5143,7 +5149,7 @@
     Object.assign(P, { stack: [], subs: [], search: false, sheet: false, src: null });
     invoke('android_orientation', { landscape: false }).catch(() => {});
     iosTurn(false);
-    if (IOS) frameCall('edges').then(iosSafe);
+    if (IOS) safeAsk();
     applyLook();
     // The frame gets the theme's colours each time the layout opens: applyLook only tells it of a
     // theme that's new to the page, and the page can already be marked with it by then.

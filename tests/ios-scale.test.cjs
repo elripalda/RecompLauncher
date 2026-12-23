@@ -64,6 +64,17 @@ test('The safe area comes in iOS points and is laid out in the page\'s pixels', 
   assert.deepEqual([side.vars['--pt'], side.vars['--pnl'], side.vars['--pnr'], side.vars['--sb']], ['0.00px', '65.02px', '65.02px', '23.14px']);
 });
 
+test('What iOS says of the safe area by itself is not undone by an older answer that comes after it', () => {
+  const d = device({ w: 820, h: 1180, safe: { bottom: 20 } });
+  d.run(`${line('SIDES')}\n${fn('iosSafe')}\n${fn('safeAsk')}\nlet late; invoke = () => ({ catch: () => ({ then: (f) => { late = f; } }) }); safeAsk()`);
+  const top = () => Math.round(parseFloat(d.vars['--pt']) * d.page().k);
+  d.run('iosSafe({ top: 32, right: 0, bottom: 20, left: 0 })');
+  d.run('late({ top: 0, right: 0, bottom: 20, left: 0 })');
+  assert.equal(top(), 32);
+  d.run('safeAsk(); late({ top: 24, right: 0, bottom: 20, left: 0 })');
+  assert.equal(top(), 24);
+});
+
 test('Android still zooms the layout and leaves the page\'s scale alone', () => {
   const d = device({ w: 393, h: 852, ios: false, safe: { top: 30, bottom: 16 } });
   assert.equal(d.vars['--z'], '0.9076');
