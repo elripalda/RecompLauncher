@@ -3060,7 +3060,7 @@ function savedItems() {
 }
 // By the console each tile names (a game with none known goes last), then by name.
 function sortByConsole(list) {
-  const cons = new Map(list.map((x) => [x, originName(shownConsoles(x.a)[0])]));
+  const cons = new Map(list.map((x) => [x, originName(consolesOf(x.a)[0])]));
   return list.sort((x, y) => !cons.get(x) - !cons.get(y) || cons.get(x).localeCompare(cons.get(y)) || x.a.name.localeCompare(y.a.name));
 }
 function libList() {

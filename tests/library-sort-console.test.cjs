@@ -45,6 +45,12 @@ test('versions on different consoles go where the tile\'s own console does', () 
   assert.deepEqual(order, ['moss', 'x-one']);
 });
 
+// Before the player picks an edition the tile names the editions' consoles, not the listing's own.
+test('a game in several editions goes where the first console on its tile does', () => {
+  const editions = { id: 'isle', name: 'Isle Trip', origin: '', _consoles: ['gc', 'x360'] };
+  assert.deepEqual(library([GAMES[1], editions, GAMES[2]]), ['isle', 'moss', 'reef']);
+});
+
 test('the other sorts stay as they were', () => {
   assert.deepEqual(library(GAMES, { sort: 'az' }), ['ash', 'attic', 'dune', 'moss', 'reef']);
   assert.deepEqual(library(GAMES, { sort: 'played', played: { moss: 9, dune: 4 } }).slice(0, 2), ['moss', 'dune']);
