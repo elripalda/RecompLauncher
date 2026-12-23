@@ -2913,12 +2913,19 @@
   // A question as a sheet, for app.js (cloud saves before Play): resolves to the pick, or -1.
   // `head`: text over the choices (escaped already), in the wide sheet that has room for it.
   window.tvAsk = (title, items, head) => new Promise((res) => {
-    if (!TV.on) return res(null);
     let done = false;
     const fin = (v) => { if (!done) { done = true; res(v); } };
-    sheet(title, items.map((x, i) => ({ ...x, run: () => fin(i) })), head ? 'sreq' : '', head);
-    TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
-    packStop($('.tv-packs', topSheet()));
+    const open = () => {
+      if (!TV.on) return fin(null);
+      // Another question is up (Update All can ask about two games): over it, that one would never
+      // get its answer, so this one waits its turn.
+      if (TV.sheet && TV.sheet.asks) return setTimeout(open, 200);
+      sheet(title, items.map((x, i) => ({ ...x, run: () => fin(i) })), head ? 'sreq' : '', head);
+      TV.sheet.asks = true;
+      TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
+      packStop($('.tv-packs', topSheet()));
+    };
+    open();
   });
   // The games in the question before a pack installs. A list that goes on past its edge is a stop
   // above the buttons: up and down scroll it, and let go at its ends. A short one is only text.

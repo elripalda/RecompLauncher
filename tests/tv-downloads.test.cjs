@@ -337,3 +337,18 @@ test('after Update All, focus goes to the first download it started', () => {
   const c = twoReady();
   assert.equal(redraw(c, 'u:@all', () => { c.S.jobs = { prime: {}, zelda: {} }; }), 'd:prime');
 });
+
+test('two questions at once: the second waits, and both get their answer', async () => {
+  const waiting = [];
+  const c = vm.createContext({ TV: { on: true }, window: {}, $: () => null, topSheet: () => null, packStop: () => {}, setTimeout: (run) => waiting.push(run) });
+  c.sheet = (title, items) => { c.TV.sheet = { title, items }; };
+  vm.runInContext(tv.match(/^  window\.tvAsk = [^]*?^  }\);/m)[0], c);
+  const answer = (i) => { const { items } = c.TV.sheet; c.TV.sheet = null; items[i].run(); };
+  const first = c.window.tvAsk('First', [{}, {}]), second = c.window.tvAsk('Second', [{}, {}]);
+  assert.equal(c.TV.sheet.title, 'First');
+  answer(1);
+  waiting.shift()();
+  assert.equal(c.TV.sheet.title, 'Second');
+  answer(0);
+  assert.deepEqual([await first, await second], [1, 0]);
+});
