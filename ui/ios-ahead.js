@@ -1,7 +1,7 @@
-// iPhone and iPad: the covers of the big-screen Big Picture are fetched, and unpacked, a screenful
-// before they come on the screen. They were asked for as they came into view, which a finger outruns:
-// a flick down the Catalog showed a page of empty tiles that filled in a moment later. On every other
-// system this file does nothing.
+// iPhone and iPad: the covers of the big-screen Big Picture are fetched, and unpacked, a screenful or
+// more before they come on the screen. They were asked for as they came into view, which a finger
+// outruns: a flick down the Catalog showed a page of empty tiles that filled in a moment later. On
+// every other system this file does nothing.
 (() => {
   'use strict';
   if (window.__RL_OS__ !== 'ios' || typeof IntersectionObserver !== 'function') return;
@@ -32,7 +32,7 @@
   function watch(page) {
     for (const io of watching) io.disconnect();
     watching = [];
-    const io = near(page, '100% 0px', (el) => (el.tagName === 'IMG' ? fetchNow(el) : alongRow(el)));
+    const io = near(page, '150% 0px', (el) => (el.tagName === 'IMG' ? fetchNow(el) : alongRow(el)));
     for (const row of page.querySelectorAll('.tv-rowview')) io.observe(row);
     for (const img of page.querySelectorAll(WAITING)) if (!img.closest('.tv-rowview')) io.observe(img);
   }

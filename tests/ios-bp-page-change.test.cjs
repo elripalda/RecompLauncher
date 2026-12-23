@@ -13,7 +13,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.startsWith('  ' + start)) + '\n';
 const OS = line('const android =') + line('const ios =') + line('const mobile =');
-const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const STILL =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + line('const AHEAD_AFTER =') + line('const coversAhead =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'softly', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'artAhead', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard'].map(fn).join('\n');
+const CODE = OS + line('const ACCENTS =') + line('const wait =') + line('const REVEAL_MS =') + line('const CLEAR_MS =') + line('const HELD =') + line('const STILL =') + line('const handedOver =') + line('const nextFrames =') + line('const COME =') + line('const TONE_VARS =') + line('const TONED =') + line('const LAZY =') + line('let lazyN =') + line('const AHEAD_AFTER =') + line('const coversAhead =') + line('let restTimer =') + ['entranceOf', 'draw', 'paneOf', 'inPane', 'softly', 'revealOver', 'revealEnd', 'revealCut', 'inSight', 'setTone', 'flyLight', 'comeThenShow', 'artAhead', 'wearTone', 'toneNow', 'outOfSight', 'showLater', 'dropLazy', 'backTo', 'grid', 'flatCard', 'lookAhead', 'growAtRest'].map(fn).join('\n');
 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -561,10 +561,10 @@ test('a finger that scrolls down a long list on an iPhone gets its next rows two
   c.TV.gridShown = {};
   vm.runInContext(fn('growDown') + fn('moreRows') + "\nLAZY.set('z1', { list: games, key: 'k', opts: {}, shown: 35, cols: 7, sig: 's' });", c);
   g.bottom = 2300;
-  c.growDown(reg);
+  assert.equal(c.growDown(reg, 2), false);
   assert.equal(g.added, 0, 'its end is further away');
   g.bottom = 2100;
-  c.growDown(reg);
+  assert.equal(c.growDown(reg, 2), true);
   assert.equal(g.added, 14);
 });
 
@@ -579,4 +579,19 @@ test('an iPhone keeps the place of the saves line while where they stand is look
   assert.equal(room('ios', { zelda: null }), false, 'no answer: there is no line');
   assert.equal(room('ios', {}, {}), false, 'not installed');
   assert.equal(room('android', {}), false);
+});
+
+test('an iPhone builds the rows a swipe may reach while the page rests, two at a time', () => {
+  const { c } = page('ios');
+  const waits = [], reg = { isConnected: true, closest: () => null };
+  let left = 3;
+  Object.assign(c, { clearTimeout: () => {}, setTimeout: (f, ms) => { waits.push({ f, ms }); }, growDown: (r, screens) => { assert.equal(screens, 4); return left-- > 0; } });
+  c.growAtRest(reg, 200);
+  for (let i = 0; i < waits.length; i++) waits[i].f();
+  assert.deepEqual(waits.map((x) => x.ms), [200, 50, 50, 50], 'until there are enough');
+  left = 1;
+  reg.isConnected = false;
+  c.growAtRest(reg, 200);
+  waits.pop().f();
+  assert.equal(left, 1, 'nothing for a page that has gone');
 });

@@ -232,8 +232,9 @@ async function finger(test, name) {
   check(did.status === 0, `the finger did its part: ${name}`, (did.stdout || '').split('\n').filter((l) => /error:|failed/i.test(l)).slice(0, 3));
   return log;
 }
-// Each flick moved its list, and the list went on after it. The first touch is for nothing (Fingers.swift).
-const goesOn = (all, many) => all.length === many + 1 && all.slice(1).every((f) => f.held > 0 && f.after > 100);
+// Each of the last flicks moved its list, and the list went on after it. The first touch is for
+// nothing (Fingers.swift), and lands as a flick or as a tap.
+const goesOn = (all, many) => all.length >= many && all.slice(-many).every((f) => f.held > 0 && f.after > 100);
 async function fingers() {
   buildFingers();
   await page('await tvSection("discover"); await until(() => tvFind("[data-go-game]"), 30000, "games to show"); await settle();', {}, 60000);

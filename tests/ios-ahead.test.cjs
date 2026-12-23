@@ -30,12 +30,12 @@ function open(os = 'ios') {
   return { ahead: c.window.iosAhead, watchers, timers, row, grid, along, page, go };
 }
 
-test('a cover is fetched and unpacked once it is within a screen of the page', () => {
+test('a cover is fetched and unpacked once it is within a screen and a half of the page', () => {
   const it = open();
   it.ahead(it.page);
   it.go();
   const [down] = it.watchers;
-  assert.deepEqual([down.root, down.rootMargin], [it.page, '100% 0px']);
+  assert.deepEqual([down.root, down.rootMargin], [it.page, '150% 0px']);
   down.comes(it.grid[0]);
   assert.deepEqual(it.grid.map((x) => x.loading), ['eager', 'lazy', 'lazy']);
   assert.equal(it.grid[0].unpacked, 1);

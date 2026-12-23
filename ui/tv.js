@@ -1258,14 +1258,35 @@
   }
   // An iPhone or iPad fetches the covers further along before they come on the screen (ios-ahead.js).
   const coversAhead = (reg, wait) => { if (reg && window.iosAhead) window.iosAhead(reg, wait); };
+  // A page has been drawn: what's further down gets ready once it has come in.
+  function lookAhead(reg, wait) {
+    if (!reg || !ios()) return;
+    coversAhead(reg, wait);
+    growAtRest(reg, wait + 50);
+  }
 
   // The same for a finger, which scrolls without moving the focus (an iPhone or iPad): the next rows
-  // once the end of what's there is within two screens. Without them the Catalog ended at its fifth row.
-  function growDown(reg) {
+  // once the end of what's there is within so many screens. Without them the Catalog ended at its
+  // fifth row. Answers whether there were any.
+  function growDown(reg, screens) {
+    let grew = false;
     for (const g of $$('.tv-grid[data-lazy]', reg)) {
       const L = LAZY.get(g.dataset.lazy);
-      if (L && r0(g).bottom < r0(reg).bottom + r0(reg).height * 2) moreRows(g, L, 2);
+      if (!L || r0(g).bottom >= r0(reg).bottom + r0(reg).height * screens) continue;
+      moreRows(g, L, 2);
+      grew = true;
     }
+    return grew;
+  }
+  // Rows built while the page flies past are drawn late: a fast swipe ran into empty screen. So most
+  // are built while it rests, a few at a time, as far as a swipe or two goes.
+  let restTimer = 0;
+  function growAtRest(reg, wait) {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => {
+      if (!TV.on || !reg.isConnected || reg.closest('.leaving')) return;
+      if (growDown(reg, 4)) growAtRest(reg, 50);
+    }, wait);
   }
 
   // How narrow a cover in the Library grid may be (Settings, Cover Size): at full size a row fits 9,
@@ -3998,7 +4019,7 @@
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
     dropLazy();
-    coversAhead($('.tv-region', fresh), hold ? AHEAD_AFTER : 0);
+    lookAhead($('.tv-region', fresh), hold ? AHEAD_AFTER : 0);
     // Its colours after, so they're the new page's own until it's in (setTone).
     if (hold) { revealOver(fresh, hold, began); tone(); }
   }
@@ -4444,7 +4465,8 @@
     if (window.iosGlide.on(reg)) return;
     TV.scrollY = Math.max(0, reg.scrollTop);
     clearTop(TV.scrollY);
-    growDown(reg);
+    growDown(reg, 2);
+    growAtRest(reg, 200);
   }, true);
   function keepInView(el, instant) {
     // In the setup steps, the list scrolls inside its page: the focused item is brought into it.

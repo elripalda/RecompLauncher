@@ -544,7 +544,7 @@ test('the prompt of a control waiting for its key stays through a Big Picture re
     document: { createElement: () => node('tv-stage') }, performance: { now: () => 0 }, clearTimeout: nothing, requestAnimationFrame: nothing,
     stage: () => old, focused: () => null, android: () => false, mobile: () => false, entranceOf: () => '',
     $: () => null, $$: (s, el) => (el === old ? old.kids.filter((k) => s.includes(`.${k.cls}`)) : []),
-    expandLib: nothing, ambient: nothing, fit: nothing, fitAll: nothing, setScroll: nothing, movePill: nothing, moveTabPill: nothing, setTone: nothing, sponsWatch: nothing, dropLazy: nothing, coversAhead: nothing, topSheet: nothing,
+    expandLib: nothing, ambient: nothing, fit: nothing, fitAll: nothing, setScroll: nothing, movePill: nothing, moveTabPill: nothing, setTone: nothing, sponsWatch: nothing, dropLazy: nothing, lookAhead: nothing, topSheet: nothing,
   });
   vm.runInContext(tv.match(/^ {2}function draw\([^]*?^ {2}}/m)[0], c);
   c.draw(true);

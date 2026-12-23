@@ -101,7 +101,7 @@ function page({ long = 3000, view = 'discover' } = {}) {
   const { it, frames } = spring();
   const c = vm.createContext({
     TV: { view, scrollY: 0 }, heldMax: null, grown: 0, window: { iosGlide: it }, ios: () => true, calm: () => false,
-    root: { addEventListener: (name, f) => { heard[name] = f; } }, stage: () => st, growDown: () => { c.grown++; },
+    root: { addEventListener: (name, f) => { heard[name] = f; } }, stage: () => st, growDown: () => { c.grown++; }, growAtRest: () => {},
     $: (q) => (q.includes('#tv-scroll') ? sc : q === ':scope > .tv-rail' ? rail : null),
   });
   const listens = tv.match(/^ {2}root\.addEventListener\('scroll', [^]*?^ {2}\}, true\);/m)[0];
