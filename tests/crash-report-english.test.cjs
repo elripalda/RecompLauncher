@@ -27,7 +27,7 @@ async function crashThenSend() {
     },
     modal: (h, click) => { html = h; onClick = click; return {}; },
     $: (sel) => (sel === '#c-note' ? { value: 'It crashed while loading the first level.' } : null),
-    troubleshootModal() {}, byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    troubleshootModal() {}, byId: () => null, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => (s === ENGLISH ? PORTUGUESE : s), tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
