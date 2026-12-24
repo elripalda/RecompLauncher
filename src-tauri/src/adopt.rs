@@ -653,9 +653,12 @@ fn game_in(cat: &Value, dir: &Path, ours: bool, os: &str) -> Option<Found> {
     let name = dir.file_name()?.to_string_lossy().to_string();
     let listing = listing_of_folder(cat, &name).filter(|_| ours);
     let listed = listing.map(|a| crate::str_of(a, "id").to_string());
+    let program = |system: &str| install::find_exe(dir, system, &[&name]);
     let (root, exe, sure) = match listing {
         Some(entry) => check_folder(dir, entry, &names(cat, crate::str_of(entry, "id")), os),
-        None => (dir.to_path_buf(), install::find_exe(dir, os, &[&name]), false),
+        // The library on Linux has Windows builds too: they play through Proton.
+        None if ours && os == "linux" => (dir.to_path_buf(), program(os).or_else(|| program("windows")), false),
+        None => (dir.to_path_buf(), program(os), false),
     };
     let exe = root.join(exe?);
     let stem = exe.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -669,9 +672,17 @@ fn game_in(cat: &Value, dir: &Path, ours: bool, os: &str) -> Option<Found> {
 /// Windows or the launcher is installed again. Only the ones it's certain of; the rest show when the
 /// player picks the library's folder.
 fn left_in_library(cat: &Value, libs: &[PathBuf], have: &[Installed], os: &str) -> Vec<Found> {
+    let folders = could_be_left(cat, libs, have);
+    folders.iter().filter_map(|d| game_in(cat, d, true, os)).filter(|f| f.sure).collect()
+}
+
+/// The folders in the libraries to look in for those: named for a listing, and not a game the
+/// launcher knows. No other folder can be certain, and a library can hold big ones (it can be a
+/// whole drive), so those are never read just to be left out.
+fn could_be_left(cat: &Value, libs: &[PathBuf], have: &[Installed]) -> Vec<PathBuf> {
     let known = |d: &Path| have.iter().any(|g| crate::library::same_path(&g.path, d));
-    let folders = libs.iter().flat_map(|l| folders_in(l, libs)).filter(|d| !known(d));
-    folders.filter_map(|d| game_in(cat, &d, true, os)).filter(|f| f.sure).collect()
+    let listed = |d: &Path| d.file_name().is_some_and(|n| listing_of_folder(cat, &n.to_string_lossy()).is_some());
+    libs.iter().flat_map(|l| folders_in(l, libs)).filter(|d| listed(d) && !known(d)).collect()
 }
 
 /// What's in a folder the player picked: the game it is, or each game in it.
@@ -1507,6 +1518,32 @@ mod tests {
         let lib = Lib::new("work");
         lib.game(".staging", "SkyRacer.exe");
         assert!(lib.pick("windows").is_err());
+    }
+
+    #[test]
+    fn the_players_copies_kept_in_the_library_are_not_a_game() {
+        let lib = Lib::new("copies");
+        lib.game("cavequest", "CaveQuest.exe");
+        lib.game("Game Copies/skyracer", "SkyRacer.exe");
+        assert_eq!(ids(&lib.pick("windows").unwrap()), ["cavequest"]);
+        let picked = games_of_folder(&plain_cat(), &lib.0.join("Game Copies"), std::slice::from_ref(&lib.0), "windows");
+        assert_eq!(picked.unwrap_err().to_string(), SHARED);
+    }
+
+    #[test]
+    fn a_windows_build_no_listing_names_is_offered_from_the_library_on_linux() {
+        let lib = Lib::new("proton-unknown");
+        lib.game("homebrew", "Homebrew.exe");
+        let found = lib.pick("linux").unwrap();
+        assert_eq!((found[0].id.as_str(), found[0].exe.as_deref()), ("", Some(Path::new("Homebrew.exe"))));
+    }
+
+    #[test]
+    fn only_library_folders_a_listing_names_are_looked_in_for_games_left_there() {
+        let lib = Lib::new("listed");
+        let game = lib.game("skyracer", "SkyRacer.exe");
+        lib.game("Holiday Videos", "Player.exe");
+        assert_eq!(could_be_left(&plain_cat(), std::slice::from_ref(&lib.0), &[]), [game]);
     }
 
     #[test]

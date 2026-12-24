@@ -2090,7 +2090,7 @@ fn same_file(p: &Path) -> PathBuf {
 /// Move the player's copy out of a game folder that's about to go, to "Game Copies/<id>" beside
 /// it (same drive, so it's a quick rename). Where it went, or None if it couldn't move.
 fn save_copy_out(game: &Path, id: &str, copy: &Path) -> Option<PathBuf> {
-    let dir = game.parent()?.join("Game Copies").join(library::folder_name(id));
+    let dir = game.parent()?.join(library::GAME_COPIES).join(library::folder_name(id));
     std::fs::create_dir_all(&dir).ok()?;
     let name = copy.file_name()?;
     let mut to = dir.join(name);
@@ -4796,7 +4796,7 @@ fn start_game_with_monitor_context(
         let folder = entry.and_then(|e| e.get("achievements_folder").and_then(Value::as_str).or_else(|| e.pointer("/achievements/folder").and_then(Value::as_str))).map(str::to_string);
         let mut roots = vec![g.path.clone()];
         if let Some(p) = g.path.parent() {
-            roots.push(p.join("Game Copies").join(library::folder_name(id)));
+            roots.push(p.join(library::GAME_COPIES).join(library::folder_name(id)));
         }
         let title = entry.and_then(catalog_title);
         // One game of several: its own list (by its full id), and only its own unlock file.
@@ -17587,6 +17587,24 @@ mod tests {
         uninstall_game(&st, "g".into(), true, None).unwrap();
         assert!(!folder.exists());
         assert!(!direct.file.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_a_game_added_from_the_players_copies_keeps_them() {
+        let (d, st) = one_game("game-copies");
+        let copy = d.join(library::GAME_COPIES).join("h/disc.exe");
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, b"copy").unwrap();
+        {
+            let mut l = st.lib.lock().unwrap();
+            l.settings.library_dir = d.clone();
+            let g = l.installed.get_mut("g").unwrap();
+            g.local = false;
+            g.path = d.join(library::GAME_COPIES);
+        }
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(copy.is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 
