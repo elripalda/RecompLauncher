@@ -59,6 +59,10 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     if g.local && !mac_metadata {
         return;
     }
+    let stuck = cant_start(g);
+    if !stuck && g.setup_checked && g.exe_rules >= install::EXE_RULES {
+        return;
+    }
     // Its folder can't be read (its drive isn't connected): nothing to pick from, and a pick written
     // down now would leave it without a program once the drive is back.
     if std::fs::read_dir(&g.path).is_err() {
@@ -66,14 +70,11 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     }
     let mut g = g.clone();
     // Picked again, or asked.
-    if cant_start(&g) {
+    if stuck {
         crate::trail::note(format!("Play {id}: its program was set to a file that can't start, picked again"));
         g.exe = None;
         g.exe_rules = 0;
         g.setup_checked = false;
-    }
-    if g.setup_checked && g.exe_rules >= install::EXE_RULES {
-        return;
     }
     // A game played through Proton has Windows programs in its folder.
     let os = crate::build_os(&g);
