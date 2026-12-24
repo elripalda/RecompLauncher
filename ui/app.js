@@ -1433,7 +1433,8 @@ function stateNote(a) {
 // inPack: one of the games on its pack's page, whose button says the pack is installed: no Installed
 // label on it (its other labels stay).
 // name: the one the tile shows under it (tile).
-function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name) {
+// inLibrary: on the Library page, where every game is in the Library: no In Library label.
+function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name, inLibrary = false) {
   const st = status(a), job = S.jobs[a.id];
   const own = !S.library[a.id] && S.owned[a.id];
   const badge = S.missing && S.missing.has(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
@@ -1442,7 +1443,7 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name) {
     : st === 'uninstalling' ? `<span class="badge tr">${esc(t('Uninstalling…'))}</span>`
       : st === 'soon' ? `<span class="badge tr soon"${savedSoon(a) ? ` title="${esc(soonNoteText(a))}"` : ''}>${savedSoon(a) ? SAVE_ICON(12, true) : ''}${esc(t('Soon'))}</span>`
         : st === 'installed' && !mine && !inPack ? `<span class="badge tl">${esc(t('Installed'))}</span>`
-          : !S.library[a.id] && isSaved(a.id) && !mine ? `<span class="badge tl lib">${esc(t('In Library'))}</span>`
+          : !S.library[a.id] && isSaved(a.id) && !mine ? (inLibrary ? '' : `<span class="badge tl lib">${esc(t('In Library'))}</span>`)
             : own ? `<span class="badge tl">${esc(t('You have it'))}</span>` : '';
   const lb = S.library[a.id] && S.library[a.id].local ? `<span class="badge tl dev">${esc(S.library[a.id].tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '';
   const prog = job ? `<span class="bar-p"><i data-prog-bar="${esc(a.id)}" style="width:${pct(job)}%"></i></span>` : '';
@@ -1583,7 +1584,7 @@ function tile(a, opts = {}) {
   // With the setting on every tile keeps the line, empty when there's no version, so names in a row stay level.
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
-    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack, name)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${conIsLine ? '' : con}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
+    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack, name, opts.inLibrary)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${conIsLine ? '' : con}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
     ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name }) : tf('Add {name} to your Library', { name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
@@ -3192,7 +3193,7 @@ function libraryGrid() {
   // copies are 160, 400 and 640 wide: the one that covers the tile's real size on this screen.
   const px = libTile() * (devicePixelRatio || 1);
   const w = px > 420 ? 640 : px > 190 ? 400 : 0;
-  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')) }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
+  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
 }
 
 
