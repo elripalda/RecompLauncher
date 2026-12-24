@@ -15,7 +15,7 @@ const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]
 const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const SHARED = [
   ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED'].map(line), UNSIGNED,
-  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupAnotherCopy', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin'].map(fn),
+  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupAnotherCopy', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin', 'suBeginPlain', 'suConvert'].map(fn),
 ].join('\n');
 
 const NO_ROOM = 'Setup needs at least 1 GB free on the game\'s drive. Free some up, or move the game to another drive, then try again.';
@@ -29,7 +29,7 @@ function page(invoke) {
     document: { activeElement: null }, byId: () => null, parentId: (id) => id,
     setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, glyph: () => '', sfx() {}, focus() {}, focused: () => null, stage: () => ({}),
     suDrive: { start() {}, stop() {} }, suTickStop() {}, MINMARK: '', suTick() {}, tsTick() {}, SU_TICK: 0, TS_TICK: 0, stepLeft: () => '', setupClosed() {}, stepEvent: (was, ev) => ev, setupWaits: () => false, closeSheet() {},
-    MediaArt: require('../ui/media-art.js'), OS_NAME: {}, ssDraw() {}, runtimeFetch() {}, stepsShell: () => '',
+    MediaArt: require('../ui/media-art.js'), OS_NAME: {}, fmtB: String, toast() {}, ssDraw() {}, runtimeFetch() {}, stepsShell: () => '',
   });
   c.S.setup.g = { inputs: [], prepare_options: [] };
   const run = { id: 'g', stage: 'run', step: 'read', steps: {}, q: [], at: 0, path: '/game.iso', named: { at: 0, copy: '/game.iso' } };
@@ -46,6 +46,7 @@ function desktop(invoke) {
     html: () => el.innerHTML,
     event: (ev) => { c.SU.q.push(ev); c.suPump(); },
     start: () => c.suBegin('/game.iso', true),
+    makePlain: () => c.suConvert(),
     main: () => {
       const act = el.innerHTML.match(/class="btn main big" data-su="([\w-]+)">([^<]*)</);
       return { label: act[2], press: () => c.suAct({ dataset: { su: act[1] } }) };
@@ -58,11 +59,12 @@ function desktop(invoke) {
 
 function bigPicture(invoke) {
   const { c, el } = page(invoke);
-  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsAgain'].map(tvFn).join('\n')}`, c);
+  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsBeginPlain', 'tsConvert', 'tsConvLine', 'tsAgain'].map(tvFn).join('\n')}`, c);
   return {
     html: () => el.innerHTML,
     event: (ev) => { c.TS.q.push(ev); c.tsPump(); },
     start: () => c.tsBegin('/game.iso', true),
+    makePlain: () => c.tsConvert(),
     main: () => {
       const label = el.innerHTML.match(/class="tv-btn main"[^>]*><span>([^<]*)</)[1];
       return { label, press: () => c.TV.sheet.items[0].run() };
@@ -149,6 +151,22 @@ for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPictur
     w.main().press();
     assert.equal(w.box(), '');
   });
+
+  for (const exists of [false, true]) {
+    test(`${where}: a found copy stays out of the box when the plain one ${exists ? 'beside' : 'made from'} it didn't work`, async () => {
+      const core = { convert_plan: { dest: '/game.iso', size: 1, exists }, convert_copy: '/game.iso' };
+      const w = open(async (cmd) => core[cmd]);
+      w.game.owned.g = { path: '/game.rvz' };
+      w.game.setup.g.kind = 'iso';
+      setUpWith(w, '/game.rvz');
+      w.state().stage = 'error';
+      await w.makePlain();
+      assert.equal(w.state().path, '/game.iso');
+      w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+      w.main().press();
+      assert.equal(w.box(), '');
+    });
+  }
 
   test(`${where}: a copy that didn't work goes in the box when the player chooses it again`, () => {
     const w = open();

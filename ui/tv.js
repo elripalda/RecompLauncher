@@ -3493,20 +3493,24 @@
     if (!at('plan')) return;
     if (plan.failed) { setupFailed(TS, plan.failed); return tsDraw(); }
     // Made before: used as it is.
-    if (plan.exists) return tsBegin(plan.dest);
+    if (plan.exists) return tsBeginPlain(src, plan.dest);
     Object.assign(TS, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
     tsDraw();
     try {
       const out = await invoke('convert_copy', { path: src });
       if (!at('convert')) return;
       toast(t('The plain copy is ready. Setting the game up with it.'));
-      return tsBegin(out);
+      return tsBeginPlain(src, out);
     } catch (e) {
       if (!at('convert')) return;
       setupFailed(TS, e);
       if (/^Stopped\.?$/.test(TS.err)) Object.assign(TS, { stage: 'steps', err: '' });
       tsDraw();
     }
+  }
+  function tsBeginPlain(from, path) {
+    TS.plain = { from, path };
+    return tsBegin(path);
   }
   // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
   // stops, or it would start the setup later. A setup that's running goes on.

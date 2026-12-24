@@ -4815,20 +4815,24 @@ async function suConvert() {
   if (!src) return;
   let plan = null;
   try { plan = await invoke('convert_plan', { path: src }); } catch (e) { setupFailed(SU, e); return suDraw(); }
-  if (plan.exists) return suBegin(plan.dest);
+  if (plan.exists) return suBeginPlain(src, plan.dest);
   Object.assign(SU, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
   suDraw();
   try {
     const out = await invoke('convert_copy', { path: src });
     if (SU.id !== id || !SU.el) return;
     toast(t('The plain copy is ready. Setting the game up with it.'));
-    return suBegin(out);
+    return suBeginPlain(src, out);
   } catch (e) {
     if (SU.id !== id || !SU.el) return;
     const msg = String(e && e.message ? e.message : e);
     if (/^Stopped\.?$/.test(msg)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
     setupFailed(SU, e); suDraw();
   }
+}
+function suBeginPlain(from, path) {
+  SU.plain = { from, path };
+  return suBegin(path);
 }
 T.event.listen('convert', ({ payload: p }) => {
   if (!SU.el || SU.stage !== 'convert' || !SU.conv) return;
@@ -5140,7 +5144,9 @@ function setupFailed(w, e) {
 // isn't put back in it by itself either (stepsRowsGiven).
 function setupAnotherCopy(w) {
   const failed = (w.named || {}).failed || [];
-  const now = w.stage === 'error' ? [w.path] : [];
+  // A plain copy the launcher made: the file it was made from would only bring it back.
+  const from = w.plain && w.plain.path === w.path ? [w.plain.from] : [];
+  const now = w.stage === 'error' ? [w.path, ...from] : [];
   w.named = Object.assign({}, w.named, { copy: '', busy: false, failed: [...failed, ...now] });
   w.stage = 'steps';
   w.err = '';
