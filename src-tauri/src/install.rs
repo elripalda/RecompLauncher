@@ -824,16 +824,11 @@ pub fn dropped(target: &Path, old: &[PathBuf], new: &[PathBuf], installed_at: u6
 }
 
 /// The program an update starts from (see updated_exe), or None to find it again once the update is
-/// in: one the update takes away is gone. `old`: the previous release's files, which `dropped` was
-/// chosen from. `picked`: the player chose it, so it stays while it's there.
-pub fn kept_exe(exe: Option<PathBuf>, game: &Path, os: &str, old: &[PathBuf], dropped: &[PathBuf], picked: bool, names: &[&str]) -> Option<PathBuf> {
+/// in: one the update takes away is gone. `picked`: the player chose it, so it stays while it's there.
+pub fn kept_exe(exe: Option<PathBuf>, game: &Path, os: &str, dropped: &[PathBuf], picked: bool, names: &[&str]) -> Option<PathBuf> {
     let exe = exe?;
-    // Exact names count only when the old release has two that differ just in case (Game.x86_64 and
-    // game.x86_64, on Linux): one can stay, changed since the install, while the other goes. Else a
-    // name in another case is the same file: `dropped` can have it as the disk spells it (a Mac
-    // app's, see for_game), not as the release does.
-    let twins = old.iter().filter(|f| fold(f) == fold(&exe)).count() > 1;
-    let taken_away = dropped.iter().any(|d| if twins { *d == exe } else { fold(d) == fold(&exe) });
+    // Without case, as `dropped` compares: the saved name can be game.exe where the release says Game.exe.
+    let taken_away = dropped.iter().any(|d| fold(d) == fold(&exe));
     if taken_away || !game.join(&exe).is_file() {
         return None;
     }
@@ -847,18 +842,6 @@ pub fn kept_exe(exe: Option<PathBuf>, game: &Path, os: &str, old: &[PathBuf], dr
     }
     // One the launcher picked that's one of the game's tools (an older version's guess) isn't kept.
     (!looks_like_tool(&exe, names)).then_some(exe)
-}
-
-/// Leaves the old release's program out of what an update takes away when its folder is a link that
-/// leads out of the game's folder (moved to another drive, say): that file isn't in the game's
-/// folder, so it stays there. Play still lets go of it (see kept_exe).
-pub fn leave_linked_program(dropped: &mut Vec<PathBuf>, game: &Path, program: &Path) {
-    let folder = game.join(program).parent().and_then(|p| fs::canonicalize(p).ok());
-    // Both with their links followed: the game's folder can be reached through a link itself.
-    let in_the_game = folder.zip(fs::canonicalize(game).ok()).is_some_and(|(folder, game)| folder.starts_with(game));
-    if !in_the_game {
-        dropped.retain(|d| fold(d) != fold(program));
-    }
 }
 
 /// Keep the selected program through an update, following release renames and moves. Run before
@@ -2150,17 +2133,8 @@ mod tests {
         let d = tmp("dropped-exe-case");
         fs::write(d.join("game.exe"), b"exe").unwrap();
         let exe = Some(PathBuf::from("game.exe"));
-        let old = paths(&["Game.exe"]);
-        assert_eq!(kept_exe(exe, &d, "windows", &old, &old, false, &["Game"]), None);
-    }
-
-    #[test]
-    fn a_changed_program_stays_when_one_named_the_same_but_for_case_goes() {
-        let d = tmp("dropped-exe-other-case");
-        fs::write(d.join("game.x86_64"), b"changed since the install").unwrap();
-        let old = paths(&["Game.x86_64", "game.x86_64"]);
-        let exe = Some(PathBuf::from("game.x86_64"));
-        assert_eq!(kept_exe(exe.clone(), &d, "linux", &old, &paths(&["Game.x86_64"]), false, &["Game"]), exe);
+        let gone = paths(&["Game.exe"]);
+        assert_eq!(kept_exe(exe, &d, "windows", &gone, false, &["Game"]), None);
     }
 
     #[test]
@@ -2169,36 +2143,8 @@ mod tests {
         fs::create_dir_all(d.join("Contents/MacOS")).unwrap();
         fs::write(d.join("Contents/MacOS/Engine"), b"exe").unwrap();
         let exe = Some(PathBuf::from("Contents/MacOS/Engine"));
-        let (old, gone) = (paths(&["Contents/MacOS/Engine"]), paths(&["Contents/MacOS/engine"]));
-        assert_eq!(kept_exe(exe, &d, "macos", &old, &gone, true, &["Game"]), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_update_leaves_its_old_program_in_an_external_linked_folder() {
-        let d = tmp("dropped-exe-linked");
-        let (game, external) = (d.join("game"), d.join("external"));
-        fs::create_dir_all(&game).unwrap();
-        fs::create_dir_all(&external).unwrap();
-        fs::write(external.join("Game-1.0"), b"old release").unwrap();
-        fs::write(external.join("core.so"), b"old release").unwrap();
-        std::os::unix::fs::symlink(&external, game.join("bin")).unwrap();
-        let mut gone = dropped(&game, &paths(&["bin/Game-1.0", "bin/core.so"]), &paths(&["Game-1.1"]), later(), None);
-        leave_linked_program(&mut gone, &game, Path::new("bin/Game-1.0"));
-        assert_eq!(gone, paths(&["bin/core.so"]));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_update_takes_its_old_program_from_a_game_folder_reached_through_a_link() {
-        let d = tmp("dropped-exe-linked-game");
-        fs::create_dir_all(d.join("other-drive/bin")).unwrap();
-        fs::write(d.join("other-drive/bin/Game-1.0"), b"old release").unwrap();
-        std::os::unix::fs::symlink(d.join("other-drive"), d.join("game")).unwrap();
-        let old = paths(&["bin/Game-1.0"]);
-        let mut gone = dropped(&d.join("game"), &old, &paths(&["Game-1.1"]), later(), None);
-        leave_linked_program(&mut gone, &d.join("game"), Path::new("bin/Game-1.0"));
-        assert_eq!(gone, old);
+        let gone = paths(&["Contents/MacOS/engine"]);
+        assert_eq!(kept_exe(exe, &d, "macos", &gone, true, &["Game"]), None);
     }
 
     #[test]
@@ -3416,21 +3362,21 @@ mod mac_discovery_tests {
     fn an_imported_apps_update_drops_the_saved_program_for_its_new_info_plist() {
         let app = bundle(&temp("app-update-renamed"), "Engine");
         let saved = Some(PathBuf::from("Contents/MacOS/Engine"));
-        assert!(kept_exe(saved, &app, "macos", &[], &[], false, &["My Game"]).is_none());
+        assert!(kept_exe(saved, &app, "macos", &[], false, &["My Game"]).is_none());
     }
 
     #[test]
     fn an_imported_apps_update_keeps_the_program_the_player_picked() {
         let app = bundle(&temp("app-update-picked"), "Engine");
         let saved = Some(PathBuf::from("Contents/MacOS/MyGameHelper"));
-        assert_eq!(kept_exe(saved.clone(), &app, "macos", &[], &[], true, &["My Game"]), saved);
+        assert_eq!(kept_exe(saved.clone(), &app, "macos", &[], true, &["My Game"]), saved);
     }
 
     #[test]
     fn a_picked_program_the_update_takes_away_is_not_kept() {
         let app = bundle(&temp("app-update-picked-gone"), "Engine");
         let saved = PathBuf::from("Contents/MacOS/Engine");
-        assert!(kept_exe(Some(saved.clone()), &app, "macos", &[], &[saved], true, &["My Game"]).is_none());
+        assert!(kept_exe(Some(saved.clone()), &app, "macos", &[saved], true, &["My Game"]).is_none());
     }
 
     #[test]
@@ -3438,7 +3384,7 @@ mod mac_discovery_tests {
         let d = temp("plain-update");
         bundle(&d, "Engine");
         let saved = Some(PathBuf::from("My Game.app/Contents/MacOS/Engine"));
-        assert_eq!(kept_exe(saved.clone(), &d, "macos", &[], &[], false, &["My Game"]), saved);
+        assert_eq!(kept_exe(saved.clone(), &d, "macos", &[], false, &["My Game"]), saved);
     }
 
     #[test]
