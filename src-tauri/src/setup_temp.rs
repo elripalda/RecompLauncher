@@ -93,10 +93,11 @@ pub fn says_too_long(said: &str) -> bool {
 /// ("'C:\Recomp' is not recognized…" for C:\Recomp Library\game): a script without quotes took the
 /// path apart there. Not when something by that shorter name exists: then it may mean that.
 pub fn cut_at_space(said: &str, install: &Path) -> bool {
-    let (said, path) = (one_slash(said), one_slash(&install.to_string_lossy()));
+    let (said, path) = (one_slash(said), install.to_string_lossy());
     path.match_indices(' ').any(|(at, _)| {
-        let (cut, rest) = path.split_at(at);
-        ends_there(&said, cut, rest) && !Path::new(cut).exists()
+        let cut = &path[..at];
+        // Looked for as it's written: one_slash turns a network folder (\\server\...) into another place.
+        names_whole(&said, &one_slash(cut)) && !Path::new(cut).exists()
     })
 }
 
@@ -105,13 +106,20 @@ fn one_slash(s: &str) -> String {
     s.replace('\\', "/").replace("//", "/")
 }
 
-/// Whether `said` has `cut` at least once as a whole path, not as the start of `cut` + `rest` or
-/// of another name.
-fn ends_there(said: &str, cut: &str, rest: &str) -> bool {
+/// Whether `said` has `cut` at least once as a whole path, not as a piece of another one: in quotes
+/// of its own, or without any up to the end of the line or a mark like `:`. A space after it isn't
+/// enough, because another folder's name can go on there (C:\Recomp Tools).
+fn names_whole(said: &str, cut: &str) -> bool {
     said.match_indices(cut).any(|(at, _)| {
-        let after = &said[at + cut.len()..];
-        let ends = after.chars().next().map_or(true, |c| c.is_whitespace() || "'\"`:;,)".contains(c));
-        ends && !after.starts_with(rest)
+        let before = said[..at].chars().next_back();
+        let after = said[at + cut.len()..].trim_end().chars().next();
+        let ends = after.is_none_or(|c| ":;,)".contains(c));
+        match before {
+            Some(quote @ ('\'' | '"')) => after == Some(quote),
+            // Older GNU tools open with ` and close with '.
+            Some('`') => after.is_some_and(|c| "`'".contains(c)),
+            _ => ends && before.is_none_or(char::is_whitespace),
+        }
     })
 }
 
@@ -232,24 +240,42 @@ mod tests {
 
     #[test]
     fn a_path_that_stops_at_its_space_was_taken_apart() {
-        let win = Path::new(r"C:\Recomp Library\game");
-        assert!(cut_at_space(r"'C:\Recomp' is not recognized as an internal or external command,", win));
-        assert!(cut_at_space(r"python: can't open file 'C:\Recomp': [Errno 2] No such file or directory", win));
-        assert!(cut_at_space(r"python: can't open file 'C:\\Recomp': [Errno 2] No such file or directory", win));
-        assert!(cut_at_space("cp: cannot stat 'C:/Recomp': No such file or directory", win));
+        // Under a folder no PC has: one that exists by the shorter name isn't said.
+        let win = Path::new(r"C:\none\Recomp Library\game");
+        assert!(cut_at_space(r"'C:\none\Recomp' is not recognized as an internal or external command,", win));
+        assert!(cut_at_space(r"python: can't open file 'C:\none\Recomp': [Errno 2] No such file or directory", win));
+        assert!(cut_at_space(r"python: can't open file 'C:\\none\\Recomp': [Errno 2] No such file or directory", win));
+        assert!(cut_at_space("cp: cannot stat 'C:/none/Recomp': No such file or directory", win));
+        assert!(cut_at_space("make: *** No rule to make target `C:/none/Recomp', needed by `all'.  Stop.", win));
         let linux = Path::new("/none/Games/Recomp Library/game");
         assert!(cut_at_space("build.sh: line 4: /none/Games/Recomp: No such file or directory", linux));
         assert!(cut_at_space("cd: /none/Games/Recomp", linux));
+        assert!(cut_at_space("/none/Games/Recomp: not found", linux));
     }
 
     #[test]
     fn a_path_named_whole_wasnt() {
-        let win = Path::new(r"C:\Recomp Library\game");
-        assert!(!cut_at_space(r"error: can't open 'C:\Recomp Library\game\data.bin'", win));
-        assert!(!cut_at_space(r"C:\Recompiler\tool.exe failed", win));
-        assert!(!cut_at_space(r"error: 'C:\Recomp-old' is missing", win));
+        let win = Path::new(r"C:\none\Recomp Library\game");
+        assert!(!cut_at_space(r"error: can't open 'C:\none\Recomp Library\game\data.bin'", win));
+        assert!(!cut_at_space(r"C:\none\Recompiler\tool.exe failed", win));
+        assert!(!cut_at_space(r"error: 'C:\none\Recomp-old' is missing", win));
         assert!(!cut_at_space("error: file not found", win));
         assert!(!cut_at_space("/none/games: not found", Path::new("/none/games/one")));
+    }
+
+    #[test]
+    fn a_longer_path_that_ends_the_same_isnt_the_games() {
+        let linux = Path::new("/none/Games/Recomp Library/game");
+        assert!(!cut_at_space("error: '/backup/none/Games/Recomp' not found", linux));
+        assert!(!cut_at_space("cp: /backup/none/Games/Recomp: No such file or directory", linux));
+    }
+
+    #[test]
+    fn another_folder_with_a_space_in_its_name_isnt_the_games() {
+        let win = Path::new(r"C:\none\Recomp Library\game");
+        assert!(!cut_at_space(r"error: 'C:\none\Recomp Tools\tool.exe' not found", win));
+        assert!(!cut_at_space(r"C:\none\Recomp Tools\tool.exe: not found", win));
+        assert!(!cut_at_space(r#"error: "C:\none\Recomp's Tools\tool.exe" not found"#, win));
     }
 
     #[test]
@@ -258,6 +284,17 @@ mod tests {
         std::fs::create_dir_all(d.join("Recomp")).unwrap();
         let said = format!("{}: Permission denied", d.join("Recomp").display());
         assert!(!cut_at_space(&said, &d.join("Recomp Library/game")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_shorter_folder_is_looked_for_as_the_path_is_written() {
+        // Two paths one_slash turns into another place: \\?\C:\... on Windows, which starts like a
+        // network folder's, and a \ inside a name elsewhere.
+        let d = scratch("written").canonicalize().unwrap();
+        std::fs::create_dir_all(d.join(r"My\Recomp")).unwrap();
+        let said = format!("{}: Permission denied", d.join(r"My\Recomp").display());
+        assert!(!cut_at_space(&said, &d.join(r"My\Recomp Library")));
         let _ = std::fs::remove_dir_all(&d);
     }
 
