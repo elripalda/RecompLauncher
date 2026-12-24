@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+// The question before an update closes the launcher. Here nothing runs, so it's never asked.
+const asking = fs.readFileSync(path.join(__dirname, '../ui/closing.js'), 'utf8').match(/^async function updateAsking\([^]*?^}/m)[0];
 const fn = (name) => source.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 // Update Now in the update window, with the core's answer still to come: resolve('opened') is the
@@ -24,7 +26,7 @@ function updating(os) {
     blocked: () => false, cantReplace: () => false, fail: (error) => errors.push(error),
     lookForLauncher() {}, toast: (msg) => toasts.push(msg),
   });
-  vm.runInContext(['selfUpdate', 'updWinGo', 'updWinStart', 'updWinReset'].map(fn).join('\n'), c);
+  vm.runInContext(['selfUpdate', 'updWinGo', 'updWinStart', 'updWinReset'].map(fn).concat(asking).join('\n'), c);
   const done = c.updWinGo(win, { version: 'next' }, () => { closed = true; });
   return { c, nodes, errors, toasts, resolve, reject, done, busy: () => classes.has('busy'), closed: () => closed };
 }
