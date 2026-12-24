@@ -1316,12 +1316,11 @@ mod tests {
         let s = schema();
         let input = &s["properties"]["inputs"]["items"]["properties"];
         let list = |v: &Value| v["enum"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_string).collect::<std::collections::BTreeSet<_>>();
-        // The shared types this launcher keeps, plus the Switch keys older files still write (read
-        // as a file picked per game), so those files keep passing the schema.
+        // Only the shared types this launcher keeps. It still reads the old Switch key names in files
+        // that are out already, but no new file may write them.
         let shared: std::collections::BTreeSet<String> = ["wiiu.common-key"]
             .iter()
             .filter(|k| crate::inputs::key_name(k).is_some())
-            .chain(crate::inputs::SWITCH_KEYS.iter())
             .map(|k| k.to_string())
             .chain([crate::dlss::SHARED.to_string()])
             .collect();

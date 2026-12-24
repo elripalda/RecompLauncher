@@ -62,8 +62,9 @@ For raw copies, put the file name after
      prod.keys and title.keys are two inputs of `"role": "key"` with
      `"formats": [{"type": "file", "extensions": ["keys"]}]`, named in `requires` on the XCI/NSP
      format only, so a .nup never asks for them. The player picks them per game. Don't write
-     `"shared": "switch.prod-keys"` / `"switch.title-keys"` in a new file: older files that have
-     it still work, read as this input. In SETUP-INPUTS.md: "Keys, only for XCI/NSP".
+     `"shared": "switch.prod-keys"` / `"switch.title-keys"`: the schema no longer accepts it.
+     Launchers still read it in files that are out already; change it in the next release. In
+     SETUP-INPUTS.md: "Keys, only for XCI/NSP".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
    - Setup step and verification (`prepare`, and `dumps` on the copy's input): a windowless setup step with
