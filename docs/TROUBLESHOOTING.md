@@ -60,7 +60,7 @@ If it shows a box instead of its window, the box says why:
 
 ## A game won't start
 
-1. Check the game's page. If it says **Setup Required**, do the steps under **How to Set Up** first.
+1. Read the recomp's README on the game's page. If the recomp needs something on your PC first, its README explains it.
 2. Make sure your copy of the game is the version the recomp asks for. The game's page says what it needs under **Before You Play**.
 3. Update your graphics driver.
 4. Try **Reinstall** from the game's page. Your saves stay.
@@ -82,7 +82,7 @@ Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher
 
 It only needs the internet for the game list, updates, accounts and cloud saves. Installed games still play offline. It goes back online by itself once it can reach recomplauncher.com again.
 
-If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
+If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. An antivirus's web protection can cut the connection too: allow RecompLauncher in it. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
 
 If it keeps going Offline, send your logs (**Settings > About > Export Logs**): each time it stops asking the site, the log says what it asked for and why that failed.
 

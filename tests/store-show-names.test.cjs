@@ -25,7 +25,7 @@ function load(ui, more = []) {
   const yes = () => true;
   const ctx = vm.createContext({
     S: { settings: { ui }, arts: {}, library: {}, q: '', find: { sort: 'popular' } },
-    index: () => ({ ids: new Map(apps.map((a) => [a.id, a])) }), verGroup: () => null, isPackPage: () => false,
+    index: () => ({ ids: new Map(apps.map((a) => [a.id, a])) }), verGroup: () => null, isPackPage: () => false, artId: (id) => id,
     visible: () => apps, withGames: (l) => l, forOS: yes, hiddenByProton: yes, showOk: yes, runsFits: yes, keepEnded: yes,
     runsPick: () => '', tagsOf: () => [], originName: () => 'N64', shownConsoles: (a) => [a.origin], onConsole: yes, GENRES: {}, t: (x) => x,
     sMatch: (text, q) => text.toLowerCase().includes(q.toLowerCase()),
@@ -110,8 +110,8 @@ function loadTv(ui) {
   const none = () => '';
   const ctx = vm.createContext({
     S: { settings: { ui }, arts: {}, library: {}, jobs: {} }, TV: { view: 'discover' },
-    index: () => ({ ids: new Map([[oot.id, oot]]) }), verGroup: () => null, isPackPage: () => false,
-    status: () => 'get', sreqBadge: none, easyTag: () => false, svg: none, android: () => false, packWall: () => [], packFour: () => '', gridArt: none, wideArt: none,
+    index: () => ({ ids: new Map([[oot.id, oot]]) }), verGroup: () => null, isPackPage: () => false, artId: (id) => id,
+    status: () => 'get', easyTag: () => false, svg: none, android: () => false, packWall: () => [], packFour: () => '', gridArt: none, wideArt: none,
     media: none, thumbOf: none, cssUrl: none, coverLabelPush: none, coverLabel: none, devOf: () => null, TICK: none, fmtNum: String, t: (x) => x,
     esc: (x) => String(x ?? ''), consoleLine: () => '', newConId: () => 'con-1',
   });

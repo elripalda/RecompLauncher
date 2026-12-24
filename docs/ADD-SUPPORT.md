@@ -62,8 +62,9 @@ For raw copies, put the file name after
      prod.keys and title.keys are two inputs of `"role": "key"` with
      `"formats": [{"type": "file", "extensions": ["keys"]}]`, named in `requires` on the XCI/NSP
      format only, so a .nup never asks for them. The player picks them per game. Don't write
-     `"shared": "switch.prod-keys"` / `"switch.title-keys"` in a new file: older files that have
-     it still work, read as this input. In SETUP-INPUTS.md: "Keys, only for XCI/NSP".
+     `"shared": "switch.prod-keys"` / `"switch.title-keys"`: the schema no longer accepts it.
+     Launchers still read it in files that are out already; change it in the next release. In
+     SETUP-INPUTS.md: "Keys, only for XCI/NSP".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
    - Setup step and verification (`prepare`, and `dumps` on the copy's input): a windowless setup step with
@@ -82,6 +83,10 @@ For raw copies, put the file name after
      only the `.exe`. With only a Windows program, the Linux or Mac download can't start, and
      recomplauncher.com doesn't show the file before the download. For an AppImage, see
      "AppImages" in DEVELOPERS.md.
+   - **A Linux build is a Linux program.** Don't make a Linux download that runs the Windows
+     program through Proton or Wine. Without a native Linux build, the project adds no Linux
+     download: the Windows zip covers Linux, and its setup step has to work through Proton. In
+     DEVELOPERS.md: "Releases that install cleanly".
    - **A mods folder gets a button.** When the project keeps mods in a folder of its own
      (`folders.mods`), add an `actions` button that opens it:
      `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. Without it, players don't know
@@ -175,8 +180,8 @@ For raw copies, put the file name after
 - **Never add game files**: no ROMs, disc images, extracted assets or keys.
 - **None of the workarounds in [Not allowed](DEVELOPERS.md#not-allowed)**: installers, writing
   outside `{install}` and `{data}`, old data places kept listed, administrator rights, a
-  self-update under the launcher, a shared BIOS or firmware type, per-game data on the website,
-  and steps for one system only. Each one there has the way to do it instead.
+  self-update or a game download under the launcher, a shared BIOS or firmware type, per-game data
+  on the website, and steps for one system only. Each one there has the way to do it instead.
 - **Fix the recomp, not the launcher.** If the release doesn't fit the guide (wrong folder layout, a
   broken AppImage entry point, odd file names), change the recomp's own release or packaging so it
   does. RecompLauncher doesn't add special code for one recomp.
