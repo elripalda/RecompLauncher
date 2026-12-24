@@ -1077,9 +1077,7 @@ impl Library {
             return Err(std::io::Error::other("library.json couldn't be read when the launcher started, so it isn't replaced"));
         }
         std::fs::create_dir_all(dir)?;
-        let tmp = dir.join("library.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, dir.join("library.json"))
+        replace_library_file(dir, &serde_json::to_vec_pretty(self)?)
     }
 
     /// Games whose folder can't be found right now: deleted, or on a drive that isn't connected.
@@ -1089,9 +1087,17 @@ impl Library {
     }
 }
 
+/// library.json as `bytes`, written beside it first: a crash or a full drive partway leaves the old
+/// one whole.
+pub(crate) fn replace_library_file(dir: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = dir.join("library.json.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, dir.join("library.json"))
+}
+
 /// library.json's bytes. A read that fails though the file is there is tried again a few times:
 /// a virus scan or a cloud sync holding it for a moment shouldn't cost the player their list.
-fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
+pub(crate) fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
     let mut read = std::fs::read(p);
     for _ in 0..4 {
         let there_but_unread = read.as_ref().is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);

@@ -13448,24 +13448,32 @@ fn follow_portable(dir: &Path, now: &str) {
     // Where the launcher was: its whole folder, or only its drive ("E:") from an older version.
     let mark = dir.join("portable-drive.txt");
     let was = std::fs::read_to_string(&mark).map(|s| s.trim().to_string()).unwrap_or_default();
-    if !was.is_empty() && was != now {
-        let file = dir.join("library.json");
-        if let Some(mut v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-            let there = |p: &str| Path::new(p).exists();
-            if was.len() > 2 {
-                remap_folder(&mut v, &was, now, &there);
-            }
-            let (from, to) = (drive_of(Path::new(&was)), drive_of(Path::new(now)));
-            // A path the folder rule moved is on the new drive already, so it isn't changed again.
-            if !from.is_empty() && !to.is_empty() && from != to {
-                remap_drive(&mut v, &from, &to, &there);
-            }
-            if let Ok(b) = serde_json::to_vec_pretty(&v) {
-                let _ = std::fs::write(&file, b);
-            }
-        }
+    let moved = !was.is_empty() && was != now;
+    if moved && library_follows(dir, &was, now).is_err() {
+        // The library still has its old paths. The old place stays noted, so the next start tries again.
+        return;
     }
     let _ = std::fs::write(&mark, now);
+}
+
+/// The paths in library.json, changed for a launcher that was in `was` and is in `now`.
+fn library_follows(dir: &Path, was: &str, now: &str) -> std::io::Result<()> {
+    let bytes = match library::read_library_file(&dir.join("library.json")) {
+        // No library yet, so no paths to change.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        read => read?,
+    };
+    let mut v: Value = serde_json::from_slice(&bytes)?;
+    let there = |p: &str| Path::new(p).exists();
+    if was.len() > 2 {
+        remap_folder(&mut v, was, now, &there);
+    }
+    let (from, to) = (drive_of(Path::new(was)), drive_of(Path::new(now)));
+    // A path the folder rule moved is on the new drive already, so it isn't changed again.
+    if !from.is_empty() && !to.is_empty() && from != to {
+        remap_drive(&mut v, &from, &to, &there);
+    }
+    library::replace_library_file(dir, &serde_json::to_vec_pretty(&v)?)
 }
 
 /// Every path in the launcher's old folder that's in its new one now. One that isn't there is left
@@ -13484,10 +13492,17 @@ fn in_moved_folder(path: &str, was: &str, now: &str) -> Option<String> {
     let windows = !drive_of(Path::new(was)).is_empty() || was.starts_with(r"\\");
     let slashes: &[char] = if windows { &['\\', '/'] } else { &['/'] };
     let plain = |s: &str| if windows { s.replace('/', "\\").to_ascii_lowercase() } else { s.to_string() };
-    let (was, now) = (was.trim_end_matches(slashes), now.trim_end_matches(slashes));
+    let was = was.trim_end_matches(slashes);
     let (folder, rest) = (path.get(..was.len())?, path.get(was.len()..)?);
     let inside = plain(folder) == plain(was) && (rest.is_empty() || rest.starts_with(slashes));
-    inside.then(|| format!("{now}{rest}"))
+    if !inside {
+        return None;
+    }
+    if rest.is_empty() {
+        // The folder itself: a drive's top folder is `F:\`, and without its slash it isn't a whole path.
+        return Some(now.to_string());
+    }
+    Some(format!("{}{rest}", now.trim_end_matches(slashes)))
 }
 
 /// Every path on the launcher's old drive goes to its new one, also one that isn't there yet. Only a
@@ -14858,6 +14873,12 @@ mod tests {
         assert_eq!(super::in_moved_folder("/media/a/recomp/Library", "/media/a/Recomp", "/media/b/Recomp"), None);
     }
 
+    #[test]
+    fn the_portable_folder_itself_becomes_a_whole_path_at_the_top_of_a_drive() {
+        assert_eq!(super::in_moved_folder("E:\\Recomp", "E:\\Recomp", "F:\\").as_deref(), Some("F:\\"));
+        assert_eq!(super::in_moved_folder("E:\\Recomp\\Library", "E:\\Recomp", "F:\\").as_deref(), Some("F:\\Library"));
+    }
+
     /// A portable launcher in `base/old` that has started there, with a game in its folder and one
     /// outside it. Gives `base`.
     fn portable_launcher(name: &str) -> std::path::PathBuf {
@@ -14897,6 +14918,38 @@ mod tests {
         let library = library_after_a_start_in(&new);
         let _ = std::fs::remove_dir_all(&base);
         assert_eq!(library["harbor"], json!(old.join("Library/harbor")));
+    }
+
+    #[test]
+    fn a_library_that_couldnt_be_saved_follows_the_portable_launcher_at_the_next_start() {
+        let base = portable_launcher("unsaved");
+        let new = base.join("new");
+        std::fs::rename(base.join("old"), &new).unwrap();
+        // A folder where the new library is written first makes saving it fail.
+        let in_the_way = new.join("data/library.json.tmp");
+        std::fs::create_dir(&in_the_way).unwrap();
+        let first = library_after_a_start_in(&new);
+        std::fs::remove_dir(&in_the_way).unwrap();
+        let second = library_after_a_start_in(&new);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(first["harbor"], json!(base.join("old/Library/harbor")));
+        assert_eq!(second["harbor"], json!(new.join("Library/harbor")));
+    }
+
+    #[test]
+    fn a_moved_portable_launcher_never_writes_into_the_library_file_it_has() {
+        let base = portable_launcher("whole");
+        let new = base.join("new");
+        std::fs::rename(base.join("old"), &new).unwrap();
+        // A second name for the same file: it shows whether that file itself was written to.
+        let same_file = base.join("same-file.json");
+        std::fs::hard_link(new.join("data/library.json"), &same_file).unwrap();
+        let before = std::fs::read(&same_file).unwrap();
+        let library = library_after_a_start_in(&new);
+        let after = std::fs::read(&same_file).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(library["harbor"], json!(new.join("Library/harbor")));
+        assert_eq!(after, before);
     }
 
     #[test]
