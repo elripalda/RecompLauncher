@@ -4447,7 +4447,7 @@ fn start_game_with_monitor_context(
     }
     // The program the launcher picks, looked at again when its rules or the catalog's profile
     // changed. (A developer's own profile says what starts the game.)
-    if picked.is_none() && !prof.as_ref().map(|p| p.start.is_some()).unwrap_or(false) {
+    if picked.is_none() && repick::due(prof.as_ref(), &g) {
         repick::look_again(&st, id, &g);
     }
     let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or(g);

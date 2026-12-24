@@ -8,6 +8,7 @@
 use crate::mobile::*;
 use crate::install;
 use crate::library::Installed;
+use crate::profile::Profile;
 use crate::App;
 
 fn names(g: &Installed) -> Vec<String> {
@@ -29,16 +30,31 @@ fn keeps_old_program(usable: bool, unclear: bool, played_secs: u64) -> bool {
     usable && !unproven_guess
 }
 
+/// Left on something that can't start (a disc image or an archive picked by mistake).
+fn cant_start(g: &Installed) -> bool {
+    g.exe.as_ref().is_some_and(|e| crate::not_a_program(&g.path.join(e)).is_some())
+}
+
+/// Whether Play looks at the game's program again. A developer's own profile says what starts the
+/// game. The game's own program only stands in when that one isn't there, so it's looked at just
+/// when it can't start.
+pub fn due(prof: Option<&Profile>, g: &Installed) -> bool {
+    let profile_starts = prof.is_some_and(|p| p.start.is_some());
+    !profile_starts || cant_start(g)
+}
+
 /// Looks at the game's program again when it has to, and writes the new pick down. Asked by Play,
 /// shortcuts and the game's page.
 pub fn look_again(st: &App, id: &str, g: &Installed) {
-    if g.local {
+    // The player's own build starts what they added, whatever its name ends in. Only a Mac's "._"
+    // file is let go: an older version could take one for the start script, and it's never a program.
+    let mac_metadata = g.exe.as_ref().is_some_and(|e| install::mac_metadata(e));
+    if g.local && !mac_metadata {
         return;
     }
     let mut g = g.clone();
-    // Left on something that can't start (a disc image or an archive picked by mistake): picked
-    // again, or asked.
-    if g.exe.as_ref().is_some_and(|e| crate::not_a_program(&g.path.join(e)).is_some()) {
+    // Picked again, or asked.
+    if cant_start(&g) {
         crate::trail::note(format!("Play {id}: its program was set to a file that can't start, picked again"));
         g.exe = None;
         g.exe_rules = 0;
@@ -47,7 +63,8 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     if g.setup_checked && g.exe_rules >= install::EXE_RULES {
         return;
     }
-    let os = crate::assets::os_now();
+    // A game played through Proton has Windows programs in its folder.
+    let os = crate::build_os(&g);
     let n = names(&g);
     let nr: Vec<&str> = n.iter().map(String::as_str).collect();
     // The program, picked again by this version's rules: a game's own launcher goes ahead of its
@@ -161,6 +178,68 @@ mod tests {
     fn the_players_own_pick_is_never_looked_at_again() {
         let kept = exe_after_look("mine", 0, u8::MAX).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
         assert_eq!(kept.as_deref(), Some("FrameHost"));
+    }
+
+    /// What a Mac leaves beside "Play Hopper.bat" when it packs a release.
+    const MAC_FILE: &str = "._Play Hopper.bat";
+
+    /// Hopper, left on the Mac's file by an older version, in a folder with `files` too.
+    fn left_on_mac_file(d: &Path, files: &[&str]) -> Installed {
+        let _ = std::fs::remove_dir_all(d);
+        let game = d.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        for f in files.iter().chain([&MAC_FILE]) {
+            std::fs::write(game.join(f), b"@echo off").unwrap();
+        }
+        Installed { id: "hopper".into(), name: "Hopper".into(), path: game, exe: Some(MAC_FILE.into()), exe_rules: install::EXE_RULES, setup_checked: true, ..Default::default() }
+    }
+
+    /// What the game starts after the next look.
+    fn looked_at(d: &Path, g: &Installed) -> Option<PathBuf> {
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert(g.id.clone(), g.clone());
+        let st = crate::tests::app_in(d, lib);
+        look_again(&st, &g.id, g);
+        let exe = st.lib.lock().unwrap().installed.get(&g.id).and_then(|r| r.exe.clone());
+        let _ = std::fs::remove_dir_all(d);
+        exe
+    }
+
+    fn folder(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("rl-repick-{tag}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn a_game_the_player_added_isnt_left_on_a_macs_metadata_file() {
+        let d = folder("own-mac-file");
+        let g = Installed { local: true, ..left_on_mac_file(&d, &[]) };
+        let program = put_program(&g.path, "Hopper", 4_000);
+        assert_eq!(looked_at(&d, &g), Some(program));
+    }
+
+    /// Play starts it, so it stays, though a game the launcher installed would be picked again.
+    #[test]
+    fn a_program_the_player_added_stays_whatever_its_name_ends_in() {
+        let d = folder("own-elf");
+        let g = Installed { local: true, exe: Some("hopper.elf".into()), ..left_on_mac_file(&d, &["hopper.elf"]) };
+        put_program(&g.path, "Hopper", 4_000);
+        assert_eq!(looked_at(&d, &g), Some("hopper.elf".into()));
+    }
+
+    #[test]
+    fn a_game_played_through_proton_gets_its_windows_script_back() {
+        let d = folder("proton-mac-file");
+        let g = Installed { proton: true, ..left_on_mac_file(&d, &["Play Hopper.bat"]) };
+        assert_eq!(looked_at(&d, &g), Some("Play Hopper.bat".into()));
+    }
+
+    #[test]
+    fn a_program_that_cant_start_never_stands_in_for_the_profiles() {
+        let prof: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["renamed.exe"]}}"#).unwrap();
+        let g = Installed { path: "games/hopper".into(), exe: Some(MAC_FILE.into()), ..Default::default() };
+        assert!(due(Some(&prof), &g));
+        let g = Installed { exe: Some("hopper.exe".into()), ..g };
+        assert!(!due(Some(&prof), &g));
     }
 
     /// A game an earlier launcher's installer support put somewhere else: its program, an absolute
