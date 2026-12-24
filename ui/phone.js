@@ -398,8 +398,7 @@
     const picked = window.bannerApps && window.bannerApps();
     if (picked) return picked.slice(0, 6);
     const wide = all.filter((a) => a.hero).sort(byDl);
-    const lead = all.filter((a) => a.featured && (a.hero || a.cover));
-    return uniq([...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
+    return uniq([...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
   }
   function avatarBtn() {
     const u = S.account && S.account.signedIn ? S.account.user : null;
@@ -419,7 +418,7 @@
   function heroSlide(a) {
     const info = window.bannerInfo ? window.bannerInfo(a.id) : {};
     const k = window.bannerKick ? window.bannerKick(a.id) : { label: info.tag || '' };
-    const kick = [k.label || (a.featured ? t('Featured') : t('Popular Right Now')), k.fact].filter(Boolean).map(esc).concat(consoleHTML(a) || []).join(' · ');
+    const kick = [k.label || t('Popular Right Now'), k.fact].filter(Boolean).map(esc).concat(consoleHTML(a) || []).join(' · ');
     const text = info.text || a.blurb || '';
     const title = logoOf(a) ? img(media(logoOf(a)), 'hl', 'data-logo') + `<span class="ph-disp ht" hidden>${esc(a.name)}</span>` : `<span class="ph-disp ht">${esc(a.name)}</span>`;
     return `<button type="button" data-open="${esc(a.id)}" data-soft="1" data-key="h:${esc(a.id)}">${pageWall(a) || img(heroUrl(a), 'bg')}<span class="tint"></span>
