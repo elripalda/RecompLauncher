@@ -11126,31 +11126,9 @@ async function crashModal(p) {
   // Vulkan's loader couldn't use the graphics card: an old driver, or an overlay's Vulkan add-on
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);
-  // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
-  // shader_cache.bin, starting fresh") don't say why it stopped.
-  const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
-  // The same for "not a disc image, trying it as a folder". Only after a comma or the like, where it
-  // says what it does next: in "Cannot open game.iso for reading as a disc image" it's what failed, and
-  // in "Cannot open game.iso - loading as a disc image failed" and "Cannot open game.iso (reading as a
-  // disc image)" too.
-  const TRIES_NEXT = /(?:[,;.—-] |\((?!(?:opening|loading|reading) as (?:an? )?(?:[\w-]+ )?(?:disc|disk|iso|rom|image)\b)|\bso )(?!(?:[\w']+ ){0,3}error\b|.{0,60}\bfail(?:ed|s|ure)?\b)(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b/i;
-  const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l) && !TRIES_NEXT.test(l)).join('\n');
-  // What a line about a disc, a dump or a setup can be about instead of the copy: what the game makes
-  // itself, mods, another kind of dump, the PC. Blaming the copy for one of those is worse than
-  // saying nothing, so a line that names one doesn't count. Not a folder named config: on Linux the
-  // copy itself can be in ~/.config.
-  const MADE_BESIDE = '[a-z]*saves?(?:games?|data|states?)?|[a-z]*caches?|shaders?|pipelines?|textures?|mods|config(?![\\\\/])|settings|mem(?:ory )?cards?\\d*';
-  const OTHER_THING = `(?:${MADE_BESIDE}|mod|hacks?|controllers?|gamepads?|buttons?|drivers?|bios|nand|(?:crash|memory|core) dumps?)(?![a-z])`;
-  const namesOther = new RegExp(`(?:^|[^a-z])${OTHER_THING}`, 'i');
-  const copyLines = (text) => stopLines(text).split('\n').filter((l) => !namesOther.test(l)).join('\n');
-  // "This is not a GameCube disc image", "game.iso is not a disc image this port plays".
-  const NO_DISC_IMAGE = /\b(?:is not|isn't) an? (?:[\w-]+ ){0,3}disc image\b/i;
-  // "mods/extra.pak: wrong disc, skipping" isn't about the disc it runs from. "Wrong disc, continuing
-  // anyway" is: a game that goes on with the wrong disc most likely stops because of it. A folder can
-  // be named Ignored.
-  const SKIPPED = /(?<![\\/])\b(?:skipp(?:ed|ing)|ignor(?:ed|ing))\b(?![\\/])/i;
-  const saysWrongDisc = said.split('\n').some((l) => /no game archives|not the right disc|wrong disc/i.test(l) && !SKIPPED.test(l));
-  const wrongDisc = saysWrongDisc || NO_DISC_IMAGE.test(copyLines(said));
+  // "This is not a GameCube disc image", but not "game.bin is not a disc image, trying it as a folder".
+  const NOT_A_DISC = /\b(?:is not|isn't) an? (?:[\w-]+ ){0,3}disc image\b(?!, (?:trying|loading|opening|treating))/i;
+  const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(said) || NOT_A_DISC.test(said);
   // Windows itself stopped the program: Smart App Control, or an app control policy. Windows words
   // its message in the player's language, so its error number (4551, 4556) counts on its own.
   const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
@@ -11172,31 +11150,23 @@ async function crashModal(p) {
     `${INVALID}(?::| for| of| on| in)[ \\t]+(?:the |your )?${COPY}`,
     `${INVALID}(?::| for| of| on| in)[ \\t]+['"]?(?:[^\\n]{0,400}[\\\\/])?${NOT_COPY}${COPY_FILE}`,
   ].some((r) => new RegExp(r, 'im').test(said));
-  // The copy's version, about the copy itself: "This disc is not the version this port is built for",
-  // "The game files in the data folder are not version 1.4.0 of …". Between the two only what says
-  // which copy it is: in "ROM loaded but the engine is not the version …" it's the engine. The same
-  // for "The patch for this disc is not the version …": there the copy is taken out first.
-  const NOT_SUBJECT = / (?:for|on|in|of|with|from) (?:(?:this|the|your) )?(?:disc|disk|rom|iso|dump|game files?)(?: image| file)?\b/gi;
-  const OTHER_VERSION = /\b(?:disc|disk|rom|iso|dump|(?:your|this) copy|game files?)(?: image| file)?['")\]]{0,3}(?: (?:\(|(?:in|on|at|of|from|you|that|given|provided)\b)(?:(?! (?:but|and)\b)(?:[^\n.:,;]|\.(?=\S))){0,120})? (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
-  const wrongCopy = !armProton && (OTHER_VERSION.test(copyLines(said).replace(NOT_SUBJECT, '')) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
+  // "This disc is not the version this port is built for", "The game files next to game.exe are not
+  // version 1.4.0": a dot counts only inside a name, so both halves are in one sentence.
+  const OTHER_VERSION = /\b(?:disc|rom|iso|dump|copy|game files?)\b(?:[^\n.:,;]|\.(?=\w)){0,80} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
+  const wrongCopy = !armProton && (OTHER_VERSION.test(said) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
   // A file of the player's copy it couldn't open or find: named right after the words (a path or
   // "the disc image" before it is fine), or right before "missing"/"not found". Not a name elsewhere
   // on a line that's about something else ("the patch was not found in this eboot.bin").
   // Spaces are fine in a path in quotes, or one that starts at a drive or a slash.
   const COPY_PATH = '(?:[\'"](?:[^\\n\'"]{0,400}[\\\\/ ])?|(?:[a-z]:|~|\\.{1,2})?[\\\\/](?:[^\\n\'"]{0,400}[\\\\/])?|(?:[^\\s\'":]{0,400}[\\\\/])?)';
-  const lostBefore = new RegExp(`(?:(?:cannot|can't|couldn't|could not|failed to|unable to) (?:open|read)|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})(?!['")]{0,3} for writing)`, 'i');
-  // The same in front of a name that comes before "missing", but only that name's own folders: the
-  // words before it can hold another path ("/a/disc1.iso missing, /a/saves/slot1.bin missing").
-  const PATH_BEFORE = '(?:[\'"][^\\n\'"]{0,400}[\\\\/ ]|(?:~|\\.{1,2})?[\\\\/][^\\n\'":,;]{0,400}?[\\\\/]|[^\\s\'":]{0,400}[\\\\/])';
-  const lostAfter = new RegExp(`(?:(?:^|[\\s'":])${PATH_BEFORE})?(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
+  const lostBefore = new RegExp(`(?:(?:cannot|can't|couldn't|failed to) (?:open|read)|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
+  const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
+  // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
+  // shader_cache.bin, starting fresh") don't say why it stopped.
+  const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
+  const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l)).join('\n');
   const logLines = stopLines(log && log[1]);
-  // Not what a game makes or loads beside the copy (a save, a cache, a mod), by its name or a folder's
-  // anywhere in its path. Higher up a name with a space doesn't count: "Save Games" can be the player's
-  // own folder. The rest of OTHER_THING says nothing in a path: a game, a user or a folder can be
-  // named "Driver", "Hack" or "BIOS".
-  const ITS_OWN = new RegExp(`(?:^|[^a-z])(?:${MADE_BESIDE})(?![a-z])(?:[^\\\\/\\s]*[\\\\/]|[^\\\\/]*(?:[\\\\/][^\\\\/]*)?$)`, 'i');
-  const lost = (r) => [...logLines.matchAll(new RegExp(r, 'gi'))].find((m) => !ITS_OWN.test(m[0]));
-  const miss = lost(lostBefore) || lost(lostAfter);
+  const miss = logLines.match(lostBefore) || logLines.match(lostAfter);
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
@@ -11204,21 +11174,15 @@ async function crashModal(p) {
   // files, folder or a disc not found, no ROM given. About the game itself, not its gamepad or a
   // pipeline.
   const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
-  // Or it asks for the copy it was started without: "Put your decrypted game dump (.3ds) in the games
-  // folder", "Place your US … ISO beside …". Not "Put your music next to the ROM", "Place your crash
-  // dump in the report" or "Copy your ROM hacks".
-  const ASKS_COPY = new RegExp(`\\b(?:put|place|copy) your (?:(?!(?:next|beside|in|into|inside|to|from|under|near|with|over|on|at|for)\\b|${OTHER_THING})[\\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\\b(?! ${OTHER_THING})`, 'i');
-  // Or it says to run its setup, for the copy: "Run XSetup.exe to finish building this PC copy", "the
-  // game's data comes from your own disc image; run the setup (x-setup) to unpack it", "Run setup or
-  // pass --disc", "set the game up again". A setup can be for anything else, so the line has to name it.
-  const RUN_SETUP = /\brun (?:the |its |your )?(?:[\w.\/\\-]{0,60})?set-?up(?:\.(?:exe|sh|bat|cmd|py))?(?: again)?(?= first\b| or\b| and (?:pick|choose)\b| to (?:finish|unpack|build|install|pick|choose|add)\b| \(|,|\.(?:\s|$)|$)/im;
+  // Or it asks for the copy: "Put your decrypted game dump in the games folder". Not "Put your music
+  // next to the ROM", a crash dump or a ROM hack.
+  const ASKS_COPY = /\b(?:put|place|copy) your (?:(?!(?:next|to|in|into|crash|memory|core)\b)[\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\b(?! hack)/i;
+  // Or it says to run its setup. A setup can be for anything, so the line has to name the copy too.
+  const RUN_SETUP = /\brun (?:the |its |your )?[\w-]*set-?up\b/i;
   const NAMES_COPY = /\b(?:disc|iso|rom|dump|game(?:'s)? (?:files?|data)|(?:your|pc|game) copy)\b/i;
-  const SET_UP_AGAIN = /\bset (?:the|your|this) game up again\b/i;
-  // "You don't need to run setup again", "Could not copy your ISO: the drive is full", "First-run
-  // setup: reading your disc".
-  const NOT_ASKED = /\bfirst[ -]run set-?up\b|(?:(?:n't|not|\bnever|\bno)(?: (?:need|have))?(?: to)?|\b(?:failed to|unable to|trying to|will)) (?:run|put|place|copy|set (?:the|your|this))\b/i;
-  const saysSetup = (l) => !namesOther.test(l) && (SET_UP_AGAIN.test(l) || (RUN_SETUP.test(l) && NAMES_COPY.test(l)));
-  const asksCopy = (l) => !NOT_ASKED.test(l) && (ASKS_COPY.test(l) || saysSetup(l));
+  const SET_UP_AGAIN = /\bset the game up again\b/i;
+  const NO_NEED = /(?:n't|\bnot|\bno) (?:need|have) to\b/i;
+  const asksSetup = (l) => !NO_NEED.test(l) && (SET_UP_AGAIN.test(l) || (RUN_SETUP.test(l) && NAMES_COPY.test(l)));
   // "Longshot isn't set up yet": the game by its name.
   const notReady = [...stopLines(said).matchAll(/([^\n:]{1,80}) (?:is not|isn't) (?:set up|built) yet/gi)];
   const named = notReady.some((m) => [g.name, p.id].some((n) => n && m[1].trim().toLowerCase() === String(n).toLowerCase()));
@@ -11229,9 +11193,9 @@ async function crashModal(p) {
   // means always counts.
   const otherCause = memoryCrash || gpu || gpuReset || gl || vkLoader || vram || oom || dotnet || noWrite || python || noLib;
   const logCounts = p.secs < 60 && !otherCause;
-  // Asking for the copy is also how a game goes on after "wrong disc" or "invalid ROM": what's wrong
-  // with the copy, or with the program that was started for it, says more, so that comes first.
-  const askedForCopy = !(wrongDisc || wrongCopy || otherBuild || eboot || needTU || noRom) && logLines.split('\n').some(asksCopy);
+  // What's wrong with the copy it has says more than asking for another one, so that comes first.
+  const copyIsWrong = wrongDisc || wrongCopy || otherBuild || eboot || needTU || noRom;
+  const askedForCopy = !copyIsWrong && logLines.split('\n').some((l) => ASKS_COPY.test(l) || asksSetup(l));
   const notSetUp = NOT_SET_UP.test(String(p.said || '')) || (logCounts && (named || NOT_SET_UP.test(logLines) || askedForCopy));
   const noFiles = !rootFlag && (notSetUp || /entrypoint xex not found|game files (?:are )?not (?:found|installed)|game data was not found|no game in .{0,160}asking for it|no executable found \(probed|game files not found at|cannot load [^\n]{0,200}default\.xbe|the \.dat file is missing|the game is not set up yet|the game is not built yet/i.test(said));
   // A laptop with two graphics cards, the game not set to the faster one yet.
