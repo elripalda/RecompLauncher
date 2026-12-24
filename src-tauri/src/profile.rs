@@ -2956,7 +2956,7 @@ const COMMON_FILES: [&str; 9] = ["default.xex", "default.xbe", "eboot.bin", "par
 
 /// The copy's own ID when the game lists IDs and it isn't one of them. None when none are listed
 /// or the copy's ID can't be read.
-fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
+pub(crate) fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
     let ids: Vec<String> = g.check.ids.iter().map(|i| crate::roms::id_key(i)).filter(|i| i.len() >= 3).collect();
     if ids.is_empty() {
         return None;

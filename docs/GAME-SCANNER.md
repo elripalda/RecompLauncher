@@ -143,8 +143,12 @@ drive never fills with 30 folders. The core checks this again when it makes them
 5. **The recomp's own check.** For recomps the launcher sets up, the copy also has to pass the
    recomp's `check` (see [DEVELOPERS.md](DEVELOPERS.md#inputs-the-players-copy)).
 
-An Xbox Live Arcade package is the game itself. Xbox 360 updates and DLC are never picked as the
-game: they're kept as that game's extra content.
+An Xbox Live Arcade package is the game itself. Updates and DLC are never picked as the game:
+they're kept as that game's extra content. That goes for Xbox 360 update and DLC packages, a Switch
+`.nsp` or `.nsz` whose title ID is an update's or DLC's (in its name, with no ticket of the game
+inside), a PS3 update `.pkg` and a `.wua` without the game's own title. A recomp made from a Switch
+update still gets it by listing that update's title ID. A file that only has a word like
+"Update" or "DLC" in its name can be a full copy, so it's picked when nothing better matches.
 Whether a file is the game, an update or DLC, and which disc it is, is read from its name
 (`(Disc 2 of 3)`, `[UPD]`, `Title Update`, `DLC`, a Switch title ID ending in `800` for an update),
 or from the header for Xbox 360 packages and PS3 update `.pkg` files.

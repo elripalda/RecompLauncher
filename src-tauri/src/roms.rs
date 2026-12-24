@@ -1871,22 +1871,52 @@ pub fn part_of_file(p: &Path) -> Part {
     if let Some(pkg) = x360_package(p) {
         return Part { kind: pkg.kind, disc: None, of: None };
     }
-    // A PS3 update package's content ID usually says so ("UP0082-BLUS31197_00-DOD3PATCH0000101"),
-    // even when its file is only named by that ID.
-    let is_pkg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg"));
-    let pkg = if is_pkg { ps3_pkg_header(p) } else { None };
-    let pkg_patch = pkg.as_ref().and_then(|h| ps3_pkg_content_id(h)).is_some_and(|id| id.to_ascii_uppercase().contains("PATCH"));
-    if pkg_patch {
+    if ext_of(p) == "pkg" && is_ps3_patch(p) {
         return Part { kind: "update", disc: None, of: None };
     }
     // A .wua named "(DLC)" often packs the game with its DLC and update: it's the game when its
     // title folders include the game's own.
-    let is_wua = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wua"));
-    if is_wua && wua_titles(p).iter().any(|t| t.starts_with("00050000")) {
+    if ext_of(p) == "wua" && wua_titles(p).iter().any(|t| t.starts_with("00050000")) {
         return Part { kind: "game", disc: None, of: None };
     }
     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     part_of(&name)
+}
+
+/// A PS3 update package's content ID usually says so ("UP0082-BLUS31197_00-DOD3PATCH0000101"), even
+/// when its file is only named by that ID.
+fn is_ps3_patch(p: &Path) -> bool {
+    let header = ps3_pkg_header(p);
+    header.as_ref().and_then(|h| ps3_pkg_content_id(h)).is_some_and(|id| id.to_ascii_uppercase().contains("PATCH"))
+}
+
+/// Whether a file is only an update or DLC, told by its IDs and never by a word in its name: a full
+/// copy's name can say which update or DLC it holds. `listed`: the IDs a game names its copy by, or
+/// only their start, so one made from an update's files still takes that update.
+pub fn only_adds(p: &Path, listed: &[String]) -> bool {
+    let wanted = |id: &str| listed.iter().any(|l| id.starts_with(l.as_str()));
+    let adds = |id: Option<String>| id.is_some_and(|id| !id.ends_with("000") && !wanted(&id));
+    match ext_of(p).as_str() {
+        // Its ticket and its name both have to say so: a game with its update merged in can have
+        // only the update's ticket.
+        "nsp" | "nsz" => adds(copy_id(p)) && adds(name_title_id(p)),
+        "pkg" => is_ps3_patch(p),
+        "wua" => {
+            let titles = wua_titles(p);
+            !titles.is_empty() && !titles.iter().any(|t| t.starts_with("00050000"))
+        }
+        _ => false,
+    }
+}
+
+/// Whether nothing about a file says it's an update or DLC, not its name nor a Switch dump's ticket.
+fn seems_the_game(p: &Path) -> bool {
+    part_of_file(p).kind == "game" && !copy_id(p).is_some_and(|id| is_switch_extra(&id))
+}
+
+/// Whether an ID is a Switch update's or DLC's.
+pub fn is_switch_extra(id: &str) -> bool {
+    switch_title_id(id).is_some() && !id.ends_with("000")
 }
 
 /// Every found file that belongs to this catalog entry's game: its discs, updates and extra
@@ -1906,12 +1936,14 @@ pub fn known_dump(app: &Value, p: &Path) -> bool {
     !want.is_empty() && copy_id(p).map(|id| want.iter().any(|w| id.starts_with(w.as_str()))).unwrap_or(false)
 }
 
-/// `takes`: whether the game (its catalog entry) takes that file's type; a name match it doesn't take
-/// is never picked, so another one of the same name still can be (lib.rs CopyTypes).
+/// `takes`: whether the file can be the game's copy (its catalog entry's): of a type it takes, and not
+/// only an update or DLC. A name match it doesn't take is never picked, so another one of the same
+/// name still can be (lib.rs CopyTypes).
 pub fn match_catalog(cat: &Value, roms: &[RomFile], takes: &dyn Fn(&Value, &RomFile) -> bool) -> HashMap<String, RomFile> {
     let mut out = HashMap::new();
     let Some(apps) = cat.get("apps").and_then(Value::as_array) else { return out };
-    // Looked at once, not once per game: an update or DLC is named for its game but can't be played.
+    // Looked at once, not once per game: an Xbox 360 update or DLC is named for its game but can't
+    // be played. Other consoles' depend on what the game lists, so `takes` says.
     let copies: Vec<&RomFile> = roms.iter().filter(|r| !is_extra_package(r)).collect();
     for a in apps {
         let id = a.get("id").and_then(Value::as_str).unwrap_or("");
@@ -1928,9 +1960,10 @@ pub fn match_catalog(cat: &Value, roms: &[RomFile], takes: &dyn Fn(&Value, &RomF
             // Its catalog entry lists the discs or cartridges it's made for: one with another ID isn't it.
             .filter(|r| fits_copy_ids(a, &r.path).is_ok())
             .filter(|r| takes(a, r))
-            // The first disc of a set before the others (they share its ID), then a US dump: most
-            // recomps are built against it.
-            .max_by_key(|r| (disc_number(&r.path).map_or(true, |n| n == 1), r.region == "US"));
+            // The game before a file that seems to be its update or DLC, which has its name too. Then the
+            // first disc of a set before the others (they share its ID), then a US dump: most recomps
+            // are built against it.
+            .max_by_key(|r| (seems_the_game(&r.path), disc_number(&r.path).map_or(true, |n| n == 1), r.region == "US"));
         if let Some(r) = pick {
             out.insert(id.to_string(), r.clone());
         }
@@ -2503,7 +2536,7 @@ pub(crate) mod tests {
     }
 
     /// A tiny .wua: a names table holding these names, then the ZArchive footer pointing at it.
-    fn wua(names: &[&str]) -> Vec<u8> {
+    pub(crate) fn wua(names: &[&str]) -> Vec<u8> {
         let mut table = vec![];
         for n in names {
             table.push(n.len() as u8);
@@ -2912,6 +2945,17 @@ pub(crate) mod tests {
         assert_eq!(fits_copy_ids(&game, &p), Err("0100DCA0064A6800".to_string()));
         assert_eq!(part_of_file(&p).kind, "update");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_merged_nsp_with_only_the_updates_ticket_isnt_only_an_update() {
+        let d = tmp("switch-merged-ticket");
+        let (merged, update) = (d.join("Hopper [0100DCA0064A6000] (1G+1U).nsp"), d.join("Hopper [0100DCA0064A6800].nsp"));
+        fs::write(&merged, pfs0(&[&tik(LM3_UPDATE)])).unwrap();
+        fs::write(&update, pfs0(&[&tik(LM3_UPDATE)])).unwrap();
+        let got = (only_adds(&merged, &[]), only_adds(&update, &[]));
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(got, (false, true));
     }
 
     #[test]
@@ -4179,7 +4223,7 @@ pub(crate) mod tests {
     }
 
     /// A tiny PS3 package header with this content ID.
-    fn ps3_pkg(content_id: &str) -> Vec<u8> {
+    pub(crate) fn ps3_pkg(content_id: &str) -> Vec<u8> {
         let mut b = vec![0u8; 0x100];
         b[..4].copy_from_slice(b"\x7FPKG");
         b[0x30..0x30 + content_id.len()].copy_from_slice(content_id.as_bytes());
