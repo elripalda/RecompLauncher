@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { assertOpensQuickly } = require('./crash-speed.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
@@ -52,9 +53,8 @@ for (const line of ['Loaded 0 mods from C:\\Game\\mods\\', 'Read C:\\Game\\mods\
   });
 }
 
-// The window reads up to 64 KB of the log before it opens, and nothing answers meanwhile.
-// Measured as processor time, in microseconds: a busy machine stretches the clock. These lines take
-// about 0.02 s, and took over 2 s when the search read a line again from every space or slash.
+// The window reads up to 64 KB of the log. The search for a mod's file once read a line again from
+// every space or slash.
 const ODD = [
   ['spaces', ' '.repeat(64000)],
   ['slashes', '/'.repeat(64000)],
@@ -62,8 +62,6 @@ const ODD = [
 ];
 for (const [what, line] of ODD) {
   test(`a very long line of ${what} doesn't hold up the window`, async () => {
-    const start = process.cpuUsage();
-    await crashWindow(`Started. ${line}`);
-    assert.ok(process.cpuUsage(start).user < 1e6);
+    await assertOpensQuickly(() => crashWindow(`Started. ${line}`));
   });
 }
