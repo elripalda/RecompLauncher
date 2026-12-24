@@ -11119,8 +11119,9 @@ async function crashModal(p) {
     `${INVALID}(?::| for| of| on| in)[ \\t]+['"]?(?:[^\\n]{0,400}[\\\\/])?${NOT_COPY}${COPY_FILE}`,
   ].some((r) => new RegExp(r, 'im').test(said));
   // The copy's version, about the copy itself: "This disc is not the version this port is built for",
-  // "The game files in the data folder are not version 1.4.0 of …".
-  const OTHER_VERSION = /\b(?:disc|disk|rom|iso|dump|copy|game files?)\b(?:[^\n.:,;]|\.(?=\S)){0,120} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
+  // "The game files in the data folder are not version 1.4.0 of …". Between the two only what says
+  // which copy it is: in "ROM loaded but shader cache is not the version …" it's the cache.
+  const OTHER_VERSION = /\b(?:disc|disk|rom|iso|dump|copy|game files?)(?: image| file)?['")\]]{0,3}(?: (?:\(|(?:in|on|at|of|from|you|that|given|provided)\b)(?:(?! (?:but|and|shader|cache|saves?)\b)(?:[^\n.:,;]|\.(?=\S))){0,120})? (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
   const wrongCopy = !armProton && (OTHER_VERSION.test(stopLines(said)) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
   // A file of the player's copy it couldn't open or find: named right after the words (a path or
   // "the disc image" before it is fine), or right before "missing"/"not found". Not a name elsewhere
@@ -11128,10 +11129,14 @@ async function crashModal(p) {
   // Spaces are fine in a path in quotes, or one that starts at a drive or a slash.
   const COPY_PATH = '(?:[\'"](?:[^\\n\'"]{0,400}[\\\\/ ])?|(?:[a-z]:|~|\\.{1,2})?[\\\\/](?:[^\\n\'"]{0,400}[\\\\/])?|(?:[^\\s\'":]{0,400}[\\\\/])?)';
   const lostBefore = new RegExp(`(?:(?:cannot|can't|couldn't|could not|failed to|unable to) (?:open|read)|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
-  const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
+  // The same in front of a name that comes before "missing", but only that name's own folders: the
+  // words before it can hold another path ("/a/disc1.iso missing, /a/saves/slot1.bin missing").
+  const PATH_BEFORE = '(?:[\'"][^\\n\'"]{0,400}[\\\\/ ]|(?:~|\\.{1,2})?[\\\\/][^\\n\'":,;]{0,400}?[\\\\/]|[^\\s\'":]{0,400}[\\\\/])';
+  const lostAfter = new RegExp(`(?:(?:^|[\\s'":])${PATH_BEFORE})?(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
   const logLines = stopLines(log && log[1]);
-  // Not a save or a cache, by its name or its folder's: the game makes those itself.
-  const ITS_OWN = /(?:^|[^a-z])(?:saves?|cache)(?![a-z])[^\\/]*(?:[\\/][^\\/]*)?$/i;
+  // Not a save or a cache, by its name or a folder's anywhere in its path: the game makes those
+  // itself. Higher up a name with a space doesn't count: "Save Games" can be the player's own folder.
+  const ITS_OWN = /(?:^|[^a-z])(?:saves?|cache)(?![a-z])(?:[^\\/\s]*[\\/]|[^\\/]*(?:[\\/][^\\/]*)?$)/i;
   const lost = (r) => [...logLines.matchAll(new RegExp(r, 'gi'))].find((m) => !ITS_OWN.test(m[0]));
   const miss = lost(lostBefore) || lost(lostAfter);
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }

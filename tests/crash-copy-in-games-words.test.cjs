@@ -103,6 +103,47 @@ for (const line of [
   });
 }
 
+test('only the copy itself can be another version, not a shader cache on the same line', async () => {
+  for (const line of [
+    'ROM loaded but shader cache is not the version this driver uses',
+    'ROM shader cache is not the version this driver uses',
+    'ROM in slot 1 loaded but shader cache is not the version this driver uses',
+  ]) assert.ok(!(await crashWindow([line])).includes(WRONG_COPY), line);
+  for (const line of [
+    'This disc is not the version this port is built for',
+    'The game files in the data folder are not version 1.4.0',
+    'Your copy of Harbor Squadron is not the version this port needs',
+    '"D:\\Games\\harbor.iso" is not the version this port is built for',
+  ]) assert.ok((await crashWindow([line])).includes(WRONG_COPY), line);
+});
+
+test('a save or a cache any number of folders down isn\'t part of the copy', async () => {
+  for (const line of [
+    'Cannot read saves/nested/slot1.bin',
+    'Cannot read "D:\\Games\\Harbor\\saves\\Slot 1\\slot1.bin"',
+    'Failed to open C:\\Games\\Harbor\\shader_cache\\gpu\\v2\\pipelines.bin',
+  ]) assert.ok(!(await crashWindow([line])).includes('part of your copy of the game'), line);
+  for (const line of [
+    'Cannot read rom/disc1/harbor.iso',
+    'Failed to open D:\\Save Games\\Harbor\\rom\\harbor.iso',
+  ]) assert.ok((await crashWindow([line])).includes('It couldn\'t find harbor.iso, part of your copy of the game.'), line);
+});
+
+test('a missing file goes by the folder in front of its name', async () => {
+  for (const line of [
+    'saves/slot1.bin missing',
+    '"saves/nested/slot1.bin" not found',
+    'C:\\Recomp Library\\harbor\\saves\\My Slot\\slot1.bin is missing',
+  ]) assert.ok(!(await crashWindow([line])).includes('part of your copy of the game'), line);
+  for (const line of [
+    'default.xex not found',
+    'rom/default.xex missing',
+    'C:\\Recomp Library\\harbor\\rom\\default.xex is missing',
+    '/a/rom/default.xex missing, /a/saves/slot1.bin missing',
+    '/src/cache/loader.cpp:42: rom/default.xex missing',
+  ]) assert.ok((await crashWindow([line])).includes('It couldn\'t find default.xex, part of your copy of the game.'), line);
+});
+
 test('a game that asked for its copy and then ran for minutes stopped for another reason', async () => {
   assert.ok(!(await crashWindow(['Put your disc image in the games folder', 'frame 9000'], 1, 300)).includes(NO_COPY));
 });
