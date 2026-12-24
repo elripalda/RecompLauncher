@@ -178,9 +178,11 @@ pub(crate) fn sign_out_for_tests(dir: &Path) {
 }
 
 /// Whether the account a cloud request went out under is still the one signed in. A save that
-/// went up to (or came down from) one account must not be noted as synced for the next.
+/// went up to (or came down from) one account must not be noted as synced for the next. Never for
+/// an account without an id: all of those share one note (NO_UID), so the next one would take this
+/// one's last sync for its own.
 fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
-    let same = sign_in_of(dir, a).is_some();
+    let same = !a.user.uid.is_empty() && account_uid(dir) == a.user.uid;
     if !same {
         crate::trail::note(format!("Cloud saves: {id}'s sync finished after the account changed, so it isn't noted as synced"));
     }
@@ -1419,6 +1421,10 @@ async fn upload_direct<W>(st: &App, a: &Account, id: &str, name: &str, man: &sav
     };
     if start.get("direct").and_then(Value::as_bool) != Some(true) {
         return Direct::UseSite;
+    }
+    // Signed out, or in as somebody else, while the site answered: the copy stays on this PC.
+    if sign_in_of(&st.dir, a).is_none() {
+        return Direct::Failed(Error::AccountGone);
     }
     let (_shown, body) = going_up();
     let mut put = st.http.put(link).header("Content-Length", size).body(body).timeout(std::time::Duration::from_secs(300));
@@ -4058,6 +4064,21 @@ mod upload_account_tests {
     }
 
     #[test]
+    fn a_copy_does_not_leave_this_pc_once_another_account_signed_in_during_the_first_step() {
+        if isolated("a_copy_does_not_leave_this_pc_once_another_account_signed_in_during_the_first_step") { return; }
+        let site = Site::new(|dir, step| {
+            if step == "save-start" {
+                sign_in(dir, "B", "b-token");
+            }
+            200
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let sent = site.uploads(&a);
+        assert_eq!(site.steps(), ["save-start"]);
+        assert!(stopped_quietly(&sent));
+    }
+
+    #[test]
     fn a_copy_is_not_finished_for_the_account_that_signed_in_while_it_went_up() {
         if isolated("a_copy_is_not_finished_for_the_account_that_signed_in_while_it_went_up") { return; }
         let site = Site::new(|dir, step| {
@@ -4364,10 +4385,10 @@ mod upload_account_tests {
     }
 
     #[test]
-    fn an_account_without_an_id_is_still_signed_in_after_a_sync() {
+    fn a_sync_of_an_account_without_an_id_is_not_noted() {
         let dir = folder("no-id");
         let a = sign_in(&dir, "", "first");
-        assert!(still_signed_in_as(&dir, &a, "game"));
+        assert!(!still_signed_in_as(&dir, &a, "game"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
