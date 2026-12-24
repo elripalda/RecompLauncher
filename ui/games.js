@@ -158,6 +158,9 @@ function wearEdition(a) {
   if (!a || a.parent) return;
   const eds = editionsOf(a.id, a);
   if (!eds.length && !a._edWas) return;
+  // Pictures that only show over the catalog's (app.js, applyCover) come off first: kept here as the
+  // catalog's, one the player took away later would come back.
+  for (const [k, stash] of ART_KINDS) if (a[stash] !== undefined) { a[k] = a[stash]; delete a[stash]; }
   if (!a._edWas) a._edWas = Object.fromEntries(['origin', 'game', 'media_design', ...GAME_ART].map((k) => [k, a[k]]));
   Object.assign(a, a._edWas);
   delete a._consoles; delete a._basedOn; delete a._edition;

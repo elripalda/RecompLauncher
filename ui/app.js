@@ -902,8 +902,19 @@ function fitTitles(root = document) {
 
 // ---------- the catalog ----------
 const all = () => (S.cat ? S.cat.apps : []);
+// The same, each with the pictures and name it shows by (applyCover): a list draws a recomp before
+// anything looked it up with byId. Done again only when something they come from changed.
+let DRESSED = [];
+function dressed() {
+  const ui = S.settings.ui || {};
+  const from = [index(), S.library, S.arts, ui.names, ui.game_names, ui.game_media];
+  if (from.every((x, i) => x === DRESSED[i])) return all();
+  DRESSED = from;
+  for (const a of all()) byId(a.id);
+  return all();
+}
 // Discover and Home list the catalog's recomps; ones the player added by link live in their Library.
-const visible = () => { const hid = hiddenSet(); return all().filter((a) => !a.custom && !(S.settings.hide_ai && isAI(a)) && !hid.has(a.id)); };
+const visible = () => { const hid = hiddenSet(); return dressed().filter((a) => !a.custom && !(S.settings.hide_ai && isAI(a)) && !hid.has(a.id)); };
 // Games the player hid from Discover and Home (a game's versions all go together). Their Library
 // entries and pages stay; Settings → Discover shows them again.
 const HID = { src: null, set: new Set() };

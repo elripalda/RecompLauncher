@@ -35,7 +35,7 @@ function load(apps, { gameSets = {}, library = {}, ui = {} } = {}) {
   c.window = c;
   c.index = () => ({ ids });
   const run = (src) => vm.runInContext(src, c);
-  for (const name of ['esc', 'originName', 'originsAZ']) run(line(app, name));
+  for (const name of ['esc', 'originName', 'originsAZ', 'ART_KINDS']) run(line(app, name));
   run(app.slice(app.indexOf('const CONSOLE_COLORS = '), app.indexOf('const isAI = ')));
   run(fn(app, 'isPackPage'));
   run(games);
