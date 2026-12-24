@@ -111,7 +111,7 @@ function loadTv(ui) {
   const ctx = vm.createContext({
     S: { settings: { ui }, arts: {}, library: {}, jobs: {} }, TV: { view: 'discover' },
     index: () => ({ ids: new Map([[oot.id, oot]]) }), verGroup: () => null, isPackPage: () => false,
-    status: () => 'get', sreqBadge: none, easyTag: () => false, svg: none, android: () => false, packWall: () => [], packFour: () => '', gridArt: none, wideArt: none,
+    status: () => 'get', easyTag: () => false, svg: none, android: () => false, packWall: () => [], packFour: () => '', gridArt: none, wideArt: none,
     media: none, thumbOf: none, cssUrl: none, coverLabelPush: none, coverLabel: none, devOf: () => null, TICK: none, fmtNum: String, t: (x) => x,
     esc: (x) => String(x ?? ''), consoleLine: () => '', newConId: () => 'con-1',
   });
