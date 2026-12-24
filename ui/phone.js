@@ -398,8 +398,7 @@
     const picked = window.bannerApps && window.bannerApps();
     if (picked) return picked.slice(0, 6);
     const wide = all.filter((a) => a.hero).sort(byDl);
-    const lead = all.filter((a) => a.featured && (a.hero || a.cover));
-    return uniq([...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
+    return uniq([...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
   }
   function avatarBtn() {
     const u = S.account && S.account.signedIn ? S.account.user : null;
@@ -419,7 +418,7 @@
   function heroSlide(a) {
     const info = window.bannerInfo ? window.bannerInfo(a.id) : {};
     const k = window.bannerKick ? window.bannerKick(a.id) : { label: info.tag || '' };
-    const kick = [k.label || (a.featured ? t('Featured') : t('Popular Right Now')), k.fact].filter(Boolean).map(esc).concat(consoleHTML(a) || []).join(' · ');
+    const kick = [k.label || t('Popular Right Now'), k.fact].filter(Boolean).map(esc).concat(consoleHTML(a) || []).join(' · ');
     const text = info.text || a.blurb || '';
     const title = logoOf(a) ? img(media(logoOf(a)), 'hl', 'data-logo') + `<span class="ph-disp ht" hidden>${esc(a.name)}</span>` : `<span class="ph-disp ht">${esc(a.name)}</span>`;
     return `<button type="button" data-open="${esc(a.id)}" data-soft="1" data-key="h:${esc(a.id)}">${pageWall(a) || img(heroUrl(a), 'bg')}<span class="tint"></span>
@@ -1854,8 +1853,8 @@
     if (!g) return;
     const row = (v) => {
       const tags = [v.id === g.pick ? `<span class="ph-tag acc">${esc(t('Recommended'))}</span>` : '', S.library[v.id] ? `<span class="ph-tag">${esc(t('Installed'))}</span>` : ''].join('');
-      const line = [devName(v), updatedSay(v), v.downloads ? `${fmtN(v.downloads)} ${t('Downloads')}` : '', v.adds || ''].filter(Boolean).join(' · ');
-      return `<button type="button" class="ph-lmain ph-press ph-verrow${v.id === a.id ? ' on' : ''}" data-close="1" ${v.id === a.id ? '' : `data-open="${esc(v.id)}"`} data-key="v:${esc(v.id)}">${coverBox(v)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(recompName(v))}</span><span class="ph-vtags">${tags}</span><span class="ph-gsub">${esc(line)}</span></span>${v.id === a.id ? ic('check', 's') : ic('chev', 's')}</button>`;
+      const line = [devName(v), updatedSay(v), v.downloads ? `${fmtN(v.downloads)} ${t('Downloads')}` : ''].filter(Boolean).join(' · ');
+      return `<button type="button" class="ph-lmain ph-press ph-verrow${v.id === a.id ? ' on' : ''}" data-close="1" ${v.id === a.id ? '' : `data-open="${esc(v.id)}"`} data-key="v:${esc(v.id)}">${coverBox(v)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(recompName(v))}</span><span class="ph-vtags">${tags}</span><span class="ph-gsub">${esc(line)}</span>${v.blurb ? `<span class="ph-gsub" dir="auto">${esc(v.blurb)}</span>` : ''}</span>${v.id === a.id ? ic('check', 's') : ic('chev', 's')}</button>`;
     };
     sheet(`<p class="ph-eyebrow">${esc(tn(g.list.length, '1 version', '{n} versions'))}</p><h2 class="ph-disp">${esc(g.name)}</h2>${pickWhy(g) ? `<p class="ph-mut" style="font-size:13px;margin:4px 0 10px">${esc(pickWhy(g))}</p>` : ''}<div class="ph-verlist">${g.list.map(row).join('')}</div>`);
   }

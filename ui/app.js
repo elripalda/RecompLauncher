@@ -129,12 +129,10 @@ window.dropIcon = (k) => {
   return '';
 };
 const isAI = (a) => !!(a && a.ai);
-// A fact about the game the store keeps on its listing (multiplayer, server).
-const listingFact = (a, k) => (a ? a[k] : undefined);
 // A community server, not the game itself: it starts the server, so its button says so.
-const isServer = (a) => !!listingFact(a, 'server');
-// More than one player (split-screen, co-op, online), from its README or its labels in the store.
-const isMulti = (a) => !!(listingFact(a, 'multiplayer') || (a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x)))));
+const isServer = (a) => !!(a && a.server);
+// More than one player (split-screen, co-op, online), from its labels in the store.
+const isMulti = (a) => !!(a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x))));
 // A game's tags (Widescreen, 60 FPS, Online…), as the site lists them. They stay in English.
 const tagsOf = (a) => (a && Array.isArray(a.tags) ? a.tags.filter((x) => typeof x === 'string' && x.trim()) : []);
 // Where the facts about the original game came from, for the line under them: LaunchBox's
@@ -2396,7 +2394,7 @@ function pageHome() {
   if (!apps.length) return S.cat ? `<div class="page">${offlineNote()}<div class="empty"><h2>${esc(t('Nothing in the Catalog right now'))}</h2></div></div>` : `<div class="loading">${esc(t('Loading…'))}</div>`;
   const mine = apps.filter(forOS);
   const pool = (mine.length ? mine : apps).filter((a) => !a.soon);
-  const feats = turnkeyFirst(bannerApps() || oneEach(uniq([...pool.filter((a) => a.featured && (a.hero || a.cover)), ...pool.filter((a) => a.hero && notPC(a)).sort(byDl), ...pool.filter(notPC).sort(byDl)].map((a) => a.id)).map(byId)).slice(0, 6));
+  const feats = turnkeyFirst(bannerApps() || oneEach(uniq([...pool.filter((a) => a.hero && notPC(a)).sort(byDl), ...pool.filter(notPC).sort(byDl)].map((a) => a.id)).map(byId)).slice(0, 6));
   S.slide = Math.min(S.slide || 0, Math.max(0, feats.length - 1));
   // The banner and the weekly chart stay per recomp (picked and ranked as one); the rows list its games.
   const games = withGames(pool);
@@ -2682,7 +2680,7 @@ function slideTitle(a) {
 // The line above a slide's name: the kind of pick in its own colour (a live dot for Playing Now), its fact, its console.
 function slideKick(a) {
   const k = bannerKick(a.id);
-  const label = k.label || (a.featured ? t('Featured') : t('Popular right now'));
+  const label = k.label || t('Popular right now');
   return `<span class="kick sl-kind"${k.kind ? ` data-kind="${esc(k.kind)}"` : ''}>${k.kind === 'playing' ? '<i class="sl-live" aria-hidden="true"></i>' : ''}<b>${esc(label)}</b>${k.fact ? ` · ${esc(k.fact)}` : ''}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span>`;
 }
 // Which covers the wall behind a pack shows, as one text: another when any of them changes. '' for none.
@@ -3350,12 +3348,12 @@ function verRow(v, cur, g) {
   const tags = [rec ? `<span class="vtag rec">${STAR}${esc(t('Recommended'))}</span>` : '', packTag(v), inst ? `<span class="vtag inst">${esc(S.running.has(v.id) ? t('Playing') : t('Installed'))}</span>` : '', v.soon ? `<span class="vtag">${esc(t('Soon'))}</span>` : ''].join('');
   const who = (dev || {}).name || v.author || '';
   // How recently each one came out is part of picking between them: right behind the maker.
-  const line = [who ? `<span class="v-dev${dev && dev.verified ? ' ver' : ''}">${esc(who)}${dev && dev.verified ? TICK(12) : ''}</span>` : '', esc(updatedSay(v)), esc(v.adds || '')].filter(Boolean).join(' · ');
+  const line = [who ? `<span class="v-dev${dev && dev.verified ? ' ver' : ''}">${esc(who)}${dev && dev.verified ? TICK(12) : ''}</span>` : '', esc(updatedSay(v))].filter(Boolean).join(' · ');
   const os = OS_SHORT(v);
   const ic = verIcon(v);
   return `<button type="button" class="vm-row${here ? ' on' : ''}${rec ? ' rec' : ''}${inst ? ' inst' : ''}" role="option" aria-selected="${here}" data-act="ver-go" data-id="${esc(v.id)}">
     <span class="v-ic">${ic ? pic(ic, '', 'loading="lazy"') : ''}</span>
-    <span class="v-txt"><span class="v-n"><b>${esc(recompName(v))}</b>${runScore(v.id)}${tags}</span>${line ? `<small>${line}</small>` : ''}${why ? `<small class="v-why" title="${esc(why)}">${esc(why)}</small>` : ''}${play?.last_played ? `<small>${esc(tf('{time} played', { time: playedFor(play) }))}</small>` : ''}</span>
+    <span class="v-txt"><span class="v-n"><b>${esc(recompName(v))}</b>${runScore(v.id)}${tags}</span>${line ? `<small>${line}</small>` : ''}${v.blurb ? `<small class="v-sum" title="${esc(v.blurb)}">${esc(v.blurb)}</small>` : ''}${why ? `<small class="v-why" title="${esc(why)}">${esc(why)}</small>` : ''}${play?.last_played ? `<small>${esc(tf('{time} played', { time: playedFor(play) }))}</small>` : ''}</span>
     <span class="v-os">${os.map((k) => `<span title="${esc(OS_NAME[k])}">${osIcon(k)}</span>`).join('')}</span>
     <span class="v-dl"><b>${esc(v.downloads ? fmtN(v.downloads) : '—')}</b><small>${esc(t('downloads'))}</small></span></button>`;
 }

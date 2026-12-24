@@ -23,9 +23,9 @@ const TODAY = `{ const now = new Date(2026, 2, 10, 12).getTime(); Date = class e
   static now() { return now; }
 }; }`;
 
-const RECENT = { id: 'recent', name: 'Recent', author: 'Ann', adds: 'Widescreen', downloads: 12, released: '2026-03-08' };
+const RECENT = { id: 'recent', name: 'Recent', author: 'Ann', blurb: 'With online play', downloads: 12, released: '2026-03-08' };
 const OLD = { id: 'old', name: 'Old', author: 'Cy', released: '2026-01-04' };
-const UNDATED = { id: 'undated', name: 'Undated', author: 'Bo', adds: 'Widescreen' };
+const UNDATED = { id: 'undated', name: 'Undated', author: 'Bo' };
 
 // The three lists over these versions. pickVersion and versSheet both hand their list to `sheet`.
 function load(list, { pick = 'none', why = '' } = {}) {
@@ -36,7 +36,7 @@ function load(list, { pick = 'none', why = '' } = {}) {
     S: { library: {}, running: new Set() }, TV: { sheet: {} }, g, curLocale: () => 'en-US', byId: (id) => list.find((v) => v.id === id),
     appOf: (id) => list.find((v) => v.id === id), verGroup: () => g, pickWhy: () => why, recompName: (v) => v.name, recompPlaytime: () => null, devOf: () => null,
     devName: (v) => v.author, packTag: none, packLine: none, runScore: none, OS_SHORT: () => [], OS_NAME: {}, osIcon: none, verIcon: none, pic: none, ic: none,
-    coverBox: none, fmtN: String, playedFor: none, TICK: none, $: () => null, root: null, esc: (s) => String(s ?? ''), t: (s) => s, tn: (n, one, many) => many,
+    coverBox: none, fmtN: String, playedFor: none, TICK: none, $: () => null, root: null, esc: (s) => String(s ?? '').replace(/</g, '&lt;'), t: (s) => s, tn: (n, one, many) => many,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), sheet: (a, b) => shown.push(b || a),
   });
   vm.runInContext([TODAY, AGO, DATE, WHEN, UPDATED, VER_ROW, PICK_VERSION, VERS_SHEET].join('\n'), c);
@@ -49,15 +49,15 @@ function load(list, { pick = 'none', why = '' } = {}) {
 }
 
 test('the desktop list says it right behind the maker', () => {
-  assert.match(load([RECENT]).desktop(), /<small><span class="v-dev">Ann<\/span> · Updated this week · Widescreen<\/small>/);
+  assert.match(load([RECENT]).desktop(), /<small><span class="v-dev">Ann<\/span> · Updated this week<\/small>/);
 });
 
 test('the phone\'s list says it right behind the maker', () => {
-  assert.match(load([RECENT]).phone(), /<span class="ph-gsub">Ann · Updated this week · 12 Downloads · Widescreen<\/span>/);
+  assert.match(load([RECENT]).phone(), /<span class="ph-gsub">Ann · Updated this week · 12 Downloads<\/span>/);
 });
 
 test('Big Picture\'s list says it right behind the maker', () => {
-  assert.equal(load([RECENT]).bigPicture(), 'Ann · Updated this week · 12 downloads · Widescreen');
+  assert.equal(load([RECENT]).bigPicture(), 'Ann · Updated this week · 12 downloads · With online play');
 });
 
 test('a version last updated more than a month ago shows the date', () => {
@@ -72,13 +72,35 @@ test('a version with no release date says nothing about it', () => {
 
 test('a version with no release date leaves no stray separator', () => {
   const l = load([UNDATED]);
-  assert.match(l.desktop(), /<small><span class="v-dev">Bo<\/span> · Widescreen<\/small>/);
-  assert.match(l.phone(), /<span class="ph-gsub">Bo · Widescreen<\/span>/);
-  assert.equal(l.bigPicture(), 'Bo · Widescreen');
+  assert.match(l.desktop(), /<small><span class="v-dev">Bo<\/span><\/small>/);
+  assert.match(l.phone(), /<span class="ph-gsub">Bo<\/span>/);
+  assert.equal(l.bigPicture(), 'Bo');
 });
 
 // The line is cut after two rows, so a long reason goes behind what's short.
 test('in Big Picture the date and the downloads come before the reason it is recommended', () => {
   const l = load([RECENT], { pick: 'recent', why: 'Easy Setup · Settings in the launcher' });
-  assert.equal(l.bigPicture(), 'Recommended · Ann · Updated this week · 12 downloads · Easy Setup · Settings in the launcher · Widescreen');
+  assert.equal(l.bigPicture(), 'Recommended · Ann · Updated this week · 12 downloads · Easy Setup · Settings in the launcher · With online play');
+});
+
+// Each version's one-line summary tells the versions apart. Big Picture's is checked above.
+test('the desktop list shows the summary on a line of its own', () => {
+  assert.match(load([RECENT]).desktop(), /<small class="v-sum" title="With online play">With online play<\/small>/);
+});
+
+test('the phone\'s list shows the summary on a line of its own', () => {
+  assert.match(load([RECENT]).phone(), /<span class="ph-gsub" dir="auto">With online play<\/span>/);
+});
+
+test('a version with no summary gets no empty line in the desktop list', () => {
+  assert.equal(load([UNDATED]).desktop().match(/<small[ >]/g).length, 2); // the maker and the downloads
+});
+
+test('a version with no summary gets no empty line in the phone\'s list', () => {
+  assert.equal(load([UNDATED]).phone().match(/class="ph-gsub"/g).length, 1);
+});
+
+test('a summary is escaped in the desktop and the phone list', () => {
+  const l = load([{ ...UNDATED, blurb: '<b>' }]);
+  for (const list of [l.desktop(), l.phone()]) assert.doesNotMatch(list, /<b>(<\/small|<\/span|")/);
 });

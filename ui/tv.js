@@ -974,7 +974,7 @@
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
   // The line over a game's title: what's going on with it for you.
-  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || (a.featured ? t('Featured') : t('Most played')));
+  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || t('Most played'));
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a);
@@ -2894,7 +2894,7 @@
       // The project's name, not the game's: the list is there to tell the versions apart.
       label: recompName(v),
       // The line is cut after two rows: the short facts come first and the long texts last.
-      sub: [v.id === g.pick ? t('Recommended') : '', S.library[v.id] ? t('Installed') : '', v.author, updatedSay(v), v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : '', packLine(v), v.id === g.pick ? why : '', v.adds].filter(Boolean).join(' · '),
+      sub: [v.id === g.pick ? t('Recommended') : '', S.library[v.id] ? t('Installed') : '', v.author, updatedSay(v), v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : '', packLine(v), v.id === g.pick ? why : '', v.blurb].filter(Boolean).join(' · '),
       icon: v.id === id ? 'check' : 'layers',
       run: () => {
         if (v.id === TV.arg) return;
