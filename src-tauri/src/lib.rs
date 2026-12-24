@@ -12260,10 +12260,11 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     }
     let v = version_json(&st, 600, true).await.ok_or_else(|| Error::Net("Can't reach recomplauncher.com right now. Try again in a bit.".into()))?;
     let page = format!("{}/download", net::SITE);
-    // On Linux an AppImage replaces itself; anything else (a .deb) opens the download page.
+    // On Linux an AppImage replaces itself; anything else (a .deb, or an AppImage in a folder this
+    // account can't change) opens the download page.
     let v = launcher_platform_entry(&v, assets::os_now(), assets::arch_now()).unwrap_or(Value::Null);
     #[cfg(target_os = "linux")]
-    if let Some(target) = std::env::var_os("APPIMAGE") {
+    if let Some(target) = appimage_to_update(std::env::var_os("APPIMAGE"), updates_itself()) {
         if unfinished::update_asks(st, anyway) {
             return Ok(Some(unfinished::UPDATE_ASKS));
         }
@@ -12277,7 +12278,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     // On a Mac the app replaces itself from the release's disk image, when this account can change
     // the folder it's in. Otherwise (run from the disk image, or from a folder only an administrator
     // can change) the player gets the disk image to drag in themselves.
-    let mac_app = if cfg!(target_os = "macos") { mac_update::running_bundle().filter(|b| mac_update::can_replace(b)) } else { None };
+    let mac_app = if cfg!(target_os = "macos") { mac_app_to_update(mac_update::running_bundle(), updates_itself()) } else { None };
     let os = if cfg!(target_os = "macos") { "macos" } else if cfg!(windows) { "windows" } else { "linux" };
     if let Some(link) = update_handoff(os, mac_app.is_some(), &file_url, ok_host, &page) {
         open_thing(&app, link, true)?;
@@ -12377,8 +12378,8 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
 /// The link the browser gets when this install can't take the update in place, or None when it
 /// downloads and installs it itself. A Mac replaces itself only from a disk image into a folder this
 /// account can change (`mac_replaceable`); otherwise it gets the disk image to drag in, or the
-/// download page when the link isn't one of ours. Windows needs a trusted link. Anything else on
-/// Linux (an AppImage is handled before this) is a package the player updates from the page.
+/// download page when the link isn't one of ours. Windows needs a trusted link. On Linux, whatever
+/// `appimage_to_update` left out is updated by the player from the page.
 fn update_handoff<'a>(os: &str, mac_replaceable: bool, file_url: &'a str, ok_host: bool, page: &'a str) -> Option<&'a str> {
     let mac_dmg = file_url.to_ascii_lowercase().ends_with(".dmg");
     if os == "macos" && (!mac_replaceable || !mac_dmg) {
@@ -12388,6 +12389,44 @@ fn update_handoff<'a>(os: &str, mac_replaceable: bool, file_url: &'a str, ok_hos
         return Some(page);
     }
     None
+}
+
+/// The running AppImage, when it puts the update in its own place. `updates_itself` is the answer the
+/// page has too: a button that says Download It then opens the page at the first press, instead of
+/// trying an update that can't go in.
+#[cfg(any(target_os = "linux", test))]
+fn appimage_to_update(running: Option<std::ffi::OsString>, updates_itself: bool) -> Option<std::ffi::OsString> {
+    running.filter(|_| updates_itself)
+}
+
+/// The running Mac app, when it puts the update in its own place. `updates_itself` as for an AppImage,
+/// and its folder still has to take changes: that may have ended since the launcher started.
+fn mac_app_to_update(running: Option<PathBuf>, updates_itself: bool) -> Option<PathBuf> {
+    running.filter(|app| updates_itself && mac_update::can_replace(app))
+}
+
+/// Whether this install puts a new version in its own place (what update_launcher does then). Any
+/// other gets the download in the browser: a .deb, the Arch package, an unpacked AppImage, one in a
+/// folder this account can't change, Android. The page offers to update by itself, and says the
+/// launcher opens again, only when it does. Looked at once: it tries the launcher's folder.
+fn updates_itself() -> bool {
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ANSWER.get_or_init(|| !flatpak::sandboxed() && !nix_managed() && replaces_itself())
+}
+
+#[cfg(target_os = "linux")]
+fn replaces_itself() -> bool {
+    std::env::var_os("APPIMAGE").is_some_and(|image| appimage_update::replaceable(Path::new(&image)))
+}
+
+#[cfg(target_os = "macos")]
+fn replaces_itself() -> bool {
+    mac_update::running_bundle().is_some_and(|b| mac_update::can_replace(&b))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn replaces_itself() -> bool {
+    cfg!(windows)
 }
 
 /// Whether the launcher opens again after its own update: only while the player still has its
@@ -12430,6 +12469,7 @@ fn state_of(st: &App) -> Value {
         "arch": assets::arch_now(),
         // Run as a Flatpak: files are picked with the system's picker (the sandbox sees few folders).
         "flatpak": flatpak::sandboxed(),
+        "updatesItself": updates_itself(),
         "version": env!("CARGO_PKG_VERSION"),
         "site": catalog::base(),
         "thumbs": net::THUMBS,
@@ -17175,6 +17215,16 @@ mod tests {
         let _ = std::fs::remove_file(&d);
     }
 
+    /// The test program is neither an AppImage nor inside a Mac app, like a .deb or a build run from
+    /// its folder.
+    #[test]
+    fn the_window_is_told_whether_this_install_updates_itself() {
+        let d = std::env::temp_dir().join(format!("rl-updates-itself-{}", std::process::id()));
+        let state = super::state_of(&app_in(&d, Library::default()));
+        assert_eq!(state["updatesItself"], cfg!(windows));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn the_window_hears_while_the_game_list_cant_be_saved() {
         let (d, st) = cant_save("state");
@@ -19084,6 +19134,24 @@ mod tests {
         assert_eq!(update_handoff("macos", false, dmg, true, page), Some(dmg));
         assert_eq!(update_handoff("macos", false, dmg, false, page), Some(page));
         assert_eq!(update_handoff("macos", true, exe, true, page), Some(exe));
+    }
+
+    #[test]
+    fn an_appimage_that_cant_replace_itself_isnt_sent_through_the_updater() {
+        let image = Some(std::ffi::OsString::from("/opt/RecompLauncher.AppImage"));
+        assert_eq!(appimage_to_update(image.clone(), true), image);
+        assert_eq!(appimage_to_update(image, false), None);
+    }
+
+    #[test]
+    fn a_mac_app_the_window_offered_as_a_download_isnt_replaced() {
+        let dir = std::env::temp_dir().join(format!("rl-mac-app-to-update-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app = Some(dir.join("RecompLauncher.app"));
+        assert_eq!(mac_app_to_update(app.clone(), true), app);
+        assert_eq!(mac_app_to_update(app.clone(), false), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(mac_app_to_update(app, true), None, "its folder stopped taking changes");
     }
 
     #[test]

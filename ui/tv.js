@@ -1825,18 +1825,21 @@
     const queued = waiting.map((id) => dlRow(id, 'b:' + id, { sub: esc(t('Waiting to build')) }));
     return dlPart(dlTitle(builds, waiting), downloads.concat(building, queued));
   }
+  // What A does for the launcher's own update: where it can't update itself, the browser downloads it.
+  const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
     const ups = upsReady(), lu = S.launcherUpd;
-    const go = `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(t('Update'))}</span></span>`;
+    const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
       const scan = scanTag(nextFile(id, S.updates[id], { update: true }));
-      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go, more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
+      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
     });
     // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
     // badge points at a page with nothing to press. Same words and same selfUpdate() as the desktop.
-    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }))}</small></span>${go}</button>`);
+    const selfSub = S.updatesItself ? tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }) : tf('You\'re on {version}.', { version: verName(S.version) });
+    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${go(selfGo())}</button>`);
     // Games only: the launcher's own update closes it, so that one is always pressed by itself.
     const forAll = updatesForAll().length;
     const all = forAll > 1 ? `<button type="button" class="tv-chip tool" data-f data-key="u:@all" data-tvact="dl-update-all">${svg('down', 22)}${esc(tf('Update All {n} Games', { n: forAll }))}</button>` : '';
@@ -1872,7 +1875,7 @@
   }
   // What the buttons do for the row in focus: A updates one, opens another.
   function dlHints(el) {
-    const does = { 'dl-update': t('Update'), selfupdate: t('Update'), 'dl-update-all': t('Update All') };
+    const does = { 'dl-update': t('Update'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
     const a = (el && does[el.dataset.tvact]) || t('Open');
     const x = el && el.dataset.goGame ? [['X', t('Options')]] : [];
     return [['A', a], ...x, ['Y', t('Check for Updates')], ['B', t('Back')], ['LB+RB', t('Sections')]];
