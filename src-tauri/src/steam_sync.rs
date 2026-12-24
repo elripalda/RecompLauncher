@@ -551,13 +551,25 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
 
 // ---------- syncing ----------
 
-/// One sync at a time: the timer and Sync Now could otherwise both write.
+/// One writer of Steam's files at a time: the sync's timer, Sync Now, Remove All and both kinds of
+/// Add to Steam could otherwise write over each other.
 static BUSY: AtomicBool = AtomicBool::new(false);
 
-struct Busy;
+pub struct Busy;
 impl Busy {
     fn take() -> Option<Busy> {
         BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Busy)
+    }
+
+    /// Wait for whoever is writing right now, most often the sync's timer.
+    pub async fn wait() -> Result<Busy, Error> {
+        for _ in 0..60 {
+            if let Some(busy) = Busy::take() {
+                return Ok(busy);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        Busy::take().ok_or_else(|| Error::Msg("Steam is being synced right now. Try again in a minute.".into()))
     }
 }
 impl Drop for Busy {
@@ -649,16 +661,7 @@ pub async fn add_game(steam: &Path, data: &Path, want: &Want, art: Vec<(&'static
     if users.is_empty() {
         return Err(Error::Msg("Sign in to Steam once on this PC first.".into()));
     }
-    // The sync's timer may be writing right now: wait for it rather than write over each other.
-    let mut busy = Busy::take();
-    for _ in 0..60 {
-        if busy.is_some() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        busy = Busy::take();
-    }
-    let Some(_busy) = busy else { return Err(Error::Msg("Steam is being synced right now. Try again in a minute.".into())) };
+    let _busy = Busy::wait().await?;
     let accts: Vec<Account> = users.iter().filter_map(|u| account_with(u, data, &|mine| plan_one(mine, want))).collect();
     if accts.is_empty() {
         return Err(Error::Msg("Steam's list of non-Steam games has something in it the launcher can't read, so it left it as it is. Add the game from Steam instead: Add a Game, then Add a Non-Steam Game.".into()));
@@ -675,16 +678,7 @@ pub async fn add_game(steam: &Path, data: &Path, want: &Want, art: Vec<(&'static
 /// open (it shows them once it reads its pictures again). How many entries got them.
 pub async fn refresh_art(st: &App) -> usize {
     let Some(steam) = shortcuts::steam_dir() else { return 0 };
-    // The sync's timer may be writing pictures right now: wait for it rather than write over each other.
-    let mut busy = Busy::take();
-    for _ in 0..60 {
-        if busy.is_some() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        busy = Busy::take();
-    }
-    let Some(_busy) = busy else { return 0 };
+    let Ok(_busy) = Busy::wait().await else { return 0 };
     let mut arts = Arts::new();
     let mut n = 0;
     for user in shortcuts::steam_users(&steam) {
@@ -985,6 +979,28 @@ mod tests {
         let other = vec![("0".to_string(), Node::Map(vec![("AppName".into(), Node::Str("Dolphin".into())), ("Exe".into(), Node::Str("\"dolphin.exe\"".into())), ("LaunchOptions".into(), Node::Str("--bigpicture".into()))]))];
         let bytes = shortcuts::write_vdf(&[("shortcuts".to_string(), Node::Map(other))]);
         assert!(all_of_ours(&entries(Some(bytes.as_slice())).unwrap(), &|_| None, true).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_launcher_goes_in_steam_only_once_a_sync_is_done() {
+        let d = std::env::temp_dir().join(format!("rl-steam-one-writer-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let cfg = d.join("userdata/11/config");
+        fs::create_dir_all(&cfg).unwrap();
+        let list = cfg.join("shortcuts.vdf");
+        let syncing = Busy::take().unwrap();
+        let mut adding = Box::pin(crate::launcher_in_steam(&d, false));
+        assert!(futures_util::poll!(&mut adding).is_pending());
+        assert!(!list.exists());
+        drop(syncing);
+        let said = adding.await.unwrap();
+        // With Steam open on this PC, it asks before closing it and writes nothing yet.
+        if !shortcuts::steam_running() {
+            assert_eq!(said, "added:1");
+            assert!(list.is_file());
+        }
+        assert!(Busy::take().is_some(), "the next one gets its turn");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

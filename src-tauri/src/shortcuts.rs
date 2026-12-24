@@ -938,7 +938,8 @@ pub fn steam_file(file: &Path) -> std::io::Result<Option<Vec<u8>>> {
 }
 
 /// Write a file of Steam's through a temporary copy beside it, on the disk before it takes the file's
-/// place: Steam never finds half of one, and the old one stays when the writing breaks off.
+/// place: Steam never finds half of one, and the old one stays when the writing breaks off. One
+/// writer at a time (steam_sync::Busy): two would write into the same copy.
 pub fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = file.with_extension("recomplauncher-tmp");
     // Who may read it stays as it was.

@@ -3663,8 +3663,15 @@ async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<Stri
 /// RecompLauncher itself in Steam, starting in Big Picture mode. Same Steam-is-open handling as a
 /// game.
 #[tauri::command]
-async fn launcher_to_steam(st: State<'_, App>, restart: bool) -> Res<String> {
+async fn launcher_to_steam(restart: bool) -> Res<String> {
     let steam = shortcuts::steam_dir().ok_or_else(|| Error::Msg("Steam isn't installed on this PC.".into()))?;
+    launcher_in_steam(&steam, restart).await
+}
+
+async fn launcher_in_steam(steam: &Path, restart: bool) -> Res<String> {
+    // Kept until it's written, and taken before looking whether Steam is open: a sync may be about to
+    // open it again.
+    let _busy = steam_sync::Busy::wait().await?;
     let was_running = shortcuts::steam_running();
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
@@ -3674,7 +3681,6 @@ async fn launcher_to_steam(st: State<'_, App>, restart: bool) -> Res<String> {
     if was_running && !restart {
         return Ok("steam_running".into());
     }
-    let _ = &st;
     // Its own art in Steam's library: poster, banner, wide header and logo.
     let art = vec![
         ("p", include_bytes!("../steam-art/poster.jpg").to_vec(), "jpg"),
@@ -3687,12 +3693,12 @@ async fn launcher_to_steam(st: State<'_, App>, restart: bool) -> Res<String> {
             return Err(Error::Msg(why.into()));
         }
         trail::note("Add to Steam (launcher): closing Steam");
-        shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
+        shortcuts::close_steam(steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
     }
-    let n = shortcuts::launcher_to_steam(&steam, &art)?;
+    let n = shortcuts::launcher_to_steam(steam, &art)?;
     trail::note(format!("Add to Steam (launcher): written for {n} account(s)"));
     if was_running {
-        shortcuts::start_steam(&steam);
+        shortcuts::start_steam(steam);
     }
     Ok(format!("added:{n}"))
 }
