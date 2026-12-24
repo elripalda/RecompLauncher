@@ -20,6 +20,8 @@ pub mod assets;
 pub mod boot;
 pub mod catalog;
 pub mod clock;
+#[cfg(desktop)]
+mod closing;
 pub mod cloud;
 mod crypto_start;
 pub mod devtools;
@@ -103,6 +105,7 @@ pub mod tray;
 #[cfg(mobile)]
 #[path = "tray_mobile.rs"]
 pub mod tray;
+mod unfinished;
 mod update_download;
 mod update_launch;
 #[cfg(all(test, unix))]
@@ -2387,6 +2390,7 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
         return Err(Error::Msg("That isn't one of its backups.".into()));
     }
     let file = backups_dir(&st.dir, &g).join(&name);
+    let _doing = unfinished::doing(unfinished::Kind::Save, &id);
     tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
@@ -3831,6 +3835,7 @@ async fn ge_proton_install(app: AppHandle, st: State<'_, App>) -> Res<String> {
     let report = move |p: install::Progress| {
         let _ = a.emit("ge_progress", &p);
     };
+    let _doing = unfinished::doing(unfinished::Kind::Install, "GE-Proton");
     trail::note("GE-Proton: getting the newest");
     let tag = proton::install_ge(&st.http, &st.dir.join("cache"), cancel, &report).await.inspect_err(|e| trail::note(format!("GE-Proton: {e}")))?;
     trail::note(format!("GE-Proton: {tag} in place"));
@@ -6173,6 +6178,8 @@ fn convert_plan(path: String) -> Res<Value> {
 async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
     CONVERT_STOP.store(false, Ordering::Relaxed);
     trail::note(format!("Convert: {path}"));
+    let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let _doing = unfinished::doing(unfinished::Kind::Convert, &name);
     let a = app.clone();
     let out = tokio::task::spawn_blocking(move || {
         let last = std::sync::Mutex::new(Instant::now() - std::time::Duration::from_secs(1));
@@ -12053,22 +12060,22 @@ pub(crate) fn trusted_update_url(raw: &str, base: &str) -> bool {
 
 /// What `update_launcher` answers when it handed the download to the browser instead of installing
 /// it: the update window closes and says so. A real install answers nothing, because the launcher
-/// is quitting and the window stays busy until it's gone.
+/// is quitting and the window stays busy until it's gone. UPDATE_ASKS is the third answer.
 const UPDATE_OPENED: &str = "opened";
 
 /// Download the newer launcher, check it, and start it: the installer on Windows, the AppImage in
 /// place of this one on Linux, the .app from the disk image in place of this one on a Mac. Anything
 /// else opens the download page.
 #[tauri::command]
-async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option<bool>) -> Res<Option<&'static str>> {
-    let result = update_launcher_inner(&app, &st, big_picture).await;
+async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+    let result = update_launcher_inner(&app, &st, big_picture, anyway).await;
     if result.is_err() {
         let _ = app.emit("self-update", json!({"failed": true}));
     }
     result
 }
 
-async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>) -> Res<Option<&'static str>> {
+async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
     if flatpak::sandboxed() {
         return Err(Error::Msg("RecompLauncher updates through Flatpak. Update it from your software center, or run: flatpak update".into()));
     }
@@ -12081,6 +12088,9 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     let v = launcher_platform_entry(&v, assets::os_now(), assets::arch_now()).unwrap_or(Value::Null);
     #[cfg(target_os = "linux")]
     if let Some(target) = std::env::var_os("APPIMAGE") {
+        if unfinished::update_asks(st, anyway) {
+            return Ok(Some(unfinished::UPDATE_ASKS));
+        }
         // An AppImage reports missing/invalid metadata in the launcher and can be retried there.
         // A missing image on disk is an error too, not a reason to open a browser.
         let big_picture = _big_picture.unwrap_or_else(|| BIG_PICTURE.load(Ordering::Relaxed));
@@ -12096,6 +12106,10 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     if let Some(link) = update_handoff(os, mac_app.is_some(), &file_url, ok_host, &page) {
         open_thing(&app, link, true)?;
         return Ok(Some(UPDATE_OPENED));
+    }
+    // From here on the update closes the launcher; the browser took it otherwise.
+    if unfinished::update_asks(st, anyway) {
+        return Ok(Some(unfinished::UPDATE_ASKS));
     }
     let mut r = update_download::response(&st.http, &file_url).await?;
     if !r.status().is_success() {
@@ -12320,15 +12334,18 @@ fn update_check_last(dir: &Path) {
 /// Runs the update's installer the usual way (its own window, not the quiet one), so whatever stops
 /// it is on screen. The launcher closes so its files are free.
 #[tauri::command]
-fn update_retry(app: AppHandle) -> Res<()> {
+fn update_retry(app: AppHandle, st: State<'_, App>, anyway: Option<bool>) -> Res<Option<&'static str>> {
     let installer = UPDATE_FAILED.lock().unwrap().as_ref().map(|v| str_of(v, "installer").to_string()).unwrap_or_default();
     if installer.is_empty() || !Path::new(&installer).is_file() {
         return Err(Error::Msg("The installer isn't there anymore. Use Update again to download it.".into()));
     }
+    if unfinished::update_asks(&st, anyway) {
+        return Ok(Some(unfinished::UPDATE_ASKS));
+    }
     let portable = portable_dir().and_then(|_| exe_dir());
     update_launch::installer_command(Path::new(&installer), portable.as_deref(), update_launch::Install::Shown).spawn().map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
     app.exit(0);
-    Ok(())
+    Ok(None)
 }
 
 #[tauri::command(async)]
@@ -12952,6 +12969,25 @@ fn skip_backup() {
 #[tauri::command(async)]
 fn is_handheld() -> bool {
     HANDHELD.load(Ordering::Relaxed)
+}
+
+/// The window was closed to the tray: says which setups go on there.
+#[cfg(desktop)]
+fn say_setups_go_on(app: &AppHandle) {
+    let jobs = SETUP_STATUS.lock().unwrap().clone().unwrap_or_default();
+    let Some((id, ev)) = jobs.iter().next() else { return };
+    let msg = if jobs.len() == 1 {
+        let pct = (ev.pct * 100.0).round() as u32;
+        let name = app.state::<App>().lib.lock().unwrap().installed.get(id.as_str()).map(|g| g.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+        format!("{name} is still setting up ({pct}%). RecompLauncher keeps going in the tray.")
+    } else {
+        format!("{} recomps are still setting up. RecompLauncher keeps going in the tray.", jobs.len())
+    };
+    let _ = tauri_plugin_notification::NotificationExt::notification(app)
+        .builder()
+        .title("RecompLauncher")
+        .body(msg)
+        .show();
 }
 
 fn away(w: &tauri::Window, now: bool) {
@@ -13703,40 +13739,15 @@ pub fn run() {
                 return;
             }
             match ev {
-                // Close to tray hides the window only when the tray can bring it back.
+                // Closed for real, the whole launcher goes. The hidden quick-menu window would
+                // otherwise keep it running with no window, and opening it again would find
+                // nothing to show.
                 tauri::WindowEvent::CloseRequested { api, .. } => {
-                    let app = w.app_handle();
-                    let background = app.state::<App>().lib.lock().unwrap().settings.close_to_tray;
                     api.prevent_close();
-                    if background && app.tray_by_id("main").is_some() && w.hide().is_ok() {
-                        away(w, true);
-                        discord::send(discord::Msg::Shown(false));
-                        tray::hid(app);
-                        let jobs = SETUP_STATUS.lock().unwrap().clone();
-                        if let Some(m) = jobs.as_ref() {
-                            if !m.is_empty() {
-                                let count = m.len();
-                                let msg = if count == 1 {
-                                    let (id, ev) = m.iter().next().unwrap();
-                                    let pct = (ev.pct * 100.0).round() as u32;
-                                    let name = app.state::<App>().lib.lock().unwrap().installed.get(id.as_str()).map(|g| g.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-                                    format!("{name} is still setting up ({pct}%). RecompLauncher keeps going in the tray.")
-                                } else {
-                                    format!("{count} recomps are still setting up. RecompLauncher keeps going in the tray.")
-                                };
-                                let _ = tauri_plugin_notification::NotificationExt::notification(app)
-                                    .builder()
-                                    .title("RecompLauncher")
-                                    .body(msg)
-                                    .show();
-                            }
-                        }
-                    } else {
-                        // Closing for real: the whole launcher goes. The hidden quick-menu window
-                        // would otherwise keep it running with no window, and opening it again
-                        // would find nothing to show.
-                        app.exit(0);
-                    }
+                    #[cfg(desktop)]
+                    closing::asked(w.app_handle(), closing::Way::Window);
+                    #[cfg(mobile)]
+                    w.app_handle().exit(0);
                 }
                 tauri::WindowEvent::Focused(f) => {
                     pads::FOCUSED.store(*f, Ordering::Relaxed);
@@ -14238,7 +14249,9 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
-            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
+            reset_settings, tray::tray_words, tray::quit_launcher,
+            #[cfg(desktop)] closing::closing_shown, #[cfg(desktop)] closing::closing_close, #[cfg(desktop)] closing::closing_tray, unfinished::closing_work,
+            ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
             cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_install
         ])

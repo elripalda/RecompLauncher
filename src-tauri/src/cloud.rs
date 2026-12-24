@@ -1639,6 +1639,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
         return Err(still_open(&program));
     }
     let _writing = Writing::begin();
+    let _doing = crate::unfinished::doing(crate::unfinished::Kind::Save, id);
     let d = copies_dir(&st, id);
     let not_kept = |path: &Path, e: std::io::Error| Error::Msg(format!("{CLOUD_NOT_KEPT}\n{}: {e}", path.display()));
     tokio::fs::create_dir_all(&d).await.map_err(|e| not_kept(&d, e))?;
@@ -2622,6 +2623,7 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
     reach(&spots, &g).await?;
     let (dir, id2) = (st.dir.clone(), id.clone());
     let file = saves::dir_of(&st.dir, &id, &g).join(&name);
+    let _doing = crate::unfinished::doing(crate::unfinished::Kind::Save, &id);
     blocking(move || saves::restore(&dir, &id2, &file, &spots, &g)).await?
 }
 
