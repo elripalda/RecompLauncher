@@ -11085,8 +11085,10 @@ async function crashModal(p) {
   // Linux: the Proton it ran through lacks a part of Windows this game calls.
   const protonGap = /wine: Call from [0-9A-Fa-f]+ to unimplemented function/i.test(said);
   // It crashed inside a mod (its crash report names a file in a mods folder), not the game.
-  const modHit = /["'\s=]([^"'\r\n]*?[\\/]+mods[\\/]+(?:\.cache[\\/]+)?([^"'\\/\r\n]+)[\\/]+[^"'\r\n]*?\.(?:dll|so|dylib))/i.exec(said);
-  const modId = modHit ? modHit[2].replace(/\.(?:zip|dll|so)$/i, '') : '';
+  // The search starts at that folder: one that also reads what's before it goes over a long line
+  // of spaces or slashes again from every one of them, and the window doesn't answer until it's done.
+  const modHit = /[\\/]mods[\\/]+(?:\.cache[\\/]+)?([^"'\\/\r\n]+)[\\/][^"'\r\n]*?\.(?:dll|so|dylib)/i.exec(said);
+  const modId = modHit ? modHit[1].replace(/\.(?:zip|dll|so)$/i, '') : '';
   const modName = /^(?:com|dev|io|org|net|me|xyz|gg|app)\.[^.]+\./i.test(modId) ? modId.split('.').pop() : modId;
   // Linux: the Proton it ran through is built for another processor (an ARM64 one on a normal PC).
   // umu-launcher's Steam Linux Runtime didn't download properly (a checksum that didn't match, or
