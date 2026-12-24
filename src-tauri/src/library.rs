@@ -814,12 +814,15 @@ fn add_play_history(g: &mut Installed, history: PlayHistory) {
 /// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
 pub const ANDROID_OWN: &str = "android:";
 
-/// A game of the Library that's an Android app, and which install of it: `updated_at` is its record's.
+/// A game of the Library that's an Android app, and which install of it: when (`updated_at`) and from
+/// which file (`asset`) its record says. The time alone counts in seconds, and a game only found on
+/// the device can be installed by the launcher in that same second: it has no file until then.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AndroidGame {
     pub id: String,
     pub pkg: String,
     updated_at: u64,
+    asset: String,
 }
 
 impl Library {
@@ -827,7 +830,7 @@ impl Library {
     /// one there), and the apps the player added themselves.
     pub fn android_games<'a>(&self, listed: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<AndroidGame> {
         let own = self.installed.keys().filter_map(|id| Some((id.strip_prefix(ANDROID_OWN)?, id.as_str())));
-        let game = |(pkg, id): (&str, &str)| Some(AndroidGame { id: id.into(), pkg: pkg.into(), updated_at: self.installed.get(id)?.updated_at });
+        let game = |(pkg, id): (&str, &str)| self.installed.get(id).map(|g| AndroidGame { id: id.into(), pkg: pkg.into(), updated_at: g.updated_at, asset: g.asset.clone() });
         listed.filter_map(game).chain(own.filter_map(game)).collect()
     }
 
@@ -840,7 +843,7 @@ impl Library {
     pub fn forget_uninstalled(&mut self, asked: &[AndroidGame], on_device: &HashMap<String, i64>, installing: impl Fn(&str) -> bool) -> Vec<Installed> {
         let mut gone = vec![];
         for a in asked {
-            let same = self.installed.get(&a.id).is_some_and(|g| g.updated_at == a.updated_at);
+            let same = self.installed.get(&a.id).is_some_and(|g| g.updated_at == a.updated_at && g.asset == a.asset);
             if !same || on_device.contains_key(&a.pkg) || installing(&a.id) {
                 continue;
             }
@@ -1461,6 +1464,15 @@ mod tests {
         let mut l = on_a_phone();
         let asked = asked_about(&l);
         l.put("listed", Installed { id: "listed".into(), updated_at: 200, ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_android_game_installed_in_the_second_it_was_found_on_the_device_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("listed", Installed { id: "listed".into(), updated_at: 100, asset: "game.apk".into(), ..Default::default() });
         assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
         assert!(l.installed.contains_key("listed"));
     }
