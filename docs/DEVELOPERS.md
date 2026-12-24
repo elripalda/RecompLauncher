@@ -527,9 +527,10 @@ Which input for which file:
      "formats": [{ "type": "file", "extensions": ["keys"] }] }
    ```
 
-   `"shared": "switch.prod-keys"` / `"switch.title-keys"` in older files still works (read as this
-   input), but new files shouldn't write it. The Wii U common key is still
-   `"shared": "wiiu.common-key"`. See [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
+   The schema no longer accepts the old `"shared": "switch.prod-keys"` / `"switch.title-keys"`.
+   Launchers still read it in files that are out already; change it in your next release. The Wii U
+   common key is still `"shared": "wiiu.common-key"`. See
+   [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
    `exefs` and `romfs`. Never a folder of discs or DLC (see "One file per input" below).
 7. **One other file or folder only your project needs** (a console's firmware folder your setup
@@ -684,7 +685,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 - `into`: the folder inside your release it goes in.
 - `name`: the name it must have there (it's put in under this name, and a file with another name
   is refused).
-- `sha256`: the one known file, checked when it's picked.
+- `sha256`: the one known file, checked when it's picked. Only a file picked for an input with
+  role `update` is checked against it: a folder isn't, and no other role is.
 - `optional`: the game plays without it, so the player can skip it.
 
 ### `start`
@@ -1444,10 +1446,15 @@ the launcher. For the rest, the player gets a link to the mod's page.
 - `exit_codes`: when your game exits with one of these, the player sees your message instead of
   a crash report. `"ok"` instead of a message: that's how your game closes when it's quit
   normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has the code a
-  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault).
+  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault). A code over 255
+  or below 0 arrives whole only on Windows: Linux and Mac keep its last 8 bits, also for a Windows
+  game played through Proton, so `252968961` comes in as `1` and `-1` as `255`. For codes players
+  should have explained there too, use 1 to 125, and give each its own. Leave out at least 3, 5
+  and 9: a Windows game that crashes can come in as one of them (an access violation,
+  `0xC0000005`, as `5`).
 
 ```json
-"exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
+"exit_codes": { "20": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
 ```
 
 ### `handles_discord_presence`: your own Discord status
