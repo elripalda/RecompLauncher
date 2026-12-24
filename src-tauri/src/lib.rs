@@ -5557,10 +5557,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
         if let Some(result) = result.filter(|_| !stopped()) {
             match result {
                 Ok((verified, text)) => emit(SetupEv { step: "done".into(), pct: 1.0, text, verified, ..Default::default() }),
-                Err(why) => {
-                    forget_bad_copy(&rid, window, main.as_ref(), &g, &why);
-                    emit(SetupEv { step: "error".into(), text: why.message, bad_copy: why.bad_copy, ..Default::default() });
-                }
+                Err(why) => emit(SetupEv { step: "error".into(), text: why.message, bad_copy: why.bad_copy, ..Default::default() }),
             }
         }
         if let Some(m) = SETUP_RUN.lock().unwrap().as_mut() {
@@ -5970,11 +5967,6 @@ static PENDING: Mutex<Option<HashMap<String, BTreeMap<String, Option<PathBuf>>>>
 /// passed. Cleared with the window's picks.
 static WINDOW_COPY: Mutex<Option<HashMap<String, PathBuf>>> = Mutex::new(None);
 
-/// The copies that didn't work in an open Easy Setup window, each with the input it was for: a
-/// setup from that window doesn't read one again unless it's chosen again. Not a pick (PENDING):
-/// the game is still set up as it was, with the copy it had. Cleared with the window's picks.
-static BAD_COPIES: Mutex<Option<HashMap<String, HashSet<(String, PathBuf)>>>> = Mutex::new(None);
-
 /// The game's record with the files its open Easy Setup window picked on top.
 fn with_pending(rid: &str, mut g: Installed) -> Installed {
     let all = PENDING.lock().unwrap();
@@ -6027,19 +6019,12 @@ fn window_of(rid: &str) -> Option<u64> {
     SETUP_WINDOW.lock().unwrap().as_ref().and_then(|m| m.get(rid).copied())
 }
 
-/// `g` with the open window's picks on top, without the copies that didn't work in it, and that
-/// window's number: read together, so a run never takes one window's picks under another's number.
+/// `g` with the open window's picks on top, and that window's number: read together, so a run
+/// never takes one window's picks under another's number.
 fn window_picks(rid: &str, g: Installed) -> (Option<u64>, Installed) {
     let windows = SETUP_WINDOW.lock().unwrap();
     let window = windows.as_ref().and_then(|m| m.get(rid).copied());
-    (window, without_bad_copies(rid, with_pending(rid, g)))
-}
-
-fn without_bad_copies(rid: &str, mut g: Installed) -> Installed {
-    let all = BAD_COPIES.lock().unwrap();
-    let Some(bad) = all.as_ref().and_then(|m| m.get(rid)) else { return g };
-    g.setup_inputs.retain(|input, file| !bad.contains(&(input.clone(), file.clone())));
-    g
+    (window, with_pending(rid, g))
 }
 
 /// The refused input leaves the picks of the window the run started under, if that one is still
@@ -6055,9 +6040,6 @@ fn pend_refused(rid: &str, window: Option<u64>, input: &str) {
 
 fn clear_pending(rid: &str) {
     if let Some(m) = WINDOW_COPY.lock().unwrap().as_mut() {
-        m.remove(rid);
-    }
-    if let Some(m) = BAD_COPIES.lock().unwrap().as_mut() {
         m.remove(rid);
     }
     if let Some(m) = PENDING.lock().unwrap().as_mut() {
@@ -6078,21 +6060,13 @@ fn with_window_copy(rid: &str, p: &profile::Profile, mut g: Installed) -> Instal
 /// The copy in Easy Setup's box changed: the files its format asks for follow it. Empty: none.
 #[tauri::command(async)]
 fn setup_window_copy(st: State<'_, App>, id: String, path: String) {
-    window_copy(&setup_record_id(&st, &id), &path);
-}
-
-/// A copy that didn't work is only in the box again because the player chose it again. From then on
-/// it's like any other, also once another copy takes its place.
-fn window_copy(rid: &str, path: &str) {
-    if let Some(bad) = BAD_COPIES.lock().unwrap().as_mut().and_then(|m| m.get_mut(rid)) {
-        bad.retain(|(_, file)| file != Path::new(path));
-    }
+    let rid = setup_record_id(&st, &id);
     let mut all = WINDOW_COPY.lock().unwrap();
     let copies = all.get_or_insert_with(HashMap::new);
     if path.is_empty() {
-        copies.remove(rid);
+        copies.remove(&rid);
     } else {
-        copies.insert(rid.to_string(), PathBuf::from(path));
+        copies.insert(rid, PathBuf::from(path));
     }
 }
 
@@ -6656,21 +6630,6 @@ fn forget_refused(rid: &str, window: Option<u64>, step_said: &str, said: &str, p
         profile::unplace(put);
     }
     pend_refused(rid, window, input);
-}
-
-/// The copy a setup failed because of (`g`: what it ran with) is passed over by the next one from
-/// that window: with its box empty, a setup from what the last one kept would read that same copy
-/// again instead. Only that copy: the one the game was set up with before may well be another.
-fn forget_bad_copy(rid: &str, window: Option<u64>, main: Option<&inputs::Input>, g: &Installed, why: &SetupFail) {
-    let Some(main) = main.filter(|_| why.bad_copy) else { return };
-    let Some(copy) = g.setup_inputs.get(&main.id) else { return };
-    let windows = SETUP_WINDOW.lock().unwrap();
-    let open = windows.as_ref().and_then(|m| m.get(rid).copied());
-    if window.is_none() || open != window {
-        return;
-    }
-    let mut all = BAD_COPIES.lock().unwrap();
-    all.get_or_insert_with(HashMap::new).entry(rid.to_string()).or_default().insert((main.id.clone(), copy.clone()));
 }
 
 fn step_failed(code: &str, said: &str) -> String {
@@ -8266,8 +8225,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
     let copy = inputs::main_path(&p, &g);
     let system = system_needs(&whole, &g);
     // The copy in the window's box asks for the files its format names, before Set Up keeps it.
-    let boxed = with_window_copy(&id, &p, without_bad_copies(&id, g.clone()));
-    let rows = inputs::rows(&p, &boxed, &st.dir).unwrap_or_default();
+    let rows = inputs::rows(&p, &with_window_copy(&id, &p, g.clone()), &st.dir).unwrap_or_default();
     let roms = st.lib.lock().unwrap().roms.clone();
     let found = found_discs(&roms, &p, &g, &cleared_in_window(&id));
     Some(Setup {
