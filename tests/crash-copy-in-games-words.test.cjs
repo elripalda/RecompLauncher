@@ -250,6 +250,21 @@ test('a file it goes on with as something else isn\'t why it stopped', async () 
   }
 });
 
+test('a file is still named when reading it as something is what failed after a dash', async () => {
+  for (const line of [
+    'Cannot open game.iso - loading as a disc image failed',
+    'ERROR - Reading as disc image failed: game.iso not found',
+  ]) assert.ok((await crashWindow([line])).includes('It couldn\'t find game.iso, part of your copy of the game.'), line);
+});
+
+test('a game that goes on with the wrong disc and then stops has the wrong disc', async () => {
+  for (const line of [
+    'Wrong disc, continuing anyway',
+    'This is not the right disc. Carrying on without it',
+    'No game archives in D:\\Game, continuing without them',
+  ]) assert.ok((await crashWindow([line])).includes(WRONG_DISC), line);
+});
+
 test('a wrong disc the game says it skips isn\'t why it stopped', async () => {
   for (const line of [
     'mods/extra.pak: wrong disc, skipping',

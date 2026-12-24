@@ -11094,8 +11094,9 @@ async function crashModal(p) {
   // shader_cache.bin, starting fresh") don't say why it stopped.
   const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
   // The same for "not a disc image, trying it as a folder". Only after a comma or the like, where it
-  // says what it does next: in "Cannot open game.iso for reading as a disc image" it's what failed.
-  const TRIES_NEXT = /(?:[,;.—-] |\(|\bso )(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b/i;
+  // says what it does next: in "Cannot open game.iso for reading as a disc image" it's what failed, and
+  // in "Cannot open game.iso - loading as a disc image failed" too.
+  const TRIES_NEXT = /(?:[,;.—-] |\(|\bso )(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b(?!.{0,40}\bfail)/i;
   const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l) && !TRIES_NEXT.test(l)).join('\n');
   // What a line about a disc, a dump or a setup can be about instead of the copy: what the game makes
   // itself, mods, another kind of dump, the PC. Blaming the copy for one of those is worse than
@@ -11107,7 +11108,11 @@ async function crashModal(p) {
   const copyLines = (text) => stopLines(text).split('\n').filter((l) => !namesOther.test(l)).join('\n');
   // "This is not a GameCube disc image", "game.iso is not a disc image this port plays".
   const NO_DISC_IMAGE = /\b(?:is not|isn't) an? (?:[\w-]+ ){0,3}disc image\b/i;
-  const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(stopLines(said)) || NO_DISC_IMAGE.test(copyLines(said));
+  // "mods/extra.pak: wrong disc, skipping" isn't about the disc it runs from. "Wrong disc, continuing
+  // anyway" is: a game that goes on with the wrong disc most likely stops because of it.
+  const SKIPPED = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing))\b/i;
+  const saysWrongDisc = said.split('\n').some((l) => /no game archives|not the right disc|wrong disc/i.test(l) && !SKIPPED.test(l));
+  const wrongDisc = saysWrongDisc || NO_DISC_IMAGE.test(copyLines(said));
   // Windows itself stopped the program: Smart App Control, or an app control policy. Windows words
   // its message in the player's language, so its error number (4551, 4556) counts on its own.
   const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
