@@ -6887,7 +6887,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             } else if !l.trim().is_empty() {
                 said.push(&l);
                 *too_long |= setup_temp::says_too_long(&l);
-                cut_at_space.set(cut_at_space.get() || setup_temp::cut_at_space(&l, install));
+                cut_at_space.set(cut_at_space.get() || setup_temp::cut_at_space(&without_codes(&l), install));
             }
         }
     };
@@ -19276,6 +19276,21 @@ mod prepare_env_tests {
         let res = run_with_grace(&dir, &pr, 1);
         let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
         assert_eq!(res.unwrap_err(), format!("{}\n{line}", setup_temp::SPACE_IN_PATH));
+    }
+
+    #[test]
+    fn a_path_taken_apart_at_its_space_is_found_in_a_coloured_line() {
+        let dir = fresh_dir("cut-in-colour").join("Recomp Library/game");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cut = dir.to_string_lossy().split(" Library").next().unwrap().to_string();
+        let line = format!("Not found: \u{1b}[31m{cut}\u{1b}[0m");
+        #[cfg(windows)]
+        let pr = step_named(&dir, "step.bat", &format!("@echo off\r\necho {line}\r\nexit /b 1\r\n"));
+        #[cfg(not(windows))]
+        let pr = step_named(&dir, "step.sh", &format!("#!/bin/sh\necho \"{line}\"\nexit 1\n"));
+        let res = run_with_grace(&dir, &pr, 1);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
+        assert_eq!(res.unwrap_err(), format!("{}\nNot found: {cut}", setup_temp::SPACE_IN_PATH));
     }
 
     #[test]
