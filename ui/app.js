@@ -4254,7 +4254,24 @@ async function readSetup(id, quiet) {
   if (error) SETUP_ERRORS[id] = error;
   else delete SETUP_ERRORS[id];
   if (S.view === 'game' && S.arg === id) refreshGame();
+  if (S.view === 'library') drawLibrarySoon();
   if (window.tvRefresh) window.tvRefresh();
+}
+// A game's setup was read while the Library is open (its page was left before the answer came): the
+// filters' counts and the Ready to play filter's games go by that answer. Reads that end together are
+// drawn once, in the next frame.
+let libraryDraw = 0;
+function drawLibrarySoon() {
+  if (libraryDraw) return;
+  libraryDraw = requestAnimationFrame(() => {
+    libraryDraw = 0;
+    // Leaving Big Picture draws the page under it anyway.
+    if (S.view !== 'library' || document.body.classList.contains('tv-on')) return;
+    const at = document.activeElement;
+    render(true);
+    // The tiles after one that's gone are moved up, which takes the keyboard's focus off them.
+    if (at && at.isConnected && at !== document.activeElement) at.focus({ preventScroll: true });
+  });
 }
 // A game page's data changed: redraw its tabs and body, not its banner.
 function refreshGame() {
