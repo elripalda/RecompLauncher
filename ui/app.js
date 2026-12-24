@@ -11091,9 +11091,12 @@ async function crashModal(p) {
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);
   // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
-  // shader_cache.bin, starting fresh", "not a disc image, trying it as a folder") don't say why it stopped.
-  const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing|(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly))\b/i;
-  const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l)).join('\n');
+  // shader_cache.bin, starting fresh") don't say why it stopped.
+  const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
+  // The same for "not a disc image, trying it as a folder". Only after a comma or the like, where it
+  // says what it does next: in "Cannot open game.iso for reading as a disc image" it's what failed.
+  const TRIES_NEXT = /(?:[,;.—-] |\(|\bso )(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b/i;
+  const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l) && !TRIES_NEXT.test(l)).join('\n');
   // What a line about a disc, a dump or a setup can be about instead of the copy: what the game makes
   // itself, mods, another kind of dump, the PC. Blaming the copy for one of those is worse than
   // saying nothing, so a line that names one doesn't count. Not a folder named config: on Linux the
@@ -11104,7 +11107,7 @@ async function crashModal(p) {
   const copyLines = (text) => stopLines(text).split('\n').filter((l) => !namesOther.test(l)).join('\n');
   // "This is not a GameCube disc image", "game.iso is not a disc image this port plays".
   const NO_DISC_IMAGE = /\b(?:is not|isn't) an? (?:[\w-]+ ){0,3}disc image\b/i;
-  const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(said) || NO_DISC_IMAGE.test(copyLines(said));
+  const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(stopLines(said)) || NO_DISC_IMAGE.test(copyLines(said));
   // Windows itself stopped the program: Smart App Control, or an app control policy. Windows words
   // its message in the player's language, so its error number (4551, 4556) counts on its own.
   const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
@@ -11184,8 +11187,8 @@ async function crashModal(p) {
   const otherCause = memoryCrash || gpu || gpuReset || gl || vkLoader || vram || oom || dotnet || noWrite || python || noLib;
   const logCounts = p.secs < 60 && !otherCause;
   // Asking for the copy is also how a game goes on after "wrong disc" or "invalid ROM": what's wrong
-  // with the copy says more, so that comes first.
-  const askedForCopy = !(wrongDisc || wrongCopy || eboot || needTU || noRom) && logLines.split('\n').some(asksCopy);
+  // with the copy, or with the program that was started for it, says more, so that comes first.
+  const askedForCopy = !(wrongDisc || wrongCopy || otherBuild || eboot || needTU || noRom) && logLines.split('\n').some(asksCopy);
   const notSetUp = NOT_SET_UP.test(String(p.said || '')) || (logCounts && (named || NOT_SET_UP.test(logLines) || askedForCopy));
   const noFiles = !rootFlag && (notSetUp || /entrypoint xex not found|game files (?:are )?not (?:found|installed)|game data was not found|no game in .{0,160}asking for it|no executable found \(probed|game files not found at|cannot load [^\n]{0,200}default\.xbe|the \.dat file is missing|the game is not set up yet|the game is not built yet/i.test(said));
   // A laptop with two graphics cards, the game not set to the faster one yet.

@@ -11,6 +11,7 @@ const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^
 const NO_COPY = 'It started without your game files.';
 const WRONG_DISC = 'The disc image it was given isn\'t this game\'s';
 const WRONG_COPY = 'Your copy of the game isn\'t the version this recomp is made for.';
+const OTHER_BUILD = 'the one it started isn\'t for your copy.';
 const SET_UP = 'data-x="copysetup"';
 
 // The crash window for one exit of a game Easy Setup sets up, with its log: its html.
@@ -158,6 +159,13 @@ test('what\'s wrong with the copy it has comes before the line that asks for ano
   }
 });
 
+test('the wrong program for the copy comes before the line that asks for the copy', async () => {
+  const html = await crashWindow(['Use the build that matches your copy.', 'Run setup again and pick your disc.']);
+  assert.ok(html.includes(OTHER_BUILD));
+  assert.ok(!html.includes(NO_COPY));
+  assert.ok(html.includes('class="btn main" data-x="pickexe"'));
+});
+
 test('it asks for the copy only when the copy is what goes in the folder', async () => {
   for (const line of [
     'Put your texture pack next to the ROM',
@@ -213,6 +221,41 @@ test('a file that isn\'t a disc image counts only when the disc was what it want
     'default.xex is not a disc image, loading it directly',
     'harbor is not a disc image, trying it as a folder',
   ]) assert.ok(!(await crashWindow([line])).includes(WRONG_DISC), line);
+});
+
+test('a file it couldn\'t open to read it as something is still named', async () => {
+  for (const line of [
+    'Cannot open game.iso for reading as a disc image',
+    'Cannot open "D:\\Games - USA\\game.iso" while loading it as a disc image',
+    'Failed loading as a disc image: rom/game.iso not found',
+    'Cannot open game.iso for reading directly from the drive',
+  ]) {
+    const html = await crashWindow([line]);
+    assert.ok(html.includes('It couldn\'t find game.iso, part of your copy of the game.'), line);
+    assert.ok(html.includes(SET_UP), line);
+  }
+});
+
+test('a file it goes on with as something else isn\'t why it stopped', async () => {
+  for (const line of [
+    'Cannot open game.iso, trying it as a folder',
+    'Could not read rom/data.bin; now treating it as empty',
+    'harbor.bin is not a disc image — loading directly',
+    'harbor.bin is not a disc image, will try opening it as a folder',
+    'harbor.bin is not a disc image so loading it directly',
+    'This disc is not the version this port is built for (loading it as is)',
+  ]) {
+    const html = await crashWindow([line]);
+    for (const said of [WRONG_DISC, WRONG_COPY, 'part of your copy of the game']) assert.ok(!html.includes(said), line);
+  }
+});
+
+test('a wrong disc the game says it skips isn\'t why it stopped', async () => {
+  for (const line of [
+    'mods/extra.pak: wrong disc, skipping',
+    'D:\\Roms\\other.iso: not the right disc, ignoring it',
+  ]) assert.ok(!(await crashWindow([line])).includes(WRONG_DISC), line);
+  assert.ok((await crashWindow(['other.iso: wrong disc, skipping', 'harbor.iso: wrong disc'])).includes(WRONG_DISC));
 });
 
 test('a mod, a shader, a setting, a save by any name or a file it writes isn\'t part of the copy', async () => {
