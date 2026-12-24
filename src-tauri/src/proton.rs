@@ -444,7 +444,10 @@ pub fn setup_command(r: &Runner, data: &Path, exe: &Path) -> std::process::Comma
     let as_game = std_command(r, data, exe);
     let mut c = std::process::Command::new(as_game.get_program());
     for (k, v) in as_game.get_envs() {
-        c.env(k, v.unwrap_or_default());
+        match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        };
     }
     match r {
         // umu-run can't tell the program's folder from a Windows path, and needs it to let the
