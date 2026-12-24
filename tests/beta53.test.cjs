@@ -35,7 +35,7 @@ test('a skipped game starts as its own setup leaves it, after that setup when it
   assert.match(rust, /fn own_road\(st: &App, id: &str, g: &Installed\) -> Option<Option<PathBuf>> \{\r?\n\s+let picked = player_program\(st, id, g\);\r?\n\s+\(picked\.is_some\(\) \|\| player_sets_up\(st, id\)\)\.then_some\(picked\)/);
   assert.match(rust, /let road = own_road\(&st, id, &g\);\r?\n\s+let skipped = matches!\(road, Some\(None\)\);\r?\n\s+let own_road = road\.is_some\(\);\r?\n\s+let picked = road\.flatten\(\);/);
   assert.match(rust, /if picked\.is_none\(\) && !prof/);
-  assert.match(rust, /_ if own_road => \{[^]*?own_plan\(&g, picked\.as_deref\(\)\)\?/);
+  assert.match(rust, /_ if own_road => \{[^]*?own_start\(&g, skipped, picked\.as_deref\(\), once\.as_deref\(\)\)\?/);
   // Two roads only: nothing asks a skipped game where its build is, or to set it up another way.
   assert.doesNotMatch(rust, /NEED_OWN_BUILD|NEED_WAY/);
 });

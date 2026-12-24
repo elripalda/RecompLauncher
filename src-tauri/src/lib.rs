@@ -4381,6 +4381,9 @@ fn start_game_with_monitor_context(
         }
     }
     let id: &str = pick.as_ref().map(|p| p.recomp.as_str()).unwrap_or(id);
+    // The program picked for this one start (held Play). Taken before anything can stop the start,
+    // so a start that fails doesn't leave it for the next Play.
+    let once = ONCE_EXE.lock().unwrap().as_mut().and_then(|m| m.remove(id));
     read_screen(app);
     if let Some(why) = files_busy(&st, id) {
         return Err(Error::Msg(why.into()));
@@ -4446,10 +4449,6 @@ fn start_game_with_monitor_context(
         repick::look_again(&st, id, &g);
     }
     let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or(g);
-    // A download that's only an installer is said as that further down (own_program), skipped or not.
-    if skipped && g.exe.is_none() && install::find_installer(&g.path).is_none() {
-        return Err(Error::Msg("Easy Setup is skipped for this game, and it doesn't have a program to start yet. Pick it with Set Game Executable in its Manage menu.".into()));
-    }
     // Settings on Match My Screen: the monitor's size now, when the monitor changed since it was
     // last written (a size picked in the game's own menu stays otherwise).
     let monitor = screen_now().map(|(w, h)| format!("{w}x{h}")).unwrap_or_default();
@@ -4477,7 +4476,7 @@ fn start_game_with_monitor_context(
                 game_env = p.env_vars(&g.path, Some(&c));
                 trail::note(format!("Play {id}: Easy Setup skipped, its copy still goes in {}", game_env.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ")));
             }
-            own_plan(&g, picked.as_deref())?
+            own_start(&g, skipped, picked.as_deref(), once.as_deref())?
         }
         Some(p) if p.start.is_some() => {
             // (Set up: checked above, before anything was written.)
@@ -4527,8 +4526,7 @@ fn start_game_with_monitor_context(
         }
         _ => None,
     };
-    // The program picked for this one start (held Play): as it is, no settings on its command line.
-    let once = ONCE_EXE.lock().unwrap().as_mut().and_then(|m| m.remove(id));
+    // The program picked for this one start: as it is, no settings on its command line.
     let picked_once = once.is_some();
     let planned = match once {
         Some(rel) => Some((g.path.join(rel), vec![])),
@@ -9820,6 +9818,18 @@ fn own_plan(g: &Installed, picked: Option<&Path>) -> Res<Option<(PathBuf, Vec<St
     let name = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let exe = install::program_choice(&exe, assets::os_now()).ok_or_else(|| Error::Msg(format!("{name} isn't an available program anymore (an update may have renamed it). Pick it again with Set Game Executable in its Manage menu.")))?;
     Ok(Some((exe, vec![])))
+}
+
+/// What Play starts on the player's own road (own_plan). The program picked for this one start
+/// (`once`, held Play) goes first: the game may not have one of its own yet.
+fn own_start(g: &Installed, skipped: bool, picked: Option<&Path>, once: Option<&Path>) -> Res<Option<(PathBuf, Vec<String>)>> {
+    let chosen = once.or(picked);
+    // A download that's only an installer lacks its program for another reason than the skipped setup.
+    let nothing_to_start = chosen.is_none() && g.exe.is_none();
+    if skipped && nothing_to_start && install::find_installer(&g.path).is_none() {
+        return Err(Error::Msg("Easy Setup is skipped for this game, and it doesn't have a program to start yet. Pick it with Set Game Executable in its Manage menu.".into()));
+    }
+    own_plan(g, chosen)
 }
 
 /// Troubleshoot: a Look tries both ways in again (Direct3D and Vulkan).
@@ -16108,8 +16118,13 @@ mod tests {
 
     #[test]
     fn scripts_that_dont_start_the_game_arent_listed() {
-        let helpers = ["build.bat", "install.bat", "update.cmd", "uninstall.bat", "start_update.bat", "run_debug.bat", "play_patcher.bat", "env.bat", "tools/run.bat", "._PLAY.bat"];
+        let helpers = ["build.bat", "install.bat", "update.cmd", "uninstall.bat", "start_update.bat", "run_debug.bat", "play_patcher.bat", "env.bat", "tools/run.bat", "._PLAY.bat", "run_cleanup.bat", "start_cleaner.cmd"];
         assert!(listed_programs("helpers", &helpers).is_empty());
+    }
+
+    #[test]
+    fn a_games_own_name_doesnt_hide_its_start_script() {
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), "Night Cleaner"));
     }
 
     #[test]

@@ -1503,12 +1503,18 @@ fn named_to_start(t: &[String]) -> bool {
     t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str())) && !t.iter().any(|x| NOT_A_LAUNCH.contains(&x.as_str()))
 }
 
+/// Words of a script that cleans something up ("run_cleanup.bat"). Not among TOOL_WORDS: those also
+/// tell a release's files apart, where a word like this can be a branch's name.
+const CLEANS_UP: [&str; 2] = ["cleanup", "cleaner"];
+
 /// A Windows script the player can start the game with ("PLAY.bat"), for the lists they pick a
 /// program from: named to start it, by find_exe's own words, so the ones that install, build or
 /// update something stay out. `rel`: from the game's folder.
 pub fn is_start_script(rel: &Path, name: &str) -> bool {
     let t = tokens(rel.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
-    is_script(rel) && !mac_metadata(rel) && named_to_start(&t) && !not_the_game(&t, &tokens(name)) && !looks_like_tool(rel, &[name])
+    let want = tokens(name);
+    let cleans_up = t.iter().any(|x| CLEANS_UP.contains(&x.as_str()) && !want.contains(x));
+    is_script(rel) && !mac_metadata(rel) && named_to_start(&t) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, &[name])
 }
 
 /// A Linux start script ("run.sh", "launcher.sh", "Play.sh"): the release's own way in, which sets
