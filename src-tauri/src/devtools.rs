@@ -814,13 +814,15 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
     out
 }
 
-/// An input's sha256 that nothing reads: only an update is checked against one (take_pick).
+/// An input's sha256 that nothing reads: only a file picked for an update is checked against one
+/// (take_pick), so an update that takes nothing but a folder never is.
 fn unread_sha256(inputs: &[crate::inputs::Input]) -> Option<Item> {
-    let unread: Vec<String> = inputs.iter().filter(|i| i.role != "update" && !i.sha256.is_empty()).map(|i| format!("\"{}\"", i.id)).collect();
+    let checked = |i: &crate::inputs::Input| i.role == "update" && i.as_extra().wants_file();
+    let unread: Vec<String> = inputs.iter().filter(|i| !i.sha256.is_empty() && !checked(i)).map(|i| format!("\"{}\"", i.id)).collect();
     if unread.is_empty() {
         return None;
     }
-    Some(warn(format!("\"sha256\" isn't checked on {}", unread.join(", ")), "Only an input with role \"update\" is checked against it, so any file is taken here. For a copy of a game, list the known ones in \"dumps\"."))
+    Some(warn(format!("\"sha256\" isn't checked on {}", unread.join(", ")), "Only a file picked for an input with role \"update\" is checked against it, never a folder. For a copy of a game, \"dumps\" says whether it's a known one."))
 }
 
 /// prepare.version: ignored now. Every new release builds again by itself.
@@ -1174,6 +1176,13 @@ mod tests {
         assert_eq!(item.level, "warn");
         assert!(item.text.contains("\"dlc\"") && !item.text.contains("\"update\""), "{}", item.text);
         assert!(super::unread_sha256(&[input("update", &sha), input("dlc", "")]).is_none());
+    }
+
+    #[test]
+    fn a_sha256_on_an_update_that_only_takes_a_folder_is_said() {
+        let update = |formats: serde_json::Value| serde_json::from_value::<crate::inputs::Input>(serde_json::json!({ "id": "update", "label": "Update", "role": "update", "sha256": "a".repeat(64), "formats": formats })).unwrap();
+        assert!(super::unread_sha256(&[update(serde_json::json!([{ "type": "folder" }]))]).is_some());
+        assert!(super::unread_sha256(&[update(serde_json::json!([{ "type": "file" }, { "type": "folder" }]))]).is_none());
     }
 
     #[test]
