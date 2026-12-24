@@ -16,7 +16,9 @@ launcher side is `src-tauri/src/cloud.rs`, `saves.rs` and `usage.rs`.
    The token is handed over once; the website only keeps its hash.
 
 Every other call sends the token as `X-RL-Token` (and `Authorization: Bearer`). A 401 means the PC
-was signed out (from the account page, or the account is gone): the launcher forgets the token.
+was signed out (from the account page, or the account is gone): the launcher forgets the token,
+unless somebody signed in again since that call was sent. A copy going up stops, without a word,
+once its account isn't the one signed in any more.
 
 ## Cloud saves
 

@@ -145,6 +145,9 @@ pub enum Error {
     Net(String),
     #[error("{0}")]
     Json(#[from] serde_json::Error),
+    /// The account a request was sent for isn't the one signed in any more (cloud.rs).
+    #[error("{}", cloud::SIGNED_OUT)]
+    AccountGone,
 }
 
 impl Error {

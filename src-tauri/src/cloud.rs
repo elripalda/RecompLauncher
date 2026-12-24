@@ -64,15 +64,38 @@ static ACCOUNT_FILE: Mutex<()> = Mutex::new(());
 
 fn load(dir: &Path) -> Option<Account> {
     let _guard = ACCOUNT_FILE.lock().unwrap();
-    let mut a = std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice::<Account>(&b).ok())?;
-    if !a.sealed.is_empty() {
-        a.token = crate::secret::open(&a.sealed)?;
-    } else if cfg!(windows) && !a.token.is_empty() {
+    let a = read_locked(dir)?;
+    if cfg!(windows) && a.sealed.is_empty() {
         // Only Windows has a credential store. A plain token is already the saved format on
         // Linux and macOS, so reading it must not rewrite the account every time.
         store_locked(dir, Some(&a));
     }
+    Some(a)
+}
+
+/// Who is signed in, from account.json as it is. The caller holds ACCOUNT_FILE.
+fn read_locked(dir: &Path) -> Option<Account> {
+    let mut a = std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice::<Account>(&b).ok())?;
+    if !a.sealed.is_empty() {
+        a.token = crate::secret::open(&a.sealed)?;
+    }
     Some(a).filter(|a| !a.token.is_empty())
+}
+
+/// Whether two sign-ins are the same account. By its id: signing out and in again gives the same
+/// account a new token. The website can leave the id out, and then only the token tells.
+fn same_account(a: &Account, b: &Account) -> bool {
+    if a.user.uid.is_empty() || b.user.uid.is_empty() {
+        return a.token == b.token;
+    }
+    a.user.uid == b.user.uid
+}
+
+/// The sign-in account `a` has on this PC now, with the token it has now. None when another
+/// account is signed in, or nobody.
+fn sign_in_of(dir: &Path, a: &Account) -> Option<Account> {
+    let _guard = ACCOUNT_FILE.lock().unwrap();
+    read_locked(dir).filter(|now| same_account(now, a))
 }
 
 /// This PC's sign-in token, when signed in.
@@ -139,8 +162,9 @@ pub(crate) fn account_uid(dir: &Path) -> String {
     a.user.uid
 }
 
-/// Tests sign in by writing account.json as it is kept off Windows (a plain token). Only
-/// `account_uid` reads it there, so no test reaches Windows' Credential Manager.
+/// Tests sign in by writing account.json as it is kept off Windows (a plain token). `account_uid`
+/// and `sign_in_of` read it as it is, so no test reaches Windows' Credential Manager. `load` moves
+/// the token there and signing out empties it: a test that does either isn't run on Windows.
 #[cfg(test)]
 pub(crate) fn sign_in_for_tests(dir: &Path, uid: &str) {
     let a = Account { token: format!("test-token-{uid}"), user: User { uid: uid.into(), ..Default::default() }, ..Default::default() };
@@ -156,19 +180,36 @@ pub(crate) fn sign_out_for_tests(dir: &Path) {
 /// Whether the account a cloud request went out under is still the one signed in. A save that
 /// went up to (or came down from) one account must not be noted as synced for the next.
 fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
-    let same = account_uid(dir) == a.user.uid;
+    let same = sign_in_of(dir, a).is_some();
     if !same {
         crate::trail::note(format!("Cloud saves: {id}'s sync finished after the account changed, so it isn't noted as synced"));
     }
     same
 }
 
-/// The website said this PC's token is no good any more (signed out from the website).
-fn forget(app: &AppHandle) {
-    let st = app.state::<App>();
-    store(&st.dir, None);
+/// The account on this PC was signed out: its kept lists go, and the window is told.
+fn signed_out() {
     forget_peeks();
+    let Some(app) = crate::net::app() else { return };
     let _ = app.emit("account", json!({"signedIn": false}));
+}
+
+/// What the player reads after the website signed this PC out.
+pub(crate) const SIGNED_OUT: &str = "You were signed out. Sign in again to use cloud saves.";
+
+/// The website refused a request (a 401). Only the account whose `token` it carried is signed out:
+/// a request sent before a sign-out can be answered after the next account signed in. Compared and
+/// removed as one step, so a sign-in in between isn't lost. A request without a token refuses nobody.
+fn refused(dir: &Path, token: Option<&str>) -> Error {
+    let Some(token) = token else { return Error::Msg(SIGNED_OUT.into()) };
+    let guard = ACCOUNT_FILE.lock().unwrap();
+    if read_locked(dir).is_none_or(|now| now.token != token) {
+        return Error::AccountGone;
+    }
+    store_locked(dir, None);
+    drop(guard);
+    signed_out();
+    Error::Msg(SIGNED_OUT.into())
 }
 
 /// Cloud saves paused on the site (it answered 423), or not reachable for them (403, a block in
@@ -274,7 +315,8 @@ fn copy_went_up(id: &str, name: &str) {
     }
 }
 
-async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
+/// `token`: the one the request carried, if any.
+async fn answer(st: &App, r: reqwest::Response, token: Option<&str>) -> Res<Value> {
     let code = r.status().as_u16();
     let action = r.url().query_pairs().find(|(k, _)| k == "a").map(|(_, v)| v.to_string()).unwrap_or_default();
     let cloud = matches!(action.as_str(), "saves" | "save-get" | "save-put" | "save-start" | "save-done" | "save-delete");
@@ -290,8 +332,7 @@ async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
         return Err(Error::Msg(said.unwrap_or_else(|| "Cloud saves aren't available right now. Your saves on this PC are safe.".into())));
     }
     if code == 401 {
-        forget(app);
-        return Err(Error::Msg("You were signed out. Sign in again to use cloud saves.".into()));
+        return Err(refused(&st.dir, token));
     }
     // The site having trouble (blocked, busy, down): the same as no connection, so it's quiet.
     // Unless it says why itself (cloud saves paused for a while, say): then that's what shows,
@@ -318,7 +359,7 @@ async fn get(app: &AppHandle, q: &[(&str, &str)]) -> Res<Value> {
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let url = api();
     let r = crate::net::send(st.http.get(&url).query(q).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(crate::net::QUICK), &url, true).await?;
-    answer(app, r).await
+    answer(&st, r, Some(&a.token)).await
 }
 
 /// The address a call to the launcher API is gated by: with its action, so net.rs rests cloud saves,
@@ -331,11 +372,47 @@ async fn post(app: &AppHandle, a_: &str, body: Value, token: bool) -> Res<Value>
     let st = app.state::<App>();
     let url = api();
     let mut req = st.http.post(&url).query(&[("a", a_)]).json(&body).timeout(crate::net::QUICK);
+    let mut carried = None;
     if token {
         let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
         req = req.bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
+        carried = Some(a.token);
     }
-    answer(app, crate::net::send(req, &post_gate(a_), true).await?).await
+    answer(&st, crate::net::send(req, &post_gate(a_), true).await?, carried.as_deref()).await
+}
+
+/// What a failed step of an upload for account `a` comes down to. Once `a` isn't signed in any
+/// more, no failure is news to whoever is now. The website's own sign-out (SIGNED_OUT) is the
+/// failure itself, and the player hears of it.
+fn unless_gone(dir: &Path, a: &Account, e: Error) -> Error {
+    if e.to_string() == SIGNED_OUT || sign_in_of(dir, a).is_some() {
+        return e;
+    }
+    Error::AccountGone
+}
+
+/// Sends one request of an upload, signed for `a`, the account the upload began with. Checked
+/// right before it goes: the steps before it can take minutes, and the copy must not go up with
+/// the next account's token. A failure comes with the status the website answered (0: no answer).
+async fn send_for(st: &App, a: &Account, action: &str, request: impl Fn() -> reqwest::RequestBuilder) -> Result<Value, (u16, Error)> {
+    loop {
+        let now = sign_in_of(&st.dir, a).ok_or((0, Error::AccountGone))?;
+        let signed = || request().bearer_auth(&now.token).header("X-RL-Token", now.token.as_str());
+        // Built twice: a save goes up as a stream, read once, and the spare is for sending it again
+        // with ECH (ech.rs).
+        let sent = crate::net::send_with_spare(signed(), signed(), &save_url(action), true).await;
+        let r = sent.map_err(|e| (0, unless_gone(&st.dir, a, e)))?;
+        let code = r.status().as_u16();
+        let e = match answer(st, r, Some(&now.token)).await {
+            Ok(v) => return Ok(v),
+            Err(e) => e,
+        };
+        // Refused for its old token while the same account signed in again: sent with the new one.
+        if matches!(e, Error::AccountGone) && sign_in_of(&st.dir, a).is_some() {
+            continue;
+        }
+        return Err((code, unless_gone(&st.dir, a, e)));
+    }
 }
 
 // ---------- the saved list, kept with the account ----------
@@ -638,37 +715,47 @@ pub fn account_cancel() {
 #[tauri::command]
 pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
     let st = app.state::<App>();
-    let Some(a) = load(&st.dir) else { return Ok(json!({"signedIn": false})) };
-    if !fresh {
-        return Ok(json!({"signedIn": true, "user": a.user}));
-    }
-    // No answer: the account shows as offline, and the site is asked again later (see net.rs).
-    let r = get(&app, &[("a", "me")]).await;
-    let why = match &r {
-        Err(e) => e.to_string(),
-        Ok(_) => String::new(),
-    };
-    match r {
-        Ok(v) => {
-            let mut user: User = serde_json::from_value(v.get("account").cloned().unwrap_or(Value::Null)).unwrap_or(a.user.clone());
-            // The id ties the save notes to this account (saves::state): an answer without one
-            // must not make them look like another account's.
-            if user.uid.is_empty() {
-                user.uid = a.user.uid.clone();
-            }
-            store(&st.dir, Some(&Account { token: a.token, user: user.clone(), ..Default::default() }));
-            Ok(json!({"signedIn": true, "user": user, "used": v.pointer("/saves/used"), "quota": v.pointer("/saves/quota")}))
+    loop {
+        let Some(a) = load(&st.dir) else { return Ok(json!({"signedIn": false})) };
+        if !fresh {
+            return Ok(json!({"signedIn": true, "user": a.user}));
         }
-        Err(Error::Net(_)) => Ok(json!({"signedIn": true, "user": a.user, "offline": true, "why": why})),
-        Err(e) if !signed_in(&st.dir) => Err(e),
-        Err(_) => Ok(json!({"signedIn": true, "user": a.user, "offline": true, "why": why})),
+        let said = get(&app, &[("a", "me")]).await;
+        if let Some(state) = keep_me(&st.dir, &a, said) {
+            return Ok(state);
+        }
+        // Signed out or in again while the website was asked: looked at anew, for who it is now.
     }
+}
+
+/// What the website said about account `a` (`me`), kept with its sign-in, and what the window is
+/// told. None when that sign-in isn't the one on this PC any more: then nothing is kept, as it would
+/// put the old account back. Compared and written as one step, so a sign-in in between isn't lost.
+fn keep_me(dir: &Path, a: &Account, said: Res<Value>) -> Option<Value> {
+    let _guard = ACCOUNT_FILE.lock().unwrap();
+    if read_locked(dir).is_none_or(|now| now.token != a.token) {
+        return None;
+    }
+    let v = match said {
+        Ok(v) => v,
+        // No answer: the account shows as offline, and the site is asked again later (see net.rs).
+        Err(e) => return Some(json!({"signedIn": true, "user": a.user, "offline": true, "why": e.to_string()})),
+    };
+    let mut user: User = serde_json::from_value(v.get("account").cloned().unwrap_or(Value::Null)).unwrap_or(a.user.clone());
+    // The id ties the save notes to this account (saves::state): an answer without one
+    // must not make them look like another account's.
+    if user.uid.is_empty() {
+        user.uid = a.user.uid.clone();
+    }
+    store_locked(dir, Some(&Account { token: a.token.clone(), user: user.clone(), ..Default::default() }));
+    Some(json!({"signedIn": true, "user": user, "used": v.pointer("/saves/used"), "quota": v.pointer("/saves/quota")}))
 }
 
 #[tauri::command]
 pub async fn account_signout(app: AppHandle) -> Res<()> {
     let _ = post(&app, "signout", json!({}), true).await;
-    forget(&app);
+    store(&app.state::<App>().dir, None);
+    signed_out();
     Ok(())
 }
 
@@ -1089,41 +1176,70 @@ fn problem_kind(e: &Error) -> &'static str {
     "error"
 }
 
+/// Changes what a game's note says about its sync, for the account signed in now. With nobody signed
+/// in (the website signed this PC out during the upload) the note stays the last account's: written
+/// for nobody it would lose that account's last sync and its waiting copy. Read before asking who is
+/// signed in: a note read under one sign-in isn't written under another (saves::set_state).
+fn note_sync(dir: &Path, id: &str, change: impl FnOnce(&mut saves::State)) {
+    let mut s = saves::state(dir, id);
+    if account_uid(dir).is_empty() {
+        return;
+    }
+    change(&mut s);
+    saves::set_state(dir, id, &s);
+}
+
 /// Remembers why this game's saves didn't go up, so its page can still say so after the toast is
 /// gone. A conflict is kept on its own (upload sets it), not as a problem.
 fn note_failure(dir: &Path, id: &str, e: &Error) {
     if e.to_string() == SYNC_CONFLICT {
         return;
     }
-    let mut s = saves::state(dir, id);
-    s.problem = Some(saves::Problem { kind: problem_kind(e).into(), text: e.to_string(), at: crate::library::now() });
-    saves::set_state(dir, id, &s);
+    let problem = saves::Problem { kind: problem_kind(e).into(), text: e.to_string(), at: crate::library::now() };
+    note_sync(dir, id, |s| s.problem = Some(problem));
+}
+
+/// A copy that didn't go up waits for its next try.
+fn note_waiting(dir: &Path, id: &str, name: &str) {
+    note_sync(dir, id, |s| s.pending = Some(name.into()));
 }
 
 /// Puts one local copy up if the cloud hasn't changed since the last sync.
 async fn upload(app: &AppHandle, id: &str, name: &str) -> Res<()> {
-    let r = upload_one(app, id, name).await;
+    let st = app.state::<App>();
+    let Some(a) = load(&st.dir) else { return upload_ended(&st.dir, id, Err(Error::AccountGone)) };
+    let r = upload_one(app, &a, id, name).await.map_err(|e| unless_gone(&st.dir, &a, e));
+    upload_ended(&st.dir, id, r)
+}
+
+/// A failed upload is kept as the game's problem. One whose account isn't signed in any more isn't
+/// a failure: nothing is said or noted, as the notes are the next account's by now. The copy stays
+/// on this PC, and is still not in the cloud as far as the old account's notes go.
+fn upload_ended(dir: &Path, id: &str, r: Res<()>) -> Res<()> {
+    if matches!(r, Err(Error::AccountGone)) {
+        crate::trail::note(format!("Cloud saves: {id}'s upload stopped, its account isn't signed in any more"));
+        return Ok(());
+    }
     if let Err(e) = &r {
-        note_failure(&app.state::<App>().dir, id, e);
+        note_failure(dir, id, e);
     }
     r
 }
 
-async fn upload_one(app: &AppHandle, id: &str, name: &str) -> Res<()> {
+/// `a`: one account from the note to the last request. A switch meanwhile must not send this note's
+/// copy with the next account's token.
+async fn upload_one(app: &AppHandle, a: &Account, id: &str, name: &str) -> Res<()> {
     let st = app.state::<App>();
-    // One account from the note to the request: a switch meanwhile must not send this note's
-    // copy with the next account's token.
-    let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let mut state = saves::state(&st.dir, id);
     // Signed in to another account just now: this note isn't that account's to send (the log
     // says so). The copy stays on this PC and goes up with the new account's own sync.
-    if !still_signed_in_as(&st.dir, &a, id) {
+    if !still_signed_in_as(&st.dir, a, id) {
         return Ok(());
     }
     let copy = saves::manifest(&copies_dir(&st, id).join(name))
         .ok_or_else(|| Error::Msg("That copy is gone.".into()))?;
     let (list, _) = cloud_list(app, id).await?;
-    let Some(top) = list.first() else { return upload_copy(app, id, name, 0, &a).await };
+    let Some(top) = list.first() else { return upload_copy(app, id, name, 0, a).await };
     if top.hash == copy.hash {
         state.mark_synced(&copy.hash, top.made, &top.device);
         if state.pending.as_deref() == Some(name) {
@@ -1137,7 +1253,7 @@ async fn upload_one(app: &AppHandle, id: &str, name: &str) -> Res<()> {
         saves::set_state(&st.dir, id, &state);
         return Err(Error::Msg(SYNC_CONFLICT.into()));
     }
-    upload_copy(app, id, name, top.made.saturating_add(1), &a).await
+    upload_copy(app, id, name, top.made.saturating_add(1), a).await
 }
 
 async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &Account) -> Res<()> {
@@ -1177,19 +1293,18 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     let body = std::sync::Arc::new(body);
     // Straight to cloud storage when the site offers it; through the site (save-put) when it
     // doesn't, or when that way didn't work this time.
-    match upload_direct(app, id, name, &man, made_at, size, &body).await {
+    let going_up = || (working(app, id, "up"), progress_body(app, id, body.clone()));
+    match upload_direct(&st, a, id, name, &man, made_at, &body, going_up).await {
         Direct::Done => return after_upload(app, &st, a, id, name, &man, made_at),
         Direct::Failed(e) => return Err(e),
         Direct::UseSite => {}
     }
     let url = api();
-    // Built twice: the body is a stream, read once, and the spare is for sending it again with
-    // ECH (ech.rs). The length is set so it goes up whole, not in chunks the site has to join.
+    // The length is set so it goes up whole, not in chunks the site has to join.
     let put = || {
         st.http
             .put(&url)
             .query(&[("a", "save-put"), ("game", &cloud_id(&st, id)), ("hash", &man.hash), ("made", &made), ("played", &played), ("device", &man.device)])
-            .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
             .header("Content-Type", "application/zip")
             .header("Content-Length", size)
             .body(progress_body(app, id, body.clone()))
@@ -1197,18 +1312,17 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     };
     // The site resting for saves: not a try of this copy, so its own clock isn't moved.
     if !crate::net::forced() && crate::net::resting(&save_url("save-put"), true) {
-        return Err(Error::Net("Can't reach recomplauncher.com right now.".into()));
+        return Err(unless_gone(&st.dir, a, Error::Net("Can't reach recomplauncher.com right now.".into())));
     }
     let _working = working(app, id, "up");
-    let r = match crate::net::send_with_spare(put(), put(), &save_url("save-put"), true).await {
-        Ok(r) => r,
-        Err(e) => {
+    if let Err((code, e)) = send_for(&st, a, "save-put", put).await {
+        if matches!(e, Error::AccountGone) {
+            return Err(e);
+        }
+        if code == 0 {
             copy_failed(id, name, if matches!(e, Error::Net(_)) { "no answer, cut off or too slow" } else { "error" });
             return Err(e);
         }
-    };
-    let code = r.status().as_u16();
-    if let Err(e) = answer(app, r).await {
         if code == 413 || is_full(&e) {
             set_full(size);
             crate::trail::note(format!("Cloud saves: upload of {id} failed (cloud saves full), no uploads until there's room"));
@@ -1245,7 +1359,8 @@ fn after_upload(_app: &AppHandle, st: &State<'_, App>, a: &Account, id: &str, na
 enum Direct {
     /// It's there, checked by the site (or the site already had the same saves).
     Done,
-    /// It didn't go, for a reason sending it through the site wouldn't change (full, paused, offline).
+    /// It didn't go, for a reason sending it through the site wouldn't change (full, paused, offline,
+    /// its account not signed in any more).
     Failed(Error),
     /// Send it through the site (save-put) instead: an older site, cloud storage off there, or the
     /// direct way failed this time.
@@ -1261,26 +1376,33 @@ const DONE_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// A copy straight to cloud storage: the site gives a short-lived link for exactly this size
 /// (save-start), the copy goes up to it, then the site reads it back and checks it (save-done).
-/// Slow uploads then never hold the site's own connections.
-async fn upload_direct(app: &AppHandle, id: &str, name: &str, man: &saves::Manifest, made_at: u64, size: u64, body: &std::sync::Arc<Vec<u8>>) -> Direct {
+/// Slow uploads then never hold the site's own connections. `going_up`: called once the site gave
+/// its link, for what shows the upload until it's dropped, and the copy as a body.
+#[allow(clippy::too_many_arguments)]
+async fn upload_direct<W>(st: &App, a: &Account, id: &str, name: &str, man: &saves::Manifest, made_at: u64, copy: &[u8], going_up: impl FnOnce() -> (W, reqwest::Body)) -> Direct {
     use sha2::Digest;
     if DIRECT_OFF.load(std::sync::atomic::Ordering::Relaxed) {
         return Direct::UseSite;
     }
-    let st = app.state::<App>();
     if !crate::net::forced() && crate::net::resting(&save_url("save-start"), true) {
         return Direct::Failed(Error::Net("Can't reach recomplauncher.com right now.".into()));
     }
-    let zsha = hex::encode(sha2::Sha256::digest(body.as_slice()));
-    let ask = json!({"game": cloud_id(&st, id), "hash": man.hash, "zsha": zsha, "size": size, "made": made_at, "played": man.played, "device": man.device});
-    let start = match post(app, "save-start", ask, true).await {
+    let size = copy.len() as u64;
+    let zsha = hex::encode(sha2::Sha256::digest(copy));
+    let url = api();
+    let ask = json!({"game": cloud_id(st, id), "hash": man.hash, "zsha": zsha, "size": size, "made": made_at, "played": man.played, "device": man.device});
+    let save_start = || st.http.post(&url).query(&[("a", "save-start")]).json(&ask).timeout(crate::net::QUICK);
+    let start = match send_for(st, a, "save-start", save_start).await {
         Ok(v) => v,
-        Err(e) if is_full(&e) => {
+        // Its account isn't signed in any more, or the site just signed it out: save-put would be
+        // refused the same way.
+        Err((code, e)) if code == 401 || matches!(e, Error::AccountGone) => return Direct::Failed(e),
+        Err((_, e)) if is_full(&e) => {
             set_full(size);
             crate::trail::note(format!("Cloud saves: upload of {id} failed (cloud saves full), no uploads until there's room"));
             return Direct::Failed(Error::Msg(FULL_TEXT.into()));
         }
-        Err(e) if paused() || matches!(e, Error::Net(_)) => {
+        Err((_, e)) if paused() || matches!(e, Error::Net(_)) => {
             if matches!(e, Error::Net(_)) {
                 copy_failed(id, name, "no answer to save-start");
             }
@@ -1298,8 +1420,8 @@ async fn upload_direct(app: &AppHandle, id: &str, name: &str, man: &saves::Manif
     if start.get("direct").and_then(Value::as_bool) != Some(true) {
         return Direct::UseSite;
     }
-    let _working = working(app, id, "up");
-    let mut put = st.http.put(link).header("Content-Length", size).body(progress_body(app, id, body.clone())).timeout(std::time::Duration::from_secs(300));
+    let (_shown, body) = going_up();
+    let mut put = st.http.put(link).header("Content-Length", size).body(body).timeout(std::time::Duration::from_secs(300));
     for (k, v) in start.get("headers").and_then(Value::as_object).into_iter().flatten() {
         if let Some(v) = v.as_str() {
             put = put.header(k.as_str(), v);
@@ -1318,22 +1440,16 @@ async fn upload_direct(app: &AppHandle, id: &str, name: &str, man: &saves::Manif
             return Direct::UseSite;
         }
     }
-    let url = api();
-    let Some(a) = load(&st.dir) else {
-        return Direct::Failed(Error::Msg("Sign in first.".into()));
-    };
-    let done = st.http.post(&url).query(&[("a", "save-done")]).json(&json!({"up": up})).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(DONE_WAIT);
-    let r = match crate::net::send(done, &save_url("save-done"), true).await {
-        Ok(r) => r,
-        Err(e) => {
-            copy_failed(id, name, "no answer to save-done");
-            return Direct::Failed(e);
-        }
-    };
-    let code = r.status().as_u16();
-    match answer(app, r).await {
+    let arrived = json!({"up": up});
+    let save_done = || st.http.post(&url).query(&[("a", "save-done")]).json(&arrived).timeout(DONE_WAIT);
+    match send_for(st, a, "save-done", save_done).await {
         Ok(_) => Direct::Done,
-        Err(e) => {
+        Err((_, e)) if matches!(e, Error::AccountGone) => Direct::Failed(e),
+        Err((0, e)) => {
+            copy_failed(id, name, "no answer to save-done");
+            Direct::Failed(e)
+        }
+        Err((code, e)) => {
             if code == 413 || is_full(&e) {
                 set_full(size);
                 crate::trail::note(format!("Cloud saves: upload of {id} failed (cloud saves full), no uploads until there's room"));
@@ -1476,9 +1592,7 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
             if let Err(e) = upload(app, id, &l.name).await {
                 let too_big = e.to_string().starts_with("This save is too big");
                 if !too_big {
-                    let mut s = saves::state(&st.dir, id);
-                    s.pending = Some(l.name.clone());
-                    saves::set_state(&st.dir, id, &s);
+                    note_waiting(&st.dir, id, &l.name);
                 }
                 if matches!(e, Error::Net(_)) && !paused() {
                     retry_pending_later(app);
@@ -1623,7 +1737,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     let fetch = async {
         let r = crate::net::send(req, &save_url("save-get"), true).await?;
         if r.status().as_u16() != 200 {
-            answer(app, r).await?;
+            answer(&st, r, Some(&a.token)).await?;
             return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
         }
         r.bytes().await.map_err(net)
@@ -1727,20 +1841,26 @@ fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
     Ok(crate::Starting(install))
 }
 
-/// Upload the checked live save, even if a different save is still in the backup history.
-async fn upload_current(app: &AppHandle, id: &str, g: Installed, spots: Vec<Spot>, hash: String, after: u64) -> Res<()> {
-    let dir = app.state::<App>().dir.clone();
+/// Upload the checked live save, even if a different save is still in the backup history. `a`: the
+/// account whose cloud was looked at before deciding.
+async fn upload_current(app: &AppHandle, a: &Account, id: &str, g: Installed, spots: Vec<Spot>, hash: String, after: u64) -> Res<()> {
+    let changed = || Error::Msg("The saves changed. Try syncing again.".into());
+    let st = app.state::<App>();
+    let dir = st.dir.clone();
     let id2 = id.to_string();
     let copy = blocking(move || {
         saves::backup(&dir, &id2, &spots, &g)?;
-        saves::list(&dir, &id2, &g).into_iter().next().filter(|c| c.hash == hash)
-            .ok_or_else(|| Error::Msg("The saves changed. Try syncing again.".into()))
+        saves::list(&dir, &id2, &g).into_iter().next().filter(|c| c.hash == hash).ok_or_else(changed)
     }).await??;
     // A player can choose a save that was backed up before the current cloud copy.
-    let a = load(&app.state::<App>().dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
-    let r = upload_copy(app, id, &copy.name, after.saturating_add(1), &a).await;
+    let r = upload_copy(app, id, &copy.name, after.saturating_add(1), a).await.map_err(|e| unless_gone(&st.dir, a, e));
+    // Asked for with a button, so it's answered: syncing again looks at the cloud of whoever is
+    // signed in now. Nothing is noted, as with a copy that goes up by itself (upload_ended).
+    if matches!(r, Err(Error::AccountGone)) {
+        return Err(changed());
+    }
     if let Err(e) = &r {
-        note_failure(&app.state::<App>().dir, id, e);
+        note_failure(&st.dir, id, e);
     }
     r
 }
@@ -1811,6 +1931,8 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     let _busy = busy_for(left_until(clean_by, BUSY_WAIT)).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
+    // Whose cloud is looked at: an upload decided from it is for this account only.
+    let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let Some(listed) = within(clean_by, cloud_list(&app, &id)).await else {
         crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: no time left"));
         return Ok(json!({"action": "play"}));
@@ -1868,7 +1990,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         if local.is_empty() {
             return Ok(json!({"action": "play"}));
         }
-        upload_current(&app, &id, g, spots, local, 0).await?;
+        upload_current(&app, &a, &id, g, spots, local, 0).await?;
         return Ok(json!({"action": "uploaded"}));
     };
     if top.hash == local {
@@ -1909,7 +2031,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     }
     if top.hash == s.synced_hash {
         if manual {
-            upload_current(&app, &id, g, spots, local, top.made).await?;
+            upload_current(&app, &a, &id, g, spots, local, top.made).await?;
             return Ok(json!({"action": "uploaded"}));
         }
         // After Play, the local changes go up at the end of the session.
@@ -1989,6 +2111,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
     let _reserved = reserve_sync(&st, &id)?;
     crate::net::now(async {
         let changed = || Error::Msg("The saves changed. Try syncing again.".into());
+        let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
         let (list, _) = cloud_list(&app, &id).await?;
         let top = list.first().filter(|c| c.v == cloud_version).ok_or_else(changed)?;
         let spots = spots_of(&st, &id, &g);
@@ -2000,7 +2123,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
         }
         match keep.as_str() {
             "cloud" => take_cloud(&app, &id, top, top, Some(&hash), None).await.map(|_| ()),
-            "local" => upload_current(&app, &id, g, spots, hash, top.made).await,
+            "local" => upload_current(&app, &a, &id, g, spots, hash, top.made).await,
             _ => Err(Error::Msg("Choose this PC or the cloud.".into())),
         }
     }).await
@@ -2276,9 +2399,7 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
                 if let Err(e) = upload(&app, &id, &l.name).await {
                     // It waits, and goes when the site answers again (once: no more tries now).
                     if !e.to_string().starts_with("This save is too big") {
-                        let mut s = saves::state(&st.dir, &id);
-                        s.pending = Some(l.name.clone());
-                        saves::set_state(&st.dir, &id, &s);
+                        note_waiting(&st.dir, &id, &l.name);
                     }
                     return Err(e);
                 }
@@ -3753,6 +3874,501 @@ mod status_tests {
         let local = vec![saves::Copy { name: "200.zip".into(), when: 200, size: 1, files: 1, hash: "b".into(), device: String::new(), played: 0 }];
         let s = saves::State { synced_hash: "a".into(), ..Default::default() };
         assert_eq!(waiting_copies(&local, &s), 0);
+    }
+}
+
+#[cfg(test)]
+mod same_account_tests {
+    use super::*;
+
+    fn account(uid: &str, token: &str) -> Account {
+        Account { token: token.into(), user: User { uid: uid.into(), ..Default::default() }, ..Default::default() }
+    }
+
+    #[test]
+    fn a_new_token_is_the_same_account_by_its_id() {
+        assert!(same_account(&account("A", "first"), &account("A", "second")));
+    }
+
+    #[test]
+    fn two_accounts_without_an_id_are_not_the_same() {
+        assert!(!same_account(&account("", "first"), &account("", "second")));
+    }
+
+    #[test]
+    fn an_account_without_an_id_is_the_same_with_its_token() {
+        assert!(same_account(&account("", "first"), &account("", "first")));
+    }
+
+    #[test]
+    fn an_account_that_gets_its_id_later_is_the_same_with_its_token() {
+        assert!(same_account(&account("", "first"), &account("A", "first")));
+    }
+}
+
+/// Uploads to a website on this PC, with the account changing while a copy goes up.
+#[cfg(test)]
+mod upload_account_tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::sync::Arc;
+
+    const CHILD: &str = "RL_TEST_UPLOAD_ACCOUNT";
+    const COPY: &[u8] = b"a save copy";
+    const NAME: &str = "1700000000.zip";
+
+    /// Runs the test by itself in a new process; true when it ran there and passed. What these tests
+    /// change is the whole process's: RL_API, the site's rest, and whether the cloud is full.
+    fn isolated(name: &str) -> bool {
+        if std::env::var(CHILD).as_deref() == Ok(name) {
+            return false;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("cloud::upload_account_tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .output()
+            .unwrap();
+        let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{said}");
+        // A name that matched no test would pass without running anything.
+        assert!(said.contains("1 passed"), "{said}");
+        true
+    }
+
+    /// Signs in as `load` finds it off Windows. Nothing here reads it with `load`, so Windows'
+    /// Credential Manager isn't touched (see sign_in_for_tests).
+    fn sign_in(dir: &Path, uid: &str, token: &str) -> Account {
+        let a = Account { token: token.into(), user: User { uid: uid.into(), ..Default::default() }, ..Default::default() };
+        std::fs::write(file(dir), serde_json::to_vec(&a).unwrap()).unwrap();
+        a
+    }
+
+    fn account_token(dir: &Path) -> String {
+        read_locked(dir).map(|a| a.token).unwrap_or_default()
+    }
+
+    /// A request as the website or its cloud storage got it.
+    #[derive(Clone)]
+    struct Asked {
+        line: String,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    }
+
+    impl Asked {
+        fn read(c: &std::net::TcpStream) -> Self {
+            let mut lines = BufReader::new(c);
+            let mut line = String::new();
+            lines.read_line(&mut line).unwrap();
+            let mut asked = Asked { line: line.trim_end().into(), headers: vec![], body: vec![] };
+            loop {
+                let mut header = String::new();
+                lines.read_line(&mut header).unwrap();
+                let Some((name, value)) = header.split_once(':') else { break };
+                asked.headers.push((name.to_ascii_lowercase(), value.trim().into()));
+            }
+            asked.body = vec![0; asked.header("content-length").parse().unwrap_or(0)];
+            lines.read_exact(&mut asked.body).unwrap();
+            asked
+        }
+
+        fn header(&self, name: &str) -> &str {
+            self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str()).unwrap_or("")
+        }
+
+        /// "save-start", "save-done" and so on, or "storage" for the copy itself.
+        fn step(&self) -> &str {
+            let action = self.line.split_once("?a=").map(|(_, rest)| rest);
+            action.and_then(|a| a.split([' ', '&']).next()).unwrap_or("storage")
+        }
+    }
+
+    struct Site {
+        app: App,
+        asked: Arc<Mutex<Vec<Asked>>>,
+    }
+
+    impl Site {
+        /// `during`: what happens on this PC (its data folder is given) while a step is answered,
+        /// and the status it's answered with.
+        fn new(during: impl Fn(&Path, &str) -> u16 + Send + 'static) -> Self {
+            let dir = std::env::temp_dir().join(format!("rl-upload-account-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let site = format!("http://{}", l.local_addr().unwrap());
+            std::env::set_var("RL_API", &site);
+            let asked = Arc::new(Mutex::new(vec![]));
+            let (seen, here) = (asked.clone(), dir.clone());
+            std::thread::spawn(move || {
+                for mut c in l.incoming().flatten() {
+                    let request = Asked::read(&c);
+                    let status = during(&here, request.step());
+                    let body = match request.step() {
+                        "save-start" => json!({"ok": true, "direct": true, "url": format!("{site}/storage"), "up": "up-1", "headers": {"x-storage-key": "for-this-copy"}}),
+                        _ => json!({}),
+                    };
+                    seen.lock().unwrap().push(request);
+                    let body = body.to_string();
+                    write!(c, "HTTP/1.1 {status} Said\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            });
+            let mut app = crate::tests::app_in(&dir, Default::default());
+            app.http = reqwest::Client::builder().no_proxy().build().unwrap();
+            Self { app, asked }
+        }
+
+        fn uploads(&self, a: &Account) -> Direct {
+            let man = saves::Manifest { hash: "save-hash".into(), played: 42, device: "Desk-PC".into(), ..Default::default() };
+            let going_up = || ((), reqwest::Body::from(COPY));
+            wait_for(upload_direct(&self.app, a, "game", NAME, &man, 1700000000, COPY, going_up))
+        }
+
+        fn steps(&self) -> Vec<String> {
+            self.asked.lock().unwrap().iter().map(|r| r.step().to_string()).collect()
+        }
+
+        fn request(&self, step: &str) -> Asked {
+            self.asked.lock().unwrap().iter().find(|r| r.step() == step).cloned().unwrap()
+        }
+    }
+
+    impl Drop for Site {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.app.dir);
+        }
+    }
+
+    fn wait_for<T>(f: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(f)
+    }
+
+    fn stopped_quietly(sent: &Direct) -> bool {
+        matches!(sent, Direct::Failed(Error::AccountGone))
+    }
+
+    #[test]
+    fn a_copy_is_not_sent_for_the_account_that_signed_in_before_it_began() {
+        if isolated("a_copy_is_not_sent_for_the_account_that_signed_in_before_it_began") { return; }
+        let site = Site::new(|_, _| 200);
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        sign_in(&site.app.dir, "B", "b-token");
+        let sent = site.uploads(&a);
+        assert_eq!(site.steps(), Vec::<String>::new());
+        assert!(stopped_quietly(&sent));
+    }
+
+    #[test]
+    fn a_copy_is_not_finished_for_the_account_that_signed_in_while_it_went_up() {
+        if isolated("a_copy_is_not_finished_for_the_account_that_signed_in_while_it_went_up") { return; }
+        let site = Site::new(|dir, step| {
+            if step == "storage" {
+                sign_in(dir, "B", "b-token");
+            }
+            200
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let sent = site.uploads(&a);
+        assert_eq!(site.steps(), ["save-start", "storage"]);
+        assert!(stopped_quietly(&sent));
+    }
+
+    #[test]
+    fn a_copy_whose_account_signed_out_while_it_went_up_stops_quietly() {
+        if isolated("a_copy_whose_account_signed_out_while_it_went_up_stops_quietly") { return; }
+        let site = Site::new(|dir, step| {
+            if step == "storage" {
+                sign_out_for_tests(dir);
+            }
+            200
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let sent = site.uploads(&a);
+        assert_eq!(site.steps(), ["save-start", "storage"]);
+        assert!(stopped_quietly(&sent));
+        assert_eq!(copy_wait_left("game", NAME), None);
+    }
+
+    #[test]
+    fn the_same_account_signed_in_again_finishes_its_copy_with_its_new_token() {
+        if isolated("the_same_account_signed_in_again_finishes_its_copy_with_its_new_token") { return; }
+        let site = Site::new(|dir, step| {
+            if step == "storage" {
+                sign_in(dir, "A", "a-new-token");
+            }
+            200
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        assert!(matches!(site.uploads(&a), Direct::Done));
+        assert_eq!(site.request("save-done").header("x-rl-token"), "a-new-token");
+    }
+
+    #[test]
+    fn a_step_refused_for_the_old_token_is_sent_again_with_the_new_one() {
+        if isolated("a_step_refused_for_the_old_token_is_sent_again_with_the_new_one") { return; }
+        let site = Site::new(|dir, step| {
+            let first_time = account_token(dir) == "a-token";
+            if step != "save-done" || !first_time {
+                return 200;
+            }
+            sign_in(dir, "A", "a-new-token");
+            401
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        assert!(matches!(site.uploads(&a), Direct::Done));
+        assert_eq!(site.steps(), ["save-start", "storage", "save-done", "save-done"]);
+    }
+
+    #[test]
+    fn a_copy_is_not_sent_through_the_site_once_its_account_left() {
+        if isolated("a_copy_is_not_sent_through_the_site_once_its_account_left") { return; }
+        let site = Site::new(|_, _| 200);
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        sign_in(&site.app.dir, "B", "b-token");
+        let put = || site.app.http.put(api()).query(&[("a", "save-put")]).body(COPY);
+        let sent = wait_for(send_for(&site.app, &a, "save-put", put));
+        assert_eq!(site.steps(), Vec::<String>::new());
+        assert!(matches!(sent, Err((0, Error::AccountGone))));
+    }
+
+    #[test]
+    fn a_refused_old_token_leaves_the_next_account_signed_in() {
+        if isolated("a_refused_old_token_leaves_the_next_account_signed_in") { return; }
+        let site = Site::new(|dir, step| {
+            if step != "save-done" {
+                return 200;
+            }
+            sign_in(dir, "B", "b-token");
+            401
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let sent = site.uploads(&a);
+        assert_eq!(account_uid(&site.app.dir), "B");
+        assert!(stopped_quietly(&sent));
+    }
+
+    #[test]
+    fn a_failure_after_the_account_left_does_not_hold_the_copy_back() {
+        if isolated("a_failure_after_the_account_left_does_not_hold_the_copy_back") { return; }
+        let site = Site::new(|dir, step| {
+            if step != "save-done" {
+                return 200;
+            }
+            sign_in(dir, "B", "b-token");
+            400
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let sent = site.uploads(&a);
+        assert_eq!(copy_wait_left("game", NAME), None);
+        assert!(stopped_quietly(&sent));
+    }
+
+    #[test]
+    fn a_full_cloud_of_an_account_that_left_does_not_stop_the_next_ones_uploads() {
+        if isolated("a_full_cloud_of_an_account_that_left_does_not_stop_the_next_ones_uploads") { return; }
+        let site = Site::new(|dir, step| {
+            if step != "save-done" {
+                return 200;
+            }
+            sign_in(dir, "B", "b-token");
+            413
+        });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        site.uploads(&a);
+        assert!(!full_now());
+    }
+
+    #[test]
+    fn a_failure_while_the_account_is_signed_in_is_tried_again_later() {
+        if isolated("a_failure_while_the_account_is_signed_in_is_tried_again_later") { return; }
+        let site = Site::new(|_, step| if step == "save-done" { 400 } else { 200 });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let sent = site.uploads(&a);
+        assert!(copy_wait_left("game", NAME).is_some());
+        assert!(!stopped_quietly(&sent));
+    }
+
+    // Signing out empties Windows' Credential Manager, where the player's own launcher keeps its
+    // sign-in, so this test and the next, which sign out for real, don't run there.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_refused_token_signs_its_own_account_out() {
+        if isolated("a_refused_token_signs_its_own_account_out") { return; }
+        let site = Site::new(|_, step| if step == "save-done" { 401 } else { 200 });
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let Direct::Failed(why) = site.uploads(&a) else { panic!("it was refused") };
+        assert_eq!(account_uid(&site.app.dir), "");
+        assert!(matches!(why, Error::Msg(said) if said == SIGNED_OUT));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_sign_out_from_the_website_is_said_when_the_upload_begins() {
+        if isolated("a_sign_out_from_the_website_is_said_when_the_upload_begins") { return; }
+        let site = Site::new(|_, _| 401);
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        let Direct::Failed(why) = site.uploads(&a) else { panic!("it was refused") };
+        assert!(matches!(why, Error::Msg(said) if said == SIGNED_OUT));
+    }
+
+    #[test]
+    fn an_ordinary_upload_asks_the_site_stores_the_copy_and_says_it_arrived() {
+        if isolated("an_ordinary_upload_asks_the_site_stores_the_copy_and_says_it_arrived") { return; }
+        let site = Site::new(|_, _| 200);
+        let a = sign_in(&site.app.dir, "A", "a-token");
+        assert!(matches!(site.uploads(&a), Direct::Done));
+        assert_eq!(site.steps(), ["save-start", "storage", "save-done"]);
+
+        let start = site.request("save-start");
+        assert_eq!(start.line, "POST /api/launcher.php?a=save-start HTTP/1.1");
+        let ask: Value = serde_json::from_slice(&start.body).unwrap();
+        let zsha = "84ae55026038ec7ca5eb3b691e318be42ec91a5619b0b74fbea0e48bfe4bc556";
+        assert_eq!(ask, json!({"game": "game", "hash": "save-hash", "zsha": zsha, "size": 11, "made": 1700000000, "played": 42, "device": "Desk-PC"}));
+
+        let stored = site.request("storage");
+        assert_eq!(stored.line, "PUT /storage HTTP/1.1");
+        assert_eq!(stored.header("content-length"), "11");
+        assert_eq!(stored.header("x-storage-key"), "for-this-copy");
+        assert_eq!(stored.header("x-rl-token"), "", "the sign-in stays between the launcher and the site");
+        assert_eq!(stored.body, COPY);
+
+        let done = site.request("save-done");
+        assert_eq!(done.line, "POST /api/launcher.php?a=save-done HTTP/1.1");
+        assert_eq!(done.body, br#"{"up":"up-1"}"#);
+        for signed in [start, done] {
+            assert_eq!(signed.header("authorization"), "Bearer a-token");
+            assert_eq!(signed.header("x-rl-token"), "a-token");
+            assert_eq!(signed.header("content-type"), "application/json");
+        }
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-upload-account-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_refused_request_without_a_token_signs_nobody_out() {
+        let dir = folder("no-token");
+        sign_in(&dir, "A", "a-token");
+        refused(&dir, None);
+        assert_eq!(account_uid(&dir), "A");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_conflict_with_the_next_accounts_saves_is_not_one() {
+        let dir = folder("no-conflict");
+        let a = sign_in(&dir, "A", "a-token");
+        sign_in(&dir, "B", "b-token");
+        let why = unless_gone(&dir, &a, Error::Msg(SYNC_CONFLICT.into()));
+        assert!(matches!(why, Error::AccountGone));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_upload_whose_account_left_is_no_problem_of_the_games() {
+        let dir = folder("no-problem");
+        sign_in(&dir, "B", "b-token");
+        assert!(upload_ended(&dir, "game", Err(Error::AccountGone)).is_ok());
+        assert!(saves::state(&dir, "game").problem.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn me(uid: &str, name: &str) -> Res<Value> {
+        Ok(json!({"account": {"uid": uid, "username": name}}))
+    }
+
+    #[test]
+    fn what_the_website_says_about_an_account_does_not_replace_the_next_one() {
+        let dir = folder("me-switched");
+        let a = sign_in(&dir, "A", "a-token");
+        sign_in(&dir, "B", "b-token");
+        assert!(keep_me(&dir, &a, me("A", "First")).is_none());
+        assert_eq!(account_token(&dir), "b-token");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_the_website_says_about_an_account_does_not_sign_it_in_again() {
+        let dir = folder("me-signed-out");
+        let a = sign_in(&dir, "A", "a-token");
+        sign_out_for_tests(&dir);
+        assert!(keep_me(&dir, &a, me("A", "First")).is_none());
+        assert_eq!(account_uid(&dir), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_answer_about_an_account_does_not_show_it_once_the_next_one_signed_in() {
+        let dir = folder("me-no-answer");
+        let a = sign_in(&dir, "A", "a-token");
+        sign_in(&dir, "B", "b-token");
+        assert!(keep_me(&dir, &a, Err(Error::Net("Can't reach recomplauncher.com right now.".into()))).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Keeping it writes the token to Windows' Credential Manager, over the player's own.
+    #[cfg(not(windows))]
+    #[test]
+    fn what_the_website_says_about_the_account_signed_in_is_kept() {
+        let dir = folder("me-kept");
+        let a = sign_in(&dir, "A", "a-token");
+        assert!(keep_me(&dir, &a, me("A", "New Name")).is_some());
+        assert_eq!(sign_in_of(&dir, &a).unwrap().user.username, "New Name");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The game's note for account A: synced before, with a copy waiting to go up.
+    fn synced_under_a(dir: &Path) {
+        sign_in(dir, "A", "a-token");
+        let s = saves::State { synced_hash: "last-synced".into(), pending: Some(NAME.into()), ..Default::default() };
+        saves::set_state(dir, "game", &s);
+    }
+
+    /// The last synced save and the waiting copy, as A finds them after signing in again.
+    fn note_of_a(dir: &Path) -> (String, Option<String>) {
+        sign_in(dir, "A", "a-new-token");
+        let s = saves::state(dir, "game");
+        (s.synced_hash, s.pending)
+    }
+
+    #[test]
+    fn an_upload_refused_with_a_sign_out_keeps_the_accounts_sync_point() {
+        let dir = folder("signed-out");
+        synced_under_a(&dir);
+        sign_out_for_tests(&dir);
+        assert!(upload_ended(&dir, "game", Err(Error::Msg(SIGNED_OUT.into()))).is_err());
+        assert_eq!(note_of_a(&dir), ("last-synced".into(), Some(NAME.into())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_left_waiting_by_a_sign_out_keeps_the_accounts_sync_point() {
+        let dir = folder("signed-out-waiting");
+        synced_under_a(&dir);
+        sign_out_for_tests(&dir);
+        note_waiting(&dir, "game", "1700000500.zip");
+        assert_eq!(note_of_a(&dir), ("last-synced".into(), Some(NAME.into())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_that_did_not_go_up_waits_for_its_account() {
+        let dir = folder("waiting");
+        synced_under_a(&dir);
+        note_waiting(&dir, "game", "1700000500.zip");
+        assert_eq!(note_of_a(&dir), ("last-synced".into(), Some("1700000500.zip".into())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_account_without_an_id_is_still_signed_in_after_a_sync() {
+        let dir = folder("no-id");
+        let a = sign_in(&dir, "", "first");
+        assert!(still_signed_in_as(&dir, &a, "game"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
