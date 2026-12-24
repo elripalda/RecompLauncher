@@ -6,7 +6,10 @@ tone_instructions: "Plain, short sentences. Name the file and line, say what bre
 reviews:
   profile: chill
   high_level_summary: true
+  # In CodeRabbit's own comment, so the description stays what its author wrote.
+  high_level_summary_in_walkthrough: true
   poem: false
+  in_progress_fortune: false
   review_status: true
   collapse_walkthrough: true
   sequence_diagrams: false
@@ -31,19 +34,37 @@ reviews:
     - "!src-tauri/gen/android/gradlew.bat"
     - "!ui/i18n/**"
     - "!src-tauri/gen/schemas/**"
-    - "!**/package-lock.json"
-    - "!src-tauri/Cargo.lock"
     - "!docs/images/**"
   path_instructions:
     - path: "**/*"
       instructions: |
-        Review against the Review rules in CONTRIBUTING.md and the notes in AGENTS.md. Flag in particular:
-        a workaround instead of the cause (a delay, a retry counter, clearing a cache on one event);
+        Review against the Review rules in CONTRIBUTING.md and the notes in AGENTS.md.
+
+        Comment only on what this pull request adds or makes worse:
+        - Compare with the base branch first. If the code there already behaves that way, or other code
+          here follows the same pattern, leave it out, unless the pull request says it fixes that.
+        - If the description or a code comment says a choice was made on purpose, don't question the
+          choice. Flag it only when it breaks a Review rule, or the code does something else than the text says.
+        - Say what a player does to get there. Leave it out when it takes two unlikely things at once.
+        - Exception to all three: anything that can delete or overwrite a player's saves, game copies,
+          keys or library.json always counts, however old or rare it is.
+
+        Look for these first. They are the bugs that got through before:
+        - A reader that was missed. When a value, error code, event, setting or saved field changes, search
+          for everything else that reads it (ui/app.js, ui/tv.js, ui/phone.js, ui/update-build.js, the core)
+          and name the one that wasn't updated.
+        - Something remembered that isn't refreshed on every path that changes it.
+        - An answer that comes late: by then the account signed out or changed, the game was uninstalled,
+          or a second install, setup or upload started.
+        - Something that runs by itself (an update check, a retry, a sync) and fails the same way each time.
+
+        Also flag: a workaround instead of the cause (a delay, a retry counter, clearing a cache on one event);
         a decision made in two places, or the window (ui/) working out what the core (src-tauri/) decides;
         a special case for one game or recomp id; a guard for a one-time migration;
         a fix that covers one path and not the others (install, update, version switch, move, offline,
         first start, Windows, Linux, macOS, Proton, Android);
-        player-visible text not passed through t()/tf() or missing from ui/i18n/.
+        player-visible text not passed through t()/tf(). Don't look for missing translations: ui/i18n/ is
+        left out of the review, and tests/i18n-missing.test.cjs checks every language file.
     - path: "ui/**"
       instructions: |
         One page runs on Windows, Linux, macOS and Android. Keep Android out of the desktop:
@@ -58,19 +79,32 @@ reviews:
           or html.droid; a new listener, timer or style for Android in a shared file must not run or match
           on a PC.
         - New styles in tv.css or phone.css need a plain fallback for older Android web engines (no color-mix).
-        - The desktop and Big Picture (tv.js) behave the same.
+        - The desktop and Big Picture (tv.js) behave the same. Big Picture is drawn at a fixed size and tv.js
+          scales it to the window, so window media queries don't reach it.
         - Watch for page work on every event (rebuilding a whole page on a download tick), listeners or
           timers that are never removed, and animations kept running while the window is hidden.
     - path: "src-tauri/src/**/*.rs"
       instructions: |
         Android code stays behind #[cfg(target_os = "android")] (or cfg(mobile)); a desktop path must not
         change because of Android work. Flag a shared function that gains an Android-only branch at run
-        time instead of at build time, blocking calls on the async runtime, unwrap()/expect() on data from
-        the network, a player's files or the catalog, and paths built by string joining.
+        time instead of at build time, unwrap()/expect() on data from the network, a player's files or the
+        catalog, and paths built by string joining.
+        - Code that deletes, moves or overwrites: check a folder that also holds other games or the player's
+          own files, a folder reached through a link, and a backup that failed or broke off before it.
+        - A lock taken again while it is held, also through a function it calls: the launcher hangs.
+        - Blocking work: most commands are plain functions under #[tauri::command(async)], which keeps them
+          off the main thread, and reading a small local file there is fine. Flag network calls, hashing,
+          unpacking, walking a whole folder or waiting for a program, and any of these in an async fn.
     - path: "src-tauri/gen/android/**"
       instructions: |
         This is the Android app's own code, written by hand (not generated). Review it like any other code.
         It only runs on Android, so a change here must not need a change in desktop code to keep working.
+    - path: "tests/**"
+      instructions: |
+        A new test has to fail when the fix is taken out. If it only searches the source for a text, ask for
+        one that runs the code and name the function to call. Don't ask for that when the pull request only
+        updates such a line that was there before, or when the code can't run in a test (Kotlin, or Rust
+        that is only built for another system).
     - path: ".github/workflows/**"
       instructions: |
         Every pull request must keep building and testing on Windows, Linux and macOS (ci.yml). Flag
@@ -80,13 +114,27 @@ reviews:
       instructions: |
         Docs are read by players and developers: short, plain sentences. A change to recomplauncher.json
         must update docs/recomplauncher.schema.json and the matching doc in the same pull request.
+        Docs describe the release the pull request ships in: don't ask to call something planned, or to
+        remove a link, because another open pull request brings it.
+  merge_risk_instructions: |
+    High: it can delete or overwrite a player's saves, game copies, keys or library.json; a
+    recomplauncher.json that works today would work differently; it changes how the launcher updates itself.
+    Minimal: only docs, tests, translations or the look of a page.
+  finishing_touches:
+    # Contributors write their own tests; this only adds a checkbox to each review.
+    unit_tests:
+      enabled: false
   tools:
     shellcheck:
       enabled: true
     actionlint:
       enabled: true
+    # Off: CodeRabbit can't download the crates here, so Clippy never got to check anything.
     clippy:
-      enabled: true
+      enabled: false
+    # Off: it runs into its 3-minute limit on ui/tv.js and ui/phone.js.
+    ast-grep:
+      enabled: false
     yamllint:
       enabled: true
     markdownlint:
@@ -99,3 +147,4 @@ knowledge_base:
       - "AGENTS.md"
 chat:
   auto_reply: true
+  art: false
