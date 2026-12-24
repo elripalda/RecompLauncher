@@ -169,7 +169,7 @@ function tvCtx(opts) {
   const c = setUp(opts);
   const same = (x) => x;
   Object.assign(c, {
-    TV: { view: 'library' }, svg: () => '', sharpOf: same, android: () => false, sreqBadge: () => '', savedSoon: () => false, fmtNum: same, easyTag: () => false,
+    TV: { view: 'library' }, svg: () => '', sharpOf: same, android: () => false, savedSoon: () => false, fmtNum: same, easyTag: () => false,
     coverLabelPush: () => '', coverLabel: () => '', pct: () => 0, libApp: (g) => g,
   });
   const lines = ['wideArt', 'gridArt', 'libAppOf'].map((n) => tv.match(new RegExp(`^ {2}const ${n} = .*$`, 'm'))[0]);
