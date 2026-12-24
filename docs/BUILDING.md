@@ -455,6 +455,8 @@ label, so moving a job to a newer runner does not change them. The workflow alon
 - `src-tauri/src/saves.rs` finds where each game saves and keeps copies; `cloud.rs` signs the PC in to a
   RecompStore account and sends copies to it ([LAUNCHER-API.md](LAUNCHER-API.md) has the website's side).
 - `src-tauri/src/tray.rs` is the icon by the clock.
+- `src-tauri/src/closing.rs` decides whether the launcher closes at once, hides or asks first, and
+  `unfinished.rs` lists what closing would cut short; `ui/closing.js` shows the question.
 - `src-tauri/src/profile.rs` reads a recomp's `recomplauncher.json` (examples are in
   [`docs/examples/`](examples)): how to start it with the player's copy and which settings to show.
 - `src-tauri/src/looks.rs` gets ReShade, writes a game's look, and puts ReShade where the game loads it

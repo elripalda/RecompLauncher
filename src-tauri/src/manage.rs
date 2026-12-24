@@ -267,6 +267,42 @@ pub struct Backup {
     pub files: usize,
 }
 
+/// How long a `.part` stays untouched before it counts as broken off. One being written changes all
+/// the time, on this PC or on another that shares the library; a day also covers a drive whose clock
+/// is hours off.
+const BROKEN_OFF: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// A copy of saves while it's being written: under a `.part` name, so it's never listed or restored
+/// before it's whole. It goes when the writing ends, whichever way, unless it got its real name.
+pub(crate) struct Unfinished(pub(crate) PathBuf);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Takes away the `.part` files a copy left in `dir` when the launcher was closed or the PC went off
+/// partway. Nothing shows them, and each can be as big as all the saves.
+pub(crate) fn clear_broken_off(dir: &Path) {
+    for f in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = f.file_name();
+        let ours = name.to_str().and_then(|n| n.strip_suffix(".part")).is_some_and(|n| n.parse::<u64>().is_ok());
+        let untouched = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if ours && untouched.is_some_and(|t| t > BROKEN_OFF) {
+            let _ = fs::remove_file(f.path());
+        }
+    }
+}
+
+/// The copy's zip, whole and on the disk before it gets its real name. Some network drives can't say
+/// a file is on the disk: no reason to go without the copy.
+pub(crate) fn finish_copy(z: zip::ZipWriter<fs::File>) -> Result<(), Error> {
+    let file = z.finish().map_err(|e| Error::Msg(e.to_string()))?;
+    let _ = file.sync_all();
+    Ok(())
+}
+
 /// Zip `files` (paths inside the game's folder `dir`: its saves there, see `saves::files_inside`)
 /// into `<backups>/<when>.zip`, keeping the newest `keep`. None when there are none.
 pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Result<Option<Backup>, Error> {
@@ -277,13 +313,13 @@ pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Res
     fs::create_dir_all(backups)?;
     let when = crate::library::now();
     let file = backups.join(format!("{when}.zip"));
+    clear_broken_off(backups);
+    let part = Unfinished(backups.join(format!("{when}.part")));
     {
-        let mut z = zip::ZipWriter::new(fs::File::create(&file)?);
+        let mut z = zip::ZipWriter::new(fs::File::create(&part.0)?);
         let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for rel in files {
             if SKIP_BACKUP.load(std::sync::atomic::Ordering::Relaxed) {
-                drop(z);
-                let _ = fs::remove_file(&file);
                 return Ok(None);
             }
             let name = rel.to_string_lossy().replace('\\', "/");
@@ -291,8 +327,9 @@ pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Res
             let mut f = fs::File::open(dir.join(rel))?;
             io::copy(&mut f, &mut z)?;
         }
-        z.finish().map_err(|e| Error::Msg(e.to_string()))?;
+        finish_copy(z)?;
     }
+    fs::rename(&part.0, &file)?;
     let mut all = list_backups(backups);
     while all.len() > keep {
         if let Some(old) = all.pop() {
@@ -657,6 +694,66 @@ mod tests {
         let left: Vec<u64> = list_backups(&b).iter().map(|x| x.when).collect();
         assert_eq!(left.len(), 2);
         assert!(!left.contains(&100) && !left.contains(&200));
+    }
+
+    /// A game with one save and one older backup, for a backup that can't be finished.
+    fn game_with_a_backup(name: &str) -> (PathBuf, PathBuf) {
+        let d = tmp(name);
+        let (game, backups) = (d.join("g"), d.join("backups"));
+        fs::create_dir_all(&game).unwrap();
+        fs::create_dir_all(&backups).unwrap();
+        fs::write(game.join("a.sav"), b"progress").unwrap();
+        fs::write(backups.join("100.zip"), b"").unwrap();
+        (game, backups)
+    }
+
+    #[test]
+    fn a_backup_that_breaks_off_is_not_kept_and_the_good_one_stays() {
+        let (game, backups) = game_with_a_backup("broke-off");
+        let files = [PathBuf::from("a.sav"), PathBuf::from("gone.sav")];
+        assert!(backup(&game, &files, &backups, 1).is_err());
+        let left: Vec<u64> = list_backups(&backups).iter().map(|x| x.when).collect();
+        assert_eq!(left, [100]);
+        assert_eq!(fs::read_dir(&backups).unwrap().count(), 1, "nothing half made is left behind");
+    }
+
+    #[test]
+    fn a_finished_backup_holds_every_save() {
+        let (game, backups) = game_with_a_backup("finished");
+        let made = backup(&game, &[PathBuf::from("a.sav")], &backups, 5).unwrap().unwrap();
+        fs::write(game.join("a.sav"), b"later").unwrap();
+        assert_eq!(restore(&made.file, &game).unwrap(), 1);
+        assert_eq!(fs::read(game.join("a.sav")).unwrap(), b"progress");
+        assert!(!backups.join(format!("{}.part", made.when)).exists());
+    }
+
+    /// A file last written this many hours ago.
+    fn written_hours_ago(file: &Path, hours: u64) {
+        fs::write(file, b"half").unwrap();
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 60 * 60);
+        fs::File::options().write(true).open(file).unwrap().set_modified(then).unwrap();
+    }
+
+    #[test]
+    fn only_a_part_nobody_writes_anymore_is_cleared() {
+        let d = tmp("clear-parts");
+        fs::create_dir_all(&d).unwrap();
+        written_hours_ago(&d.join("100.part"), 48);
+        written_hours_ago(&d.join("200.part"), 1);
+        written_hours_ago(&d.join("notes.part"), 48);
+        written_hours_ago(&d.join("100.zip"), 48);
+        clear_broken_off(&d);
+        let mut left: Vec<String> = fs::read_dir(&d).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, ["100.zip", "200.part", "notes.part"]);
+    }
+
+    #[test]
+    fn the_next_backup_clears_one_that_broke_off() {
+        let (game, backups) = game_with_a_backup("next-clears");
+        written_hours_ago(&backups.join("90.part"), 48);
+        backup(&game, &[PathBuf::from("a.sav")], &backups, 5).unwrap();
+        assert!(!backups.join("90.part").exists());
     }
 
     #[test]

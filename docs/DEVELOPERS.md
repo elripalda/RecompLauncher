@@ -96,6 +96,12 @@ through us, and every release you publish reaches players the next time the laun
   and then runs it, and what players start never changes ([Ship one program](#releases), like
   [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
   Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
+- **Everything is in the release file.** The file players download holds the whole game and what
+  its setup step needs, apart from what the player brings, like their copy of the game, updates, DLC
+  or keys. Don't ship only a small launcher that downloads the game after that: the launcher checks
+  and updates the file in your release, and can't do that for files your program fetches itself. Only
+  files you may not ship yourself, like NVIDIA's DLSS files, can be downloaded when they're needed: see
+  [Vendor SDKs the build needs](#vendor-sdks-the-build-needs).
 - **On Linux, one AppImage.** Build it portably, so it runs on older systems too: in a GitHub
   Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK. The launcher unpacks it and
   plays the game from a plain folder (see [AppImages](#appimages)), so it has to run from wherever
@@ -224,8 +230,8 @@ These workarounds keep coming up. Each one breaks something for players, so a re
   one-time move goes stale.
 - **Needing administrator rights for anything.** A recomp is unzip and play, and the launcher never
   asks for them. See [On the player's PC](#on-the-players-pc).
-- **A self-updater or an update check that runs when `RECOMPLAUNCHER=1`.** The launcher installs
-  every release you publish, and a self-update replaces files under it. See
+- **A self-updater, an update check or a game download that runs when `RECOMPLAUNCHER=1`.** The
+  launcher installs every release you publish, and a self-update replaces files under it. See
   [Where your game writes](#where-your-game-writes).
 - **Asking the launcher for a shared BIOS, firmware or key type.** The shared types are a closed
   list, and the launcher never manages or shares BIOS or firmware. Ask for it with an input your
@@ -527,9 +533,10 @@ Which input for which file:
      "formats": [{ "type": "file", "extensions": ["keys"] }] }
    ```
 
-   `"shared": "switch.prod-keys"` / `"switch.title-keys"` in older files still works (read as this
-   input), but new files shouldn't write it. The Wii U common key is still
-   `"shared": "wiiu.common-key"`. See [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
+   The schema no longer accepts the old `"shared": "switch.prod-keys"` / `"switch.title-keys"`.
+   Launchers still read it in files that are out already; change it in your next release. The Wii U
+   common key is still `"shared": "wiiu.common-key"`. See
+   [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
    `exefs` and `romfs`. Never a folder of discs or DLC (see "One file per input" below).
 7. **One other file or folder only your project needs** (a console's firmware folder your setup
@@ -684,7 +691,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 - `into`: the folder inside your release it goes in.
 - `name`: the name it must have there (it's put in under this name, and a file with another name
   is refused).
-- `sha256`: the one known file, checked when it's picked.
+- `sha256`: the one known file, checked when it's picked. Only a file picked for an input with
+  role `update` is checked against it: a folder isn't, and no other role is.
 - `optional`: the game plays without it, so the player can skip it.
 
 ### `start`
@@ -692,7 +700,9 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 - `program`: paths inside your release. Of those in it, the first made for the player's system runs:
   a `.exe`, `.cmd` or `.bat` on Windows, any other (a `.sh`, an AppImage, a Mac app) on Linux and
   Mac. With none for their system, the first one there runs (through Proton on Linux).
-- `args`: always passed. Players can add their own launch options after yours.
+- `args`: always passed. Players can add their own launch options after yours. Your game starts in
+  its program's own folder: for a `program` in a subfolder, write a path to another file of your
+  release as `{install}/...`.
 - `env`: environment variables for your game, written as names and values. Paths fill in like
   everywhere else. Names are letters, digits and `_`; system ones like `PATH` can't be set.
   Players can set their own variables in their launch options (`NAME=value %command%`); theirs
@@ -1442,10 +1452,15 @@ the launcher. For the rest, the player gets a link to the mod's page.
 - `exit_codes`: when your game exits with one of these, the player sees your message instead of
   a crash report. `"ok"` instead of a message: that's how your game closes when it's quit
   normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has the code a
-  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault).
+  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault). A code over 255
+  or below 0 arrives whole only on Windows: Linux and Mac keep its last 8 bits, also for a Windows
+  game played through Proton, so `252968961` comes in as `1` and `-1` as `255`. For codes players
+  should have explained there too, use 1 to 125, and give each its own. Leave out at least 3, 5
+  and 9: a Windows game that crashes can come in as one of them (an access violation,
+  `0xC0000005`, as `5`).
 
 ```json
-"exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
+"exit_codes": { "20": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
 ```
 
 ### `handles_discord_presence`: your own Discord status
@@ -1487,6 +1502,17 @@ picked as in [`start`](#start): the first one made for the player's system.
 
 - The step runs with no window and never asks anything or waits for input: everything it needs
   comes from its arguments and environment.
+- It starts in its program's own folder, not at the top of your release (your game does too). So
+  for a `program` in a subfolder, write a path to another file of your release with `{install}`:
+
+  ```json
+  "prepare": {
+    "program": ["tools/python/python.exe"],
+    "args": ["{install}/tools/setup.py", "--game", "{input:game}"]
+  }
+  ```
+
+  With `"tools/setup.py"`, Python would look in `tools/python/tools` and stop with code 2.
 - Print lines like `progress 0.4 Unpacking menu art` as you go. The number is from 0 to 1 and the
   text after it shows under the step.
 - Print progress lines and errors in UTF-8. The launcher reads what your step prints as UTF-8.

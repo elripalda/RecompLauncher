@@ -75,6 +75,10 @@ pub fn repo_match(cat: &Value, repo: &str) -> Option<String> {
     apps.iter().find(|a| { let ar = s(a, "repo").to_lowercase(); ar == r || ar == forgejo }).map(|a| s(a, "id"))
 }
 
+/// How close a name that's exactly the recomp's is (see `scored`): above any that's only close,
+/// which counts for more the longer it is.
+const SAME_NAME: usize = usize::MAX;
+
 /// Recomps whose names are close to `hints` (a program's name, a folder's name, a Steam name),
 /// best first. A program called Launcher.exe or Game.exe says nothing about which game it is:
 /// those words never match on their own (another launcher's Link's Awakening isn't the OpenGOAL
@@ -91,7 +95,7 @@ fn scored(cat: &Value, hints: &[&str]) -> Vec<(usize, String)> {
         for h in &hints {
             for k in &keys {
                 let sc = if h == k {
-                    100
+                    SAME_NAME
                 } else if (h.starts_with(k.as_str()) || k.starts_with(h.as_str())) && h.len().min(k.len()) >= 6 {
                     50 + h.len().min(k.len())
                 } else {
@@ -125,6 +129,25 @@ pub fn guess(cat: &Value, repo: &str, hints: &[&str]) -> Option<String> {
 /// Up to `n` recomps to offer when it isn't sure which one a game is, best first.
 pub fn guesses(cat: &Value, hints: &[&str], n: usize) -> Vec<String> {
     scored(cat, hints).into_iter().map(|(_, id)| id).take(n).collect()
+}
+
+/// Whether one of `names` is exactly a recomp's, and not only close to it.
+fn same_name(cat: &Value, names: &[&str]) -> bool {
+    scored(cat, names).first().is_some_and(|(score, _)| *score == SAME_NAME)
+}
+
+/// Something found on this PC, matched by its project or its names; None when it's no recomp as far
+/// as can be told. Two recomps with exactly its name: it comes without an id, and the player says
+/// which. Names only close to several don't count, since any ordinary game's can be.
+fn recomp_named(cat: &Value, repo: &str, names: &[&str]) -> Option<Found> {
+    let id = guess(cat, repo, names).unwrap_or_default();
+    let says_so = names.iter().any(|n| n.to_lowercase().contains("recomp"));
+    if id.is_empty() && !says_so && !same_name(cat, names) {
+        return None;
+    }
+    let sure = repo_match(cat, repo).is_some();
+    let near = if sure { vec![] } else { guesses(cat, names, 3) };
+    Some(Found { id, link: project_link(repo), sure, guesses: near, ..Default::default() })
 }
 
 // ---------- where they are ----------
@@ -258,14 +281,8 @@ fn loose_games(cat: &Value) -> Vec<Found> {
         }
         let name = crate::plain::image_title(&image);
         let repo = image_repo(&image);
-        let id = guess(cat, &repo, &[&name, &stem]).unwrap_or_default();
-        let looks = [&name, &stem].iter().any(|s| s.to_lowercase().contains("recomp"));
-        if id.is_empty() && !looks {
-            continue;
-        }
-        let sure = repo_match(cat, &repo).is_some();
-        let near = if sure { vec![] } else { guesses(cat, &[&name, &stem], 3) };
-        out.push(Found { id, name, path, exe: rel, from: "appimage".into(), link: project_link(&repo), sure, guesses: near, ..Default::default() });
+        let Some(found) = recomp_named(cat, &repo, &[&name, &stem]) else { continue };
+        out.push(Found { name, path, exe: rel, from: "appimage".into(), ..found });
     }
     out
 }
@@ -464,12 +481,16 @@ fn from_library(cat: &Value, root: &Path, os: &str) -> Vec<Found> {
             continue;
         }
         let folder = e.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let stem = e.exe.as_ref().and_then(|x| x.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let hints = [e.name.as_str(), folder.as_str(), stem.as_str()];
-        let sure = repo_match(cat, &e.repo);
-        let id = sure.clone().or_else(|| guess(cat, "", &hints)).unwrap_or_default();
-        let near = if sure.is_some() { vec![] } else { guesses(cat, &hints, 3) };
+        let stem = |p: Option<&PathBuf>| p.and_then(|x| x.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let noted = stem(e.exe.as_ref());
         let exe = if e.installed { e.exe.or_else(|| install::find_exe(&e.path, os, &[&e.name])) } else { None };
+        let program = stem(exe.as_ref());
+        let hints = [e.name.as_str(), folder.as_str(), noted.as_str(), program.as_str()];
+        let sure = repo_match(cat, &e.repo);
+        // A program found in the folder is only asked when the rest gives no answer: a fork often
+        // keeps the original's program name.
+        let id = sure.clone().or_else(|| guess(cat, "", &hints[..3])).or_else(|| guess(cat, "", &hints)).unwrap_or_default();
+        let near = if sure.is_some() { vec![] } else { guesses(cat, &hints, 3) };
         out.push(Found {
             id,
             name: e.name,
@@ -486,6 +507,18 @@ fn from_library(cat: &Value, root: &Path, os: &str) -> Vec<Found> {
         });
     }
     out
+}
+
+/// Whether a game in another launcher's list is on this PC and a recomp, as far as can be told. Two
+/// recomps with exactly its name count too, as in `recomp_named`: the player says which.
+fn recomp_here(cat: &Value, f: &Found) -> bool {
+    if f.missing {
+        return false;
+    }
+    let says_so = f.name.to_lowercase().contains("recomp") || f.link.to_lowercase().contains("recomp");
+    let folder = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let stem = f.exe.as_ref().and_then(|e| e.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    !f.id.is_empty() || says_so || same_name(cat, &[&f.name, &folder, &stem])
 }
 
 /// A program and the folder that holds the game: the start folder when the program is inside it,
@@ -531,8 +564,7 @@ fn scan(cat: &Value, every: bool, libs: &[PathBuf], have: &[Installed]) -> Vec<F
     let mut out: Vec<Found> = vec![];
     for root in library_roots() {
         for f in from_library(cat, &root, os) {
-            let looks = f.name.to_lowercase().contains("recomp") || f.link.to_lowercase().contains("recomp");
-            if !every && (f.missing || f.id.is_empty() && !looks) {
+            if !every && !recomp_here(cat, &f) {
                 continue;
             }
             if out.iter().any(|o| o.path == f.path) {
@@ -554,14 +586,8 @@ fn scan(cat: &Value, every: bool, libs: &[PathBuf], have: &[Installed]) -> Vec<F
         let folder = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let stem = exe.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let repo = read_repo(&path);
-        let id = guess(cat, &repo, &[&name, &stem, &folder]).unwrap_or_default();
-        let looks = [&name, &stem, &folder].iter().any(|s| s.to_lowercase().contains("recomp"));
-        if id.is_empty() && !looks {
-            continue;
-        }
-        let sure = repo_match(cat, &repo).is_some();
-        let near = if sure { vec![] } else { guesses(cat, &[&name, &stem, &folder], 3) };
-        out.push(Found { id, name, path, exe: rel, tag: String::new(), from: "steam".into(), have: false, link: project_link(&repo), sure, guesses: near, ..Default::default() });
+        let Some(found) = recomp_named(cat, &repo, &[&name, &stem, &folder]) else { continue };
+        out.push(Found { name, path, exe: rel, from: "steam".into(), ..found });
     }
     #[cfg(target_os = "linux")]
     for f in loose_games(cat) {
@@ -603,14 +629,26 @@ async fn look_for_games(st: &App, every: bool) -> Res<Vec<Found>> {
     Ok(found)
 }
 
+/// The closest recomps to pick from, for each one in a picked folder that it isn't sure about.
+fn offer_closest(cat: &Value, found: &mut [Found]) {
+    for f in found.iter_mut().filter(|f| !f.sure && f.guesses.is_empty()) {
+        let stem = f.exe.as_ref().and_then(|e| e.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        f.guesses = guesses(cat, &[&f.name, &stem], 3);
+    }
+}
+
 /// Settings → Bring Your Games, a folder the player picked: another launcher's whole list when it's
 /// that launcher's folder, otherwise what's in the folder.
 #[tauri::command(async)]
 pub async fn migrate_pick(st: State<'_, App>, path: String) -> Res<Vec<Found>> {
     let p = PathBuf::from(&path);
     let root = if is_library(&p) { Some(p.clone()) } else { p.parent().filter(|d| is_library(d)).map(Path::to_path_buf) };
-    let Some(root) = root else { return adopt_pick(st, path).await };
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
+    let Some(root) = root else {
+        let mut found = adopt_pick(st, path).await?;
+        offer_closest(&cat, &mut found);
+        return Ok(found);
+    };
     let os = crate::assets::os_now();
     let mut found = tokio::task::spawn_blocking(move || from_library(&cat, &root, os)).await.map_err(|e| Error::Msg(e.to_string()))?;
     let have: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
@@ -858,10 +896,8 @@ fn through_proton(asked: bool, game: &Path, exe: Option<&Path>, libs: &[PathBuf]
     asked || (os == "linux" && ours && exe.is_some_and(crate::proton::is_windows_program))
 }
 
-/// Add them to the Library where they are. -> the ones added. (Moving them is move_game, after.)
-#[tauri::command(async)]
-pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Installed>> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
+/// The ones the catalog knows, into the Library. -> the ones added, and the ones it doesn't know.
+fn add_known(st: &App, cat: &Value, items: Vec<Adopt>) -> (Vec<Installed>, Vec<Adopt>) {
     let os = crate::assets::os_now();
     let mut added = vec![];
     // Ones the launcher doesn't know: added as the player's own games (they play, but don't update).
@@ -896,6 +932,7 @@ pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Install
                 // Played somewhere else before: its setup, if it has one, already ran.
                 setup_checked: true,
                 files_in_place: true,
+                mode: crate::brought_in_mode(&l.settings.ui, &it.id),
                 exe_rules: install::EXE_RULES,
                 proton,
                 ..Default::default()
@@ -904,6 +941,14 @@ pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Install
             added.push(g);
         }
     }
+    (added, unknown)
+}
+
+/// Add them to the Library where they are. -> the ones added. (Moving them is move_game, after.)
+#[tauri::command(async)]
+pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Installed>> {
+    let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
+    let (added, unknown) = add_known(&st, &cat, items);
     st.save();
     // On Linux a game plays only from a plain folder: one that's an AppImage is unpacked into the
     // Recomp Library now, and the player's AppImage stays where it is. One that won't unpack isn't
@@ -1144,7 +1189,39 @@ mod tests {
     }
 
     use super::*;
+    use crate::library::{Library, SetupMode};
     use serde_json::json;
+
+    /// Who sets up the game `hopper`, brought in from its folder with these settings of the window's.
+    fn brought_in_hopper(name: &str, ui: Value) -> SetupMode {
+        let d = std::env::temp_dir().join(format!("rl-brought-in-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Hopper")).unwrap();
+        let mut lib = Library::default();
+        lib.settings.ui = ui;
+        let st = crate::tests::app_in(&d, lib);
+        let cat = json!({ "apps": [{ "id": "hopper", "name": "Hopper", "repo": "someone/hopper" }] });
+        let item = Adopt { id: "hopper".into(), path: d.join("Hopper"), exe: None, tag: "v1".into(), proton: false };
+        add_known(&st, &cat, vec![item]);
+        let mode = st.lib.lock().unwrap().installed["hopper"].mode;
+        mode
+    }
+
+    #[test]
+    fn a_game_brought_in_with_easy_setup_off_is_the_players_to_set_up() {
+        assert_eq!(brought_in_hopper("all", json!({ "easy_skip_all": true })), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_brought_in_with_its_own_skip_tick_is_the_players_to_set_up() {
+        assert_eq!(brought_in_hopper("tick", json!({ "easy_skip": ["hopper"] })), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_brought_in_with_easy_setup_on_is_set_up_for_the_player() {
+        let ui = json!({ "easy_skip_all": false, "easy_skip": ["skyracer"] });
+        assert_eq!(brought_in_hopper("on", ui), SetupMode::Easy);
+    }
 
     #[test]
     fn a_desktop_file_names_the_appimage_it_starts() {
@@ -1627,6 +1704,98 @@ mod tests {
         assert_eq!(repo_match(&c, "https://gitlab.com/group/cave-quest/"), Some("cavequest".into()));
         assert_eq!(repo_match(&c, "https://github.com/dev-a/SkyRacerRecomp.git"), Some("skyracer".into()));
         assert_eq!(repo_match(&c, ""), None);
+    }
+
+    /// Two projects of the same name, as a fork that kept it is listed beside the original.
+    fn same_name_cat() -> Value {
+        json!({"apps": [
+            {"id": "skyracer", "name": "Sky Racer Recompiled", "repo": "dev-a/SkyRacer"},
+            {"id": "skyracer-plus", "name": "Sky Racer Plus", "repo": "dev-b/SkyRacer"},
+        ]})
+    }
+
+    #[test]
+    fn a_game_two_recomps_have_the_name_of_is_kept_for_the_player_to_pick() {
+        let found = recomp_named(&same_name_cat(), "", &["SkyRacer", "skyracer-linux"]).unwrap();
+        assert_eq!(found.id, "");
+        assert_eq!(found.guesses, ["skyracer", "skyracer-plus"]);
+    }
+
+    #[test]
+    fn a_game_whose_project_says_which_one_it_is_needs_no_pick() {
+        let found = recomp_named(&same_name_cat(), "dev-b/SkyRacer", &["SkyRacer"]).unwrap();
+        assert_eq!((found.id.as_str(), found.sure, found.guesses.len()), ("skyracer-plus", true, 0));
+    }
+
+    #[test]
+    fn an_ordinary_game_only_close_to_several_recomps_is_left_out() {
+        let c = plain_cat();
+        assert_eq!(guesses(&c, &["Sky Rac"], 3).len(), 2);
+        assert_eq!(recomp_named(&c, "", &["Sky Rac"]), None);
+        assert_eq!(recomp_named(&c, "", &["Photo Studio"]), None);
+    }
+
+    #[test]
+    fn a_long_name_only_close_to_several_recomps_is_left_out() {
+        let c = json!({"apps": [
+            {"id": "boat-one", "name": "The Little Paper Boat That Once Crossed the Seven Quiet Seas Again"},
+            {"id": "boat-two", "name": "The Little Paper Boat That Once Crossed the Seven Quiet Seas Twice"},
+        ]});
+        // Long enough that a score with a fixed top would take it for the same name.
+        let game = "The Little Paper Boat That Once Crossed the Seven Quiet Seas";
+        assert_eq!(norm(game).len(), 50);
+        assert_eq!(guesses(&c, &[game], 3).len(), 2);
+        assert_eq!(recomp_named(&c, "", &[game]), None);
+    }
+
+    #[test]
+    fn another_launchers_game_two_recomps_have_the_name_of_is_kept_for_the_player_to_pick() {
+        let d = other_library("tie");
+        std::fs::write(d.join("apps.json"), r#"{"apps":[{"name":"SkyRacer","repository":"","folderName":"MyRacer"}]}"#).unwrap();
+        let found = from_library(&same_name_cat(), &d, "windows");
+        assert_eq!(found[0].id, "");
+        assert!(recomp_here(&same_name_cat(), &found[0]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_launchers_game_is_matched_by_the_program_found_in_its_folder() {
+        let d = other_library("program");
+        std::fs::write(d.join("apps.json"), r#"{"apps":[{"name":"My Racer","repository":"","folderName":"MyRacer"}]}"#).unwrap();
+        let found = from_library(&plain_cat(), &d, "windows");
+        assert_eq!(found[0].exe.as_deref(), Some(Path::new("SkyRacer.exe")));
+        assert_eq!(found[0].id, "skyracer");
+        assert_eq!(found[0].guesses, ["skyracer", "skyracerdx"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_fork_that_kept_the_originals_program_name_keeps_its_own_listing() {
+        let d = other_library("fork");
+        std::fs::write(d.join("apps.json"), r#"{"apps":[{"name":"Sky Racer DX","repository":"","folderName":"MyRacer"}]}"#).unwrap();
+        let found = from_library(&plain_cat(), &d, "windows");
+        assert_eq!(found[0].exe.as_deref(), Some(Path::new("SkyRacer.exe")));
+        assert_eq!(found[0].id, "skyracerdx");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_launchers_ordinary_game_only_close_to_several_recomps_is_left_out() {
+        let game = Found { name: "Sky Rac".into(), path: "Apps/SkyRac".into(), exe: Some("play.exe".into()), ..Default::default() };
+        assert!(!recomp_here(&plain_cat(), &game));
+    }
+
+    #[test]
+    fn a_game_that_says_its_a_recomp_is_kept_though_none_is_listed() {
+        let found = recomp_named(&plain_cat(), "", &["Homebrew Recomp"]).unwrap();
+        assert_eq!((found.id.as_str(), found.guesses.len()), ("", 0));
+    }
+
+    #[test]
+    fn a_picked_folder_offers_the_recomps_with_its_name() {
+        let mut found = [Found { name: "SkyRacer".into(), from: "folder".into(), ..Default::default() }];
+        offer_closest(&same_name_cat(), &mut found);
+        assert_eq!(found[0].guesses, ["skyracer", "skyracer-plus"]);
     }
 
     #[test]

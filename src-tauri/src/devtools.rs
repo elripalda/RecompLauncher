@@ -2,7 +2,7 @@
 //! folder stays theirs), check its recomplauncher.json and see what the launcher makes of it, and
 //! write a starter file to begin from.
 
-use crate::library::Installed;
+use crate::library::{Installed, SetupMode};
 use crate::{catalog, install, profile, App, Error, Res};
 use serde::Serialize;
 use serde_json::Value;
@@ -228,6 +228,7 @@ fn add_image_record(st: &App, image: &Path) -> Res<String> {
         installed_at: now(),
         updated_at: now(),
         local: true,
+        mode: crate::brought_in_mode(&l.settings.ui, &id),
         ..Default::default()
     };
     l.put(&id, g);
@@ -257,6 +258,8 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
         id = format!("{base}-{n}");
         n += 1;
     }
+    // Easy Setup stays on for a developer's build, whatever Settings says: they're trying it out.
+    let mode = if tag == "own" { crate::brought_in_mode(&l.settings.ui, &id) } else { SetupMode::Easy };
     let g = Installed {
         id: id.clone(),
         name,
@@ -270,6 +273,7 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
         installed_at: now(),
         updated_at: now(),
         local: true,
+        mode,
         ..Default::default()
     };
     l.put(&id, g);
@@ -508,6 +512,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
             Err(why) => items.push(err("Invalid named setup inputs", why)),
         }
     }
+    items.extend(unread_sha256(p));
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
         Some(s) if s.program.is_empty() => items.push(err("\"start.program\" is empty", "List the path of your program, from the top of your release.")),
@@ -813,6 +818,20 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
     out
 }
 
+/// An input's sha256 that nothing reads: only a file picked for an update is checked against one
+/// (take_pick), so an update that takes nothing but a folder never is. The older `game` block's update
+/// counts as well.
+fn unread_sha256(p: &profile::Profile) -> Option<Item> {
+    let mut p = p.clone();
+    p.lift_game();
+    let checked = |i: &crate::inputs::Input| i.role == "update" && i.as_extra().wants_file();
+    let unread: Vec<String> = p.inputs.iter().filter(|i| !i.sha256.is_empty() && !checked(i)).map(|i| format!("\"{}\"", i.id)).collect();
+    if unread.is_empty() {
+        return None;
+    }
+    Some(warn(format!("\"sha256\" isn't checked on {}", unread.join(", ")), "Only a file picked for an input with role \"update\" is checked against it, never a folder. For a copy of a game, \"dumps\" says whether it's a known one."))
+}
+
 /// prepare.version: ignored now. Every new release builds again by itself.
 fn version_item(v: &str) -> Option<Item> {
     if v.is_empty() {
@@ -901,7 +920,44 @@ pub fn is_local(st: &App, id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::{add_folder, SetupMode};
+    use crate::library::Library;
     use std::path::PathBuf;
+
+    /// Who sets up a game folder added as `tag`, with these settings of the window's.
+    fn added_mode(name: &str, tag: &str, ui: serde_json::Value) -> SetupMode {
+        let d = std::env::temp_dir().join(format!("rl-devtools-mode-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Hopper")).unwrap();
+        let mut lib = Library::default();
+        lib.settings.ui = ui;
+        let st = crate::tests::app_in(&d, lib);
+        add_folder(&st, d.join("Hopper").to_string_lossy().to_string(), None, tag).unwrap().mode
+    }
+
+    #[test]
+    fn a_game_the_player_added_with_easy_setup_off_is_theirs_to_set_up() {
+        let ui = serde_json::json!({ "easy_skip_all": true });
+        assert_eq!(added_mode("own-off", "own", ui), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_the_player_added_with_its_own_skip_tick_is_theirs_to_set_up() {
+        let ui = serde_json::json!({ "easy_skip": ["own-hopper"] });
+        assert_eq!(added_mode("own-tick", "own", ui), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_the_player_added_with_easy_setup_on_is_set_up_for_them() {
+        let ui = serde_json::json!({ "easy_skip_all": false });
+        assert_eq!(added_mode("own-on", "own", ui), SetupMode::Easy);
+    }
+
+    #[test]
+    fn a_developers_build_keeps_easy_setup_to_try_it() {
+        let ui = serde_json::json!({ "easy_skip_all": true });
+        assert_eq!(added_mode("local", "local", ui), SetupMode::Easy);
+    }
 
     /// A game folder that is an unpacked AppImage like mkw-recomp's: AppRun with the program beside it.
     fn unpacked(name: &str) -> PathBuf {
@@ -1156,6 +1212,34 @@ mod tests {
         assert_eq!(super::check_item(&c).level, "ok");
     }
 
+    fn unread_sha256_of(manifest: serde_json::Value) -> Option<super::Item> {
+        super::unread_sha256(&serde_json::from_value(manifest).unwrap())
+    }
+
+    #[test]
+    fn a_sha256_nothing_reads_is_said() {
+        let sha = "a".repeat(64);
+        let input = |role: &str, sha: &str| serde_json::json!({ "id": role, "label": role, "role": role, "sha256": sha });
+        let item = unread_sha256_of(serde_json::json!({ "inputs": [input("update", &sha), input("dlc", &sha), input("game", "")] })).unwrap();
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("\"dlc\"") && !item.text.contains("\"update\""), "{}", item.text);
+        assert!(unread_sha256_of(serde_json::json!({ "inputs": [input("update", &sha), input("dlc", "")] })).is_none());
+    }
+
+    #[test]
+    fn a_sha256_on_an_update_that_only_takes_a_folder_is_said() {
+        let update = |formats: serde_json::Value| serde_json::json!({ "inputs": [{ "id": "update", "label": "Update", "role": "update", "sha256": "a".repeat(64), "formats": formats }] });
+        assert!(unread_sha256_of(update(serde_json::json!([{ "type": "folder" }]))).is_some());
+        assert!(unread_sha256_of(update(serde_json::json!([{ "type": "file" }, { "type": "folder" }]))).is_none());
+    }
+
+    #[test]
+    fn a_sha256_on_the_older_game_blocks_folder_update_is_said() {
+        let update = |accepts: &str| serde_json::json!({ "game": { "kind": "iso", "update": { "label": "Update", "accepts": accepts, "sha256": "a".repeat(64) } } });
+        assert!(unread_sha256_of(update("folder")).is_some());
+        assert!(unread_sha256_of(update("file")).is_none());
+    }
+
     #[test]
     fn the_setup_steps_version_is_said_to_be_ignored() {
         assert!(super::version_item("").is_none());
@@ -1273,12 +1357,11 @@ mod tests {
         let s = schema();
         let input = &s["properties"]["inputs"]["items"]["properties"];
         let list = |v: &Value| v["enum"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_string).collect::<std::collections::BTreeSet<_>>();
-        // The shared types this launcher keeps, plus the Switch keys older files still write (read
-        // as a file picked per game), so those files keep passing the schema.
+        // Only the shared types this launcher keeps. It still reads the old Switch key names in files
+        // that are out already, but no new file may write them.
         let shared: std::collections::BTreeSet<String> = ["wiiu.common-key"]
             .iter()
             .filter(|k| crate::inputs::key_name(k).is_some())
-            .chain(crate::inputs::SWITCH_KEYS.iter())
             .map(|k| k.to_string())
             .chain([crate::dlss::SHARED.to_string()])
             .collect();
