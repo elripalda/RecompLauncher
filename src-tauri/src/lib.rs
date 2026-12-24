@@ -19537,7 +19537,8 @@ mod prepare_env_tests {
     fn windows_step(name: &str, step: &str) -> (String, String, String) {
         let dir = std::env::temp_dir().join(format!("rl-windows-step-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let umu = format!("#!/bin/sh\necho \"WARNING: Executable not found: $1\" >&2\necho 'Proton: launching' >&2\ncase \"$1\" in Z:*) {step};; esac\necho 'ntsync: up and running.' >&2\nexit 1\n");
+        // printf, because some shells' echo reads the \r of Z:\tmp\rl-... as a line return.
+        let umu = format!("#!/bin/sh\nprintf 'WARNING: Executable not found: %s\\n' \"$1\" >&2\necho 'Proton: launching' >&2\ncase \"$1\" in Z:*) {step};; esac\necho 'ntsync: up and running.' >&2\nexit 1\n");
         step_named(&dir, "umu-run", &umu);
         // The runner is found by PATH and HOME, so it runs in a process of its own.
         let out = std::process::Command::new(std::env::current_exe().unwrap())
