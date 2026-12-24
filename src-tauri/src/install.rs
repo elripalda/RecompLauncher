@@ -1722,7 +1722,7 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
                 }
                 continue;
             }
-            let windows_script = os == "windows" && is_script(&p);
+            let windows_script = os == "windows" && is_script(&p) && !mac_metadata(&p);
             if !windows_script && !is_program(&p, os) {
                 continue;
             }
@@ -2151,6 +2151,16 @@ mod tests {
         put(&d.join("Game-setup.exe"), 1_000_000);
         mac_metadata_beside(&d.join("Game-setup.exe"));
         assert_eq!(find_installer(&d), Some(PathBuf::from("Game-setup.exe")));
+    }
+
+    #[test]
+    fn a_macs_metadata_file_is_never_the_start_script() {
+        let d = tmp("appledouble-script");
+        put(&d.join("Play Hopper.bat"), 200);
+        mac_metadata_beside(&d.join("Play Hopper.bat"));
+        let Programs::Weighed(found) = programs(&d, "windows", &["Hopper"]) else { panic!("no programs weighed") };
+        let found: Vec<PathBuf> = found.into_iter().map(|c| c.rel).collect();
+        assert_eq!(found, [PathBuf::from("Play Hopper.bat")]);
     }
 
     #[test]
