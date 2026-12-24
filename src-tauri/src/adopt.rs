@@ -1690,6 +1690,20 @@ mod tests {
     }
 
     #[test]
+    fn a_game_found_in_the_library_with_easy_setup_off_is_the_players_to_set_up() {
+        let lib = Lib::new("own");
+        lib.game("skyracer", "SkyRacer.exe");
+        let found = lib.pick("windows").unwrap().remove(0);
+        let mut state = Library::default();
+        state.settings.library_dir = lib.0.clone();
+        state.settings.ui = json!({ "easy_skip_all": true });
+        let st = crate::tests::app_in(&lib.0, state);
+        let item = Adopt { id: found.id, path: found.path, exe: found.exe, tag: found.tag, proton: false };
+        let (added, _) = add_known(&st, &plain_cat(), vec![item]);
+        assert_eq!(added[0].mode, SetupMode::Own);
+    }
+
+    #[test]
     fn close_names_are_offered_best_first() {
         let c = plain_cat();
         // The exact name first, then the close one.
