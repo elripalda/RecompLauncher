@@ -9364,8 +9364,13 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // An update the site found crashing for a lot of players: asked once, the player decides.
   const badNext = updating && !anyway && badVersion(byId(id), S.updates[id]);
   if (badNext) {
-    const v = await ask(t('This Update Is Crashing a Lot'), `<p>${esc(badNext.note || tf('{version} is crashing for a lot of players. The version you have keeps working.', { version: S.updates[id] }))}</p>`,
-      [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }]);
+    const title = t('This Update Is Crashing a Lot');
+    // Which game it's about: Update All can ask for several, one after the other.
+    const name = esc(libApp(S.library[id]).name);
+    const why = esc(badNext.note || tf('{version} is crashing for a lot of players. The version you have keeps working.', { version: S.updates[id] }));
+    const tvHead = `<h3>${esc(title)}</h3><p class="tv-sreq-p"><b>${name}</b></p><p class="tv-sreq-p">${why}</p>`;
+    const v = await ask(title, `<p><b>${name}</b></p><p>${why}</p>`,
+      [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }], false, tvHead);
     if (v !== 'go') return;
   }
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
@@ -9394,6 +9399,18 @@ function updateGame(id) {
     S.updStarting.delete(id);
     pumpUpdates();
   });
+}
+// What Update All starts, the desktop's and Big Picture's: every update that's ready, except for a
+// game that's running or being uninstalled.
+function updatesForAll() {
+  const busy = (id) => S.jobs[id] || S.running.has(id) || S.uninstalling.has(parentId(id)) || (S.paused || {})[id];
+  return Object.keys(S.updates).filter((id) => S.library[id] && !busy(id));
+}
+// Starts them (downloads wait their turn). Returns the games it started.
+function updateAllGames() {
+  const ids = updatesForAll();
+  for (const id of ids) updateGame(id);
+  return ids;
 }
 // What each download was started with, so Resume carries on with the same version and folder.
 function dlArgs(id, args) { (S.dlArgs = S.dlArgs || {})[id] = args; }
@@ -11873,9 +11890,7 @@ async function act(el, e) {
     case 'pin': { const p = (S.settings.ui || {}).pins || []; const on = p.includes(id); await saveUi({ pins: on ? p.filter((x) => x !== id) : [...p, id] }); return toast(on ? t('Unpinned.') : t('Pinned to the sidebar.')); }
     case 'fav': { const f = (S.settings.ui || {}).favs || []; const on = f.includes(id); await saveUi({ favs: on ? f.filter((x) => x !== id) : [...f, id] }); toast(on ? t('Removed from Favorites.') : t('Added to Favorites.')); return render(true); }
     case 'update-all': {
-      // Every game with an update, one after another (downloads wait their turn).
-      const ids = Object.keys(S.updates).filter((x) => S.library[x] && !S.running.has(x) && !S.jobs[x] && !(S.paused || {})[x]);
-      for (const x of ids) updateGame(x);
+      const ids = updateAllGames();
       if (ids.length) toast(updatingLine(ids));
       return;
     }
@@ -12042,7 +12057,6 @@ async function act(el, e) {
     case 'goback': return startInstall(id, undefined, el.dataset.tag);
     case 'wine-tools': return wineTools();
     case 'have-it': return haveIt(id);
-    case 'update-all': for (const u of Object.keys(S.updates)) if (S.library[u] && !S.jobs[u] && !S.running.has(u) && !(S.paused || {})[u]) updateGame(u); return;
     case 'cancel': return cancelDownload(id);
     case 'dl-pause': return invoke('pause', { id });
     case 'dl-pause-all': return pauseAll();

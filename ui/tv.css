@@ -202,6 +202,46 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-gridwrap.swap .tv-cell:nth-child(2){animation-delay:.03s}.tv-gridwrap.swap .tv-cell:nth-child(3){animation-delay:.06s}.tv-gridwrap.swap .tv-cell:nth-child(4){animation-delay:.09s}.tv-gridwrap.swap .tv-cell:nth-child(5){animation-delay:.12s}.tv-gridwrap.swap .tv-cell:nth-child(6){animation-delay:.15s}.tv-gridwrap.swap .tv-cell:nth-child(7){animation-delay:.18s}.tv-gridwrap.swap .tv-cell:nth-child(n+8){animation-delay:.21s}
 .tv-empty{font-size:22px;color:var(--tvmuted,#a7b3c4);margin:10px 0}
 .tv-rowview.chips{padding-top:6px;padding-bottom:22px}
+/* Downloads: parts with a heading and a count, and rows with the game's wide picture (460 x 215, the
+   Grid picture's shape) filling their left end. */
+.tv-dl{--row:124px;position:relative}
+.tv-dl.low{--row:108px}
+.tv-dl .tv-head{margin-bottom:14px}
+.tv-dl .tv-chk{position:absolute;right:0;top:20px;margin:0}
+.tv-dlh{display:flex;align-items:center;gap:14px;min-height:56px;margin:22px 0 12px}
+.tv-dl.low .tv-dlh{margin:14px 0 8px}
+.tv-dlh h3{margin:0;font:700 semi-expanded 27px Archivo,sans-serif;letter-spacing:-.01em}
+.tv-dlh .n{font-size:22px;font-weight:600;color:var(--tvdim,#8f9cb0)}
+.tv-dlh .tv-chip{margin-left:auto}
+.tv-dl .tv-list{max-width:none}
+.tv-dl.low .tv-list{gap:10px}
+.tv-item.tv-dlrow{height:var(--row);min-height:0;padding:0 30px 0 0;gap:28px;font-size:27px;border-radius:12px;overflow:hidden}
+.tv-item.tv-dlrow .k small{font-size:20px}
+.tv-dlrow .nm{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tv-dlrow .gs-new{color:var(--acc,#34F2E8);font-weight:700}
+.tv-dlpic{position:relative;flex:none;align-self:stretch;aspect-ratio:460/215;overflow:hidden;background:var(--tvcard)}
+.tv-dlrow .tv-dlpic>img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:none}
+.tv-dlrow .tv-dlpic.tall img:not(.soft),.tv-dlrow .tv-dlpic .mark{object-fit:contain}
+.tv-dlrow .tv-dlpic .mark{inset:22% 0;height:56%}
+.tv-dlrow .tv-dlpic .soft{inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);filter:blur(12px) brightness(.6)}
+body.cpu-draw .tv-dlrow .tv-dlpic .soft{display:none}
+.tv-item.tv-dlrow .prog{width:min(620px,42%)}
+.tv-dlrow .prog .lbl{font-size:18px}
+.tv-dlrow .tv-btn{height:60px;min-width:172px;padding:0 24px;justify-content:center;gap:12px;font-size:22px}
+.tv-item.tv-dlrow:not(.f) .tv-btn .glyph{display:none}
+.tv-past{margin-top:36px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.12)}
+.tv-past .tv-dlh{margin:12px 0 4px}
+.tv-past .tv-dlh h3{font-size:22px;color:var(--tvmuted,#a7b3c4)}
+.tv-past .tv-dlh .n{display:none}
+.tv-past .tv-list{gap:6px}
+.tv-item.tv-dlrow.past{height:72px;gap:22px;font-size:21px;color:var(--tvsoft,#c9d3e0)}
+.tv-item.tv-dlrow.past .k small{font-size:18px}
+.tv-item.tv-dlrow.past:not(.f){background:none;border-color:transparent}
+.tv-item.tv-dlrow.past:not(.f) .tv-dlpic{opacity:.6}
+.tv-dlrow.past .tv-dlpic{border-radius:8px}
+.tv-dlrow.past .gs-new{color:inherit;font-weight:inherit}
+.tv-dlrow .when{flex:none;font-size:18px;font-weight:500;color:var(--tvmuted,#a7b3c4)}
+.tv-dlrow .when::first-letter{text-transform:uppercase}
 /* The filter chips stop before the page's scroll rail on the right, instead of running under it. */
 .tv-rowview.chips{clip-path:inset(-20px calc(var(--sx,96px) - 40px) -20px 0)}
 .tv-chips{gap:10px}

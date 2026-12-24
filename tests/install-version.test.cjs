@@ -38,7 +38,7 @@ test('an update installs the version on offer by name', () => {
 
 test('automatic updates, Update All and the Update buttons all go through updateGame', () => {
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
-  assert.match(app, /for \(const x of ids\) updateGame\(x\);/);
+  assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
   assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\);/);
   assert.match(tv, /run: \(\) => updateGame\(id\)/);
 });
@@ -151,4 +151,20 @@ test('picking the build of a first install keeps its version and folder', () => 
   const args = pickedInstall((S) => { S.dlArgs.longshot = { id: 'longshot', dir: 'D:/Games', tag: 'nightly-681' }; });
   assert.equal(args.tag, 'nightly-681');
   assert.equal(args.dir, 'D:/Games');
+});
+
+test('the question about a crashing update names its game above the text, also with a note of the store', async () => {
+  const asked = [];
+  const c = context({
+    subOf: () => '', gamesOf: () => [], hasGames: () => false, byId: () => null, libApp: (g) => g,
+    badVersion: () => ({ note: 'It stops at the title screen.' }),
+    ask: async (title, text, buttons, cards, tvHead) => { asked.push(text, tvHead); return null; },
+  });
+  c.S.library.longshot = { id: 'longshot', name: 'Longshot' };
+  c.S.updates.longshot = 'v2';
+  c.S.running = new Set();
+  vm.runInContext(fn('startInstall'), c);
+  await c.startInstall('longshot', undefined, 'v2');
+  assert.equal(asked.length, 2);
+  for (const text of asked) assert.match(text, /<b>Longshot<\/b><\/p><p[^>]*>It stops at the title screen\.</);
 });
