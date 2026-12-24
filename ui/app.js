@@ -11097,7 +11097,7 @@ async function crashModal(p) {
   // says what it does next: in "Cannot open game.iso for reading as a disc image" it's what failed, and
   // in "Cannot open game.iso - loading as a disc image failed" and "Cannot open game.iso (reading as a
   // disc image)" too.
-  const TRIES_NEXT = /(?:[,;.—-] |\((?!(?:opening|loading|reading) as (?!is\b))|\bso )(?!(?:[\w']+ ){0,3}error\b|.{0,60}\bfail(?:ed|s|ure)?\b)(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b/i;
+  const TRIES_NEXT = /(?:[,;.—-] |\((?!(?:opening|loading|reading) as (?:an? )?(?:[\w-]+ )?(?:disc|disk|iso|rom|image)\b)|\bso )(?!(?:[\w']+ ){0,3}error\b|.{0,60}\bfail(?:ed|s|ure)?\b)(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b/i;
   const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l) && !TRIES_NEXT.test(l)).join('\n');
   // What a line about a disc, a dump or a setup can be about instead of the copy: what the game makes
   // itself, mods, another kind of dump, the PC. Blaming the copy for one of those is worse than

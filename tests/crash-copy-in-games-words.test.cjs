@@ -247,6 +247,7 @@ test('a file it goes on with as something else isn\'t why it stopped', async () 
     'Loading harbor.bin failed, trying it as a folder (last error: 2)',
     'This disc is not the version this port is built for (loading it as is)',
     'Cannot open game.iso (loading as is)',
+    'harbor.bin is not a disc image (loading as raw)',
     'Cannot open game.iso (trying as a folder)',
   ]) {
     const html = await crashWindow([line]);
