@@ -71,6 +71,10 @@ for (const line of [
   '0024:err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.',
   '[crash] The game crashed',
   '[ERROR] The game crashed',
+  '10:32:01 ERROR game crashed',
+  '[    3.92] Core <Critical> core/core.cpp:Run:41: The game crashed',
+  'ERROR: game: the game has crashed',
+  '[crash] Longshot stopped because of an error',
   '<Critical> Application has stopped unexpectedly.',
   '[warning] Error: Failed to load optional font',
   '[info] ERROR: 0 files missing',
@@ -84,19 +88,32 @@ for (const line of [
   'copied in 0.050 ms, 751 bindings from the copy, 0.0 dropped, 0.0 refused (not imported)',
   'mirrors made: 4096 (live 10, peak 12, retired 28484, refused 0)',
   'pipelines: ready 218, compiled 12, failed 0; frames 600',
+  'pipelines: 200 cached 579 built 0 failed 524 waiting',
+  'worker 0: 0 failed',
+  'shader build finished with 0 failed',
   '[error] the clock was not initialised. Using default',
   'game.toml not found, using defaults.',
+  '[error] the menu font is missing, using the fallback font',
+  '[error] the menu font is missing, falling back to Arial',
+  '[error] the menu font is missing; fallback font active',
 ]) {
   test(`not taken for its last error: ${line.slice(0, 48)}`, async () => {
     assert.equal((await crashWindow(1, 90, ['starting', line], 'linux')).error, '');
   });
 }
 
-// A number that isn't a count of none, and "info:" in a sentence.
+// A number that isn't a count of none, "info:" in a sentence, a reason before "game crashed", and a
+// fallback that failed itself.
 for (const line of [
   '[error] audio runtime 3.0 is missing',
   '[error] worker #0 failed to start',
+  '[error] worker 0 failed to start',
+  '10:32:01 ERROR worker 0 failed to start',
   'Cannot start the renderer. More info: see the readme',
+  '[ERROR] Audio device disconnected; game crashed',
+  '[ERROR] Audio device lost: the game crashed',
+  '[crash] Audio device lost, the game crashed',
+  '[error] Failed to load fallback texture',
 ]) {
   test(`still taken for its last error: ${line.slice(0, 48)}`, async () => {
     assert.equal((await crashWindow(1, 90, ['starting', line])).error, line);
@@ -110,6 +127,15 @@ for (const line of ['Cannot open the shader cache', '[error] cannot open the sha
     assert.ok(html.includes(GUESS), 'the guess stays');
   });
 }
+
+test('an error it used a fallback after, on the next line, isn\'t its last one', async () => {
+  assert.equal((await crashWindow(1, 90, ['starting', '[error] the menu font is missing', '10:32:01 using fallback font'])).error, '');
+});
+
+test('a last line that only says it crashed doesn\'t hide the line that says why', async () => {
+  const line = 'Cannot open disc: Operation not permitted (os error 1)';
+  assert.equal((await crashWindow(1, 1, [line, '10:32:01 game: the game crashed'])).error, line);
+});
 
 test('a stop at start that says it crashed and no more still says what it usually means', async () => {
   assert.ok((await crashWindow(2, 0, ['starting', '[ERROR] The game crashed'])).html.includes(GUESS));
