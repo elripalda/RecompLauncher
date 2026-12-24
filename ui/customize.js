@@ -430,7 +430,8 @@
           // version's, so changing it later here doesn't take it from under them.
           if (all) for (const x of others) keep(x, await invoke('art_save', { id: x, kind: spec.k, data, src: null, frame: null }));
         }
-        byId(id);
+        // Every version that changed, or the lists keep drawing the picture just taken away.
+        for (const x of [id, ...others]) byId(x);
         close();
         toast(t('Saved. It shows everywhere now, and in Steam the next time you add it.'));
         render(true);
