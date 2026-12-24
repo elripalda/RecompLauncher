@@ -37,32 +37,34 @@ pub fn windows_user() -> Option<PathBuf> {
     windows_user_in(&DATA.get()?.join("proton"), runner().as_ref())
 }
 
-/// The same, only when it's there already.
-pub fn windows_user_made() -> Option<PathBuf> {
-    windows_user_in(&DATA.get()?.join("proton"), None)
+/// The Windows user folders that are there already: Proton and Wine have a prefix each, and a game's
+/// files stay in the one it was played in, whichever starts the games here now.
+pub fn windows_users_made() -> Vec<PathBuf> {
+    DATA.get().map(|d| users_made(&d.join("proton"))).unwrap_or_default()
+}
+
+fn users_made(base: &Path) -> Vec<PathBuf> {
+    let proton = Some(proton_user(base)).filter(|p| p.is_dir());
+    let users = base.join("wine/drive_c/users");
+    let other = || std::fs::read_dir(&users).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.is_dir() && p.file_name().map(|n| n != "Public").unwrap_or(false));
+    let wine = wine_user(base).filter(|m| m.is_dir()).or_else(other);
+    proton.into_iter().chain(wine).collect()
+}
+
+fn proton_user(base: &Path) -> PathBuf {
+    base.join("pfx/drive_c/users/steamuser")
+}
+
+fn wine_user(base: &Path) -> Option<PathBuf> {
+    std::env::var("USER").ok().filter(|u| !u.is_empty()).map(|u| base.join("wine/drive_c/users").join(u))
 }
 
 fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
-    let pfx = base.join("pfx/drive_c/users/steamuser");
-    if pfx.is_dir() {
-        return Some(pfx);
-    }
-    let users = base.join("wine/drive_c/users");
-    let me = std::env::var("USER").ok().filter(|u| !u.is_empty()).map(|u| users.join(u));
-    if users.is_dir() {
-        if let Some(m) = me.clone().filter(|m| m.is_dir()) {
-            return Some(m);
-        }
-        let other = std::fs::read_dir(&users).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.is_dir() && p.file_name().map(|n| n != "Public").unwrap_or(false));
-        if other.is_some() {
-            return other;
-        }
-    }
-    match r {
-        Some(Runner::Wine(_)) => me,
-        Some(_) => Some(pfx),
-        None => None,
-    }
+    let made = users_made(base).into_iter().next();
+    made.or_else(|| match r? {
+        Runner::Wine(_) => wine_user(base),
+        _ => Some(proton_user(base)),
+    })
 }
 
 fn on_path(name: &str) -> Option<PathBuf> {
@@ -603,6 +605,20 @@ printf '%s\n' 'umu-launcher version 1.3.0'
         assert_eq!(windows_user_in(&base, None), None);
         std::fs::create_dir_all(base.join("pfx/drive_c/users/steamuser")).unwrap();
         assert_eq!(windows_user_in(&base, None), Some(base.join("pfx/drive_c/users/steamuser")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn protons_and_wines_user_folders_are_both_found() {
+        let base = std::env::temp_dir().join(format!("rl-pfx-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (proton, wine) = (base.join("pfx/drive_c/users/steamuser"), base.join("wine/drive_c/users/player"));
+        assert!(users_made(&base).is_empty());
+        std::fs::create_dir_all(base.join("wine/drive_c/users/Public")).unwrap();
+        std::fs::create_dir_all(&wine).unwrap();
+        assert_eq!(users_made(&base), [wine.clone()]);
+        std::fs::create_dir_all(&proton).unwrap();
+        assert_eq!(users_made(&base), [proton, wine]);
         let _ = std::fs::remove_dir_all(&base);
     }
 
