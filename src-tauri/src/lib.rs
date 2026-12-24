@@ -13437,7 +13437,8 @@ fn drive_of(p: &Path) -> String {
 }
 
 /// A portable launcher started somewhere else than last time: on a drive with another letter (E: at
-/// home, F: at a friend's), or from its folder moved elsewhere. The paths in its library follow it.
+/// home, F: at a friend's), or from its folder moved elsewhere. The paths in its library follow it,
+/// except those of games that stayed where they were.
 fn portable_remap(dir: &Path) {
     let Some(now) = exe_dir() else { return };
     follow_portable(dir, &now.to_string_lossy());
@@ -13450,12 +13451,14 @@ fn follow_portable(dir: &Path, now: &str) {
     if !was.is_empty() && was != now {
         let file = dir.join("library.json");
         if let Some(mut v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+            let there = |p: &str| Path::new(p).exists();
             if was.len() > 2 {
-                remap_folder(&mut v, &was, now, &|p| Path::new(p).exists());
+                remap_folder(&mut v, &was, now, &there);
             }
             let (from, to) = (drive_of(Path::new(&was)), drive_of(Path::new(now)));
+            // A path the folder rule moved is on the new drive already, so it isn't changed again.
             if !from.is_empty() && !to.is_empty() && from != to {
-                remap_drive(&mut v, &from, &to);
+                remap_drive(&mut v, &from, &to, &there);
             }
             if let Ok(b) = serde_json::to_vec_pretty(&v) {
                 let _ = std::fs::write(&file, b);
@@ -13465,8 +13468,8 @@ fn follow_portable(dir: &Path, now: &str) {
     let _ = std::fs::write(&mark, now);
 }
 
-/// Every path in the launcher's old folder that's in its new one now. One that isn't there stayed
-/// behind, and is left as it is.
+/// Every path in the launcher's old folder that's in its new one now. One that isn't there is left
+/// as it is; on another drive, `remap_drive` looks at it next.
 fn remap_folder(v: &mut Value, was: &str, now: &str, there: &dyn Fn(&str) -> bool) {
     each_text(v, &|s| {
         if let Some(moved) = in_moved_folder(s, was, now).filter(|p| there(p)) {
@@ -13487,11 +13490,19 @@ fn in_moved_folder(path: &str, was: &str, now: &str) -> Option<String> {
     inside.then(|| format!("{now}{rest}"))
 }
 
-fn remap_drive(v: &mut Value, was: &str, now: &str) {
+/// Every path on the launcher's old drive goes to its new one, also one that isn't there yet. Only a
+/// path that's still on the old drive and not on the new one stayed behind, and is left as it is.
+fn remap_drive(v: &mut Value, was: &str, now: &str, there: &dyn Fn(&str) -> bool) {
     each_text(v, &|s| {
         // Game names and settings are strings too; two bytes can split a Unicode character.
-        if s.get(..2).is_some_and(|drive| drive.eq_ignore_ascii_case(was)) && (s.len() == 2 || matches!(s.as_bytes()[2], b'\\' | b'/')) {
-            *s = format!("{now}{}", &s[2..]);
+        let on_old_drive = s.get(..2).is_some_and(|drive| drive.eq_ignore_ascii_case(was)) && (s.len() == 2 || matches!(s.as_bytes()[2], b'\\' | b'/'));
+        if !on_old_drive {
+            return;
+        }
+        let moved = format!("{now}{}", &s[2..]);
+        let stayed_behind = there(s) && !there(&moved);
+        if !stayed_behind {
+            *s = moved;
         }
     });
 }
@@ -14797,15 +14808,39 @@ mod tests {
         });
         let mut expected = library.clone();
         expected["installed"]["game"]["path"] = json!("F:\\Games\\ゼルダ");
-        super::remap_drive(&mut library, "E:", "F:");
+        super::remap_drive(&mut library, "E:", "F:", &|_| false);
         assert_eq!(library, expected);
     }
 
     #[test]
     fn portable_drive_remap_only_changes_matching_drive_paths() {
         let mut paths = json!(["E:", "e:\\Games\\Game.exe", "E:/Games/data", "D:\\Games", "E:relative", "E::label", "Elsewhere", {"folder": "E:/nested", "number": 2}]);
-        super::remap_drive(&mut paths, "E:", "F:");
+        super::remap_drive(&mut paths, "E:", "F:", &|_| false);
         assert_eq!(paths, json!(["F:", "F:\\Games\\Game.exe", "F:/Games/data", "D:\\Games", "E:relative", "E::label", "Elsewhere", {"folder": "F:/nested", "number": 2}]));
+    }
+
+    #[test]
+    fn games_left_on_the_old_drive_stay_there_when_only_the_portable_launcher_moves() {
+        let there = |p: &str| ["C:\\Tools\\Library\\harbor", "E:\\Recomp\\Library\\kart", "E:\\Recomp Library\\racer"].contains(&p);
+        let mut paths = json!(["E:\\Recomp\\Library\\harbor", "E:\\Recomp\\Library\\kart", "E:\\Recomp Library\\racer"]);
+        super::remap_folder(&mut paths, "E:\\Recomp", "C:\\Tools", &there);
+        super::remap_drive(&mut paths, "E:", "C:", &there);
+        assert_eq!(paths, json!(["C:\\Tools\\Library\\harbor", "E:\\Recomp\\Library\\kart", "E:\\Recomp Library\\racer"]));
+    }
+
+    #[test]
+    fn a_changed_drive_letter_moves_every_path_once_the_old_drive_is_gone() {
+        let there = |p: &str| p == "F:\\Recomp Library\\racer";
+        let mut paths = json!(["E:\\Recomp Library\\racer", "E:\\Recomp Library\\not there yet"]);
+        super::remap_drive(&mut paths, "E:", "F:", &there);
+        assert_eq!(paths, json!(["F:\\Recomp Library\\racer", "F:\\Recomp Library\\not there yet"]));
+    }
+
+    #[test]
+    fn a_path_on_both_drives_follows_the_portable_launcher() {
+        let mut paths = json!(["E:\\Recomp Library"]);
+        super::remap_drive(&mut paths, "E:", "F:", &|_| true);
+        assert_eq!(paths, json!(["F:\\Recomp Library"]));
     }
 
     #[test]
