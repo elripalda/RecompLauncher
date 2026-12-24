@@ -4447,8 +4447,8 @@ fn start_game_with_monitor_context(
     }
     // The program the launcher picks, looked at again when its rules or the catalog's profile
     // changed. (A developer's own profile says what starts the game.)
-    if picked.is_none() && repick::due(prof.as_ref(), &g) {
-        repick::look_again(&st, id, &g);
+    if picked.is_none() {
+        repick::before_play(&st, id, prof.as_ref(), &g);
     }
     let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or(g);
     // A download that's only an installer is said as that further down (own_program), skipped or not.

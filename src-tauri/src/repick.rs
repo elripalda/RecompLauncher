@@ -38,9 +38,16 @@ fn cant_start(g: &Installed) -> bool {
 /// Whether Play looks at the game's program again. A developer's own profile says what starts the
 /// game. The game's own program only stands in when that one isn't there, so it's looked at just
 /// when it can't start.
-pub fn due(prof: Option<&Profile>, g: &Installed) -> bool {
+fn due(prof: Option<&Profile>, g: &Installed) -> bool {
     let profile_starts = prof.is_some_and(|p| p.start.is_some());
     !profile_starts || cant_start(g)
+}
+
+/// What Play does about the game's program before it starts the game.
+pub fn before_play(st: &App, id: &str, prof: Option<&Profile>, g: &Installed) {
+    if due(prof, g) {
+        look_again(st, id, g);
+    }
 }
 
 /// Looks at the game's program again when it has to, and writes the new pick down. Asked by Play,
@@ -194,12 +201,17 @@ mod tests {
         Installed { id: "hopper".into(), name: "Hopper".into(), path: game, exe: Some(MAC_FILE.into()), exe_rules: install::EXE_RULES, setup_checked: true, ..Default::default() }
     }
 
-    /// What the game starts after the next look.
-    fn looked_at(d: &Path, g: &Installed) -> Option<PathBuf> {
+    /// A developer's own setup that says what starts the game.
+    fn setup_with_a_start() -> Profile {
+        serde_json::from_str(r#"{"format":1,"start":{"program":["renamed.exe"]}}"#).unwrap()
+    }
+
+    /// The game's own program after Play looked at it.
+    fn after_play(d: &Path, prof: Option<&Profile>, g: &Installed) -> Option<PathBuf> {
         let mut lib = crate::library::Library::default();
         lib.installed.insert(g.id.clone(), g.clone());
         let st = crate::tests::app_in(d, lib);
-        look_again(&st, &g.id, g);
+        before_play(&st, &g.id, prof, g);
         let exe = st.lib.lock().unwrap().installed.get(&g.id).and_then(|r| r.exe.clone());
         let _ = std::fs::remove_dir_all(d);
         exe
@@ -214,7 +226,7 @@ mod tests {
         let d = folder("own-mac-file");
         let g = Installed { local: true, ..left_on_mac_file(&d, &[]) };
         let program = put_program(&g.path, "Hopper", 4_000);
-        assert_eq!(looked_at(&d, &g), Some(program));
+        assert_eq!(after_play(&d, None, &g), Some(program));
     }
 
     /// Play starts it, so it stays, though a game the launcher installed would be picked again.
@@ -223,23 +235,45 @@ mod tests {
         let d = folder("own-elf");
         let g = Installed { local: true, exe: Some("hopper.elf".into()), ..left_on_mac_file(&d, &["hopper.elf"]) };
         put_program(&g.path, "Hopper", 4_000);
-        assert_eq!(looked_at(&d, &g), Some("hopper.elf".into()));
+        assert_eq!(after_play(&d, None, &g), Some("hopper.elf".into()));
     }
 
     #[test]
     fn a_game_played_through_proton_gets_its_windows_script_back() {
         let d = folder("proton-mac-file");
         let g = Installed { proton: true, ..left_on_mac_file(&d, &["Play Hopper.bat"]) };
-        assert_eq!(looked_at(&d, &g), Some("Play Hopper.bat".into()));
+        assert_eq!(after_play(&d, None, &g), Some("Play Hopper.bat".into()));
     }
 
     #[test]
     fn a_program_that_cant_start_never_stands_in_for_the_profiles() {
-        let prof: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["renamed.exe"]}}"#).unwrap();
-        let g = Installed { path: "games/hopper".into(), exe: Some(MAC_FILE.into()), ..Default::default() };
-        assert!(due(Some(&prof), &g));
-        let g = Installed { exe: Some("hopper.exe".into()), ..g };
-        assert!(!due(Some(&prof), &g));
+        let d = folder("profile-mac-file");
+        let g = left_on_mac_file(&d, &[]);
+        let program = put_program(&g.path, "Hopper", 4_000);
+        assert_eq!(after_play(&d, Some(&setup_with_a_start()), &g), Some(program));
+    }
+
+    /// Hopper, on a program that can start, though today's rules would pick another one.
+    fn on_an_older_pick(d: &Path) -> Installed {
+        let g = left_on_mac_file(d, &[]);
+        put_program(&g.path, "Hopper", 4_000);
+        let older = put_program(&g.path, "runtime/EntryRunner", 4_000);
+        Installed { exe: Some(older), exe_rules: 0, ..g }
+    }
+
+    #[test]
+    fn a_program_that_can_start_stays_when_the_profile_names_one() {
+        let d = folder("profile-older-pick");
+        let g = on_an_older_pick(&d);
+        assert_eq!(after_play(&d, Some(&setup_with_a_start()), &g), g.exe);
+    }
+
+    #[test]
+    fn an_older_pick_is_made_again_when_no_profile_names_the_program() {
+        let d = folder("older-pick");
+        let g = on_an_older_pick(&d);
+        let picked = after_play(&d, None, &g).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
+        assert_eq!(picked.as_deref(), Some("Hopper"));
     }
 
     /// A game an earlier launcher's installer support put somewhere else: its program, an absolute
