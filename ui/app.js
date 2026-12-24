@@ -11085,9 +11085,10 @@ async function crashModal(p) {
   // Linux: the Proton it ran through lacks a part of Windows this game calls.
   const protonGap = /wine: Call from [0-9A-Fa-f]+ to unimplemented function/i.test(said);
   // It crashed inside a mod (its crash report names a file in a mods folder), not the game.
-  // The search starts at that folder: one that also reads what's before it goes over a long line
-  // of spaces or slashes again from every one of them, and the window doesn't answer until it's done.
-  const modHit = /[\\/]mods[\\/]+(?:\.cache[\\/]+)?([^"'\\/\r\n]+)[\\/][^"'\r\n]*?\.(?:dll|so|dylib)/i.exec(said);
+  // Each match starts at that folder and takes the rest of the path, so no part of a long odd line is
+  // read again and again: the window doesn't answer until this is done.
+  const inMods = [...said.matchAll(/[\\/]mods[\\/]+(?:\.cache[\\/]+)?([^"'\\/\r\n]+)[\\/]([^"'\r\n]*)/gi)];
+  const modHit = inMods.find(([, , rest]) => /\.(?:dll|so|dylib)/i.test(rest));
   const modId = modHit ? modHit[1].replace(/\.(?:zip|dll|so)$/i, '') : '';
   const modName = /^(?:com|dev|io|org|net|me|xyz|gg|app)\.[^.]+\./i.test(modId) ? modId.split('.').pop() : modId;
   // Linux: the Proton it ran through is built for another processor (an ARM64 one on a normal PC).
