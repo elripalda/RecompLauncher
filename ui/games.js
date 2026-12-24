@@ -553,6 +553,9 @@ function playtimeRows(a, total) {
 // id it started with, so stopping it has to send that same id.
 const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_open', 'saves_open_backups']);
+// Customize's pictures: each game of a pack has its own, kept under its full id. Not among GAME_CMDS,
+// as a recomp that is one game in several editions has one set, under the recomp's id.
+const ART_CMDS = new Set(['art_open', 'art_source', 'art_save']);
 function gameArgs(cmd, args) {
   if (!args || typeof args.id !== 'string') return args;
   const s = subOf(args.id);
@@ -565,7 +568,7 @@ function gameArgs(cmd, args) {
     const own = GAME_CMDS.has(cmd) || (SAVE_CMDS.has(cmd) && Array.isArray(ed.saves) && ed.saves.length);
     return own ? Object.assign({}, args, { id: args.id + GAME_SEP + ed.id }) : args;
   }
-  if (GAME_CMDS.has(cmd)) return args;
+  if (GAME_CMDS.has(cmd) || ART_CMDS.has(cmd)) return args;
   if (SAVE_CMDS.has(cmd) && Array.isArray(s.game.saves) && s.game.saves.length) return args;
   return Object.assign({}, args, { id: s.rid });
 }

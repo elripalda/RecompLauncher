@@ -70,8 +70,8 @@ pub fn plan(src: &Path) -> Result<(PathBuf, u64), String> {
 /// half-written one is never taken for the real thing. Returns the file to pick (the .cue for a CD).
 pub fn convert(src: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<PathBuf, String> {
     let (dest, total) = plan(src)?;
-    if dest.exists() {
-        return Err(format!("There's already a {} beside it. Pick that one instead.", dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+    if let Some(there) = in_the_way(&dest) {
+        return Err(format!("There's already a {} beside it. Pick that one instead.", there.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
     }
     if let Some(free) = crate::manage::free_space(dest.parent().unwrap_or(Path::new("."))) {
         if free < total + (256 << 20) {
@@ -89,6 +89,14 @@ pub fn convert(src: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bo
         let _ = std::fs::remove_file(part(&dest.with_extension("bin")));
     }
     result
+}
+
+/// A file of the player's the plain copy would write over: the copy itself, or a CD's .bin, which
+/// can be there without its .cue.
+fn in_the_way(dest: &Path) -> Option<PathBuf> {
+    let cd = dest.extension().is_some_and(|e| e == "cue");
+    let bin = cd.then(|| dest.with_extension("bin"));
+    [Some(dest.to_path_buf()), bin].into_iter().flatten().find(|p| p.exists())
 }
 
 fn part(p: &Path) -> PathBuf {
@@ -384,6 +392,17 @@ mod tests {
         assert_eq!(parse_track("TRACK:1 TYPE:MODE1 FRAMES:10").unwrap().layout(), Some((2048, "MODE1/2048")));
         assert_eq!(parse_track("TRACK:1 TYPE:MODE2_FORM2 FRAMES:10").unwrap().layout(), None);
         assert!(parse_track("nonsense").is_none());
+    }
+
+    #[test]
+    fn a_bin_without_its_cue_is_never_written_over() {
+        let d = std::env::temp_dir().join(format!("rl-convert-bin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Hopper.bin"), b"the player's").unwrap();
+        assert_eq!(in_the_way(&d.join("Hopper.cue")), Some(d.join("Hopper.bin")));
+        assert_eq!(in_the_way(&d.join("Hopper.iso")), None);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
