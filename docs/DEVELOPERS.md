@@ -83,6 +83,12 @@ through us, and every release you publish reaches players the next time the laun
   put them in one build or list them as separate recomps. Only on Linux with Proton on, a release
   with a Linux build and a Windows one lets the player choose between those two.
   Android builds are an `.apk` in the same release or one of its own: see [ANDROID.md](ANDROID.md).
+- **A Linux download is a real Linux build.** The game itself is a Linux program. A package that
+  starts the Windows program through Proton or Wine isn't one, even when its setup runs natively on
+  Linux or it brings its own Wine, and the store doesn't list it as a Linux build. Without a Linux
+  build, add no Linux download: on Linux and the Steam Deck, with Proton on, the launcher offers
+  your Windows zip and runs it through Proton. Its [`prepare`](#prepare-your-own-setup-step) step
+  runs through the same Proton, so make sure it works there.
 - **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
   not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
   run it on their own and pick the program it installed. On Windows, ship a `.zip` (or `.7z`) of
@@ -247,8 +253,11 @@ The launcher uses the first one it finds:
 3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
    releases and carries it, so players see what your game does before they download it. It's
    used for exactly that release: an older install that shipped without a file never gets a
-   newer release's. With the file in only some systems' downloads (the Windows zip, say), it counts
-   for those builds alone, so put it in every one of them.
+   newer release's. Put it in every one of your downloads: one without a file only
+   sometimes gets the copy from another. A Mac never uses another download's copy when everything in
+   its `start.program` and `prepare.program` ends in `.exe`, `.bat`, `.cmd`, `.msi` or `.AppImage`:
+   the game installs and plays there as one without a file. A copy that names no program still counts
+   on a Mac.
 
 A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never read: ship it in
 your release. Only your release's file is credited to your project ("From the project" in Launcher
@@ -1861,7 +1870,9 @@ An `.nsz` is a compressed NSP and an `.xcz` a compressed XCI. If your recomp can
 - **Tag every release with a version** (`v1.2.0`) and attach the builds to the GitHub release, not just to the README or Actions.
 - **Ship one program, and keep it the one players start.** Don't ship a builder that makes the game's program. If the game has to be built on the player's PC, the program you ship (`MyRecomp.exe`) builds it and then runs it, and the player never sees the built binary. Don't name it "builder", "compiler" or the like, and never change what the player starts after the build: `start.program`, their shortcut and their Steam entry stay on the program you shipped. [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json) works this way: `LostOdysseyRecomp.exe --prepare-content` is its setup step, and the same `LostOdysseyRecomp.exe` is the game.
 - **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux AppImage that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
-- **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck.
+- **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck. A Linux build is a
+  Linux program, not the Windows one through Proton or Wine (see
+  [Releases that install cleanly](#releases-that-install-cleanly)).
 - **Say what changed** in the release notes, even in one line.
 
 ### On the player's PC
