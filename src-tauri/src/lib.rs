@@ -3451,8 +3451,8 @@ pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art)
     let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
     let game_only = game_names_on(st);
     let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
-    // The player's own pictures are the recomp's, not one of its games'.
-    let own = if pick.is_some() { [None; 3] } else { [g.hero_file.as_ref(), g.cover_file.as_ref(), g.logo_file.as_ref()] };
+    let mine = own_pics(st, &g, pick.as_ref());
+    let own = [mine.hero_file.as_ref(), mine.cover_file.as_ref(), mine.logo_file.as_ref()];
     let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
     let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
     let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
@@ -3498,21 +3498,30 @@ async fn list_icon(st: &App, id: &str, url: &str) -> Option<PathBuf> {
     Some(file).filter(|f| f.is_file())
 }
 
+/// The player's own pictures for a game (Customize). One game of a pack (`pk`) has a set of its own,
+/// kept beside the Library under its full id (all its editions share one, under the first: artId in
+/// ui/games.js), and the recomp's are left for the recomp. A recomp that is one game in several
+/// editions is that game, so its set is the recomp's, whichever edition is asked for.
+fn own_pics(st: &App, g: &Installed, pk: Option<&GamePick>) -> library::ArtSet {
+    let Some(pk) = pk.filter(|p| games::is_pack(&p.all)) else { return library::ArtSet::of(g) };
+    let id = games::full(&pk.recomp, games::lead(&pk.game));
+    st.lib.lock().unwrap().arts.get(&id).cloned().unwrap_or_default()
+}
+
+/// The player's own icon for a running game's window: the game's, else its pack's. One whose file is
+/// gone doesn't count, or the window would lose the pack's too.
+#[cfg(any(windows, test))]
+fn window_icon(st: &App, g: &Installed, pk: Option<&GamePick>) -> Option<PathBuf> {
+    let own = own_pics(st, g, pk).icon_file.filter(|f| f.is_file());
+    own.or_else(|| g.icon_file.clone())
+}
+
 async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
-    // One game of several: its own pictures from the catalog, else the recomp's. The player's own
-    // (Customize) are the recomp's, so they're left for the recomp.
     let sel = game_of(st, id);
     let a = art_entry(st, id, sel.as_ref()).await;
     let game_only = game_art_only(st, id, g, sel.as_ref());
     let url = |kind: &str| catalog::art_url(&a, kind, game_only).to_string();
-    let plain;
-    let g = match &sel {
-        Some(_) => {
-            plain = Installed { cover_file: None, hero_file: None, logo_file: None, icon_file: None, ..g.clone() };
-            &plain
-        }
-        None => g,
-    };
+    let own = own_pics(st, g, sel.as_ref());
     async fn pick(st: &App, own: Option<&PathBuf>, url: &str) -> (Vec<u8>, &'static str) {
         if let Some(f) = own.filter(|f| f.is_file()) {
             let ext = if f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false) { "png" } else { "jpg" };
@@ -3520,14 +3529,14 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
         }
         (fetch_bytes(&st.http, url).await, ext_of(url))
     }
-    let cover = pick(st, g.cover_file.as_ref(), &url("cover")).await;
-    let hero = pick(st, g.hero_file.as_ref(), &url("hero")).await;
-    let logo = pick(st, g.logo_file.as_ref(), &url("logo")).await;
-    let own_look = g.hero_file.iter().chain(&g.logo_file).any(|f| f.is_file());
+    let cover = pick(st, own.cover_file.as_ref(), &url("cover")).await;
+    let hero = pick(st, own.hero_file.as_ref(), &url("hero")).await;
+    let logo = pick(st, own.logo_file.as_ref(), &url("logo")).await;
+    let own_look = own.hero_file.iter().chain(&own.logo_file).any(|f| f.is_file());
     let grid = if own_look { (vec![], "jpg") } else { pick(st, None, &url("grid")).await };
     // The icon: the player's, else the list's (kept in the covers folder), else (Windows) the
     // game's program.
-    let mut icon = g.icon_file.clone().filter(|f| f.is_file());
+    let mut icon = own.icon_file.clone().filter(|f| f.is_file());
     let icon_url = url("icon");
     if icon.is_none() && !icon_url.is_empty() {
         icon = list_icon(st, id, &icon_url).await;
@@ -4450,8 +4459,8 @@ fn start_game_with_monitor_context(
     }
     // The program the launcher picks, looked at again when its rules or the catalog's profile
     // changed. (A developer's own profile says what starts the game.)
-    if picked.is_none() && !prof.as_ref().map(|p| p.start.is_some()).unwrap_or(false) {
-        repick::look_again(&st, id, &g);
+    if picked.is_none() {
+        repick::before_play(&st, id, prof.as_ref(), &g);
     }
     let g = st.lib.lock().unwrap().installed.get(id).cloned().unwrap_or(g);
     // A download that's only an installer is said as that further down (own_program), skipped or not.
@@ -4962,7 +4971,9 @@ fn start_game_with_monitor_context(
     // The player's own icon (Customize) on the game's window and taskbar button, once its window
     // is up. Looked for a few times, since games take a while to open their window.
     #[cfg(windows)]
-    if let Some(png) = g.icon_file.as_ref().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false)).and_then(|f| std::fs::read(f).ok()) {
+    let own_icon = window_icon(&st, &g, pick.as_ref());
+    #[cfg(windows)]
+    if let Some(png) = own_icon.as_ref().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false)).and_then(|f| std::fs::read(f).ok()) {
         let dir = if exe.starts_with(&g.path) { g.path.clone() } else { exe.parent().map(Path::to_path_buf).unwrap_or_else(|| g.path.clone()) };
         let (a, idc) = (app.clone(), id.clone());
         std::thread::spawn(move || {
@@ -13477,34 +13488,82 @@ fn drive_of(p: &Path) -> String {
     }
 }
 
-/// A portable launcher started from a drive with another letter than last time (E: at home, F:
-/// at a friend's): every path in its library on that drive moves to the new letter.
+/// A portable launcher started somewhere else than last time: on a drive with another letter (E: at
+/// home, F: at a friend's), or from its folder moved elsewhere. The paths in its library follow it,
+/// except those of games that stayed where they were.
 fn portable_remap(dir: &Path) {
-    let Some(now) = exe_dir().map(|d| drive_of(&d)).filter(|d| !d.is_empty()) else { return };
+    let Some(now) = exe_dir() else { return };
+    follow_portable(dir, &now.to_string_lossy());
+}
+
+fn follow_portable(dir: &Path, now: &str) {
+    // Where the launcher was: its whole folder, or only its drive ("E:") from an older version.
     let mark = dir.join("portable-drive.txt");
-    let was = std::fs::read_to_string(&mark).map(|s| s.trim().to_ascii_uppercase()).unwrap_or_default();
-    if was.len() == 2 && was != now {
+    let was = std::fs::read_to_string(&mark).map(|s| s.trim().to_string()).unwrap_or_default();
+    if !was.is_empty() && was != now {
         let file = dir.join("library.json");
         if let Some(mut v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-            remap_drive(&mut v, &was, &now);
+            let there = |p: &str| Path::new(p).exists();
+            if was.len() > 2 {
+                remap_folder(&mut v, &was, now, &there);
+            }
+            let (from, to) = (drive_of(Path::new(&was)), drive_of(Path::new(now)));
+            // A path the folder rule moved is on the new drive already, so it isn't changed again.
+            if !from.is_empty() && !to.is_empty() && from != to {
+                remap_drive(&mut v, &from, &to, &there);
+            }
             if let Ok(b) = serde_json::to_vec_pretty(&v) {
                 let _ = std::fs::write(&file, b);
             }
         }
     }
-    let _ = std::fs::write(&mark, &now);
+    let _ = std::fs::write(&mark, now);
 }
 
-fn remap_drive(v: &mut Value, was: &str, now: &str) {
-    match v {
-        Value::String(s) => {
-            // Game names and settings are strings too; two bytes can split a Unicode character.
-            if s.get(..2).is_some_and(|drive| drive.eq_ignore_ascii_case(was)) && (s.len() == 2 || matches!(s.as_bytes()[2], b'\\' | b'/')) {
-                *s = format!("{now}{}", &s[2..]);
-            }
+/// Every path in the launcher's old folder that's in its new one now. One that isn't there is left
+/// as it is; on another drive, `remap_drive` looks at it next.
+fn remap_folder(v: &mut Value, was: &str, now: &str, there: &dyn Fn(&str) -> bool) {
+    each_text(v, &|s| {
+        if let Some(moved) = in_moved_folder(s, was, now).filter(|p| there(p)) {
+            *s = moved;
         }
-        Value::Array(a) => a.iter_mut().for_each(|x| remap_drive(x, was, now)),
-        Value::Object(o) => o.values_mut().for_each(|x| remap_drive(x, was, now)),
+    });
+}
+
+/// `path` as it is once the folder `was` has become `now`. None when it isn't in that folder.
+fn in_moved_folder(path: &str, was: &str, now: &str) -> Option<String> {
+    // Windows' paths go by either slash and in any case, others by exactly what they say.
+    let windows = !drive_of(Path::new(was)).is_empty() || was.starts_with(r"\\");
+    let slashes: &[char] = if windows { &['\\', '/'] } else { &['/'] };
+    let plain = |s: &str| if windows { s.replace('/', "\\").to_ascii_lowercase() } else { s.to_string() };
+    let (was, now) = (was.trim_end_matches(slashes), now.trim_end_matches(slashes));
+    let (folder, rest) = (path.get(..was.len())?, path.get(was.len()..)?);
+    let inside = plain(folder) == plain(was) && (rest.is_empty() || rest.starts_with(slashes));
+    inside.then(|| format!("{now}{rest}"))
+}
+
+/// Every path on the launcher's old drive goes to its new one, also one that isn't there yet. Only a
+/// path that's still on the old drive and not on the new one stayed behind, and is left as it is.
+fn remap_drive(v: &mut Value, was: &str, now: &str, there: &dyn Fn(&str) -> bool) {
+    each_text(v, &|s| {
+        // Game names and settings are strings too; two bytes can split a Unicode character.
+        let on_old_drive = s.get(..2).is_some_and(|drive| drive.eq_ignore_ascii_case(was)) && (s.len() == 2 || matches!(s.as_bytes()[2], b'\\' | b'/'));
+        if !on_old_drive {
+            return;
+        }
+        let moved = format!("{now}{}", &s[2..]);
+        let stayed_behind = there(s) && !there(&moved);
+        if !stayed_behind {
+            *s = moved;
+        }
+    });
+}
+
+fn each_text(v: &mut Value, change: &dyn Fn(&mut String)) {
+    match v {
+        Value::String(s) => change(s),
+        Value::Array(a) => a.iter_mut().for_each(|x| each_text(x, change)),
+        Value::Object(o) => o.values_mut().for_each(|x| each_text(x, change)),
         _ => {}
     }
 }
@@ -13553,7 +13612,7 @@ fn make_portable(st: State<'_, App>, target: String) -> Res<String> {
     if st.dir != data {
         copy(&st.dir, &data)?;
     }
-    let _ = std::fs::write(data.join("portable-drive.txt"), drive_of(&to));
+    let _ = std::fs::write(data.join("portable-drive.txt"), to.to_string_lossy().as_bytes());
     *PORTABLE_MADE.lock().unwrap() = Some(to.clone());
     Ok(to.to_string_lossy().into())
 }
@@ -14817,15 +14876,109 @@ mod tests {
         });
         let mut expected = library.clone();
         expected["installed"]["game"]["path"] = json!("F:\\Games\\ゼルダ");
-        super::remap_drive(&mut library, "E:", "F:");
+        super::remap_drive(&mut library, "E:", "F:", &|_| false);
         assert_eq!(library, expected);
     }
 
     #[test]
     fn portable_drive_remap_only_changes_matching_drive_paths() {
         let mut paths = json!(["E:", "e:\\Games\\Game.exe", "E:/Games/data", "D:\\Games", "E:relative", "E::label", "Elsewhere", {"folder": "E:/nested", "number": 2}]);
-        super::remap_drive(&mut paths, "E:", "F:");
+        super::remap_drive(&mut paths, "E:", "F:", &|_| false);
         assert_eq!(paths, json!(["F:", "F:\\Games\\Game.exe", "F:/Games/data", "D:\\Games", "E:relative", "E::label", "Elsewhere", {"folder": "F:/nested", "number": 2}]));
+    }
+
+    #[test]
+    fn games_left_on_the_old_drive_stay_there_when_only_the_portable_launcher_moves() {
+        let there = |p: &str| ["C:\\Tools\\Library\\harbor", "E:\\Recomp\\Library\\kart", "E:\\Recomp Library\\racer"].contains(&p);
+        let mut paths = json!(["E:\\Recomp\\Library\\harbor", "E:\\Recomp\\Library\\kart", "E:\\Recomp Library\\racer"]);
+        super::remap_folder(&mut paths, "E:\\Recomp", "C:\\Tools", &there);
+        super::remap_drive(&mut paths, "E:", "C:", &there);
+        assert_eq!(paths, json!(["C:\\Tools\\Library\\harbor", "E:\\Recomp\\Library\\kart", "E:\\Recomp Library\\racer"]));
+    }
+
+    #[test]
+    fn a_changed_drive_letter_moves_every_path_once_the_old_drive_is_gone() {
+        let there = |p: &str| p == "F:\\Recomp Library\\racer";
+        let mut paths = json!(["E:\\Recomp Library\\racer", "E:\\Recomp Library\\not there yet"]);
+        super::remap_drive(&mut paths, "E:", "F:", &there);
+        assert_eq!(paths, json!(["F:\\Recomp Library\\racer", "F:\\Recomp Library\\not there yet"]));
+    }
+
+    #[test]
+    fn a_path_on_both_drives_follows_the_portable_launcher() {
+        let mut paths = json!(["E:\\Recomp Library"]);
+        super::remap_drive(&mut paths, "E:", "F:", &|_| true);
+        assert_eq!(paths, json!(["F:\\Recomp Library"]));
+    }
+
+    #[test]
+    fn portable_folder_remap_only_changes_paths_inside_the_folder() {
+        let mut paths = json!(["E:\\Recomp\\Library\\harbor", "e:/recomp/Library", "E:\\Recomp", "E:\\Recomp2\\x", "E:\\Other", "D:\\Recomp\\x", "E:\\Recom", "ゼルダの伝説", {"folder": "E:\\Recomp\\遊ぶ"}]);
+        super::remap_folder(&mut paths, "E:\\Recomp", "D:\\Games\\Recomp", &|_| true);
+        let moved = json!(["D:\\Games\\Recomp\\Library\\harbor", "D:\\Games\\Recomp/Library", "D:\\Games\\Recomp", "E:\\Recomp2\\x", "E:\\Other", "D:\\Recomp\\x", "E:\\Recom", "ゼルダの伝説", {"folder": "D:\\Games\\Recomp\\遊ぶ"}]);
+        assert_eq!(paths, moved);
+    }
+
+    #[test]
+    fn portable_folder_remap_knows_a_whole_drive_and_a_linux_folder() {
+        assert_eq!(super::in_moved_folder("E:\\Library\\harbor", "E:\\", "F:\\").as_deref(), Some("F:\\Library\\harbor"));
+        assert_eq!(super::in_moved_folder("/media/a/Recomp/Library", "/media/a/Recomp", "/media/b/Recomp").as_deref(), Some("/media/b/Recomp/Library"));
+        assert_eq!(super::in_moved_folder("/media/a/recomp/Library", "/media/a/Recomp", "/media/b/Recomp"), None);
+    }
+
+    /// A portable launcher in `base/old` that has started there, with a game in its folder and one
+    /// outside it. Gives `base`.
+    fn portable_launcher(name: &str) -> std::path::PathBuf {
+        let base = std::env::temp_dir().join(format!("rl-portable-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let old = base.join("old");
+        for folder in [old.join("data"), old.join("Library/harbor"), base.join("elsewhere")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let library = json!({"harbor": old.join("Library/harbor"), "racer": base.join("elsewhere")});
+        std::fs::write(old.join("data/library.json"), library.to_string()).unwrap();
+        super::follow_portable(&old.join("data"), &old.to_string_lossy());
+        base
+    }
+
+    fn library_after_a_start_in(folder: &std::path::Path) -> Value {
+        super::follow_portable(&folder.join("data"), &folder.to_string_lossy());
+        serde_json::from_slice(&std::fs::read(folder.join("data/library.json")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_portable_launcher_moved_to_another_folder_keeps_its_games() {
+        let base = portable_launcher("moved");
+        let new = base.join("new place");
+        std::fs::rename(base.join("old"), &new).unwrap();
+        let library = library_after_a_start_in(&new);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(library, json!({"harbor": new.join("Library/harbor"), "racer": base.join("elsewhere")}));
+    }
+
+    #[test]
+    fn a_game_left_in_the_portable_launchers_old_folder_is_still_known_there() {
+        let base = portable_launcher("left");
+        let (old, new) = (base.join("old"), base.join("new"));
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::rename(old.join("data"), new.join("data")).unwrap();
+        let library = library_after_a_start_in(&new);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(library["harbor"], json!(old.join("Library/harbor")));
+    }
+
+    #[test]
+    fn a_portable_launcher_that_only_noted_its_drive_still_follows_the_letter() {
+        let d = std::env::temp_dir().join(format!("rl-portable-letter-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("library.json"), json!(["E:\\Recomp Library\\harbor"]).to_string()).unwrap();
+        std::fs::write(d.join("portable-drive.txt"), "E:").unwrap();
+        super::follow_portable(&d, "F:\\Tools\\RecompLauncher");
+        let library = std::fs::read_to_string(d.join("library.json")).unwrap();
+        let mark = std::fs::read_to_string(d.join("portable-drive.txt")).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(serde_json::from_str::<Value>(&library).unwrap(), json!(["F:\\Recomp Library\\harbor"]));
+        assert_eq!(mark, "F:\\Tools\\RecompLauncher");
     }
 
 
@@ -17514,6 +17667,67 @@ mod tests {
         let pick = game_of(&st, "g--one").unwrap();
         assert!(game_art_only(&st, "g--one", &g, Some(&pick)), "a pack's game");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    const TWO_GAMES: &str = r#"{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }"#;
+    // One game for two consoles.
+    const TWO_EDITIONS: &str = r#"{ "id": "one", "name": "One", "console": "switch" }, { "id": "oneps", "name": "One", "console": "ps4", "edition_of": "one" }"#;
+
+    // The picture a slow start shows for `id`, in a recomp of these `games`: the player picked a
+    // cover for the recomp (pack.jpg) and one for its game `one`.
+    fn starting_picture(name: &str, games: &str, id: &str) -> String {
+        let (d, st) = one_game(name);
+        let file = format!(r#"{{ "format": 1, "games": [{games}] }}"#);
+        std::fs::write(d.join("g").join("recomplauncher.json"), file).unwrap();
+        for cover in ["pack.jpg", "one.jpg"] {
+            std::fs::write(d.join(cover), b"cover").unwrap();
+        }
+        {
+            let mut l = st.lib.lock().unwrap();
+            l.arts.insert("g--one".into(), library::ArtSet { cover_file: Some(d.join("one.jpg")), ..Default::default() });
+            l.installed.get_mut("g").unwrap().cover_file = Some(d.join("pack.jpg"));
+        }
+        let (_, art) = name_and_art_here(&st, id);
+        let _ = std::fs::remove_dir_all(&d);
+        art.picture.replace(&format!("{}{}", d.display(), std::path::MAIN_SEPARATOR), "")
+    }
+
+    #[test]
+    fn a_packs_game_uses_the_picture_the_player_picked_for_it() {
+        assert_eq!(starting_picture("pack-own-cover", TWO_GAMES, "g--one"), "one.jpg");
+    }
+
+    #[test]
+    fn a_packs_game_without_a_picture_of_its_own_doesnt_take_the_packs() {
+        assert_eq!(starting_picture("pack-no-cover", TWO_GAMES, "g--two"), "");
+    }
+
+    #[test]
+    fn a_pack_uses_the_picture_picked_for_the_pack() {
+        assert_eq!(starting_picture("pack-cover", TWO_GAMES, "g"), "pack.jpg");
+    }
+
+    #[test]
+    fn an_edition_of_a_packs_game_uses_that_games_picture() {
+        let games = format!(r#"{TWO_EDITIONS}, {{ "id": "two", "name": "Two" }}"#);
+        assert_eq!(starting_picture("pack-edition-cover", &games, "g--oneps"), "one.jpg");
+    }
+
+    #[test]
+    fn a_recomp_that_is_one_game_in_editions_uses_the_recomps_picture() {
+        assert_eq!(starting_picture("edition-cover", TWO_EDITIONS, "g--one"), "pack.jpg", "the first");
+        assert_eq!(starting_picture("edition-cover", TWO_EDITIONS, "g--oneps"), "pack.jpg", "the second");
+    }
+
+    #[test]
+    fn a_packs_game_whose_icon_file_is_gone_has_the_packs_window_icon() {
+        let (d, st) = one_game("pack-icon");
+        std::fs::write(d.join("g").join("recomplauncher.json"), format!(r#"{{ "format": 1, "games": [{TWO_GAMES}] }}"#)).unwrap();
+        st.lib.lock().unwrap().arts.insert("g--one".into(), library::ArtSet { icon_file: Some(d.join("gone.png")), ..Default::default() });
+        let g = Installed { icon_file: Some(d.join("pack.png")), ..st.lib.lock().unwrap().installed["g"].clone() };
+        let icon = window_icon(&st, &g, game_of(&st, "g--one").as_ref());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(icon, Some(d.join("pack.png")));
     }
 
     // A shortcut straight to the game starts it the way Play does: the project's command while
