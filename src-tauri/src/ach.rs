@@ -2520,11 +2520,20 @@ fn hold_card(burst: &mut Vec<Value>, card: Value, shown: bool) -> bool {
 /// A toast about one game: an unlock, Beaten, Mastered or a new best. None shows, and no chime
 /// plays, once the player turned that game's pop-ups off. What's about the account (a level, a
 /// reward, an event) goes to `toast` itself and always shows.
-fn game_toast(app: &AppHandle, game: &str, card: Value) {
+fn game_toast(app: &AppHandle, game: &str, mut card: Value) {
     let dir = app.state::<App>().dir.clone();
     if with_store(&dir, |d| (popups_on(d, game), false)) {
+        card["game_id"] = json!(game);
         toast(app, card);
     }
+}
+
+/// The card to show next, off the ones waiting for their turn. Several unlocks at once take a while
+/// to show, so a game's pop-ups can be turned off in between: its waiting cards go then. Pure, for
+/// tests.
+fn next_card(waiting: &mut Vec<Value>, d: &Store) -> Option<Value> {
+    waiting.retain(|c| c.get("game_id").and_then(Value::as_str).is_none_or(|game| popups_on(d, game)));
+    (!waiting.is_empty()).then(|| waiting.remove(0))
 }
 
 fn build_toast(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
@@ -2564,9 +2573,12 @@ fn place_toast(app: &AppHandle, w: &tauri::WebviewWindow) {
     let _ = w.set_position(tauri::PhysicalPosition::new(p.x + s.width as i32 - ww, p.y));
 }
 
+/// The toast window asks before each card, and gets one: the rest wait here, where turning a game's
+/// pop-ups off still reaches them.
 #[tauri::command]
-pub fn ach_toast_take() -> Vec<Value> {
-    std::mem::take(&mut *TOASTS.lock().unwrap())
+pub fn ach_toast_take(app: AppHandle) -> Vec<Value> {
+    let card = with_store(&app.state::<App>().dir, |d| (next_card(&mut TOASTS.lock().unwrap(), d), false));
+    card.into_iter().collect()
 }
 
 #[tauri::command]
@@ -3661,6 +3673,18 @@ mod tests {
         assert!(hold_card(&mut burst, json!({"title": "first"}), popups_on(&d, "g")));
         assert!(!hold_card(&mut burst, json!({"title": "second"}), popups_on(&d, "g")));
         assert_eq!(burst, [json!({"title": "first"}), json!({"title": "second"})]);
+    }
+
+    #[test]
+    fn cards_still_waiting_go_when_the_games_popups_are_turned_off() {
+        let mut d = Store::default();
+        let card = |game: &str, title: &str| json!({"game_id": game, "title": title});
+        let mut waiting = vec![card("g", "one"), card("g", "two"), card("other", "theirs"), json!({"event": true}), card("g", "three")];
+        assert_eq!(next_card(&mut waiting, &d), Some(card("g", "one")));
+        set_popups(&mut d, "g", false);
+        assert_eq!(next_card(&mut waiting, &d), Some(card("other", "theirs")));
+        assert_eq!(next_card(&mut waiting, &d), Some(json!({"event": true})));
+        assert_eq!(next_card(&mut waiting, &d), None);
     }
 
     #[test]
