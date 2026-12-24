@@ -221,6 +221,29 @@ fn a_data_file_picked_before_doesnt_stand_in_for_the_setup_files_program() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Easy Setup skipped, and a release whose start script is all there is to play: its other program
+/// is a tool, so the launcher picked none.
+fn skipped_without_a_program(d: &Path) -> Installed {
+    Installed { mode: library::SetupMode::Own, ..game(d, None) }
+}
+
+#[test]
+fn a_script_picked_for_one_start_runs_without_a_usual_program() {
+    let d = folder("once-script", &["PLAY.bat", "tools/config.exe"]);
+    let g = skipped_without_a_program(&d);
+    let (exe, _) = own_start(&g, true, None, Some(Path::new("PLAY.bat"))).unwrap().unwrap();
+    assert_eq!(exe, g.path.join("PLAY.bat"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn play_without_a_usual_program_says_where_to_pick_one() {
+    let d = folder("once-none", &["PLAY.bat", "tools/config.exe"]);
+    let why = own_start(&skipped_without_a_program(&d), true, None, None).unwrap_err().to_string();
+    assert!(why.starts_with("Easy Setup is skipped for this game"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// A game of a recomp that carries several, told which game to play and given its file.
 fn pack_game() -> games::Game {
     games::Game { id: "two".into(), name: "Two".into(), args: vec!["--play=two".into(), "--rom={input:two}".into()], ..Default::default() }
