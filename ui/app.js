@@ -9427,8 +9427,8 @@ async function startInstall(id, dir, tag, anyway, asked) {
   if (dir === undefined && !S.library[id] && (!S.settings.asked_location || (S.settings.library_dirs || []).length || (S.settings.ui || {}).ask_where)) {
     await loadLibs();
     // Big Picture asks too, as a sheet the controller can answer.
-    if (document.body.classList.contains('tv-on') && window.tvLocation) return window.tvLocation(id);
-    return locationModal(id);
+    if (document.body.classList.contains('tv-on') && window.tvLocation) return window.tvLocation(id, tag);
+    return locationModal(id, tag);
   }
   if (S.running.has(id)) return toast(t('Close the game first.'), true);
   // Easy Setup's install asks for nothing here: the player's copy is asked for on the Easy Setup screen,
@@ -9927,7 +9927,9 @@ function libChoices(libs, sel) {
   return `<div class="choices">${libs.map((l, i) => `<label class="choice"><input type="radio" name="lib" value="${esc(l.path)}"${(sel ? l.path === sel : l.default) ? ' checked' : ''}><span><b>${esc(l.path)}</b><small>${l.free != null ? esc(tf('{free} free', { free: fmtB(l.free) })) : ''}${l.games ? ' · ' + esc(tn(l.games, '1 recomp', '{n} recomps')) : ''}${l.default ? ' · ' + esc(t('default')) : ''}</small></span></label>`).join('')}</div>`;
 }
 
-function locationModal(id) {
+// tag: the version the install was asked for, none for the store's. The question starts the install
+// again with the folder, so it has to hand the version on.
+function locationModal(id, tag) {
   const a = byId(id) || { name: id };
   const draw = () => `<h2>${esc(tf('Where should {name} go?', { name: a.name }))}</h2>
     <p>${esc(t('Each game gets its own folder in your Recomp Library. Updates always go to the same place, and you can move a game to another drive later.'))}</p>
@@ -9941,7 +9943,7 @@ function locationModal(id) {
       const dir = ($('input[name=lib]:checked', m) || {}).value, every = !!($('[data-ask-where]', m) || {}).checked;
       close(); await saveSettings({ asked_location: true });
       if (every !== !!(S.settings.ui || {}).ask_where) await saveUi({ ask_where: every }, true);
-      startInstall(id, dir || S.settings.library_dir);
+      startInstall(id, dir || S.settings.library_dir, tag);
     }
   }, t('Choose where to install'));
 }
