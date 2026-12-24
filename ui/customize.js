@@ -392,7 +392,7 @@
       d.dispatchEvent(new Event('input'));
     }
 
-    // A game that isn't installed (or a game's key) keeps its pictures beside the Library.
+    // A game that isn't installed, a pack's game or a game's key keeps its pictures beside the Library.
     function keep(x, r) {
       if (!r) return;
       if (!r.art_only) { S.library[x] = r; return; }
@@ -466,7 +466,7 @@
         case 'lb-about': return lbAbout();
         case 'key-save': { const v = ($('#cz-key', box) || {}).value || ''; if (!v.trim()) return; await saveUi({ sgdb_key: v.trim() }); return sgdb(spec); }
         case 'reset': {
-          const had = (S.library[id] || (S.arts || {})[id] || {})[spec.k + '_file'];
+          const had = ownPics(id)[spec.k + '_file'];
           if (had) ed[spec.k] = Object.assign(ed[spec.k] || {}, { reset: true, changed: false });
           else delete ed[spec.k];
           return show(spec.k);
