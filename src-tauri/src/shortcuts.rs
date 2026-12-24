@@ -478,7 +478,17 @@ pub fn steam_users(steam: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests say themselves whether Steam is open: it may really be, on the PC they run on.
+    pub static STEAM_OPEN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 pub fn steam_running() -> bool {
+    #[cfg(test)]
+    if let Some(open) = STEAM_OPEN.with(|c| c.get()) {
+        return open;
+    }
     #[cfg(windows)]
     {
         crate::win::is_running("steam.exe")
@@ -699,7 +709,9 @@ pub async fn close_steam(steam: &Path) -> Result<(), Error> {
     Err(Error::Msg("Steam didn't close. Close it yourself, then try again.".into()))
 }
 
-pub fn start_steam(steam: &Path) {
+/// Starts Steam, and waits until it counts as open: whoever waits for a turn at its files looks at that
+/// next (steam_sync::Busy), and in the Flatpak it takes Steam some seconds.
+pub async fn start_steam(steam: &Path) {
     #[cfg(windows)]
     {
         let mut c = std::process::Command::new(steam_exe(steam));
@@ -712,6 +724,17 @@ pub fn start_steam(steam: &Path) {
     }
     #[cfg(not(windows))]
     spawn_steam(steam, &[], "steam://open/main");
+    until_steam_is_open().await;
+}
+
+/// Not for good: Steam may not start at all.
+pub async fn until_steam_is_open() {
+    for _ in 0..60 {
+        if steam_running() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
 }
 
 /// The AppImage a game's launch script starts, when Steam starts games through one.
@@ -938,7 +961,8 @@ pub fn steam_file(file: &Path) -> std::io::Result<Option<Vec<u8>>> {
 }
 
 /// Write a file of Steam's through a temporary copy beside it, on the disk before it takes the file's
-/// place: Steam never finds half of one, and the old one stays when the writing breaks off.
+/// place: Steam never finds half of one, and the old one stays when the writing breaks off. One
+/// writer at a time (steam_sync::Busy): two would write into the same copy.
 pub fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = file.with_extension("recomplauncher-tmp");
     // Who may read it stays as it was.

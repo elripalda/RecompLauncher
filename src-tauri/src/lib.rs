@@ -3644,7 +3644,13 @@ async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
 #[tauri::command]
 async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<String> {
     let steam = shortcuts::steam_dir().ok_or_else(|| Error::Msg("Steam isn't installed on this PC.".into()))?;
-    let g = installed_or_game(&st, &id)?;
+    game_in_steam(&st, &steam, &id, restart).await
+}
+
+async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<String> {
+    let g = installed_or_game(st, id)?;
+    // Its turn before looking whether Steam is open, as for the launcher itself (launcher_in_steam).
+    let busy = steam_sync::Busy::wait().await?;
     let was_running = shortcuts::steam_running();
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
@@ -3654,20 +3660,20 @@ async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<Stri
     if was_running && !restart {
         return Ok("steam_running".into());
     }
-    let (art, icon) = steam_art(&st, &id, &g).await;
+    let (art, icon) = steam_art(st, id, &g).await;
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
             return Err(Error::Msg(why.into()));
         }
         trail::note(format!("Add to Steam ({id}): closing Steam"));
-        shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
+        shortcuts::close_steam(steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
     }
-    let name = shown_name(&st, &id, &g).await;
-    let want = steam_sync::want_for(&st.dir, &id, &name);
-    let n = steam_sync::add_game(&steam, &st.dir, &want, art, icon).await.inspect_err(|e| trail::note(format!("Add to Steam ({id}): {e}")))?;
+    let name = shown_name(st, id, &g).await;
+    let want = steam_sync::want_for(&st.dir, id, &name);
+    let n = steam_sync::add_game(&busy, steam, &st.dir, &want, art, icon).inspect_err(|e| trail::note(format!("Add to Steam ({id}): {e}")))?;
     trail::note(format!("Add to Steam ({id}): written for {n} account(s) in {}{}", dirs::home_dir().and_then(|h| steam.strip_prefix(h).ok().map(|r| format!("~/{}", r.display()))).unwrap_or_else(|| steam.display().to_string()), if was_running { "" } else { " (Steam was closed)" }));
     if was_running {
-        shortcuts::start_steam(&steam);
+        shortcuts::start_steam(steam).await;
     }
     Ok(format!("added:{n}"))
 }
@@ -3675,8 +3681,15 @@ async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<Stri
 /// RecompLauncher itself in Steam, starting in Big Picture mode. Same Steam-is-open handling as a
 /// game.
 #[tauri::command]
-async fn launcher_to_steam(st: State<'_, App>, restart: bool) -> Res<String> {
+async fn launcher_to_steam(restart: bool) -> Res<String> {
     let steam = shortcuts::steam_dir().ok_or_else(|| Error::Msg("Steam isn't installed on this PC.".into()))?;
+    launcher_in_steam(&steam, restart).await
+}
+
+async fn launcher_in_steam(steam: &Path, restart: bool) -> Res<String> {
+    // Kept until it's written, and taken before looking whether Steam is open: a sync may be about to
+    // open it again.
+    let _busy = steam_sync::Busy::wait().await?;
     let was_running = shortcuts::steam_running();
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
@@ -3686,7 +3699,6 @@ async fn launcher_to_steam(st: State<'_, App>, restart: bool) -> Res<String> {
     if was_running && !restart {
         return Ok("steam_running".into());
     }
-    let _ = &st;
     // Its own art in Steam's library: poster, banner, wide header and logo.
     let art = vec![
         ("p", include_bytes!("../steam-art/poster.jpg").to_vec(), "jpg"),
@@ -3699,12 +3711,12 @@ async fn launcher_to_steam(st: State<'_, App>, restart: bool) -> Res<String> {
             return Err(Error::Msg(why.into()));
         }
         trail::note("Add to Steam (launcher): closing Steam");
-        shortcuts::close_steam(&steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
+        shortcuts::close_steam(steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
     }
-    let n = shortcuts::launcher_to_steam(&steam, &art)?;
+    let n = shortcuts::launcher_to_steam(steam, &art)?;
     trail::note(format!("Add to Steam (launcher): written for {n} account(s)"));
     if was_running {
-        shortcuts::start_steam(&steam);
+        shortcuts::start_steam(steam).await;
     }
     Ok(format!("added:{n}"))
 }
