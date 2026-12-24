@@ -58,7 +58,7 @@ function desktop(invoke) {
 
 function bigPicture(invoke) {
   const { c, el } = page(invoke);
-  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin'].map(tvFn).join('\n')}`, c);
+  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsAgain'].map(tvFn).join('\n')}`, c);
   return {
     html: () => el.innerHTML,
     event: (ev) => { c.TS.q.push(ev); c.tsPump(); },

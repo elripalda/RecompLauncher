@@ -92,7 +92,10 @@ have the real one.
 
 In **Settings > General > When you close the window**, **Close to tray** controls whether
 closing the window keeps RecompLauncher in the system tray. Turn it off to exit the launcher
-and its background work when you close the window. **Quit RecompLauncher** always exits.
+and its background work when you close the window. **Quit RecompLauncher** closes the
+launcher and doesn't hide it, also with **Close to tray** on.
+When closing, quitting or updating the launcher would cut something short, like a setup or a
+download, or a game is still running, it asks first.
 The setting is also available in Big Picture mode. It is off by default for new installations;
 existing saved choices are kept. Games already running keep playing.
 

@@ -383,7 +383,10 @@ function stepsWrong(text) {
 
 // What the core said about a pick, in the player's language. A disc picked for another disc's box
 // comes with both numbers in it (inputs.rs, takes_disc), so they're filled in after translating.
+// CONVERT| starts the answer about a compressed disc image (check_copy in profile.rs): it's what
+// the setup screens offer the plain copy by, never something to read.
 function stepsSaid(text) {
+  if (/^CONVERT\|/.test(text || '')) return t(text.replace('CONVERT|', ''));
   const disc = /^This is Disc (\d+)\. This box needs Disc (\d+)\.$/.exec(String(text || ''));
   if (disc) return tf('This is Disc {disc}. This box needs Disc {box}.', { disc: Number(disc[1]), box: Number(disc[2]) });
   return t(text);
