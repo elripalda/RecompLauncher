@@ -359,7 +359,7 @@
     },
     "prepare": {
       "type": "object",
-      "description": "Your own setup step, run without a window after the copy is checked. Print progress <0-1> <text> lines as you go, and exit with 0 when it worked. On a failure the player sees the last 10 lines you printed, so print the reason last. A file the player picked that's wrong: print wrong-input <id> <reason> and exit with a code other than 0, and Easy Setup reopens that row.",
+      "description": "Your own setup step, run without a window after the copy is checked. It starts in its program's own folder: with a program in a subfolder, write a path to another file of your release as {install}/... Print progress <0-1> <text> lines as you go, and exit with 0 when it worked. On a failure the player sees the last 10 lines you printed, so print the reason last. A file the player picked that's wrong: print wrong-input <id> <reason> and exit with a code other than 0, and Easy Setup reopens that row.",
       "required": [
         "program"
       ],

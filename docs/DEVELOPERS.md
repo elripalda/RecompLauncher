@@ -700,7 +700,9 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 - `program`: paths inside your release. Of those in it, the first made for the player's system runs:
   a `.exe`, `.cmd` or `.bat` on Windows, any other (a `.sh`, an AppImage, a Mac app) on Linux and
   Mac. With none for their system, the first one there runs (through Proton on Linux).
-- `args`: always passed. Players can add their own launch options after yours.
+- `args`: always passed. Players can add their own launch options after yours. Your game starts in
+  its program's own folder: for a `program` in a subfolder, write a path to another file of your
+  release as `{install}/...`.
 - `env`: environment variables for your game, written as names and values. Paths fill in like
   everywhere else. Names are letters, digits and `_`; system ones like `PATH` can't be set.
   Players can set their own variables in their launch options (`NAME=value %command%`); theirs
@@ -1500,6 +1502,17 @@ picked as in [`start`](#start): the first one made for the player's system.
 
 - The step runs with no window and never asks anything or waits for input: everything it needs
   comes from its arguments and environment.
+- It starts in its program's own folder, not at the top of your release (your game does too). So
+  for a `program` in a subfolder, write a path to another file of your release with `{install}`:
+
+  ```json
+  "prepare": {
+    "program": ["tools/python/python.exe"],
+    "args": ["{install}/tools/setup.py", "--game", "{input:game}"]
+  }
+  ```
+
+  With `"tools/setup.py"`, Python would look in `tools/python/tools` and stop with code 2.
 - Print lines like `progress 0.4 Unpacking menu art` as you go. The number is from 0 to 1 and the
   text after it shows under the step.
 - Print progress lines and errors in UTF-8. The launcher reads what your step prints as UTF-8.
