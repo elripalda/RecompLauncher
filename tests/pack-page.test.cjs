@@ -97,7 +97,7 @@ function named(a, names = {}, packs = { p: 2 }) {
     gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
     gamesOf: (id) => Array(packs[id] || 0).fill({}),
   };
-  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('applyCover')} return applyCover;`);
+  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('ownPics')} ${fn('applyCover')} return applyCover;`);
   return run(...Object.values(env))(Object.assign({}, a), a.id).name;
 }
 

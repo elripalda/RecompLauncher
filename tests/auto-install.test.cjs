@@ -81,7 +81,7 @@ test('a finished Easy Setup download opens its setup only with Auto-Install on',
 
 test('Easy Setup starts the download without opening a file picker', () => {
   const start = fn(app, 'startInstall');
-  assert.match(start, /dlArgs\(id, \{ id, dir: dir \|\| null, tag: tag \|\| null \}\);\n\s+try \{ await invoke\('install'/);
+  assert.match(start, /dlArgs\(id, \{ id, dir: dir \|\| null, tag: tag \|\| null \}, updating\);\n\s+try \{ await invoke\('install'/);
   assert.doesNotMatch(start, /pickFile|copyPickOpts/);
 });
 

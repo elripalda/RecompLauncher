@@ -11,7 +11,7 @@
 //! Remove All takes every one of those out again at once (and, if asked, the launcher's own Big
 //! Picture entry), for a player who's done with them or leaving the launcher.
 
-use crate::shortcuts::{self, Node};
+use crate::shortcuts::{self, write_whole, Node};
 use crate::{games, library::Installed, trail, App, Error, Res};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -290,19 +290,12 @@ pub fn with_modified(file: &str, key: &str) -> Option<String> {
     serde_json::to_string(&keys).ok()
 }
 
-/// Write a file through a temporary copy beside it, so Steam never finds half of one.
-fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = file.with_extension("recomplauncher-tmp");
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, file)
-}
-
 /// Steam's collections file as it was before the launcher first wrote it stays beside it, like the
 /// shortcuts file's backup, so the player's collections can always be put back by hand.
 fn keep_collections_backup(dir: &Path, old: &str) {
     let backup = dir.join("cloud-storage-namespace-1.json.recomplauncher-backup");
     if !backup.exists() {
-        let _ = fs::write(backup, old);
+        let _ = write_whole(&backup, old.as_bytes());
     }
 }
 
@@ -321,7 +314,9 @@ fn write_collections(cfg: &Path, change: impl FnOnce(&str) -> Option<(String, St
     let Ok(old) = fs::read_to_string(&file) else { return Ok(false) };
     let Some((new, key)) = change(&old) else { return Ok(false) };
     let modified = dir.join("cloud-storage-namespace-1.modified.json");
-    let old_mod = fs::read_to_string(&modified).unwrap_or_default();
+    // Steam's own list of what it still has to send: one that can't be read is never written over.
+    let Ok(old_mod) = shortcuts::steam_file(&modified) else { return Ok(false) };
+    let Ok(old_mod) = String::from_utf8(old_mod.unwrap_or_default()) else { return Ok(false) };
     keep_collections_backup(&dir, &old);
     write_whole(&file, new.as_bytes())?;
     if let Some(m) = with_modified(&old_mod, &key) {
@@ -348,8 +343,9 @@ fn account(user: &Path, data: &Path, wants: &[Want], keep: &BTreeSet<String>) ->
 /// One account, with `make_plan` saying what changes given the launcher's entries already there.
 fn account_with(user: &Path, data: &Path, make_plan: &dyn Fn(&[Owned]) -> Plan) -> Option<Account> {
     let cfg = user.join("config");
-    let old = fs::read(cfg.join("shortcuts.vdf")).ok();
-    // Something in it the launcher can't read: the player's shortcuts are left alone.
+    // One that can't be read, or with something in it the launcher can't: the player's shortcuts
+    // are left alone.
+    let old = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok()?;
     let list = entries(old.as_deref())?;
     let mine = owned(&list, &|exe| shortcuts::script_game(data, exe));
     let plan = make_plan(&mine);
@@ -469,8 +465,9 @@ fn behind(accts: &[Account]) -> bool {
 /// One account's entries for Remove All to take out (only `plan.remove` is filled).
 fn removal(user: &Path, data: &Path, launcher: bool) -> Option<Account> {
     let cfg = user.join("config");
-    let old = fs::read(cfg.join("shortcuts.vdf")).ok();
-    // Something in it the launcher can't read: the player's shortcuts are left alone.
+    // One that can't be read, or with something in it the launcher can't: the player's shortcuts
+    // are left alone.
+    let old = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok()?;
     let list = entries(old.as_deref())?;
     let remove = all_of_ours(&list, &|exe| shortcuts::script_game(data, exe), launcher);
     Some(Account { cfg, old, plan: Plan { add: vec![], remove }, apps: vec![] })
@@ -774,6 +771,50 @@ mod tests {
 
     fn owned_in(bytes: &[u8]) -> Vec<Owned> {
         owned(&entries(Some(bytes)).unwrap(), &|_| None)
+    }
+
+    /// One Steam account's folder, new and empty.
+    fn steam_account(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-steam-sync-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("config/cloudstorage")).unwrap();
+        d
+    }
+
+    #[test]
+    fn an_account_whose_list_cant_be_read_is_left_out() {
+        let d = steam_account("unreadable");
+        let wants = [want("banjo", "Banjo")];
+        assert_eq!(account(&d, &d, &wants, &BTreeSet::new()).unwrap().plan.add.len(), 1, "no list yet: the game goes in");
+        // A folder where the list should be: reading it fails, and it's there.
+        fs::create_dir_all(d.join("config/shortcuts.vdf")).unwrap();
+        assert!(account(&d, &d, &wants, &BTreeSet::new()).is_none());
+        assert!(removal(&d, &d, true).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn steams_own_list_of_changes_is_not_written_over_when_it_cant_be_read() {
+        let d = steam_account("modified");
+        let cloud = d.join("config/cloudstorage");
+        let (file, modified) = (cloud.join("cloud-storage-namespace-1.json"), cloud.join("cloud-storage-namespace-1.modified.json"));
+        fs::write(&file, "[]").unwrap();
+        fs::write(&modified, b"[\"user-collections.mine\",\"\xff").unwrap();
+        assert!(!sync_collection(&d.join("config"), &[7], &[]).unwrap());
+        assert_eq!(fs::read(&modified).unwrap(), b"[\"user-collections.mine\",\"\xff");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "[]", "the collection waits for a sync that can say it changed");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_first_change_makes_steams_list_of_changes() {
+        let d = steam_account("first-change");
+        let cloud = d.join("config/cloudstorage");
+        fs::write(cloud.join("cloud-storage-namespace-1.json"), "[]").unwrap();
+        assert!(sync_collection(&d.join("config"), &[7], &[]).unwrap());
+        let modified = fs::read_to_string(cloud.join("cloud-storage-namespace-1.modified.json")).unwrap();
+        assert!(modified.contains("user-collections."), "{modified}");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

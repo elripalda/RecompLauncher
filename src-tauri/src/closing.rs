@@ -77,6 +77,7 @@ fn to_tray(app: &AppHandle) -> bool {
     if w.hide().is_err() {
         return false;
     }
+    crate::HIDDEN.store(true, Ordering::Relaxed);
     crate::away(&w.as_ref().window(), true);
     crate::discord::send(crate::discord::Msg::Shown(false));
     tray::hid(app);
