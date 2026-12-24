@@ -399,7 +399,7 @@ test('Home\'s rows list a recomp\'s games; the banner and the weekly chart keep 
 test('a game of a recomp Easy Setup does is set up as its recomp is', () => {
   const c = discoverCtx();
   c.S.easy = new Set(['cogbox']);
-  vm.runInContext(`${app.match(/^const needsSetup = .*$/m)[0]}\n${app.match(/^const feedsCopy = .*$/m)[0]}\n${app.match(/^const turnkey = .*$/m)[0]}`, c);
+  vm.runInContext(`${app.match(/^const feedsCopy = .*$/m)[0]}\n${app.match(/^const turnkey = .*$/m)[0]}`, c);
   assert.equal(vm.runInContext("turnkey(byId('cogbox--gow1'))", c), true);
   assert.equal(vm.runInContext("turnkey(byId('solo'))", c), false);
 });
