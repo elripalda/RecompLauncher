@@ -394,7 +394,7 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
             // with the quick menu off: SDL reads a controller's state when it's asked, so a quick
             // tap between two checks would be missed.
             let playing = PLAYING.load(Ordering::Relaxed);
-            std::thread::sleep(pause(reader.open.is_empty(), FOCUSED.load(Ordering::Relaxed), playing));
+            std::thread::sleep(pause(reader.open.is_empty(), in_front(), playing));
         }
         READY.store(false, Ordering::Relaxed);
         LOOKED.store(false, Ordering::Relaxed);
@@ -536,7 +536,7 @@ pub fn start(app: AppHandle) {
         let mut told = Told::default();
         loop {
             let got = rx.recv_timeout(Duration::from_millis(30));
-            held_over.focus(FOCUSED.load(Ordering::Relaxed));
+            held_over.focus(in_front());
             // Menu held as the window got focus back (from a game) isn't a hold here.
             if menu.held() && waits_for_release(&app, &held_over, "menu") {
                 menu.cancel();
@@ -641,7 +641,7 @@ fn waits_for_release(app: &AppHandle, held_over: &HeldOver, name: &str) -> bool 
 
 /// Whether a press now goes to the launcher's own window (see `send`).
 fn window_gets(app: &AppHandle) -> bool {
-    !app.state::<App>().overlay_open.load(Ordering::Relaxed) && main_window_takes(FOCUSED.load(Ordering::Relaxed), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed))
+    !app.state::<App>().overlay_open.load(Ordering::Relaxed) && main_window_takes(in_front(), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed))
 }
 
 /// The quick menu gets the controller while it's up, focused or not (Windows may not let it take
@@ -654,7 +654,7 @@ fn send(app: &AppHandle, name: &str, kind: &str) {
         if app.get_webview_window("overlay").is_some() {
             let _ = app.emit_to("overlay", "pad", payload);
         }
-    } else if main_window_takes(FOCUSED.load(Ordering::Relaxed), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed)) {
+    } else if main_window_takes(in_front(), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed)) {
         if app.get_webview_window("main").is_some() {
             let _ = app.emit_to("main", "pad", payload);
         }
@@ -676,6 +676,17 @@ pub static CAME_BACK: AtomicBool = AtomicBool::new(true);
 pub fn game_started() {
     CAME_BACK.store(false, Ordering::Relaxed);
     PLAYING.store(true, Ordering::Relaxed);
+}
+
+/// Whether the launcher's window is the one the player uses.
+fn in_front() -> bool {
+    seen_and_focused(FOCUSED.load(Ordering::Relaxed), crate::HIDDEN.load(Ordering::Relaxed))
+}
+
+/// Focus alone doesn't say it: the system can count a hidden window as the focused one, and every press
+/// in another program's game then moved and pressed things in a launcher nobody saw (#1727).
+fn seen_and_focused(focused: bool, hidden: bool) -> bool {
+    focused && !hidden
 }
 
 /// Whether the launcher's window gets a press (the quick menu aside).
@@ -950,6 +961,25 @@ mod tests {
     #[test]
     fn launcher_window_ignores_presses_without_focus() {
         assert!(!main_window_takes(false, false, true));
+    }
+
+    #[test]
+    fn a_hidden_launcher_window_takes_no_presses_even_when_it_says_it_has_focus() {
+        assert!(!main_window_takes(seen_and_focused(true, true), false, true));
+    }
+
+    #[test]
+    fn the_launcher_window_takes_presses_again_once_it_shows() {
+        assert!(main_window_takes(seen_and_focused(true, false), false, true));
+    }
+
+    #[test]
+    fn a_held_as_the_hidden_window_comes_up_waits_for_its_release() {
+        let mut h = HeldOver::default();
+        h.focus(seen_and_focused(true, true));
+        h.saw(&Ev::Down("a", "xbox"));
+        h.focus(seen_and_focused(true, false));
+        assert!(h.stale("a"));
     }
 
     #[test]

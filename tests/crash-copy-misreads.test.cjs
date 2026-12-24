@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { assertOpensQuickly } = require('./crash-speed.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
@@ -146,8 +147,6 @@ test('words before a name without quotes aren\'t its path', async () => {
   assert.ok(!(await crashWindow(1, 1, ['failed to open a socket for game.iso'])).includes('part of your copy of the game.'));
 });
 
-// The window reads the log before it opens, so a long padded line may not hold it up.
-// Measured as processor time, in microseconds: a busy machine stretches the clock.
 const PAD = ' '.repeat(8000);
 const PADDED = [
   `cannot open ${PAD}unrelated`,
@@ -164,8 +163,6 @@ const PADDED = [
 ];
 for (const line of PADDED) {
   test(`a long line starting "${line.slice(0, 24).trim()}" (${line.length}) doesn't hold up the window`, async () => {
-    const start = process.cpuUsage();
-    await crashWindow(1, 1, [line]);
-    assert.ok(process.cpuUsage(start).user < 1.5e6);
+    await assertOpensQuickly(() => crashWindow(1, 1, [line]));
   });
 }

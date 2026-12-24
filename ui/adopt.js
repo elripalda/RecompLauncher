@@ -93,9 +93,10 @@ async function adoptOpen(found) {
   }
 }
 
-// Shared by imports and Manage: select the exact project, not just a game's title.
+// Shared by imports and Manage: select the exact project, not just a game's title. So it goes by the
+// recomps' own names, also with Show Game Names on.
 function projectPicker(current, installedId, save) {
-  const projects = all().filter((a) => a.repo && !a.soon).sort((a, b) => a.name.localeCompare(b.name) || a.repo.localeCompare(b.repo));
+  const projects = all().filter((a) => a.repo && !a.soon).map((a) => ({ id: a.id, name: recompName(a), repo: a.repo })).sort((a, b) => a.name.localeCompare(b.name) || a.repo.localeCompare(b.repo));
   let selected = current || '';
   const m = modal(`<h2>${esc(t('Project association'))}</h2>
     <p>${esc(t('Choose the project this installation belongs to, or keep it untracked. Changing this does not download or replace any game files.'))}</p>
