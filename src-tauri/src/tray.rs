@@ -1,7 +1,7 @@
 //! The icon by the clock: closing the window leaves the launcher running there, like Steam or
 //! Discord. A click opens the window again; right-click lists recent games, a few places, and Quit.
 
-use crate::{show_main, App};
+use crate::{closing, show_main, App};
 use std::collections::HashMap;
 use std::sync::RwLock;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -15,11 +15,11 @@ fn word(key: &str) -> String {
     WORDS.read().unwrap().as_ref().and_then(|w| w.get(key).cloned()).unwrap_or_else(|| key.to_string())
 }
 
-/// Quit from inside the window (Big Picture's way out on Home), the same as the tray's Quit: it
-/// closes even with Close to tray on.
+/// Quit from inside the window (Big Picture's way out on Home), the same as the tray's Quit: with
+/// Close to tray on too, it closes the launcher and doesn't hide it.
 #[tauri::command]
 pub fn quit_launcher(app: AppHandle) {
-    app.exit(0);
+    closing::asked(&app, closing::Way::Quit);
 }
 
 /// The window's translations for the menu, keyed by the English.
@@ -98,7 +98,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
 fn picked(app: &AppHandle, id: &str) {
     match id {
         "open" => show_main(app),
-        "quit" => app.exit(0),
+        "quit" => closing::asked(app, closing::Way::Quit),
         "bp" => {
             show_main(app);
             let _ = app.emit("tray", "bp");

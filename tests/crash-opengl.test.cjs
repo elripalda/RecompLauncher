@@ -42,7 +42,7 @@ async function crashWindow(code, secs, log, setup = null) {
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : cmd === 'game_setup' ? setup : null),
     modal: (h) => { html = h; return {}; },
     troubleshootModal() {},
-    byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    byId: () => null, isServer: () => false, toast() {}, fail() {},
     window: {}, refreshGame() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
