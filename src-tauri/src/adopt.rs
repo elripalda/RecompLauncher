@@ -479,12 +479,16 @@ fn from_library(cat: &Value, root: &Path, os: &str) -> Vec<Found> {
             continue;
         }
         let folder = e.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let stem = e.exe.as_ref().and_then(|x| x.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let hints = [e.name.as_str(), folder.as_str(), stem.as_str()];
-        let sure = repo_match(cat, &e.repo);
-        let id = sure.clone().or_else(|| guess(cat, "", &hints)).unwrap_or_default();
-        let near = if sure.is_some() { vec![] } else { guesses(cat, &hints, 3) };
+        let stem = |p: Option<&PathBuf>| p.and_then(|x| x.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let noted = stem(e.exe.as_ref());
         let exe = if e.installed { e.exe.or_else(|| install::find_exe(&e.path, os, &[&e.name])) } else { None };
+        let program = stem(exe.as_ref());
+        let hints = [e.name.as_str(), folder.as_str(), noted.as_str(), program.as_str()];
+        let sure = repo_match(cat, &e.repo);
+        // A program found in the folder is only asked when the rest gives no answer: a fork often
+        // keeps the original's program name.
+        let id = sure.clone().or_else(|| guess(cat, "", &hints[..3])).or_else(|| guess(cat, "", &hints)).unwrap_or_default();
+        let near = if sure.is_some() { vec![] } else { guesses(cat, &hints, 3) };
         out.push(Found {
             id,
             name: e.name,
@@ -1471,6 +1475,27 @@ mod tests {
         let found = from_library(&same_name_cat(), &d, "windows");
         assert_eq!(found[0].id, "");
         assert!(recomp_here(&same_name_cat(), &found[0]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_launchers_game_is_matched_by_the_program_found_in_its_folder() {
+        let d = other_library("program");
+        std::fs::write(d.join("apps.json"), r#"{"apps":[{"name":"My Racer","repository":"","folderName":"MyRacer"}]}"#).unwrap();
+        let found = from_library(&plain_cat(), &d, "windows");
+        assert_eq!(found[0].exe.as_deref(), Some(Path::new("SkyRacer.exe")));
+        assert_eq!(found[0].id, "skyracer");
+        assert_eq!(found[0].guesses, ["skyracer", "skyracerdx"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_fork_that_kept_the_originals_program_name_keeps_its_own_listing() {
+        let d = other_library("fork");
+        std::fs::write(d.join("apps.json"), r#"{"apps":[{"name":"Sky Racer DX","repository":"","folderName":"MyRacer"}]}"#).unwrap();
+        let found = from_library(&plain_cat(), &d, "windows");
+        assert_eq!(found[0].exe.as_deref(), Some(Path::new("SkyRacer.exe")));
+        assert_eq!(found[0].id, "skyracerdx");
         let _ = std::fs::remove_dir_all(&d);
     }
 
