@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 // The slowest line in the tests takes the crash window about 3 times as long as the yardstick.
-const MOST_YARDSTICKS = 12;
+const MOST_YARDSTICKS = 8;
 
 // About the work a slow pattern makes: it looks through the rest of the line again from every space.
 const yardstick = () => / *x/.test(' '.repeat(16000));
