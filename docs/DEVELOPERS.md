@@ -96,6 +96,12 @@ through us, and every release you publish reaches players the next time the laun
   and then runs it, and what players start never changes ([Ship one program](#releases), like
   [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
   Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
+- **Everything is in the release file.** The file players download holds the whole game and what
+  its setup step needs, apart from what the player brings, like their copy of the game, updates, DLC
+  or keys. Don't ship only a small launcher that downloads the game after that: the launcher checks
+  and updates the file in your release, and can't do that for files your program fetches itself. Only
+  files you may not ship yourself, like NVIDIA's DLSS files, can be downloaded when they're needed: see
+  [Vendor SDKs the build needs](#vendor-sdks-the-build-needs).
 - **On Linux, one AppImage.** Build it portably, so it runs on older systems too: in a GitHub
   Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK. The launcher unpacks it and
   plays the game from a plain folder (see [AppImages](#appimages)), so it has to run from wherever
@@ -224,8 +230,8 @@ These workarounds keep coming up. Each one breaks something for players, so a re
   one-time move goes stale.
 - **Needing administrator rights for anything.** A recomp is unzip and play, and the launcher never
   asks for them. See [On the player's PC](#on-the-players-pc).
-- **A self-updater or an update check that runs when `RECOMPLAUNCHER=1`.** The launcher installs
-  every release you publish, and a self-update replaces files under it. See
+- **A self-updater, an update check or a game download that runs when `RECOMPLAUNCHER=1`.** The
+  launcher installs every release you publish, and a self-update replaces files under it. See
   [Where your game writes](#where-your-game-writes).
 - **Asking the launcher for a shared BIOS, firmware or key type.** The shared types are a closed
   list, and the launcher never manages or shares BIOS or firmware. Ask for it with an input your
