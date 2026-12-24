@@ -16125,6 +16125,7 @@ mod tests {
     #[test]
     fn a_games_own_name_doesnt_hide_its_start_script() {
         assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), "Night Cleaner"));
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Test Drive.bat"), "Test Drive"));
     }
 
     #[test]

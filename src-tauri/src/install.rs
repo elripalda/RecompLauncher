@@ -1499,8 +1499,10 @@ fn not_the_game(t: &[String], want: &[String]) -> bool {
 }
 
 /// Whether a script's name says it starts the game ("Play", "run"), and not a debug run or a build.
-fn named_to_start(t: &[String]) -> bool {
-    t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str())) && !t.iter().any(|x| NOT_A_LAUNCH.contains(&x.as_str()))
+/// `own`: words of the game's own names, which don't say that: "Play Test Drive" isn't a test run.
+fn named_to_start(t: &[String], own: &[String]) -> bool {
+    let not_a_launch = t.iter().any(|x| !own.contains(x) && NOT_A_LAUNCH.contains(&x.as_str()));
+    t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str())) && !not_a_launch
 }
 
 /// Words of a script that cleans something up ("run_cleanup.bat"). Not among TOOL_WORDS: those also
@@ -1514,7 +1516,7 @@ pub fn is_start_script(rel: &Path, name: &str) -> bool {
     let t = tokens(rel.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
     let want = tokens(name);
     let cleans_up = t.iter().any(|x| CLEANS_UP.contains(&x.as_str()) && !want.contains(x));
-    is_script(rel) && !mac_metadata(rel) && named_to_start(&t) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, &[name])
+    is_script(rel) && !mac_metadata(rel) && named_to_start(&t, &want) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, &[name])
 }
 
 /// A Linux start script ("run.sh", "launcher.sh", "Play.sh"): the release's own way in, which sets
@@ -1768,7 +1770,7 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
             if script {
                 // A script the release starts the game with, named for it ("Launch Madden NFL
                 // 08.bat"): it passes the options the game needs, so it goes ahead of the program.
-                if !named_to_start(&t) {
+                if !named_to_start(&t, &[]) {
                     continue;
                 }
                 // A Windows launch script has to be named for the game; a Linux one doesn't:
