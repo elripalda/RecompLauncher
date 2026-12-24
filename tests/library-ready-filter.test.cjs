@@ -129,6 +129,31 @@ test('that redraw keeps the place in the list and the focus', async () => {
   assert.equal(l.c.document.activeElement, l.list);
 });
 
+// The redraw uses the filters' buttons again from the left, whatever filter each one was.
+for (const [what, before, after, on] of [
+  ['stays on its filter when one before it goes', ['all', 'ready', 'setup'], ['all', 'setup'], ['setup', 'setup']],
+  ['goes to All when its filter goes', ['all', 'ready', 'setup'], ['all', 'setup'], ['ready', 'all']],
+  ['goes to All when its filter was the last one', ['all', 'ready'], ['all'], ['ready', 'all']],
+]) {
+  test(`the focus on a filter ${what}`, async () => {
+    const l = openLibrary(['disc', 'plain'], { easy: ['disc'] }), { document } = l.c;
+    const chip = (f) => ({ isConnected: true, dataset: { act: 'libf', f }, focus() { document.activeElement = this; } });
+    const chips = before.map(chip);
+    l.c.$ = (q) => chips.find((b) => q === `.chips [data-f="${b.dataset.f}"]`) || null;
+    l.c.render = () => {
+      for (const gone of chips.splice(after.length)) {
+        gone.isConnected = false;
+        if (document.activeElement === gone) document.activeElement = document.body;
+      }
+      after.forEach((f, i) => { chips[i].dataset.f = f; });
+    };
+    document.activeElement = chips[before.indexOf(on[0])];
+    await l.answer('disc', false);
+    l.nextFrame();
+    assert.equal(document.activeElement.dataset?.f, on[1]);
+  });
+}
+
 test('a Library left before the next frame is not drawn over the page that\'s open now', async () => {
   const l = openLibrary(['disc', 'plain'], { easy: ['disc'] });
   await l.answer('disc', false);

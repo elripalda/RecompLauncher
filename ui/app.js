@@ -4267,10 +4267,14 @@ function drawLibrarySoon() {
     libraryDraw = 0;
     // Leaving Big Picture draws the page under it anyway.
     if (S.view !== 'library' || document.body.classList.contains('tv-on')) return;
-    const at = document.activeElement;
+    const at = document.activeElement, filter = at && at.dataset && at.dataset.act === 'libf' ? at.dataset.f : null;
     render(true);
+    // When a filter goes (its last game left it), its button is used again for the next one. The
+    // keyboard's focus stays on the same filter, or goes to All.
+    const chip = filter && ($(`.chips [data-f="${filter}"]`) || $('.chips [data-f="all"]'));
+    const to = chip || at;
     // The tiles after one that's gone are moved up, which takes the keyboard's focus off them.
-    if (at && at.isConnected && at !== document.activeElement) at.focus({ preventScroll: true });
+    if (to && to.isConnected && to !== document.activeElement) to.focus({ preventScroll: true });
   });
 }
 // A game page's data changed: redraw its tabs and body, not its banner.
