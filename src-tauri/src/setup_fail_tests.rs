@@ -74,25 +74,89 @@ fn a_game_folder_that_cant_be_written_to_isnt() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// The first disc a run in the game's open window reads next, after one with it failed as `why`.
-fn copy_after(rid: &str, why: SetupFail) -> Option<PathBuf> {
-    let mut kept = Installed::default();
-    kept.setup_inputs.insert("disc1".into(), PathBuf::from("/roms/game.iso"));
+const USED_BEFORE: &str = "/roms/game.iso";
+
+/// The game as a setup that worked left it: set up with USED_BEFORE.
+fn set_up_before() -> Installed {
+    with_copy(USED_BEFORE)
+}
+
+fn with_copy(copy: &str) -> Installed {
+    Installed { setup_inputs: [("disc1".to_string(), PathBuf::from(copy))].into(), ..Default::default() }
+}
+
+/// Runs with `copies`, one after another in the game's open window, each failed as `why`.
+fn failed_with(rid: &str, copies: &[&str], why: SetupFail) {
     window_opened(rid);
-    forget_bad_copy(rid, window_of(rid), two_discs().main_input(), &why);
-    let (_, g) = window_picks(rid, kept);
-    window_closed(rid);
-    g.setup_inputs.get("disc1").cloned()
+    for copy in copies {
+        forget_bad_copy(rid, window_of(rid), two_discs().main_input(), &with_copy(copy), &why);
+    }
+}
+
+/// The first disc the next run in that window reads when none is chosen for it.
+fn read_next(rid: &str) -> Option<PathBuf> {
+    window_picks(rid, set_up_before()).1.setup_inputs.get("disc1").cloned()
+}
+
+fn damaged() -> SetupFail {
+    SetupFail::copy("The copy may be damaged.")
 }
 
 #[test]
 fn a_copy_used_before_that_didnt_work_isnt_read_again() {
-    assert_eq!(copy_after("bad-copy-test", SetupFail::copy("The copy may be damaged.")), None);
+    let rid = "bad-copy-test";
+    failed_with(rid, &[USED_BEFORE], damaged());
+    let next = read_next(rid);
+    window_closed(rid);
+    assert_eq!(next, None);
 }
 
 #[test]
 fn a_copy_used_before_stays_when_it_wasnt_why() {
-    assert_eq!(copy_after("not-the-copy-test", SetupFail::step(setup_temp::NO_ROOM.into())), Some(PathBuf::from("/roms/game.iso")));
+    let rid = "not-the-copy-test";
+    failed_with(rid, &[USED_BEFORE], SetupFail::step(setup_temp::NO_ROOM.into()));
+    let next = read_next(rid);
+    window_closed(rid);
+    assert_eq!(next, Some(PathBuf::from(USED_BEFORE)));
+}
+
+#[test]
+fn a_copy_used_before_stays_when_another_one_didnt_work() {
+    let rid = "another-bad-copy-test";
+    failed_with(rid, &["/roms/other.iso"], damaged());
+    let next = read_next(rid);
+    window_closed(rid);
+    assert_eq!(next, Some(PathBuf::from(USED_BEFORE)));
+}
+
+#[test]
+fn another_copy_that_didnt_work_either_doesnt_bring_the_first_one_back() {
+    let rid = "two-bad-copies-test";
+    failed_with(rid, &[USED_BEFORE, "/roms/other.iso"], damaged());
+    let next = read_next(rid);
+    window_closed(rid);
+    assert_eq!(next, None);
+}
+
+/// game_setup calls a game with picks waiting in its window not set up, and its page then has Easy
+/// Setup where Play was. A copy that didn't work is no pick: the game is set up as before.
+#[test]
+fn a_copy_that_didnt_work_leaves_its_game_set_up() {
+    let rid = "still-set-up-test";
+    failed_with(rid, &[USED_BEFORE], damaged());
+    let shown = with_pending(rid, set_up_before());
+    window_closed(rid);
+    assert_eq!(shown.setup_inputs, set_up_before().setup_inputs);
+}
+
+#[test]
+fn a_new_window_reads_the_copy_used_before_again() {
+    let rid = "bad-copy-new-window-test";
+    failed_with(rid, &[USED_BEFORE], damaged());
+    window_opened(rid);
+    let next = read_next(rid);
+    window_closed(rid);
+    assert_eq!(next, Some(PathBuf::from(USED_BEFORE)));
 }
 
 /// What ui/app.js reads (setupFailed): from a refused command, and from the `error` event.

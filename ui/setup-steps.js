@@ -50,11 +50,14 @@ function stepsRowsGiven(id, su, ns) {
   // A copy that is only a folder takes no file types, whatever files its console has.
   const fm = copyFormats(id);
   game.extensions = game.file ? fm.exts : [];
-  if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
-  else if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
   // A copy that didn't work here (setupAnotherCopy) doesn't come back by itself, found or used last
-  // time. Chosen again it does: the player may have put it right.
-  if (!ns.copy && (ns.failed || []).includes(game.path)) Object.assign(game, { path: '', how: '' });
+  // time, and one used last time doesn't keep a found one out. Chosen again it does come back: the
+  // player may have put it right.
+  const dropFailed = () => { if ((ns.failed || []).includes(game.path)) Object.assign(game, { path: '', how: '' }); };
+  dropFailed();
+  if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
+  dropFailed();
+  if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
   // A copy picked or found here isn't kept until Set Up: what it holds (an update or DLC in a .nup)
   // is the core's answer once stepsCopySync has sent it, not the kept copy's. Not sent yet:
   // nothing counts as held.

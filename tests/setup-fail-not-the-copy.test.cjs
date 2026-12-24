@@ -139,6 +139,26 @@ for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPictur
     assert.equal(w.box(), '');
   });
 
+  test(`${where}: a found copy goes in the box when the one used last time didn't work`, () => {
+    const w = open();
+    Object.assign(w.game.setup.g, { kind: 'iso', copy: '/used.iso' });
+    w.game.owned.g = { path: '/found.iso' };
+    setUpWith(w, '/used.iso');
+    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    w.main().press();
+    assert.equal(w.box(), '/found.iso');
+  });
+
+  test(`${where}: the copy used last time goes back in the box when another one didn't work`, () => {
+    const w = open();
+    Object.assign(w.game.setup.g, { kind: 'iso', copy: '/used.iso' });
+    w.game.owned.g = { path: '/found.iso' };
+    setUpWith(w, '/other.iso');
+    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    w.main().press();
+    assert.equal(w.box(), '/used.iso');
+  });
+
   test(`${where}: another copy that didn't work either doesn't bring the first one back`, () => {
     const w = open();
     w.game.owned.g = { path: '/game.iso' };
