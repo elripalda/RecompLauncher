@@ -142,12 +142,18 @@ test('Escape does nothing for a Back button outside the page itself', () => {
   assert.equal(c.wentBack, 0);
 });
 
-test('Escape in a dialog closes the dialog, and the next one goes back', () => {
-  const { c, body, document, key } = page();
+test('Escape in a dialog closes the dialog and stays on the page', () => {
+  const { c, body, key } = page();
   c.modal('<button data-x="yes"></button>');
   key('Escape');
   assert.equal(body.querySelector('.scrim'), null);
   assert.equal(c.wentBack, 0);
+});
+
+test('Escape goes back again once a dialog is closed', () => {
+  const { c, body, document, key } = page();
+  c.modal('<button data-x="yes"></button>');
+  key('Escape');
   document.activeElement = body;
   key('Escape');
   assert.equal(c.wentBack, 1);
