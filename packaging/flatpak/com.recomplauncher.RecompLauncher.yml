@@ -17,6 +17,8 @@ finish-args:
   - --device=all
   # The tray icon.
   - --talk-name=org.kde.StatusNotifierWatcher
+  # KDE: whether a window is closed because the player signs out, so nothing is asked then.
+  - --talk-name=org.kde.ksmserver
   # Where games install: the default library (~/Games/Recomp Library), and other drives
   # (external disks, a Steam Deck's SD card). Other folders the player picks go through the portal.
   - --filesystem=~/Games:create
