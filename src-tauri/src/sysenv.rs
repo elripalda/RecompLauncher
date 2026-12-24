@@ -120,6 +120,13 @@ fn headless_wayland(wayland: bool, wlr_backends: &str, x_display: bool, gdk_chos
     wayland && x_display && !gdk_chosen && wlr_backends.split(',').any(|b| b.trim().eq_ignore_ascii_case("headless"))
 }
 
+/// This is Steam's Gaming Mode, where Steam is the whole screen (a Steam Deck, or Bazzite and the like).
+pub fn gaming_mode() -> bool {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let gamescope_on_deck = std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some() && std::env::var_os("SteamDeck").is_some();
+    desktop.eq_ignore_ascii_case("gamescope") || gamescope_on_deck
+}
+
 /// The launcher's own start on Linux, before any window: when Steam starts it (a Steam shortcut,
 /// Gaming Mode on a Steam Deck), Steam hands it Steam's own libraries and overlay, which the
 /// launcher's web view can crash on, so it starts itself again without them; and the web view

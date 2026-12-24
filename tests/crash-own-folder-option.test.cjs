@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { assertOpensQuickly } = require('./crash-speed.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
@@ -18,7 +19,7 @@ async function crashWindow(exe, log, said = '') {
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
     modal: (h) => { html = h; return {}; },
     troubleshootModal() {},
-    byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    byId: () => null, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
@@ -148,12 +149,8 @@ test('starting "it" with an option is the game\'s own', async () => {
   assert.ok((await crashWindow('game.exe', ['Start it with --game-dir <directory>.'])).includes(PICK));
 });
 
-// The window reads these lines before it opens, so a long odd one may not hold it up.
-// Measured as processor time, in microseconds: a busy machine stretches the clock.
 for (const [what, line] of [['open brackets', '['.repeat(60000)], ['open placeholders', '<'.repeat(60000)], ['options without an end', '--a=<'.repeat(10000)]]) {
   test(`a long line of ${what} doesn't hold up the window`, async () => {
-    const start = process.cpuUsage();
-    await crashWindow('game.exe', [], `${line} game.exe --data`);
-    assert.ok(process.cpuUsage(start).user < 1.5e6);
+    await assertOpensQuickly(() => crashWindow('game.exe', [], `${line} game.exe --data`));
   });
 }

@@ -19,6 +19,7 @@ pub const NO_ROOM: &str = "Setup needs at least 1 GB free on the game's drive. F
 pub const NOT_OURS: &str = "The game's folder has a .recomplauncher-tmp folder the launcher didn't make, so setup won't use it. Move it out of the game's folder, then try again.";
 pub const CANT_MAKE: &str = "Couldn't make a temp folder for setup in the game's folder. Check the drive isn't full or read-only, then try again.";
 pub const TOO_LONG: &str = "A path in the game's folder is too long for Windows. Add a library folder with a shorter path in Settings → Games and Folders and move the game there, or turn on Windows' long paths setting (LongPathsEnabled), then try again. The launcher doesn't change that setting for you.";
+pub const SPACE_IN_PATH: &str = "A space in the path of the game's folder got in the way. Add a library folder without a space in its path in Settings → Games and Folders and move the game there, then try again.";
 
 /// One setup run's temp folder. Dropping it takes the folder away, whether the run worked, failed
 /// or was stopped, unless it was left for programs the run started (`leave`).
@@ -88,14 +89,41 @@ pub fn says_too_long(said: &str) -> bool {
     WORDS.iter().any(|w| s.contains(w))
 }
 
-/// TOO_LONG, then what the step said last on a line of its own. A step can print a path warning
-/// early and stop later for another reason: its last line keeps that reason in front of the
-/// player. The UI translates the first line and leaves the step's own words as they are.
-pub fn too_long_with(said: &str) -> String {
+/// Whether a line a step printed names the game's folder only up to a space in its path
+/// ("'C:\Recomp' is not recognized…" for C:\Recomp Library\game): a script without quotes took the
+/// path apart there. Not when something by that shorter name exists: then it may mean that.
+pub fn cut_at_space(said: &str, install: &Path) -> bool {
+    let (said, path) = (one_slash(said), one_slash(&install.to_string_lossy()));
+    path.match_indices(' ').any(|(at, _)| {
+        let (cut, rest) = path.split_at(at);
+        ends_there(&said, cut, rest) && !Path::new(cut).exists()
+    })
+}
+
+/// A path the way every tool's is compared: some print it with / on Windows, or with each \ twice.
+fn one_slash(s: &str) -> String {
+    s.replace('\\', "/").replace("//", "/")
+}
+
+/// Whether `said` has `cut` at least once as a whole path, not as the start of `cut` + `rest` or
+/// of another name.
+fn ends_there(said: &str, cut: &str, rest: &str) -> bool {
+    said.match_indices(cut).any(|(at, _)| {
+        let after = &said[at + cut.len()..];
+        let ends = after.chars().next().map_or(true, |c| c.is_whitespace() || "'\"`:;,)".contains(c));
+        ends && !after.starts_with(rest)
+    })
+}
+
+/// A reason of the launcher's (TOO_LONG, SPACE_IN_PATH), then what the step said last on a line of
+/// its own. A step can print a path warning early and stop later for another reason: its last line
+/// keeps that reason in front of the player. The UI translates the first line and leaves the
+/// step's own words as they are.
+pub fn reason_with(reason: &str, said: &str) -> String {
     if said.is_empty() {
-        return TOO_LONG.to_string();
+        return reason.to_string();
     }
-    format!("{TOO_LONG}\n{said}")
+    format!("{reason}\n{said}")
 }
 
 /// An error from Windows' path limit (ERROR_FILENAME_EXCED_RANGE).
@@ -198,8 +226,39 @@ mod tests {
 
     #[test]
     fn the_long_path_message_keeps_what_the_step_said_last() {
-        assert_eq!(too_long_with("error: out of disk space"), format!("{TOO_LONG}\nerror: out of disk space"));
-        assert_eq!(too_long_with(""), TOO_LONG);
+        assert_eq!(reason_with(TOO_LONG, "error: out of disk space"), format!("{TOO_LONG}\nerror: out of disk space"));
+        assert_eq!(reason_with(TOO_LONG, ""), TOO_LONG);
+    }
+
+    #[test]
+    fn a_path_that_stops_at_its_space_was_taken_apart() {
+        let win = Path::new(r"C:\Recomp Library\game");
+        assert!(cut_at_space(r"'C:\Recomp' is not recognized as an internal or external command,", win));
+        assert!(cut_at_space(r"python: can't open file 'C:\Recomp': [Errno 2] No such file or directory", win));
+        assert!(cut_at_space(r"python: can't open file 'C:\\Recomp': [Errno 2] No such file or directory", win));
+        assert!(cut_at_space("cp: cannot stat 'C:/Recomp': No such file or directory", win));
+        let linux = Path::new("/none/Games/Recomp Library/game");
+        assert!(cut_at_space("build.sh: line 4: /none/Games/Recomp: No such file or directory", linux));
+        assert!(cut_at_space("cd: /none/Games/Recomp", linux));
+    }
+
+    #[test]
+    fn a_path_named_whole_wasnt() {
+        let win = Path::new(r"C:\Recomp Library\game");
+        assert!(!cut_at_space(r"error: can't open 'C:\Recomp Library\game\data.bin'", win));
+        assert!(!cut_at_space(r"C:\Recompiler\tool.exe failed", win));
+        assert!(!cut_at_space(r"error: 'C:\Recomp-old' is missing", win));
+        assert!(!cut_at_space("error: file not found", win));
+        assert!(!cut_at_space("/none/games: not found", Path::new("/none/games/one")));
+    }
+
+    #[test]
+    fn a_folder_that_exists_by_the_shorter_name_may_be_what_it_means() {
+        let d = scratch("cut");
+        std::fs::create_dir_all(d.join("Recomp")).unwrap();
+        let said = format!("{}: Permission denied", d.join("Recomp").display());
+        assert!(!cut_at_space(&said, &d.join("Recomp Library/game")));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

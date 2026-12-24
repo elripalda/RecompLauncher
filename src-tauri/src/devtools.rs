@@ -518,6 +518,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
             Err(why) => items.push(err("Invalid named setup inputs", why)),
         }
     }
+    items.extend(unread_sha256(p));
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
         Some(s) if s.program.is_empty() => items.push(err("\"start.program\" is empty", "List the path of your program, from the top of your release.")),
@@ -821,6 +822,20 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
         out.push(warn("\"prepare.keeps_copy\" without \"prepare.done\"", "List the files a finished build has, so the launcher can tell when it has to build again."));
     }
     out
+}
+
+/// An input's sha256 that nothing reads: only a file picked for an update is checked against one
+/// (take_pick), so an update that takes nothing but a folder never is. The older `game` block's update
+/// counts as well.
+fn unread_sha256(p: &profile::Profile) -> Option<Item> {
+    let mut p = p.clone();
+    p.lift_game();
+    let checked = |i: &crate::inputs::Input| i.role == "update" && i.as_extra().wants_file();
+    let unread: Vec<String> = p.inputs.iter().filter(|i| !i.sha256.is_empty() && !checked(i)).map(|i| format!("\"{}\"", i.id)).collect();
+    if unread.is_empty() {
+        return None;
+    }
+    Some(warn(format!("\"sha256\" isn't checked on {}", unread.join(", ")), "Only a file picked for an input with role \"update\" is checked against it, never a folder. For a copy of a game, \"dumps\" says whether it's a known one."))
 }
 
 /// prepare.version: ignored now. Every new release builds again by itself.
@@ -1208,6 +1223,34 @@ mod tests {
         assert_eq!(super::check_item(&c).level, "ok");
     }
 
+    fn unread_sha256_of(manifest: serde_json::Value) -> Option<super::Item> {
+        super::unread_sha256(&serde_json::from_value(manifest).unwrap())
+    }
+
+    #[test]
+    fn a_sha256_nothing_reads_is_said() {
+        let sha = "a".repeat(64);
+        let input = |role: &str, sha: &str| serde_json::json!({ "id": role, "label": role, "role": role, "sha256": sha });
+        let item = unread_sha256_of(serde_json::json!({ "inputs": [input("update", &sha), input("dlc", &sha), input("game", "")] })).unwrap();
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("\"dlc\"") && !item.text.contains("\"update\""), "{}", item.text);
+        assert!(unread_sha256_of(serde_json::json!({ "inputs": [input("update", &sha), input("dlc", "")] })).is_none());
+    }
+
+    #[test]
+    fn a_sha256_on_an_update_that_only_takes_a_folder_is_said() {
+        let update = |formats: serde_json::Value| serde_json::json!({ "inputs": [{ "id": "update", "label": "Update", "role": "update", "sha256": "a".repeat(64), "formats": formats }] });
+        assert!(unread_sha256_of(update(serde_json::json!([{ "type": "folder" }]))).is_some());
+        assert!(unread_sha256_of(update(serde_json::json!([{ "type": "file" }, { "type": "folder" }]))).is_none());
+    }
+
+    #[test]
+    fn a_sha256_on_the_older_game_blocks_folder_update_is_said() {
+        let update = |accepts: &str| serde_json::json!({ "game": { "kind": "iso", "update": { "label": "Update", "accepts": accepts, "sha256": "a".repeat(64) } } });
+        assert!(unread_sha256_of(update("folder")).is_some());
+        assert!(unread_sha256_of(update("file")).is_none());
+    }
+
     #[test]
     fn the_setup_steps_version_is_said_to_be_ignored() {
         assert!(super::version_item("").is_none());
@@ -1325,12 +1368,11 @@ mod tests {
         let s = schema();
         let input = &s["properties"]["inputs"]["items"]["properties"];
         let list = |v: &Value| v["enum"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_string).collect::<std::collections::BTreeSet<_>>();
-        // The shared types this launcher keeps, plus the Switch keys older files still write (read
-        // as a file picked per game), so those files keep passing the schema.
+        // Only the shared types this launcher keeps. It still reads the old Switch key names in files
+        // that are out already, but no new file may write them.
         let shared: std::collections::BTreeSet<String> = ["wiiu.common-key"]
             .iter()
             .filter(|k| crate::inputs::key_name(k).is_some())
-            .chain(crate::inputs::SWITCH_KEYS.iter())
             .map(|k| k.to_string())
             .chain([crate::dlss::SHARED.to_string()])
             .collect();

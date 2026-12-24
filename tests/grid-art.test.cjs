@@ -16,8 +16,8 @@ function load(ui, arts = {}, library = {}) {
   const mar = { id: 'mario', name: 'Mario Port', game: 'Mario', cover: 'mario-cover', grid: 'mario-grid' };
   const ids = new Map([[zel.id, zel], [mar.id, mar]]);
   const S = { settings: { ui }, arts, library };
-  const f = new Function('S', 'verGroup', 'index', 'isPackPage', `${app.slice(start, end)} return { applyCover, catalogArt };`);
-  return Object.assign(f(S, () => null, () => ({ ids }), () => false), { zel, mar, S });
+  const f = new Function('S', 'verGroup', 'index', 'isPackPage', 'artId', `${app.slice(start, end)} return { applyCover, catalogArt };`);
+  return Object.assign(f(S, () => null, () => ({ ids }), () => false, (id) => id), { zel, mar, S });
 }
 
 test('A recomp shows its project\'s Grid picture over the game\'s', () => {
@@ -99,7 +99,7 @@ function tile(a, wide) {
   const same = (x) => x;
   const c = vm.createContext({
     S: { library: {}, owned: {}, jobs: {}, missing: new Set() }, status: () => 'none', esc: same, t: same, tf: same, tn: same,
-    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', media: same, thumbOf: same, pct: () => 0, verGroup: () => null, easyTag: () => false, needsSetup: () => false, setupDone: () => true,
+    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', media: same, thumbOf: same, pct: () => 0, verGroup: () => null, easyTag: () => false,
     isSaved: () => false, savedSoon: () => false, favMark: () => '', coverLabelPush: () => '', coverLabel: () => '', pic: (u) => `<img src="${u}">`,
     tileThumb: () => 160, fmtNum: same,
   });

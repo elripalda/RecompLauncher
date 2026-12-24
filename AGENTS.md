@@ -34,8 +34,9 @@ When changing named setup inputs or shared keys, read [docs/SETUP-INPUTS.md](doc
 The supported shared types are closed: `wiiu.common-key` and `nvidia.dlss` (the maintainer's
 explicit decision for NVIDIA DLSS only: the one file the launcher downloads itself, from NVIDIA).
 Switch prod.keys and title.keys are a file input of role `key` the player picks per game (the
-maintainer's decision, 2026-12-02); `switch.prod-keys`/`switch.title-keys` in older files are read
-as that input, and nothing is kept for every game. Do not add BIOS, firmware, fonts, system libraries,
+maintainer's decision, 2026-12-02), and nothing is kept for every game. The schema no longer accepts
+`switch.prod-keys`/`switch.title-keys`; files that are out already are still read as that input.
+Do not add BIOS, firmware, fonts, system libraries,
 emulator configuration, Switch 2 key support or any other automatic download without a new
 explicit request. Research findings are not permission to expand implementation.
 
