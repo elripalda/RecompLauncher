@@ -20,6 +20,8 @@ pub mod assets;
 pub mod boot;
 pub mod catalog;
 pub mod clock;
+#[cfg(desktop)]
+mod closing;
 pub mod cloud;
 mod crypto_start;
 pub mod devtools;
@@ -103,6 +105,7 @@ pub mod tray;
 #[cfg(mobile)]
 #[path = "tray_mobile.rs"]
 pub mod tray;
+mod unfinished;
 mod update_download;
 mod update_launch;
 #[cfg(all(test, unix))]
@@ -577,6 +580,86 @@ fn picked_by_player(tag: &str, newest: &str, fell_back: bool, store: Option<&str
     store != Some(tag)
 }
 
+/// Said when the release the store let out, or the version the player picked, is gone.
+pub(crate) const NOT_AVAILABLE: &str = "This version isn't available right now. Try again later.";
+
+/// Said when the release the store let out has no file for this system: the words the Updates tab
+/// has for such a release.
+pub(crate) const NO_BUILD_HERE: &str = "No build for your system";
+
+/// The release the launcher takes by itself for a game's build for a system.
+#[derive(Debug)]
+enum StorePick<'a> {
+    /// The list names none: the project's newest, by the usual rules.
+    Usual,
+    /// The one the store let out.
+    Release(&'a Release),
+    /// The store let one out, and it has no file for this system.
+    NoBuild,
+    /// The store let one out, and it isn't among these releases.
+    Missing,
+}
+
+/// The one rule for which release the launcher takes when the player named none. The store lets a
+/// release out once it's checked, so when that one can't be installed no other is taken: a newer
+/// one can be held for a flag or not scanned yet, and an older one can have been held too.
+fn store_pick<'a>(entry: &Value, os: &str, rels: &'a [Release]) -> StorePick<'a> {
+    let Some(tag) = catalog_tag_for(entry, os) else { return StorePick::Usual };
+    let Some(r) = rels.iter().find(|r| !r.draft && same_tag(&r.tag_name, &tag)) else { return StorePick::Missing };
+    if file_for(entry, &r.assets, os, assets::arch_now()).is_none() {
+        return StorePick::NoBuild;
+    }
+    StorePick::Release(r)
+}
+
+/// The project's releases for an install, with the one the store let out among them: looked up by
+/// its tag when the list lacks it. Not for a version the player picked (`tag`), unless it's that
+/// one (an update comes by name). An error when that release is gone.
+async fn releases_to_install(st: &App, entry: &Value, id: &str, tag: Option<&str>) -> Res<Vec<Release>> {
+    let repo = str_of(entry, "repo");
+    let f = catalog::releases_within(&st.http, &st.dir, repo, 600).await?;
+    let mut rels = serde_json::from_value(f.data)?;
+    let store_tag = catalog_tag_for(entry, os_for(st, entry, id)).filter(|s| tag.map_or(true, |t| same_tag(t, s)));
+    let Some(t) = store_tag else { return Ok(rels) };
+    if !catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, f.offline, true).await? {
+        trail::note(format!("Install {id}: {t}, the version the store let out, isn't on its project anymore"));
+        return Err(Error::Msg(NOT_AVAILABLE.into()));
+    }
+    Ok(rels)
+}
+
+/// The release an install takes, and whether that's where updates go anyway (see picked_by_player):
+/// the version the player picked (`tag`), else the store's (`store`), else `newest` or the newest
+/// one after it with a build for this PC.
+fn release_to_install<'a>(tag: Option<&str>, store: &StorePick<'a>, rels: &'a [Release], newest: &'a Release, has_build: impl Fn(&Release) -> bool) -> Res<(&'a Release, bool)> {
+    if let Some(t) = tag {
+        // Change Build sends the installed tag, which can lack the release's "v".
+        let picked = release_on(rels, t).ok_or_else(|| Error::Msg(format!("{t} isn't one of its releases.")))?;
+        return Ok((picked, false));
+    }
+    match store {
+        StorePick::Release(r) => Ok((r, true)),
+        StorePick::NoBuild => Err(Error::Msg(NO_BUILD_HERE.into())),
+        StorePick::Missing => Err(Error::Msg(NOT_AVAILABLE.into())),
+        StorePick::Usual if has_build(newest) => Ok((newest, false)),
+        StorePick::Usual => Ok(catalog::with_build(rels, newest, &has_build).map_or((newest, false), |r| (r, true))),
+    }
+}
+
+/// The release a download goes on with when its file wasn't there anymore: the same one, when the
+/// project still has it (`fresh`). `only_this`: the store let it out or the player picked it, so
+/// another never takes its place. Otherwise see `replacement`.
+fn release_after_404<'a>(fresh: &'a [Release], rel: &Release, only_this: bool, have: &str, fits: impl Fn(&Release) -> bool) -> Res<Option<&'a Release>> {
+    let same = |r: &&Release| r.tag_name == rel.tag_name || (only_this && same_tag(&r.tag_name, &rel.tag_name));
+    if let Some(same) = fresh.iter().find(same) {
+        return Ok(Some(same));
+    }
+    if only_this {
+        return Err(Error::Msg(NOT_AVAILABLE.into()));
+    }
+    Ok(replacement(fresh, rel.prerelease, have, fits))
+}
+
 /// The same release name, give or take a leading "v" and letter case.
 fn same_tag(a: &str, b: &str) -> bool {
     let n = |s: &str| s.trim().trim_start_matches(['v', 'V']).trim_start_matches('.').to_ascii_lowercase();
@@ -721,7 +804,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         }
         None => {
             trail::note(format!("Install {id}: list read, asking {repo} for its releases"));
-            serde_json::from_value(getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?.data)?
+            getting_ready(releases_to_install(st, &entry, id, tag.as_deref()), &cancel).await?
         }
     };
     trail::note(format!("Install {id}: {} releases", rels.len()));
@@ -739,35 +822,21 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
             && assets::pick(&named_for(&r.assets, os0), os0, assets::arch_now(), None).is_some()
     };
     let has_build = |r: &Release| assets::pick(&r.assets, os0, assets::arch_now(), pattern0).is_some() || named_build(r);
-    let mut fell_back = false;
     // The release the store checked and let out (the list's "tag"): that one, unless the player
-    // picked a version. When it's gone from GitHub or has nothing for this system, the usual rules.
-    let listed = catalog_tag_for(&entry, os0).filter(|_| !from_backup).and_then(|t| rels.iter().find(|r| !r.draft && same_tag(&r.tag_name, &t))).filter(|r| has_build(r));
-    if let (None, Some(r)) = (&tag, listed) {
-        if r.tag_name != newest.tag_name {
-            trail::note(format!("Install {id}: {} is the version the store let out", r.tag_name));
-        }
-    }
-    let rel = match &tag {
-        // Change Build sends the installed tag, which can lack the release's "v".
-        Some(t) => release_on(&rels, t).ok_or_else(|| Error::Msg(format!("{t} isn't one of its releases.")))?,
-        None if listed.is_some() => {
-            fell_back = true;
-            listed.unwrap()
-        }
-        None if !has_build(newest) => match catalog::with_build(&rels, newest, &has_build) {
-            Some(r) => {
-                trail::note(format!("Install {id}: {} has no build for this PC, so {} instead", newest.tag_name, r.tag_name));
-                fell_back = true;
-                r
-            }
-            None => newest,
-        },
-        None => newest,
+    // picked a version. When it has nothing for this system, no other takes its place.
+    let store_pick = if from_backup { StorePick::Usual } else { store_pick(&entry, os0, &rels) };
+    let (rel, usual) = release_to_install(tag.as_deref(), &store_pick, &rels, newest, has_build)?;
+    let listed = match store_pick {
+        StorePick::Release(r) => Some(r),
+        _ => None,
     };
+    if tag.is_none() && rel.tag_name != newest.tag_name {
+        let why = if listed.is_some() { "is the version the store let out".to_string() } else { format!("instead: {} has no build for this PC", newest.tag_name) };
+        trail::note(format!("Install {id}: {} {why}", rel.tag_name));
+    }
     let have_pinned = st.lib.lock().unwrap().installed.get(id).is_some_and(|g| g.pinned);
     let store = listed.map(|r| r.tag_name.as_str());
-    let pinned = picked_by_player(&rel.tag_name, &newest.tag_name, fell_back, store, (have.as_str(), have_pinned));
+    let pinned = picked_by_player(&rel.tag_name, &newest.tag_name, usual, store, (have.as_str(), have_pinned));
     let arch = assets::arch_now();
     let BuildPick { os, asset: picked_asset, ask } = pick_build(st, &entry, rel, id, system.as_deref())?;
     if let Some(question) = ask {
@@ -883,22 +952,18 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
                 Ok(f) => Some(f),
                 Err(_) => catalog::releases(&st.http, &st.dir, &repo, true).await.ok().filter(|f| !f.offline),
             };
-            let fresh: Vec<Release> = fresh_from.and_then(|f| serde_json::from_value(f.data).ok()).unwrap_or_default();
+            let mut fresh: Vec<Release> = fresh_from.and_then(|f| serde_json::from_value(f.data).ok()).unwrap_or_default();
             // The release itself gone (taken down and put up again under a new name): the newest
-            // one with a build for this PC.
-            // Not for a version the player picked, and never the one they already have.
-            let same = fresh.iter().find(|r| r.tag_name == rel.tag_name);
+            // one with a build for this PC, never the one they already have. Not for a version the
+            // store let out or the player picked: then it says that one isn't available.
             let have_tag = st.lib.lock().unwrap().installed.get(id).map(|g| g.tag.clone()).unwrap_or_default();
-            let newest_now = if same.is_none() && !pinned && !fresh.is_empty() {
-                replacement(&fresh, rel.prerelease, &have_tag, |r| file_for(&entry, &r.assets, os, arch).is_some())
-            } else {
-                None
-            };
-            if let Some(r) = newest_now {
+            let only_this = pinned || catalog_tag_for(&entry, os).is_some();
+            let answered = !fresh.is_empty() && (!only_this || catalog::find_release(&st.http, &st.dir, &repo, &mut fresh, &rel.tag_name, false, true).await.is_ok());
+            let next = if answered { release_after_404(&fresh, rel, only_this, &have_tag, |r| file_for(&entry, &r.assets, os, arch).is_some())? } else { None };
+            if let Some(r) = next.filter(|r| r.tag_name != rel.tag_name) {
                 trail::note(format!("Install {id}: {} isn't there anymore, so {} instead", rel.tag_name, r.tag_name));
             }
-            let again = same
-                .or(newest_now)
+            let again = next
                 .inspect(|r| tag_got = r.tag_name.clone())
                 .and_then(|r| file_for(&entry, &r.assets, os, arch));
             match again {
@@ -1356,7 +1421,17 @@ async fn next_file(st: &App, entry: &Value, id: &str, tag: &str, file: Option<&s
     let backup = if catalog::backup_on(entry) { catalog::backup_release(&st.http, id, os_for(st, entry, id)).await.ok() } else { None };
     let rels: Vec<Release> = match backup.filter(|r| same_tag(&r.tag_name, tag)) {
         Some(r) => vec![r],
-        None => serde_json::from_value(catalog::releases(&st.http, &st.dir, str_of(entry, "repo"), false).await?.data)?,
+        None => {
+            let repo = str_of(entry, "repo");
+            let f = catalog::releases(&st.http, &st.dir, repo, false).await?;
+            let offline = f.offline;
+            let mut rels = serde_json::from_value(f.data)?;
+            // The store's release can be older than the list, as for an install.
+            if let Some(t) = catalog_tag_for(entry, os_for(st, entry, id)).filter(|t| same_tag(t, tag)) {
+                catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, offline, false).await?;
+            }
+            rels
+        }
     };
     file_of_release(st, entry, &rels, id, tag, file).ok_or_else(|| Error::Msg(format!("{tag} isn't one of its releases.")))
 }
@@ -2315,6 +2390,7 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
         return Err(Error::Msg("That isn't one of its backups.".into()));
     }
     let file = backups_dir(&st.dir, &g).join(&name);
+    let _doing = unfinished::doing(unfinished::Kind::Save, &id);
     tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
@@ -3759,6 +3835,7 @@ async fn ge_proton_install(app: AppHandle, st: State<'_, App>) -> Res<String> {
     let report = move |p: install::Progress| {
         let _ = a.emit("ge_progress", &p);
     };
+    let _doing = unfinished::doing(unfinished::Kind::Install, "GE-Proton");
     trail::note("GE-Proton: getting the newest");
     let tag = proton::install_ge(&st.http, &st.dir.join("cache"), cancel, &report).await.inspect_err(|e| trail::note(format!("GE-Proton: {e}")))?;
     trail::note(format!("GE-Proton: {tag} in place"));
@@ -6101,6 +6178,8 @@ fn convert_plan(path: String) -> Res<Value> {
 async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
     CONVERT_STOP.store(false, Ordering::Relaxed);
     trail::note(format!("Convert: {path}"));
+    let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let _doing = unfinished::doing(unfinished::Kind::Convert, &name);
     let a = app.clone();
     let out = tokio::task::spawn_blocking(move || {
         let last = std::sync::Mutex::new(Instant::now() - std::time::Duration::from_secs(1));
@@ -10349,6 +10428,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move { catalog_in_background(&app).await });
             }
+            profile::drop_unusable_files(&mut f.data, assets::os_now());
             return Ok(f);
         }
     }
@@ -10360,6 +10440,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
     if !f.offline {
         note_new_apps(&app, &st, &f.data);
     }
+    profile::drop_unusable_files(&mut f.data, assets::os_now());
     Ok(f)
 }
 
@@ -10498,7 +10579,7 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
             failed += 1;
             continue;
         };
-        let age = f.age;
+        let (age, mut offline) = (f.age, f.offline);
         let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
         // The store let out a release the list on disk doesn't have yet (behind_store): the release
         // checked for the build this game plays (a Linux or Mac build can have its own), as the
@@ -10506,12 +10587,19 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         let approved = checked_tag(&g, entry);
         let behind = behind_store(&rels, approved.as_slice(), age);
         if behind && !force {
-            if let Some(newer) = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()) {
+            let fresh = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok();
+            if let Some((newer, still_offline)) = fresh.and_then(|f| Some((serde_json::from_value(f.data).ok()?, f.offline))) {
                 rels = newer;
+                offline = still_offline;
                 if let Some(app) = app {
                     let _ = app.emit("releases-fresh", json!({ "repo": repo }));
                 }
             }
+        }
+        // Still not in it: older than the newest 30, or gone. When the project can't be asked now, or
+        // says it's gone, nothing is offered (offered_update) and the check goes on.
+        if let Some(t) = approved.as_deref().filter(|t| !offline && !g.pinned && !same_tag(t, &g.tag)) {
+            let _ = catalog::find_release(&st.http, &st.dir, &repo, &mut rels, t, offline, force).await;
         }
         // Added from the player's own folder without a version: the release out when its program
         // was made is the one they have, so an update isn't offered for the version they're on.
@@ -10563,7 +10651,7 @@ fn checked_tag(g: &Installed, entry: Option<&Value>) -> Option<String> {
 /// The one rule for whether a game has an update, used by the Library's badge, Settings > Check and
 /// the Updates tab alike: the release the store has checked (the list's "tag") when it's newer than
 /// the installed one and has a build for this system (Windows for a game played through Proton).
-/// Without a checked release, the newest one GitHub has. Releases still being checked wait.
+/// When the list names no release, the newest one GitHub has. Releases still being checked wait.
 fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Option<String> {
     if g.pinned {
         return None;
@@ -10573,11 +10661,11 @@ fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Opt
     let builds = |r: &Release| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some();
     if let Some(t) = checked_tag(g, entry) {
         let at = |tag: &str| rels.iter().position(|r| same_tag(&r.tag_name, tag));
-        if let Some(i) = at(&t) {
-            let r = &rels[i];
-            let newer = at(&g.tag).map(|j| i < j).unwrap_or_else(|| newer_than_gone(r, g));
-            return (!same_tag(&r.tag_name, &g.tag) && newer && builds(r)).then(|| r.tag_name.clone());
-        }
+        // When that one is gone or has no file here, nothing is offered: never another (store_pick).
+        let StorePick::Release(r) = store_pick(entry?, build_os(g), rels) else { return None };
+        let i = at(&t)?;
+        let newer = at(&g.tag).map(|j| i < j).unwrap_or_else(|| newer_than_gone(r, g));
+        return (!same_tag(&r.tag_name, &g.tag) && newer).then(|| r.tag_name.clone());
     }
     let r = catalog::update_for(rels, &g.tag, builds)?;
     let known = rels.iter().any(|x| same_tag(&x.tag_name, &g.tag));
@@ -10625,7 +10713,8 @@ fn listed_repo(g: &Installed, entry: Option<&Value>) -> String {
 }
 
 /// What the Updates tab shows for each release, by the same rule as the badge: the update on offer,
-/// the release the store has checked, and which releases have a build for this system.
+/// the release the store has checked, which releases have a build for this system, and whether the
+/// store's own has one (`no_build`: Go to the newest has nowhere to go then).
 #[tauri::command]
 async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
@@ -10640,7 +10729,8 @@ async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
     let os_g = build_os(&g);
     let pattern = entry.and_then(|e| e.get("assets")).and_then(|a| a.get(os_g)).and_then(Value::as_str);
     let builds: Vec<&str> = rels.iter().filter(|r| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some()).map(|r| r.tag_name.as_str()).collect();
-    Ok(json!({ "offered": offered_update(&g, entry, &rels), "checked": checked_tag(&g, entry), "builds": builds }))
+    let no_build = entry.is_some_and(|e| matches!(store_pick(e, build_os(&g), &rels), StorePick::NoBuild));
+    Ok(json!({ "offered": offered_update(&g, entry, &rels), "checked": checked_tag(&g, entry), "builds": builds, "no_build": no_build }))
 }
 
 /// Saves the release a game is on as `tag`, unless it was moved or changed since `g` was read.
@@ -11002,11 +11092,16 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
         .collect())
 }
 
-/// Recomps the catalog lists without a version for this system: does their latest release have
-/// one after all? id -> true for the ones that do. Answered from the release info on disk (any
+/// Recomps the catalog lists without a version for this system: does the release an install takes
+/// have one after all? id -> true for the ones that do. Answered from the release info on disk (any
 /// age); only recomps never looked at before are asked for, a few per launch, one at a time.
 #[tauri::command]
 async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String, bool>> {
+    builds_here(&st, ids).await
+}
+
+/// What build_check answers. Its own function so tests can ask it without a window.
+async fn builds_here(st: &App, ids: Vec<String>) -> Res<HashMap<String, bool>> {
     const NEW_PER_LAUNCH: usize = 5;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let (os, arch) = (assets::os_now(), assets::arch_now());
@@ -11027,10 +11122,27 @@ async fn build_check(st: State<'_, App>, ids: Vec<String>) -> Res<HashMap<String
             }
             None => continue,
         };
-        let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        // A list that's old by now can't say a release is gone.
+        let old = f.offline || f.age >= catalog::RELEASES_FRESH;
+        let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        // The store's release can be older than the list. Unknown until the project has answered.
+        if let (StorePick::Missing, Some(t)) = (store_pick(entry, os, &rels), catalog_tag_for(entry, os)) {
+            if asked >= NEW_PER_LAUNCH || net::offline() {
+                continue;
+            }
+            asked += 1;
+            if catalog::find_release(&st.http, &st.dir, repo, &mut rels, &t, old, false).await.is_err() {
+                continue;
+            }
+        }
         let pattern = entry.get("assets").and_then(|a| a.get(os)).and_then(Value::as_str);
-        if let Some(r) = catalog::latest(&rels) {
-            out.insert(id.clone(), assets::pick(&r.assets, os, arch, pattern).is_some());
+        let has = match store_pick(entry, os, &rels) {
+            StorePick::Release(_) => Some(true),
+            StorePick::NoBuild | StorePick::Missing => Some(false),
+            StorePick::Usual => catalog::latest(&rels).map(|r| assets::pick(&r.assets, os, arch, pattern).is_some()),
+        };
+        if let Some(has) = has {
+            out.insert(id.clone(), has);
         }
     }
     Ok(out)
@@ -11952,22 +12064,22 @@ pub(crate) fn trusted_update_url(raw: &str, base: &str) -> bool {
 
 /// What `update_launcher` answers when it handed the download to the browser instead of installing
 /// it: the update window closes and says so. A real install answers nothing, because the launcher
-/// is quitting and the window stays busy until it's gone.
+/// is quitting and the window stays busy until it's gone. UPDATE_ASKS is the third answer.
 const UPDATE_OPENED: &str = "opened";
 
 /// Download the newer launcher, check it, and start it: the installer on Windows, the AppImage in
 /// place of this one on Linux, the .app from the disk image in place of this one on a Mac. Anything
 /// else opens the download page.
 #[tauri::command]
-async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option<bool>) -> Res<Option<&'static str>> {
-    let result = update_launcher_inner(&app, &st, big_picture).await;
+async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+    let result = update_launcher_inner(&app, &st, big_picture, anyway).await;
     if result.is_err() {
         let _ = app.emit("self-update", json!({"failed": true}));
     }
     result
 }
 
-async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>) -> Res<Option<&'static str>> {
+async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
     if flatpak::sandboxed() {
         return Err(Error::Msg("RecompLauncher updates through Flatpak. Update it from your software center, or run: flatpak update".into()));
     }
@@ -11980,6 +12092,9 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     let v = launcher_platform_entry(&v, assets::os_now(), assets::arch_now()).unwrap_or(Value::Null);
     #[cfg(target_os = "linux")]
     if let Some(target) = std::env::var_os("APPIMAGE") {
+        if unfinished::update_asks(st, anyway) {
+            return Ok(Some(unfinished::UPDATE_ASKS));
+        }
         // An AppImage reports missing/invalid metadata in the launcher and can be retried there.
         // A missing image on disk is an error too, not a reason to open a browser.
         let big_picture = _big_picture.unwrap_or_else(|| BIG_PICTURE.load(Ordering::Relaxed));
@@ -11995,6 +12110,10 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     if let Some(link) = update_handoff(os, mac_app.is_some(), &file_url, ok_host, &page) {
         open_thing(&app, link, true)?;
         return Ok(Some(UPDATE_OPENED));
+    }
+    // From here on the update closes the launcher; the browser took it otherwise.
+    if unfinished::update_asks(st, anyway) {
+        return Ok(Some(unfinished::UPDATE_ASKS));
     }
     let mut r = update_download::response(&st.http, &file_url).await?;
     if !r.status().is_success() {
@@ -12219,15 +12338,18 @@ fn update_check_last(dir: &Path) {
 /// Runs the update's installer the usual way (its own window, not the quiet one), so whatever stops
 /// it is on screen. The launcher closes so its files are free.
 #[tauri::command]
-fn update_retry(app: AppHandle) -> Res<()> {
+fn update_retry(app: AppHandle, st: State<'_, App>, anyway: Option<bool>) -> Res<Option<&'static str>> {
     let installer = UPDATE_FAILED.lock().unwrap().as_ref().map(|v| str_of(v, "installer").to_string()).unwrap_or_default();
     if installer.is_empty() || !Path::new(&installer).is_file() {
         return Err(Error::Msg("The installer isn't there anymore. Use Update again to download it.".into()));
     }
+    if unfinished::update_asks(&st, anyway) {
+        return Ok(Some(unfinished::UPDATE_ASKS));
+    }
     let portable = portable_dir().and_then(|_| exe_dir());
     update_launch::installer_command(Path::new(&installer), portable.as_deref(), update_launch::Install::Shown).spawn().map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
     app.exit(0);
-    Ok(())
+    Ok(None)
 }
 
 #[tauri::command(async)]
@@ -12851,6 +12973,25 @@ fn skip_backup() {
 #[tauri::command(async)]
 fn is_handheld() -> bool {
     HANDHELD.load(Ordering::Relaxed)
+}
+
+/// The window was closed to the tray: says which setups go on there.
+#[cfg(desktop)]
+fn say_setups_go_on(app: &AppHandle) {
+    let jobs = SETUP_STATUS.lock().unwrap().clone().unwrap_or_default();
+    let Some((id, ev)) = jobs.iter().next() else { return };
+    let msg = if jobs.len() == 1 {
+        let pct = (ev.pct * 100.0).round() as u32;
+        let name = app.state::<App>().lib.lock().unwrap().installed.get(id.as_str()).map(|g| g.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+        format!("{name} is still setting up ({pct}%). RecompLauncher keeps going in the tray.")
+    } else {
+        format!("{} recomps are still setting up. RecompLauncher keeps going in the tray.", jobs.len())
+    };
+    let _ = tauri_plugin_notification::NotificationExt::notification(app)
+        .builder()
+        .title("RecompLauncher")
+        .body(msg)
+        .show();
 }
 
 fn away(w: &tauri::Window, now: bool) {
@@ -13602,40 +13743,15 @@ pub fn run() {
                 return;
             }
             match ev {
-                // Close to tray hides the window only when the tray can bring it back.
+                // Closed for real, the whole launcher goes. The hidden quick-menu window would
+                // otherwise keep it running with no window, and opening it again would find
+                // nothing to show.
                 tauri::WindowEvent::CloseRequested { api, .. } => {
-                    let app = w.app_handle();
-                    let background = app.state::<App>().lib.lock().unwrap().settings.close_to_tray;
                     api.prevent_close();
-                    if background && app.tray_by_id("main").is_some() && w.hide().is_ok() {
-                        away(w, true);
-                        discord::send(discord::Msg::Shown(false));
-                        tray::hid(app);
-                        let jobs = SETUP_STATUS.lock().unwrap().clone();
-                        if let Some(m) = jobs.as_ref() {
-                            if !m.is_empty() {
-                                let count = m.len();
-                                let msg = if count == 1 {
-                                    let (id, ev) = m.iter().next().unwrap();
-                                    let pct = (ev.pct * 100.0).round() as u32;
-                                    let name = app.state::<App>().lib.lock().unwrap().installed.get(id.as_str()).map(|g| g.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-                                    format!("{name} is still setting up ({pct}%). RecompLauncher keeps going in the tray.")
-                                } else {
-                                    format!("{count} recomps are still setting up. RecompLauncher keeps going in the tray.")
-                                };
-                                let _ = tauri_plugin_notification::NotificationExt::notification(app)
-                                    .builder()
-                                    .title("RecompLauncher")
-                                    .body(msg)
-                                    .show();
-                            }
-                        }
-                    } else {
-                        // Closing for real: the whole launcher goes. The hidden quick-menu window
-                        // would otherwise keep it running with no window, and opening it again
-                        // would find nothing to show.
-                        app.exit(0);
-                    }
+                    #[cfg(desktop)]
+                    closing::asked(w.app_handle(), closing::Way::Window);
+                    #[cfg(mobile)]
+                    w.app_handle().exit(0);
                 }
                 tauri::WindowEvent::Focused(f) => {
                     pads::FOCUSED.store(*f, Ordering::Relaxed);
@@ -14137,7 +14253,9 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
-            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
+            reset_settings, tray::tray_words, tray::quit_launcher,
+            #[cfg(desktop)] closing::closing_shown, #[cfg(desktop)] closing::closing_close, #[cfg(desktop)] closing::closing_tray, unfinished::closing_work,
+            ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
             cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_install
         ])
@@ -15117,7 +15235,7 @@ mod tests {
 
     #[test]
     fn launcher_support_gives_the_file_itself_only_when_its_for_one_build() {
-        let launcher = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] } });
+        let launcher = serde_json::json!({ "format": 1, "start": { "program": ["game"] } });
         let found = super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": launcher }), false).unwrap();
         assert!(found.get("file").is_none());
     }
@@ -15199,7 +15317,7 @@ mod tests {
     #[test]
     fn an_older_profile_of_ours_gives_no_launcher_support() {
         // A catalog from before launcher_from, or one that says "store": not the release's file, not ours.
-        let launcher = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": serde_json::from_str::<serde_json::Value>(START).unwrap() });
+        let launcher = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
         assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher": launcher.clone() }), false).is_none());
         assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "store", "launcher": launcher }), false).is_none());
     }
@@ -15540,6 +15658,108 @@ mod tests {
         // Windows (and Proton on Linux) always use the checked release.
         assert_eq!(catalog_tag_for(&entry, "windows").as_deref(), Some("v1.0.2"));
         assert_eq!(catalog_tag_for(&serde_json::json!({ "id": "g" }), "linux"), None);
+    }
+
+    // The store let out v2.1.0. v2.2.0 is held: engines flag it.
+    fn flagged_newest(tag: &str) -> serde_json::Value {
+        serde_json::json!({ "id": "g", "tag": tag })
+    }
+
+    /// A release with a file for a system no PC is: nothing to install here.
+    fn no_file_here(tag: &str) -> super::Release {
+        let file = serde_json::json!({ "name": "game-android-arm64.apk", "browser_download_url": "", "size": 10 });
+        serde_json::from_value(serde_json::json!({ "tag_name": tag, "published_at": "2026-11-02T00:00:00Z", "assets": [file] })).unwrap()
+    }
+
+    /// The release an install with no version named takes, or what it says.
+    fn install_takes(entry: &serde_json::Value, rels: &[super::Release], tag: Option<&str>) -> Result<String, String> {
+        let os = crate::assets::os_now();
+        let newest = super::catalog::latest(rels).unwrap();
+        let has_build = |r: &super::Release| super::file_for(entry, &r.assets, os, crate::assets::arch_now()).is_some();
+        let took = super::release_to_install(tag, &super::store_pick(entry, os, rels), rels, newest, has_build);
+        took.map(|(r, _)| r.tag_name.clone()).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn a_release_the_store_let_out_is_installed_not_the_held_newest() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.1.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap(), "v2.1.0");
+    }
+
+    #[test]
+    fn a_deleted_let_out_release_never_installs_the_held_newest() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.0.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap_err(), super::NOT_AVAILABLE);
+    }
+
+    #[test]
+    fn a_deleted_let_out_release_never_offers_the_held_newest_as_an_update() {
+        let g = super::Installed { id: "g".into(), tag: "v2.0.0".into(), ..Default::default() };
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.0.0", false)];
+        assert_eq!(super::offered_update(&g, Some(&flagged_newest("v2.1.0")), &rels), None);
+    }
+
+    #[test]
+    fn a_let_out_release_with_no_file_here_never_installs_an_older_one() {
+        let rels = [no_file_here("v2.1.0"), tagged_release("v2.0.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap_err(), super::NO_BUILD_HERE);
+    }
+
+    #[test]
+    fn a_let_out_release_with_no_file_here_never_installs_a_newer_one() {
+        let rels = [tagged_release("v2.2.0", false), no_file_here("v2.1.0")];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, None).unwrap_err(), super::NO_BUILD_HERE);
+    }
+
+    #[test]
+    fn a_let_out_release_whose_tag_only_lacks_the_v_is_installed() {
+        let rels = [tagged_release("v2.0", false), tagged_release("v1.0", false)];
+        assert_eq!(install_takes(&flagged_newest("1.0"), &rels, None).unwrap(), "v1.0");
+    }
+
+    #[test]
+    fn a_project_that_moved_with_nothing_let_out_installs_nothing() {
+        let rels = [tagged_release("v0.2.21", false), tagged_release("v0.2.16", false)];
+        assert_eq!(install_takes(&flagged_newest("moved:v0.2.16"), &rels, None).unwrap_err(), super::NOT_AVAILABLE);
+    }
+
+    #[test]
+    fn a_version_the_player_picks_installs_though_the_let_out_one_is_gone() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.0.0", false)];
+        assert_eq!(install_takes(&flagged_newest("v2.1.0"), &rels, Some("v2.2.0")).unwrap(), "v2.2.0");
+    }
+
+    #[test]
+    fn a_game_the_store_names_no_release_for_gets_the_newest() {
+        let rels = [tagged_release("v2.2.0", false), tagged_release("v2.1.0", false)];
+        assert_eq!(install_takes(&serde_json::json!({ "id": "g" }), &rels, None).unwrap(), "v2.2.0");
+    }
+
+    #[test]
+    fn a_game_the_store_names_no_release_for_gets_the_newest_with_a_file_here() {
+        let rels = [no_file_here("v2.2.0"), tagged_release("v2.1.0", false)];
+        assert_eq!(install_takes(&serde_json::json!({ "id": "g" }), &rels, None).unwrap(), "v2.1.0");
+    }
+
+    #[test]
+    fn a_let_out_or_picked_release_gone_at_download_is_not_replaced() {
+        let fresh = [tagged_release("v2.2.0", false)];
+        let e = super::release_after_404(&fresh, &tagged_release("v2.1.0", false), true, "", |_| true).unwrap_err();
+        assert_eq!(e.to_string(), super::NOT_AVAILABLE);
+    }
+
+    #[test]
+    fn a_release_still_there_at_download_is_tried_again() {
+        let fresh = [tagged_release("v2.2.0", false), tagged_release("v2.1.0", false)];
+        let r = super::release_after_404(&fresh, &tagged_release("v2.1.0", false), true, "", |_| true).unwrap();
+        assert_eq!(r.unwrap().tag_name, "v2.1.0");
+    }
+
+    #[test]
+    fn a_release_gone_at_download_is_replaced_when_the_store_names_none() {
+        let fresh = [tagged_release("v2.2.0", false)];
+        let r = super::release_after_404(&fresh, &tagged_release("v2.1.0", false), false, "", |_| true).unwrap();
+        assert_eq!(r.unwrap().tag_name, "v2.2.0");
     }
 
     // #773 follow-up: the Updates tab marks as checked the release the badge offers from, so on
@@ -16630,7 +16850,7 @@ mod tests {
         std::fs::write(&wrong, vec![0u8; 8192]).unwrap();
         let found = roms::RomFile { path: wrong, system: "nds".into(), title: "Super Mario 64 DS".into(), region: String::new(), size: 8192 };
         let cat = json!({ "apps": [{ "id": "pants", "game": "The Fancy Pants Adventures", "origin": "x360", "repo": "example/pants",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "iso_or_folder", "check": { "file": "58410A9F/000D0000/package" }
             } } }] });
         let dirs = HashMap::new();
@@ -16653,7 +16873,7 @@ mod tests {
     /// A Switch game whose copy input takes these file types, checked by its title ID.
     fn switch_game_taking(extensions: &[&str]) -> Value {
         json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "inputs": [
                 { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }],
                   "check": { "ids": ["0100F2C0115B6000"] } }
             ] } }] })
@@ -16691,7 +16911,7 @@ mod tests {
     /// takes these file types.
     fn switch_game_by_name(extensions: &[&str]) -> Value {
         json!({ "apps": [{ "id": "zelda", "game": "Zelda", "origin": "switch", "repo": "example/zelda",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "inputs": [
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "inputs": [
                 { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": extensions }] }
             ] } }] })
     }
@@ -16746,7 +16966,7 @@ mod tests {
         let found = roms::scan(&[d.clone()]);
         assert_eq!(found.len(), 2);
         let cat = json!({ "apps": [{ "id": "sanctuary", "game": "Diablo III", "origin": "ps4", "repo": "example/sanctuary",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "folder", "check": { "file": "eboot.bin", "ids": ["CUSA00243", "CUSA00242"] }
             } } }] });
         let matched = copies_for(&cat, &found, &HashMap::new(), false);
@@ -16761,7 +16981,7 @@ mod tests {
         roms::tests::ps4_folder(&d.join("CUSA00242"), "Diablo III: Reaper of Souls – Ultimate Evil Edition", "CUSA00242");
         let found = roms::scan(&[d.clone()]);
         let cat = json!({ "apps": [{ "id": "sanctuary", "game": "Diablo III", "origin": "ps4", "repo": "example/sanctuary",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "folder", "check": { "file": "eboot.bin" }
             } } }] });
         assert!(copies_for(&cat, &found, &HashMap::new(), false).is_empty());
@@ -16775,7 +16995,7 @@ mod tests {
         std::fs::write(d.join("data.bin"), b"another game's data").unwrap();
         let folder = roms::RomFile { path: d.clone(), system: "x360".into(), title: "Other Game".into(), region: String::new(), size: 0 };
         let cat = json!({ "apps": [{ "id": "disc-game", "game": "My Disc Game", "repo": "example/disc-game",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game"] }, "game": {
                 "kind": "iso_or_folder", "check": { "iso9660": "SLUS_206.51" }
             } } }] });
         assert!(copies_for(&cat, &[folder], &HashMap::new(), false).is_empty());
@@ -16798,7 +17018,7 @@ mod tests {
         let ours = rom("backup-07.nup", &id);
         let other = rom("other.nup", &[9u8; 32]);
         let cat = json!({ "apps": [{ "id": "hs", "name": "Hookshot", "game": "Some Game", "origin": "switch2", "repo": "a/hs",
-            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["g.exe"] }, "game": { "kind": "iso_or_folder", "label": "Your .nup", "check": { "nup_build_id": "e0f3ccfa" } } } }] });
+            "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["g"] }, "game": { "kind": "iso_or_folder", "label": "Your .nup", "check": { "nup_build_id": "e0f3ccfa" } } } }] });
         let dirs = HashMap::new();
         assert!(copies_for(&cat, &[other.clone()], &dirs, false).is_empty());
         assert_eq!(copies_for(&cat, &[other, ours.clone()], &dirs, false).get("hs").map(|r| r.path.clone()), Some(ours.path));
@@ -16817,7 +17037,7 @@ mod tests {
         std::fs::write(&p, &h).unwrap();
         std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_len(51 * 1024 * 1024).unwrap();
         let found = roms::scan(&[d.clone()]);
-        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "RZDE"] } }, "start": { "program": ["dusklight.exe"] } });
+        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "RZDE"] } }, "start": { "program": ["dusklight"] } });
         let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight", "tag": "v1", "launcher": own, "launcher_from": "release" }] });
         let matched = copies_for(&cat, &found, &HashMap::new(), false);
         // The same header is readable by copy_id, so treating the cartridge as a candidate
@@ -16877,7 +17097,7 @@ mod tests {
         let sms = gc("Super Mario Sunshine (USA).iso", b"GMSE01");
         let ps2 = { let p = d.join("Some PS2 Game.iso"); std::fs::write(&p, vec![0u8; 0x400]).unwrap(); roms::RomFile { path: p, system: "ps2".into(), title: "Some PS2 Game".into(), region: "US".into(), size: 0x400 } };
         // The release's own file, as the catalog carries it (its disc IDs are what tells games apart).
-        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "GZ2P", "GZ2J", "RZDE", "RZDP", "RZDJ"] } }, "start": { "program": ["dusklight.exe"], "args": ["--dvd", "{game}"] } });
+        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "GZ2P", "GZ2J", "RZDE", "RZDP", "RZDJ"] } }, "start": { "program": ["dusklight"], "args": ["--dvd", "{game}"] } });
         let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight", "tag": "v1", "launcher": own, "launcher_from": "release" }] });
         let dirs = HashMap::new();
         assert!(copies_for(&cat, &[sms.clone(), ps2.clone()], &dirs, false).is_empty());
@@ -16923,7 +17143,7 @@ mod tests {
                 "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "cia"] }],
                 "check": { "ids": ["00040000000ABC00"] }
             }],
-            "start": { "program": ["skyracer3d.exe"], "args": ["{input:game}"] }
+            "start": { "program": ["skyracer3d"], "args": ["{input:game}"] }
         });
         let cat = json!({ "apps": [{ "id": "skyracer3d", "name": "SkyRacer 3D", "game": "SkyRacer 3D", "origin": "3ds", "repo": "a/sr3d", "tag": "v1", "launcher": launcher, "launcher_from": "release" }] });
         let dirs = HashMap::new();
