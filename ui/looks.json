@@ -51,7 +51,7 @@
   "lines": {
     "nes": 240, "snes": 224, "genesis": 224, "megadrive": 224, "n64": 240, "ps1": 240, "psx": 240, "saturn": 240,
     "dreamcast": 480, "ps2": 480, "gc": 480, "gamecube": 480, "wii": 480, "xbox": 480,
-    "x360": 720, "ps3": 720, "gba": 160, "nds": 192
+    "x360": 720, "ps3": 720, "gba": 160, "ds": 192
   },
   "default_lines": 480
 }
