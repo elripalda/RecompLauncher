@@ -1499,8 +1499,8 @@ picked as in [`start`](#start): the first one made for the player's system.
   }
   ```
 
-  With `"tools/setup.py"`, Python would look in `tools/python/tools` and stop with code 2. For a
-  script given to Python, Node or a shell like that, the Developer tab shows it in red.
+  With `"tools/setup.py"`, Python would look in `tools/python/tools` and stop with code 2. When the
+  script is the first argument of Python, Node or a shell, the Developer tab shows it in red.
 - Print lines like `progress 0.4 Unpacking menu art` as you go. The number is from 0 to 1 and the
   text after it shows under the step.
 - Print progress lines and errors in UTF-8. The launcher reads what your step prints as UTF-8.
