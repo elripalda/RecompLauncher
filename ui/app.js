@@ -11096,7 +11096,7 @@ async function crashModal(p) {
   // The same for "not a disc image, trying it as a folder". Only after a comma or the like, where it
   // says what it does next: in "Cannot open game.iso for reading as a disc image" it's what failed, and
   // in "Cannot open game.iso - loading as a disc image failed" too.
-  const TRIES_NEXT = /(?:[,;.—-] |\(|\bso )(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b(?!.{0,40}\bfail)/i;
+  const TRIES_NEXT = /(?:[,;.—-] |\(|\bso )(?!error\b|.{0,60}\bfail(?:ed|s|ure)?\b)(?:[\w']+ ){0,3}(?:trying|opening|loading|treating|reading) (?:it |them )?(?:as|directly)\b/i;
   const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l) && !TRIES_NEXT.test(l)).join('\n');
   // What a line about a disc, a dump or a setup can be about instead of the copy: what the game makes
   // itself, mods, another kind of dump, the PC. Blaming the copy for one of those is worse than

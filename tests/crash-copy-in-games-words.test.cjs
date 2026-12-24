@@ -243,6 +243,8 @@ test('a file it goes on with as something else isn\'t why it stopped', async () 
     'harbor.bin is not a disc image — loading directly',
     'harbor.bin is not a disc image, will try opening it as a folder',
     'harbor.bin is not a disc image so loading it directly',
+    'harbor.bin is not a disc image, loading it directly in failsafe mode',
+    'Loading harbor.bin failed, trying it as a folder (last error: 2)',
     'This disc is not the version this port is built for (loading it as is)',
   ]) {
     const html = await crashWindow([line]);
@@ -254,6 +256,8 @@ test('a file is still named when reading it as something is what failed after a 
   for (const line of [
     'Cannot open game.iso - loading as a disc image failed',
     'ERROR - Reading as disc image failed: game.iso not found',
+    'Cannot open game.iso - failed loading as a disc image',
+    'Cannot open game.iso, error reading as a disc image',
   ]) assert.ok((await crashWindow([line])).includes('It couldn\'t find game.iso, part of your copy of the game.'), line);
 });
 
