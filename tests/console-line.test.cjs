@@ -158,7 +158,7 @@ function tvPoster(a, ui = {}) {
   const c = ctx(ui);
   const same = (x) => x;
   Object.assign(c, {
-    TV: { view: 'home' }, svg: () => '', sharpOf: same, android: () => false, sreqBadge: () => '', savedSoon: () => false, fmtNum: same, easyTag: () => false,
+    TV: { view: 'home' }, svg: () => '', sharpOf: same, android: () => false, savedSoon: () => false, fmtNum: same, easyTag: () => false,
     coverLabelPush: () => '', coverLabel: () => '', pct: () => 0, verGroup: () => null,
   });
   vm.runInContext([tv.match(/^ {2}const wideArt = .*$/m)[0], tv.match(/^ {2}const gridArt = .*$/m)[0], fnTv('poster')].join('\n'), c);
