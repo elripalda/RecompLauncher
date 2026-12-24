@@ -11181,7 +11181,7 @@ async function crashModal(p) {
   const USED_DEFAULTS = /(?:^|[;:,.(\]-] ?|\b(?:now|instead) )using (?:the |its |built-in )?defaults?\b(?!\.\w)/i;
   // "loading fallback" and "fallback shader loaded" say the game went on. Not where the fallback is
   // what failed: "failed to load fallback texture", "fallback renderer failed", "no fallback font".
-  const FALLBACK_FAILED = /\b(?:cannot|can't|couldn't|could not|failed to|unable to|no) (?:[a-z]+ )?(?:(?:the|a|its|any) )?fallback\b(?! to\b)|\bfallback(?:\.\w+)? (?:(?!for|on|after|if|when)[\w.-]+ )?(?:(?:is|was|has|also) )?(?:failed|missing|not found)\b(?!\.\w)/gi;
+  const FALLBACK_FAILED = /\b(?:cannot|can't|couldn't|could not|failed to|unable to|no) (?:[a-z]+ )?(?:(?:the|a|its|any) )?fallback\b(?! to\b)|\bfallback(?:\.\w+)? (?:(?!(?:for|on|after|if|when)\b)[\w.-]+ )?(?:(?:is|was|has|also) )?(?:failed|missing|not found)\b(?!\.\w)/gi;
   const wentOn = (l) => CARRIES_ON.test(l) || USED_DEFAULTS.test(l) || CARRIED_ON.test(l.replace(FALLBACK_FAILED, ''));
   const isError = (l, i) => !hasLevel(WARNING, l) && !COUNT_OF_NONE.test(l) && !wentOn(l) && !wentOn(lastLines[i + 1] || '');
   const markedLine = lastLines.filter((l, i) => MARKED.test(l) && isError(l, i)).pop();

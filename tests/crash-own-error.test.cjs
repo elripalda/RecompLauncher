@@ -137,6 +137,7 @@ for (const line of [
   '[error] fallback renderer failed to start',
   '[error] fallback.png is missing',
   '[error] no fallback font found',
+  '[error] fallback format missing',
 ]) {
   test(`still taken for its last error: ${line.slice(0, 48)}`, async () => {
     assert.equal((await crashWindow(1, 90, ['starting', line])).error, line);
