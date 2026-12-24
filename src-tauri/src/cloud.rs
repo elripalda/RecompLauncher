@@ -2237,13 +2237,15 @@ fn upload_candidate(dir: &Path, id: &str, g: &Installed, running: bool) -> Res<O
 
 /// The newest copy, if it's the current save and the cloud doesn't have it. After a restore the
 /// newest archive can be the save the player replaced: sending it would make it the cloud's newest.
+/// It can also be what a restore found in a folder the game doesn't use anymore. While the note names
+/// no current save, no copy is known to be it.
 fn newest_unsent(dir: &Path, id: &str, g: &Installed) -> Option<saves::Copy> {
     let s = saves::state(dir, id);
     let latest = saves::list(dir, id, g).into_iter().next()?;
     if latest.hash == s.synced_hash {
         return None;
     }
-    if !s.last_hash.is_empty() && latest.hash != s.last_hash {
+    if latest.hash != s.last_hash {
         return None;
     }
     Some(latest)
@@ -4110,6 +4112,23 @@ mod put_back_tests {
         assert_eq!(pc.save(), "played here since", "the copy went into the folder it was made from");
         assert_eq!(pc.at_play(&newest), Play::Asks);
         assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    /// A PC that hasn't copied this game's save yet takes one from the cloud into the folder it was
+    /// made from, and that fails after what the folder held was copied.
+    #[test]
+    fn a_former_folders_save_is_never_sent_as_this_pcs() {
+        let dir = Folder::new("former-not-sent");
+        let cloud = Pc::new(&dir, "deck").sends("1", "from the deck");
+        let mut pc = Pc::new(&dir, "desk");
+        std::fs::create_dir_all(pc.slot().with_extension("rl-part")).unwrap();
+        std::fs::write(pc.slot(), "in the former folder").unwrap();
+        pc.saves_in(&["{install}/new", "{install}/more"]);
+
+        assert!(saves::restore(&pc.app, "g", &cloud.archive, &pc.spots, &pc.game).is_err());
+
+        assert_eq!(saves::list(&pc.app, "g", &pc.game).len(), 1);
+        assert!(newest_unsent(&pc.app, "g", &pc.game).is_none());
     }
 
     #[test]
