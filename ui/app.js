@@ -4756,7 +4756,8 @@ async function suAct(b) {
     // A failed setup step's Copy and Open Full Log.
     case 'fail-copy': return setupFailAct('copy', SU.id, SU.err);
     case 'fail-open': return setupFailAct('open', SU.id, SU.err);
-    case 'again': setupAnotherCopy(SU); return suDraw();
+    // Back to the steps, with the copy that didn't work taken out of its box.
+    case 'again': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { copy: '', busy: false }); return suDraw();
     // Back to the steps with everything as picked: what stopped it wasn't the copy.
     case 'retry': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { busy: false }); return suDraw();
     case 'anyway': return suBegin(SU.path, true);
@@ -4861,24 +4862,20 @@ async function suConvert() {
   if (!src) return;
   let plan = null;
   try { plan = await invoke('convert_plan', { path: src }); } catch (e) { setupFailed(SU, e); return suDraw(); }
-  if (plan.exists) return suBeginPlain(src, plan.dest);
+  if (plan.exists) return suBegin(plan.dest);
   Object.assign(SU, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
   suDraw();
   try {
     const out = await invoke('convert_copy', { path: src });
     if (SU.id !== id || !SU.el) return;
     toast(t('The plain copy is ready. Setting the game up with it.'));
-    return suBeginPlain(src, out);
+    return suBegin(out);
   } catch (e) {
     if (SU.id !== id || !SU.el) return;
     const msg = String(e && e.message ? e.message : e);
     if (/^Stopped\.?$/.test(msg)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
     setupFailed(SU, e); suDraw();
   }
-}
-function suBeginPlain(from, path) {
-  PLAIN_FROM[path] = from;
-  return suBegin(path);
 }
 T.event.listen('convert', ({ payload: p }) => {
   if (!SU.el || SU.stage !== 'convert' || !SU.conv) return;
@@ -5185,20 +5182,6 @@ function setupFailed(w, e) {
   w.stage = 'error';
   w.err = String(said || '');
   w.badCopy = !!(e && e.bad_copy);
-}
-// The plain copies a setup was started with, each with the file it was made from. Not the window's
-// own: a setup started on the desktop can be opened again in Big Picture while it runs, or the other
-// way round.
-const PLAIN_FROM = {};
-// Try Another Copy: back to the steps, with the copy taken out of its box. One that didn't work
-// isn't put back in it by itself either (stepsRowsGiven).
-function setupAnotherCopy(w) {
-  const failed = (w.named || {}).failed || [];
-  // A plain copy the launcher made: the file it was made from would only bring it back.
-  const now = w.stage === 'error' ? [w.path, PLAIN_FROM[w.path]].filter(Boolean) : [];
-  w.named = Object.assign({}, w.named, { copy: '', busy: false, failed: [...failed, ...now] });
-  w.stage = 'steps';
-  w.err = '';
 }
 // Steps that finish quickly still show for a moment, so each one can be seen.
 function suPump() {

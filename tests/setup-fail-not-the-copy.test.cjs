@@ -14,8 +14,8 @@ const line = (name) => app.match(new RegExp(`^(?:const|let) ${name} = .*$`, 'm')
 const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const SHARED = [
-  ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'PLAIN_FROM'].map(line), UNSIGNED,
-  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupAnotherCopy', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin', 'suBeginPlain', 'suConvert'].map(fn),
+  ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED'].map(line), UNSIGNED,
+  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin'].map(fn),
 ].join('\n');
 
 const NO_ROOM = 'Setup needs at least 1 GB free on the game\'s drive. Free some up, or move the game to another drive, then try again.';
@@ -40,80 +40,33 @@ function page(invoke) {
   return { c, el };
 }
 
-// on: the page it's drawn on, when both screens share one.
-function desktop(invoke, on = page(invoke)) {
-  const { c, el } = on;
+function desktop(invoke) {
+  const { c, el } = page(invoke);
   return {
     html: () => el.innerHTML,
     event: (ev) => { c.SU.q.push(ev); c.suPump(); },
     start: () => c.suBegin('/game.iso', true),
-    makePlain: () => c.suConvert(),
     main: () => {
       const act = el.innerHTML.match(/class="btn main big" data-su="([\w-]+)">([^<]*)</);
       return { label: act[2], press: () => c.suAct({ dataset: { su: act[1] } }) };
     },
     state: () => c.SU,
-    box: () => copyBox(c, c.SU.named),
-    pick: (path) => pickCopy(c, c.SU.named, path),
-    drop: (path) => c.stepsDrop('g', path, c.SU.named),
-    game: c.S,
   };
 }
 
-function bigPicture(invoke, on = page(invoke)) {
-  const { c, el } = on;
-  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsBeginPlain', 'tsConvert', 'tsConvLine', 'tsAgain'].map(tvFn).join('\n')}`, c);
+function bigPicture(invoke) {
+  const { c, el } = page(invoke);
+  vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsAgain'].map(tvFn).join('\n')}`, c);
   return {
     html: () => el.innerHTML,
     event: (ev) => { c.TS.q.push(ev); c.tsPump(); },
     start: () => c.tsBegin('/game.iso', true),
-    makePlain: () => c.tsConvert(),
     main: () => {
       const label = el.innerHTML.match(/class="tv-btn main"[^>]*><span>([^<]*)</)[1];
       return { label, press: () => c.TV.sheet.items[0].run() };
     },
     state: () => c.TS,
-    box: () => copyBox(c, c.TS.named),
-    pick: (path) => pickCopy(c, c.TS.named, path),
-    game: c.S,
   };
-}
-
-// The file in the copy's box, drawn from the window's own state.
-function copyBox(c, ns) {
-  return c.stepsRows('g', c.S.setup.g, ns).find((r) => r.id === 'game').path;
-}
-
-// Choose, on the copy's row, answered with `path`.
-function pickCopy(c, ns, path) {
-  Object.assign(c, { pickFile: async () => path, fail: (e) => { throw e; } });
-  return c.stepsAction('g', 'file', 'game', ns);
-}
-
-// Set Up with the copy in the box, up to where it stopped, then the error screen's main button.
-function stopsWith(w, ev) {
-  Object.assign(w.state(), { stage: 'run', step: 'read', path: w.box() });
-  w.event(Object.assign({ step: 'error' }, ev));
-  w.main().press();
-}
-
-// A found copy didn't work, was chosen again (choose: how), and a setup with it stopped for another
-// reason. Then another copy is chosen, and that one doesn't work.
-async function chosenAgainThenAnother(w, choose) {
-  w.game.owned.g = { path: '/game.iso' };
-  w.game.setup.g.kind = 'iso';
-  stopsWith(w, { text: DAMAGED, bad_copy: true });
-  assert.equal(w.box(), '');
-  await choose('/game.iso');
-  stopsWith(w, { text: NO_ROOM });
-  assert.equal(w.box(), '/game.iso');
-  await choose('/other.iso');
-  stopsWith(w, { text: DAMAGED, bad_copy: true });
-}
-
-// A setup with `path`, which its window filled in by itself: nothing was picked in it.
-function setUpWith(w, path) {
-  Object.assign(w.state(), { stage: 'run', step: 'read', path, named: Object.assign({}, w.state().named, { copy: '' }) });
 }
 
 for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPicture]]) {
@@ -151,109 +104,6 @@ for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPictur
     assert.equal(w.state().named.copy, '');
   });
 
-  test(`${where}: a copy found in the player's folders that didn't work stays out of the box`, () => {
-    const w = open();
-    w.game.owned.g = { path: '/game.iso' };
-    w.game.setup.g.kind = 'iso';
-    setUpWith(w, '/game.iso');
-    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    w.main().press();
-    assert.equal(w.box(), '');
-  });
-
-  test(`${where}: a copy used last time that didn't work stays out of the box`, () => {
-    const w = open();
-    Object.assign(w.game.setup.g, { kind: 'iso', copy: '/game.iso' });
-    setUpWith(w, '/game.iso');
-    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    w.main().press();
-    assert.equal(w.box(), '');
-  });
-
-  test(`${where}: a found copy goes in the box when the one used last time didn't work`, () => {
-    const w = open();
-    Object.assign(w.game.setup.g, { kind: 'iso', copy: '/used.iso' });
-    w.game.owned.g = { path: '/found.iso' };
-    setUpWith(w, '/used.iso');
-    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    w.main().press();
-    assert.equal(w.box(), '/found.iso');
-  });
-
-  test(`${where}: the copy used last time goes back in the box when another one didn't work`, () => {
-    const w = open();
-    Object.assign(w.game.setup.g, { kind: 'iso', copy: '/used.iso' });
-    w.game.owned.g = { path: '/found.iso' };
-    setUpWith(w, '/other.iso');
-    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    w.main().press();
-    assert.equal(w.box(), '/used.iso');
-  });
-
-  test(`${where}: another copy that didn't work either doesn't bring the first one back`, () => {
-    const w = open();
-    w.game.owned.g = { path: '/game.iso' };
-    w.game.setup.g.kind = 'iso';
-    setUpWith(w, '/game.iso');
-    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    w.main().press();
-    setUpWith(w, '/other.iso');
-    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    w.main().press();
-    assert.equal(w.box(), '');
-  });
-
-  for (const exists of [false, true]) {
-    test(`${where}: a found copy stays out of the box when the plain one ${exists ? 'beside' : 'made from'} it didn't work`, async () => {
-      const core = { convert_plan: { dest: '/game.iso', size: 1, exists }, convert_copy: '/game.iso' };
-      const w = open(async (cmd) => core[cmd]);
-      w.game.owned.g = { path: '/game.rvz' };
-      w.game.setup.g.kind = 'iso';
-      setUpWith(w, '/game.rvz');
-      w.state().stage = 'error';
-      await w.makePlain();
-      assert.equal(w.state().path, '/game.iso');
-      w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-      w.main().press();
-      assert.equal(w.box(), '');
-    });
-  }
-
-  test(`${where}: a copy that didn't work goes in the box when the player chooses it again`, async () => {
-    const w = open();
-    w.game.setup.g.kind = 'iso';
-    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    w.main().press();
-    await w.pick('/game.iso');
-    assert.equal(w.box(), '/game.iso');
-  });
-
-  test(`${where}: a found copy that was chosen again is offered again when another one didn't work`, async () => {
-    const w = open();
-    await chosenAgainThenAnother(w, w.pick);
-    assert.equal(w.box(), '/game.iso');
-  });
-
-  test(`${where}: a copy that was chosen again and didn't work again stays out of the box`, async () => {
-    const w = open();
-    w.game.owned.g = { path: '/game.iso' };
-    w.game.setup.g.kind = 'iso';
-    stopsWith(w, { text: DAMAGED, bad_copy: true });
-    await w.pick('/game.iso');
-    stopsWith(w, { text: DAMAGED, bad_copy: true });
-    assert.equal(w.box(), '');
-  });
-
-  test(`${where}: a found copy is still in the box after a setup that failed for another reason`, () => {
-    const w = open();
-    w.game.owned.g = { path: '/game.iso' };
-    w.game.setup.g.kind = 'iso';
-    setUpWith(w, '/game.iso');
-    w.event({ step: 'error', text: NO_ROOM });
-    w.main().press();
-    assert.equal(w.box(), '/game.iso');
-  });
-
   test(`${where}: a copy turned away before setup starts is blamed as well`, async () => {
     const w = open(async () => { throw { message: 'That file isn\'t there anymore.', bad_copy: true }; });
     await w.start();
@@ -273,29 +123,5 @@ for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPictur
     w.event({ step: 'error', text: 'SETUP_BLOCKED' });
     assert.match(w.html(), /<h2>Windows Blocked Its Setup Program<\/h2>/);
     assert.equal(w.main().label, 'Close');
-  });
-}
-
-test('the desktop: a found copy that was dropped in again is offered again when another one didn\'t work', async () => {
-  const w = desktop();
-  await chosenAgainThenAnother(w, w.drop);
-  assert.equal(w.box(), '/game.iso');
-});
-
-for (const [made, seen, start, open] of [['the desktop', 'Big Picture', desktop, bigPicture], ['Big Picture', 'the desktop', bigPicture, desktop]]) {
-  test(`a plain copy made on ${made} that didn't work keeps the found one out of the box in ${seen} too`, async () => {
-    const core = { convert_plan: { dest: '/game.iso', size: 1, exists: false }, convert_copy: '/game.iso' };
-    const both = page(async (cmd) => core[cmd]);
-    const first = start(null, both);
-    // As a setup that runs is opened on the other screen: with the copy it reads.
-    const second = open(null, both);
-    first.game.owned.g = { path: '/game.rvz' };
-    first.game.setup.g.kind = 'iso';
-    setUpWith(first, '/game.rvz');
-    first.state().stage = 'error';
-    await first.makePlain();
-    second.event({ step: 'error', text: DAMAGED, bad_copy: true });
-    second.main().press();
-    assert.equal(second.box(), '');
   });
 }

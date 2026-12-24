@@ -7,8 +7,8 @@
 // its own. The boxes keep their size and their buttons in every state, so nothing moves.
 //
 // ns is the window's own state: the step it's on (at), the copy picked here (copy: a game.kind
-// copy is only kept by setup_copy when Set Up starts), the copies that didn't work (failed), and
-// the rows' download and error state shared with setup-inputs.js.
+// copy is only kept by setup_copy when Set Up starts), and the rows' download and error
+// state shared with setup-inputs.js.
 
 const SS_FOLDER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2.5h7.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
 const SS_WARN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>';
@@ -50,14 +50,8 @@ function stepsRowsGiven(id, su, ns) {
   // A copy that is only a folder takes no file types, whatever files its console has.
   const fm = copyFormats(id);
   game.extensions = game.file ? fm.exts : [];
-  // A copy that didn't work here (setupAnotherCopy) doesn't come back by itself, found or used last
-  // time, and one used last time doesn't keep a found one out. Chosen again it does come back: the
-  // player may have put it right.
-  const dropFailed = () => { if ((ns.failed || []).includes(game.path)) Object.assign(game, { path: '', how: '' }); };
-  dropFailed();
-  if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
-  dropFailed();
   if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
+  else if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
   // A copy picked or found here isn't kept until Set Up: what it holds (an update or DLC in a .nup)
   // is the core's answer once stepsCopySync has sent it, not the kept copy's. Not sent yet:
   // nothing counts as held.
@@ -304,7 +298,7 @@ async function stepsAction(id, act, input, ns) {
   // it then, so a window closed halfway leaves the game as it was.
   if (row && row.legacy && row.id === 'game' && (act === 'file' || act === 'folder')) {
     const p = await pickFile(act === 'folder' ? { title: t('The game\'s folder'), directory: true } : copyPickOpts(id)).catch(fail);
-    if (p) stepsCopyChosen(ns, typeof p === 'string' ? p : p.path);
+    if (p) ns.copy = typeof p === 'string' ? p : p.path;
     return;
   }
   const verb = { file: 'file', folder: 'folder', clear: 'clear', 'remove-key': 'remove-key', 'remove-confirm': 'remove-confirm', 'cancel-remove': 'cancel-remove', 'dlss-on': 'dlss-on', 'dlss-off': 'dlss-off', 'dlss-retry': 'dlss-retry' }[act];
@@ -317,19 +311,12 @@ async function stepsAction(id, act, input, ns) {
   if ((act === 'file' || act === 'folder') && after && after.path && after.path !== before) ns.picked = Object.assign({}, ns.picked, { [input]: true });
 }
 
-// The copy the player chose for its box. One that didn't work before is like any other from then on:
-// it's kept out again (setupAnotherCopy) only when another setup fails because of it.
-function stepsCopyChosen(ns, path) {
-  ns.copy = path;
-  ns.failed = (ns.failed || []).filter((p) => p !== path);
-}
-
 // A file dropped on the window goes into the next box that's empty: the copy first.
 async function stepsDrop(id, path, ns) {
   const su = S.setup[id];
   const m = stepsModel(id, su, ns);
   const game = m.own.find((r) => r.legacy && r.id === 'game');
-  if (game) return stepsCopyChosen(ns, path);
+  if (game) { ns.copy = path; return; }
   const empty = m.own.find((r) => !r.path) || m.addons.find((r) => !r.path);
   if (!empty) return;
   try {

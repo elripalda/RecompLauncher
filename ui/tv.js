@@ -3475,8 +3475,11 @@
     const run = named ? invoke('setup_inputs_run', { id: TS.id, copy: path || null }) : invoke('setup_copy', { id: TS.id, path });
     try { await run; } catch (e) { setupFailed(TS, e); tsDraw(); }
   }
+  // Back to the steps, with the copy that didn't work taken out of its box.
   function tsAgain() {
-    setupAnotherCopy(TS);
+    TS.stage = 'steps';
+    TS.err = '';
+    TS.named = Object.assign({}, TS.named, { copy: '', busy: false });
     setTimeout(tsDraw, 0);
   }
   // A compressed image for a recomp that reads plain files, as on the desktop (suConvert): the
@@ -3493,24 +3496,20 @@
     if (!at('plan')) return;
     if (plan.failed) { setupFailed(TS, plan.failed); return tsDraw(); }
     // Made before: used as it is.
-    if (plan.exists) return tsBeginPlain(src, plan.dest);
+    if (plan.exists) return tsBegin(plan.dest);
     Object.assign(TS, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
     tsDraw();
     try {
       const out = await invoke('convert_copy', { path: src });
       if (!at('convert')) return;
       toast(t('The plain copy is ready. Setting the game up with it.'));
-      return tsBeginPlain(src, out);
+      return tsBegin(out);
     } catch (e) {
       if (!at('convert')) return;
       setupFailed(TS, e);
       if (/^Stopped\.?$/.test(TS.err)) Object.assign(TS, { stage: 'steps', err: '' });
       tsDraw();
     }
-  }
-  function tsBeginPlain(from, path) {
-    PLAIN_FROM[path] = from;
-    return tsBegin(path);
   }
   // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
   // stops, or it would start the setup later. A setup that's running goes on.
