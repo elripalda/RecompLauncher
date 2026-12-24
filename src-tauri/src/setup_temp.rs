@@ -2,6 +2,7 @@
 //! room on that drive, and plain words when Windows' path limit stops it. Only setup runs get the
 //! temp folder: Play keeps the system's.
 
+use crate::profile::wine_path;
 use std::path::{Path, PathBuf};
 
 /// `<game>/.recomplauncher-tmp`: TMPDIR, TEMP and TMP for one setup run. On the game's drive, so a
@@ -96,8 +97,11 @@ pub fn cut_at_space(said: &str, install: &Path) -> bool {
     let (said, path) = (one_slash(said), install.to_string_lossy());
     path.match_indices(' ').any(|(at, _)| {
         let cut = &path[..at];
+        // A Windows step on Linux runs through Proton, which names the folder on its Z: drive.
+        let under_proton = wine_path(cut);
+        let named = [cut, &under_proton].iter().any(|p| names_whole(&said, &one_slash(p)));
         // Looked for as it's written: one_slash turns a network folder (\\server\...) into another place.
-        names_whole(&said, &one_slash(cut)) && !Path::new(cut).exists()
+        named && !Path::new(cut).exists()
     })
 }
 
@@ -268,6 +272,22 @@ mod tests {
         let linux = Path::new("/none/Games/Recomp Library/game");
         assert!(!cut_at_space("error: '/backup/none/Games/Recomp' not found", linux));
         assert!(!cut_at_space("cp: /backup/none/Games/Recomp: No such file or directory", linux));
+    }
+
+    #[test]
+    fn a_path_a_windows_step_names_under_proton_was_taken_apart_too() {
+        let linux = Path::new("/none/Games/Recomp Library/game");
+        assert!(cut_at_space(r"python: can't open file 'Z:\none\Games\Recomp': [Errno 2] No such file or directory", linux));
+        assert!(cut_at_space(r"python: can't open file 'Z:\\none\\Games\\Recomp': [Errno 2] No such file or directory", linux));
+        assert!(cut_at_space(r"Z:\none\Games\Recomp: not found", linux));
+    }
+
+    #[test]
+    fn only_protons_own_drive_in_front_is_part_of_the_path() {
+        let linux = Path::new("/none/Games/Recomp Library/game");
+        assert!(!cut_at_space(r"X:\none\Games\Recomp: not found", linux));
+        assert!(!cut_at_space(r"error: 'Z:\backup\none\Games\Recomp' not found", linux));
+        assert!(!cut_at_space("error:/none/Games/Recomp", linux));
     }
 
     #[test]
