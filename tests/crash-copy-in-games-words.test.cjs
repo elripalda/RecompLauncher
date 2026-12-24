@@ -144,6 +144,99 @@ test('a missing file goes by the folder in front of its name', async () => {
   ]) assert.ok((await crashWindow([line])).includes('It couldn\'t find default.xex, part of your copy of the game.'), line);
 });
 
+test('what\'s wrong with the copy it has comes before the line that asks for another', async () => {
+  for (const [log, said] of [
+    [['Invalid ROM.', 'Place your US ROM in the games folder.'], WRONG_COPY],
+    [['The game files are not version 1.4.0 of Harbor.', 'Run setup again and pick your disc.'], WRONG_COPY],
+    [['Wrong disc. Run setup again and pick your disc.'], WRONG_DISC],
+    [['ERROR: This is not a GameCube disc image (.iso).', 'Put your ISO in the games folder.'], WRONG_DISC],
+    [['The title update is missing. Run setup again and pick your disc and its update.'], 'It needs the game\'s title update'],
+  ]) {
+    const html = await crashWindow(log);
+    assert.ok(html.includes(said), log[0]);
+    assert.ok(!html.includes(NO_COPY), log[0]);
+  }
+});
+
+test('it asks for the copy only when the copy is what goes in the folder', async () => {
+  for (const line of [
+    'Put your texture pack next to the ROM',
+    'Put your music files next to the ISO',
+    'Place your ROM hacks in the mods folder',
+    'Please place your crash dump in the bug report',
+    'Copy your log and the memory dump to the report',
+    'Place your BIOS dump in the bios folder',
+    'Could not copy your ISO to the data folder: the drive is full',
+  ]) assert.ok(!(await crashWindow([line])).includes(NO_COPY), line);
+  for (const line of [
+    'Put your ISO in the folder you picked in Settings',
+    'You will need to copy your ISO to the data folder',
+    'Place your ROM in data/, or set rom_path in config.toml',
+  ]) assert.ok((await crashWindow([line])).includes(NO_COPY), line);
+});
+
+test('a setup counts only when the line says it\'s for the copy, and asks for it', async () => {
+  for (const line of [
+    'To install DirectX, run Redist\\dxsetup.exe.',
+    'Run setup to install the Vulkan runtime',
+    'Run setup again to choose another language.',
+    'Run setup to build the shader cache for this disc',
+    'First-run setup (reading your disc image)',
+    'Setup finished: 3 game files, no need to run setup again.',
+    'Set the game up to use a controller',
+  ]) assert.ok(!(await crashWindow([line])).includes(NO_COPY), line);
+  for (const line of [
+    'The game is not set up. Run setup again and pick your disc.',
+    'Run HarborSetup.exe to unpack the game files.',
+    'Open Harbor Hub (the installer) to set the game up again.',
+  ]) assert.ok((await crashWindow([line])).includes(NO_COPY), line);
+});
+
+test('something on the disk or made for the disc isn\'t the copy itself', async () => {
+  for (const line of [
+    'The pipeline cache on disk is not the version this driver uses',
+    'The file on disk is not the version it wrote',
+    'The patch for this disc is not the version this port needs',
+    'The copy of SDL2 on this PC is not the version this port needs',
+  ]) assert.ok(!(await crashWindow([line])).includes(WRONG_COPY), line);
+  for (const line of [
+    'The game files on disk are not version 1.4.0',
+    'Your copy of the ROM is not the version this port needs',
+    'The game files in /home/sam/.config/harbor/data are not version 1.4.0',
+  ]) assert.ok((await crashWindow([line])).includes(WRONG_COPY), line);
+});
+
+test('a file that isn\'t a disc image counts only when the disc was what it wanted', async () => {
+  for (const line of [
+    'mods: bonus.zip is not a disc image',
+    'memory card slot 1: card.raw is not a disc image',
+    'default.xex is not a disc image, loading it directly',
+    'harbor is not a disc image, trying it as a folder',
+  ]) assert.ok(!(await crashWindow([line])).includes(WRONG_DISC), line);
+});
+
+test('a mod, a shader, a setting, a save by any name or a file it writes isn\'t part of the copy', async () => {
+  for (const line of [
+    'Failed to read mods/hd/pack.pak',
+    'Could not read shaders/basic.bin',
+    'Cannot read settings.bin',
+    'Could not read autosave.bin',
+    'Could not read SaveData/slot1.bin',
+    'Could not open unpacked.bin for writing',
+  ]) assert.ok(!(await crashWindow([line])).includes('part of your copy of the game'), line);
+  assert.ok((await crashWindow(['Cannot read /home/sam/.config/harbor/rom/default.xex'])).includes('It couldn\'t find default.xex, part of your copy of the game.'));
+});
+
+test('a copy in a folder with a common name is still named', async () => {
+  for (const [path, file] of [
+    ['"D:\\PS1\\Driver\\disc1.bin"', 'disc1.bin'],
+    ['C:\\Roms\\.hack_Infection.iso', '.hack_Infection.iso'],
+    ['C:\\ROM Hacks\\base.z64', 'base.z64'],
+    ['D:\\BIOS\\game.iso', 'game.iso'],
+    ['C:\\Users\\Mod\\game.iso', 'game.iso'],
+  ]) assert.ok((await crashWindow([`Failed to open ${path}`])).includes(`It couldn't find ${file}, part of your copy of the game.`), path);
+});
+
 test('a game that asked for its copy and then ran for minutes stopped for another reason', async () => {
   assert.ok(!(await crashWindow(['Put your disc image in the games folder', 'frame 9000'], 1, 300)).includes(NO_COPY));
 });
