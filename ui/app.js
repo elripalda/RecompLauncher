@@ -1041,7 +1041,7 @@ function shownName(a, id = a.id) {
 // beside it: its record is only made from the pack's (games.js, expandLib).
 function ownPics(id) {
   const g = S.library[id];
-  return (g && !g._sub ? g : (S.arts || {})[id]) || {};
+  return (g && !g._sub ? g : (S.arts || {})[artId(id)]) || {};
 }
 // A cover the player picked for a game (Change Cover) shows instead of the catalog's, and a name
 // they gave it (Rename) instead of its own.

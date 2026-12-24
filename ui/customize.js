@@ -43,6 +43,16 @@
   }
   const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(t('That picture couldn\'t be opened.'))); i.src = src; });
 
+  // What the core answers after a change. A game that isn't installed, a pack's game or a game's key
+  // keeps its pictures beside the Library.
+  function keep(id, r) {
+    if (!r) return;
+    if (!r.art_only) { S.library[id] = r; return; }
+    delete r.art_only;
+    const at = artId(id);
+    if (Object.keys(r).length) S.arts[at] = r; else delete S.arts[at];
+  }
+
   // A picture from this PC for a game, framed the usual way (filling a cover or background, a logo
   // or icon whole) and kept: for Add From GitHub and Edit Game Info, which have no frame of their own.
   window.ownArt = {
@@ -51,13 +61,11 @@
     async save(id, kind, pic) {
       const spec = kindOf(kind);
       const st = { img: await loadImg(pic.data), x: 0, y: 0, zoom: 1 };
-      const r = await invoke('art_save', { id, kind, data: renderArt(spec, st), src: pic.src, frame: { x: 0, y: 0, zoom: 1 } });
-      if (r && r.art_only) { delete r.art_only; if (Object.keys(r).length) S.arts[id] = r; else delete S.arts[id]; } else if (r) S.library[id] = r;
+      keep(id, await invoke('art_save', { id, kind, data: renderArt(spec, st), src: pic.src, frame: { x: 0, y: 0, zoom: 1 } }));
     },
     // Back to the usual picture for that kind.
     async clear(id, kind) {
-      const r = await invoke('art_save', { id, kind, data: null, src: null, frame: null });
-      if (r && r.art_only) { delete r.art_only; if (Object.keys(r).length) S.arts[id] = r; else delete S.arts[id]; } else if (r) S.library[id] = r;
+      keep(id, await invoke('art_save', { id, kind, data: null, src: null, frame: null }));
     },
   };
 
@@ -390,14 +398,6 @@
       if (!d) return;
       d.value = same.notes.slice(0, 2000);
       d.dispatchEvent(new Event('input'));
-    }
-
-    // A game that isn't installed, a pack's game or a game's key keeps its pictures beside the Library.
-    function keep(x, r) {
-      if (!r) return;
-      if (!r.art_only) { S.library[x] = r; return; }
-      delete r.art_only;
-      if (Object.keys(r).length) S.arts[x] = r; else delete S.arts[x];
     }
 
     async function save(close) {

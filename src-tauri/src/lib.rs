@@ -3495,13 +3495,22 @@ async fn list_icon(st: &App, id: &str, url: &str) -> Option<PathBuf> {
     Some(file).filter(|f| f.is_file())
 }
 
-/// The player's own pictures for a game (Customize). One game of several (`pk`) has a set of its own,
-/// kept beside the Library under the full id its page goes by (an edition's is its game's): the ones
-/// on the recomp are left for the recomp.
+/// The player's own pictures for a game (Customize). One game of a pack (`pk`) has a set of its own,
+/// kept beside the Library under its full id (all its editions share one, under the first: artId in
+/// ui/games.js), and the recomp's are left for the recomp. A recomp that is one game in several
+/// editions is that game, so its set is the recomp's, whichever edition is asked for.
 fn own_pics(st: &App, g: &Installed, pk: Option<&GamePick>) -> library::ArtSet {
-    let Some(pk) = pk else { return library::ArtSet::of(g) };
+    let Some(pk) = pk.filter(|p| games::is_pack(&p.all)) else { return library::ArtSet::of(g) };
     let id = games::full(&pk.recomp, games::lead(&pk.game));
     st.lib.lock().unwrap().arts.get(&id).cloned().unwrap_or_default()
+}
+
+/// The player's own icon for a running game's window: the game's, else its pack's. One whose file is
+/// gone doesn't count, or the window would lose the pack's too.
+#[cfg(any(windows, test))]
+fn window_icon(st: &App, g: &Installed, pk: Option<&GamePick>) -> Option<PathBuf> {
+    let own = own_pics(st, g, pk).icon_file.filter(|f| f.is_file());
+    own.or_else(|| g.icon_file.clone())
 }
 
 async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
@@ -4959,7 +4968,7 @@ fn start_game_with_monitor_context(
     // The player's own icon (Customize) on the game's window and taskbar button, once its window
     // is up. Looked for a few times, since games take a while to open their window.
     #[cfg(windows)]
-    let own_icon = own_pics(&st, &g, pick.as_ref()).icon_file.or_else(|| g.icon_file.clone());
+    let own_icon = window_icon(&st, &g, pick.as_ref());
     #[cfg(windows)]
     if let Some(png) = own_icon.as_ref().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false)).and_then(|f| std::fs::read(f).ok()) {
         let dir = if exe.starts_with(&g.path) { g.path.clone() } else { exe.parent().map(Path::to_path_buf).unwrap_or_else(|| g.path.clone()) };
@@ -17461,11 +17470,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    // The picture a slow start shows for `id`, in a pack of two games: the player picked a cover for
-    // the pack and one for its game `one`.
-    fn starting_picture(name: &str, id: &str) -> String {
+    const TWO_GAMES: &str = r#"{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }"#;
+    // One game for two consoles.
+    const TWO_EDITIONS: &str = r#"{ "id": "one", "name": "One", "console": "switch" }, { "id": "oneps", "name": "One", "console": "ps4", "edition_of": "one" }"#;
+
+    // The picture a slow start shows for `id`, in a recomp of these `games`: the player picked a
+    // cover for the recomp (pack.jpg) and one for its game `one`.
+    fn starting_picture(name: &str, games: &str, id: &str) -> String {
         let (d, st) = one_game(name);
-        let file = r#"{ "format": 1, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] }"#;
+        let file = format!(r#"{{ "format": 1, "games": [{games}] }}"#);
         std::fs::write(d.join("g").join("recomplauncher.json"), file).unwrap();
         for cover in ["pack.jpg", "one.jpg"] {
             std::fs::write(d.join(cover), b"cover").unwrap();
@@ -17482,17 +17495,40 @@ mod tests {
 
     #[test]
     fn a_packs_game_uses_the_picture_the_player_picked_for_it() {
-        assert_eq!(starting_picture("pack-own-cover", "g--one"), "one.jpg");
+        assert_eq!(starting_picture("pack-own-cover", TWO_GAMES, "g--one"), "one.jpg");
     }
 
     #[test]
     fn a_packs_game_without_a_picture_of_its_own_doesnt_take_the_packs() {
-        assert_eq!(starting_picture("pack-no-cover", "g--two"), "");
+        assert_eq!(starting_picture("pack-no-cover", TWO_GAMES, "g--two"), "");
     }
 
     #[test]
     fn a_pack_uses_the_picture_picked_for_the_pack() {
-        assert_eq!(starting_picture("pack-cover", "g"), "pack.jpg");
+        assert_eq!(starting_picture("pack-cover", TWO_GAMES, "g"), "pack.jpg");
+    }
+
+    #[test]
+    fn an_edition_of_a_packs_game_uses_that_games_picture() {
+        let games = format!(r#"{TWO_EDITIONS}, {{ "id": "two", "name": "Two" }}"#);
+        assert_eq!(starting_picture("pack-edition-cover", &games, "g--oneps"), "one.jpg");
+    }
+
+    #[test]
+    fn a_recomp_that_is_one_game_in_editions_uses_the_recomps_picture() {
+        assert_eq!(starting_picture("edition-cover", TWO_EDITIONS, "g--one"), "pack.jpg", "the first");
+        assert_eq!(starting_picture("edition-cover", TWO_EDITIONS, "g--oneps"), "pack.jpg", "the second");
+    }
+
+    #[test]
+    fn a_packs_game_whose_icon_file_is_gone_has_the_packs_window_icon() {
+        let (d, st) = one_game("pack-icon");
+        std::fs::write(d.join("g").join("recomplauncher.json"), format!(r#"{{ "format": 1, "games": [{TWO_GAMES}] }}"#)).unwrap();
+        st.lib.lock().unwrap().arts.insert("g--one".into(), library::ArtSet { icon_file: Some(d.join("gone.png")), ..Default::default() });
+        let g = Installed { icon_file: Some(d.join("pack.png")), ..st.lib.lock().unwrap().installed["g"].clone() };
+        let icon = window_icon(&st, &g, game_of(&st, "g--one").as_ref());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(icon, Some(d.join("pack.png")));
     }
 
     // A shortcut straight to the game starts it the way Play does: the project's command while
