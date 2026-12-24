@@ -9793,23 +9793,27 @@ function updateFailedModal(f) {
     if (x.dataset.x !== 'go') return;
     close();
     if (!f.there) return selfUpdate();
-    try { await invoke('update_retry'); } catch (e) { fail(e); }
+    try { await updateAsking('update_retry', undefined, () => {}); } catch (e) { fail(e); }
   }, t('The Update Didn\'t Install'));
 }
 // `win`: the update window it was started from, which shows the download in its own button;
 // without one, a toast says it started. True when the download went to the browser instead
 // ("opened": a Mac run from the disk image, a Linux package, a link the launcher doesn't trust), so
 // the window can close. Any other success means the launcher is quitting to install it: the window
-// stays busy until it's gone, so Update Now can't start a second one meanwhile.
+// stays busy until it's gone, so Update Now can't start a second one meanwhile. It's busy while the
+// question before it closes the launcher is open too (updateAsking), so Escape is the question's.
 async function selfUpdate(win) {
   if (S.selfUpdating) return false;
   S.selfUpdating = true;
   const busyMsg = t('Downloading the new RecompLauncher…');
   if (!win) toast(busyMsg);
+  // "Downloading…" was already up and isn't true while the update waits, or once the browser took it.
+  const untoast = () => { for (const el of document.querySelectorAll('#toasts .toast')) if (el.dataset.msg === busyMsg) el.remove(); };
+  const asking = (on) => { if (on) untoast(); else if (!win) toast(busyMsg); };
+  const args = S.os === 'linux' ? { bigPicture: document.body.classList.contains('tv-on') } : undefined;
   let r;
   try {
-    if (S.os === 'linux') r = await invoke('update_launcher', { bigPicture: document.body.classList.contains('tv-on') });
-    else r = await invoke('update_launcher');
+    r = await updateAsking('update_launcher', args, asking);
   } catch (e) {
     S.selfUpdating = false;
     if (win) updWinReset(win);
@@ -9817,10 +9821,14 @@ async function selfUpdate(win) {
     lookForLauncher();
     return false;
   }
+  if (r === 'cancelled') {
+    S.selfUpdating = false;
+    if (win) updWinReset(win);
+    return false;
+  }
   if (r !== 'opened') return false;
   S.selfUpdating = false;
-  // Without a window (Big Picture, Downloads), "Downloading…" was already up and isn't true now.
-  for (const el of document.querySelectorAll('#toasts .toast')) if (el.dataset.msg === busyMsg) el.remove();
+  untoast();
   toast(t('The download page opened in your browser.'));
   return true;
 }
