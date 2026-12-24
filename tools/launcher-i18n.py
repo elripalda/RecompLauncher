@@ -10,7 +10,7 @@
 
 The English comes from t('…'), tf('…'), tn(n, '…', '…') and N_('…') in ui/*.js, elements marked
 data-t in ui/*.html, the looks in ui/looks.json and the fixed messages the core shows (Rust string
-literals given back as errors). A translation goes in ui/i18n/<code>.json as {"English": "text"}.
+literals given back as errors), and the setup steps and file labels of the engines. A translation goes in ui/i18n/<code>.json as {"English": "text"}.
 Texts with {n} in them take one form per count in Polish, Russian and Ukrainian
 ("one|few|many") and Arabic ("two|few|many|other"); other languages give a single form. Polish,
 Russian and Ukrainian give a single form only for the texts in tools/i18n-single-form.json: labels
@@ -91,6 +91,14 @@ def rust(text, out):
         out.add(m.group(1))
 
 
+def engines(text, out):
+    """An engine's setup steps and the labels of its file rows. A name like prod.keys isn't a text."""
+    for m in re.finditer(r'"([A-Z][a-z]+ [^"{}\\.]+)"(?:\.into\(\))?\)+\??;', text):
+        out.add(m.group(1))
+    for m in re.finditer(r'"label": ?"([A-Z][^"{}\\.]+)"', text):
+        out.add(m.group(1))
+
+
 def strings():
     out, plural = set(), set()
     for f in sorted(os.listdir(UI)):
@@ -110,6 +118,10 @@ def strings():
     for f in sorted(os.listdir(src)):
         if f.endswith('.rs'):
             rust(open(os.path.join(src, f), encoding='utf-8').read(), out)
+    for folder, _, files in os.walk(os.path.join(src, 'engines')):
+        for f in files:
+            if f.endswith('.rs'):
+                engines(open(os.path.join(folder, f), encoding='utf-8').read(), out)
     out.discard('')
     # Any text with a count in it can take plural forms: tf() and tn() pick the form by {n}.
     plural |= {x for x in out if '{n}' in x}

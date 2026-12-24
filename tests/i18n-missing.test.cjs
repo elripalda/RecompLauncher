@@ -14,7 +14,7 @@ function runCheck(root) {
 }
 
 // tools/launcher-i18n.py on a small tree: one UI file and the language files given.
-function checkTree(t, js, langs) {
+function checkTree(t, js, langs, engine = '') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'i18n-missing-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const put = (f, text) => {
@@ -25,7 +25,7 @@ function checkTree(t, js, langs) {
   put('tools/i18n-single-form.json', '[]');
   put('ui/a.js', js);
   put('ui/looks.json', '{"looks": []}');
-  fs.mkdirSync(path.join(root, 'src-tauri/src'), { recursive: true });
+  put('src-tauri/src/engines/adapters/one.rs', engine);
   for (const [code, words] of Object.entries(langs)) put(`ui/i18n/${code}.json`, JSON.stringify(words));
   return runCheck(root);
 }
@@ -71,4 +71,19 @@ test('every language file has every text the launcher shows', (t) => {
   const wrong = r.stdout.split(/\r?\n/).filter((l) => l && !l.includes(': no longer used: '));
   assert.deepEqual(wrong, []);
   assert.equal(r.status, 0);
+});
+
+test('the check counts the steps and file labels of an engine, and not its names or errors', (t) => {
+  const engine = `
+    progress(Progress::message("Copying game files"));
+    ctx.run(&build, "Building the private engine")?;
+    let row = json!({"label":"Your disc image"});
+    let keys = json!({"label":"prod.keys"});
+    return Err("Missing prepared pin.".into());
+  `;
+  const r = checkTree(t, "t('Game');", { de: { Game: 'Spiel' } }, engine);
+  if (r.error) return t.skip(`${PY} not found`);
+  assert.deepEqual(lines(r), [
+    "de: missing: 'Building the private engine'", "de: missing: 'Copying game files'", "de: missing: 'Your disc image'",
+  ]);
 });

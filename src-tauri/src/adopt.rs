@@ -55,6 +55,12 @@ fn generic(n: &str) -> bool {
         || n.starts_with("launcher") && n[8..].chars().all(|c| c.is_ascii_digit())
 }
 
+/// An engine game is only ever one this launcher prepared: a folder brought in has no saved engine
+/// build, so it would play and update as an ordinary game.
+fn is_engine_entry(entry: &Value) -> bool {
+    crate::engines::catalog::is_engine(entry.get("id").and_then(Value::as_str).unwrap_or(""))
+}
+
 /// The catalog recomp whose project is `repo` (owner/name, or a GitHub, GitLab or Forgejo link).
 pub fn repo_match(cat: &Value, repo: &str) -> Option<String> {
     let apps = cat.get("apps")?.as_array()?;
@@ -70,7 +76,7 @@ pub fn repo_match(cat: &Value, repo: &str) -> Option<String> {
         Some((_, p)) => format!("gitlab:{p}"),
         None => r.rsplit("github.com/").next().unwrap_or(&r).to_string(),
     };
-    apps.iter().find(|a| { let ar = s(a, "repo").to_lowercase(); ar == r || ar == forgejo }).map(|a| s(a, "id"))
+    apps.iter().filter(|a| !is_engine_entry(a)).find(|a| { let ar = s(a, "repo").to_lowercase(); ar == r || ar == forgejo }).map(|a| s(a, "id"))
 }
 
 /// Recomps whose names are close to `hints` (a program's name, a folder's name, a Steam name),
@@ -82,7 +88,7 @@ fn scored(cat: &Value, hints: &[&str]) -> Vec<(usize, String)> {
     let s = |a: &Value, k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let hints: Vec<String> = hints.iter().map(|h| norm(h)).filter(|h| h.len() >= 4 && !generic(h)).collect();
     let mut out = vec![];
-    for a in apps {
+    for a in apps.iter().filter(|a| !is_engine_entry(a)) {
         let repo_name = s(a, "repo").rsplit(['/', ':']).next().unwrap_or("").to_string();
         let keys: Vec<String> = [s(a, "id"), s(a, "name"), repo_name].iter().map(|k| norm(k)).filter(|k| k.len() >= 4 && !generic(k)).collect();
         let mut score = 0;
@@ -611,6 +617,8 @@ fn read_repo(dir: &Path) -> String {
         .unwrap_or_default()
 }
 
+const ENGINE_ONLY: &str = "Install this engine version through Easy Install so it can prepare and pin your game.";
+
 const SHARED: &str = "That folder holds more than the game, like Downloads or a whole drive. Put the game in a folder of its own, then pick that folder.";
 
 /// A folder or a program the player picked: what's in it. Another launcher's folder gives the recomps
@@ -751,6 +759,9 @@ pub fn check_folder(dir: &Path, entry: &Value, names: &[String], os: &str) -> (P
 /// (not known for a folder: the next update offers itself).
 #[tauri::command(async)]
 pub async fn adopt_check(st: State<'_, App>, id: String, path: String) -> Res<Value> {
+    if crate::engines::catalog::is_engine(&id) {
+        return Err(Error::Msg(ENGINE_ONLY.into()));
+    }
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let entry = catalog::app(&cat, &id).cloned().ok_or_else(|| Error::Msg("This recomp isn't listed anymore.".into()))?;
     let dir = PathBuf::from(&path);
@@ -788,6 +799,14 @@ pub struct Adopt {
     pub proton: bool,
 }
 
+fn can_add(library: &crate::library::Library, item: &Adopt, libraries: &[PathBuf]) -> bool {
+    if crate::engines::catalog::is_engine(&item.id) {
+        return false;
+    }
+    let taken = library.installed.get(&item.id).is_some_and(|g| !g.local || g.engine_build.is_some());
+    !taken && item.path.is_dir() && !crate::library::shared_folder(&item.path, libraries)
+}
+
 /// Add them to the Library where they are. -> the ones added. (Moving them is move_game, after.)
 #[tauri::command(async)]
 pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Installed>> {
@@ -806,7 +825,7 @@ pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Install
                 }
                 continue;
             };
-            if l.installed.get(&it.id).map(|g| !g.local).unwrap_or(false) || !it.path.is_dir() || crate::library::shared_folder(&it.path, &libs) {
+            if !can_add(&l, &it, &libs) {
                 continue;
             }
             let s = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("").to_string();
@@ -979,6 +998,11 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     let g = l.installed.get(old).cloned().ok_or_else(|| Error::Msg("It isn't in your Library.".into()))?;
     if (entry.is_some() && old == project && !g.local) || (entry.is_none() && g.local && g.tag == "own") {
         return Ok(g);
+    }
+    // Changing a listing must not rename a pending build or discard its frozen ownership record.
+    crate::engines::ensure_legacy_install(Some(&g)).map_err(Error::Msg)?;
+    if crate::engines::catalog::is_engine(project) {
+        return Err(Error::Msg(ENGINE_ONLY.into()));
     }
     let new = if entry.is_some() {
         project.to_string()
@@ -1263,6 +1287,24 @@ mod tests {
         assert_eq!(guess(&c, "", &["TheLegendOfZeldaLinksAwakeningDX-HDUpdated-Recreation", "Launcher"]), None);
         assert_eq!(guess(&c, "", &["OpenGOAL Launcher"]), Some("launcher".into()));
         assert_eq!(guess(&c, "open-goal/launcher", &["Launcher"]), Some("launcher".into()));
+    }
+
+    #[test]
+    fn a_folder_never_matches_an_engine_game() {
+        let c = json!({"apps": [{"id": "nxnative-0100000000000001", "name": "Cave Quest", "repo": "dev/engine"}]});
+        assert_eq!(guess(&c, "dev/engine", &["Cave Quest"]), None);
+        assert!(guesses(&c, &["Cave Quest"], 3).is_empty());
+    }
+
+    #[test]
+    fn a_folder_is_never_added_as_an_engine_game() {
+        let dir = std::env::temp_dir().join(format!("rl-adopt-engine-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let item = |id: &str| Adopt { id: id.into(), path: dir.clone(), exe: None, tag: String::new(), proton: false };
+        let library = crate::library::Library::default();
+        assert!(can_add(&library, &item("cavequest"), &[]));
+        assert!(!can_add(&library, &item("nxnative-0100000000000001"), &[]));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
