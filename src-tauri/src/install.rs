@@ -1905,19 +1905,26 @@ mod tests {
         assert_eq!(find_exe(&d, "linux", &["Game"]).unwrap(), PathBuf::from("Game"));
     }
 
+    /// Where a made-up Linux program says how much of its code is in the file.
+    #[cfg(unix)]
+    const CODE_SIZE: usize = 96;
+
     /// A 64-bit Linux program or library: its kind (2: loads at a fixed place, 3: anywhere) and
     /// the loader it names, padded to `size`.
     #[cfg(unix)]
     fn elf(kind: u8, loader: Option<&str>, size: usize) -> Vec<u8> {
-        let mut b = vec![0u8; 120];
+        let mut b = vec![0u8; 176];
         b[..6].copy_from_slice(b"\x7fELF\x02\x01");
         b[16] = kind;
         b[18] = if crate::assets::arch_now() == "arm64" { 0xb7 } else { 0x3e };
         b[32] = 64;
-        b[56] = 1;
-        // Its one part: the loader's name (3) or its code (1), right after the table.
-        b[64] = if loader.is_some() { 3 } else { 1 };
-        b[72] = 120;
+        b[56] = 2;
+        // Its two parts: the code (1) it starts at, with its size in the file, and the loader's
+        // name (3), right after the table.
+        b[64] = 1;
+        b[CODE_SIZE] = 176;
+        b[120] = if loader.is_some() { 3 } else { 0 };
+        b[128] = 176;
         b.extend_from_slice(loader.unwrap_or("").as_bytes());
         b.resize(size.max(b.len()), 0);
         b
@@ -1968,6 +1975,17 @@ mod tests {
             runnable(&d.join(name), &bytes);
             assert!(!is_program(&d.join(name), "linux"), "{name}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn debug_symbols_named_like_the_game_never_go_ahead_of_its_program() {
+        let d = tmp("linux-dot-symbols");
+        let mut symbols = elf(2, None, 200);
+        symbols[CODE_SIZE] = 0;
+        runnable(&d.join("Harbor.syms"), &symbols);
+        runnable(&d.join("Engine"), &elf(2, None, 200));
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Engine")));
     }
 
     #[cfg(unix)]
