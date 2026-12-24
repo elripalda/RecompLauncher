@@ -1060,7 +1060,11 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let names = [str_of(&entry, "name"), repo.rsplit(['/', ':']).next().unwrap_or(""), str_of(&entry, "game")];
     let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
     let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
-    let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
+    let old_files = prev.as_ref().map(|p| p.files.as_slice()).unwrap_or_default();
+    let exe = install::kept_exe(kept_program.clone(), &target, os, old_files, &dropped, picked, &names);
+    if let Some(program) = &kept_program {
+        install::leave_linked_program(&mut dropped, &target, program);
+    }
     let (exe, replaced) = install::updated_exe(id, &target, exe, &files, picked);
     dropped.extend(replaced);
 
@@ -18266,8 +18270,10 @@ mod tests {
             std::fs::write(d.join(f), b"old release").unwrap();
         }
         let (os, picked) = (assets::os_now(), g.exe_rules == u8::MAX);
-        let gone = install::dropped(&d, &paths(old), &paths(new), now() + 60, super::program_that_stays(&g, os).as_deref());
-        let kept = install::kept_exe(super::program_to_keep(&g, os), &d, os, &gone, picked, &["Sky Racer"]);
+        let program = super::program_to_keep(&g, os);
+        let mut gone = install::dropped(&d, &paths(old), &paths(new), now() + 60, super::program_that_stays(&g, os).as_deref());
+        let kept = install::kept_exe(program.clone(), &d, os, &paths(old), &gone, picked, &["Sky Racer"]);
+        install::leave_linked_program(&mut gone, &d, &program.unwrap());
         let (exe, _) = install::updated_exe("g", &d, kept, &paths(new), picked);
         let _ = std::fs::remove_dir_all(&d);
         (exe, gone)
