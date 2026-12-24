@@ -146,3 +146,16 @@ test('Play says when the cloud save could not be checked', async () => {
   const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
   assert.equal(await play('g'), 'unknown');
 });
+
+test('playing without the cloud save tells the core which save the player was asked about', async () => {
+  const S = { library: { g: { name: 'Game', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
+  const cloud = { v: '7', hash: 'progress', made: 100, device: 'Desk-PC' };
+  const invoked = [];
+  const invoke = async (c, a) => { invoked.push([c, a]); return { action: 'not-restored', why: 'Read-only folder.', cloud }; };
+  const context = { S, invoke, ask: async () => 'play', esc: String, toast() {}, savesChanged() {}, subOf: () => null, fail: assert.fail, t: String, tf: String };
+  context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
+  const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
+  assert.equal(await play('g'), 'unknown');
+  assert.equal(invoked[1][0], 'saves_play_without_cloud');
+  assert.equal(JSON.stringify(invoked[1][1]), JSON.stringify({ id: 'g', cloud, why: 'Read-only folder.' }));
+});

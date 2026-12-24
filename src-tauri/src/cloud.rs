@@ -1114,7 +1114,7 @@ async fn upload_one(app: &AppHandle, id: &str, name: &str) -> Res<()> {
     // One account from the note to the request: a switch meanwhile must not send this note's
     // copy with the next account's token.
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
-    let mut state = saves::state(&st.dir, id);
+    let state = saves::state(&st.dir, id);
     // Signed in to another account just now: this note isn't that account's to send (the log
     // says so). The copy stays on this PC and goes up with the new account's own sync.
     if !still_signed_in_as(&st.dir, &a, id) {
@@ -1123,21 +1123,30 @@ async fn upload_one(app: &AppHandle, id: &str, name: &str) -> Res<()> {
     let copy = saves::manifest(&copies_dir(&st, id).join(name))
         .ok_or_else(|| Error::Msg("That copy is gone.".into()))?;
     let (list, _) = cloud_list(app, id).await?;
-    let Some(top) = list.first() else { return upload_copy(app, id, name, 0, &a).await };
-    if top.hash == copy.hash {
-        state.mark_synced(&copy.hash, top.made, &top.device);
+    match over_newest(&st.dir, id, name, &copy.hash, state, list.first())? {
+        Some(earliest) => upload_copy(app, id, name, earliest, &a).await,
+        None => Ok(()),
+    }
+}
+
+/// Whether a copy may go up over the cloud's newest save, noted when it may not. Some: it may, made
+/// at this time or later, so it's the newest there. None: the cloud holds the same save already.
+fn over_newest(dir: &Path, id: &str, name: &str, hash: &str, mut state: saves::State, top: Option<&CloudCopy>) -> Res<Option<u64>> {
+    let Some(top) = top else { return Ok(Some(0)) };
+    if top.hash == hash {
+        state.mark_synced(hash, top.made, &top.device);
         if state.pending.as_deref() == Some(name) {
             state.pending = None;
         }
-        saves::set_state(&st.dir, id, &state);
-        return Ok(());
+        saves::set_state(dir, id, &state);
+        return Ok(None);
     }
     if top.hash != state.last_agreed() {
         state.conflict = Some(top.v.clone());
-        saves::set_state(&st.dir, id, &state);
+        saves::set_state(dir, id, &state);
         return Err(Error::Msg(SYNC_CONFLICT.into()));
     }
-    upload_copy(app, id, name, top.made.saturating_add(1), &a).await
+    Ok(Some(top.made.saturating_add(1)))
 }
 
 async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &Account) -> Res<()> {
@@ -1178,7 +1187,7 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     // Straight to cloud storage when the site offers it; through the site (save-put) when it
     // doesn't, or when that way didn't work this time.
     match upload_direct(app, id, name, &man, made_at, size, &body).await {
-        Direct::Done => return after_upload(app, &st, a, id, name, &man, made_at),
+        Direct::Done => return after_upload(&st.dir, a, id, name, &man, made_at),
         Direct::Failed(e) => return Err(e),
         Direct::UseSite => {}
     }
@@ -1221,23 +1230,23 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
         }
         return Err(e);
     }
-    after_upload(app, &st, a, id, name, &man, made_at)
+    after_upload(&st.dir, a, id, name, &man, made_at)
 }
 
 /// A copy is in the cloud: marked as synced, and no longer waiting to go up.
-fn after_upload(_app: &AppHandle, st: &State<'_, App>, a: &Account, id: &str, name: &str, man: &saves::Manifest, made_at: u64) -> Res<()> {
+fn after_upload(dir: &Path, a: &Account, id: &str, name: &str, man: &saves::Manifest, made_at: u64) -> Res<()> {
     copy_went_up(id, name);
-    if !still_signed_in_as(&st.dir, a, id) {
+    if !still_signed_in_as(dir, a, id) {
         return Ok(());
     }
-    let mut s = saves::state(&st.dir, id);
+    let mut s = saves::state(dir, id);
     s.mark_synced(&man.hash, made_at, &man.device);
     // The copy waiting is this one or an older one: what's in the cloud now is newer, so it
     // doesn't go up after it.
     if s.pending.as_deref().map(|p| p == name || copy_time(p) <= copy_time(name)).unwrap_or(false) {
         s.pending = None;
     }
-    saves::set_state(&st.dir, id, &s);
+    saves::set_state(dir, id, &s);
     Ok(())
 }
 
@@ -1705,6 +1714,42 @@ fn should_restore(local: &str, synced: &str, cloud: &str, empty: bool) -> bool {
     empty || (cloud_changed && !local_changed)
 }
 
+/// How this PC's save stands against the cloud's newest one.
+#[derive(Debug, PartialEq)]
+enum Stands {
+    Same,
+    /// The cloud's goes in place without a question.
+    CloudIsNewer,
+    /// Only this PC's changed: it's played, and goes up over the cloud's.
+    ThisPcIsNewer,
+    BothChanged,
+}
+
+/// The one answer Play and Sync Now go by. `empty`: this PC has no saves at all.
+fn against_newest(s: &saves::State, local: &str, cloud: &str, empty: bool) -> Stands {
+    if cloud == local {
+        return Stands::Same;
+    }
+    if should_restore(local, &s.synced_hash, cloud, empty) {
+        return Stands::CloudIsNewer;
+    }
+    if cloud == s.last_agreed() {
+        return Stands::ThisPcIsNewer;
+    }
+    Stands::BothChanged
+}
+
+/// This PC's save is the cloud's newest: a conflict or a problem noted before is over too.
+fn note_same(dir: &Path, id: &str, mut s: saves::State, top: &CloudCopy) {
+    let stale = s.synced_hash != top.hash || s.pending.is_some() || s.conflict.is_some() || s.problem.is_some();
+    if !stale {
+        return;
+    }
+    s.mark_synced(&top.hash, top.made, &top.device);
+    s.pending = None;
+    saves::set_state(dir, id, &s);
+}
+
 /// Saves are never read from or written into a folder that's being deleted: the copy would be
 /// half there, and a cloud save put back would land in a folder about to go.
 fn folder_free(st: &App, id: &str) -> Res<()> {
@@ -1870,18 +1915,12 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         upload_current(&app, &id, g, spots, local, 0).await?;
         return Ok(json!({"action": "uploaded"}));
     };
-    if top.hash == local {
-        // Already the same: a conflict or a problem noted before is over too.
-        let stale = s.synced_hash != local || s.pending.is_some() || s.conflict.is_some() || s.problem.is_some();
-        if stale {
-            let mut s = s;
-            s.mark_synced(&local, top.made, &top.device);
-            s.pending = None;
-            saves::set_state(&st.dir, &id, &s);
-        }
+    let stands = against_newest(&s, &local, &top.hash, entries.is_empty());
+    if stands == Stands::Same {
+        note_same(&st.dir, &id, s, top);
         return Ok(json!({"action": "play"}));
     }
-    if should_restore(&local, &s.synced_hash, &top.hash, entries.is_empty()) {
+    if stands == Stands::CloudIsNewer {
         // Before Play it doesn't stop the game: the program may be a mod tool, not the game. The
         // player is asked whether to play with this PC's save, as when a restore fails.
         if let Some(program) = open_outside(&id, &g).await? {
@@ -1906,7 +1945,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         let n = taken?;
         return Ok(json!({"action": "restored", "files": n, "cloud": top}));
     }
-    if top.hash == s.last_agreed() {
+    if stands == Stands::ThisPcIsNewer {
         if manual {
             upload_current(&app, &id, g, spots, local, top.made).await?;
             return Ok(json!({"action": "uploaded"}));
@@ -1932,28 +1971,39 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
 /// PC's save. The reason stays on the game's page, and the save this session makes never goes up
 /// over the cloud's (see `hold_for_pick`).
 #[tauri::command]
-pub fn saves_play_without_cloud(app: AppHandle, id: String, v: String, hash: String, why: String) {
-    let st = app.state::<App>();
-    let mut s = saves::state(&st.dir, &id);
-    let held = hold_for_pick(&mut s, &v, &hash, &why);
-    saves::set_state(&st.dir, &id, &s);
+pub async fn saves_play_without_cloud(app: AppHandle, id: String, cloud: CloudCopy, why: String) -> Res<()> {
+    let dir = app.state::<App>().dir.clone();
+    let held = play_without(&dir, &id, &cloud, &why).await?;
     let how = if held { "held until the player picks a save" } else { "the sync as it was" };
     crate::trail::note(format!("Cloud saves: {id} plays with this PC's save ({how})"));
+    Ok(())
+}
+
+/// Waits its turn: a copy going up right now was let through before the player's answer, and notes
+/// itself as synced when it's there, which would undo that answer.
+async fn play_without(dir: &Path, id: &str, cloud: &CloudCopy, why: &str) -> Res<bool> {
+    let _busy = busy().await?;
+    let mut s = saves::state(dir, id);
+    let held = hold_for_pick(&mut s, cloud, why);
+    saves::set_state(dir, id, &s);
+    Ok(held)
 }
 
 /// Playing with this PC's save while the cloud's newer one stays where it is. Only when this PC
 /// last agreed with exactly that cloud save (reinstalled, its saves gone) would the save this
 /// session makes go up over it: then the sync is forgotten and the cloud copy marked as a
-/// conflict, so the upload stops and the player picks one. Otherwise the upload already stops
-/// as a conflict (the cloud changed since this PC's last sync), and nothing changes. True when
-/// it held the sync.
-fn hold_for_pick(s: &mut saves::State, cloud_v: &str, cloud_hash: &str, why: &str) -> bool {
+/// conflict, so the upload stops and the player picks one. The same when a copy that was waiting
+/// went up over it since the player was asked: this PC then agrees with that one. Otherwise the
+/// upload already stops as a conflict (the cloud changed since this PC's last sync), and nothing
+/// changes. True when it held the sync.
+fn hold_for_pick(s: &mut saves::State, cloud: &CloudCopy, why: &str) -> bool {
     s.problem = Some(saves::Problem { kind: "error".into(), text: why.to_string(), at: crate::library::now() });
-    if cloud_hash.is_empty() || s.last_agreed() != cloud_hash {
+    let sent_since = s.synced_made > cloud.made;
+    if cloud.hash.is_empty() || (s.last_agreed() != cloud.hash && !sent_since) {
         return false;
     }
     s.forget_sync();
-    s.conflict = Some(cloud_v.to_string());
+    s.conflict = Some(cloud.v.clone());
     true
 }
 
@@ -3403,7 +3453,7 @@ mod sync_tests {
     fn playing_without_the_cloud_save_this_pc_last_synced_never_uploads_over_it() {
         // Reinstalled on a PC that synced the cloud's save before, whose save folder is read-only now.
         let mut s = agreed_on("progress");
-        assert!(hold_for_pick(&mut s, "v7", "progress", WHY));
+        assert!(hold_for_pick(&mut s, &cloud("v7", "progress"), WHY));
         // The upload after the session goes up only when the cloud's save is the one last synced.
         assert_ne!(s.synced_hash, "progress");
     }
@@ -3411,7 +3461,7 @@ mod sync_tests {
     #[test]
     fn playing_without_the_cloud_save_this_pc_last_synced_asks_the_player_to_pick() {
         let mut s = agreed_on("progress");
-        hold_for_pick(&mut s, "v7", "progress", WHY);
+        hold_for_pick(&mut s, &cloud("v7", "progress"), WHY);
         assert_eq!(s.conflict.as_deref(), Some("v7"));
         assert_eq!(s.sync_state(true, true), "conflict");
     }
@@ -3420,7 +3470,7 @@ mod sync_tests {
     fn playing_without_the_cloud_save_never_uploads_over_it_after_it_was_put_back_here() {
         let mut s = agreed_on("progress");
         s.put_back("progress");
-        assert!(hold_for_pick(&mut s, "v7", "progress", WHY));
+        assert!(hold_for_pick(&mut s, &cloud("v7", "progress"), WHY));
         assert_ne!(s.last_agreed(), "progress");
     }
 
@@ -3428,7 +3478,7 @@ mod sync_tests {
     fn playing_without_a_cloud_save_from_another_pc_leaves_the_sync_as_it_was() {
         // The cloud changed since this PC's last sync: the upload already stops as a conflict.
         let mut s = agreed_on("progress");
-        assert!(!hold_for_pick(&mut s, "v8", "from-other-pc", WHY));
+        assert!(!hold_for_pick(&mut s, &cloud("v8", "from-other-pc"), WHY));
         assert_eq!(s.synced_hash, "progress");
         assert!(s.conflict.is_none());
     }
@@ -3436,7 +3486,7 @@ mod sync_tests {
     #[test]
     fn playing_without_the_cloud_save_keeps_why_for_the_games_page() {
         let mut s = agreed_on("progress");
-        hold_for_pick(&mut s, "v8", "from-other-pc", WHY);
+        hold_for_pick(&mut s, &cloud("v8", "from-other-pc"), WHY);
         assert_eq!(s.problem.map(|p| p.text).as_deref(), Some(WHY));
     }
 
@@ -3973,13 +4023,6 @@ mod put_back_tests {
         archive: PathBuf,
     }
 
-    #[derive(Debug, PartialEq)]
-    enum Play {
-        KeepsThisPcs,
-        TakesTheClouds,
-        Asks,
-    }
-
     impl Pc {
         fn new(dir: &Folder, name: &str) -> Self {
             let app = dir.0.join(name).join("app");
@@ -4032,25 +4075,36 @@ mod put_back_tests {
             saves::set_state(&self.app, "g", &s);
         }
 
-        /// What check_saves decides before Play, in its order.
-        fn at_play(&self, newest: &Sent) -> Play {
+        /// What Play does about the cloud's newest save.
+        fn at_play(&self, newest: &Sent) -> Stands {
             let (entries, _, local, _) = saves::current(&self.spots, &self.game);
             let state = saves::state(&self.app, "g");
-            let cloud = &newest.copy.hash;
-            if *cloud == local {
-                return Play::KeepsThisPcs;
+            let stands = against_newest(&state, &local, &newest.copy.hash, entries.is_empty());
+            if stands == Stands::Same {
+                note_same(&self.app, "g", state, &newest.copy);
             }
-            if should_restore(&local, &state.synced_hash, cloud, entries.is_empty()) {
-                return Play::TakesTheClouds;
-            }
-            if cloud == state.last_agreed() { Play::KeepsThisPcs } else { Play::Asks }
+            stands
         }
 
-        /// Whether the save of a session played now goes up over the cloud's newest (upload_one).
+        /// Whether the save of a session played now goes up over the cloud's newest.
         fn next_save_goes_over(&self, newest: &Sent) -> bool {
             self.plays("played after the restore");
-            let waiting = newest_unsent(&self.app, "g", &self.game).is_some();
-            waiting && saves::state(&self.app, "g").last_agreed() == newest.copy.hash
+            let waiting = newest_unsent(&self.app, "g", &self.game);
+            waiting.is_some_and(|copy| self.may_send(&copy, newest).is_some())
+        }
+
+        /// When the copy counts as made in the cloud, if it may go up over the newest there.
+        fn may_send(&self, copy: &saves::Copy, newest: &Sent) -> Option<u64> {
+            let state = saves::state(&self.app, "g");
+            over_newest(&self.app, "g", &copy.name, &copy.hash, state, Some(&newest.copy)).ok().flatten()
+        }
+
+        /// What an upload notes once the copy is in the cloud.
+        fn went_up(&self, copy: &saves::Copy, made: u64) -> Sent {
+            let archive = self.archive(copy);
+            let account = load(&self.app).unwrap();
+            after_upload(&self.app, &account, "g", &copy.name, &saves::manifest(&archive).unwrap(), made).unwrap();
+            Sent { copy: CloudCopy { v: "sent".into(), hash: copy.hash.clone(), made, ..Default::default() }, archive }
         }
 
         fn save(&self) -> String {
@@ -4065,7 +4119,7 @@ mod put_back_tests {
         let older = pc.sends("1", "older");
         let newest = pc.sends("2", "newest");
         pc.takes(&older, &newest);
-        assert_eq!(pc.at_play(&newest), Play::KeepsThisPcs);
+        assert_eq!(pc.at_play(&newest), Stands::ThisPcIsNewer);
         assert_eq!(pc.save(), "older");
         assert!(pc.next_save_goes_over(&newest));
     }
@@ -4078,7 +4132,7 @@ mod put_back_tests {
         let newest = pc.sends("2", "newest");
         pc.takes(&older, &newest);
         let later = Pc::new(&dir, "deck").sends("3", "from the deck");
-        assert_eq!(pc.at_play(&later), Play::Asks);
+        assert_eq!(pc.at_play(&later), Stands::BothChanged);
         assert!(!pc.next_save_goes_over(&later));
     }
 
@@ -4090,7 +4144,7 @@ mod put_back_tests {
         pc.sends("2", "newest the tab showed");
         let unseen = Pc::new(&dir, "deck").sends("3", "from the deck");
         pc.takes(&older, &unseen);
-        assert_eq!(pc.at_play(&unseen), Play::Asks);
+        assert_eq!(pc.at_play(&unseen), Stands::BothChanged);
         assert!(!pc.next_save_goes_over(&unseen));
     }
 
@@ -4101,7 +4155,7 @@ mod put_back_tests {
         let synced = pc.sends("1", "last synced");
         let unseen = Pc::new(&dir, "deck").sends("2", "from the deck");
         pc.takes(&synced, &unseen);
-        assert_eq!(pc.at_play(&unseen), Play::Asks);
+        assert_eq!(pc.at_play(&unseen), Stands::BothChanged);
         assert!(!pc.next_save_goes_over(&unseen));
     }
 
@@ -4116,7 +4170,7 @@ mod put_back_tests {
         let newest = Pc::new(&dir, "deck").sends("3", "from the deck");
         pc.takes(&older, &newest);
         assert_eq!(pc.save(), "played here since", "the copy went into the folder it was made from");
-        assert_eq!(pc.at_play(&newest), Play::Asks);
+        assert_eq!(pc.at_play(&newest), Stands::BothChanged);
         assert!(!pc.next_save_goes_over(&newest));
     }
 
@@ -4134,7 +4188,7 @@ mod put_back_tests {
 
     /// Both PCs played since they last synced, then this PC's own copy of the synced save is put
     /// back, with `who` signed in (None: nobody).
-    fn own_copy_of_the_synced_save_put_back(name: &str, who: Option<&str>) -> Play {
+    fn own_copy_of_the_synced_save_put_back(name: &str, who: Option<&str>) -> Stands {
         let dir = Folder::new(name);
         let pc = Pc::new(&dir, "desk");
         let synced = pc.sends("1", "last synced");
@@ -4151,12 +4205,12 @@ mod put_back_tests {
 
     #[test]
     fn this_pcs_own_copy_of_the_synced_save_is_not_replaced_without_asking() {
-        assert_eq!(own_copy_of_the_synced_save_put_back("own", Some("A")), Play::Asks);
+        assert_eq!(own_copy_of_the_synced_save_put_back("own", Some("A")), Stands::BothChanged);
     }
 
     #[test]
     fn this_pcs_own_copy_put_back_signed_out_is_not_replaced_after_signing_in() {
-        assert_eq!(own_copy_of_the_synced_save_put_back("own-signed-out", None), Play::Asks);
+        assert_eq!(own_copy_of_the_synced_save_put_back("own-signed-out", None), Stands::BothChanged);
     }
 
     #[test]
@@ -4166,7 +4220,7 @@ mod put_back_tests {
         let synced = pc.sends("1", "last synced");
         pc.plays("played here since");
         saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
-        assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
+        assert_eq!(pc.at_play(&synced), Stands::Same);
         assert_eq!(pc.save(), "last synced");
     }
 
@@ -4184,7 +4238,7 @@ mod put_back_tests {
         let pc = Pc::new(&dir, "desk");
         let synced = synced_save_put_back(&pc);
         assert!(pc.next_save_goes_over(&synced));
-        assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
+        assert_eq!(pc.at_play(&synced), Stands::ThisPcIsNewer);
     }
 
     #[test]
@@ -4194,7 +4248,7 @@ mod put_back_tests {
         synced_save_put_back(&pc);
         let unseen = Pc::new(&dir, "deck").sends("2", "from the deck");
         assert!(!pc.next_save_goes_over(&unseen));
-        assert_eq!(pc.at_play(&unseen), Play::Asks);
+        assert_eq!(pc.at_play(&unseen), Stands::BothChanged);
     }
 
     #[test]
@@ -4204,7 +4258,7 @@ mod put_back_tests {
         let older = pc.sends("0", "older");
         let synced = synced_save_put_back(&pc);
         saves::restore(&pc.app, "g", &older.archive, &pc.spots, &pc.game).unwrap();
-        assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
+        assert_eq!(pc.at_play(&synced), Stands::ThisPcIsNewer);
         assert!(pc.next_save_goes_over(&synced));
     }
 
@@ -4215,5 +4269,23 @@ mod put_back_tests {
         let synced = synced_save_put_back(&pc);
         pc.sends("2", "sent since");
         assert!(!pc.next_save_goes_over(&synced));
+    }
+
+    /// Play Without Your Cloud Save, pressed while the copy waiting since the last session goes up.
+    #[tokio::test]
+    async fn playing_without_the_cloud_save_holds_when_a_waiting_copy_goes_up_meanwhile() {
+        let dir = Folder::new("held-while-sending");
+        let pc = Pc::new(&dir, "desk");
+        let synced = synced_save_put_back(&pc);
+        let waiting = pc.plays("waiting to go up");
+        let sending = BUSY.lock().await;
+        let made = pc.may_send(&waiting, &synced).expect("nobody else sent a save");
+        let answer = play_without(&pc.app, "g", &synced.copy, "The save couldn't be written to its folder.");
+        tokio::pin!(answer);
+        assert!(futures_util::poll!(&mut answer).is_pending(), "the upload would undo it when it's done");
+        let newest = pc.went_up(&waiting, made);
+        drop(sending);
+        assert!(answer.await.unwrap());
+        assert!(!pc.next_save_goes_over(&newest));
     }
 }

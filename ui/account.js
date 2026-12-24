@@ -1213,7 +1213,7 @@ async function playWithoutCloud(id, r) {
   const tvHead = `<h3>${esc(title)}</h3>${lines.map((l) => `<p class="tv-sreq-p">${esc(l)}</p>`).join('')}`;
   const buttons = [{ label: t('Play with this PC\'s save'), icon: 'play', v: 'play', main: true, focus: true }, { label: t('Cancel'), icon: 'chevL', v: null }];
   if ((await ask(title, text, buttons, false, tvHead)) !== 'play') return false;
-  try { await invoke('saves_play_without_cloud', { id, v: r.cloud.v, hash: r.cloud.hash || '', why: r.why }); } catch (e) { fail(e); return false; }
+  try { await invoke('saves_play_without_cloud', { id, cloud: r.cloud, why: r.why }); } catch (e) { fail(e); return false; }
   return true;
 }
 
