@@ -138,6 +138,27 @@ fn another_copy_that_didnt_work_either_doesnt_bring_the_first_one_back() {
     assert_eq!(next, None);
 }
 
+#[test]
+fn a_copy_chosen_again_is_like_any_other_once_another_one_is_in_the_box() {
+    let rid = "chosen-again-test";
+    failed_with(rid, &[USED_BEFORE], damaged());
+    window_copy(rid, USED_BEFORE);
+    window_copy(rid, "/roms/other.iso");
+    let next = read_next(rid);
+    window_closed(rid);
+    assert_eq!(next, Some(PathBuf::from(USED_BEFORE)));
+}
+
+#[test]
+fn another_copy_in_the_box_doesnt_bring_one_that_didnt_work_back() {
+    let rid = "not-chosen-again-test";
+    failed_with(rid, &[USED_BEFORE], damaged());
+    window_copy(rid, "/roms/other.iso");
+    let next = read_next(rid);
+    window_closed(rid);
+    assert_eq!(next, None);
+}
+
 /// game_setup calls a game with picks waiting in its window not set up, and its page then has Easy
 /// Setup where Play was. A copy that didn't work is no pick: the game is set up as before.
 #[test]

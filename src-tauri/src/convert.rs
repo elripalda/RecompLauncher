@@ -287,8 +287,16 @@ fn chd_out(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn F
     progress(total, total);
     out.flush().map_err(|e| e.to_string())?;
     drop(out);
+    // The .cue is written before the .bin gets its name: a .bin left without one is taken for the
+    // player's own (in_the_way), and every later go would stop there.
+    let no_cue = |e: std::io::Error| format!("Couldn't write the .cue: {e}");
+    let cue_tmp = part(dest);
+    std::fs::write(&cue_tmp, cue).map_err(no_cue)?;
     std::fs::rename(&tmp, &bin).map_err(|e| e.to_string())?;
-    std::fs::write(dest, cue).map_err(|e| format!("Couldn't write the .cue: {e}"))?;
+    if let Err(e) = std::fs::rename(&cue_tmp, dest) {
+        let _ = std::fs::remove_file(&bin);
+        return Err(no_cue(e).into());
+    }
     Ok(dest.to_path_buf())
 }
 
@@ -481,6 +489,55 @@ mod tests {
         let e = convert(&src, &|_, _| {}, &|| false).unwrap_err();
         assert!(e.message.starts_with("Couldn't write beside it: "), "{}", e.message);
         assert!(!e.bad_copy);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A folder with a CHD in it: a CD of one data track, four sectors long, kept uncompressed.
+    fn one_track_chd(name: &str) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("rl-convert-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let frame = 2448u32;
+        let hunk = frame * 4;
+        let (map_at, meta_at) = (124u64, 128u64);
+        let mut f = b"MComprHD".to_vec();
+        f.extend(124u32.to_be_bytes());
+        f.extend(5u32.to_be_bytes());
+        f.extend([0u8; 16]);
+        f.extend((hunk as u64).to_be_bytes());
+        f.extend(map_at.to_be_bytes());
+        f.extend(meta_at.to_be_bytes());
+        f.extend(hunk.to_be_bytes());
+        f.extend(frame.to_be_bytes());
+        f.extend([0u8; 60]);
+        // The map: its one hunk is the second one of the file, after all this.
+        f.extend(1u32.to_be_bytes());
+        let track = b"TRACK:1 TYPE:MODE1_RAW SUBTYPE:NONE FRAMES:4 PREGAP:0 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0\0";
+        f.extend(b"CHT2");
+        f.extend((track.len() as u32).to_be_bytes());
+        f.extend(0u64.to_be_bytes());
+        f.extend(track);
+        f.resize(hunk as usize, 0);
+        f.extend((0..hunk).map(|i| (i % 251) as u8));
+        let src = d.join("Hopper.chd");
+        std::fs::write(&src, &f).unwrap();
+        (d, src)
+    }
+
+    #[test]
+    fn a_cd_whose_cue_couldnt_be_written_can_be_tried_again() {
+        let (d, src) = one_track_chd("no-cue");
+        let (cue, bin) = (d.join("Hopper.cue"), d.join("Hopper.bin"));
+        // A folder where the .cue goes, there by the time the .bin is done.
+        let e = convert(&src, &|_, _| { let _ = std::fs::create_dir(&cue); }, &|| false).unwrap_err();
+        assert!(e.message.starts_with("Couldn't write the .cue: "), "{}", e.message);
+        assert!(!e.bad_copy);
+        assert!(!bin.exists());
+        std::fs::remove_dir(&cue).unwrap();
+        assert_eq!(convert(&src, &|_, _| {}, &|| false).unwrap(), cue);
+        assert_eq!(std::fs::metadata(&bin).unwrap().len(), 4 * 2352);
+        let left = std::fs::read_dir(&d).unwrap().count();
+        assert_eq!(left, 3, "only the CHD, the .bin and the .cue");
         let _ = std::fs::remove_dir_all(&d);
     }
 

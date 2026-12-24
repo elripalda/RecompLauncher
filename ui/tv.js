@@ -3509,7 +3509,7 @@
     }
   }
   function tsBeginPlain(from, path) {
-    TS.plain = { from, path };
+    PLAIN_FROM[path] = from;
     return tsBegin(path);
   }
   // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy

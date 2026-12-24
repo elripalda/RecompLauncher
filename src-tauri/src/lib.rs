@@ -6051,13 +6051,21 @@ fn with_window_copy(rid: &str, p: &profile::Profile, mut g: Installed) -> Instal
 /// The copy in Easy Setup's box changed: the files its format asks for follow it. Empty: none.
 #[tauri::command(async)]
 fn setup_window_copy(st: State<'_, App>, id: String, path: String) {
-    let rid = setup_record_id(&st, &id);
+    window_copy(&setup_record_id(&st, &id), &path);
+}
+
+/// A copy that didn't work is only in the box again because the player chose it again. From then on
+/// it's like any other, also once another copy takes its place.
+fn window_copy(rid: &str, path: &str) {
+    if let Some(bad) = BAD_COPIES.lock().unwrap().as_mut().and_then(|m| m.get_mut(rid)) {
+        bad.retain(|(_, file)| file != Path::new(path));
+    }
     let mut all = WINDOW_COPY.lock().unwrap();
     let copies = all.get_or_insert_with(HashMap::new);
     if path.is_empty() {
-        copies.remove(&rid);
+        copies.remove(rid);
     } else {
-        copies.insert(rid, PathBuf::from(path));
+        copies.insert(rid.to_string(), PathBuf::from(path));
     }
 }
 

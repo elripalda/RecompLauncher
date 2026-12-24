@@ -4831,7 +4831,7 @@ async function suConvert() {
   }
 }
 function suBeginPlain(from, path) {
-  SU.plain = { from, path };
+  PLAIN_FROM[path] = from;
   return suBegin(path);
 }
 T.event.listen('convert', ({ payload: p }) => {
@@ -5140,13 +5140,16 @@ function setupFailed(w, e) {
   w.err = String(said || '');
   w.badCopy = !!(e && e.bad_copy);
 }
+// The plain copies a setup was started with, each with the file it was made from. Not the window's
+// own: a setup started on the desktop can be opened again in Big Picture while it runs, or the other
+// way round.
+const PLAIN_FROM = {};
 // Try Another Copy: back to the steps, with the copy taken out of its box. One that didn't work
 // isn't put back in it by itself either (stepsRowsGiven).
 function setupAnotherCopy(w) {
   const failed = (w.named || {}).failed || [];
   // A plain copy the launcher made: the file it was made from would only bring it back.
-  const from = w.plain && w.plain.path === w.path ? [w.plain.from] : [];
-  const now = w.stage === 'error' ? [w.path, ...from] : [];
+  const now = w.stage === 'error' ? [w.path, PLAIN_FROM[w.path]].filter(Boolean) : [];
   w.named = Object.assign({}, w.named, { copy: '', busy: false, failed: [...failed, ...now] });
   w.stage = 'steps';
   w.err = '';

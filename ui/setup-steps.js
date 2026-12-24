@@ -304,7 +304,7 @@ async function stepsAction(id, act, input, ns) {
   // it then, so a window closed halfway leaves the game as it was.
   if (row && row.legacy && row.id === 'game' && (act === 'file' || act === 'folder')) {
     const p = await pickFile(act === 'folder' ? { title: t('The game\'s folder'), directory: true } : copyPickOpts(id)).catch(fail);
-    if (p) ns.copy = typeof p === 'string' ? p : p.path;
+    if (p) stepsCopyChosen(ns, typeof p === 'string' ? p : p.path);
     return;
   }
   const verb = { file: 'file', folder: 'folder', clear: 'clear', 'remove-key': 'remove-key', 'remove-confirm': 'remove-confirm', 'cancel-remove': 'cancel-remove', 'dlss-on': 'dlss-on', 'dlss-off': 'dlss-off', 'dlss-retry': 'dlss-retry' }[act];
@@ -317,12 +317,19 @@ async function stepsAction(id, act, input, ns) {
   if ((act === 'file' || act === 'folder') && after && after.path && after.path !== before) ns.picked = Object.assign({}, ns.picked, { [input]: true });
 }
 
+// The copy the player chose for its box. One that didn't work before is like any other from then on:
+// it's kept out again (setupAnotherCopy) only when another setup fails because of it.
+function stepsCopyChosen(ns, path) {
+  ns.copy = path;
+  ns.failed = (ns.failed || []).filter((p) => p !== path);
+}
+
 // A file dropped on the window goes into the next box that's empty: the copy first.
 async function stepsDrop(id, path, ns) {
   const su = S.setup[id];
   const m = stepsModel(id, su, ns);
   const game = m.own.find((r) => r.legacy && r.id === 'game');
-  if (game) { ns.copy = path; return; }
+  if (game) return stepsCopyChosen(ns, path);
   const empty = m.own.find((r) => !r.path) || m.addons.find((r) => !r.path);
   if (!empty) return;
   try {

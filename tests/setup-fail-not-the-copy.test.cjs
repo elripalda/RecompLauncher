@@ -14,7 +14,7 @@ const line = (name) => app.match(new RegExp(`^(?:const|let) ${name} = .*$`, 'm')
 const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const SHARED = [
-  ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED'].map(line), UNSIGNED,
+  ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'PLAIN_FROM'].map(line), UNSIGNED,
   ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupAnotherCopy', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin', 'suBeginPlain', 'suConvert'].map(fn),
 ].join('\n');
 
@@ -40,8 +40,9 @@ function page(invoke) {
   return { c, el };
 }
 
-function desktop(invoke) {
-  const { c, el } = page(invoke);
+// on: the page it's drawn on, when both screens share one.
+function desktop(invoke, on = page(invoke)) {
+  const { c, el } = on;
   return {
     html: () => el.innerHTML,
     event: (ev) => { c.SU.q.push(ev); c.suPump(); },
@@ -53,12 +54,14 @@ function desktop(invoke) {
     },
     state: () => c.SU,
     box: () => copyBox(c, c.SU.named),
+    pick: (path) => pickCopy(c, c.SU.named, path),
+    drop: (path) => c.stepsDrop('g', path, c.SU.named),
     game: c.S,
   };
 }
 
-function bigPicture(invoke) {
-  const { c, el } = page(invoke);
+function bigPicture(invoke, on = page(invoke)) {
+  const { c, el } = on;
   vm.runInContext(`${tv.match(/^  const TS_ORDER = .*$/m)[0]}\n${['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsBeginPlain', 'tsConvert', 'tsConvLine', 'tsAgain'].map(tvFn).join('\n')}`, c);
   return {
     html: () => el.innerHTML,
@@ -71,6 +74,7 @@ function bigPicture(invoke) {
     },
     state: () => c.TS,
     box: () => copyBox(c, c.TS.named),
+    pick: (path) => pickCopy(c, c.TS.named, path),
     game: c.S,
   };
 }
@@ -78,6 +82,33 @@ function bigPicture(invoke) {
 // The file in the copy's box, drawn from the window's own state.
 function copyBox(c, ns) {
   return c.stepsRows('g', c.S.setup.g, ns).find((r) => r.id === 'game').path;
+}
+
+// Choose, on the copy's row, answered with `path`.
+function pickCopy(c, ns, path) {
+  Object.assign(c, { pickFile: async () => path, fail: (e) => { throw e; } });
+  return c.stepsAction('g', 'file', 'game', ns);
+}
+
+// Set Up with the copy in the box, up to where it stopped, then the error screen's main button.
+function stopsWith(w, ev) {
+  Object.assign(w.state(), { stage: 'run', step: 'read', path: w.box() });
+  w.event(Object.assign({ step: 'error' }, ev));
+  w.main().press();
+}
+
+// A found copy didn't work, was chosen again (choose: how), and a setup with it stopped for another
+// reason. Then another copy is chosen, and that one doesn't work.
+async function chosenAgainThenAnother(w, choose) {
+  w.game.owned.g = { path: '/game.iso' };
+  w.game.setup.g.kind = 'iso';
+  stopsWith(w, { text: DAMAGED, bad_copy: true });
+  assert.equal(w.box(), '');
+  await choose('/game.iso');
+  stopsWith(w, { text: NO_ROOM });
+  assert.equal(w.box(), '/game.iso');
+  await choose('/other.iso');
+  stopsWith(w, { text: DAMAGED, bad_copy: true });
 }
 
 // A setup with `path`, which its window filled in by itself: nothing was picked in it.
@@ -188,13 +219,29 @@ for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPictur
     });
   }
 
-  test(`${where}: a copy that didn't work goes in the box when the player chooses it again`, () => {
+  test(`${where}: a copy that didn't work goes in the box when the player chooses it again`, async () => {
     const w = open();
     w.game.setup.g.kind = 'iso';
     w.event({ step: 'error', text: DAMAGED, bad_copy: true });
     w.main().press();
-    w.state().named.copy = '/game.iso';
+    await w.pick('/game.iso');
     assert.equal(w.box(), '/game.iso');
+  });
+
+  test(`${where}: a found copy that was chosen again is offered again when another one didn't work`, async () => {
+    const w = open();
+    await chosenAgainThenAnother(w, w.pick);
+    assert.equal(w.box(), '/game.iso');
+  });
+
+  test(`${where}: a copy that was chosen again and didn't work again stays out of the box`, async () => {
+    const w = open();
+    w.game.owned.g = { path: '/game.iso' };
+    w.game.setup.g.kind = 'iso';
+    stopsWith(w, { text: DAMAGED, bad_copy: true });
+    await w.pick('/game.iso');
+    stopsWith(w, { text: DAMAGED, bad_copy: true });
+    assert.equal(w.box(), '');
   });
 
   test(`${where}: a found copy is still in the box after a setup that failed for another reason`, () => {
@@ -226,5 +273,29 @@ for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPictur
     w.event({ step: 'error', text: 'SETUP_BLOCKED' });
     assert.match(w.html(), /<h2>Windows Blocked Its Setup Program<\/h2>/);
     assert.equal(w.main().label, 'Close');
+  });
+}
+
+test('the desktop: a found copy that was dropped in again is offered again when another one didn\'t work', async () => {
+  const w = desktop();
+  await chosenAgainThenAnother(w, w.drop);
+  assert.equal(w.box(), '/game.iso');
+});
+
+for (const [made, seen, start, open] of [['the desktop', 'Big Picture', desktop, bigPicture], ['Big Picture', 'the desktop', bigPicture, desktop]]) {
+  test(`a plain copy made on ${made} that didn't work keeps the found one out of the box in ${seen} too`, async () => {
+    const core = { convert_plan: { dest: '/game.iso', size: 1, exists: false }, convert_copy: '/game.iso' };
+    const both = page(async (cmd) => core[cmd]);
+    const first = start(null, both);
+    // As a setup that runs is opened on the other screen: with the copy it reads.
+    const second = open(null, both);
+    first.game.owned.g = { path: '/game.rvz' };
+    first.game.setup.g.kind = 'iso';
+    setUpWith(first, '/game.rvz');
+    first.state().stage = 'error';
+    await first.makePlain();
+    second.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    second.main().press();
+    assert.equal(second.box(), '');
   });
 }
