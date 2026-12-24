@@ -1994,10 +1994,14 @@ async fn play_without(dir: &Path, id: &str, cloud: &CloudCopy, why: &str) -> Res
 /// session makes go up over it: then the sync is forgotten and the cloud copy marked as a
 /// conflict, so the upload stops and the player picks one. The same when a copy that was waiting
 /// went up over it since the player was asked: this PC then agrees with that one. Otherwise the
-/// upload already stops as a conflict (the cloud changed since this PC's last sync), and nothing
-/// changes. True when it held the sync.
+/// upload already stops as a conflict (the cloud changed since this PC's last sync), and the sync
+/// stays as it was. True when it held the sync.
 fn hold_for_pick(s: &mut saves::State, cloud: &CloudCopy, why: &str) -> bool {
     s.problem = Some(saves::Problem { kind: "error".into(), text: why.to_string(), at: crate::library::now() });
+    // A copy still waiting may be in the cloud already, when the connection broke before the site
+    // could say so. The next try would find it there and note both sides as the same, and this
+    // session's save would then go over it. It stays with this PC's copies.
+    s.pending = None;
     let sent_since = s.synced_made > cloud.made;
     if cloud.hash.is_empty() || (s.last_agreed() != cloud.hash && !sent_since) {
         return false;
@@ -4099,12 +4103,34 @@ mod put_back_tests {
             over_newest(&self.app, "g", &copy.name, &copy.hash, state, Some(&newest.copy)).ok().flatten()
         }
 
+        /// A copy that's in the cloud now, before this PC hears that it got there.
+        fn arrives(&self, copy: &saves::Copy, made: u64) -> Sent {
+            let in_cloud = CloudCopy { v: "sent".into(), hash: copy.hash.clone(), made, ..Default::default() };
+            Sent { copy: in_cloud, archive: self.archive(copy) }
+        }
+
         /// What an upload notes once the copy is in the cloud.
         fn went_up(&self, copy: &saves::Copy, made: u64) -> Sent {
-            let archive = self.archive(copy);
-            let account = load(&self.app).unwrap();
-            after_upload(&self.app, &account, "g", &copy.name, &saves::manifest(&archive).unwrap(), made).unwrap();
-            Sent { copy: CloudCopy { v: "sent".into(), hash: copy.hash.clone(), made, ..Default::default() }, archive }
+            let sent = self.arrives(copy, made);
+            // Not `load`: on Windows that puts the token in Credential Manager, over the launcher's own.
+            let account = Account { user: User { uid: account_uid(&self.app), ..Default::default() }, ..Default::default() };
+            after_upload(&self.app, &account, "g", &copy.name, &saves::manifest(&sent.archive).unwrap(), made).unwrap();
+            sent
+        }
+
+        /// An upload that broke off after its copy arrived: it's still waiting here.
+        fn breaks_off(&self, copy: &saves::Copy, made: u64) -> Sent {
+            let mut s = saves::state(&self.app, "g");
+            s.pending = Some(copy.name.clone());
+            saves::set_state(&self.app, "g", &s);
+            self.arrives(copy, made)
+        }
+
+        /// The next try of the copy that's waiting, if there is one.
+        fn tries_again(&self, newest: &Sent) {
+            let Some(name) = saves::state(&self.app, "g").pending else { return };
+            let copies = saves::list(&self.app, "g", &self.game);
+            self.may_send(copies.iter().find(|c| c.name == name).unwrap(), newest);
         }
 
         fn save(&self) -> String {
@@ -4286,6 +4312,32 @@ mod put_back_tests {
         let newest = pc.went_up(&waiting, made);
         drop(sending);
         assert!(answer.await.unwrap());
+        assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    #[tokio::test]
+    async fn playing_without_the_cloud_save_holds_when_a_waiting_copy_had_arrived_unnoticed() {
+        let dir = Folder::new("held-arrived");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        let waiting = pc.plays("waiting to go up");
+        let made = pc.may_send(&waiting, &synced).expect("nobody else sent a save");
+        let newest = pc.breaks_off(&waiting, made);
+        assert!(play_without(&pc.app, "g", &synced.copy, "It couldn't be downloaded.").await.unwrap());
+        pc.tries_again(&newest);
+        assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    #[tokio::test]
+    async fn playing_without_this_pcs_own_copy_that_arrived_unnoticed_never_uploads_over_it() {
+        let dir = Folder::new("asked-arrived");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        let waiting = pc.plays("waiting to go up");
+        let made = pc.may_send(&waiting, &synced).expect("nobody else sent a save");
+        let newest = pc.breaks_off(&waiting, made);
+        play_without(&pc.app, "g", &newest.copy, "It couldn't be downloaded.").await.unwrap();
+        pc.tries_again(&newest);
         assert!(!pc.next_save_goes_over(&newest));
     }
 }
