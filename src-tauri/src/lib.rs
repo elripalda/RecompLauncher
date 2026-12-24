@@ -13445,44 +13445,20 @@ fn portable_remap(dir: &Path) {
 }
 
 fn follow_portable(dir: &Path, now: &str) {
+    // Where the launcher was: its whole folder, or only its drive ("E:") from an older version.
     let mark = dir.join("portable-drive.txt");
-    let was = noted_place(&mark).unwrap_or_default();
-    for aside in library::unreadable_libraries(dir) {
-        unreadable_library_follows(&aside, &was, now);
-    }
+    let was = std::fs::read_to_string(&mark).map(|s| s.trim().to_string()).unwrap_or_default();
     let moved = !was.is_empty() && was != now;
-    if moved && library_follows(&dir.join("library.json"), &was, now).is_err() {
+    if moved && library_follows(dir, &was, now).is_err() {
         // The library still has its old paths. The old place stays noted, so the next start tries again.
         return;
     }
     let _ = std::fs::write(&mark, now);
 }
 
-/// Where the launcher was: its whole folder, or only its drive ("E:") from an older version.
-fn noted_place(mark: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(mark).ok()?;
-    // Only the end of the line goes: a folder's name can end in a space.
-    let place = text.trim_end_matches(['\r', '\n']);
-    (!place.is_empty()).then(|| place.to_string())
-}
-
-/// A library that was set aside because it couldn't be read. Its games come back once it can, maybe
-/// many starts and places later, so while it can't follow, the place its paths are from is noted
-/// beside it: the launcher's own note goes on with library.json.
-fn unreadable_library_follows(file: &Path, launcher_was: &str, now: &str) {
-    let mark = file.with_extension("place.txt");
-    let was = noted_place(&mark).unwrap_or_else(|| launcher_was.to_string());
-    let moved = !was.is_empty() && was != now;
-    if moved && library_follows(file, &was, now).is_err() {
-        let _ = std::fs::write(&mark, was);
-        return;
-    }
-    let _ = std::fs::remove_file(&mark);
-}
-
-/// The paths in the library `file`, changed for a launcher that was in `was` and is in `now`.
-fn library_follows(file: &Path, was: &str, now: &str) -> std::io::Result<()> {
-    let bytes = match library::read_library_file(file) {
+/// The paths in library.json, changed for a launcher that was in `was` and is in `now`.
+fn library_follows(dir: &Path, was: &str, now: &str) -> std::io::Result<()> {
+    let bytes = match library::read_library_file(&dir.join("library.json")) {
         // No library yet, so no paths to change.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         read => read?,
@@ -13497,7 +13473,7 @@ fn library_follows(file: &Path, was: &str, now: &str) -> std::io::Result<()> {
     if !from.is_empty() && !to.is_empty() && from != to {
         remap_drive(&mut v, &from, &to, &there);
     }
-    library::replace_library_file(file, &serde_json::to_vec_pretty(&v)?)
+    library::replace_library_file(dir, &serde_json::to_vec_pretty(&v)?)
 }
 
 /// Every path in the launcher's old folder that's in its new one now. One that isn't there is left
@@ -14918,12 +14894,8 @@ mod tests {
         base
     }
 
-    fn start_portable_launcher_in(folder: &std::path::Path) {
-        super::follow_portable(&folder.join("data"), &folder.to_string_lossy());
-    }
-
     fn library_after_a_start_in(folder: &std::path::Path) -> Value {
-        start_portable_launcher_in(folder);
+        super::follow_portable(&folder.join("data"), &folder.to_string_lossy());
         serde_json::from_slice(&std::fs::read(folder.join("data/library.json")).unwrap()).unwrap()
     }
 
@@ -14978,59 +14950,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         assert_eq!(library["harbor"], json!(new.join("Library/harbor")));
         assert_eq!(after, before);
-    }
-
-    // Where a start that couldn't read library.json puts it, in the launcher's folder.
-    const SET_ASIDE: &str = "data/library.unreadable-2026-12-24-080000.json";
-
-    /// A portable launcher in `base/old` whose library was set aside there.
-    fn portable_launcher_with_library_set_aside(name: &str) -> std::path::PathBuf {
-        let base = portable_launcher(name);
-        let old = base.join("old");
-        std::fs::rename(old.join("data/library.json"), old.join(SET_ASIDE)).unwrap();
-        base
-    }
-
-    #[test]
-    fn a_library_set_aside_follows_the_portable_launcher_before_its_games_come_back() {
-        let base = portable_launcher_with_library_set_aside("aside");
-        let new = base.join("new");
-        std::fs::rename(base.join("old"), &new).unwrap();
-        start_portable_launcher_in(&new);
-        let aside: Value = serde_json::from_slice(&std::fs::read(new.join(SET_ASIDE)).unwrap()).unwrap();
-        let _ = std::fs::remove_dir_all(&base);
-        assert_eq!(aside["harbor"], json!(new.join("Library/harbor")));
-    }
-
-    #[test]
-    fn a_library_set_aside_that_cant_follow_yet_does_so_from_where_its_paths_are_from() {
-        let base = portable_launcher_with_library_set_aside("aside-later");
-        let (new, newest) = (base.join("new"), base.join("newest"));
-        std::fs::rename(base.join("old"), &new).unwrap();
-        // A folder where the changed library is written first makes this start fail to change it.
-        let in_the_way = format!("{SET_ASIDE}.tmp");
-        std::fs::create_dir(new.join(&in_the_way)).unwrap();
-        start_portable_launcher_in(&new);
-        std::fs::rename(&new, &newest).unwrap();
-        std::fs::remove_dir(newest.join(&in_the_way)).unwrap();
-        start_portable_launcher_in(&newest);
-        let aside: Value = serde_json::from_slice(&std::fs::read(newest.join(SET_ASIDE)).unwrap()).unwrap();
-        let _ = std::fs::remove_dir_all(&base);
-        assert_eq!(aside["harbor"], json!(newest.join("Library/harbor")));
-    }
-
-    // Windows has no folders whose name ends in a space.
-    #[cfg(unix)]
-    #[test]
-    fn a_portable_launcher_moved_from_a_folder_ending_in_a_space_keeps_its_games() {
-        let base = portable_launcher("space");
-        let (spaced, new) = (base.join("old "), base.join("new"));
-        std::fs::rename(base.join("old"), &spaced).unwrap();
-        start_portable_launcher_in(&spaced);
-        std::fs::rename(&spaced, &new).unwrap();
-        let library = library_after_a_start_in(&new);
-        let _ = std::fs::remove_dir_all(&base);
-        assert_eq!(library["harbor"], json!(new.join("Library/harbor")));
     }
 
     #[test]

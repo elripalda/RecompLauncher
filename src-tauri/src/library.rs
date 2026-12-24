@@ -1077,7 +1077,7 @@ impl Library {
             return Err(std::io::Error::other("library.json couldn't be read when the launcher started, so it isn't replaced"));
         }
         std::fs::create_dir_all(dir)?;
-        replace_library_file(&dir.join("library.json"), &serde_json::to_vec_pretty(self)?)
+        replace_library_file(dir, &serde_json::to_vec_pretty(self)?)
     }
 
     /// Games whose folder can't be found right now: deleted, or on a drive that isn't connected.
@@ -1087,12 +1087,12 @@ impl Library {
     }
 }
 
-/// The library `file` as `bytes`, written beside it first: a crash or a full drive partway leaves the
-/// old one whole.
-pub(crate) fn replace_library_file(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = file.with_extension("json.tmp");
+/// library.json as `bytes`, written beside it first: a crash or a full drive partway leaves the old
+/// one whole.
+pub(crate) fn replace_library_file(dir: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = dir.join("library.json.tmp");
     std::fs::write(&tmp, bytes)?;
-    std::fs::rename(tmp, file)
+    std::fs::rename(tmp, dir.join("library.json"))
 }
 
 /// library.json's bytes. A read that fails though the file is there is tried again a few times:
@@ -1164,13 +1164,6 @@ fn set_aside_libraries(dir: &Path) -> Vec<PathBuf> {
     }).collect();
     out.sort();
     out
-}
-
-/// The ones among them that couldn't be read when they were set aside. A damaged one has no paths
-/// to bring back.
-pub(crate) fn unreadable_libraries(dir: &Path) -> Vec<PathBuf> {
-    let unreadable = |p: &PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("library.unreadable-"));
-    set_aside_libraries(dir).into_iter().filter(unreadable).collect()
 }
 
 pub fn now() -> u64 {
