@@ -6831,6 +6831,8 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     // Whether it said Windows' path limit stopped it, on any line: the reason is usually followed
     // by a stack trace.
     let mut too_long = false;
+    // Whether it named the game's folder only up to a space in its path, on any line.
+    let cut_at_space = std::cell::Cell::new(false);
     // When it last printed anything: a step that goes quiet for SILENT_FOR has stopped working.
     let mut heard = Instant::now();
     // How far its last progress line said it was, kept on the bar while a hand-off builds.
@@ -6857,6 +6859,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             } else if !l.trim().is_empty() {
                 said.push(&l);
                 *too_long |= setup_temp::says_too_long(&l);
+                cut_at_space.set(cut_at_space.get() || setup_temp::cut_at_space(&l, install));
             }
         }
     };
@@ -6961,7 +6964,10 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 return Err(wrong_input(&id, &reason, &step_failed(&code, &said)));
             }
             if cfg!(windows) && too_long {
-                return Err(setup_temp::too_long_with(&said));
+                return Err(setup_temp::reason_with(setup_temp::TOO_LONG, &said));
+            }
+            if cut_at_space.get() {
+                return Err(setup_temp::reason_with(setup_temp::SPACE_IN_PATH, &said));
             }
             return Err(step_failed(&code, &said));
         }
@@ -18938,6 +18944,21 @@ mod prepare_env_tests {
         let _ = (win, sh);
         pr.done = vec![dir.join("built.txt").to_string_lossy().to_string()];
         pr
+    }
+
+    #[test]
+    fn a_step_that_takes_the_games_path_apart_at_its_space_says_so() {
+        let dir = fresh_dir("cut at space").join("Recomp Library/game");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cut = dir.to_string_lossy().split(" Library").next().unwrap().to_string();
+        let line = format!("{cut}: No such file or directory");
+        #[cfg(windows)]
+        let pr = step_named(&dir, "step.bat", &format!("@echo off\r\necho {line}\r\nexit /b 1\r\n"));
+        #[cfg(not(windows))]
+        let pr = step_named(&dir, "step.sh", &format!("#!/bin/sh\necho \"{line}\"\nexit 1\n"));
+        let res = run_with_grace(&dir, &pr, 1);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
+        assert_eq!(res.unwrap_err(), format!("{}\n{line}", setup_temp::SPACE_IN_PATH));
     }
 
     #[test]
