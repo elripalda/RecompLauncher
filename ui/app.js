@@ -11162,18 +11162,23 @@ async function crashModal(p) {
   // "error: …", "<Critical> …", "[crash] …"), or else its very last line, when that says something
   // went wrong ("Cannot open disc: …"). Not what Proton and Wine print on every start, a line that
   // only says it crashed, one the game carried on after (in that line or the next), a warning or a
-  // count of none ("0 failed to build").
+  // count of none ("0 failed to build", "0.0 refused", "failed 0").
   const MARKED = /(?:^|[\s[<|(])(?:ERROR|CRITICAL|STOP)(?=[\]>|):\s])|\[(?:error|critical)\]|<(?:Error|Critical)>|(?:^|[\s:])[Ee]rror: |\[crash\] [A-Z]|\bpanicked at\b/;
   const WENT_WRONG = /\b(?:cannot|can't|couldn't|could not|failed|unable to|not found|missing|unsupported|not supported|invalid|refused|required|overflowed)\b|\bno [\w' -]{1,40} (?:given|provided|specified|selected)\b/i;
-  const NO_ERROR = /\[warn(?:ing)?\]|(?:^|\s)WARN(?:ING)?(?=[:\s])|\b0 (?:of \d+ )?(?:\w+ )?(?:failed|missing|invalid)\b/;
-  const JUST_INFO = /\[(?:info|debug|trace)\]|(?:^|\s)(?:INFO|DEBUG|TRACE)(?=[:\s])/;
+  // Runtimes write a line's level in many ways: "[warning]", "[WARN ]", "<Warning>", "WARN game: ",
+  // "game: warning: ". Words in a sentence ("more info: …") aren't one.
+  const WARNING = [/[[<]warn(?:ing)? *[\]>]|(?:^|[\]>):\d] ?)warn(?:ing)?: /i, /(?:^|\s)WARN(?:ING)?(?=[:\s])/];
+  const JUST_INFO = [/[[<](?:info|debug|trace|log) *[\]>]|(?:^|[\]>):\d] ?)(?:info|debug|trace): /i, /(?:^|\s)(?:INFO|DEBUG|TRACE)(?=[:\s])/];
+  const hasLevel = (level, l) => level.some((r) => r.test(l));
+  const COUNT_OF_NONE = /(?<![\w.#])0(?:\.0+)? (?:of \d+ )?(?:\w+ )?(?:failed|missing|invalid|refused|unsupported|not found)\b|\b(?:failed|missing|invalid|refused)[:=]? ?0(?:\.0+)?(?![\w.])/i;
   const NOT_ITS_ERROR = /^(?:Proton(?:Fixes)?\b|[0-9a-f]{4}:(?:err|warn|fixme):|\([\w.-]+:\d+\): [\w-]+-WARNING)|\[crash\] .{0,60}\b(?:crashed|because of an error)$|(?:^|[\]>):\s])(?:game|program|app|application|process) (?:has )?(?:crashed|stopped|closed|quit|exited)(?: unexpectedly| because of an error)?[.!]?$/i;
   const lastLines = String((log && log[1]) || '').split('\n').map((l) => l.trim().slice(0, 2000)).filter((l) => /[a-z]/i.test(l) && !NOT_ITS_ERROR.test(l)).slice(-8);
-  const wentOn = (l) => CARRIES_ON.test(l) || CARRIED_ON.test(l);
-  const isError = (l, i) => !NO_ERROR.test(l) && !wentOn(l) && !wentOn(lastLines[i + 1] || '');
+  const USED_DEFAULTS = /(?:^|[;:,.(\]-] ?|\b(?:now|instead) )using (?:the |its |built-in )?defaults?\b(?!\.\w)/i;
+  const wentOn = (l) => CARRIES_ON.test(l) || CARRIED_ON.test(l) || USED_DEFAULTS.test(l);
+  const isError = (l, i) => !hasLevel(WARNING, l) && !COUNT_OF_NONE.test(l) && !wentOn(l) && !wentOn(lastLines[i + 1] || '');
   const markedLine = lastLines.filter((l, i) => MARKED.test(l) && isError(l, i)).pop();
   const lastLine = lastLines[lastLines.length - 1] || '';
-  const saysWrong = WENT_WRONG.test(lastLine) && !JUST_INFO.test(lastLine) && isError(lastLine, lastLines.length - 1);
+  const saysWrong = WENT_WRONG.test(lastLine) && !hasLevel(JUST_INFO, lastLine) && isError(lastLine, lastLines.length - 1);
   const ownError = markedLine || (saysWrong ? lastLine : '');
   // Nothing found that explains it. The guess about missing files is only for a game that stopped at
   // once and said nothing itself.

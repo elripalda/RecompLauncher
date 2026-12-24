@@ -75,9 +75,31 @@ for (const line of [
   '[warning] Error: Failed to load optional font',
   '[info] ERROR: 0 files missing',
   '[error] cannot open shader_cache.bin, starting fresh',
+  '[ 113.267914] Render <Warning> textures.cpp:Load:293: Unable to find a replacement',
+  '[    82.672] [WARN]  scene.cpp:2441 >> Failed to load a shader',
+  '[   3.1568] [WARN ] cannot open the second gamepad',
+  'game: warning: the intro movie was not found',
+  '[  34.239433] Core <Info> core.cpp:Menu:12: panel missing',
+  '[INFO ] optional texture pack not found',
+  'copied in 0.050 ms, 751 bindings from the copy, 0.0 dropped, 0.0 refused (not imported)',
+  'mirrors made: 4096 (live 10, peak 12, retired 28484, refused 0)',
+  'pipelines: ready 218, compiled 12, failed 0; frames 600',
+  '[error] the clock was not initialised. Using default',
+  'game.toml not found, using defaults.',
 ]) {
   test(`not taken for its last error: ${line.slice(0, 48)}`, async () => {
     assert.equal((await crashWindow(1, 90, ['starting', line], 'linux')).error, '');
+  });
+}
+
+// A number that isn't a count of none, and "info:" in a sentence.
+for (const line of [
+  '[error] audio runtime 3.0 is missing',
+  '[error] worker #0 failed to start',
+  'Cannot start the renderer. More info: see the readme',
+]) {
+  test(`still taken for its last error: ${line.slice(0, 48)}`, async () => {
+    assert.equal((await crashWindow(1, 90, ['starting', line])).error, line);
   });
 }
 
