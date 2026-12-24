@@ -6980,8 +6980,10 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 let pct = w.next().and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0).clamp(0.0, 1.0);
                 pct_said.set(pct);
                 report(pct, w.next().unwrap_or("").trim().to_string());
-            } else if !l.trim().is_empty() && !(wine && runs_the_step(&l, &exe)) {
-                said.push(&l);
+            } else if !l.trim().is_empty() {
+                if !(wine && runs_the_step(&l, &exe)) {
+                    said.push(&l);
+                }
                 *too_long |= setup_temp::says_too_long(&l);
                 cut_at_space.set(cut_at_space.get() || setup_temp::cut_at_space(&without_codes(&l), install));
             }
@@ -19529,6 +19531,14 @@ mod prepare_env_tests {
         let (bar, said, _) = windows_step("names", "echo 'progress 0.4 Checking wine: files'; echo 'wrong-input game Not a wine: dump'");
         assert_eq!(bar, "0.4 Checking wine: files\n");
         assert_eq!(said, format!("{WRONG_INPUT}game|Not a wine: dump\nIts setup step stopped with code 1."));
+    }
+
+    /// Wine's own line isn't shown, but what it says about the path is still told.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_path_wine_says_was_cut_at_a_space_is_told() {
+        let (_, said, _) = windows_step("My Game", "printf 'wine: failed to open \"%s\": c0000135\\n' \"${1%% *}\"");
+        assert_eq!(said, setup_temp::SPACE_IN_PATH);
     }
 
     /// Runs a Windows setup step that does `step` (shell) and fails. Gives back its progress, what
