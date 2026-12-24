@@ -11171,18 +11171,18 @@ async function crashModal(p) {
   const JUST_INFO = [/[[<](?:info|debug|trace|log) *[\]>]|(?:^|[\]>):\d] ?)(?:info|debug|trace): /i, /(?:^|\s)(?:INFO|DEBUG|TRACE)(?=[:\s])/];
   const hasLevel = (level, l) => level.some((r) => r.test(l));
   // A 0 after a word names something ("worker 0 failed to start"), unless another count goes before
-  // that word ("579 built 0 failed") or it's a word like "with".
-  const COUNT_OF_NONE = /(?:(?<![^\s([]|[a-z] )|\b(?:and|with|but|had|were|found) |(?:^|[\s(])\d+ \w+ )0(?:\.0+)? (?:of \d+ )?(?:\w+ )?(?:failed|missing|invalid|refused|unsupported|not found)\b|\b(?:failed|missing|invalid|refused)[:=]? ?0(?:\.0+)?(?![\w.])/i;
+  // that word ("579 built 0 failed"), or it's a word like "with", "shaders" or "loaded".
+  const COUNT_OF_NONE = /(?:(?<![^\s([,]|[a-z] )|\b(?:and|with|but|had|were|found|\w*(?:[a-rt-z]s|ed)) |(?:^|[\s(])\d+ \w+ )0(?:\.0+)? (?:of \d+ )?(?:\w+ )?(?:failed|missing|invalid|refused|unsupported|not found)\b|\b(?:failed|missing|invalid|refused)[:=]? ?0(?:\.0+)?(?![\w.])/i;
   const PROTON_LINE = /^(?:Proton(?:Fixes)?\b|[0-9a-f]{4}:(?:err|warn|fixme):|\([\w.-]+:\d+\): [\w-]+-WARNING)/i;
   // Nothing but a time, a level or a name with a colon goes before it: "Audio device lost; game
   // crashed" says why.
   const ONLY_CRASHED = /\[crash\] [^,;]{0,60}\b(?:crashed|because of an error)$|(?:^|[\]>)] ?|\d |\b(?:error|critical|fatal|warn|info) )(?:\S{1,100}: +){0,3}(?:(?:the|your|this) )?(?:game|program|app|application|process) (?:has )?(?:crashed|stopped|closed|quit|exited)(?: unexpectedly| because of an error)?[.!]?$/i;
   const lastLines = String((log && log[1]) || '').split('\n').map((l) => l.trim().slice(0, 2000)).filter((l) => /[a-z]/i.test(l) && !PROTON_LINE.test(l) && !ONLY_CRASHED.test(l)).slice(-8);
   const USED_DEFAULTS = /(?:^|[;:,.(\]-] ?|\b(?:now|instead) )using (?:the |its |built-in )?defaults?\b(?!\.\w)/i;
-  // A fallback can fail too ("failed to load fallback texture"): the word alone doesn't say the game
-  // went on. "using the fallback font", "fallback to D3D11" and "fallback renderer active" do.
-  const FALLBACK_ALONE = /(?<!\busing (?:the |a )?)\bfallback\b(?! to\b| (?:\w+ )?(?:active|enabled|used)\b)/gi;
-  const wentOn = (l) => CARRIES_ON.test(l) || USED_DEFAULTS.test(l) || CARRIED_ON.test(l.replace(FALLBACK_ALONE, ''));
+  // "loading fallback" and "fallback shader loaded" say the game went on. Not where the fallback is
+  // what failed: "failed to load fallback texture", "fallback renderer failed", "no fallback font".
+  const FALLBACK_FAILED = /\b(?:cannot|can't|couldn't|could not|failed to|unable to|no) (?:[a-z]+ )?(?:(?:the|a|its|any) )?fallback\b(?! to\b)|\bfallback(?:\.\w+)? (?:(?!for|on|after|if|when)[\w.-]+ )?(?:(?:is|was|has|also) )?(?:failed|missing|not found)\b(?!\.\w)/gi;
+  const wentOn = (l) => CARRIES_ON.test(l) || USED_DEFAULTS.test(l) || CARRIED_ON.test(l.replace(FALLBACK_FAILED, ''));
   const isError = (l, i) => !hasLevel(WARNING, l) && !COUNT_OF_NONE.test(l) && !wentOn(l) && !wentOn(lastLines[i + 1] || '');
   const markedLine = lastLines.filter((l, i) => MARKED.test(l) && isError(l, i)).pop();
   const lastLine = lastLines[lastLines.length - 1] || '';

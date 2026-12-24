@@ -91,11 +91,26 @@ for (const line of [
   'pipelines: 200 cached 579 built 0 failed 524 waiting',
   'worker 0: 0 failed',
   'shader build finished with 0 failed',
+  '12 textures loaded 0 missing',
+  'shaders cached 0 failed',
+  'Shaders 0 failed',
+  'ok 12,0 failed',
+  'built 12 new 0 failed',
   '[error] the clock was not initialised. Using default',
   'game.toml not found, using defaults.',
   '[error] the menu font is missing, using the fallback font',
   '[error] the menu font is missing, falling back to Arial',
   '[error] the menu font is missing; fallback font active',
+  '[error] texture hd.dds missing, loading fallback',
+  '[error] Vulkan init failed, trying fallback',
+  '[error] No Vulkan device, switching to fallback renderer',
+  '[error] shader missing; fallback shader loaded',
+  '[error] font missing, using its fallback',
+  '[error] audio.wav not found (fallback)',
+  '[error] using fallback for missing texture hd.dds',
+  '[error] hd.dds not found, using fallback texture missing.png',
+  '[error] failed to load the fallback font, using fallback to Arial',
+  '[error] fallback failed, falling back to D3D11',
 ]) {
   test(`not taken for its last error: ${line.slice(0, 48)}`, async () => {
     assert.equal((await crashWindow(1, 90, ['starting', line], 'linux')).error, '');
@@ -109,14 +124,28 @@ for (const line of [
   '[error] worker #0 failed to start',
   '[error] worker 0 failed to start',
   '10:32:01 ERROR worker 0 failed to start',
+  '[error] GPU 0 not found',
+  '[error] device 0 failed',
+  '[error] slot 0 missing',
+  '[error] thread-0 failed to start',
+  '[error] process 0 failed to start',
   'Cannot start the renderer. More info: see the readme',
   '[ERROR] Audio device disconnected; game crashed',
   '[ERROR] Audio device lost: the game crashed',
   '[crash] Audio device lost, the game crashed',
   '[error] Failed to load fallback texture',
+  '[error] fallback renderer failed to start',
+  '[error] fallback.png is missing',
+  '[error] no fallback font found',
 ]) {
   test(`still taken for its last error: ${line.slice(0, 48)}`, async () => {
     assert.equal((await crashWindow(1, 90, ['starting', line])).error, line);
+  });
+}
+
+for (const next of ['10:32:01 using fallback font', 'loading fallback']) {
+  test(`an error it used a fallback after isn't its last one: ${next}`, async () => {
+    assert.equal((await crashWindow(1, 90, ['starting', '[error] the menu font is missing', next])).error, '');
   });
 }
 
@@ -127,10 +156,6 @@ for (const line of ['Cannot open the shader cache', '[error] cannot open the sha
     assert.ok(html.includes(GUESS), 'the guess stays');
   });
 }
-
-test('an error it used a fallback after, on the next line, isn\'t its last one', async () => {
-  assert.equal((await crashWindow(1, 90, ['starting', '[error] the menu font is missing', '10:32:01 using fallback font'])).error, '');
-});
 
 test('a last line that only says it crashed doesn\'t hide the line that says why', async () => {
   const line = 'Cannot open disc: Operation not permitted (os error 1)';
