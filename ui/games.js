@@ -556,6 +556,13 @@ const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_clou
 // Customize's pictures: each game of a pack has its own, kept under its full id. Not among GAME_CMDS,
 // as a recomp that is one game in several editions has one set, under the recomp's id.
 const ART_CMDS = new Set(['art_open', 'art_source', 'art_save']);
+// The id a game's own pictures are kept under: the game's. One in several editions has one set for
+// all of them, under its first entry (own_pics in lib.rs reads it there): its page goes by the
+// edition played, and changing the edition would leave its pictures behind.
+function artId(id) {
+  const s = subOf(id);
+  return s && s.game.lead ? s.rid + GAME_SEP + s.game.lead : id;
+}
 function gameArgs(cmd, args) {
   if (!args || typeof args.id !== 'string') return args;
   const s = subOf(args.id);
@@ -568,7 +575,8 @@ function gameArgs(cmd, args) {
     const own = GAME_CMDS.has(cmd) || (SAVE_CMDS.has(cmd) && Array.isArray(ed.saves) && ed.saves.length);
     return own ? Object.assign({}, args, { id: args.id + GAME_SEP + ed.id }) : args;
   }
-  if (GAME_CMDS.has(cmd) || ART_CMDS.has(cmd)) return args;
+  if (GAME_CMDS.has(cmd)) return args;
+  if (ART_CMDS.has(cmd)) return Object.assign({}, args, { id: artId(args.id) });
   if (SAVE_CMDS.has(cmd) && Array.isArray(s.game.saves) && s.game.saves.length) return args;
   return Object.assign({}, args, { id: s.rid });
 }
@@ -591,4 +599,4 @@ async function loadGameSets() {
   expandLib();
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consoleChoices, consolesOf, shownConsoles, filterConsoles, oneConsole, manyConsoles, consoleWords, consoleHTML, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });
+if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consoleChoices, consolesOf, shownConsoles, filterConsoles, oneConsole, manyConsoles, consoleWords, consoleHTML, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, artId, gameArgs, idOnPage, loadGameSets });

@@ -12,11 +12,15 @@ const app = read('app.js');
 const between = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 
-const pack = () => ({ id: 'pack', name: 'Pack', games: ['one', 'two', 'three'].map((id) => ({ id, name: `Game ${id}`, cover: `${id}.jpg` })) });
+const entry = (id, more = {}) => ({ id, name: `Game ${id}`, cover: `${id}.jpg`, ...more });
+const THREE = [entry('one'), entry('two'), entry('three')];
+// Game one for two consoles, beside game two.
+const IN_EDITIONS = [entry('one', { console: 'switch' }), entry('oneps', { console: 'ps4', edition_of: 'one' }), entry('two')];
 
 // The launcher with the pack installed. `packPics`: what the player picked for the pack itself.
-// `arts`: the pictures kept beside the Library, by id.
-function start({ packPics = {}, arts = {} } = {}) {
+// `arts`: the pictures kept beside the Library, by id. `editions`: the edition played, by its game's
+// first entry.
+function start({ packPics = {}, arts = {}, games = THREE, editions = {} } = {}) {
   const installed = { pack: { id: 'pack', name: 'Pack', path: '/games/pack', ...packPics } };
   const asked = [];
   const core = {
@@ -26,9 +30,9 @@ function start({ packPics = {}, arts = {} } = {}) {
       return installed[id] ? { ...installed[id] } : { ...arts[id], art_only: true };
     },
   };
-  const ids = new Map([['pack', pack()]]);
+  const ids = new Map([['pack', { id: 'pack', name: 'Pack', games }]]);
   const c = vm.createContext({
-    S: { library: { pack: { ...installed.pack } }, gameSets: { pack: { games: pack().games } }, arts: { ...arts }, os: 'windows', settings: { ui: {} } },
+    S: { library: { pack: { ...installed.pack } }, gameSets: { pack: { games, editions } }, arts: structuredClone(arts), os: 'windows', settings: { ui: {} } },
     T: { core: { invoke: async (cmd, args) => { asked.push([cmd, args.id]); return core[cmd](args); } } },
     window: {}, ids, index: () => ({ ids }), verGroup: () => null, t: (s) => s, N_: (s) => s,
   });
@@ -58,6 +62,24 @@ test('a game in several editions keeps one set of pictures, under the recomp\'s 
   x.S.gameSets.duo = { games: [{ id: 'sw', name: 'Duo (Switch)', console: 'switch' }, { id: 'ps', name: 'Duo (PS4)', console: 'ps4', edition_of: 'sw' }] };
   assert.equal(x.sentTo('game_setup', 'duo'), 'duo--sw', 'it is one');
   assert.equal(x.sentTo('art_save', 'duo'), 'duo');
+});
+
+for (const cmd of ['art_open', 'art_source', 'art_save']) {
+  test(`every edition of a pack's game has the same pictures, under its first entry (${cmd})`, () => {
+    assert.equal(start({ games: IN_EDITIONS, editions: { one: 'oneps' } }).sentTo(cmd, 'pack--oneps'), 'pack--one');
+  });
+}
+
+test('a pack\'s game shows the picked cover whichever edition is played', () => {
+  const arts = { 'pack--one': { ...MINE } };
+  assert.equal(start({ games: IN_EDITIONS, arts }).cover('pack--one'), 'local:/covers/mine.jpg', 'none yet');
+  assert.equal(start({ games: IN_EDITIONS, arts, editions: { one: 'oneps' } }).cover('pack--oneps'), 'local:/covers/mine.jpg', 'the second');
+});
+
+test('taking the picture off an edition of a pack\'s game brings the usual one back', async () => {
+  const x = start({ games: IN_EDITIONS, arts: { 'pack--one': { ...MINE } }, editions: { one: 'oneps' } });
+  await x.clear('pack--oneps', 'cover');
+  assert.equal(x.cover('pack--oneps'), 'oneps.jpg');
 });
 
 test('a pack\'s game shows the cover the player picked for it', () => {
