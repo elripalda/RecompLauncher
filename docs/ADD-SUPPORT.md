@@ -179,8 +179,8 @@ For raw copies, put the file name after
 - **Never add game files**: no ROMs, disc images, extracted assets or keys.
 - **None of the workarounds in [Not allowed](DEVELOPERS.md#not-allowed)**: installers, writing
   outside `{install}` and `{data}`, old data places kept listed, administrator rights, a
-  self-update under the launcher, a shared BIOS or firmware type, per-game data on the website,
-  and steps for one system only. Each one there has the way to do it instead.
+  self-update or a game download under the launcher, a shared BIOS or firmware type, per-game data
+  on the website, and steps for one system only. Each one there has the way to do it instead.
 - **Fix the recomp, not the launcher.** If the release doesn't fit the guide (wrong folder layout, a
   broken AppImage entry point, odd file names), change the recomp's own release or packaging so it
   does. RecompLauncher doesn't add special code for one recomp.
