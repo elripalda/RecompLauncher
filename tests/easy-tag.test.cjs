@@ -13,7 +13,7 @@ const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0].rep
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 function context(sup, os = 'windows') {
-  const c = vm.createContext({ S: { os, library: {}, sup, setup: {}, settings: { ui: {} } }, parentId: (id) => id, needsSetup: () => false, render: () => {} });
+  const c = vm.createContext({ S: { os, library: {}, sup, setup: {}, settings: { ui: {} } }, parentId: (id) => id, render: () => {} });
   vm.runInContext([line('supOf'), fn('applyEasySkip'), line('feedsCopy'), line('turnkey'), line('easyTag'), line('turnkeyFirst')].join('\n'), c);
   return c;
 }

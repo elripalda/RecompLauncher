@@ -7,7 +7,6 @@ The full, up-to-date list lives on **[recomplauncher.com](https://recomplauncher
 | Label | What it means |
 |---|---|
 | **Easy Setup** | Point the launcher at your disc image or game folder and it sets everything up. Each game lists the file types it accepts. |
-| **Setup Required** | The recomp needs a few things on your PC first. Its page lists the steps under **How to Set Up**. Play never waits for them. |
 | **Plays great** | Five or more players reviewed it and its player score is 80 or more. |
 | **Versions** | More than one recomp of the same game. They show as one game, and you can switch between them or keep a few installed. |
 | **Windows / Linux / Mac** | The systems the developer makes builds for. The Catalog only shows builds for your system. |
