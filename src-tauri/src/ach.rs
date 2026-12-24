@@ -2496,14 +2496,21 @@ fn popups_on(d: &Store, game: &str) -> bool {
 }
 
 /// The player's switch for one game's pop-ups. A copy the player added goes by its listing's id, as
-/// its unlocks do.
-fn set_popups(d: &mut Store, id: &str, on: bool) {
+/// its unlocks do. Returns the id it went by.
+fn set_popups(d: &mut Store, id: &str, on: bool) -> String {
     let game = d.alias.get(id).cloned().unwrap_or_else(|| id.to_string());
     if on {
         d.popups_off.remove(&game);
     } else {
-        d.popups_off.insert(game);
+        d.popups_off.insert(game.clone());
     }
+    game
+}
+
+/// Takes a game's cards off the ones waiting for their turn, when its pop-ups are turned off: turned
+/// on again a moment later, they'd still show. Pure, for tests.
+fn drop_waiting(waiting: &mut Vec<Value>, game: &str) {
+    waiting.retain(|c| c.get("game_id").and_then(Value::as_str) != Some(game));
 }
 
 /// Keeps a loaded save's card for the one toast they all share, and says whether it's the first: the
@@ -2528,9 +2535,9 @@ fn game_toast(app: &AppHandle, game: &str, mut card: Value) {
     }
 }
 
-/// The card to show next, off the ones waiting for their turn. Several unlocks at once take a while
-/// to show, so a game's pop-ups can be turned off in between: its waiting cards go then. Pure, for
-/// tests.
+/// The card to show next, off the ones waiting for their turn. One that was on its way while its
+/// game's pop-ups were turned off can still have joined them after drop_waiting: it goes here. Pure,
+/// for tests.
 fn next_card(waiting: &mut Vec<Value>, d: &Store) -> Option<Value> {
     waiting.retain(|c| c.get("game_id").and_then(Value::as_str).is_none_or(|game| popups_on(d, game)));
     (!waiting.is_empty()).then(|| waiting.remove(0))
@@ -2970,7 +2977,11 @@ pub fn ach_sound(app: AppHandle, on: bool) {
 /// One game's pop-ups, on or off.
 #[tauri::command]
 pub fn ach_popups(app: AppHandle, id: String, on: bool) {
-    with_store(&app.state::<App>().dir, |d| { set_popups(d, &id, on); ((), true) });
+    let game = with_store(&app.state::<App>().dir, |d| (set_popups(d, &id, on), true));
+    if !on {
+        drop_waiting(&mut TOASTS.lock().unwrap(), &game);
+        live(|m| m.get_mut(&game).map(|l| l.burst.clear()));
+    }
 }
 
 // ---------- dev tools ----------
@@ -3684,6 +3695,20 @@ mod tests {
         set_popups(&mut d, "g", false);
         assert_eq!(next_card(&mut waiting, &d), Some(card("other", "theirs")));
         assert_eq!(next_card(&mut waiting, &d), Some(json!({"event": true})));
+        assert_eq!(next_card(&mut waiting, &d), None);
+    }
+
+    #[test]
+    fn popups_turned_on_again_dont_bring_back_the_cards_that_were_waiting() {
+        let mut d = Store::default();
+        let theirs = json!({"game_id": "other", "title": "theirs"});
+        let level = json!({"event": true});
+        let mut waiting = vec![json!({"game_id": "g", "title": "missed"}), theirs.clone(), level.clone()];
+        let game = set_popups(&mut d, "g", false);
+        drop_waiting(&mut waiting, &game);
+        set_popups(&mut d, "g", true);
+        assert_eq!(next_card(&mut waiting, &d), Some(theirs));
+        assert_eq!(next_card(&mut waiting, &d), Some(level));
         assert_eq!(next_card(&mut waiting, &d), None);
     }
 
