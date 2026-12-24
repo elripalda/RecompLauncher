@@ -1218,6 +1218,8 @@ pub fn backup(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Result
     };
     let file = d.join(format!("{when}.zip"));
     let part = d.join(format!("{when}.part"));
+    crate::manage::clear_broken_off(&d);
+    let _unfinished = crate::manage::Unfinished(part.clone());
     {
         let mut z = zip::ZipWriter::new(fs::File::create(&part)?);
         let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -1231,7 +1233,7 @@ pub fn backup(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Result
             z.start_file(format!("{}/{}", e.spot, e.rel), o).map_err(|er| Error::Msg(er.to_string()))?;
             io::copy(&mut fs::File::open(&e.abs)?, &mut z)?;
         }
-        z.finish().map_err(|e| Error::Msg(e.to_string()))?;
+        crate::manage::finish_copy(z)?;
     }
     fs::rename(&part, &file)?;
     let mut all = list(app_dir, id, g);
@@ -2049,6 +2051,41 @@ mod tests {
         assert!(list(&app, "g", &out).iter().any(|c| c.name == made.name));
         crate::move_backups(&app, &out, &g);
         assert!(d.join("lib/.backups/Game/saves").join(&made.name).is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The `.part` files in a game's folder of copies.
+    fn parts(app: &Path, g: &Installed) -> usize {
+        fs::read_dir(dir_of(app, "g", g)).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "part")).count()
+    }
+
+    #[test]
+    fn a_copy_that_breaks_off_leaves_nothing_behind() {
+        let d = tmp("copy-broke-off");
+        let (g, s, app) = game_with_a_save(&d);
+        let first = backup(&app, "g", &s, &g).unwrap().unwrap();
+        let copies = dir_of(&app, "g", &g);
+        // The next copy is named one after the newest, and a folder is in the way of that name.
+        fs::rename(copies.join(first.name), copies.join("5000000000.zip")).unwrap();
+        fs::create_dir_all(copies.join("5000000001.zip/in-the-way")).unwrap();
+        fs::write(g.path.join("save/slot.sav"), b"played on").unwrap();
+        assert!(backup(&app, "g", &s, &g).is_err());
+        assert_eq!(parts(&app, &g), 0);
+        assert_eq!(list(&app, "g", &g).len(), 1);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_next_copy_clears_one_that_broke_off_long_ago() {
+        let d = tmp("copy-clears");
+        let (g, s, app) = game_with_a_save(&d);
+        let old = dir_of(&app, "g", &g).join("100.part");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, b"half").unwrap();
+        let two_days_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+        fs::File::options().write(true).open(&old).unwrap().set_modified(two_days_ago).unwrap();
+        backup(&app, "g", &s, &g).unwrap().unwrap();
+        assert!(!old.exists());
         let _ = fs::remove_dir_all(&d);
     }
 
