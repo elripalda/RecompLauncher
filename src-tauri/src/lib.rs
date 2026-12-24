@@ -1014,7 +1014,10 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
         let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(&st.dir, p));
-        let _ = tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await;
+        let made = tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await;
+        if let Ok(Err(e)) = made {
+            trail::note(format!("Install {id}: no backup of its saves before the update ({e})"));
+        }
     }
 
     // The settings the player picked on the game's page, put back after the update's files.
@@ -3448,8 +3451,8 @@ pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art)
     let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
     let game_only = game_names_on(st);
     let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
-    // The player's own pictures are the recomp's, not one of its games'.
-    let own = if pick.is_some() { [None; 3] } else { [g.hero_file.as_ref(), g.cover_file.as_ref(), g.logo_file.as_ref()] };
+    let mine = own_pics(st, &g, pick.as_ref());
+    let own = [mine.hero_file.as_ref(), mine.cover_file.as_ref(), mine.logo_file.as_ref()];
     let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
     let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
     let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
@@ -3495,21 +3498,21 @@ async fn list_icon(st: &App, id: &str, url: &str) -> Option<PathBuf> {
     Some(file).filter(|f| f.is_file())
 }
 
+/// The player's own pictures for a game (Customize). One game of several (`pk`) has a set of its own,
+/// kept beside the Library under the full id its page goes by (an edition's is its game's): the ones
+/// on the recomp are left for the recomp.
+fn own_pics(st: &App, g: &Installed, pk: Option<&GamePick>) -> library::ArtSet {
+    let Some(pk) = pk else { return library::ArtSet::of(g) };
+    let id = games::full(&pk.recomp, games::lead(&pk.game));
+    st.lib.lock().unwrap().arts.get(&id).cloned().unwrap_or_default()
+}
+
 async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
-    // One game of several: its own pictures from the catalog, else the recomp's. The player's own
-    // (Customize) are the recomp's, so they're left for the recomp.
     let sel = game_of(st, id);
     let a = art_entry(st, id, sel.as_ref()).await;
     let game_only = game_art_only(st, id, g, sel.as_ref());
     let url = |kind: &str| catalog::art_url(&a, kind, game_only).to_string();
-    let plain;
-    let g = match &sel {
-        Some(_) => {
-            plain = Installed { cover_file: None, hero_file: None, logo_file: None, icon_file: None, ..g.clone() };
-            &plain
-        }
-        None => g,
-    };
+    let own = own_pics(st, g, sel.as_ref());
     async fn pick(st: &App, own: Option<&PathBuf>, url: &str) -> (Vec<u8>, &'static str) {
         if let Some(f) = own.filter(|f| f.is_file()) {
             let ext = if f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false) { "png" } else { "jpg" };
@@ -3517,14 +3520,14 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
         }
         (fetch_bytes(&st.http, url).await, ext_of(url))
     }
-    let cover = pick(st, g.cover_file.as_ref(), &url("cover")).await;
-    let hero = pick(st, g.hero_file.as_ref(), &url("hero")).await;
-    let logo = pick(st, g.logo_file.as_ref(), &url("logo")).await;
-    let own_look = g.hero_file.iter().chain(&g.logo_file).any(|f| f.is_file());
+    let cover = pick(st, own.cover_file.as_ref(), &url("cover")).await;
+    let hero = pick(st, own.hero_file.as_ref(), &url("hero")).await;
+    let logo = pick(st, own.logo_file.as_ref(), &url("logo")).await;
+    let own_look = own.hero_file.iter().chain(&own.logo_file).any(|f| f.is_file());
     let grid = if own_look { (vec![], "jpg") } else { pick(st, None, &url("grid")).await };
     // The icon: the player's, else the list's (kept in the covers folder), else (Windows) the
     // game's program.
-    let mut icon = g.icon_file.clone().filter(|f| f.is_file());
+    let mut icon = own.icon_file.clone().filter(|f| f.is_file());
     let icon_url = url("icon");
     if icon.is_none() && !icon_url.is_empty() {
         icon = list_icon(st, id, &icon_url).await;
@@ -4959,7 +4962,9 @@ fn start_game_with_monitor_context(
     // The player's own icon (Customize) on the game's window and taskbar button, once its window
     // is up. Looked for a few times, since games take a while to open their window.
     #[cfg(windows)]
-    if let Some(png) = g.icon_file.as_ref().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false)).and_then(|f| std::fs::read(f).ok()) {
+    let own_icon = own_pics(&st, &g, pick.as_ref()).icon_file.or_else(|| g.icon_file.clone());
+    #[cfg(windows)]
+    if let Some(png) = own_icon.as_ref().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false)).and_then(|f| std::fs::read(f).ok()) {
         let dir = if exe.starts_with(&g.path) { g.path.clone() } else { exe.parent().map(Path::to_path_buf).unwrap_or_else(|| g.path.clone()) };
         let (a, idc) = (app.clone(), id.clone());
         std::thread::spawn(move || {
@@ -6156,7 +6161,19 @@ fn new_prepare_options(st: &App, id: &str) -> Vec<String> {
 
 // ---------- plain copies of compressed images ----------
 
-static CONVERT_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// What stops the plain copy asked for last.
+static CONVERT_STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+/// Held while a plain copy is made: two of the same image would write the same file.
+static CONVERTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A plain copy is asked for: the one before it stops, and this is what stops the new one.
+fn next_convert() -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    if let Some(before) = CONVERT_STOP.lock().unwrap().replace(stop.clone()) {
+        before.store(true, Ordering::Relaxed);
+    }
+    stop
+}
 
 #[derive(Clone, Serialize)]
 struct ConvertEv {
@@ -6176,7 +6193,9 @@ fn convert_plan(path: String) -> Res<Value> {
 /// goes. Returns the file to pick.
 #[tauri::command(async)]
 async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
-    CONVERT_STOP.store(false, Ordering::Relaxed);
+    let stop = next_convert();
+    // Once the one before has stopped and taken its own half-made file away.
+    let _turn = CONVERTING.lock().await;
     trail::note(format!("Convert: {path}"));
     let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let _doing = unfinished::doing(unfinished::Kind::Convert, &name);
@@ -6192,7 +6211,7 @@ async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
                     let _ = a.emit("convert", ConvertEv { done, total });
                 }
             },
-            &|| CONVERT_STOP.load(Ordering::Relaxed),
+            &|| stop.load(Ordering::Relaxed),
         )
     })
     .await
@@ -6204,7 +6223,9 @@ async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
 
 #[tauri::command]
 fn convert_cancel() {
-    CONVERT_STOP.store(true, Ordering::Relaxed);
+    if let Some(stop) = CONVERT_STOP.lock().unwrap().as_ref() {
+        stop.store(true, Ordering::Relaxed);
+    }
 }
 
 /// The ticks the player set for a game's setup step options, kept for its next setup or rebuild.
@@ -6831,6 +6852,8 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     // Whether it said Windows' path limit stopped it, on any line: the reason is usually followed
     // by a stack trace.
     let mut too_long = false;
+    // Whether it named the game's folder only up to a space in its path, on any line.
+    let cut_at_space = std::cell::Cell::new(false);
     // When it last printed anything: a step that goes quiet for SILENT_FOR has stopped working.
     let mut heard = Instant::now();
     // How far its last progress line said it was, kept on the bar while a hand-off builds.
@@ -6857,6 +6880,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             } else if !l.trim().is_empty() {
                 said.push(&l);
                 *too_long |= setup_temp::says_too_long(&l);
+                cut_at_space.set(cut_at_space.get() || setup_temp::cut_at_space(&l, install));
             }
         }
     };
@@ -6961,7 +6985,10 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 return Err(wrong_input(&id, &reason, &step_failed(&code, &said)));
             }
             if cfg!(windows) && too_long {
-                return Err(setup_temp::too_long_with(&said));
+                return Err(setup_temp::reason_with(setup_temp::TOO_LONG, &said));
+            }
+            if cut_at_space.get() {
+                return Err(setup_temp::reason_with(setup_temp::SPACE_IN_PATH, &said));
             }
             return Err(step_failed(&code, &said));
         }
@@ -10267,6 +10294,10 @@ pub(crate) fn not_a_program(p: &Path) -> Option<&'static str> {
 fn not_a_program_on(p: &Path, os: &str) -> Option<&'static str> {
     let not_a_program = if os == "macos" { NOT_A_PROGRAM_MAC } else { NOT_A_PROGRAM };
     let disc_image = if os == "macos" { DISC_IMAGE_MAC } else { DISC_IMAGE };
+    // "._Play Hopper.bat": what a Mac leaves beside the script when it packs a release.
+    if install::mac_metadata(p) {
+        return Some(not_a_program);
+    }
     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
         e if roms::SWITCH_DUMPS.contains(&e) => Some(disc_image),
@@ -12768,11 +12799,13 @@ pub(crate) async fn remake_main(app: &AppHandle, shown: Shown) {
         return;
     }
     wait_for_ui().await;
-    let _ = w.show();
+    show_window(&w);
     if shown == Shown::Minimized {
         let _ = w.minimize();
         return;
     }
+    // Made hidden, it may have had focus before it showed, so no focus event says it's in view now.
+    away(&w.as_ref().window(), false);
     // It was in Big Picture: the new page goes back to it.
     if display::in_big_picture() {
         let _ = w.emit("bigpicture", true);
@@ -12791,6 +12824,16 @@ fn apply_saved_zoom(app: &AppHandle, w: &tauri::WebviewWindow) {
 
 /// The main window is out of sight (minimized, or closed to the tray).
 static AWAY: AtomicBool = AtomicBool::new(false);
+/// The launcher isn't showing its main window: started with the PC, closed to the tray, or a shortcut
+/// started a game without it. Goes by what the launcher itself did, not by focus: a window made hidden
+/// asks for focus all the same, and Windows can say it has it (#1727). A phone's window always shows.
+static HIDDEN: AtomicBool = AtomicBool::new(cfg!(desktop));
+
+/// Shows the main window. Before it shows, so a focus event that comes with it counts.
+fn show_window(w: &tauri::WebviewWindow) {
+    HIDDEN.store(false, Ordering::Relaxed);
+    let _ = w.show();
+}
 
 /// Started at sign-in by the clock, set to start in Big Picture mode: it opens with the window.
 static TV_LATER: AtomicBool = AtomicBool::new(false);
@@ -13253,7 +13296,7 @@ fn show_main(app: &AppHandle) {
         if w.is_minimized().unwrap_or(false) {
             let _ = w.unminimize();
         }
-        let _ = w.show();
+        show_window(&w);
         let _ = w.set_focus();
         // Asked for (tray, quick menu, a game closing): it may have kept focus all along, so no
         // focus event says the player came back.
@@ -13814,11 +13857,11 @@ pub fn run() {
                 }
                 tauri::WindowEvent::Focused(f) => {
                     pads::FOCUSED.store(*f, Ordering::Relaxed);
-                    if *f {
+                    if *f && !HIDDEN.load(Ordering::Relaxed) {
                         // Switching to the launcher during a game gives it the controller again.
                         pads::CAME_BACK.store(true, Ordering::Relaxed);
                         away(w, false);
-                        // However the window came back, a focused window is one the player sees.
+                        // However the window came back, a focused window that isn't hidden is one the player sees.
                         discord::send(discord::Msg::Shown(true));
                     }
                 }
@@ -14243,7 +14286,7 @@ pub fn run() {
                         }
                         #[cfg(target_os = "linux")]
                         sysenv::gpu_check_shown(&handle.state::<App>().dir);
-                        let _ = w.show();
+                        show_window(&w);
                         discord::send(discord::Msg::Shown(true));
                         // Sized while it was still hidden, it counted as out of sight: shown now.
                         if AWAY.swap(false, Ordering::Relaxed) {
@@ -14464,6 +14507,15 @@ mod tests {
     }
 
     #[test]
+    fn a_new_plain_copy_stops_the_one_before_and_not_itself() {
+        let first = next_convert();
+        let second = next_convert();
+        assert!(first.load(Ordering::Relaxed) && !second.load(Ordering::Relaxed));
+        convert_cancel();
+        assert!(second.load(Ordering::Relaxed));
+    }
+
+    #[test]
     fn a_paste_won_t_move_a_dot_folder_out_of_the_home_folder() {
         let (home, guard) = paste_home("dot");
         let r = super::paste_target(&home.join(".local"), &home.join("Games"), true, &guard);
@@ -14553,6 +14605,13 @@ mod tests {
         for os in ["windows", "linux"] {
             assert_eq!(super::not_a_program_on(std::path::Path::new("Game/notes.txt"), os), old, "{os}");
         }
+    }
+
+    #[test]
+    fn a_macs_metadata_file_isnt_a_program() {
+        let said = |name: &str| super::not_a_program_on(std::path::Path::new(name), "windows");
+        assert!(said("Game/._Play Hopper.bat").is_some());
+        assert!(said("Game/Play Hopper.bat").is_none());
     }
 
     #[test]
@@ -17654,6 +17713,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    // The picture a slow start shows for `id`, in a pack of two games: the player picked a cover for
+    // the pack and one for its game `one`.
+    fn starting_picture(name: &str, id: &str) -> String {
+        let (d, st) = one_game(name);
+        let file = r#"{ "format": 1, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] }"#;
+        std::fs::write(d.join("g").join("recomplauncher.json"), file).unwrap();
+        for cover in ["pack.jpg", "one.jpg"] {
+            std::fs::write(d.join(cover), b"cover").unwrap();
+        }
+        {
+            let mut l = st.lib.lock().unwrap();
+            l.arts.insert("g--one".into(), library::ArtSet { cover_file: Some(d.join("one.jpg")), ..Default::default() });
+            l.installed.get_mut("g").unwrap().cover_file = Some(d.join("pack.jpg"));
+        }
+        let (_, art) = name_and_art_here(&st, id);
+        let _ = std::fs::remove_dir_all(&d);
+        art.picture.replace(&format!("{}{}", d.display(), std::path::MAIN_SEPARATOR), "")
+    }
+
+    #[test]
+    fn a_packs_game_uses_the_picture_the_player_picked_for_it() {
+        assert_eq!(starting_picture("pack-own-cover", "g--one"), "one.jpg");
+    }
+
+    #[test]
+    fn a_packs_game_without_a_picture_of_its_own_doesnt_take_the_packs() {
+        assert_eq!(starting_picture("pack-no-cover", "g--two"), "");
+    }
+
+    #[test]
+    fn a_pack_uses_the_picture_picked_for_the_pack() {
+        assert_eq!(starting_picture("pack-cover", "g"), "pack.jpg");
+    }
+
     // A shortcut straight to the game starts it the way Play does: the project's command while
     // Easy Setup sets it up, the game's own program once the player sets it up themselves.
     #[test]
@@ -19133,6 +19226,21 @@ mod prepare_env_tests {
         let _ = (win, sh);
         pr.done = vec![dir.join("built.txt").to_string_lossy().to_string()];
         pr
+    }
+
+    #[test]
+    fn a_step_that_takes_the_games_path_apart_at_its_space_says_so() {
+        let dir = fresh_dir("cut at space").join("Recomp Library/game");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cut = dir.to_string_lossy().split(" Library").next().unwrap().to_string();
+        let line = format!("{cut}: No such file or directory");
+        #[cfg(windows)]
+        let pr = step_named(&dir, "step.bat", &format!("@echo off\r\necho {line}\r\nexit /b 1\r\n"));
+        #[cfg(not(windows))]
+        let pr = step_named(&dir, "step.sh", &format!("#!/bin/sh\necho \"{line}\"\nexit 1\n"));
+        let res = run_with_grace(&dir, &pr, 1);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
+        assert_eq!(res.unwrap_err(), format!("{}\n{line}", setup_temp::SPACE_IN_PATH));
     }
 
     #[test]
