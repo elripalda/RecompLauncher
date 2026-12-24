@@ -4491,6 +4491,8 @@ async function setupModal(id) {
       id,
       upd: false,
       stage: 'run',
+      // The copy it runs with, for Try Again: not what the last window had, maybe another game's.
+      named: { at: 0, copy: activeJob.copy || '' },
       step: activeJob.step || 'read',
       steps: jobSteps(activeJob),
       ev: activeJob,
@@ -4697,8 +4699,7 @@ async function suAct(b) {
     // A failed setup step's Copy and Open Full Log.
     case 'fail-copy': return setupFailAct('copy', SU.id, SU.err);
     case 'fail-open': return setupFailAct('open', SU.id, SU.err);
-    // Back to the steps, with the copy that didn't work taken out of its box.
-    case 'again': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { copy: '', busy: false }); return suDraw();
+    case 'again': setupAnotherCopy(SU); return suDraw();
     // Back to the steps with everything as picked: what stopped it wasn't the copy.
     case 'retry': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { busy: false }); return suDraw();
     case 'anyway': return suBegin(SU.path, true);
@@ -5123,6 +5124,15 @@ function setupFailed(w, e) {
   w.stage = 'error';
   w.err = String(said || '');
   w.badCopy = !!(e && e.bad_copy);
+}
+// Try Another Copy: back to the steps, with the copy taken out of its box. One that didn't work
+// isn't put back in it by itself either (stepsRowsGiven).
+function setupAnotherCopy(w) {
+  const failed = (w.named || {}).failed || [];
+  const now = w.stage === 'error' ? [w.path] : [];
+  w.named = Object.assign({}, w.named, { copy: '', busy: false, failed: [...failed, ...now] });
+  w.stage = 'steps';
+  w.err = '';
 }
 // Steps that finish quickly still show for a moment, so each one can be seen.
 function suPump() {

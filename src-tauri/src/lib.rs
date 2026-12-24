@@ -5525,7 +5525,10 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
         if let Some(result) = result.filter(|_| !stopped()) {
             match result {
                 Ok((verified, text)) => emit(SetupEv { step: "done".into(), pct: 1.0, text, verified, ..Default::default() }),
-                Err(why) => emit(SetupEv { step: "error".into(), text: why.message, bad_copy: why.bad_copy, ..Default::default() }),
+                Err(why) => {
+                    forget_bad_copy(&rid, window, main.as_ref(), &why);
+                    emit(SetupEv { step: "error".into(), text: why.message, bad_copy: why.bad_copy, ..Default::default() });
+                }
             }
         }
         if let Some(m) = SETUP_RUN.lock().unwrap().as_mut() {
@@ -6580,6 +6583,14 @@ fn forget_refused(rid: &str, window: Option<u64>, step_said: &str, said: &str, p
         profile::unplace(put);
     }
     pend_refused(rid, window, input);
+}
+
+/// The copy a setup failed because of leaves the window's picks as well: with its box empty, a
+/// setup from what the last one kept would read that same copy again instead.
+fn forget_bad_copy(rid: &str, window: Option<u64>, main: Option<&inputs::Input>, why: &SetupFail) {
+    if let Some(main) = main.filter(|_| why.bad_copy) {
+        pend_refused(rid, window, &main.id);
+    }
 }
 
 fn step_failed(code: &str, said: &str) -> String {

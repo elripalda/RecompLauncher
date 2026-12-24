@@ -3082,6 +3082,8 @@
         id,
         upd: false,
         stage: 'run',
+        // As on the desktop: the copy it runs with, not what the last setup here had.
+        named: { at: 0, copy: activeJob.copy || '' },
         step: activeJob.step || 'read',
         steps: jobSteps(activeJob),
         q: [],
@@ -3239,7 +3241,7 @@
         <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Play'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Settings'))}</span></button></div>`;
     } else if (TS.stage === 'wrong') {
       const w = TS.wrong || {};
-      items = [{ run: () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { copy: '', busy: false }); setTimeout(tsDraw, 0); } }, { run: () => tsBegin(TS.path, true) }];
+      items = [{ run: () => { setupAnotherCopy(TS); setTimeout(tsDraw, 0); } }, { run: () => tsBegin(TS.path, true) }];
       body = `${med('ghost')}<div class="tt"><h2>${esc(t('This Looks Like Another Copy'))}</h2><p>${esc(tf('Your copy reads as {found}. This recomp is made for {want}.', { found: w.found || '', want: (w.want || []).join(', ') }))} ${esc(t('Another region or version of the game may not work with it.'))}</p></div>
         <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Try another copy'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Use It Anyway'))}</span></button></div>`;
     } else {
@@ -3247,9 +3249,9 @@
       // Again keeps it, and Close when Windows blocked its setup program.
       const retry = setupFailRetry(TS.err);
       const label = !retry ? t('Close') : TS.badCopy ? t('Try another copy') : t('Try Again');
-      const cleared = TS.badCopy ? { copy: '' } : {};
-      const back = () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { busy: false }, cleared); setTimeout(tsDraw, 0); };
-      items = [{ run: retry ? back : closeSheet }];
+      const another = () => { setupAnotherCopy(TS); setTimeout(tsDraw, 0); };
+      const same = () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { busy: false }); setTimeout(tsDraw, 0); };
+      items = [{ run: !retry ? closeSheet : TS.badCopy ? another : same }];
       // Copy and Open Full Log: items like the rest, so A presses them.
       const runs = {
         copy: () => setupFailAct('copy', id, TS.err),

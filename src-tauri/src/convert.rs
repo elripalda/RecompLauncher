@@ -72,7 +72,7 @@ pub fn plan(src: &Path) -> Result<(PathBuf, u64), String> {
 pub fn convert(src: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<PathBuf, SetupFail> {
     let (dest, total) = plan(src).map_err(SetupFail::copy)?;
     if dest.exists() {
-        return Err(SetupFail::copy(format!("There's already a {} beside it. Pick that one instead.", dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())));
+        return Err(format!("There's already a {} beside it. Pick that one instead.", dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).into());
     }
     if let Some(free) = crate::manage::free_space(dest.parent().unwrap_or(Path::new("."))) {
         if free < total + (256 << 20) {
@@ -461,6 +461,16 @@ mod tests {
         std::fs::create_dir_all(d.join("Hopper.iso.part")).unwrap();
         let e = convert(&src, &|_, _| {}, &|| false).unwrap_err();
         assert!(e.message.starts_with("Couldn't write beside it: "), "{}", e.message);
+        assert!(!e.bad_copy);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plain_copy_already_beside_it_isnt() {
+        let (d, src) = empty_cso("already-there", 2);
+        std::fs::write(d.join("Hopper.iso"), b"").unwrap();
+        let e = convert(&src, &|_, _| {}, &|| false).unwrap_err();
+        assert!(e.message.starts_with("There's already a Hopper.iso beside it."), "{}", e.message);
         assert!(!e.bad_copy);
         let _ = std::fs::remove_dir_all(&d);
     }

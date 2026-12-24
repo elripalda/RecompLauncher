@@ -177,9 +177,11 @@ pub fn image_fault(e: &io::Error) -> bool {
 /// Unpacks the image into `dest`. `progress(done, total)` is called as it goes; `stop()` true
 /// ends it early (with an error).
 pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64), stop: &dyn Fn() -> bool) -> io::Result<u64> {
-    let entries = list(image, kind)?;
+    // Marked as the image's fault (image_fault): what the drive it unpacks to says comes back as it is.
+    let bad_image = |e: io::Error| io::Error::new(io::ErrorKind::InvalidData, e.to_string());
+    let entries = list(image, kind).map_err(bad_image)?;
     let total: u64 = entries.iter().map(|e| e.size).sum();
-    let mut f = File::open(image)?;
+    let mut f = File::open(image).map_err(bad_image)?;
     std::fs::create_dir_all(dest)?;
     let mut buf = vec![0u8; 4 << 20];
     let (mut done, mut last) = (0u64, std::time::Instant::now());
@@ -197,8 +199,6 @@ pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64)
             continue;
         }
         let mut out = io::BufWriter::new(File::create(&to)?);
-        // Marked as the image's fault (image_fault): what the drive it unpacks to says comes back as it is.
-        let bad_image = |e: io::Error| io::Error::new(io::ErrorKind::InvalidData, e.to_string());
         f.seek(SeekFrom::Start(e.offset)).map_err(bad_image)?;
         let mut left = e.size;
         while left > 0 {
@@ -290,6 +290,20 @@ pub(crate) mod tests {
         xiso(&img);
         // Its folders are all there, its last file isn't.
         File::options().write(true).open(&img).unwrap().set_len(45 * 2048 + 1).unwrap();
+        let e = unpack(&img, "xdvdfs", &d.join("out"), &|_, _| {}, &|| false).unwrap_err();
+        assert!(image_fault(&e), "{e}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Cut short after `size` read it whole: unpacking reads its folders again.
+    #[test]
+    fn an_image_whose_folders_are_cut_off_is_the_images_fault_too() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-folders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let img = d.join("game.iso");
+        xiso(&img);
+        File::options().write(true).open(&img).unwrap().set_len(41 * 2048 + 1).unwrap();
         let e = unpack(&img, "xdvdfs", &d.join("out"), &|_, _| {}, &|| false).unwrap_err();
         assert!(image_fault(&e), "{e}");
         let _ = std::fs::remove_dir_all(&d);

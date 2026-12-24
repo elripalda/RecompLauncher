@@ -15,7 +15,7 @@ const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]
 const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const SHARED = [
   ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED'].map(line), UNSIGNED,
-  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin'].map(fn),
+  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupAnotherCopy', 'verifyLine', 'suPump', 'suDraw', 'suLines', 'suAct', 'suBegin'].map(fn),
 ].join('\n');
 
 const NO_ROOM = 'Setup needs at least 1 GB free on the game\'s drive. Free some up, or move the game to another drive, then try again.';
@@ -51,6 +51,8 @@ function desktop(invoke) {
       return { label: act[2], press: () => c.suAct({ dataset: { su: act[1] } }) };
     },
     state: () => c.SU,
+    box: () => copyBox(c, c.SU.named),
+    game: c.S,
   };
 }
 
@@ -66,7 +68,19 @@ function bigPicture(invoke) {
       return { label, press: () => c.TV.sheet.items[0].run() };
     },
     state: () => c.TS,
+    box: () => copyBox(c, c.TS.named),
+    game: c.S,
   };
+}
+
+// The file in the copy's box, drawn from the window's own state.
+function copyBox(c, ns) {
+  return c.stepsRows('g', c.S.setup.g, ns).find((r) => r.id === 'game').path;
+}
+
+// A setup with `path`, which its window filled in by itself: nothing was picked in it.
+function setUpWith(w, path) {
+  Object.assign(w.state(), { stage: 'run', step: 'read', path, named: Object.assign({}, w.state().named, { copy: '' }) });
 }
 
 for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPicture]]) {
@@ -102,6 +116,57 @@ for (const [where, open] of [['the desktop', desktop], ['Big Picture', bigPictur
     w.main().press();
     assert.equal(w.state().stage, 'steps');
     assert.equal(w.state().named.copy, '');
+  });
+
+  test(`${where}: a copy found in the player's folders that didn't work stays out of the box`, () => {
+    const w = open();
+    w.game.owned.g = { path: '/game.iso' };
+    w.game.setup.g.kind = 'iso';
+    setUpWith(w, '/game.iso');
+    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    w.main().press();
+    assert.equal(w.box(), '');
+  });
+
+  test(`${where}: a copy used last time that didn't work stays out of the box`, () => {
+    const w = open();
+    Object.assign(w.game.setup.g, { kind: 'iso', copy: '/game.iso' });
+    setUpWith(w, '/game.iso');
+    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    w.main().press();
+    assert.equal(w.box(), '');
+  });
+
+  test(`${where}: another copy that didn't work either doesn't bring the first one back`, () => {
+    const w = open();
+    w.game.owned.g = { path: '/game.iso' };
+    w.game.setup.g.kind = 'iso';
+    setUpWith(w, '/game.iso');
+    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    w.main().press();
+    setUpWith(w, '/other.iso');
+    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    w.main().press();
+    assert.equal(w.box(), '');
+  });
+
+  test(`${where}: a copy that didn't work goes in the box when the player chooses it again`, () => {
+    const w = open();
+    w.game.setup.g.kind = 'iso';
+    w.event({ step: 'error', text: DAMAGED, bad_copy: true });
+    w.main().press();
+    w.state().named.copy = '/game.iso';
+    assert.equal(w.box(), '/game.iso');
+  });
+
+  test(`${where}: a found copy is still in the box after a setup that failed for another reason`, () => {
+    const w = open();
+    w.game.owned.g = { path: '/game.iso' };
+    w.game.setup.g.kind = 'iso';
+    setUpWith(w, '/game.iso');
+    w.event({ step: 'error', text: NO_ROOM });
+    w.main().press();
+    assert.equal(w.box(), '/game.iso');
   });
 
   test(`${where}: a copy turned away before setup starts is blamed as well`, async () => {

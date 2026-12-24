@@ -74,6 +74,27 @@ fn a_game_folder_that_cant_be_written_to_isnt() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// The first disc a run in the game's open window reads next, after one with it failed as `why`.
+fn copy_after(rid: &str, why: SetupFail) -> Option<PathBuf> {
+    let mut kept = Installed::default();
+    kept.setup_inputs.insert("disc1".into(), PathBuf::from("/roms/game.iso"));
+    window_opened(rid);
+    forget_bad_copy(rid, window_of(rid), two_discs().main_input(), &why);
+    let (_, g) = window_picks(rid, kept);
+    window_closed(rid);
+    g.setup_inputs.get("disc1").cloned()
+}
+
+#[test]
+fn a_copy_used_before_that_didnt_work_isnt_read_again() {
+    assert_eq!(copy_after("bad-copy-test", SetupFail::copy("The copy may be damaged.")), None);
+}
+
+#[test]
+fn a_copy_used_before_stays_when_it_wasnt_why() {
+    assert_eq!(copy_after("not-the-copy-test", SetupFail::step(setup_temp::NO_ROOM.into())), Some(PathBuf::from("/roms/game.iso")));
+}
+
 /// What ui/app.js reads (setupFailed): from a refused command, and from the `error` event.
 #[test]
 fn the_window_is_told_whether_its_the_copy() {

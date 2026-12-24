@@ -7,8 +7,8 @@
 // its own. The boxes keep their size and their buttons in every state, so nothing moves.
 //
 // ns is the window's own state: the step it's on (at), the copy picked here (copy: a game.kind
-// copy is only kept by setup_copy when Set Up starts), and the rows' download and error
-// state shared with setup-inputs.js.
+// copy is only kept by setup_copy when Set Up starts), the copies that didn't work (failed), and
+// the rows' download and error state shared with setup-inputs.js.
 
 const SS_FOLDER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2.5h7.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
 const SS_WARN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>';
@@ -52,6 +52,9 @@ function stepsRowsGiven(id, su, ns) {
   game.extensions = game.file ? fm.exts : [];
   if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
   else if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
+  // A copy that didn't work here (setupAnotherCopy) doesn't come back by itself, found or used last
+  // time. Chosen again it does: the player may have put it right.
+  if (!ns.copy && (ns.failed || []).includes(game.path)) Object.assign(game, { path: '', how: '' });
   // A copy picked or found here isn't kept until Set Up: what it holds (an update or DLC in a .nup)
   // is the core's answer once stepsCopySync has sent it, not the kept copy's. Not sent yet:
   // nothing counts as held.
