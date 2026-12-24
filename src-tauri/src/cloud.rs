@@ -1206,6 +1206,22 @@ fn note_waiting(dir: &Path, id: &str, name: &str) {
     note_sync(dir, id, |s| s.pending = Some(name.into()));
 }
 
+/// A copy too big to go up isn't tried again. Kept here, not only said in a toast: with nothing
+/// queued, the game's page would otherwise show this copy as waiting to go up for good. Only while
+/// `a`, the account it was going up for, is signed in: noted for nobody or for the next account, it
+/// would replace `a`'s last sync. Read before asking who is signed in, as in note_sync.
+fn note_too_big(dir: &Path, a: &Account, id: &str, name: &str, why: &str) {
+    let mut s = saves::state(dir, id);
+    if sign_in_of(dir, a).is_none() {
+        return;
+    }
+    if s.pending.as_deref() == Some(name) {
+        s.pending = None;
+    }
+    s.problem = Some(saves::Problem { kind: "too-big-copy".into(), text: why.into(), at: crate::library::now() });
+    saves::set_state(dir, id, &s);
+}
+
 /// Puts one local copy up if the cloud hasn't changed since the last sync.
 async fn upload(app: &AppHandle, id: &str, name: &str) -> Res<()> {
     let st = app.state::<App>();
@@ -1278,14 +1294,7 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     // Too big to go up: it stays on this PC, and isn't tried again (the next copy is).
     if body.len() > MAX_UPLOAD {
         let why = "This save is too big for cloud saves (over 95 MB). It's kept on this PC.";
-        let mut s = saves::state(&st.dir, id);
-        if s.pending.as_deref() == Some(name) {
-            s.pending = None;
-        }
-        // Kept here, not only said in a toast: with nothing queued, the game's page would
-        // otherwise show this copy as waiting to go up for good.
-        s.problem = Some(saves::Problem { kind: "too-big-copy".into(), text: why.into(), at: crate::library::now() });
-        saves::set_state(&st.dir, id, &s);
+        note_too_big(&st.dir, a, id, name, why);
         crate::trail::note(format!("Cloud saves: {id}'s copy is {} MB, too big to send", body.len() / (1024 * 1024)));
         return Err(Error::Msg(why.into()));
     }
@@ -4381,6 +4390,40 @@ mod upload_account_tests {
         synced_under_a(&dir);
         note_waiting(&dir, "game", "1700000500.zip");
         assert_eq!(note_of_a(&dir), ("last-synced".into(), Some("1700000500.zip".into())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_too_big_to_send_is_not_tried_again() {
+        let dir = folder("too-big");
+        synced_under_a(&dir);
+        let a = sign_in(&dir, "A", "a-token");
+        note_too_big(&dir, &a, "game", NAME, "Too big.");
+        assert_eq!(saves::state(&dir, "game").problem.unwrap().kind, "too-big-copy");
+        assert_eq!(note_of_a(&dir), ("last-synced".into(), None));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_too_big_to_send_keeps_the_sync_point_of_an_account_that_signed_out() {
+        let dir = folder("too-big-signed-out");
+        synced_under_a(&dir);
+        let a = sign_in(&dir, "A", "a-token");
+        sign_out_for_tests(&dir);
+        note_too_big(&dir, &a, "game", NAME, "Too big.");
+        assert_eq!(note_of_a(&dir), ("last-synced".into(), Some(NAME.into())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_too_big_to_send_is_no_problem_of_the_next_accounts() {
+        let dir = folder("too-big-switched");
+        synced_under_a(&dir);
+        let a = sign_in(&dir, "A", "a-token");
+        sign_in(&dir, "B", "b-token");
+        note_too_big(&dir, &a, "game", NAME, "Too big.");
+        assert!(saves::state(&dir, "game").problem.is_none());
+        assert_eq!(note_of_a(&dir), ("last-synced".into(), Some(NAME.into())));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
