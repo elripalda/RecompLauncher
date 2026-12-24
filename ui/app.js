@@ -11143,7 +11143,9 @@ async function crashModal(p) {
   // Vulkan's loader couldn't use the graphics card: an old driver, or an overlay's Vulkan add-on
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);
-  const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(said);
+  // "This is not a GameCube disc image", but not "game.bin is not a disc image, trying it as a folder".
+  const NOT_A_DISC = /\b(?:is not|isn't) an? (?:[\w-]+ ){0,3}disc image\b(?!, (?:trying|loading|opening|treating))/i;
+  const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(said) || NOT_A_DISC.test(said);
   // Windows itself stopped the program: Smart App Control, or an app control policy. Windows words
   // its message in the player's language, so its error number (4551, 4556) counts on its own.
   const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
@@ -11165,13 +11167,16 @@ async function crashModal(p) {
     `${INVALID}(?::| for| of| on| in)[ \\t]+(?:the |your )?${COPY}`,
     `${INVALID}(?::| for| of| on| in)[ \\t]+['"]?(?:[^\\n]{0,400}[\\\\/])?${NOT_COPY}${COPY_FILE}`,
   ].some((r) => new RegExp(r, 'im').test(said));
-  const wrongCopy = !armProton && (/wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
+  // "This disc is not the version this port is built for", "The game files next to game.exe are not
+  // version 1.4.0": a dot counts only inside a name, so both halves are in one sentence.
+  const OTHER_VERSION = /\b(?:disc|rom|iso|dump|copy|game files?)\b(?:[^\n.:,;]|\.(?=\w)){0,80} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
+  const wrongCopy = !armProton && (OTHER_VERSION.test(said) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
   // A file of the player's copy it couldn't open or find: named right after the words (a path or
   // "the disc image" before it is fine), or right before "missing"/"not found". Not a name elsewhere
   // on a line that's about something else ("the patch was not found in this eboot.bin").
   // Spaces are fine in a path in quotes, or one that starts at a drive or a slash.
   const COPY_PATH = '(?:[\'"](?:[^\\n\'"]{0,400}[\\\\/ ])?|(?:[a-z]:|~|\\.{1,2})?[\\\\/](?:[^\\n\'"]{0,400}[\\\\/])?|(?:[^\\s\'":]{0,400}[\\\\/])?)';
-  const lostBefore = new RegExp(`(?:cannot open|can't open|couldn't open|failed to open|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
+  const lostBefore = new RegExp(`(?:(?:cannot|can't|couldn't|failed to) (?:open|read)|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
   const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
   // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
   // shader_cache.bin, starting fresh") don't say why it stopped.
@@ -11186,6 +11191,15 @@ async function crashModal(p) {
   // files, folder or a disc not found, no ROM given. About the game itself, not its gamepad or a
   // pipeline.
   const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
+  // Or it asks for the copy: "Put your decrypted game dump in the games folder". Not "Put your music
+  // next to the ROM", a crash dump or a ROM hack.
+  const ASKS_COPY = /\b(?:put|place|copy) your (?:(?!(?:next|to|in|into|crash|memory|core)\b)[\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\b(?! hack)/i;
+  // Or it says to run its setup. A setup can be for anything, so the line has to name the copy too.
+  const RUN_SETUP = /\brun (?:the |its |your )?[\w-]*set-?up\b/i;
+  const NAMES_COPY = /\b(?:disc|iso|rom|dump|game(?:'s)? (?:files?|data)|(?:your|pc|game) copy)\b/i;
+  const SET_UP_AGAIN = /\bset the game up again\b/i;
+  const NO_NEED = /(?:n't|\bnot|\bno) (?:need|have) to\b/i;
+  const asksSetup = (l) => !NO_NEED.test(l) && (SET_UP_AGAIN.test(l) || (RUN_SETUP.test(l) && NAMES_COPY.test(l)));
   // "Longshot isn't set up yet": the game by its name.
   const notReady = [...stopLines(said).matchAll(/([^\n:]{1,80}) (?:is not|isn't) (?:set up|built) yet/gi)];
   const named = notReady.some((m) => [g.name, p.id].some((n) => n && m[1].trim().toLowerCase() === String(n).toLowerCase()));
@@ -11196,7 +11210,10 @@ async function crashModal(p) {
   // means always counts.
   const otherCause = memoryCrash || gpu || gpuReset || gl || vkLoader || vram || oom || dotnet || noWrite || python || noLib;
   const logCounts = p.secs < 60 && !otherCause;
-  const notSetUp = NOT_SET_UP.test(String(p.said || '')) || (logCounts && (named || NOT_SET_UP.test(logLines)));
+  // What's wrong with the copy it has says more than asking for another one, so that comes first.
+  const copyIsWrong = wrongDisc || wrongCopy || otherBuild || eboot || needTU || noRom;
+  const askedForCopy = !copyIsWrong && logLines.split('\n').some((l) => ASKS_COPY.test(l) || asksSetup(l));
+  const notSetUp = NOT_SET_UP.test(String(p.said || '')) || (logCounts && (named || NOT_SET_UP.test(logLines) || askedForCopy));
   const noFiles = !rootFlag && (notSetUp || /entrypoint xex not found|game files (?:are )?not (?:found|installed)|game data was not found|no game in .{0,160}asking for it|no executable found \(probed|game files not found at|cannot load [^\n]{0,200}default\.xbe|the \.dat file is missing|the game is not set up yet|the game is not built yet/i.test(said));
   // A laptop with two graphics cards, the game not set to the faster one yet.
   let gpuc = null;
