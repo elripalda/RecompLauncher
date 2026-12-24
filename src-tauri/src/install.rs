@@ -1062,6 +1062,10 @@ fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Er
     if matches!(k, "7z" | "rar") {
         mark_mac_programs(staging);
     }
+    #[cfg(target_os = "linux")]
+    if matches!(k, "zip" | "7z" | "rar") {
+        mark_linux_programs(staging);
+    }
     let from = if strip_top { root(staging) } else { staging.to_path_buf() };
     #[cfg(target_os = "macos")]
     let from = if strip_top { unwrap_mac_zip(from, staging)? } else { from };
@@ -1252,6 +1256,41 @@ fn mark_mac_programs(dir: &Path) {
             let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o755));
         }
     }
+}
+
+/// Mark the Linux programs and start scripts under `dir` as runnable when nothing there is: a zip
+/// made on Windows, a .7z and a .rar don't say which files are, and a program that isn't is never
+/// found. An archive that says it for any file is taken at its word.
+#[cfg(all(unix, any(test, target_os = "linux")))]
+fn mark_linux_programs(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut files = vec![];
+    list(dir, dir, &mut files);
+    let files: Vec<PathBuf> = files.iter().map(|f| dir.join(f)).filter(|p| !p.is_symlink()).collect();
+    let runnable = |p: &PathBuf| fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+    if files.iter().any(runnable) {
+        return;
+    }
+    for p in files.iter().filter(|p| starts_on_linux(p)) {
+        let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
+    }
+}
+
+/// Whether what's in a file says Linux can start it: a program for this PC's processor, or a script
+/// that names what runs it. A library reads like a program, and goes by its name.
+#[cfg(all(unix, any(test, target_os = "linux")))]
+fn starts_on_linux(p: &Path) -> bool {
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+    if name.ends_with(".so") || name.contains(".so.") {
+        return false;
+    }
+    let here = if crate::assets::arch_now() == "arm64" { "arm64" } else { "x64" };
+    if let Some(built_for) = crate::proton::elf_arch(p) {
+        return built_for == here;
+    }
+    let mut head = [0u8; 2];
+    let read = fs::File::open(p).and_then(|mut f| io::Read::read_exact(&mut f, &mut head));
+    read.is_ok() && &head == b"#!"
 }
 
 /// A Mac download that is really a ZIP of the game: the one ZIP in the folder, with no application
@@ -2294,6 +2333,82 @@ mod tests {
         put(&target.join(crate::swap::FOLDER).join("old/SkyRacer.exe"), 4096);
         put(&target.join("Readme.txt"), 10);
         assert_eq!(find_exe(&target, "windows", &["SkyRacer"]), None);
+    }
+
+    /// The start of a Linux program built for `machine`, a processor's number in its header.
+    #[cfg(unix)]
+    fn elf_for(machine: u8) -> Vec<u8> {
+        let mut b = vec![0u8; 64];
+        b[..4].copy_from_slice(b"\x7fELF");
+        b[18] = machine;
+        b
+    }
+
+    /// A Linux game's zip as Windows makes it: no file in it says it can run.
+    #[cfg(unix)]
+    fn linux_zip_from_windows() -> Vec<u8> {
+        let (here, other) = if crate::assets::arch_now() == "arm64" { (0xb7, 0x3e) } else { (0x3e, 0xb7) };
+        let mut z = zip_of(&[
+            ("Harbor", &elf_for(here)), ("bin/server", &elf_for(here)), ("libharbor.so.1", &elf_for(here)), ("Harbor-other-pc", &elf_for(other)),
+            ("play", b"#!/bin/sh\n./Harbor\n"), ("README", b"Harbor\n"), ("data.pak", &[7u8; 64]),
+        ]);
+        // Each file's entry in the zip's list names the system that made it: 0 is Windows.
+        for i in 0..z.len() - 5 {
+            if z[i..].starts_with(b"PK\x01\x02") {
+                z[i + 5] = 0;
+            }
+        }
+        z
+    }
+
+    /// The files under `dir` that can run.
+    #[cfg(unix)]
+    fn that_can_run(dir: &Path) -> Vec<String> {
+        use std::os::unix::fs::PermissionsExt;
+        let mut files = vec![];
+        list(dir, dir, &mut files);
+        files.retain(|f| fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111 != 0);
+        let mut names: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_programs_from_a_zip_made_on_windows_can_run() {
+        let d = tmp("linux-zip-modes");
+        fs::write(d.join("Harbor.zip"), linux_zip_from_windows()).unwrap();
+        unzip(&d.join("Harbor.zip"), &d.join("out")).unwrap();
+        mark_linux_programs(&d.join("out"));
+        assert_eq!(that_can_run(&d.join("out")), ["Harbor", "bin/server", "play"]);
+        assert_eq!(find_exe(&d.join("out"), "linux", &["Harbor"]), Some(PathBuf::from("Harbor")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_archive_that_says_which_files_run_is_taken_at_its_word() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp("linux-zip-says");
+        fs::write(d.join("Harbor"), b"#!/bin/sh\n").unwrap();
+        fs::write(d.join("example"), b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(d.join("Harbor"), fs::Permissions::from_mode(0o755)).unwrap();
+        mark_linux_programs(&d);
+        assert_eq!(that_can_run(&d), ["Harbor"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_game_installs_with_its_program_from_a_zip_or_a_7z() {
+        let d = tmp("linux-install-modes");
+        fs::write(d.join("Harbor.zip"), linux_zip_from_windows()).unwrap();
+        unzip(&d.join("Harbor.zip"), &d.join("src")).unwrap();
+        sevenz_rust::compress_to_path(d.join("src"), d.join("Harbor.7z")).unwrap();
+        for file in ["Harbor.zip", "Harbor.7z"] {
+            let game = d.join(file).with_extension("game");
+            unpack(&d.join(file), &game, &d.join("st")).unwrap();
+            assert_eq!(find_exe(&game, "linux", &["Harbor"]), Some(PathBuf::from("Harbor")), "{file}");
+            fs::remove_dir_all(&game).unwrap();
+        }
     }
 
     #[test]
