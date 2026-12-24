@@ -268,33 +268,66 @@ test('Big Picture\'s open sheet is closed, and answered, before the question', (
   assert.equal(c.TV.sheet, null);
 });
 
-// tv.js's own tvAsk with a question open, and the ways off its page.
-function questionOpen() {
+// tv.js's own questions, and the ways off their page. `drawn` is every question that came up, and
+// tick() runs what waits on a timer, as a question behind another one does.
+function bigPicture() {
   const inTv = (name) => tv.match(new RegExp(`^ {2}(?:async )?function ${name}\\([^]*?^ {2}\\}`, 'm'))[0];
+  const line = (start) => tv.match(new RegExp(`^ {2}window\\.${start} = [^]*?;$`, 'm'))[0];
   const nothing = () => {};
+  let timers = [];
   const c = vm.createContext({
-    TV: { on: true, view: 'home', back: [], sheet: null }, GAMEVIEWS: [], window: {}, console,
+    TV: { on: true, view: 'home', back: [], sheet: null }, GAMEVIEWS: [], window: {}, console, drawn: [],
     root: { classList: { add: nothing, remove: nothing }, style: {}, innerHTML: '' },
     document: { body: { classList: { remove: nothing } } },
     W: { setFullscreen: async () => {} }, invoke: async () => {}, wait: async () => {}, still: () => true, android: () => false,
     saverClose: nothing, unwatchNav: nothing, render: nothing, draw: nothing, sfx: nothing, focused: () => null, packStop: nothing, topSheet: () => null,
-    requestAnimationFrame: nothing, setTimeout: nothing, $: () => null, $$: () => [],
-    sheet: () => { c.TV.sheet = {}; },
+    requestAnimationFrame: nothing, setTimeout: (f) => { timers.push(f); }, $: () => null, $$: () => [],
+    sheet: (title) => { c.TV.sheet = {}; c.drawn.push(title); },
+    tick: () => { const due = timers; timers = []; for (const f of due) f(); },
   });
   const tvAsk = tv.match(/^ {2}window\.tvAsk = [^]*?^ {2}\}\);/m)[0];
-  vm.runInContext([tvAsk, ...['sheetGone', 'go', 'leave'].map(inTv)].join('\n'), c);
-  c.answer = c.window.tvAsk('Close?', [{ label: 'Cancel' }], '<h3></h3>');
+  vm.runInContext([tvAsk, line('tvShutSheet'), ...['sheetGone', 'closeSheet', 'go', 'leave'].map(inTv)].join('\n'), c);
+  c.asks = (title) => c.window.tvAsk(title, [{ label: 'Cancel' }], '<h3></h3>');
   return c;
 }
 
-test('leaving Big Picture with F11 answers its open question as closed', async () => {
-  const c = questionOpen();
-  c.leave();
-  assert.equal(await Promise.race([c.answer, settle()]), -1);
+test('leaving Big Picture with F11 answers the open question and the one waiting', async () => {
+  const c = bigPicture();
+  const open = c.asks('One'), waiting = c.asks('Two');
+  await c.leave();
+  c.tick();
+  assert.equal(await Promise.race([open, settle()]), -1);
+  assert.equal(await Promise.race([waiting, settle()]), null);
+  assert.deepEqual([...c.drawn], ['One']);
+});
+
+test('the next time in Big Picture, a question comes up again', async () => {
+  const c = bigPicture();
+  c.asks('One');
+  await c.leave();
+  c.TV.on = true;
+  c.asks('Two');
+  assert.deepEqual([...c.drawn], ['One', 'Two']);
 });
 
 test('another page in Big Picture answers its open question as closed', async () => {
-  const c = questionOpen();
+  const c = bigPicture();
+  const open = c.asks('One');
   c.go('library');
-  assert.equal(await Promise.race([c.answer, settle()]), -1);
+  assert.equal(await Promise.race([open, settle()]), -1);
+});
+
+test('the question before closing goes ahead of one that waits, which comes after it', async () => {
+  const c = bigPicture();
+  const open = c.asks('One');
+  c.asks('Two');
+  c.window.tvShutSheet();
+  c.asks('Close RecompLauncher?');
+  assert.deepEqual([...c.drawn], ['One', 'Close RecompLauncher?']);
+  c.tick();
+  assert.equal(await Promise.race([open, settle()]), -1);
+  assert.equal(c.drawn.length, 2);
+  c.window.tvShutSheet();
+  c.tick();
+  assert.deepEqual([...c.drawn], ['One', 'Close RecompLauncher?', 'Two']);
 });
