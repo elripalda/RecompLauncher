@@ -59,6 +59,11 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     if g.local && !mac_metadata {
         return;
     }
+    // Its folder can't be read (its drive isn't connected): nothing to pick from, and a pick written
+    // down now would leave it without a program once the drive is back.
+    if std::fs::read_dir(&g.path).is_err() {
+        return;
+    }
     let mut g = g.clone();
     // Picked again, or asked.
     if cant_start(&g) {
@@ -227,6 +232,25 @@ mod tests {
         let g = Installed { local: true, ..left_on_mac_file(&d, &[]) };
         let program = put_program(&g.path, "Hopper", 4_000);
         assert_eq!(after_play(&d, None, &g), Some(program));
+    }
+
+    #[test]
+    fn a_game_whose_drive_wasnt_connected_gets_its_program_once_it_is() {
+        let d = folder("drive-away");
+        let g = Installed { local: true, ..left_on_mac_file(&d, &[]) };
+        let program = put_program(&g.path, "Hopper", 4_000);
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert(g.id.clone(), g.clone());
+        let st = crate::tests::app_in(&d, lib);
+        let away = d.join("away");
+        std::fs::rename(&g.path, &away).unwrap();
+        before_play(&st, &g.id, None, &g);
+        std::fs::rename(&away, &g.path).unwrap();
+        let connected = st.lib.lock().unwrap().installed[&g.id].clone();
+        before_play(&st, &g.id, None, &connected);
+        let exe = st.lib.lock().unwrap().installed[&g.id].exe.clone();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(exe, Some(program));
     }
 
     /// Play starts it, so it stays, though a game the launcher installed would be picked again.
