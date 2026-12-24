@@ -14932,7 +14932,7 @@ mod tests {
         std::fs::remove_dir(&in_the_way).unwrap();
         let second = library_after_a_start_in(&new);
         let _ = std::fs::remove_dir_all(&base);
-        assert_eq!(first["harbor"], json!(base.join("old/Library/harbor")));
+        assert_eq!(first["harbor"], json!(base.join("old").join("Library/harbor")));
         assert_eq!(second["harbor"], json!(new.join("Library/harbor")));
     }
 
