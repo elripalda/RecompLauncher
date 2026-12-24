@@ -1475,13 +1475,14 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     let spots = spots_of(&st, id, &g);
     // Without access the session stays open, and is finished once access is given.
     reach(&spots, &g).await?;
-    let (dir, id2, g2) = (st.dir.clone(), id.to_string(), g.clone());
+    let (dir, id2, g2, spots2) = (st.dir.clone(), id.to_string(), g.clone(), spots.clone());
     // The copy ends the session's wait (saves::backup); one that fails to go up is kept as pending.
-    let copy = blocking(move || saves::backup(&dir, &id2, &spots, &g2)).await?;
+    let copy = blocking(move || saves::backup(&dir, &id2, &spots2, &g2)).await?;
     note_copy(&st.dir, id, &g, copy.as_ref().err());
     let copy = copy?;
     if g.cloud == Some(true) && signed_in(&st.dir) {
-        if let Some(l) = newest_unsent(&st.dir, id, &g) {
+        let (dir, id2, g2) = (st.dir.clone(), id.to_string(), g.clone());
+        if let Some(l) = blocking(move || goes_up_after(&dir, &id2, &spots, &g2)).await? {
             if let Err(e) = upload(app, id, &l.name).await {
                 let too_big = e.to_string().starts_with("This save is too big");
                 if !too_big {
@@ -1992,10 +1993,11 @@ async fn play_without(dir: &Path, id: &str, cloud: &CloudCopy, why: &str) -> Res
 /// Playing with this PC's save while the cloud's newer one stays where it is. Only when this PC
 /// last agreed with exactly that cloud save (reinstalled, its saves gone) would the save this
 /// session makes go up over it: then the sync is forgotten and the cloud copy marked as a
-/// conflict, so the upload stops and the player picks one. The same when a copy that was waiting
-/// went up over it since the player was asked: this PC then agrees with that one. Otherwise the
-/// upload already stops as a conflict (the cloud changed since this PC's last sync), and the sync
-/// stays as it was. True when it held the sync.
+/// conflict, so the upload stops and the player picks one. The same when that cloud save is this
+/// PC's own last one, there without this PC having heard, and when a copy that was waiting went up
+/// over it since the player was asked: this PC then agrees with that one. Otherwise the upload
+/// already stops as a conflict (the cloud changed since this PC's last sync), and the sync stays
+/// as it was. True when it held the sync.
 fn hold_for_pick(s: &mut saves::State, cloud: &CloudCopy, why: &str) -> bool {
     s.problem = Some(saves::Problem { kind: "error".into(), text: why.to_string(), at: crate::library::now() });
     // A copy still waiting may be in the cloud already, when the connection broke before the site
@@ -2003,7 +2005,8 @@ fn hold_for_pick(s: &mut saves::State, cloud: &CloudCopy, why: &str) -> bool {
     // session's save would then go over it. It stays with this PC's copies.
     s.pending = None;
     let sent_since = s.synced_made > cloud.made;
-    if cloud.hash.is_empty() || (s.last_agreed() != cloud.hash && !sent_since) {
+    let own = s.last_agreed() == cloud.hash || s.last_hash == cloud.hash;
+    if cloud.hash.is_empty() || (!own && !sent_since) {
         return false;
     }
     s.forget_sync();
@@ -2301,6 +2304,16 @@ fn newest_unsent(dir: &Path, id: &str, g: &Installed) -> Option<saves::Copy> {
         return None;
     }
     Some(latest)
+}
+
+/// The copy that goes up by itself after a session. None while the player still has to pick a save
+/// and this PC has none: its newest copy can be the very one in the cloud, and finding it there
+/// would note both sides as the same. The next save made here would then go over it unasked.
+fn goes_up_after(dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Option<saves::Copy> {
+    if saves::state(dir, id).conflict.is_some() && saves::look(spots, g).0.is_empty() {
+        return None;
+    }
+    newest_unsent(dir, id, g)
 }
 
 /// Upload Now, from a game's Saves tab: the current save copied (when the game isn't running)
@@ -4093,8 +4106,23 @@ mod put_back_tests {
         /// Whether the save of a session played now goes up over the cloud's newest.
         fn next_save_goes_over(&self, newest: &Sent) -> bool {
             self.plays("played after the restore");
-            let waiting = newest_unsent(&self.app, "g", &self.game);
-            waiting.is_some_and(|copy| self.may_send(&copy, newest).is_some())
+            self.goes_up().is_some_and(|copy| self.may_send(&copy, newest).is_some())
+        }
+
+        fn goes_up(&self) -> Option<saves::Copy> {
+            goes_up_after(&self.app, "g", &self.spots, &self.game)
+        }
+
+        fn loses_its_saves(&self) {
+            std::fs::remove_dir_all(self.slot().parent().unwrap()).unwrap();
+        }
+
+        /// A session in which the game writes no save, up to the look at the cloud after it.
+        fn plays_without_saving(&self, newest: &Sent) {
+            assert!(saves::backup(&self.app, "g", &self.spots, &self.game).unwrap().is_none());
+            if let Some(copy) = self.goes_up() {
+                self.may_send(&copy, newest);
+            }
         }
 
         /// When the copy counts as made in the cloud, if it may go up over the newest there.
@@ -4339,5 +4367,71 @@ mod put_back_tests {
         play_without(&pc.app, "g", &newest.copy, "It couldn't be downloaded.").await.unwrap();
         pc.tries_again(&newest);
         assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    #[tokio::test]
+    async fn playing_without_the_cloud_save_still_holds_after_a_session_that_saved_nothing() {
+        let dir = Folder::new("held-no-save");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        pc.loses_its_saves();
+        assert_eq!(pc.at_play(&synced), Stands::CloudIsNewer);
+        assert!(play_without(&pc.app, "g", &synced.copy, "It couldn't be downloaded.").await.unwrap());
+        pc.plays_without_saving(&synced);
+        assert!(!pc.next_save_goes_over(&synced));
+    }
+
+    /// The copy that was waiting went up while the answer waited: the cloud's newest is this PC's own.
+    #[tokio::test]
+    async fn a_session_that_saved_nothing_keeps_the_hold_on_the_copy_sent_meanwhile() {
+        let dir = Folder::new("held-sent-no-save");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        let waiting = pc.plays("waiting to go up");
+        pc.loses_its_saves();
+        let made = pc.may_send(&waiting, &synced).expect("nobody else sent a save");
+        let newest = pc.went_up(&waiting, made);
+        assert!(play_without(&pc.app, "g", &synced.copy, "It couldn't be downloaded.").await.unwrap());
+        pc.plays_without_saving(&newest);
+        assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    #[tokio::test]
+    async fn a_session_that_saved_nothing_keeps_the_hold_on_a_copy_that_had_arrived_unnoticed() {
+        let dir = Folder::new("asked-arrived-no-save");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        let waiting = pc.plays("waiting to go up");
+        pc.loses_its_saves();
+        let made = pc.may_send(&waiting, &synced).expect("nobody else sent a save");
+        let newest = pc.breaks_off(&waiting, made);
+        assert_eq!(pc.at_play(&newest), Stands::CloudIsNewer);
+        play_without(&pc.app, "g", &newest.copy, "It couldn't be downloaded.").await.unwrap();
+        pc.plays_without_saving(&newest);
+        assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    /// The save folder was only out of reach (a drive that wasn't plugged in): with the cloud's save
+    /// here again there is nothing left to ask.
+    #[tokio::test]
+    async fn the_hold_ends_when_the_clouds_save_turns_out_to_be_here() {
+        let dir = Folder::new("held-here-again");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        pc.loses_its_saves();
+        assert!(play_without(&pc.app, "g", &synced.copy, "It couldn't be downloaded.").await.unwrap());
+        std::fs::create_dir_all(pc.slot().parent().unwrap()).unwrap();
+        std::fs::write(pc.slot(), "last synced").unwrap();
+        pc.plays_without_saving(&synced);
+        assert!(pc.next_save_goes_over(&synced));
+    }
+
+    #[test]
+    fn a_copy_never_sent_still_goes_up_when_this_pc_has_no_save_left() {
+        let dir = Folder::new("only-copy");
+        let pc = Pc::new(&dir, "desk");
+        let only = pc.plays("never sent");
+        pc.loses_its_saves();
+        assert_eq!(pc.goes_up().map(|c| c.name), Some(only.name));
     }
 }
