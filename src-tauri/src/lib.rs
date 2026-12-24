@@ -4057,7 +4057,7 @@ fn stats_line(l: &str) -> bool {
 /// not found in CSV", "Proton: Error: unable to use parent for game drive"). Never the reason a
 /// game didn't start. Takes a lowercased line.
 fn runtime_line(l: &str) -> bool {
-    const WORDS: [&str; 10] = ["protonfixes", "proton:", "umu-launcher", "umu:", "pressure-vessel", "steam-runtime", "steamrt", "gameoverlayrenderer", "wine: ", "fsync:"];
+    const WORDS: [&str; 12] = ["protonfixes", "proton:", "umu-launcher", "umu:", "pressure-vessel", "pv-adverb", "steam-runtime", "steamrt", "gameoverlayrenderer", "wine: ", "fsync:", "ntsync"];
     WORDS.iter().any(|w| l.contains(w)) || (l.contains("ld.so: object") && l.contains("ignored"))
 }
 
@@ -6526,6 +6526,15 @@ const HANDOFF_UNFINISHED: &str = "Its setup step's program finished, but the fil
 /// What the setup shows while the step's own program has ended and what it handed off to builds.
 const STILL_BUILDING: &str = "Still building…";
 
+/// A line a Windows setup step on Linux didn't print itself: what runs it did (runtime_line), or
+/// umu-run, which looks for the Windows path it's given (proton::setup_command) as a Linux file and
+/// warns it isn't there, though the program then starts. Another file that isn't found is a reason.
+fn runs_the_step(line: &str, exe: &Path) -> bool {
+    let line = without_codes(line).trim().to_lowercase();
+    let looked_for = format!("executable not found: {}", profile::wine_path(&exe.to_string_lossy()).to_lowercase());
+    runtime_line(&line) || line.ends_with(&looked_for)
+}
+
 /// How many of its last lines a setup step that failed shows the player: enough for a reason that
 /// runs over a few lines (an install hint, the top of a stack trace), never the whole output.
 const SAID_LINES: usize = 10;
@@ -6971,7 +6980,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 let pct = w.next().and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0).clamp(0.0, 1.0);
                 pct_said.set(pct);
                 report(pct, w.next().unwrap_or("").trim().to_string());
-            } else if !l.trim().is_empty() {
+            } else if !l.trim().is_empty() && !(wine && runs_the_step(&l, &exe)) {
                 said.push(&l);
                 *too_long |= setup_temp::says_too_long(&l);
                 cut_at_space.set(cut_at_space.get() || setup_temp::cut_at_space(&without_codes(&l), install));
@@ -19325,6 +19334,35 @@ mod tests {
         assert_eq!(text.lines().last(), Some(last.as_str()));
     }
 
+    /// What umu-run 1.4.4 and Proton printed on Bazzite around a setup step.
+    const PRINTED_BY_PROTON: [&str; 11] = [
+        "\u{1b}[34mINFO\u{1b}[0m: umu-launcher version 1.4.4 (3.15.3 (3.15.3-1.fc45.x86_64, Dec  9 2026, 00:00:00) [GCC 16.2.1 20261029 (Red Hat 16.2.1-3)])",
+        "\u{1b}[34mINFO\u{1b}[0m: steamrt4 is up to date",
+        "\u{1b}[33mWARNING\u{1b}[0m: Executable not found: Z:\\games\\My Game\\setup.exe",
+        "\u{1b}[34mINFO\u{1b}[0m: Running 'steamrt4' using runtime 'host'",
+        "\u{1b}[34mINFO\u{1b}[0m: Running 'UMU-Proton-11.0-2e-x86_64' using runtime 'steamrt4'",
+        "ProtonFixes[2137493] INFO: All checks successful",
+        "Proton: Error: unable to use parent for game drive, path ",
+        "Proton: Z:\\games\\My Game\\setup.exe",
+        "Proton: Executable is inside wine prefix, launching normally.",
+        "pv-adverb[2295307]: W: Cannot create temporary directory for locales: mkdirat: No such file or directory",
+        "ntsync: up and running.",
+    ];
+
+    #[test]
+    fn what_runs_a_windows_step_is_told_from_the_step() {
+        for l in PRINTED_BY_PROTON {
+            assert!(runs_the_step(l, Path::new("/games/My Game/setup.exe")), "{l}");
+        }
+    }
+
+    #[test]
+    fn a_program_the_step_itself_misses_is_its_reason() {
+        let exe = Path::new("/games/My Game/setup.exe");
+        assert!(!runs_the_step("Executable not found: Z:\\games\\My Game\\tools\\ffmpeg.exe", exe));
+        assert!(!runs_the_step("This is not Cry of Fear 1.6a", exe));
+    }
+
     #[test]
     fn a_setup_steps_blank_lines_are_not_kept() {
         let mut said = LastSaid::default();
@@ -19464,35 +19502,73 @@ mod prepare_env_tests {
         run_prepare(pr, dir, None, &[], &|_, _| {}, &|| false, &|| {}, None)
     }
 
-    /// A Windows setup step on Linux: its progress and its reason reach the launcher. umu-run is a
-    /// stand-in that loses the program's output for a Linux path, as Proton does (umu.exe).
+    /// A Windows setup step on Linux: its progress and its whole reason reach the launcher, without
+    /// what Proton prints around them. umu-run is a stand-in that loses the program's output for a
+    /// Linux path, as Proton does (umu.exe).
     #[cfg(target_os = "linux")]
     #[test]
     fn a_windows_step_on_linux_shows_its_progress_and_reason() {
-        // The runner is found by PATH and HOME, so it runs in a process of its own.
-        const DIR: &str = "RL_TEST_WINDOWS_STEP";
-        if let Some(dir) = std::env::var_os(DIR).map(PathBuf::from) {
-            proton::set_data(&dir);
-            let bar = std::cell::RefCell::new(vec![]);
-            let pr = step_named(&dir, "setup.exe", "");
-            let e = run_prepare(&pr, &dir, None, &[], &|pct, text| bar.borrow_mut().push((pct, text)), &|| false, &|| {}, None).unwrap_err();
-            assert_eq!(e, "Its setup step stopped with code 1.\nThis is not Cry of Fear 1.6a");
-            assert_eq!(bar.into_inner(), [(0.4, "Checking".to_string())]);
-            return;
-        }
-        let dir = std::env::temp_dir().join(format!("rl-windows-step-{}", std::process::id()));
+        let step = "echo 'progress 0.4 Checking'; for i in 1 2 3 4 5 6 7 8 9 10; do echo \"reason $i\"; done";
+        let (bar, said, log) = windows_step("reason", step);
+        assert_eq!(bar, "0.4 Checking\n");
+        assert_eq!(said, "Its setup step stopped with code 1.\nreason 1\nreason 2\nreason 3\nreason 4\nreason 5\nreason 6\nreason 7\nreason 8\nreason 9\nreason 10");
+        assert!(log.contains("Executable not found: Z:") && log.contains("ntsync: up and running."), "the full log keeps Proton's lines: {log}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_step_on_linux_that_says_nothing_shows_only_its_code() {
+        let (_, said, _) = windows_step("quiet", ":");
+        assert_eq!(said, "Its setup step stopped with code 1.");
+    }
+
+    /// A line meant for the launcher is the step's, whatever its text names.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_step_on_linux_is_heard_when_it_names_wine() {
+        let (bar, said, _) = windows_step("names", "echo 'progress 0.4 Checking wine: files'; echo 'wrong-input game Not a wine: dump'");
+        assert_eq!(bar, "0.4 Checking wine: files\n");
+        assert_eq!(said, format!("{WRONG_INPUT}game|Not a wine: dump\nIts setup step stopped with code 1."));
+    }
+
+    /// Runs a Windows setup step that does `step` (shell) and fails. Gives back its progress, what
+    /// the player is told, and the full log.
+    #[cfg(target_os = "linux")]
+    fn windows_step(name: &str, step: &str) -> (String, String, String) {
+        let dir = std::env::temp_dir().join(format!("rl-windows-step-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let umu = "#!/bin/sh\ncase \"$1\" in Z:*) echo 'progress 0.4 Checking'; echo 'This is not Cry of Fear 1.6a';; esac\nexit 1\n";
-        step_named(&dir, "umu-run", umu);
+        let umu = format!("#!/bin/sh\necho \"WARNING: Executable not found: $1\" >&2\necho 'Proton: launching' >&2\ncase \"$1\" in Z:*) {step};; esac\necho 'ntsync: up and running.' >&2\nexit 1\n");
+        step_named(&dir, "umu-run", &umu);
+        // The runner is found by PATH and HOME, so it runs in a process of its own.
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "prepare_env_tests::a_windows_step_on_linux_shows_its_progress_and_reason", "--nocapture"])
-            .env(DIR, &dir)
+            .args(["--exact", "prepare_env_tests::windows_step_in_its_own_process", "--nocapture"])
+            .env(WINDOWS_STEP, &dir)
             .env("HOME", &dir)
             .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
             .output()
             .unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let [bar, told, log] = ["bar", "told", "log"].map(|f| std::fs::read_to_string(dir.join(f)).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+        (bar, told, log)
+    }
+
+    #[cfg(target_os = "linux")]
+    const WINDOWS_STEP: &str = "RL_TEST_WINDOWS_STEP";
+
+    /// The part of windows_step that runs in its own process. On its own it does nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn windows_step_in_its_own_process() {
+        let Some(dir) = std::env::var_os(WINDOWS_STEP).map(PathBuf::from) else { return };
+        proton::set_data(&dir);
+        let bar = std::cell::RefCell::new(String::new());
+        let report = |pct, text: String| bar.borrow_mut().push_str(&format!("{pct} {text}\n"));
+        let log = std::fs::File::create(dir.join("log")).unwrap();
+        let pr = step_named(&dir, "setup.exe", "");
+        let told = run_prepare(&pr, &dir, None, &[], &report, &|| false, &|| {}, Some(&log)).unwrap_err();
+        std::fs::write(dir.join("told"), told).unwrap();
+        std::fs::write(dir.join("bar"), bar.into_inner()).unwrap();
     }
 
     /// What a program the step left running wrote when it looked for its temp folder a second
