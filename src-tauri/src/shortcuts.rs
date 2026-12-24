@@ -547,8 +547,7 @@ fn steam_exe(steam: &Path) -> PathBuf {
 pub fn cant_restart_steam() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
-        let gaming_mode = std::env::var("XDG_CURRENT_DESKTOP").map(|d| d.eq_ignore_ascii_case("gamescope")).unwrap_or(false) || std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some() && std::env::var_os("SteamDeck").is_some();
-        if gaming_mode {
+        if crate::sysenv::gaming_mode() {
             return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.");
         }
         if started_by_steam() {
