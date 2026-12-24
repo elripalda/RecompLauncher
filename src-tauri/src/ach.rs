@@ -1313,7 +1313,8 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
         let card = unlock_card(&title, e.as_ref().map(points_of).unwrap_or(0), &name, !reason.is_empty(), rate);
         if reason == "save_loaded" {
             // A save's old unlocks come in a rush: one toast for all of them.
-            let first = live(|m| m.get_mut(game).map(|l| { l.burst.push(card.clone()); l.burst.len() == 1 })).unwrap_or(false);
+            let shown = with_store(&dir, |d| (popups_on(d, game), false));
+            let first = live(|m| m.get_mut(game).map(|l| hold_card(&mut l.burst, card, shown))).unwrap_or(false);
             if first {
                 let (a, g) = (app.clone(), game.to_string());
                 tauri::async_runtime::spawn(async move {
@@ -2505,6 +2506,17 @@ fn set_popups(d: &mut Store, id: &str, on: bool) {
     }
 }
 
+/// Keeps a loaded save's card for the one toast they all share, and says whether it's the first: the
+/// wait starts with that one. A card that comes in with the game's pop-ups off isn't kept, so turning
+/// them on again during the wait doesn't bring it back. Pure, for tests.
+fn hold_card(burst: &mut Vec<Value>, card: Value, shown: bool) -> bool {
+    if !shown {
+        return false;
+    }
+    burst.push(card);
+    burst.len() == 1
+}
+
 /// A toast about one game: an unlock, Beaten, Mastered or a new best. None shows, and no chime
 /// plays, once the player turned that game's pop-ups off. What's about the account (a level, a
 /// reward, an event) goes to `toast` itself and always shows.
@@ -3637,6 +3649,18 @@ mod tests {
         set_popups(&mut d, "my-copy", false);
         keep_alias(&mut d, "my-copy", "listed");
         assert!(!popups_on(&d, "listed"));
+    }
+
+    #[test]
+    fn a_saves_unlock_that_came_in_with_popups_off_never_pops_up() {
+        let mut d = Store::default();
+        let mut burst = vec![];
+        set_popups(&mut d, "g", false);
+        assert!(!hold_card(&mut burst, json!({"title": "missed"}), popups_on(&d, "g")));
+        set_popups(&mut d, "g", true);
+        assert!(hold_card(&mut burst, json!({"title": "first"}), popups_on(&d, "g")));
+        assert!(!hold_card(&mut burst, json!({"title": "second"}), popups_on(&d, "g")));
+        assert_eq!(burst, [json!({"title": "first"}), json!({"title": "second"})]);
     }
 
     #[test]

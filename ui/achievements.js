@@ -11,6 +11,8 @@ function achConsole(c) {
   const A = (S.ach = S.ach || { allowed: false, games: {}, log: {}, mem: {}, rule: {}, devOpen: false });
   A.discMsg = A.discMsg || {};
   A.folderMsg = A.folderMsg || {};
+  // The last press of each game's Unlock Pop-Ups.
+  A.popups = A.popups || {};
   const STAR = (on) => `<svg class="ach-star${on ? ' on' : ''}" viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><path d="M32 5.5l7.9 16.1 17.7 2.6-12.8 12.5 3 17.6L32 46l-15.8 8.3 3-17.6L6.4 24.2l17.7-2.6z"/></svg>`;
   const onTab = (id) => S.view === 'game' && S.arg === id && S.tab === 'ach';
   const REASONS = {
@@ -30,7 +32,10 @@ function achConsole(c) {
     if (S.view === 'game') refreshGame();
   }
   async function load(id, fresh) {
+    const pressed = A.popups[id];
     try { A.games[id] = await invoke('ach_game', { id, fresh: !!fresh }); } catch (e) { A.games[id] = { allowed: false }; }
+    // Pressed while the core was answering: the answer can still have the switch as it was before.
+    if (A.popups[id] !== pressed) A.games[id].popups = A.popups[id].on;
     if (A.games[id] && A.games[id].allowed === false) A.allowed = false;
     if (onTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
@@ -351,6 +356,7 @@ function achConsole(c) {
     } else if (k === 'popups') {
       const on = b.getAttribute('aria-checked') !== 'true';
       b.setAttribute('aria-checked', String(on));
+      A.popups[id] = { on };
       if (A.games[id]) A.games[id].popups = on;
       invoke('ach_popups', { id, on }).catch(() => {});
     } else if (k === 'peek') {

@@ -10,12 +10,16 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 // The page with one game open on its Achievements tab. `popups` is what the core has for it, and
 // the core keeps what the switch sends, since the page asks it again.
 async function page(id, popups) {
-  const sent = [], clicks = [];
+  const sent = [], clicks = [], late = [];
+  let slow = false;
   const core = (cmd, args) => {
     sent.push([cmd, args]);
     if (cmd === 'ach_popups') popups = args.on;
     if (cmd === 'ach_access') return Promise.resolve({ allowed: true });
-    if (cmd === 'ach_game') return Promise.resolve({ allowed: true, unlocks: [], unlocked: [], sound: true, popups });
+    if (cmd === 'ach_game') {
+      const answer = { allowed: true, unlocks: [], unlocked: [], sound: true, popups };
+      return new Promise((r) => { if (slow) late.push(() => r(answer)); else r(answer); });
+    }
     return Promise.resolve({});
   };
   const known = {
@@ -44,7 +48,10 @@ async function page(id, popups) {
     await settle();
     return attrs['aria-checked'];
   };
-  return { draw, aria, press, asked: () => JSON.parse(JSON.stringify(sent.filter(([c]) => c === 'ach_popups' || c === 'ach_sound'))) };
+  // Asks the core for the game again. Its answer is ready at once, but only arrives with arrive().
+  const askSlowly = () => { slow = true; ctx.window.achAgain(id); slow = false; };
+  const arrive = async () => { late.shift()(); await settle(); };
+  return { draw, aria, press, askSlowly, arrive, asked: () => JSON.parse(JSON.stringify(sent.filter(([c]) => c === 'ach_popups' || c === 'ach_sound'))) };
 }
 
 test('the switch is under Unlock Sound, and shows what the core says', async () => {
@@ -68,4 +75,12 @@ test('one game of a recomp with several asks about itself, not the whole recomp'
   const p = await page('cogbox--two', true);
   await p.press();
   assert.deepEqual(p.asked(), [['ach_popups', { id: 'cogbox--two', on: false }]]);
+});
+
+test('an answer from before the press doesn\'t put the switch back', async () => {
+  const p = await page('hookshot', true);
+  p.askSlowly();
+  await p.press();
+  await p.arrive();
+  assert.equal(p.aria(), 'false');
 });
