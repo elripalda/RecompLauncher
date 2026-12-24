@@ -265,8 +265,9 @@ pub async fn update(
     }
     let mut guard = Guard(false);
     let offer = metadata(entry, &crate::catalog::base())?;
-    // Checked before the download: a folder this account can't change can never take the update,
-    // so the window says so and offers the download instead (see cantReplace in app.js).
+    // Checked before the download, for a folder that stopped taking changes after the launcher
+    // started (before that, the browser gets the download): it can't take the update, so the window
+    // says so and offers the download instead (see cantReplace in app.js).
     let image = fs::canonicalize(target)
         .map_err(|e| Error::Msg(format!("Couldn't find the running AppImage: {e}")))?;
     let folder = image.parent().unwrap_or(Path::new("/"));

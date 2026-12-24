@@ -9798,10 +9798,11 @@ function updateFailedModal(f) {
 }
 // `win`: the update window it was started from, which shows the download in its own button;
 // without one, a toast says it started. True when the download went to the browser instead
-// ("opened": a Mac run from the disk image, a Linux package, a link the launcher doesn't trust), so
-// the window can close. Any other success means the launcher is quitting to install it: the window
-// stays busy until it's gone, so Update Now can't start a second one meanwhile. It's busy while the
-// question before it closes the launcher is open too (updateAsking), so Escape is the question's.
+// ("opened": a Mac run from the disk image, a Linux package, an AppImage in a folder this account
+// can't change, a link the launcher doesn't trust), so the window can close. Any other success means
+// the launcher is quitting to install it: the window stays busy until it's gone, so Update Now can't
+// start a second one meanwhile. It's busy while the question before it closes the launcher is open
+// too (updateAsking), so Escape is the question's.
 async function selfUpdate(win) {
   if (S.selfUpdating) return false;
   S.selfUpdating = true;
@@ -9832,8 +9833,9 @@ async function selfUpdate(win) {
   toast(t('The download page opened in your browser.'));
   return true;
 }
-// The AppImage sits in a folder this account can't change, so it can't update itself in place.
-// Say where and why, and offer the new AppImage to download instead of a bare error.
+// The AppImage's folder stopped taking changes after the launcher started (S.updatesItself said it
+// could), so it can't update itself in place after all. Say where and why, and offer the new
+// AppImage to download instead of a bare error.
 function cantReplace(err) {
   const m = String(err && err.message ? err.message : err).match(/^CANT_REPLACE\|([^]*)$/);
   if (!m) return false;

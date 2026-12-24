@@ -12084,10 +12084,11 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     }
     let v = version_json(&st, 600, true).await.ok_or_else(|| Error::Net("Can't reach recomplauncher.com right now. Try again in a bit.".into()))?;
     let page = format!("{}/download", net::SITE);
-    // On Linux an AppImage replaces itself; anything else (a .deb) opens the download page.
+    // On Linux an AppImage replaces itself; anything else (a .deb, or an AppImage in a folder this
+    // account can't change) opens the download page.
     let v = launcher_platform_entry(&v, assets::os_now(), assets::arch_now()).unwrap_or(Value::Null);
     #[cfg(target_os = "linux")]
-    if let Some(target) = std::env::var_os("APPIMAGE") {
+    if let Some(target) = appimage_to_update(std::env::var_os("APPIMAGE"), updates_itself()) {
         if unfinished::update_asks(st, anyway) {
             return Ok(Some(unfinished::UPDATE_ASKS));
         }
@@ -12201,8 +12202,8 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
 /// The link the browser gets when this install can't take the update in place, or None when it
 /// downloads and installs it itself. A Mac replaces itself only from a disk image into a folder this
 /// account can change (`mac_replaceable`); otherwise it gets the disk image to drag in, or the
-/// download page when the link isn't one of ours. Windows needs a trusted link. Anything else on
-/// Linux (an AppImage is handled before this) is a package the player updates from the page.
+/// download page when the link isn't one of ours. Windows needs a trusted link. On Linux, whatever
+/// `appimage_to_update` left out is updated by the player from the page.
 fn update_handoff<'a>(os: &str, mac_replaceable: bool, file_url: &'a str, ok_host: bool, page: &'a str) -> Option<&'a str> {
     let mac_dmg = file_url.to_ascii_lowercase().ends_with(".dmg");
     if os == "macos" && (!mac_replaceable || !mac_dmg) {
@@ -12212,6 +12213,14 @@ fn update_handoff<'a>(os: &str, mac_replaceable: bool, file_url: &'a str, ok_hos
         return Some(page);
     }
     None
+}
+
+/// The running AppImage, when it puts the update in its own place. `updates_itself` is the answer the
+/// page has too: a button that says Download It then opens the page at the first press, instead of
+/// trying an update that can't go in.
+#[cfg(any(target_os = "linux", test))]
+fn appimage_to_update(running: Option<std::ffi::OsString>, updates_itself: bool) -> Option<std::ffi::OsString> {
+    running.filter(|_| updates_itself)
 }
 
 /// Whether this install puts a new version in its own place (what update_launcher does then). Any
@@ -18388,6 +18397,13 @@ mod tests {
         assert_eq!(update_handoff("macos", false, dmg, true, page), Some(dmg));
         assert_eq!(update_handoff("macos", false, dmg, false, page), Some(page));
         assert_eq!(update_handoff("macos", true, exe, true, page), Some(exe));
+    }
+
+    #[test]
+    fn an_appimage_that_cant_replace_itself_isnt_sent_through_the_updater() {
+        let image = Some(std::ffi::OsString::from("/opt/RecompLauncher.AppImage"));
+        assert_eq!(appimage_to_update(image.clone(), true), image);
+        assert_eq!(appimage_to_update(image, false), None);
     }
 
     #[test]
