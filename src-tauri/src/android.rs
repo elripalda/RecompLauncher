@@ -10,7 +10,7 @@ use crate::{str_of, App, Error, Res};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::AppHandle;
 
 type Handle = tauri::plugin::PluginHandle<tauri::Wry>;
@@ -433,9 +433,15 @@ pub fn uninstall(st: &App, id: &str) -> Res<Value> {
     Ok(json!({ "left": 0, "android": true }))
 }
 
+static SYNC_TURN: Mutex<()> = Mutex::new(());
+
 /// The Library as Android has it: a game installed from its list (by this launcher or not) is in
 /// it, one uninstalled outside the launcher isn't. True when the Library changed.
 pub fn sync(st: &App) -> bool {
+    // One check at a time (the page can ask for two at once). A check only takes out games that were
+    // in the Library when it started, so it has to see what the check before it put there: that one
+    // may have put a game back that Android was still uninstalling.
+    let _turn = SYNC_TURN.lock().unwrap_or_else(|e| e.into_inner());
     let cat = list_on_disk(st);
     let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
     let by_pkg: HashMap<String, &Value> = apps.iter().filter_map(|e| Some((str_of(e, "android_package").to_string(), *e)).filter(|(p, _)| !p.is_empty())).collect();
