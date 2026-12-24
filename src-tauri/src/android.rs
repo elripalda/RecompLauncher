@@ -201,8 +201,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     if pattern.is_empty() {
         return Err(Error::Msg("This game has no Android version yet.".into()));
     }
-    // One this phone can't run is never downloaded: Android would turn it down after the whole
-    // game came down (an app for a newer Android can't even be read).
+    // A listed release this phone can't run is never downloaded: Android would turn it down after
+    // the whole game came down (an app for a newer Android can't even be read).
     if let Some((sdk, abis)) = phone() {
         if let Some(why) = catalog::android_needs_of(&entry, &tag, sdk, &abis) {
             crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
@@ -236,7 +236,10 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     // What the file is, against what the list says: the same app, signed by the same developer.
     report(Progress::new(id, "verify", 0, 0));
     let path = got.file.to_string_lossy().to_string();
-    let read: Value = call_async("read", json!({ "path": path })).await.map_err(cleanup)?;
+    let read: Value = call_async("read", json!({ "path": path })).await.map_err(|e| {
+        crate::trail::note(format!("Install {id} (Android): {e}"));
+        cleanup(catalog::android_unread(&entry, phone().map_or(0, |(sdk, _)| sdk), e))
+    })?;
     let (want_pkg, want_sig) = (str_of(&entry, "android_package"), str_of(&entry, "android_sig"));
     if let Some(why) = catalog::apk_mismatch(&read, want_pkg, want_sig) {
         crate::trail::note(format!("Install {id} (Android): {why}"));

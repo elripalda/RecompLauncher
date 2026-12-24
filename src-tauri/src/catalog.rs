@@ -342,6 +342,20 @@ pub fn android_needs_of(entry: &Value, tag: &str, sdk: i64, abis: &[String]) -> 
 pub const ANDROID_TOO_OLD: &str = "This game needs a newer version of Android than this phone has.";
 pub const ANDROID_WRONG_CHIP: &str = "This game isn't made for this phone's kind of processor.";
 
+/// What the player is told when Android couldn't read a downloaded app (`said`: its own words). An
+/// app made for a newer Android can't be read at all, and Android only says it isn't one. On a phone
+/// too old for the listed release, that's the reason for another release as well.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub fn android_unread(entry: &Value, sdk: i64, said: Error) -> Error {
+    // The Android version only: an app made for another kind of processor can be read.
+    let too_old = android_needs(entry, sdk, &[]).is_some();
+    if too_old {
+        Error::Msg(ANDROID_TOO_OLD.into())
+    } else {
+        said
+    }
+}
+
 /// Each Android game this phone can't run says so (`android_needs`), for the window to show in
 /// place of Install. Only on Android, where the list is the phone's own; the same entries on a PC
 /// are left as they are.
@@ -2143,6 +2157,14 @@ mod tests {
         assert_eq!(android_needs_of(&game, "v1.0", 29, &abis), None);
         let other_chip = serde_json::json!({ "id": "g", "tag": "v2.0", "android_abis": ["x86_64"] });
         assert_eq!(android_needs_of(&other_chip, "v1.0", 29, &abis), None);
+    }
+
+    #[test]
+    fn an_older_android_release_this_phone_is_too_old_for_as_well_says_so() {
+        let game = serde_json::json!({ "id": "g", "tag": "v2.0", "android_min_sdk": 30, "android_abis": ["x86_64"] });
+        let why = "That file isn't an Android app.";
+        assert_eq!(android_unread(&game, 29, Error::Msg(why.into())).to_string(), ANDROID_TOO_OLD);
+        assert_eq!(android_unread(&game, 30, Error::Msg(why.into())).to_string(), why, "new enough: something else is wrong with the file");
     }
 
     #[test]
