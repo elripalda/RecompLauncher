@@ -326,6 +326,7 @@
     // back, and the dark lifts once it has settled.
     if (android()) {
       if (!touchHere() || root.classList.contains('out')) return;
+      tsLeft();
       // Full on a phone is for while it's up: once out of it, a controller brings the phone's own Big
       // Picture back rather than Full again (the pick goes back to the device's own, droidPhone).
       if ((S.settings.ui || {}).bp_style === 'full' && droidPhoneSized()) saveUi({ bp_style: null }, true).catch(() => {});
@@ -347,6 +348,7 @@
       root.style.opacity = '';
       return;
     }
+    tsLeft();
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
     sheetGone();
@@ -3312,15 +3314,24 @@
         <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Play'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Settings'))}</span></button></div>`;
     } else if (TS.stage === 'wrong') {
       const w = TS.wrong || {};
-      items = [{ run: () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { copy: '', busy: false }); setTimeout(tsDraw, 0); } }, { run: () => tsBegin(TS.path, true) }];
+      items = [{ run: tsAgain }, { run: () => tsBegin(TS.path, true) }];
       body = `${med('ghost')}<div class="tt"><h2>${esc(t('This Looks Like Another Copy'))}</h2><p>${esc(tf('Your copy reads as {found}. This recomp is made for {want}.', { found: w.found || '', want: (w.want || []).join(', ') }))} ${esc(t('Another region or version of the game may not work with it.'))}</p></div>
         <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Try another copy'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Use It Anyway'))}</span></button></div>`;
+    } else if (TS.stage === 'convert') {
+      const { pct, far } = tsConvLine();
+      items = [{ run: () => invoke('convert_cancel').catch(() => {}) }];
+      body = `${med('is-busy')}<div class="tt"><h2>${esc(t('Making a Plain Copy'))}</h2><p>${esc(baseName(TS.conv.dest))}</p></div>
+        <div class="track" style="grid-template-columns:minmax(0,1fr)"><div class="tk now"><i><u style="width:${pct}%"></u></i><b>${esc(far)}</b><span>${esc(t('Your own file stays as it is. Setup goes on with the plain copy when it\'s done.'))}</span></div></div>
+        <div class="two" style="grid-template-columns:1fr;width:520px"><button type="button" class="tv-btn" data-f data-key="ts:0" data-sheet="0"><span>${esc(t('Stop'))}</span></button></div>`;
+    } else if (/^CONVERT\|/.test(TS.err || '')) {
+      items = [{ run: tsConvert }, { run: tsAgain }];
+      body = `${med('ghost')}<div class="tt"><h2>${esc(t('Make a Plain Copy?'))}</h2><p>${esc(stepsSaid(TS.err))} ${esc(t('The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.'))}</p></div>
+        <div class="two" style="width:1240px"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Make a Plain Copy'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Try another copy'))}</span></button></div>`;
     } else {
       // Windows blocked its setup program: every copy would fail the same, so Close instead of
       // Try Another Copy, as on the desktop.
       const retry = setupFailRetry(TS.err);
-      const back = () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { copy: '', busy: false }); setTimeout(tsDraw, 0); };
-      items = [{ run: retry ? back : closeSheet }];
+      items = [{ run: retry ? tsAgain : closeSheet }];
       // Copy and Open Full Log: items like the rest, so A presses them.
       const runs = {
         copy: () => setupFailAct('copy', id, TS.err),
@@ -3385,6 +3396,7 @@
         if (TS.stage === 'run') {
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         }
+        if (TS.stage === 'convert') invoke('convert_cancel').catch(() => {});
         if (TS.stage === 'ready') { forgetSetup(id); loadSetup(id); }
         setupClosed(id);
         TS.id = null;
@@ -3459,6 +3471,63 @@
     const run = named ? invoke('setup_inputs_run', { id: TS.id, copy: path || null }) : invoke('setup_copy', { id: TS.id, path });
     try { await run; } catch (e) { TS.stage = 'error'; TS.err = String(e && e.message ? e.message : e); tsDraw(); }
   }
+  // Back to the steps, with the copy that didn't work taken out of its box.
+  function tsAgain() {
+    TS.stage = 'steps';
+    TS.err = '';
+    TS.named = Object.assign({}, TS.named, { copy: '', busy: false });
+    setTimeout(tsDraw, 0);
+  }
+  // A compressed image for a recomp that reads plain files, as on the desktop (suConvert): the
+  // launcher makes the plain copy beside it, then sets the game up with that.
+  async function tsConvert() {
+    // Pressed twice: the first press is still working out where the copy goes.
+    if (TS.stage !== 'error') return;
+    const id = TS.id, src = TS.path, job = {};
+    TS.job = job;
+    // False once the player left the screen, chose something else on it or started another meanwhile.
+    const at = (stage) => TS.job === job && TS.id === id && TS.stage === stage;
+    TS.stage = 'plan';
+    const plan = await invoke('convert_plan', { path: src }).catch((e) => ({ failed: String(e && e.message ? e.message : e) }));
+    if (!at('plan')) return;
+    if (plan.failed) { TS.stage = 'error'; TS.err = plan.failed; return tsDraw(); }
+    // Made before: used as it is.
+    if (plan.exists) return tsBegin(plan.dest);
+    Object.assign(TS, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
+    tsDraw();
+    try {
+      const out = await invoke('convert_copy', { path: src });
+      if (!at('convert')) return;
+      toast(t('The plain copy is ready. Setting the game up with it.'));
+      return tsBegin(out);
+    } catch (e) {
+      if (!at('convert')) return;
+      const msg = String(e && e.message ? e.message : e);
+      const stopped = /^Stopped\.?$/.test(msg);
+      TS.stage = stopped ? 'steps' : 'error';
+      TS.err = stopped ? '' : msg;
+      tsDraw();
+    }
+  }
+  // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
+  // stops, or it would start the setup later. A setup that's running goes on.
+  function tsLeft() {
+    if (TS.id && ['plan', 'convert'].includes(TS.stage)) closeSheet();
+  }
+  // How far the plain copy is, for its bar and the line under it.
+  function tsConvLine() {
+    const { done, total } = TS.conv;
+    return { pct: total ? Math.min(100, Math.round((done / total) * 100)) : 0, far: tf('{done} of {total}', { done: fmtB(done), total: fmtB(total) }) };
+  }
+  T.event.listen('convert', ({ payload: p }) => {
+    if (!TV.on || !TS.id || TS.stage !== 'convert') return;
+    TS.conv.done = p.done; TS.conv.total = p.total || TS.conv.total;
+    const el = $('.tv-setup:not(.out)', stage() || document);
+    if (!el) return;
+    const { pct, far } = tsConvLine();
+    $('.tk u', el).style.width = pct + '%';
+    $('.tk b', el).textContent = far;
+  });
   const TS_ORDER = ['read', 'verify', 'extras', 'setup', 'done'];
   function tsPump() {
     clearTimeout(TS.timer);
