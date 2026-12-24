@@ -454,7 +454,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-about h2{font-size:17px;margin-bottom:6px;display:flex;align-items:center;gap:10px}
 .ph-score{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font:600 11.5px var(--ff);color:var(--mut)}
 .ph-score b{min-width:34px;height:26px;padding:0 6px;border-radius:9px;display:inline-grid;place-items:center;background:rgba(95,227,161,.16);color:#5FE3A1;font-size:14px}
-.ph-about p{font-size:14px;line-height:1.55;color:var(--mut);user-select:text;-webkit-user-select:text}
+.ph-about p{font-size:14px;line-height:1.55;overflow-wrap:anywhere;color:var(--mut);user-select:text;-webkit-user-select:text}
 .ph-about p+p{margin-top:10px}
 /* Your play time: small boxes, three then two to a row. */
 .ph-play{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}

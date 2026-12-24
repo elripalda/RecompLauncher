@@ -58,3 +58,8 @@ test('Big Picture shows a long note whole', () => {
   assert.match(block(html), /<p class="tv-about tv-whole"/);
   assert.match(ui('tv.css'), /^\.tv-about\.tv-whole\{[^}]*-webkit-line-clamp:none/m);
 });
+
+test('a long file name in the note breaks inside its box', () => {
+  assert.match(ui('tv.css'), /^\.tv-about\.tv-whole\{[^}]*overflow-wrap:anywhere/m);
+  assert.match(ui('phone.css'), /^\.ph-about p\{[^}]*overflow-wrap:anywhere/m);
+});
