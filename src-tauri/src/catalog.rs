@@ -342,18 +342,28 @@ pub fn android_needs_of(entry: &Value, tag: &str, sdk: i64, abis: &[String]) -> 
 pub const ANDROID_TOO_OLD: &str = "This game needs a newer version of Android than this phone has.";
 pub const ANDROID_WRONG_CHIP: &str = "This game isn't made for this phone's kind of processor.";
 
-/// What the player is told when Android couldn't read a downloaded app (`said`: its own words). An
-/// app made for a newer Android can't be read at all, and Android only says it isn't one. On a phone
-/// too old for the listed release, that's the reason for another release as well.
+/// What the player is told when Android couldn't read a downloaded app (`file`; `said`: its own
+/// words). An app made for a newer Android can't be read at all, and Android only says it isn't one.
+/// On a phone too old for the listed release, that's the reason for another release as well, as long
+/// as the file is an app: a broken one is just that.
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-pub fn android_unread(entry: &Value, sdk: i64, said: Error) -> Error {
+pub fn android_unread(entry: &Value, sdk: i64, file: &Path, said: Error) -> Error {
     // The Android version only: an app made for another kind of processor can be read.
     let too_old = android_needs(entry, sdk, &[]).is_some();
-    if too_old {
+    if too_old && is_android_app(file) {
         Error::Msg(ANDROID_TOO_OLD.into())
     } else {
         said
     }
+}
+
+/// Whether a file is an Android app by its own look: a whole zip with an app's manifest in it.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn is_android_app(file: &Path) -> bool {
+    let Ok(f) = std::fs::File::open(file) else { return false };
+    let Ok(mut zip) = zip::ZipArchive::new(f) else { return false };
+    let Ok(mut manifest) = zip.by_name("AndroidManifest.xml") else { return false };
+    std::io::copy(&mut manifest, &mut std::io::sink()).is_ok()
 }
 
 /// Each Android game this phone can't run says so (`android_needs`), for the window to show in
@@ -2161,10 +2171,20 @@ mod tests {
 
     #[test]
     fn an_older_android_release_this_phone_is_too_old_for_as_well_says_so() {
+        let dir = std::env::temp_dir().join(format!("rl-android-unread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (app, broken) = (dir.join("app.apk"), dir.join("broken.apk"));
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&app).unwrap());
+        z.start_file("AndroidManifest.xml", zip::write::SimpleFileOptions::default()).unwrap();
+        z.finish().unwrap();
+        std::fs::write(&broken, b"half a download").unwrap();
         let game = serde_json::json!({ "id": "g", "tag": "v2.0", "android_min_sdk": 30, "android_abis": ["x86_64"] });
         let why = "That file isn't an Android app.";
-        assert_eq!(android_unread(&game, 29, Error::Msg(why.into())).to_string(), ANDROID_TOO_OLD);
-        assert_eq!(android_unread(&game, 30, Error::Msg(why.into())).to_string(), why, "new enough: something else is wrong with the file");
+        let told = |sdk, file: &Path| android_unread(&game, sdk, file, Error::Msg(why.into())).to_string();
+        assert_eq!(told(29, &app), ANDROID_TOO_OLD);
+        assert_eq!(told(29, &broken), why, "a broken file is no newer app");
+        assert_eq!(told(30, &app), why, "new enough: something else is wrong with the file");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

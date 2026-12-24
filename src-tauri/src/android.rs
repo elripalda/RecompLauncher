@@ -238,7 +238,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let path = got.file.to_string_lossy().to_string();
     let read: Value = call_async("read", json!({ "path": path })).await.map_err(|e| {
         crate::trail::note(format!("Install {id} (Android): {e}"));
-        cleanup(catalog::android_unread(&entry, phone().map_or(0, |(sdk, _)| sdk), e))
+        cleanup(catalog::android_unread(&entry, phone().map_or(0, |(sdk, _)| sdk), &got.file, e))
     })?;
     let (want_pkg, want_sig) = (str_of(&entry, "android_package"), str_of(&entry, "android_sig"));
     if let Some(why) = catalog::apk_mismatch(&read, want_pkg, want_sig) {
