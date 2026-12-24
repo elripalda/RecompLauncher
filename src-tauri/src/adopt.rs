@@ -826,14 +826,6 @@ pub struct Adopt {
     pub proton: bool,
 }
 
-/// Add them to the Library where they are. -> the ones added. (Moving them is move_game, after.)
-#[tauri::command(async)]
-pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Installed>> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let (added, unknown) = add_known(&st, &cat, items);
-    add_the_rest(&st, added, unknown)
-}
-
 /// The ones the catalog knows, into the Library. -> the ones added, and the ones it doesn't know.
 fn add_known(st: &App, cat: &Value, items: Vec<Adopt>) -> (Vec<Installed>, Vec<Adopt>) {
     let os = crate::assets::os_now();
@@ -881,9 +873,11 @@ fn add_known(st: &App, cat: &Value, items: Vec<Adopt>) -> (Vec<Installed>, Vec<A
     (added, unknown)
 }
 
-/// The known ones made ready to play, and the unknown ones added as the player's own games. -> every
-/// one that's in the Library now.
-fn add_the_rest(st: &App, added: Vec<Installed>, unknown: Vec<Adopt>) -> Res<Vec<Installed>> {
+/// Add them to the Library where they are. -> the ones added. (Moving them is move_game, after.)
+#[tauri::command(async)]
+pub async fn adopt_add(st: State<'_, App>, items: Vec<Adopt>) -> Res<Vec<Installed>> {
+    let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
+    let (added, unknown) = add_known(&st, &cat, items);
     st.save();
     // On Linux a game plays only from a plain folder: one that's an AppImage is unpacked into the
     // Recomp Library now, and the player's AppImage stays where it is. One that won't unpack isn't
@@ -891,22 +885,20 @@ fn add_the_rest(st: &App, added: Vec<Installed>, unknown: Vec<Adopt>) -> Res<Vec
     #[cfg(target_os = "linux")]
     let added = {
         let ids: Vec<String> = added.iter().map(|g| g.id.clone()).collect();
-        let failed = tokio::task::block_in_place(|| unpack_added(st, &ids));
+        let failed = tokio::task::block_in_place(|| unpack_added(&st, &ids));
         let kept: Vec<Installed> = ids.iter().filter_map(|id| st.lib.lock().unwrap().installed.get(id).cloned()).collect();
         if let (true, Some(e)) = (kept.is_empty() && unknown.is_empty(), failed) {
             return Err(e);
         }
         kept
     };
-    let ids: Vec<String> = added.iter().map(|g| g.id.clone()).collect();
-    crate::drop_skip_ticks(st, &ids);
     let mut added = added;
     for it in unknown {
         let path = match &it.exe {
             Some(e) if it.path.join(e).is_file() => it.path.join(e),
             _ => it.path.clone(),
         };
-        if let Ok(g) = crate::devtools::add_any_in(st, path.to_string_lossy().to_string()) {
+        if let Ok(g) = crate::devtools::add_any(st.clone(), path.to_string_lossy().to_string()) {
             added.push(g);
         }
     }
@@ -1129,77 +1121,35 @@ mod tests {
     use crate::library::{Library, SetupMode};
     use serde_json::json;
 
-    /// A launcher with a folder for the game `hopper`, and these settings of the window's.
-    fn with_hopper(name: &str, ui: Value) -> App {
+    /// Who sets up the game `hopper`, brought in from its folder with these settings of the window's.
+    fn brought_in_hopper(name: &str, ui: Value) -> SetupMode {
         let d = std::env::temp_dir().join(format!("rl-brought-in-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("Hopper")).unwrap();
         let mut lib = Library::default();
-        lib.settings.library_dir = d.join("Recomps");
         lib.settings.ui = ui;
-        crate::tests::app_in(&d, lib)
-    }
-
-    /// `hopper` put in the Library, before it's made ready to play.
-    fn put_hopper(st: &App, exe: Option<&str>) -> Vec<Installed> {
+        let st = crate::tests::app_in(&d, lib);
         let cat = json!({ "apps": [{ "id": "hopper", "name": "Hopper", "repo": "someone/hopper" }] });
-        let item = Adopt { id: "hopper".into(), path: st.dir.join("Hopper"), exe: exe.map(PathBuf::from), tag: "v1".into(), proton: false };
-        let (added, unknown) = add_known(st, &cat, vec![item]);
-        assert_eq!((added.len(), unknown.len()), (1, 0));
-        added
-    }
-
-    /// The game `hopper`, brought in from its folder with these settings of the window's.
-    fn brought_in(name: &str, ui: Value) -> App {
-        let st = with_hopper(name, ui);
-        let added = put_hopper(&st, None);
-        assert_eq!(add_the_rest(&st, added, vec![]).unwrap().len(), 1);
-        st
-    }
-
-    fn mode(st: &App) -> SetupMode {
-        st.lib.lock().unwrap().installed["hopper"].mode
+        let item = Adopt { id: "hopper".into(), path: d.join("Hopper"), exe: None, tag: "v1".into(), proton: false };
+        add_known(&st, &cat, vec![item]);
+        let mode = st.lib.lock().unwrap().installed["hopper"].mode;
+        mode
     }
 
     #[test]
     fn a_game_brought_in_with_easy_setup_off_is_the_players_to_set_up() {
-        let st = brought_in("all", json!({ "easy_skip_all": true }));
-        assert_eq!(mode(&st), SetupMode::Own);
+        assert_eq!(brought_in_hopper("all", json!({ "easy_skip_all": true })), SetupMode::Own);
     }
 
     #[test]
-    fn a_game_brought_in_takes_its_own_skip_tick() {
-        let st = brought_in("tick", json!({ "easy_skip": ["hopper", "skyracer"] }));
-        assert_eq!(mode(&st), SetupMode::Own);
-        assert_eq!(st.lib.lock().unwrap().settings.ui["easy_skip"], json!(["skyracer"]), "the game keeps it now, not the list");
-    }
-
-    #[test]
-    fn a_game_that_couldnt_stay_has_its_skip_tick_for_the_next_try() {
-        let st = with_hopper("again", json!({ "easy_skip": ["hopper"] }));
-        put_hopper(&st, None);
-        // Its AppImage didn't unpack: it leaves the Library again (unpack_added).
-        st.lib.lock().unwrap().forget("hopper");
-        put_hopper(&st, None);
-        assert_eq!(mode(&st), SetupMode::Own);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn an_appimage_that_wont_unpack_leaves_the_skip_tick_on_the_list() {
-        let st = with_hopper("broken", json!({ "easy_skip": ["hopper"] }));
-        std::fs::write(st.dir.join("Hopper").join("Hopper.AppImage"), b"\x7fELF, and nothing to unpack").unwrap();
-        let added = put_hopper(&st, Some("Hopper.AppImage"));
-        assert!(add_the_rest(&st, added, vec![]).is_err());
-        let l = st.lib.lock().unwrap();
-        assert!(l.installed.is_empty(), "it isn't in the Library");
-        assert_eq!(l.settings.ui["easy_skip"], json!(["hopper"]));
+    fn a_game_brought_in_with_its_own_skip_tick_is_the_players_to_set_up() {
+        assert_eq!(brought_in_hopper("tick", json!({ "easy_skip": ["hopper"] })), SetupMode::Own);
     }
 
     #[test]
     fn a_game_brought_in_with_easy_setup_on_is_set_up_for_the_player() {
-        let st = brought_in("on", json!({ "easy_skip_all": false, "easy_skip": ["skyracer"] }));
-        assert_eq!(mode(&st), SetupMode::Easy);
+        let ui = json!({ "easy_skip_all": false, "easy_skip": ["skyracer"] });
+        assert_eq!(brought_in_hopper("on", ui), SetupMode::Easy);
     }
 
     #[test]

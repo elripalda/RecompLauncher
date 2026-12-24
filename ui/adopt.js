@@ -172,10 +172,8 @@ async function adoptAdd(close) {
   let added = [];
   try { added = await invoke('adopt_add', { items }); } catch (e) { ADOPT.busy = false; adoptDraw(); return fail(e); }
   close();
-  // Before anything is saved: a save sends every setting the page has, and the games added just took
-  // their Skip Easy Setup ticks off that list.
-  await refreshState();
   await saveUi({ adopt_asked: true });
+  await refreshState();
   // One unpacked from its AppImage (Linux) is in the Recomp Library already.
   const moving = ADOPT.move ? pick.filter((f) => f.from === 'launcher' && added.some((g) => g.id === f.id && !g.from_appimage)) : [];
   for (const f of moving) {
@@ -280,8 +278,6 @@ async function migAdopt(f, id, fromLink) {
   const tag = (id && f.sure && id === f.id) || fromLink ? f.tag || '' : '';
   const got = await invoke('adopt_add', { items: [{ id: id || '', path: f.path, exe: f.exe || null, tag }] });
   f.have = true;
-  // Before migHide saves, like in adoptAdd.
-  await refreshState();
   if (f.hidden && id) await migHide([id]);
   for (const g of got) invoke('usage_event', { kind: 'setup', game: g.id, version: g.tag || null, detail: 'brought over' }).catch(() => {});
   return got.length;
@@ -419,8 +415,6 @@ async function migAddReady() {
   try { got = await invoke('adopt_add', { items: list.map((f) => ({ id: f.id, path: f.path, exe: f.exe || null, tag: f.tag || '' })) }); } catch (e) { MIG.busy = ''; migRedraw(); return fail(e); }
   const ids = new Set(got.map((g) => g.id));
   for (const f of list) if (ids.has(f.id)) f.have = true;
-  // Before migHide saves, like in adoptAdd.
-  await refreshState();
   await migHide(list.filter((f) => f.hidden && ids.has(f.id)).map((f) => f.id));
   for (const g of got) invoke('usage_event', { kind: 'setup', game: g.id, version: g.tag || null, detail: 'brought over' }).catch(() => {});
   MIG.busy = '';

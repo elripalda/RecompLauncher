@@ -163,21 +163,17 @@ pub fn dev_add(st: State<'_, App>, path: String) -> Res<Installed> {
 /// can go to Steam, but nothing updates it.
 #[tauri::command(async)]
 pub fn add_any(st: State<'_, App>, path: String) -> Res<Installed> {
-    add_any_in(&st, path)
-}
-
-pub(crate) fn add_any_in(st: &App, path: String) -> Res<Installed> {
     let p = PathBuf::from(&path);
     #[cfg(target_os = "linux")]
     if p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("appimage")) {
-        return add_appimage(st, &p);
+        return add_appimage(&st, &p);
     }
     if p.is_file() {
         let dir = p.parent().map(Path::to_path_buf).ok_or_else(|| Error::Msg("That file has no folder.".into()))?;
         let rel = p.file_name().map(PathBuf::from);
-        return add_folder(st, dir.to_string_lossy().to_string(), rel, "own");
+        return add_folder(&st, dir.to_string_lossy().to_string(), rel, "own");
     }
-    add_folder(st, path, None, "own")
+    add_folder(&st, path, None, "own")
 }
 
 /// The player's own AppImage, on Linux: unpacked into the Recomp Library (see plain::bring_in) as
@@ -201,7 +197,6 @@ fn add_appimage(st: &App, image: &Path) -> Res<Installed> {
             return Err(e);
         }
     }
-    crate::drop_skip_ticks(st, std::slice::from_ref(&id));
     st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))
 }
 
@@ -283,7 +278,6 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
     };
     l.put(&id, g);
     let g = l.installed[&id].clone();
-    crate::take_skip_choice(&mut l.settings.ui, &id);
     drop(l);
     st.save();
     Ok(g)
@@ -930,44 +924,39 @@ mod tests {
     use crate::library::Library;
     use std::path::PathBuf;
 
-    /// Who sets up a game folder added as `tag`, with Easy Setup off or on in Settings.
-    fn added_mode(name: &str, tag: &str, easy_off: bool) -> SetupMode {
+    /// Who sets up a game folder added as `tag`, with these settings of the window's.
+    fn added_mode(name: &str, tag: &str, ui: serde_json::Value) -> SetupMode {
         let d = std::env::temp_dir().join(format!("rl-devtools-mode-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("Hopper")).unwrap();
         let mut lib = Library::default();
-        lib.settings.ui = serde_json::json!({ "easy_skip_all": easy_off });
+        lib.settings.ui = ui;
         let st = crate::tests::app_in(&d, lib);
         add_folder(&st, d.join("Hopper").to_string_lossy().to_string(), None, tag).unwrap().mode
     }
 
     #[test]
-    fn a_game_the_player_added_goes_by_easy_setup_in_settings() {
-        assert_eq!(added_mode("own-off", "own", true), SetupMode::Own);
-        assert_eq!(added_mode("own-on", "own", false), SetupMode::Easy);
+    fn a_game_the_player_added_with_easy_setup_off_is_theirs_to_set_up() {
+        let ui = serde_json::json!({ "easy_skip_all": true });
+        assert_eq!(added_mode("own-off", "own", ui), SetupMode::Own);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
-    fn an_added_appimage_that_wont_unpack_leaves_the_skip_tick_on_the_list() {
-        let d = std::env::temp_dir().join(format!("rl-devtools-broken-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        let image = d.join("Hopper.AppImage");
-        std::fs::write(&image, b"\x7fELF, and nothing to unpack").unwrap();
-        let mut lib = Library::default();
-        lib.settings.library_dir = d.join("Recomps");
-        lib.settings.ui = serde_json::json!({ "easy_skip": ["own-hopper"] });
-        let st = crate::tests::app_in(&d, lib);
-        assert!(super::add_any_in(&st, image.to_string_lossy().to_string()).is_err());
-        let l = st.lib.lock().unwrap();
-        assert!(l.installed.is_empty(), "it isn't in the Library");
-        assert_eq!(l.settings.ui["easy_skip"], serde_json::json!(["own-hopper"]));
+    fn a_game_the_player_added_with_its_own_skip_tick_is_theirs_to_set_up() {
+        let ui = serde_json::json!({ "easy_skip": ["own-hopper"] });
+        assert_eq!(added_mode("own-tick", "own", ui), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_the_player_added_with_easy_setup_on_is_set_up_for_them() {
+        let ui = serde_json::json!({ "easy_skip_all": false });
+        assert_eq!(added_mode("own-on", "own", ui), SetupMode::Easy);
     }
 
     #[test]
     fn a_developers_build_keeps_easy_setup_to_try_it() {
-        assert_eq!(added_mode("local", "local", true), SetupMode::Easy);
+        let ui = serde_json::json!({ "easy_skip_all": true });
+        assert_eq!(added_mode("local", "local", ui), SetupMode::Easy);
     }
 
     /// A game folder that is an unpacked AppImage like mkw-recomp's: AppRun with the program beside it.
