@@ -42,9 +42,9 @@ test('Home\'s Recently updated and Discover\'s sort use the same check', () => {
 });
 
 function showOk({ follow = [], owned = {}, have = [] } = {}) {
-  const run = new Function('S', 'follows', 'haveAny', 'greatHandheld', 'isSaved', 'needsSetup', 'setupDone',
+  const run = new Function('S', 'follows', 'haveAny', 'greatHandheld', 'isSaved',
     `${fn(app, 'showOk')} return showOk;`);
-  return run({ library: {}, owned }, () => follow, (a) => have.includes(a.id), () => false, () => false, () => false, () => false);
+  return run({ library: {}, owned }, () => follow, (a) => have.includes(a.id), () => false, () => false);
 }
 
 test('Show: From developers you follow keeps only their recomps', () => {

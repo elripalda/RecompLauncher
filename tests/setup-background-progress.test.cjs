@@ -69,7 +69,7 @@ test('the setup window shows a setup running in the background before it shows t
   assert.ok(fn.indexOf("stage: 'steps'") > fn.indexOf("stage: 'run',", job));
 });
 
-test('onSetupFinished auto-adds to library and sets setup_ok', async () => {
+test('onSetupFinished auto-adds to library', async () => {
   let savedUi = null;
   let refreshed = false;
   let toasted = null;
@@ -93,7 +93,6 @@ test('onSetupFinished auto-adds to library and sets setup_ok', async () => {
   await c.onSetupFinished('test-game');
   assert.ok(savedUi);
   assert.ok(savedUi.saved['test-game']);
-  assert.equal(savedUi.setup_ok['test-game'], true);
   assert.equal(refreshed, true);
   assert.equal(toasted, 'Test Recomp is ready to play!');
 });

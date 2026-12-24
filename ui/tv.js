@@ -331,6 +331,7 @@
       if ((S.settings.ui || {}).bp_style === 'full' && droidPhoneSized()) saveUi({ bp_style: null }, true).catch(() => {});
       root.classList.add('tv-cover', 'out');
       await wait(still() ? 0 : 220);
+      sheetGone();
       TV.on = false;
       unwatchNav();
       root.innerHTML = '';
@@ -348,6 +349,7 @@
     }
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
+    sheetGone();
     TV.on = false;
     unwatchNav();
     root.innerHTML = '';
@@ -513,7 +515,7 @@
     const name = shownName(a);
     return `<button type="button" class="tv-card" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}">
       <span class="ph">${esc(name)}</span>${packFour(a, 960, 'hero') || (a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : '')}
-      ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : sreqBadge(a)}
+      ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : ''}
       <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
   }
 
@@ -522,8 +524,7 @@
   function poster(a, key, sub, rank, move, wide) {
     const st = status(a), j = S.jobs[a.id];
     const vers = TV.view !== 'library' && !j && verGroup(a);
-    // One label: with a versions count on the poster, Setup Required stays on the game's page.
-    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>` : (vers ? '' : sreqBadge(a)) || (st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '');
+    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>` : st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '';
     // A chart's rank: a plain number in a square, gold for the top three, like the website.
     const rk = rank ? `<span class="tv-rank${rank <= 3 ? ' top' : ''}">${fmtNum(rank)}</span>` : '';
     // Like the site, the chart's covers show only the rank and its change: no other tags.
@@ -548,27 +549,6 @@
   const btn = (key, act, label, { cls = '', icon = '', id = '', g = '' } = {}) => `<button type="button" class="tv-btn ${cls}" data-f data-key="${key}" data-tvact="${act}" data-id="${esc(id)}">${g ? glyph(g, 'tv-keyg') : icon ? svg(icon) : ''}<span>${label}</span></button>`;
 
   // The main button: Play, Install, Update, a download's progress, or Back to the game.
-  // Setup Required: a yellow badge on the cover until it's set up (setupDone: its Easy Setup finished, or it plays already).
-  // Only on a game in the player's Library, as a to-do: nothing that reads as a warning on the rest.
-  const sreqBadge = (a) => S.library[a.id] && needsSetup(a) && !a.soon && !setupDone(a.id) ? `<span class="tv-badge sreq">${svg('wrench', 16)}${esc(t('Setup Required'))}</span>` : '';
-  // What a Setup Required recomp needs on the PC, as a sheet to read: its developer's steps, the
-  // README and its folder. A note, never a gate: Play is on the game's page and just runs.
-  function tvSetupReq(id) {
-    const a = byId(id);
-    if (!a) return;
-    const inst = S.library[id];
-    const steps = devSteps(a);
-    const readme = a.setup_readme || (a.repo ? window.repoReadme(a.repo) : '');
-    const head = `<h3>${esc(tf('Set up {name}', { name: a.name }))}</h3><p class="tv-sreq-p">${esc(t('This one needs a few things on your PC before it plays. Do these once, in order:'))}</p>
-      ${steps.length ? `<ol class="tv-sreq-steps">${steps.map((x) => `<li dir="auto">${esc(x)}</li>`).join('')}</ol>` : `<p class="tv-sreq-p">${esc(t('Its developer\'s README has the steps.'))}</p>`}
-      ${inst ? '' : `<p class="tv-sreq-p dim">${esc(t('Install it first, then come back here.'))}</p>`}`;
-    const items = [readme ? { label: t('Open the README'), icon: 'page', run: () => invoke('open_url', { url: readme }).catch(fail) } : null];
-    if (inst) items.push({ label: t('Open its folder'), icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
-      { label: t('Play'), icon: 'play', run: () => playGame(id) },
-      { label: t('Close'), icon: 'chevL', run: () => {} });
-    else items.push({ label: t('Install'), sub: a.size || '', icon: 'down', run: () => startInstall(id).then(() => draw(true)) }, { label: t('Close'), icon: 'chevL', run: () => {} });
-    sheet(tf('Set up {name}', { name: a.name }), items.filter(Boolean), 'sreq', head);
-  }
   // Where a new game goes (app.js locationModal), as a sheet: each library, the default first.
   window.tvLocation = (id) => {
     if (!TV.on) return false;
@@ -639,12 +619,6 @@
     };
     show();
   });
-  window.tvSetupReq = (id) => {
-    if (!TV.on) return false;
-    if (TV.booting || TV.flying || !stage()) { setTimeout(() => window.tvSetupReq(id), 300); return true; }
-    tvSetupReq(id);
-    return true;
-  };
   // `want`: the game's page, where Save (Coming Soon) and Add to Library carry how many want it (wantTag in app.js).
   function mainButton(a, key, want = false) {
     const st = status(a), id = a.id;
@@ -676,7 +650,9 @@
     }
   }
 
-  const updatesReady = () => Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id]).length + (S.launcherUpd ? 1 : 0);
+  // A paused update is listed with the downloads, so it isn't one that's ready.
+  const upsReady = () => Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
+  const updatesReady = () => upsReady().length + (S.launcherUpd ? 1 : 0);
   // Settings, or its Customization page: the same rows and the same panel beside them.
   const setView = () => TV.view === 'settings' || TV.view === 'custom';
   const tabOf = () => (['about', 'saves', 'storage', 'custom', 'plugins'].includes(TV.view) ? 'settings' : TV.view === 'player' ? 'achievements' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
@@ -1065,7 +1041,7 @@
       const box = (a, k) => {
         const g = flowGeom(k - at), pic = a.cover ? esc(media(thumbOf(a.cover, 400))) : '';
         const art = packFour(a, 400) || (pic ? `<img src="${pic}" alt="" decoding="async">` : '');
-        const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : sreqBadge(a);
+        const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
         const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span>';
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
         return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
@@ -1086,7 +1062,7 @@
     const rows = list.map((a) => {
       const g = S.library[a.id], pic = gridArt(a) || wideArt(a);
       const badge = S.running.has(a.id) ? t('Playing') : S.updates[a.id] ? t('Update') : '';
-      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : sreqBadge(a)}</button>`;
+      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
     }).join('');
     return `<div class="tv-lview"><div class="tv-list tv-lcol">${rows}</div><aside class="tv-lpane" id="tv-lpane" data-id="${esc(at.id)}">${listPane(at)}</aside></div>`;
   }
@@ -1814,42 +1790,94 @@
   // The desktop's scan pill for one file, as a plain label: on the TV the whole row is what A presses.
   const scanTag = (h) => scanPill(Object.assign({}, h, { plain: true }));
 
-  function pageDownloads() {
-    const act = Object.keys(S.jobs), rec = S.recent.filter((r) => !S.jobs[r.id]).slice(0, 6);
-    const item = (id, inner, k, extra = '', more = '') => { const a = libAppOf(id); return `<button type="button" class="tv-item" data-f data-key="${k}" data-go-game="${esc(id)}"${more}>${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${inner}</small></span>${extra}</button>`; };
-    const ups = Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id]);
-    // Recently installed, with how the store checked each one in the same pill as the desktop.
-    // A opens the game.
-    if (!S.dlHist && typeof loadDlHist === 'function') loadDlHist();
-    const done = latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6).map((h) => {
-      const a = libAppOf(h.id);
-      const press = `data-go-game="${esc(h.id)}"`;
-      const pill = scanTag(wasFile(h));
-      return `<button type="button" class="tv-item" data-f data-key="scan:${esc(h.id + '@' + h.tag)}" ${press}>${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name || h.name)}<small>${esc(tf('Installed {tag}', { tag: h.tag }))}</small></span>${pill}</button>`;
-    }).filter(Boolean);
-    // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
-    // badge points at a page with nothing to press. Same words and same selfUpdate() as the desktop.
-    const lu = S.launcherUpd;
-    const self = lu ? [`<button type="button" class="tv-item" data-f data-key="u:@launcher" data-tvact="selfupdate"><img class="mark" src="img/mark.svg" alt=""><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }))}</small></span><span class="tv-pill on">${esc(t('Update now'))}</span></button>`] : [];
-    // Builds, as on the desktop: the ones running with their bar, then the ones waiting their turn.
+  // A row's wide picture, as Home's wide covers pick it: the game's Grid picture, else its background
+  // cut to the same shape. With only a tall cover, that one whole, over a blurred copy of itself.
+  function dlPic(a) {
+    const four = packFour(a, 400, 'grid');
+    if (four) return `<span class="tv-dlpic">${four}</span>`;
+    const wide = gridArt(a) || (a.hero ? wideArt(a) : '');
+    if (wide) return `<span class="tv-dlpic"><img src="${esc(wide)}" alt=""></span>`;
+    if (!a.cover) return '<span class="tv-dlpic"></span>';
+    const cover = esc(media(thumbOf(a.cover, 400)));
+    return `<span class="tv-dlpic tall"><img class="soft" src="${cover}" alt=""><img src="${cover}" alt=""></span>`;
+  }
+  function dlRow(id, key, { sub = '', end = '', cls = '', more = '' }) {
+    const a = libAppOf(id);
+    const words = `<span class="k"><span class="nm">${esc(a.name)}</span>${sub ? `<small>${sub}</small>` : ''}</span>`;
+    return `<button type="button" class="tv-item tv-dlrow ${cls}" data-f data-key="${esc(key)}" data-go-game="${esc(id)}"${more}>${dlPic(a)}${words}${end}</button>`;
+  }
+  // A part of the page: its heading, how many are in it, what can be done with all of them, its rows.
+  function dlPart(title, rows, end = '') {
+    if (!rows.length) return '';
+    return `<div class="tv-dlh"><h3>${esc(title)}</h3><span class="n">${rows.length}</span>${end}</div><div class="tv-list">${rows.join('')}</div>`;
+  }
+  // What's running or waiting: downloads (a paused one too), then builds, as on the desktop.
+  function dlMoving() {
+    const paused = Object.keys(S.paused || {}).filter((id) => !S.jobs[id]);
     const builds = buildsNow();
-    const buildsWaiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
+    const waiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
+    const downloads = Object.keys(S.jobs).concat(paused).map((id) => dlRow(id, 'd:' + id, { end: progress(id) }));
     // A on a build that has sent its first step opens its window too, on the game's page, like the
     // desktop's Open. Before that step it has no window, so A only opens the page.
-    const buildItem = (id) => item(id, '', 'b:' + id, buildBar(id), (S.setupJobs || {})[id] ? ' data-build-open="1"' : '');
-    const buildItems = builds.map(buildItem).concat(buildsWaiting.map((id) => item(id, esc(t('Waiting to build')), 'b:' + id)));
-    const items = self.concat(act.map((id) => item(id, '', 'd:' + id, progress(id))), buildItems).concat(ups.map((id) => item(id, esc(tf('Update ready: {from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] })), 'u:' + id, scanTag(nextFile(id, S.updates[id], { update: true }))))).concat(rec.map((r) => item(r.id, r.phase === 'error' ? esc(cleanMsg(r.msg)) : r.phase === 'cancelled' ? esc(t('Cancelled')) : esc(t('Installed and ready to play')), 'r:' + r.id)));
+    const building = builds.map((id) => dlRow(id, 'b:' + id, { end: buildBar(id), more: (S.setupJobs || {})[id] ? ' data-build-open="1"' : '' }));
+    const queued = waiting.map((id) => dlRow(id, 'b:' + id, { sub: esc(t('Waiting to build')) }));
+    return dlPart(dlTitle(builds, waiting), downloads.concat(building, queued));
+  }
+  // The updates that are ready, each started with A right here.
+  function dlUpdates() {
+    const ups = upsReady(), lu = S.launcherUpd;
+    const go = `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(t('Update'))}</span></span>`;
+    const rows = ups.map((id) => {
+      const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
+      const scan = scanTag(nextFile(id, S.updates[id], { update: true }));
+      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go, more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
+    });
+    // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
+    // badge points at a page with nothing to press. Same words and same selfUpdate() as the desktop.
+    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }))}</small></span>${go}</button>`);
+    // Games only: the launcher's own update closes it, so that one is always pressed by itself.
+    const forAll = updatesForAll().length;
+    const all = forAll > 1 ? `<button type="button" class="tv-chip tool" data-f data-key="u:@all" data-tvact="dl-update-all">${svg('down', 22)}${esc(tf('Update All {n} Games', { n: forAll }))}</button>` : '';
+    return dlPart(t('Updates ready'), rows, all);
+  }
+  function dlFailed() {
+    const failed = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error').slice(0, 6);
+    return dlPart(t('Didn\'t finish'), failed.map((r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)) })));
+  }
+  // The history: each game's newest download.
+  const pastOnes = () => latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6);
+  const pastKey = (h) => `scan:${h.id}@${h.tag}`;
+  // Each with what it did and when. Smaller, without boxes and without the store's mark, so nothing
+  // in it looks like an update that's ready.
+  function dlPast() {
+    const rows = pastOnes().map((h) => dlRow(h.id, pastKey(h), { cls: 'past', sub: didWhat(h), end: `<span class="when">${esc(dayOf(h.when))}</span>` }));
+    return rows.length ? `<section class="tv-past">${dlPart(t('Recent'), rows)}</section>` : '';
+  }
+  function pageDownloads() {
+    if (!S.dlHist) loadDlHist();
     // Check for Updates is Y here, the desktop button's check (checkAll): this line says what it's
-    // doing or found, and when the games were last looked at. It's there even when empty, so the
-    // list under it doesn't move.
+    // doing or found, and when the games were last looked at.
     const chk = checkAllState(), ago = checkedAgo();
     const chkWhat = chk.look ? `${checkAllIcon(chk.look, 22)}<b>${esc(chk.label)}</b>` : '';
     const chkLine = `<div class="tv-chk${chk.look ? ' is-' + chk.look : ''}">${chkWhat}${ago ? `<span>${esc(ago)}</span>` : ''}</div>`;
+    const body = dlMoving() + dlUpdates() + dlFailed() + dlPast();
+    // A small screen (a Steam Deck) has the height for slightly lower rows only.
+    const low = (TV.h || 1080) < 1050 ? ' low' : '';
     return `${backdrop(null)}${bar()}
-      ${region(`${pageHead(t('Downloads'), t('Each download is checked against GitHub\'s checksum before it\'s installed.'))}${chkLine}
-        <div class="tv-list">${items.length ? items.join('') : `<p class="tv-empty">${esc(t('Nothing downloading.'))}</p>`}</div>
-        ${done.length ? `<h3 class="tv-lh">${esc(t('Recent'))}</h3><div class="tv-list">${done.join('')}</div>` : ''}`)}
-      ${hints([['A', t('Open')], ['B', t('Back')], ['Y', t('Check for Updates')], ['LB+RB', t('Sections')]])}`;
+      ${region(`<div class="tv-dl${low}">${pageHead(t('Downloads'), t('Each download is checked against GitHub\'s checksum before it\'s installed.'))}${chkLine}
+        ${body || `<p class="tv-empty">${esc(t('Nothing downloading.'))}</p>`}</div>`)}
+      ${hints(dlHints(null))}`;
+  }
+  // What the buttons do for the row in focus: A updates one, opens another.
+  function dlHints(el) {
+    const does = { 'dl-update': t('Update'), selfupdate: t('Update'), 'dl-update-all': t('Update All') };
+    const a = (el && does[el.dataset.tvact]) || t('Open');
+    const x = el && el.dataset.goGame ? [['X', t('Options')]] : [];
+    return [['A', a], ...x, ['Y', t('Check for Updates')], ['B', t('Back')], ['LB+RB', t('Sections')]];
+  }
+  function dlHintBar(el) {
+    const old = $(':scope > .tv-hints', stage());
+    if (old) old.outerHTML = hints(dlHints(el));
   }
 
   // Coming Soon: what the catalog announces before its first release (Discover here leaves them out),
@@ -2313,8 +2341,6 @@
     const sbLine = sb ? `<p class="tv-sbadge sb-${sb.tone}" role="status" aria-label="${esc(t('Cloud saves'))}">${window.saveBadgeIcon(sb.mark, 26)}<b>${esc(sb.label)}</b>${sbNote}</p>` : '';
     const acts = [
       mainButton(a, 'g-main', true),
-      // Once it's set up, its steps stay a press away without calling it a to-do (the desktop's How to Set Up card).
-      needsSetup(a) ? (g && setupDone(id) ? btn('g-sreq', 'setupreq', esc(t('How to Set Up')), { id, icon: 'wrench' }) : btn('g-sreq', 'setupreq', esc(t('Setup Required')), { cls: 'warn-o', id, icon: 'wrench' })) : '',
       !g && !a.custom && !a.soon ? btn('g-have', 'haveit', esc(t('Locate Installed')), { id, icon: 'openfolder' }) : '',
       window.followLink(a) ? btn('g-xfollow', 'xfollow', esc(window.followLabel(window.followLink(a))), { id, icon: 'page' }) : '',
       devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
@@ -2345,7 +2371,7 @@
           ${titleOf(a)}
           ${(() => { const to = replacedBy(a.id); return to ? `<p class="tv-partof"><span>${esc(tf('This listing was replaced by {name}', { name: recompName(to) }))}</span><button type="button" class="tv-tag" data-f data-key="g-moveto" data-tvact="moveto" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Move to It'))}</button></p>` : ''; })()}
           ${tvPartOf(a)}
-          ${basedGame(a) ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>${needsSetup(a) && !setupDone(id) ? `<span class="tv-easy sreq">${svg('wrench', 20)}${esc(t('Setup Required'))}</span>` : S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
+          ${basedGame(a) ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>${S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
           ${byLine}
           ${play?.last_played ? `<p class="tv-meta">${esc(tf('{time} played · last played {when}', { time: playedFor(play), when: ago(play.last_played) }))}</p>` : ''}
           ${sbLine}
@@ -2889,13 +2915,30 @@
   // A question as a sheet, for app.js (cloud saves before Play): resolves to the pick, or -1.
   // `head`: text over the choices (escaped already), in the wide sheet that has room for it.
   window.tvAsk = (title, items, head) => new Promise((res) => {
-    if (!TV.on) return res(null);
     let done = false;
     const fin = (v) => { if (!done) { done = true; res(v); } };
-    sheet(title, items.map((x, i) => ({ ...x, run: () => fin(i) })), head ? 'sreq' : '', head);
-    TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
-    packStop($('.tv-packs', topSheet()));
+    const open = () => {
+      if (!TV.on) return fin(null);
+      // Another question is up (Update All can ask about two games): over it, that one would never
+      // get its answer, so this one waits its turn.
+      if (TV.sheet && TV.sheet.asks) return setTimeout(open, 200);
+      sheet(title, items.map((x, i) => ({ ...x, run: () => fin(i) })), head ? 'sreq' : '', head);
+      TV.sheet.asks = true;
+      TV.sheet.onClose = () => setTimeout(() => fin(-1), 0);
+      TV.sheet.gone = () => fin(-1);
+      packStop($('.tv-packs', topSheet()));
+    };
+    open();
   });
+  // An open sheet goes away with its page: a question on it is answered as if it was closed, or
+  // whoever asked would wait for good, and so would the next question.
+  function sheetGone() {
+    const gone = TV.sheet && TV.sheet.gone;
+    TV.sheet = null;
+    if (gone) gone();
+  }
+  // A question that can't wait (closing.js) takes the place of a sheet that's open.
+  window.tvShutSheet = () => { if (TV.sheet) closeSheet(); };
   // The games in the question before a pack installs. A list that goes on past its edge is a stop
   // above the buttons: up and down scroll it, and let go at its ends. A short one is only text.
   function packStop(box) {
@@ -3565,6 +3608,36 @@
     if (!anim || cpuDraw()) return '';
     return ' tvx-' + anim;
   }
+  // A game's rows on Downloads that only open it: downloading, building, didn't finish, Recent.
+  function dlOwnRows(id) {
+    const past = pastOnes().find((h) => h.id === id);
+    return ['d:' + id, 'b:' + id, 'r:' + id].concat(past ? pastKey(past) : []);
+  }
+  // The game whose row on Downloads has this key. On the tab: the game whose row went while focus was
+  // on it, until Recent has it or the player moves on.
+  function dlGame(key) {
+    if (key === 'tab:downloads') return TV.dlGone;
+    return $$('.tv-dlrow', stage()).find((e) => e.dataset.key === key)?.dataset.goGame;
+  }
+  // Where focus on Downloads goes when what it's on (`key`) goes away, best first; that itself while
+  // it's still there. With none of these on the page it's the section's tab, never the page's first
+  // item: that can be an update, and A pressed to open a game that just finished would start it.
+  function dlAfter(key) {
+    const keys = $$('.tv-dlrow', stage()).map((e) => e.dataset.key);
+    const updates = keys.filter((k) => k.startsWith('u:') && k !== 'u:@launcher');
+    if (key === 'u:@all') return [key].concat(updates.map((k) => 'd:' + k.slice(2)));
+    if (key === 'u:@launcher') return [key];
+    const id = dlGame(key);
+    if (!id) return [];
+    if (key === 'tab:downloads') return dlOwnRows(id);
+    // The ones after it on the page, then the ones before it, the nearest first.
+    const around = (list) => { const at = list.indexOf(key); return at < 0 ? [] : list.slice(at + 1).concat(list.slice(0, at).reverse()); };
+    // An update that starts: on to the next game's, else to the download it became. Never on to the
+    // launcher's own: a second press of A would close the launcher in the middle of the downloads.
+    if (key.startsWith('u:')) return [key].concat(around(updates), 'd:' + id);
+    const moving = keys.filter((k) => /^[db]:/.test(k));
+    return [key, 'd:' + id, 'b:' + id].concat(around(moving), dlOwnRows(id));
+  }
   function draw(keep) {
     expandLib();
     if (!TV.on || TV.booting) return;
@@ -3578,6 +3651,9 @@
     if (keep && android() && inLeft > 0) { TV.inWait = setTimeout(() => draw(true), inLeft + 20); return; }
     if (!keep) TV.inUntil = android() && !calm() ? performance.now() + 600 : 0;
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
+    // Downloads: under a sheet, it's the row the sheet goes back to that may have gone.
+    const dlOn = keep && TV.view === 'downloads' ? (TV.sheet ? TV.sheet.prev : prevKey) : null;
+    const dlOnGame = dlOn ? dlGame(dlOn) : null, dlNext = dlOn ? dlAfter(dlOn) : [];
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
     const html = v === 'game' ? pageGame(TV.arg) : v === 'shots' ? pageShots(TV.arg) : v === 'mods' ? pageMods(TV.arg) : v === 'gsettings' ? pageGameSettings(TV.arg) : v === 'gsaves' ? pageGameSaves(TV.arg) : v === 'player' ? pagePlayerTV(TV.arg) : (VIEWS[v] || pageHome)();
@@ -3639,15 +3715,19 @@
     const pick = (k) => k && $(`.tv-stage:not(.leaving) > :not(.tv-sheet) [data-key="${CSS.escape(k)}"]`, root);
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
-    // (The team's notes on top of Home are never where it starts.)
+    // (The team's notes on top of Home are never where it starts, nor Update All on Downloads, where a
+    // press too many would start every update.)
     // Looked for on the new page only: the one going away is still under it for a moment (a phone or
     // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
-    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', fresh);
+    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"]):not([data-key="u:@all"])', fresh);
     // The game you were last on in the Library's Cover Flow or List.
     const lastOn = (S.settings.ui || {}).tv_view === 'list' ? TV.listId : TV.flowId;
-    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || first;
+    const dlTo = dlNext.find(pick);
+    TV.dlGone = dlNext.length && !dlTo ? dlOnGame : null;
+    if (TV.sheet && dlNext.length) TV.sheet.prev = dlTo || 'tab:downloads';
+    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(dlTo) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || (dlNext.length ? null : first);
     TV.parked = false;
-    if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = true; }
+    if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = !dlNext.length; }
     TV.focusKey = null;
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
@@ -3694,6 +3774,7 @@
     el.classList.add('f');
     growGrid(el);
     edBar(el);
+    if (TV.view === 'downloads' && !el.closest('.tv-sheet')) dlHintBar(el);
     // Home: the backdrop and the hero follow the focused game.
     const hid = el.dataset.hero;
     if (hid && TV.view === 'home' && hid !== TV.hero && !el.closest('.tv-hero')) {
@@ -4049,6 +4130,7 @@
   // Up, down, left and right: the nearest thing in that direction, rows first.
   function move(dir) {
     TV.parked = false;
+    if (!TV.sheet) TV.dlGone = null;
     const cur = focused();
     const scope = (TV.sheet && topSheet()) || stage();
     const all = $$('[data-f]', scope).filter((e) => (!e.disabled || e === cur) && !e.closest('.tv-sheet.out'));
@@ -4072,6 +4154,11 @@
       const dock = (TV.noteFrom && $(`.tv-stage:not(.leaving) .tv-dock [data-key="${CSS.escape(TV.noteFrom)}"]`, root)) || $('.tv-stage:not(.leaving) .tv-dock [data-f]', root);
       if (below || dock) return focus(below || dock);
     }
+    // Downloads: up from a part's first row stops at its heading's button (Update All). It sits at the
+    // right end, so the row above the heading could be the nearer one.
+    const headed = dir === 'up' && !TV.sheet && cur.matches('.tv-dlrow:first-child');
+    const headBtn = headed && $('[data-f]', cur.parentElement.previousElementSibling);
+    if (headBtn) return focus(headBtn);
     // Rows remember where you were; coming back lands there.
     const fromRow = cur.closest('.tv-row');
     if (fromRow) TV.row[fromRow.dataset.row] = cur.dataset.key;
@@ -4139,7 +4226,7 @@
 
   function go(view, arg, opts = {}) {
     // A sheet left open doesn't follow to the next page.
-    if (TV.sheet) { TV.sheet = null; for (const sh of $$('.tv-sheet', root)) sh.remove(); }
+    if (TV.sheet) { sheetGone(); for (const sh of $$('.tv-sheet', root)) sh.remove(); }
     TV.back.push({ view: TV.view, arg: TV.arg, key: (opts.fly && opts.fly.key) || (focused() || {}).dataset?.key, y: TV.scrollY, fly: opts.fly || null });
     if (GAMEVIEWS.includes(view)) TV.from = GAMEVIEWS.includes(TV.view) ? TV.from : TV.view;
     TV.view = view; TV.arg = arg;
@@ -4248,7 +4335,10 @@
       case 'cancel': return cancelDownload(id).then(() => draw(true));
       case 'dl-resume': sfx('select'); return resumeDl(id);
       case 'selfupdate': sfx('select'); return selfUpdate();
-      case 'install': sfx('select'); return startInstall(id).then(() => draw(true));
+      case 'dl-update': sfx('select'); return updateGame(id).then(() => draw(true));
+      case 'dl-update-all': sfx('select'); updateAllGames(); return draw(true);
+      // An update by the name the page shows, as on the desktop: with no version, the install picks its own.
+      case 'install': sfx('select'); return (S.library[parentId(id)] && S.updates[parentId(id)] ? updateGame(id) : startInstall(id)).then(() => draw(true));
       case 'page': return go('game', id);
       case 'player': if (window.achTV && window.achTV.isMine(id)) return go('achievements'); return go('player', id);
       case 'pv-report': sfx('open'); return reportPlayerTV(id);
@@ -4289,7 +4379,6 @@
       case 'spgo': { const n = Number(id); if (!n) return; sfx('select'); return invoke('open_url', { url: `${SITE}/api/spons.php?go=${n}` }).catch(fail); }
       case 'haveit': sfx('select'); return window.haveIt(id);
       case 'pick-copy': case 'setup': case 'setup-reopen': sfx('select'); return tvSetup(id);
-      case 'setupreq': return tvSetupReq(id);
       case 'pickgame': { const p = $('[data-key^="inc:"]'); if (p) { sfx('move'); focus(p); } return; }
       case 'addlib': sfx('select'); await addToLibrary(id); TV.focusKey = 'g-main'; return draw(true);
       case 'dsearch': return tvSearch();
@@ -4559,7 +4648,7 @@
         break;
       case 'y': {
         if (TV.sheet) break;
-        // On Downloads, Y checks every game and RecompLauncher for updates (A still opens a game).
+        // On Downloads, Y checks every game and RecompLauncher for updates.
         if (TV.view === 'downloads') { sfx('select'); checkAll(); break; }
         const id = cur && (cur.dataset.hero || cur.dataset.goGame || (cur.closest('.tv-hero') && TV.hero));
         if (id && TV.view !== 'game') {
