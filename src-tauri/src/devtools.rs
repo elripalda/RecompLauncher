@@ -498,27 +498,6 @@ fn inside_appimage_item(field: &str, program: &Path, dir: &Path) -> Option<Item>
     ))
 }
 
-/// Programs that run the script they're given, and look for it in the folder they're started in.
-const RUN_SCRIPTS: [&str; 5] = ["python", "pythonw", "node", "bash", "sh"];
-
-/// A script written from the top of the release for one of those in a folder of its own: the launcher
-/// starts a program in its own folder, so it isn't found. Only the first argument, and only for them:
-/// another program may look up a path its own way, so there it would be a guess.
-fn script_path_item(field: &str, program: &Path, args: &[String], dir: &Path) -> Option<Item> {
-    let name = program.file_stem()?.to_string_lossy().to_lowercase();
-    // "python3" and "python3.12" too.
-    let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    let script = args.first().filter(|a| !Path::new(a).has_root())?;
-    let beside = program.parent()?.join(script).exists();
-    if !RUN_SCRIPTS.contains(&name) || beside || !dir.join(script).is_file() {
-        return None;
-    }
-    Some(err(
-        format!("\"{field}\": {script} isn't found from the folder the program is in"),
-        format!("A program starts in its own folder, not at the top of your release. Write {{install}}/{script}."),
-    ))
-}
-
 /// The checks, top to bottom in the order of the developer guide. Gives back the level reached.
 fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Vec<Item>) -> u8 {
     let mut level = 0u8;
@@ -538,7 +517,6 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
                 let x = &s.program[i];
                 items.push(ok(format!("Play starts {x}{}", if s.args.is_empty() { String::new() } else { format!(" {}", s.args.join(" ")) })));
                 items.extend(inside_appimage_item("start.program", &path, dir));
-                items.extend(script_path_item("start.args", &path, &s.args, dir));
                 level = 1;
             }
             None => items.push(err(format!("None of \"start.program\" is in this folder: {}", s.program.join(", ")), "The paths start from the top of your release, next to recomplauncher.json.")),
@@ -692,7 +670,6 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
             Some(x) => {
                 items.push(ok(format!("Setup step: {}", x.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())));
                 items.extend(inside_appimage_item("prepare.program", &x, dir));
-                items.extend(script_path_item("prepare.args", &x, &pr.args, dir));
                 if level >= 2 {
                     level = 3;
                 }
@@ -984,48 +961,6 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("game"), "").unwrap();
         assert!(super::inside_appimage_item("start.program", &d.join("game"), &d).is_none());
-    }
-
-    /// What the check says is wrong with a setup step that runs `program` with `script`, in a release
-    /// with these files.
-    fn step_errors(tag: &str, files: &[&str], program: &str, script: &str) -> Vec<String> {
-        let d = std::env::temp_dir().join(format!("rl-devtools-step-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        for f in files {
-            std::fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
-            std::fs::write(d.join(f), "").unwrap();
-        }
-        let v = serde_json::json!({ "format": 1, "prepare": { "program": [program], "args": [script, "{input:game}"] } });
-        let p = super::read_profile(&v, &d).unwrap();
-        let mut items = vec![];
-        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
-        let _ = std::fs::remove_dir_all(&d);
-        items.iter().filter(|i| i.level == "err").map(|i| i.text.clone()).collect()
-    }
-
-    #[test]
-    fn a_script_written_from_the_top_for_python_in_its_own_folder_is_an_error() {
-        let files = ["tools/python/python.exe", "tools/setup.py"];
-        let said = step_errors("top", &files, "tools/python/python.exe", "tools/setup.py");
-        assert_eq!(said, ["\"prepare.args\": tools/setup.py isn't found from the folder the program is in"]);
-    }
-
-    #[test]
-    fn a_script_written_with_install_is_no_error() {
-        let files = ["tools/python/python.exe", "tools/setup.py"];
-        assert!(step_errors("install", &files, "tools/python/python.exe", "{install}/tools/setup.py").is_empty());
-    }
-
-    #[test]
-    fn a_script_found_beside_its_program_is_no_error() {
-        let files = ["tools/python.exe", "tools/setup.py", "setup.py"];
-        assert!(step_errors("beside", &files, "tools/python.exe", "setup.py").is_empty());
-    }
-
-    #[test]
-    fn another_programs_first_argument_is_its_own_business() {
-        let files = ["bin/builder.exe", "data/build.toml"];
-        assert!(step_errors("own", &files, "bin/builder.exe", "data/build.toml").is_empty());
     }
 
     // Backups match a * in the last part only, so one earlier is an error, not "play once first".
