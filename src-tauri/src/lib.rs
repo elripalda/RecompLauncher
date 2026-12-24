@@ -10597,7 +10597,8 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         if let Some(tag) = found {
             keep_tag(st, &mut g, tag);
         }
-        if let Some(tag) = offered_update(&g, entry, &rels) {
+        let os = os_for(st, entry.unwrap_or(&Value::Null), &g.id);
+        if let Some(tag) = offered_update(&g, entry, &rels, os) {
             out.insert(g.id.clone(), tag);
         }
     }
@@ -10634,15 +10635,26 @@ fn checked_tag(g: &Installed, entry: Option<&Value>) -> Option<String> {
     entry.and_then(|e| catalog_tag_for(e, build_os(g)))
 }
 
+/// Whether a game can be updated to `r`: it has a file for the build the game plays (`build_os`),
+/// and installing it finds one for `os`, the system the install goes by (`os_for`). On Linux the
+/// two can differ: a game brought in from a folder doesn't say whose build it is, and with Proton
+/// on, installing takes the Windows build when the list has the game for Windows only.
+fn fits_update(g: &Installed, entry: Option<&Value>, r: &Release, os: &str) -> bool {
+    let os_g = build_os(g);
+    let pattern = entry.and_then(|e| e.get("assets")).and_then(|a| a.get(os_g)).and_then(Value::as_str);
+    assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some() && can_install(entry, r, os)
+}
+
 /// The one rule for whether a game has an update, used by the Library's badge, Settings > Check and
 /// the Updates tab alike: the release the store has checked (the list's "tag") when it's newer than
 /// the installed one and has a build for this system (Windows for a game played through Proton).
 /// When the list names no release, the newest one GitHub has. Releases still being checked wait.
-fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Option<String> {
+/// `os`: the system an install of it goes by (`os_for`).
+fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release], os: &str) -> Option<String> {
     if g.pinned {
         return None;
     }
-    let builds = |r: &Release| can_install(entry, r, build_os(g));
+    let builds = |r: &Release| fits_update(g, entry, r, os);
     if let Some(t) = checked_tag(g, entry) {
         let at = |tag: &str| rels.iter().position(|r| same_tag(&r.tag_name, tag));
         // When that one is gone or has no file here, nothing is offered: never another (store_pick).
@@ -10710,9 +10722,10 @@ async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
         None => catalog::releases(&st.http, &st.dir, &repo, false).await?,
     };
     let rels: Vec<Release> = serde_json::from_value(f.data).unwrap_or_default();
-    let builds: Vec<&str> = rels.iter().filter(|r| can_install(entry, r, build_os(&g))).map(|r| r.tag_name.as_str()).collect();
+    let os = os_for(&st, entry.unwrap_or(&Value::Null), &id);
+    let builds: Vec<&str> = rels.iter().filter(|r| fits_update(&g, entry, r, os)).map(|r| r.tag_name.as_str()).collect();
     let no_build = entry.is_some_and(|e| matches!(store_pick(e, build_os(&g), &rels), StorePick::NoBuild));
-    Ok(json!({ "offered": offered_update(&g, entry, &rels), "checked": checked_tag(&g, entry), "builds": builds, "no_build": no_build }))
+    Ok(json!({ "offered": offered_update(&g, entry, &rels, os), "checked": checked_tag(&g, entry), "builds": builds, "no_build": no_build }))
 }
 
 /// Saves the release a game is on as `tag`, unless it was moved or changed since `g` was read.
@@ -15453,14 +15466,14 @@ mod tests {
     fn the_same_version_with_a_v_isnt_an_update() {
         let g = super::Installed { id: "g".into(), tag: "1.0.0".into(), ..Default::default() };
         let rels = vec![tagged_release("v1.0.0", false)];
-        assert_eq!(super::offered_update(&g, None, &rels), None);
+        assert_eq!(super::offered_update(&g, None, &rels, crate::assets::os_now()), None);
     }
 
     #[test]
     fn a_prerelease_tag_without_its_v_isnt_sent_back_to_stable() {
         let g = super::Installed { id: "g".into(), tag: "2.0.0-beta.1".into(), ..Default::default() };
         let rels = vec![tagged_release("v2.0.0-beta.1", true), tagged_release("v1.9.0", false)];
-        assert_eq!(super::offered_update(&g, None, &rels), None);
+        assert_eq!(super::offered_update(&g, None, &rels, crate::assets::os_now()), None);
     }
 
     /// A pre-release of only the tools the game builds with, like Forza Horizon 1 ReImagined's
@@ -15475,14 +15488,14 @@ mod tests {
     fn a_beta_player_is_offered_the_newer_beta_under_a_tools_only_prerelease() {
         let g = super::Installed { id: "g".into(), tag: "v1.0.0-beta.1".into(), ..Default::default() };
         let rels = vec![tools_release("llvm-mirror-23.1.3"), tagged_release("v1.0.0-beta.2", true), tagged_release("v1.0.0-beta.1", true)];
-        assert_eq!(super::offered_update(&g, None, &rels).as_deref(), Some("v1.0.0-beta.2"));
+        assert_eq!(super::offered_update(&g, None, &rels, crate::assets::os_now()).as_deref(), Some("v1.0.0-beta.2"));
     }
 
     #[test]
     fn a_tools_only_prerelease_never_offers_an_older_release() {
         let g = super::Installed { id: "g".into(), tag: "v1.0.0-beta.2".into(), ..Default::default() };
         let rels = vec![tools_release("llvm-mirror-23.1.3"), tagged_release("v1.0.0-beta.2", true), tagged_release("v1.0.0-beta.1", true)];
-        assert_eq!(super::offered_update(&g, None, &rels), None);
+        assert_eq!(super::offered_update(&g, None, &rels, crate::assets::os_now()), None);
     }
 
     #[test]
@@ -15596,24 +15609,24 @@ mod tests {
         let entry = serde_json::json!({ "id": "g", "tag": "v2" });
         let g = Installed { id: "g".into(), tag: "v1".into(), ..Default::default() };
         // The checked release, not the newest one on GitHub.
-        assert_eq!(offered_update(&g, Some(&entry), &rels).as_deref(), Some("v2"));
+        assert_eq!(offered_update(&g, Some(&entry), &rels, crate::assets::os_now()).as_deref(), Some("v2"));
         // Already on it: nothing, even though GitHub has v3.
         let on2 = Installed { tag: "v2".into(), ..g.clone() };
-        assert_eq!(offered_update(&on2, Some(&entry), &rels), None);
+        assert_eq!(offered_update(&on2, Some(&entry), &rels, crate::assets::os_now()), None);
         // Played through Proton (Linux): the Windows build counts.
         let proton = Installed { proton: true, ..g.clone() };
         let _win_only = vec![rel("v2", &["game-windows-x64.zip"]), rel("v1", &["game-windows-x64.zip"])];
         #[cfg(target_os = "linux")]
-        assert_eq!(offered_update(&proton, Some(&entry), &_win_only).as_deref(), Some("v2"));
+        assert_eq!(offered_update(&proton, Some(&entry), &_win_only, "windows").as_deref(), Some("v2"));
         let _ = &proton;
         // A release with no build for this system isn't offered (on Linux the Windows-only one).
         #[cfg(target_os = "linux")]
-        assert_eq!(offered_update(&g, Some(&entry), &_win_only), None);
+        assert_eq!(offered_update(&g, Some(&entry), &_win_only, crate::assets::os_now()), None);
         // Picked by the player: never.
         let pinned = Installed { pinned: true, ..g.clone() };
-        assert_eq!(offered_update(&pinned, Some(&entry), &rels), None);
+        assert_eq!(offered_update(&pinned, Some(&entry), &rels, crate::assets::os_now()), None);
         // No checked release in the list: the newest one.
-        assert_eq!(offered_update(&g, Some(&serde_json::json!({ "id": "g" })), &rels).as_deref(), Some("v3"));
+        assert_eq!(offered_update(&g, Some(&serde_json::json!({ "id": "g" })), &rels, crate::assets::os_now()).as_deref(), Some("v3"));
     }
 
     /// A release with `files` for this PC's processor ("{arch}"), as `offered_update` reads it.
@@ -15635,7 +15648,7 @@ mod tests {
         let entry = serde_json::json!({ "id": "g", "systems": ["windows"] });
         let g = super::Installed { id: "g".into(), tag: "v1".into(), ..Default::default() };
         let rels = [release_with("v2", &["Game-2.0.zip"]), release_with("v1", &[&own_build()])];
-        assert_eq!(super::offered_update(&g, Some(&entry), &rels), None);
+        assert_eq!(super::offered_update(&g, Some(&entry), &rels, crate::assets::os_now()), None);
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -15644,7 +15657,35 @@ mod tests {
         let entry = serde_json::json!({ "id": "g", "systems": ["windows"] });
         let g = super::Installed { id: "g".into(), tag: "v1".into(), ..Default::default() };
         let rels = [release_with("v2", &["Game-2.0.zip", &own_build()]), release_with("v1", &[&own_build()])];
-        assert_eq!(super::offered_update(&g, Some(&entry), &rels).as_deref(), Some("v2"));
+        assert_eq!(super::offered_update(&g, Some(&entry), &rels, crate::assets::os_now()).as_deref(), Some("v2"));
+    }
+
+    /// What a game brought in from a folder is offered on a PC where installing takes the Windows
+    /// build (Linux with Proton on) of a recomp the list has for Windows only: v1, and v2 with `files`.
+    #[cfg(not(target_os = "windows"))]
+    fn offered_where_windows_builds_install(files: &[&str]) -> Option<String> {
+        let entry = serde_json::json!({ "id": "g", "systems": ["windows"] });
+        let g = super::Installed { id: "g".into(), tag: "v1".into(), ..Default::default() };
+        let rels = [release_with("v2", files), release_with("v1", &["Game-1.0.zip"])];
+        super::offered_update(&g, Some(&entry), &rels, "windows")
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn a_zip_that_installs_as_the_windows_build_is_offered() {
+        assert_eq!(offered_where_windows_builds_install(&["Game-2.0.zip"]).as_deref(), Some("v2"));
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn a_release_without_the_windows_build_an_install_takes_is_not_offered() {
+        assert_eq!(offered_where_windows_builds_install(&[&own_build()]), None);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn a_file_named_for_windows_is_not_offered_to_a_game_not_known_as_a_windows_build() {
+        assert_eq!(offered_where_windows_builds_install(&["Game-2.0-windows.zip"]), None);
     }
 
     #[test]
@@ -15712,7 +15753,7 @@ mod tests {
     fn a_deleted_let_out_release_never_offers_the_held_newest_as_an_update() {
         let g = super::Installed { id: "g".into(), tag: "v2.0.0".into(), ..Default::default() };
         let rels = [tagged_release("v2.2.0", false), tagged_release("v2.0.0", false)];
-        assert_eq!(super::offered_update(&g, Some(&flagged_newest("v2.1.0")), &rels), None);
+        assert_eq!(super::offered_update(&g, Some(&flagged_newest("v2.1.0")), &rels, crate::assets::os_now()), None);
     }
 
     #[test]
@@ -15810,13 +15851,13 @@ mod tests {
         let rels = vec![rel("v1.0.2", &["game-windows-x64.zip"]), rel("v0.5.0-ports-preview.3", &ports), rel("v0.5.0-ports-preview.2", &ports)];
         let entry = serde_json::json!({ "id": "g", "tag": "v1.0.2", "linux_tag": "v0.5.0-ports-preview.3" });
         let g = Installed { id: "g".into(), tag: "v0.5.0-ports-preview.2".into(), ..Default::default() };
-        assert_eq!(offered_update(&g, Some(&entry), &rels).as_deref(), Some("v0.5.0-ports-preview.3"));
+        assert_eq!(offered_update(&g, Some(&entry), &rels, crate::assets::os_now()).as_deref(), Some("v0.5.0-ports-preview.3"));
         // Already on the Linux release: nothing, though the Windows release is newer.
         let on = Installed { tag: "v0.5.0-ports-preview.3".into(), ..g.clone() };
-        assert_eq!(offered_update(&on, Some(&entry), &rels), None);
+        assert_eq!(offered_update(&on, Some(&entry), &rels, crate::assets::os_now()), None);
         // Played through Proton: the Windows release.
         let proton = Installed { proton: true, ..on.clone() };
-        assert_eq!(offered_update(&proton, Some(&entry), &rels).as_deref(), Some("v1.0.2"));
+        assert_eq!(offered_update(&proton, Some(&entry), &rels, "windows").as_deref(), Some("v1.0.2"));
     }
 
     // Longshot (#393): the store let out v3.0.0, the newest release is a nightly.
@@ -15855,14 +15896,14 @@ mod tests {
     #[test]
     fn a_deleted_nightly_is_not_updated_back_to_an_older_release() {
         let (rels, entry, g) = longshot_after_a_nightly_went();
-        assert_eq!(offered_update(&g, Some(&entry), &rels), None);
+        assert_eq!(offered_update(&g, Some(&entry), &rels, crate::assets::os_now()), None);
     }
 
     #[test]
     fn a_release_out_after_a_deleted_nightly_was_installed_is_offered() {
         let (rels, entry, mut g) = longshot_after_a_nightly_went();
         g.updated_at = released_secs("2026-11-18T00:00:00Z").unwrap() as u64;
-        assert_eq!(offered_update(&g, Some(&entry), &rels).as_deref(), Some("v3.0.0"));
+        assert_eq!(offered_update(&g, Some(&entry), &rels, crate::assets::os_now()).as_deref(), Some("v3.0.0"));
     }
 
     #[test]
@@ -18185,6 +18226,21 @@ mod tests {
         let (entry, rel) = two_regions();
         let got = pick_build(&st, &entry, &rel, "game", None).unwrap();
         assert_eq!((got.os, got.asset.name.as_str()), ("windows", "Game-US-windows.zip"));
+    }
+
+    // Look for My Games doesn't say whose build it brought in, and its file isn't known.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_update_offered_through_proton_is_the_one_that_installs() {
+        let mut lib = installed_file("");
+        lib.settings.proton = true;
+        let g = lib.installed["game"].clone();
+        let st = app_in(&std::env::temp_dir(), lib);
+        let entry = json!({ "id": "game", "systems": ["windows"] });
+        let rel: Release = serde_json::from_value(json!({ "tag_name": "v2.0", "assets": [{ "name": "Game-2.0.zip", "browser_download_url": "" }] })).unwrap();
+        let installs = pick_build(&st, &entry, &rel, "game", None).unwrap();
+        assert_eq!((installs.os, installs.asset.name.as_str()), ("windows", "Game-2.0.zip"));
+        assert!(fits_update(&g, Some(&entry), &rel, os_for(&st, &entry, "game")));
     }
 
     #[test]
