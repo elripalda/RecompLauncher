@@ -12794,11 +12794,13 @@ pub(crate) async fn remake_main(app: &AppHandle, shown: Shown) {
         return;
     }
     wait_for_ui().await;
-    let _ = w.show();
+    show_window(&w);
     if shown == Shown::Minimized {
         let _ = w.minimize();
         return;
     }
+    // Made hidden, it may have had focus before it showed, so no focus event says it's in view now.
+    away(&w.as_ref().window(), false);
     // It was in Big Picture: the new page goes back to it.
     if display::in_big_picture() {
         let _ = w.emit("bigpicture", true);
@@ -12817,6 +12819,16 @@ fn apply_saved_zoom(app: &AppHandle, w: &tauri::WebviewWindow) {
 
 /// The main window is out of sight (minimized, or closed to the tray).
 static AWAY: AtomicBool = AtomicBool::new(false);
+/// The launcher isn't showing its main window: started with the PC, closed to the tray, or a shortcut
+/// started a game without it. Goes by what the launcher itself did, not by focus: a window made hidden
+/// asks for focus all the same, and Windows can say it has it (#1727). A phone's window always shows.
+static HIDDEN: AtomicBool = AtomicBool::new(cfg!(desktop));
+
+/// Shows the main window. Before it shows, so a focus event that comes with it counts.
+fn show_window(w: &tauri::WebviewWindow) {
+    HIDDEN.store(false, Ordering::Relaxed);
+    let _ = w.show();
+}
 
 /// Started at sign-in by the clock, set to start in Big Picture mode: it opens with the window.
 static TV_LATER: AtomicBool = AtomicBool::new(false);
@@ -13279,7 +13291,7 @@ fn show_main(app: &AppHandle) {
         if w.is_minimized().unwrap_or(false) {
             let _ = w.unminimize();
         }
-        let _ = w.show();
+        show_window(&w);
         let _ = w.set_focus();
         // Asked for (tray, quick menu, a game closing): it may have kept focus all along, so no
         // focus event says the player came back.
@@ -13777,11 +13789,11 @@ pub fn run() {
                 }
                 tauri::WindowEvent::Focused(f) => {
                     pads::FOCUSED.store(*f, Ordering::Relaxed);
-                    if *f {
+                    if *f && !HIDDEN.load(Ordering::Relaxed) {
                         // Switching to the launcher during a game gives it the controller again.
                         pads::CAME_BACK.store(true, Ordering::Relaxed);
                         away(w, false);
-                        // However the window came back, a focused window is one the player sees.
+                        // However the window came back, a focused window that isn't hidden is one the player sees.
                         discord::send(discord::Msg::Shown(true));
                     }
                 }
@@ -14206,7 +14218,7 @@ pub fn run() {
                         }
                         #[cfg(target_os = "linux")]
                         sysenv::gpu_check_shown(&handle.state::<App>().dir);
-                        let _ = w.show();
+                        show_window(&w);
                         discord::send(discord::Msg::Shown(true));
                         // Sized while it was still hidden, it counted as out of sight: shown now.
                         if AWAY.swap(false, Ordering::Relaxed) {
