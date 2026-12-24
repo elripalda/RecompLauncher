@@ -1036,6 +1036,13 @@ function shownName(a, id = a.id) {
   if (gameNames && a.game && !isPackPage(a)) return a.game;
   return a._name !== undefined ? a._name : a.name;
 }
+// The pictures the player set for a game: on its Library record, or kept beside the Library for one
+// that isn't installed (Customize from Discover, or uninstalled). A pack's game always has them
+// beside it: its record is only made from the pack's (games.js, expandLib).
+function ownPics(id) {
+  const g = S.library[id];
+  return (g && !g._sub ? g : (S.arts || {})[id]) || {};
+}
 // A cover the player picked for a game (Change Cover) shows instead of the catalog's, and a name
 // they gave it (Rename) instead of its own.
 function applyCover(a, id) {
@@ -1044,8 +1051,7 @@ function applyCover(a, id) {
   const nm = shownName(a, id);
   const native = a._name !== undefined ? a._name : a.name;
   if (nm !== native) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
-  // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
-  const own = S.library[id] || (S.arts || {})[id] || {};
+  const own = ownPics(id);
   // The player's own background or logo (Customize), for this version or every one.
   const shared = (gk && (S.arts || {})[gk]) || {};
   const mine = (k) => own[k + '_file'] || shared[k + '_file'];

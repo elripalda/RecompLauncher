@@ -3451,8 +3451,8 @@ pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art)
     let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
     let game_only = game_names_on(st);
     let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
-    // The player's own pictures are the recomp's, not one of its games'.
-    let own = if pick.is_some() { [None; 3] } else { [g.hero_file.as_ref(), g.cover_file.as_ref(), g.logo_file.as_ref()] };
+    let mine = own_pics(st, &g, pick.as_ref());
+    let own = [mine.hero_file.as_ref(), mine.cover_file.as_ref(), mine.logo_file.as_ref()];
     let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
     let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
     let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
@@ -3498,21 +3498,21 @@ async fn list_icon(st: &App, id: &str, url: &str) -> Option<PathBuf> {
     Some(file).filter(|f| f.is_file())
 }
 
+/// The player's own pictures for a game (Customize). One game of several (`pk`) has a set of its own,
+/// kept beside the Library under the full id its page goes by (an edition's is its game's): the ones
+/// on the recomp are left for the recomp.
+fn own_pics(st: &App, g: &Installed, pk: Option<&GamePick>) -> library::ArtSet {
+    let Some(pk) = pk else { return library::ArtSet::of(g) };
+    let id = games::full(&pk.recomp, games::lead(&pk.game));
+    st.lib.lock().unwrap().arts.get(&id).cloned().unwrap_or_default()
+}
+
 async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
-    // One game of several: its own pictures from the catalog, else the recomp's. The player's own
-    // (Customize) are the recomp's, so they're left for the recomp.
     let sel = game_of(st, id);
     let a = art_entry(st, id, sel.as_ref()).await;
     let game_only = game_art_only(st, id, g, sel.as_ref());
     let url = |kind: &str| catalog::art_url(&a, kind, game_only).to_string();
-    let plain;
-    let g = match &sel {
-        Some(_) => {
-            plain = Installed { cover_file: None, hero_file: None, logo_file: None, icon_file: None, ..g.clone() };
-            &plain
-        }
-        None => g,
-    };
+    let own = own_pics(st, g, sel.as_ref());
     async fn pick(st: &App, own: Option<&PathBuf>, url: &str) -> (Vec<u8>, &'static str) {
         if let Some(f) = own.filter(|f| f.is_file()) {
             let ext = if f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false) { "png" } else { "jpg" };
@@ -3520,14 +3520,14 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
         }
         (fetch_bytes(&st.http, url).await, ext_of(url))
     }
-    let cover = pick(st, g.cover_file.as_ref(), &url("cover")).await;
-    let hero = pick(st, g.hero_file.as_ref(), &url("hero")).await;
-    let logo = pick(st, g.logo_file.as_ref(), &url("logo")).await;
-    let own_look = g.hero_file.iter().chain(&g.logo_file).any(|f| f.is_file());
+    let cover = pick(st, own.cover_file.as_ref(), &url("cover")).await;
+    let hero = pick(st, own.hero_file.as_ref(), &url("hero")).await;
+    let logo = pick(st, own.logo_file.as_ref(), &url("logo")).await;
+    let own_look = own.hero_file.iter().chain(&own.logo_file).any(|f| f.is_file());
     let grid = if own_look { (vec![], "jpg") } else { pick(st, None, &url("grid")).await };
     // The icon: the player's, else the list's (kept in the covers folder), else (Windows) the
     // game's program.
-    let mut icon = g.icon_file.clone().filter(|f| f.is_file());
+    let mut icon = own.icon_file.clone().filter(|f| f.is_file());
     let icon_url = url("icon");
     if icon.is_none() && !icon_url.is_empty() {
         icon = list_icon(st, id, &icon_url).await;
@@ -4962,7 +4962,9 @@ fn start_game_with_monitor_context(
     // The player's own icon (Customize) on the game's window and taskbar button, once its window
     // is up. Looked for a few times, since games take a while to open their window.
     #[cfg(windows)]
-    if let Some(png) = g.icon_file.as_ref().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false)).and_then(|f| std::fs::read(f).ok()) {
+    let own_icon = own_pics(&st, &g, pick.as_ref()).icon_file.or_else(|| g.icon_file.clone());
+    #[cfg(windows)]
+    if let Some(png) = own_icon.as_ref().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false)).and_then(|f| std::fs::read(f).ok()) {
         let dir = if exe.starts_with(&g.path) { g.path.clone() } else { exe.parent().map(Path::to_path_buf).unwrap_or_else(|| g.path.clone()) };
         let (a, idc) = (app.clone(), id.clone());
         std::thread::spawn(move || {
@@ -17514,6 +17516,40 @@ mod tests {
         let pick = game_of(&st, "g--one").unwrap();
         assert!(game_art_only(&st, "g--one", &g, Some(&pick)), "a pack's game");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // The picture a slow start shows for `id`, in a pack of two games: the player picked a cover for
+    // the pack and one for its game `one`.
+    fn starting_picture(name: &str, id: &str) -> String {
+        let (d, st) = one_game(name);
+        let file = r#"{ "format": 1, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] }"#;
+        std::fs::write(d.join("g").join("recomplauncher.json"), file).unwrap();
+        for cover in ["pack.jpg", "one.jpg"] {
+            std::fs::write(d.join(cover), b"cover").unwrap();
+        }
+        {
+            let mut l = st.lib.lock().unwrap();
+            l.arts.insert("g--one".into(), library::ArtSet { cover_file: Some(d.join("one.jpg")), ..Default::default() });
+            l.installed.get_mut("g").unwrap().cover_file = Some(d.join("pack.jpg"));
+        }
+        let (_, art) = name_and_art_here(&st, id);
+        let _ = std::fs::remove_dir_all(&d);
+        art.picture.replace(&format!("{}{}", d.display(), std::path::MAIN_SEPARATOR), "")
+    }
+
+    #[test]
+    fn a_packs_game_uses_the_picture_the_player_picked_for_it() {
+        assert_eq!(starting_picture("pack-own-cover", "g--one"), "one.jpg");
+    }
+
+    #[test]
+    fn a_packs_game_without_a_picture_of_its_own_doesnt_take_the_packs() {
+        assert_eq!(starting_picture("pack-no-cover", "g--two"), "");
+    }
+
+    #[test]
+    fn a_pack_uses_the_picture_picked_for_the_pack() {
+        assert_eq!(starting_picture("pack-cover", "g"), "pack.jpg");
     }
 
     // A shortcut straight to the game starts it the way Play does: the project's command while
