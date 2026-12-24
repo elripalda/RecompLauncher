@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// One file read whole, as it was then.
@@ -812,11 +812,13 @@ fn add_play_history(g: &mut Installed, history: PlayHistory) {
 
 /// The start of the id an app the player added from the phone's own apps has in the Library
 /// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
+#[cfg(any(target_os = "android", test))]
 pub const ANDROID_OWN: &str = "android:";
 
 /// A game of the Library that's an Android app, and which install of it: when (`updated_at`) and from
 /// which file (`asset`) its record says. The time alone counts in seconds, and a game only found on
 /// the device can be installed by the launcher in that same second: it has no file until then.
+#[cfg(any(target_os = "android", test))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AndroidGame {
     pub id: String,
@@ -825,6 +827,7 @@ pub struct AndroidGame {
     asset: String,
 }
 
+#[cfg(any(target_os = "android", test))]
 impl Library {
     /// The Library's Android games: those on the website's list (`listed`: package and id of each
     /// one there), and the apps the player added themselves.
@@ -840,7 +843,7 @@ impl Library {
     /// finished installing in between, for the first time or again, is missing from it but not gone
     /// (#1366). So one only goes when it's still the install that was asked about, and stays while
     /// it's `installing`.
-    pub fn forget_uninstalled(&mut self, asked: &[AndroidGame], on_device: &HashMap<String, i64>, installing: impl Fn(&str) -> bool) -> Vec<Installed> {
+    pub fn forget_uninstalled(&mut self, asked: &[AndroidGame], on_device: &std::collections::HashMap<String, i64>, installing: impl Fn(&str) -> bool) -> Vec<Installed> {
         let mut gone = vec![];
         for a in asked {
             let same = self.installed.get(&a.id).is_some_and(|g| g.updated_at == a.updated_at && g.asset == a.asset);
@@ -851,7 +854,9 @@ impl Library {
         }
         gone
     }
+}
 
+impl Library {
     pub fn resolve_project_id(&self, id: &str) -> String {
         if self.installed.contains_key(id) { return id.to_string(); }
         self.project_aliases.get(id).filter(|new| self.installed.contains_key(*new)).cloned().unwrap_or_else(|| id.to_string())
