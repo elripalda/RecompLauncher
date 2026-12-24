@@ -246,6 +246,8 @@ test('a file it goes on with as something else isn\'t why it stopped', async () 
     'harbor.bin is not a disc image, loading it directly in failsafe mode',
     'Loading harbor.bin failed, trying it as a folder (last error: 2)',
     'This disc is not the version this port is built for (loading it as is)',
+    'Cannot open game.iso (loading as is)',
+    'Cannot open game.iso (trying as a folder)',
   ]) {
     const html = await crashWindow([line]);
     for (const said of [WRONG_DISC, WRONG_COPY, 'part of your copy of the game']) assert.ok(!html.includes(said), line);
@@ -258,6 +260,8 @@ test('a file is still named when reading it as something is what failed after a 
     'ERROR - Reading as disc image failed: game.iso not found',
     'Cannot open game.iso - failed loading as a disc image',
     'Cannot open game.iso, error reading as a disc image',
+    'Cannot open game.iso, unexpected error reading as a disc image',
+    'Cannot open game.iso (reading as a disc image)',
   ]) assert.ok((await crashWindow([line])).includes('It couldn\'t find game.iso, part of your copy of the game.'), line);
 });
 
@@ -275,6 +279,13 @@ test('a wrong disc the game says it skips isn\'t why it stopped', async () => {
     'D:\\Roms\\other.iso: not the right disc, ignoring it',
   ]) assert.ok(!(await crashWindow([line])).includes(WRONG_DISC), line);
   assert.ok((await crashWindow(['other.iso: wrong disc, skipping', 'harbor.iso: wrong disc'])).includes(WRONG_DISC));
+});
+
+test('a folder named Ignored or Skipped doesn\'t hide the wrong disc in it', async () => {
+  for (const line of [
+    'D:\\Roms\\Ignored\\game.iso: wrong disc',
+    'skipped/game.iso: not the right disc',
+  ]) assert.ok((await crashWindow([line])).includes(WRONG_DISC), line);
 });
 
 test('a mod, a shader, a setting, a save by any name or a file it writes isn\'t part of the copy', async () => {
