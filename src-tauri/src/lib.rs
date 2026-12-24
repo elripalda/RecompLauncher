@@ -3661,7 +3661,7 @@ async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<S
     let n = steam_sync::add_game(&busy, steam, &st.dir, &want, art, icon).inspect_err(|e| trail::note(format!("Add to Steam ({id}): {e}")))?;
     trail::note(format!("Add to Steam ({id}): written for {n} account(s) in {}{}", dirs::home_dir().and_then(|h| steam.strip_prefix(h).ok().map(|r| format!("~/{}", r.display()))).unwrap_or_else(|| steam.display().to_string()), if was_running { "" } else { " (Steam was closed)" }));
     if was_running {
-        shortcuts::start_steam(steam);
+        shortcuts::start_steam(steam).await;
     }
     Ok(format!("added:{n}"))
 }
@@ -3704,7 +3704,7 @@ async fn launcher_in_steam(steam: &Path, restart: bool) -> Res<String> {
     let n = shortcuts::launcher_to_steam(steam, &art)?;
     trail::note(format!("Add to Steam (launcher): written for {n} account(s)"));
     if was_running {
-        shortcuts::start_steam(steam);
+        shortcuts::start_steam(steam).await;
     }
     Ok(format!("added:{n}"))
 }

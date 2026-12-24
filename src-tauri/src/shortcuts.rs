@@ -709,7 +709,9 @@ pub async fn close_steam(steam: &Path) -> Result<(), Error> {
     Err(Error::Msg("Steam didn't close. Close it yourself, then try again.".into()))
 }
 
-pub fn start_steam(steam: &Path) {
+/// Starts Steam, and waits until it counts as open: whoever waits for a turn at its files looks at that
+/// next (steam_sync::Busy), and in the Flatpak it takes Steam some seconds.
+pub async fn start_steam(steam: &Path) {
     #[cfg(windows)]
     {
         let mut c = std::process::Command::new(steam_exe(steam));
@@ -722,6 +724,17 @@ pub fn start_steam(steam: &Path) {
     }
     #[cfg(not(windows))]
     spawn_steam(steam, &[], "steam://open/main");
+    until_steam_is_open().await;
+}
+
+/// Not for good: Steam may not start at all.
+pub async fn until_steam_is_open() {
+    for _ in 0..60 {
+        if steam_running() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
 }
 
 /// The AppImage a game's launch script starts, when Steam starts games through one.

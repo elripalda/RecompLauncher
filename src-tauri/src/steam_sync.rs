@@ -537,7 +537,7 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
         }
     }
     if was_running {
-        shortcuts::start_steam(&steam);
+        shortcuts::start_steam(&steam).await;
     }
     if let Some(e) = failed {
         trail::note(format!("Steam remove all: {e}"));
@@ -622,7 +622,7 @@ async fn sync(st: &App, restart: bool) -> Res<String> {
         }
     }
     if was_running {
-        shortcuts::start_steam(&steam);
+        shortcuts::start_steam(&steam).await;
     }
     if let Some(e) = failed {
         trail::note(format!("Steam sync: {e}"));
@@ -1031,6 +1031,15 @@ mod tests {
         assert!(!list.exists());
         assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_started_steam_is_waited_for_until_it_counts_as_open() {
+        shortcuts::STEAM_OPEN.set(Some(false));
+        let mut opening = Box::pin(shortcuts::until_steam_is_open());
+        assert!(futures_util::poll!(&mut opening).is_pending());
+        shortcuts::STEAM_OPEN.set(Some(true));
+        opening.await;
     }
 
     #[tokio::test]
