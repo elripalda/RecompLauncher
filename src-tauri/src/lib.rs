@@ -7007,9 +7007,23 @@ fn fresh_install_skips(ui: &mut Value, id: &str) -> bool {
 }
 
 /// Who sets up a game the player brought into the Library from a folder: it's new here, so Easy
-/// Setup off goes for it like for one they install.
-pub(crate) fn brought_in_mode(ui: &mut Value, id: &str) -> library::SetupMode {
-    if fresh_install_skips(ui, id) { library::SetupMode::Own } else { library::SetupMode::Easy }
+/// Setup off goes for it like for one they install. Its tick stays on the list until the game is
+/// here to stay (drop_skip_ticks): one whose AppImage won't unpack leaves again, and the next try
+/// needs the tick.
+pub(crate) fn brought_in_mode(ui: &Value, id: &str) -> library::SetupMode {
+    if easy_skipped(ui, id) { library::SetupMode::Own } else { library::SetupMode::Easy }
+}
+
+/// Games brought in that are here to stay: each has its Skip Easy Setup tick as its own mode now,
+/// so the tick leaves the list.
+pub(crate) fn drop_skip_ticks(st: &App, ids: &[String]) {
+    let taken = {
+        let mut l = st.lib.lock().unwrap();
+        ids.iter().filter(|id| take_skip_choice(&mut l.settings.ui, id)).count()
+    };
+    if taken > 0 {
+        st.save();
+    }
 }
 
 /// The player sets this game up their own way (Skip Easy Setup): its own mode once installed, or
