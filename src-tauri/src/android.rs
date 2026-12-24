@@ -195,7 +195,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let repo = str_of(&entry, "repo").to_string();
     let listed = str_of(&entry, "tag").to_string();
     let tag = want.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| listed.clone());
-    // One the player went back to stays until they pick another: no update is offered over it.
+    // Another release than the list's, picked in Updates.
     let picked = !crate::same_tag(&tag, &listed);
     let pattern = entry.get("assets").and_then(|a| a.get("android")).and_then(Value::as_str).unwrap_or("").to_string();
     if pattern.is_empty() {
@@ -267,13 +267,15 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let folder = lib_dir.join(library::folder_name(id));
     let _ = std::fs::create_dir_all(&folder);
     let now = library::now();
+    // One the player picked stays until they pick another: no update is offered over it.
+    let pinned = crate::picked_on_android(&tag, &listed, prev.as_ref());
     let rec = Installed {
         id: id.into(),
         name: str_of(&entry, "name").into(),
         repo,
         version: if picked { tag.trim_start_matches(['v', 'V']).to_string() } else { str_of(&entry, "version").into() },
         tag,
-        pinned: picked,
+        pinned,
         path: folder,
         asset: asset.name.clone(),
         size: asset.size,
