@@ -11194,11 +11194,10 @@ async function crashModal(p) {
   // resident"): the error is the line before them. A memory commit that failed is a cause and stays.
   const memoryFigures = /\bFATAL: memory: (?:this )?process \d+ (?:MiB|MB)\b/;
   const fatalLines = (String((log && log[1]) || '').match(/^.*\bFATAL:[ \t]*\S.*$/gm) || []).filter((l) => !memoryFigures.test(l));
-  // The game's own last error: the last line in the end of its log that's marked as one ("[ERROR] …",
-  // "error: …", "<Critical> …", "[crash] …"), or else its very last line, when that says something
-  // went wrong ("Cannot open disc: …"). Not what Proton and Wine print on every start, a line that
-  // only says it crashed, one the game carried on after (in that line or the next), a warning or a
-  // count of none ("0 failed to build", "0.0 refused", "failed 0").
+  // The game's own last error: the last line in the end of its log that's marked as one, or else its
+  // very last line, when that says something went wrong ("Cannot open disc: …"). Not one that says
+  // nothing about why it stopped: what Proton and Wine print on every start, "The game crashed", a
+  // warning, a count of none, or an error the game carried on after (in that line or the next).
   const MARKED = /(?:^|[\s[<|(])(?:ERROR|CRITICAL|STOP)(?=[\]>|):\s])|\[(?:error|critical)\]|<(?:Error|Critical)>|(?:^|[\s:])[Ee]rror: |\[crash\] [A-Z]|\bpanicked at\b/;
   const WENT_WRONG = /\b(?:cannot|can't|couldn't|could not|failed|unable to|not found|missing|unsupported|not supported|invalid|refused|required|overflowed)\b|\bno [\w' -]{1,40} (?:given|provided|specified|selected)\b/i;
   // Runtimes write a line's level in many ways: "[warning]", "[WARN ]", "<Warning>", "WARN game: ",
@@ -11206,19 +11205,14 @@ async function crashModal(p) {
   const WARNING = [/[[<]warn(?:ing)? *[\]>]|(?:^|[\]>):\d] ?)warn(?:ing)?: /i, /(?:^|\s)WARN(?:ING)?(?=[:\s])/];
   const JUST_INFO = [/[[<](?:info|debug|trace|log) *[\]>]|(?:^|[\]>):\d] ?)(?:info|debug|trace): /i, /(?:^|\s)(?:INFO|DEBUG|TRACE)(?=[:\s])/];
   const hasLevel = (level, l) => level.some((r) => r.test(l));
-  // A 0 after a word names something ("worker 0 failed to start"), unless another count goes before
-  // that word ("579 built 0 failed"), or it's a word like "with", "shaders" or "loaded".
-  const COUNT_OF_NONE = /(?:(?<![^\s([,]|[a-z] )|\b(?:and|with|but|had|were|found|\w*(?:[a-rt-z]s|ed)) |(?:^|[\s(])\d+ \w+ )0(?:\.0+)? (?:of \d+ )?(?:\w+ )?(?:failed|missing|invalid|refused|unsupported|not found)\b|\b(?:failed|missing|invalid|refused)[:=]? ?0(?:\.0+)?(?![\w.])/i;
+  // "0 failed to build", "0.0 refused", "failed 0": nothing went wrong.
+  const COUNT_OF_NONE = /\b0(?:\.0+)? (?:\w+ ){0,3}(?:failed|missing|invalid|refused)\b|\b(?:failed|missing|invalid|refused)[:=]? ?0(?:\.0+)?(?![\w.])/i;
   const PROTON_LINE = /^(?:Proton(?:Fixes)?\b|[0-9a-f]{4}:(?:err|warn|fixme):|\([\w.-]+:\d+\): [\w-]+-WARNING)/i;
   // Nothing but a time, a level or a name with a colon goes before it: "Audio device lost; game
   // crashed" says why.
   const ONLY_CRASHED = /\[crash\] [^,;]{0,60}\b(?:crashed|because of an error)$|(?:^|[\]>)] ?|\d |\b(?:error|critical|fatal|warn|info) )(?:\S{1,100}: +){0,3}(?:(?:the|your|this) )?(?:game|program|app|application|process) (?:has )?(?:crashed|stopped|closed|quit|exited)(?: unexpectedly| because of an error)?[.!]?$/i;
   const lastLines = String((log && log[1]) || '').split('\n').map((l) => l.trim().slice(0, 2000)).filter((l) => /[a-z]/i.test(l) && !PROTON_LINE.test(l) && !ONLY_CRASHED.test(l)).slice(-8);
-  const USED_DEFAULTS = /(?:^|[;:,.(\]-] ?|\b(?:now|instead) )using (?:the |its |built-in )?defaults?\b(?!\.\w)/i;
-  // "loading fallback" and "fallback shader loaded" say the game went on. Not where the fallback is
-  // what failed: "failed to load fallback texture", "fallback renderer failed", "no fallback font".
-  const FALLBACK_FAILED = /\b(?:cannot|can't|couldn't|could not|failed to|unable to|no) (?:[a-z]+ )?(?:(?:the|a|its|any) )?fallback\b(?! to\b)|\bfallback(?:\.\w+)? (?:(?!(?:for|on|after|if|when)\b)[\w.-]+ )?(?:(?:is|was|has|also) )?(?:failed|missing|not found)\b(?!\.\w)/gi;
-  const wentOn = (l) => CARRIES_ON.test(l) || USED_DEFAULTS.test(l) || CARRIED_ON.test(l.replace(FALLBACK_FAILED, ''));
+  const wentOn = (l) => CARRIES_ON.test(l) || CARRIED_ON.test(l);
   const isError = (l, i) => !hasLevel(WARNING, l) && !COUNT_OF_NONE.test(l) && !wentOn(l) && !wentOn(lastLines[i + 1] || '');
   const markedLine = lastLines.filter((l, i) => MARKED.test(l) && isError(l, i)).pop();
   const lastLine = lastLines[lastLines.length - 1] || '';
