@@ -22,14 +22,17 @@ const REFUSED = 'CONVERT|That\'s a compressed .rvz image, and this recomp reads 
 const SAID = /That&#39;s a compressed \.rvz image, and this recomp reads plain \.iso files\./;
 const settle = () => new Promise((done) => setTimeout(done, 5));
 
+// How the core refuses something because of the player's copy (SetupFail in lib.rs).
+const badCopy = (message) => ({ message, bad_copy: true });
+
 // Big Picture's setup screen, after Set Up with /games/Hopper.rvz. `says`: what setup answers for a
-// path (nothing: it runs). `plan`: where the plain copy goes.
+// path (nothing: it runs), blaming the copy. `plan`: where the plain copy goes.
 async function screen({ says = { '/games/Hopper.rvz': REFUSED }, plan = {} } = {}) {
   const w = { calls: [], hears: {}, html: '', closed: false };
   const answers = {
     convert_plan: () => Object.assign({ dest: '/games/Hopper.iso', size: 4000, exists: false }, plan),
     convert_copy: () => new Promise((done, stop) => { Object.assign(w, { made: done, stopped: stop }); }),
-    setup_copy: ({ path }) => { if (says[path]) throw new Error(says[path]); },
+    setup_copy: ({ path }) => { if (says[path]) throw badCopy(says[path]); },
   };
   const invoke = async (cmd, args) => {
     w.calls.push([cmd, args && args.path]);
@@ -125,10 +128,21 @@ test('Stop goes back to the steps', async () => {
 test('a plain copy that can\'t be made says why, and another copy can be chosen', async () => {
   const w = await screen();
   await w.press('Make a Plain Copy');
-  w.stopped(new Error('The plain copy needs about 4.4 GB free on that drive, and it has 1.0 GB.'));
+  w.stopped(badCopy('The compressed image is cut short.'));
+  await settle();
+  assert.match(w.html, /The compressed image is cut short\./);
+  await w.press('Try another copy');
+  assert.equal(w.stage(), 'steps');
+});
+
+test('a plain copy there\'s no room for isn\'t the copy\'s fault', async () => {
+  const w = await screen();
+  await w.press('Make a Plain Copy');
+  w.stopped({ message: 'The plain copy needs about 4.4 GB free on that drive, and it has 1.0 GB.', bad_copy: false });
   await settle();
   assert.match(w.html, /The plain copy needs about 4\.4 GB free/);
-  await w.press('Try another copy');
+  assert.equal(w.button('Try another copy'), null);
+  await w.press('Try Again');
   assert.equal(w.stage(), 'steps');
 });
 

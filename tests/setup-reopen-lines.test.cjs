@@ -99,12 +99,34 @@ test('Finish the Update opened again mid-build: the same lines', () => {
   });
 });
 
-test('Big Picture opened again mid-build: the copy and the finished steps, the same way', async () => {
-  const tv = read('ui/tv.js');
+// Try Again after a failure goes back to the steps with what the window has (SU.named), so that has
+// to be this game's copy, not the one from a window opened for another game in between.
+test('opened again after another game\'s window: it has this setup\'s copy', async () => {
   const c = reopen(translating);
+  c.SU.named = { at: 1, copy: 'D:\\Games\\Other.iso' };
+  await c.setupModal('poko-game');
+  assert.equal(c.SU.named.copy, 'D:\\Games\\Pokopia.nup');
+});
+
+// The real tvSetup, opened on the same running setup.
+function reopenTv(job) {
+  const tv = read('ui/tv.js');
+  const c = reopen(job);
   Object.assign(c, { TV: {}, tsDraw() {}, sfx() {} });
   const src = [tv.match(/^ {2}const TS = [^\n]*/m)[0], tv.match(/^ {2}async function tvSetup\(id\) \{[^]*?^ {2}}/m)[0]].join('\n');
   vm.runInContext(`${src}\nthis.TS = TS; this.tvSetup = tvSetup;`, c);
+  return c;
+}
+
+test('Big Picture opened again after another game\'s setup: it has this setup\'s copy', async () => {
+  const c = reopenTv(translating);
+  c.TS.named = { at: 1, copy: 'D:\\Games\\Other.iso' };
+  await c.tvSetup('poko-game');
+  assert.equal(c.TS.named.copy, 'D:\\Games\\Pokopia.nup');
+});
+
+test('Big Picture opened again mid-build: the copy and the finished steps, the same way', async () => {
+  const c = reopenTv(translating);
   await c.tvSetup('poko-game');
   assert.equal(c.TS.path, 'D:\\Games\\Pokopia.nup');
   assert.equal(c.TS.steps.verify.text, 'Files selected.');
