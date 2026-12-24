@@ -2856,7 +2856,7 @@
  "That's a program from Windows or another app, not this game's. Choose the game's own program.": "Това е програма на Windows или друго приложение. Избери програмата на самата игра.",
  "That's a program, not your copy of the game. Pick the game file itself.": "Това е програма. Избери файла на самата игра.",
  "That's a title update for the game, not the game itself.": "Това е обновление за играта. Избери самата игра.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "Това е AppImage, а под Linux стартерът пуска игри само от обикновена папка. Използвай „Добави рекомпилациите си“, за да го разархивираш в библиотеката с рекомпилации.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "Това е AppImage, а под Linux стартерът пуска игри само от обикновена папка. Използвай „Настройки“ → „Добави игрите си“, за да го разархивираш в библиотеката с рекомпилации.",
  "That's downloading already.": "Изтеглянето вече е в ход.",
  "That's inside the launcher's own folder. Pick a folder of yours, on any drive.": "Това е в папката на стартера. Избери своя папка на диск по твой избор.",
  "That's not a Windows program": "Това не е програма за Windows",

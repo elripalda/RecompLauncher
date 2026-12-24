@@ -1307,7 +1307,7 @@
  "That mod isn't on Thunderstore anymore.": "這個模組已不在 Thunderstore 上。",
  "That mod's download isn't on Thunderstore.": "這個模組的下載檔案不在 Thunderstore 上。",
  "That save is back in place.": "已還原該存檔。",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "這是 AppImage，而在 Linux 上啟動器只從一般資料夾執行遊戲。透過「匯入您的重新編譯遊戲」加入它，它就會解開到您的重新編譯遊戲收藏庫。",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "這是 AppImage，而在 Linux 上啟動器只從一般資料夾執行遊戲。在「設定」→「匯入您的遊戲」中加入它，它就會解開到您的重新編譯遊戲收藏庫。",
  "That's not a Windows program": "這不是 Windows 程式",
  "That's your local build. Take it out of the Library first to install the release.": "這是您的本機組建。若要安裝正式版本，請先將它從收藏庫移除。",
  "The launcher doesn't know where this game saves": "啟動器不知道這個遊戲的存檔位置",

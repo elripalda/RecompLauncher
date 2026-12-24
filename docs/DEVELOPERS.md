@@ -358,8 +358,8 @@ So your AppImage is, for the launcher, a way to ship a folder. It has to run fro
 - A file named like an AppImage that isn't one (a start script you keep under an older name, say)
   stays a plain file: it isn't unpacked, and Play never takes it for the game's AppImage. A
   download that is itself such a file isn't installed: the release's tarball is, when it has one.
-- An AppImage a player already has comes in the same way: Bring Your Recomps unpacks it into their
-  Recomp Library and leaves their file where it is.
+- An AppImage a player already has comes in the same way: Settings > Bring Your Games unpacks it into
+  their Recomp Library and leaves their file where it is.
 
 Use the AppImage's filename in `start.program`, for example:
 

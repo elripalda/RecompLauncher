@@ -1307,7 +1307,7 @@
  "That mod isn't on Thunderstore anymore.": "그 모드는 더 이상 Thunderstore에 없습니다.",
  "That mod's download isn't on Thunderstore.": "그 모드의 다운로드가 Thunderstore에 없습니다.",
  "That save is back in place.": "저장 데이터를 되돌렸습니다.",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "AppImage 파일입니다. Linux에서 런처는 일반 폴더에서만 게임을 실행합니다. 내 리컴프 가져오기로 추가하면 리컴프 라이브러리에 풀립니다.",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "AppImage 파일입니다. Linux에서 런처는 일반 폴더에서만 게임을 실행합니다. 설정 → 게임 가져오기에서 추가하면 리컴프 라이브러리에 풀립니다.",
  "That's not a Windows program": "Windows 프로그램이 아닙니다",
  "That's your local build. Take it out of the Library first to install the release.": "내 로컬 빌드입니다. 릴리스를 설치하려면 먼저 라이브러리에서 빼세요.",
  "The launcher doesn't know where this game saves": "런처가 이 게임의 저장 위치를 모릅니다",

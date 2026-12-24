@@ -1307,7 +1307,7 @@
  "That mod isn't on Thunderstore anymore.": "その MOD はもう Thunderstore にありません。",
  "That mod's download isn't on Thunderstore.": "その MOD のダウンロードは Thunderstore にありません。",
  "That save is back in place.": "セーブデータを元に戻しました。",
- "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Bring Your Recomps, and it's unpacked into your Recomp Library.": "これは AppImage です。Linux ではランチャーは通常のフォルダーからのみゲームを起動します。「お持ちのリコンパイル版を取り込む」で追加すると、リコンパイル版ライブラリへ展開されます。",
+ "That's an AppImage, and on Linux the launcher plays games only from a plain folder. Bring it in with Settings → Bring Your Games, and it's unpacked into your Recomp Library.": "これは AppImage です。Linux ではランチャーは通常のフォルダーからのみゲームを起動します。「設定」→「ゲームを取り込む」で追加すると、リコンパイル版ライブラリへ展開されます。",
  "That's not a Windows program": "Windows のプログラムではありません",
  "That's your local build. Take it out of the Library first to install the release.": "これはローカルビルドです。リリース版をインストールするには、先にライブラリから外してください。",
  "The launcher doesn't know where this game saves": "このゲームのセーブ先がランチャーにはわかりません",
