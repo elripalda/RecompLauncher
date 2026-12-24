@@ -555,10 +555,10 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
 /// Add to Steam could otherwise write over each other.
 static BUSY: AtomicBool = AtomicBool::new(false);
 
-pub struct Busy;
+pub struct Busy(());
 impl Busy {
     fn take() -> Option<Busy> {
-        BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Busy)
+        BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Busy(()))
     }
 
     /// Wait for whoever is writing right now, most often the sync's timer.
@@ -656,12 +656,13 @@ pub fn want_for(data: &Path, id: &str, name: &str) -> Want {
 /// Add to Steam (Steam already closed): written through the sync's own steps, so the game lands in
 /// the RecompLauncher collection, turning Keep Steam in Sync on later finds it already there (no
 /// second entry), and the sync takes it out again once it's uninstalled. The accounts written for.
-pub async fn add_game(steam: &Path, data: &Path, want: &Want, art: Vec<(&'static str, Vec<u8>, &'static str)>, icon: String) -> Result<usize, Error> {
+/// `_busy`: the caller's turn, taken before it looked whether Steam was open. Not taken here: it
+/// would wait for its own caller.
+pub fn add_game(_busy: &Busy, steam: &Path, data: &Path, want: &Want, art: Vec<(&'static str, Vec<u8>, &'static str)>, icon: String) -> Result<usize, Error> {
     let users = shortcuts::steam_users(steam);
     if users.is_empty() {
         return Err(Error::Msg("Sign in to Steam once on this PC first.".into()));
     }
-    let _busy = Busy::wait().await?;
     let accts: Vec<Account> = users.iter().filter_map(|u| account_with(u, data, &|mine| plan_one(mine, want))).collect();
     if accts.is_empty() {
         return Err(Error::Msg("Steam's list of non-Steam games has something in it the launcher can't read, so it left it as it is. Add the game from Steam instead: Add a Game, then Add a Non-Steam Game.".into()));
@@ -981,25 +982,65 @@ mod tests {
         assert!(all_of_ours(&entries(Some(bytes.as_slice())).unwrap(), &|_| None, true).is_empty());
     }
 
-    #[tokio::test]
-    async fn the_launcher_goes_in_steam_only_once_a_sync_is_done() {
-        let d = std::env::temp_dir().join(format!("rl-steam-one-writer-{}", std::process::id()));
+    /// A Steam folder with one account in it, and that account's list of games (not made yet).
+    fn steam_folder(name: &str) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("rl-steam-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         let cfg = d.join("userdata/11/config");
         fs::create_dir_all(&cfg).unwrap();
-        let list = cfg.join("shortcuts.vdf");
-        let syncing = Busy::take().unwrap();
+        (d, cfg.join("shortcuts.vdf"))
+    }
+
+    /// A launcher with one installed game, `banjo`.
+    fn launcher_with_a_game(d: &Path) -> App {
+        // The website's list is on disk already, so it isn't asked for.
+        fs::create_dir_all(d.join("cache")).unwrap();
+        fs::write(d.join("cache/pc-catalog.json"), r#"{ "apps": [] }"#).unwrap();
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert("banjo".into(), Installed { id: "banjo".into(), name: "Banjo".into(), path: d.join("banjo"), ..Default::default() });
+        crate::tests::app_in(d, lib)
+    }
+
+    #[tokio::test]
+    async fn the_launcher_goes_in_steam_only_once_a_sync_is_done() {
+        let (d, list) = steam_folder("one-writer");
+        shortcuts::STEAM_OPEN.set(Some(false));
+        let syncing = Busy::wait().await.unwrap();
         let mut adding = Box::pin(crate::launcher_in_steam(&d, false));
         assert!(futures_util::poll!(&mut adding).is_pending());
         assert!(!list.exists());
         drop(syncing);
-        let said = adding.await.unwrap();
-        // With Steam open on this PC, it asks before closing it and writes nothing yet.
-        if !shortcuts::steam_running() {
-            assert_eq!(said, "added:1");
-            assert!(list.is_file());
-        }
-        assert!(Busy::take().is_some(), "the next one gets its turn");
+        assert_eq!(adding.await.unwrap(), "added:1");
+        assert!(list.is_file());
+        assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_game_is_not_written_into_a_steam_the_sync_opened_again() {
+        let (d, list) = steam_folder("opened-again");
+        let st = launcher_with_a_game(&d);
+        // A sync closed Steam for a moment, and opens it again when it's done.
+        let syncing = Busy::wait().await.unwrap();
+        shortcuts::STEAM_OPEN.set(Some(false));
+        let mut adding = Box::pin(crate::game_in_steam(&st, &d, "banjo", false));
+        assert!(futures_util::poll!(&mut adding).is_pending());
+        shortcuts::STEAM_OPEN.set(Some(true));
+        drop(syncing);
+        assert_eq!(adding.await.unwrap(), "steam_running", "the player is asked first");
+        assert!(!list.exists());
+        assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_game_goes_in_steam_in_one_turn() {
+        let (d, list) = steam_folder("game-added");
+        let st = launcher_with_a_game(&d);
+        shortcuts::STEAM_OPEN.set(Some(false));
+        assert_eq!(crate::game_in_steam(&st, &d, "banjo", false).await.unwrap(), "added:1");
+        assert_eq!(entries(Some(&fs::read(&list).unwrap())).unwrap()[0].1.str("AppName"), "Banjo");
+        assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
         let _ = fs::remove_dir_all(&d);
     }
 

@@ -478,7 +478,17 @@ pub fn steam_users(steam: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests say themselves whether Steam is open: it may really be, on the PC they run on.
+    pub static STEAM_OPEN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 pub fn steam_running() -> bool {
+    #[cfg(test)]
+    if let Some(open) = STEAM_OPEN.with(|c| c.get()) {
+        return open;
+    }
     #[cfg(windows)]
     {
         crate::win::is_running("steam.exe")
