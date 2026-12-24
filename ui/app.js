@@ -4301,7 +4301,8 @@ function copyFormats(id) {
   const a = byId(id) || { id };
   const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : {};
   const folder = su.kind === 'folder' || su.kind === 'iso_or_folder';
-  // Named by the project: those and only those, the same types its picker offers (copyPickOpts).
+  // Named by the project: those and only those. Its picker offers them too, with the archives and
+  // compressed images setup makes one of them out of (copyPickOpts).
   const declared = inputCopyExts(id);
   if (declared.length) return { type: declared.every((e) => DISC_SHOWN.includes(e)) ? 'disc' : 'file', exts: declared, folder };
   const own = extsFor(a.origin);
@@ -4347,10 +4348,20 @@ function inputCopyExts(id) {
 }
 function copyPickOpts(id) {
   const a = byId(id) || { id };
-  // The file types the project's own file names for the copy, and only those: setup takes no
-  // other file for its named inputs, so All files would only lead to a refusal later.
+  // The file types the project's own file names for the copy, and what setup makes one of them out
+  // of (take_pick in lib.rs): it unpacks an archive, and offers a plain copy of a compressed disc
+  // image. It takes no other file, so All files would only lead to a refusal later.
   const declared = inputCopyExts(id);
-  if (declared.length) return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: t('Your copy of the game'), extensions: declared }] };
+  if (declared.length) {
+    const archives = ['zip', '7z', 'rar'];
+    // A game that only takes archives reads them itself: another kind has nothing for it inside.
+    const unpacked = declared.every((e) => archives.includes(e)) ? [] : archives;
+    // A CD's plain copy is a .cue, any other disc's an .iso (convert.rs).
+    const cd = declared.includes('cue') ? ['chd'] : [];
+    const madePlain = declared.includes('iso') ? ['rvz', 'wia', 'gcz', 'wbfs', 'chd', 'cso', 'zso'] : cd;
+    const extensions = [...new Set([...declared, ...unpacked, ...madePlain])];
+    return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: t('Your copy of the game'), extensions }] };
+  }
   // A console with files of its own (cartridge ROMs, Switch games, Amiga disks): those.
   const own = extsFor(a.origin);
   if (own) return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: tf('{console} files', { console: originName(a.origin) }), extensions: own }, { name: t('All files'), extensions: ['*'] }] };
