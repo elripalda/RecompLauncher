@@ -5,7 +5,7 @@
 
 use crate::catalog::{self, Release};
 use crate::install::{self, Progress};
-use crate::library::{self, Installed};
+use crate::library::{self, Installed, ANDROID_OWN as OWN};
 use crate::{str_of, App, Error, Res};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -439,8 +439,10 @@ pub fn sync(st: &App) -> bool {
     let cat = list_on_disk(st);
     let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
     let by_pkg: HashMap<String, &Value> = apps.iter().filter_map(|e| Some((str_of(e, "android_package").to_string(), *e)).filter(|(p, _)| !p.is_empty())).collect();
+    // Looked up before Android is asked: only one of these can be gone when Android doesn't name it.
+    let asked = st.lib.lock().unwrap().android_games(by_pkg.iter().map(|(pkg, e)| (pkg.as_str(), str_of(e, "id"))));
     // Apps the player added themselves (Bring Your Own Recomps) leave the Library when they're gone too.
-    let own: Vec<String> = st.lib.lock().unwrap().installed.keys().filter_map(|k| k.strip_prefix(OWN).map(str::to_string)).collect();
+    let own: Vec<String> = asked.iter().filter(|g| g.id.starts_with(OWN)).map(|g| g.pkg.clone()).collect();
     let mut pkgs: Vec<String> = by_pkg.keys().cloned().collect();
     pkgs.extend(own.iter().cloned());
     if pkgs.is_empty() {
@@ -453,15 +455,13 @@ pub fn sync(st: &App) -> bool {
         return false;
     };
     find_doors(&by_pkg, &own, &on_device);
-    let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
-    let in_library: Vec<String> = {
-        let l = st.lib.lock().unwrap();
-        let games = by_pkg.iter().filter(|(_, e)| l.installed.contains_key(str_of(e, "id")));
-        games.map(|(pkg, _)| pkg.clone()).chain(own.iter().cloned()).collect()
-    };
-    let gone = catalog::android_gone(&in_library, &on_device, installed);
     let mut l = st.lib.lock().unwrap();
+    let gone = l.forget_uninstalled(&asked, &on_device, |id| st.jobs.lock().unwrap().contains_key(id));
+    for g in &gone {
+        remove_folder(&g.path);
+    }
+    let mut changed = !gone.is_empty();
     for (pkg, e) in &by_pkg {
         let id = str_of(e, "id");
         let here = on_device.contains_key(pkg);
@@ -484,19 +484,6 @@ pub fn sync(st: &App) -> bool {
                 setup_checked: true,
                 ..Default::default()
             });
-            changed = true;
-        } else if gone.contains(pkg) && listed && !st.jobs.lock().unwrap().contains_key(id) {
-            if let Some(g) = l.forget(id) {
-                remove_folder(&g.path);
-            }
-            changed = true;
-        }
-    }
-    for pkg in &own {
-        if gone.contains(pkg) {
-            if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
-                remove_folder(&g.path);
-            }
             changed = true;
         }
     }
@@ -534,10 +521,6 @@ fn remove_folder(path: &std::path::Path) {
 pub fn door_call(cmd: &str, pkg: &str, dir: &std::path::Path) -> Res<()> {
     call::<Value>(cmd, json!({ "pkg": pkg, "dir": dir.to_string_lossy() })).map(|_| ())
 }
-
-/// The start of the id an app the player added from the phone's own apps has in the Library
-/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
-pub const OWN: &str = "android:";
 
 /// Bring Your Own Recomps: every app with an icon on the phone's home screen, as
 /// `[{pkg, name, icon}]` (the icon a small PNG in base64).

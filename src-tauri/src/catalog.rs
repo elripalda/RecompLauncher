@@ -8,7 +8,6 @@ use crate::assets::Asset;
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -302,20 +301,6 @@ pub fn apk_mismatch(read: &Value, pkg: &str, sig: &str) -> Option<String> {
         return Some(format!("signed by {}, the list says {sig}", sigs.join(",")));
     }
     None
-}
-
-/// The Library's Android games (`listed`, by package) that aren't on the device anymore. `on_device`
-/// was asked a moment ago, and finding the games' save doors comes after it: one Android finished
-/// installing since is in the Library but not in that answer, and left it again as if uninstalled
-/// (#1366). So Android is asked once more about the ones it lacked (`ask`), and one goes only when
-/// it isn't there now either. No answer means none goes.
-pub fn android_gone(listed: &[String], on_device: &HashMap<String, i64>, ask: impl FnOnce(&[String]) -> Option<HashMap<String, i64>>) -> HashSet<String> {
-    let missing: Vec<String> = listed.iter().filter(|pkg| !on_device.contains_key(*pkg)).cloned().collect();
-    if missing.is_empty() {
-        return HashSet::new();
-    }
-    let Some(now) = ask(&missing) else { return HashSet::new() };
-    missing.into_iter().filter(|pkg| !now.contains_key(pkg)).collect()
 }
 
 /// The Android version a level of Android's API is known by ("11" for 30), as players know it.
@@ -2296,40 +2281,6 @@ mod tests {
         let unread = serde_json::json!({ "pkg": "com.dev.game", "sigs": "" });
         assert_eq!(apk_mismatch(&unread, "com.dev.game", "ab12").as_deref(), Some("Android didn't say who signed the file, the list says ab12"));
         assert_eq!(apk_mismatch(&unread, "com.dev.game", ""), None);
-    }
-
-    /// Two games in the Library, `com.a` and `com.b`; the device had only `com.a` when it was asked first.
-    fn gone_when_asked_again(now: Option<&[&str]>) -> Vec<String> {
-        let here = |pkgs: &[&str]| pkgs.iter().map(|p| (p.to_string(), 1)).collect::<HashMap<String, i64>>();
-        let listed = ["com.a".to_string(), "com.b".to_string()];
-        android_gone(&listed, &here(&["com.a"]), |pkgs| {
-            assert_eq!(pkgs, ["com.b"], "only the missing ones are asked about");
-            now.map(here)
-        })
-        .into_iter()
-        .collect()
-    }
-
-    #[test]
-    fn an_android_game_that_finished_installing_since_stays_in_the_library() {
-        assert!(gone_when_asked_again(Some(&["com.b"])).is_empty());
-    }
-
-    #[test]
-    fn an_android_game_uninstalled_outside_the_launcher_leaves_the_library() {
-        assert_eq!(gone_when_asked_again(Some(&[])), ["com.b"]);
-    }
-
-    #[test]
-    fn an_android_game_stays_when_android_doesnt_answer_the_second_time() {
-        assert!(gone_when_asked_again(None).is_empty());
-    }
-
-    #[test]
-    fn android_isnt_asked_again_when_every_game_is_there() {
-        let on_device = HashMap::from([("com.a".to_string(), 1)]);
-        let gone = android_gone(&["com.a".to_string()], &on_device, |_| panic!("asked for nothing"));
-        assert!(gone.is_empty());
     }
 
     #[test]
