@@ -210,9 +210,15 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         }
     }
     crate::trail::note(format!("Install {id} (Android): {repo} {tag}"));
-    let rels: Vec<Release> = serde_json::from_value(crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?.data)?;
-    let rel = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)).ok_or_else(|| Error::Msg(format!("Its release ({tag}) isn't on its project anymore.")))?;
-    let asset = catalog::android_asset(&rel.assets, &pattern).ok_or_else(|| Error::Msg(format!("Its release ({tag}) has no Android app in it anymore.")))?.clone();
+    let f = crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?;
+    let offline = f.offline;
+    let mut rels: Vec<Release> = serde_json::from_value(f.data)?;
+    // The store's release can be older than the list, which is the newest 30 only.
+    if !picked {
+        crate::getting_ready(catalog::find_release(&st.http, &st.dir, &repo, &mut rels, &tag, offline, true), &cancel).await?;
+    }
+    let rel = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)).ok_or_else(|| Error::Msg(crate::NOT_AVAILABLE.into()))?;
+    let asset = catalog::android_asset(&rel.assets, &pattern).ok_or_else(|| Error::Msg(crate::NO_BUILD_HERE.into()))?.clone();
     // Allowed to install apps before anything is downloaded (Android's settings open when not).
     let ok: Value = call_async("canInstall", json!({})).await?;
     if !ok.get("ok").and_then(Value::as_bool).unwrap_or(false) {

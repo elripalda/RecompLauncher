@@ -1532,6 +1532,101 @@ pub async fn releases_refresh(http: &reqwest::Client, dir: &Path, repo: &str) ->
     Ok(with_gitlab(Some(http), dir, repo, f).await)
 }
 
+/// Where a project answers for one release by its tag. None for GitLab and SourceForge: their
+/// releases come only through the site, which has no such question.
+fn release_url(repo: &str, tag: &str, github: &str) -> Option<String> {
+    let (api, owner, name) = match forgejo_parts(repo) {
+        Some((server, owner, name)) => (format!("https://{server}/api/v1"), owner, name),
+        None if site_only(repo) => return None,
+        None => {
+            let (owner, name) = repo.split_once('/')?;
+            (github.to_string(), owner, name)
+        }
+    };
+    let mut url = reqwest::Url::parse(&api).ok()?;
+    // As one part of the address each, so a tag with a "/" or a "#" in it stays the tag.
+    url.path_segments_mut().ok()?.pop_if_empty().extend(["repos", owner, name, "releases", "tags", tag]);
+    Some(url.into())
+}
+
+/// Asks a project for one release. None only when it answered that it isn't there (404): no
+/// connection, a limit or a server error says nothing about the release, so those are errors.
+async fn ask_release(http: &reqwest::Client, url: &str, wait: Duration, player: bool) -> Result<Option<Value>, Error> {
+    let rb = http.get(url).header("Accept", "application/json").timeout(wait);
+    let r = crate::net::send(rb, url, player).await?;
+    if r.status().as_u16() == 404 {
+        return Ok(None);
+    }
+    if !r.status().is_success() {
+        return Err(Error::Net(format!("{} answered {}", host_of(url).replace("api.github.com", "GitHub"), r.status().as_u16())));
+    }
+    let v: Value = r.json().await?;
+    if !v.get("tag_name").is_some_and(Value::is_string) {
+        return Err(Error::Net(format!("{} sent something unexpected", host_of(url))));
+    }
+    Ok(Some(v))
+}
+
+/// Where a release from `its` date belongs in a list that's newest first (`dates`): the update check
+/// reads what is newer from the order. Read as moments, because a server can write its own time zone.
+/// Last when its date can't be read.
+fn place_by_date<'a>(mut dates: impl ExactSizeIterator<Item = Option<&'a str>>, its: Option<&str>) -> usize {
+    let moment = |d: Option<&str>| chrono::DateTime::parse_from_rfc3339(d?).ok();
+    let last = dates.len();
+    let Some(its) = moment(its) else { return last };
+    dates.position(|d| moment(d).is_some_and(|d| d < its)).unwrap_or(last)
+}
+
+fn published(release: &Value) -> Option<&str> {
+    release.get("published_at").and_then(Value::as_str)
+}
+
+/// Puts a release in the project's list on disk too, so everything that reads that list (the Updates tab, the
+/// scan label, an update started by name) finds the release too. The list stays as old as it was.
+fn keep_release(dir: &Path, repo: &str, release: &Value) {
+    let file = releases_file(dir, repo);
+    let saved = std::fs::metadata(&file).and_then(|m| m.modified());
+    let Some(Value::Array(mut list)) = load(&file) else { return };
+    if list.iter().any(|r| r.get("tag_name") == release.get("tag_name")) {
+        return;
+    }
+    let at = place_by_date(list.iter().map(published), published(release));
+    list.insert(at, release.clone());
+    save(&file, &Value::Array(list));
+    if let (Ok(at), Ok(f)) = (saved, std::fs::OpenOptions::new().append(true).open(&file)) {
+        let _ = f.set_modified(at);
+    }
+}
+
+/// Whether the project has the release `tag`, and puts it in `rels` when that list lacks it: a list
+/// is only the newest 30, and the one the store let out can be older. Nothing is asked when it's
+/// there already. False only when the project says it has no such release. `offline`: `rels` is an
+/// old copy, because the site couldn't be reached.
+pub async fn find_release(http: &reqwest::Client, dir: &Path, repo: &str, rels: &mut Vec<Release>, tag: &str, offline: bool, player: bool) -> Result<bool, Error> {
+    find_release_at(http, dir, repo, rels, tag, offline, player, "https://api.github.com").await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn find_release_at(http: &reqwest::Client, dir: &Path, repo: &str, rels: &mut Vec<Release>, tag: &str, offline: bool, player: bool, github: &str) -> Result<bool, Error> {
+    if rels.iter().any(|r| !r.draft && crate::same_tag(&r.tag_name, tag)) {
+        return Ok(true);
+    }
+    let Some(url) = release_url(repo, tag, github) else {
+        // The site's list is all there is to go by, so only one it just gave counts.
+        return if offline { Err(Error::Net("The site couldn't be reached".into())) } else { Ok(false) };
+    };
+    let Some(found) = ask_release(http, &url, crate::net::QUICK, player).await? else { return Ok(false) };
+    let mut readable = Value::Array(vec![found.clone()]);
+    forgejo_assets(repo, &mut readable);
+    // Read before it's kept: one that can't be read would spoil the whole list on disk.
+    for r in serde_json::from_value::<Vec<Release>>(readable)? {
+        let at = place_by_date(rels.iter().map(|r| r.published_at.as_deref()), r.published_at.as_deref());
+        rels.insert(at, r);
+    }
+    keep_release(dir, repo, &found);
+    Ok(true)
+}
+
 /// The newest release to install: not a draft, and not a pre-release unless that's all there is.
 pub fn latest(rels: &[Release]) -> Option<&Release> {
     rels.iter().find(|r| !r.draft && !r.prerelease).or_else(|| rels.iter().find(|r| !r.draft))
@@ -2699,5 +2794,212 @@ mod project_status_tests {
             assert_eq!(serde_json::to_value(f).unwrap()["archived"], want);
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod named_release_tests {
+    //! The release the store let out, asked for by its tag when a project's list lacks it.
+    use super::*;
+    use serde_json::json;
+    use std::io::{Read, Write};
+
+    const CHILD: &str = "RL_TEST_NAMED_RELEASE";
+    const REPO: &str = "owner/game";
+
+    /// Runs the test by itself in a new process; true when it ran there and passed. A server error
+    /// puts this PC's own address to rest for the whole process, the other tests' servers too.
+    fn isolated(name: &str) -> bool {
+        if std::env::var(CHILD).as_deref() == Ok(name) {
+            return false;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("catalog::named_release_tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .output()
+            .unwrap();
+        let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        true
+    }
+
+    /// Answers one request, and gives back its first line.
+    fn answers(status: u16, body: Value) -> (String, std::thread::JoinHandle<String>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let api = format!("http://{}", l.local_addr().unwrap());
+        let asked = std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = c.read(&mut buf).unwrap_or(0);
+            let body = body.to_string();
+            let _ = write!(c, "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string()
+        });
+        (api, asked)
+    }
+
+    /// An address nothing listens on: a request to it can only fail.
+    fn nobody() -> String {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", l.local_addr().unwrap())
+    }
+
+    fn list(tags: &[(&str, &str)]) -> Vec<Release> {
+        tags.iter().map(|(tag, day)| serde_json::from_value(json!({ "tag_name": tag, "published_at": format!("{day}T00:00:00Z") })).unwrap()).collect()
+    }
+
+    async fn find(api: &str, rels: &mut Vec<Release>, tag: &str) -> Result<bool, Error> {
+        find_release_at(&reqwest::Client::new(), Path::new("no-such-folder"), REPO, rels, tag, false, true, api).await
+    }
+
+    #[tokio::test]
+    async fn a_release_in_the_list_is_not_asked_for() {
+        let mut rels = list(&[("v2.2.0", "2026-12-02"), ("v2.1.0", "2026-12-01")]);
+        assert!(find(&nobody(), &mut rels, "v2.1.0").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_tag_that_only_lacks_the_v_is_not_asked_for() {
+        let mut rels = list(&[("v1.0", "2026-12-01")]);
+        assert!(find(&nobody(), &mut rels, "1.0").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_release_older_than_the_list_is_fetched_by_its_tag() {
+        let (api, asked) = answers(200, json!({ "tag_name": "v0.7.6", "published_at": "2026-10-01T00:00:00Z", "assets": [{ "name": "Game.zip", "browser_download_url": "https://github.com/owner/game/x", "size": 1 }] }));
+        let mut rels = list(&[("v0.9", "2026-12-02"), ("v0.8", "2026-12-01")]);
+        assert!(find(&api, &mut rels, "v0.7.6").await.unwrap());
+        assert!(asked.join().unwrap().starts_with("GET /repos/owner/game/releases/tags/v0.7.6 "));
+        let tags: Vec<&str> = rels.iter().map(|r| r.tag_name.as_str()).collect();
+        assert_eq!(tags, ["v0.9", "v0.8", "v0.7.6"]);
+        assert_eq!(rels[2].assets[0].name, "Game.zip");
+    }
+
+    #[tokio::test]
+    async fn a_release_fetched_by_its_tag_stays_in_the_list_on_disk_which_gets_no_younger() {
+        let dir = std::env::temp_dir().join(format!("rl-named-release-{}", std::process::id()));
+        let file = releases_file(&dir, REPO);
+        save(&file, &json!([{ "tag_name": "v0.9", "published_at": "2026-12-02T00:00:00Z" }]));
+        let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+        std::fs::File::options().append(true).open(&file).unwrap().set_modified(hour_ago).unwrap();
+        let (api, asked) = answers(200, json!({ "tag_name": "v0.7.6", "published_at": "2026-10-01T00:00:00Z" }));
+        let mut rels = list(&[("v0.9", "2026-12-02")]);
+        find_release_at(&reqwest::Client::new(), &dir, REPO, &mut rels, "v0.7.6", false, true, &api).await.unwrap();
+        asked.join().unwrap();
+        let kept = releases_on_disk(&dir, REPO).unwrap();
+        assert_eq!(kept.data[1]["tag_name"], "v0.7.6");
+        assert!(kept.age >= 3600, "{}", kept.age);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_release_the_project_answers_404_for_is_gone() {
+        let (api, asked) = answers(404, json!({ "message": "Not Found" }));
+        let mut rels = list(&[("v2.2.0", "2026-12-02")]);
+        assert!(!find(&api, &mut rels, "v2.1.0").await.unwrap());
+        asked.join().unwrap();
+        assert_eq!(rels.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_release_that_cant_be_read_isnt_kept() {
+        let dir = std::env::temp_dir().join(format!("rl-unreadable-release-{}", std::process::id()));
+        save(&releases_file(&dir, REPO), &json!([{ "tag_name": "v0.9" }]));
+        let (api, asked) = answers(200, json!({ "tag_name": "v0.7.6", "assets": null }));
+        let mut rels = list(&[("v0.9", "2026-12-02")]);
+        let found = find_release_at(&reqwest::Client::new(), &dir, REPO, &mut rels, "v0.7.6", false, true, &api).await;
+        asked.join().unwrap();
+        assert!(found.is_err());
+        assert_eq!(rels.len(), 1);
+        assert_eq!(releases_on_disk(&dir, REPO).unwrap().data.as_array().unwrap().len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_release_is_placed_by_its_moment_whatever_its_time_zone() {
+        let list = [Some("2026-11-19T01:00:00Z"), Some("2026-11-18T01:00:00Z")];
+        // 00:18 in UTC: older than the first, newer than the second.
+        assert_eq!(place_by_date(list.into_iter(), Some("2026-11-19T02:18:27+02:00")), 1);
+    }
+
+    #[test]
+    fn a_release_without_a_date_goes_last() {
+        assert_eq!(place_by_date([Some("2026-11-19T01:00:00Z"), None].into_iter(), None), 2);
+    }
+
+    // The website's mark for a project that moved, with nothing of the new one let out.
+    #[tokio::test]
+    async fn a_moved_tag_is_asked_for_like_any_other_and_is_gone() {
+        let (api, asked) = answers(404, json!({ "message": "Not Found" }));
+        let mut rels = list(&[("v0.2.21", "2026-12-02"), ("v0.2.16", "2026-12-01")]);
+        assert!(!find(&api, &mut rels, "moved:v0.2.16").await.unwrap());
+        assert!(asked.join().unwrap().contains("/releases/tags/moved:v0.2.16 "));
+    }
+
+    /// What asking says when the project answers `status`: an error, never "gone".
+    fn an_error_for(name: &str, status: u16) {
+        if isolated(name) {
+            return;
+        }
+        let (api, asked) = answers(status, json!({ "message": "no" }));
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let e = rt.block_on(find(&api, &mut list(&[("v2.2.0", "2026-12-02")]), "v2.1.0")).unwrap_err();
+        asked.join().unwrap();
+        assert!(e.to_string().ends_with(&format!("answered {status}")), "{e}");
+    }
+
+    #[test]
+    fn a_refusal_is_not_gone() {
+        an_error_for("a_refusal_is_not_gone", 403);
+    }
+
+    #[test]
+    fn a_rate_limit_is_not_gone() {
+        an_error_for("a_rate_limit_is_not_gone", 429);
+    }
+
+    #[test]
+    fn a_server_error_is_not_gone() {
+        an_error_for("a_server_error_is_not_gone", 500);
+    }
+
+    #[test]
+    fn no_connection_is_not_gone() {
+        if isolated("no_connection_is_not_gone") {
+            return;
+        }
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let e = rt.block_on(find(&nobody(), &mut list(&[("v2.2.0", "2026-12-02")]), "v2.1.0")).unwrap_err();
+        assert!(matches!(e, Error::Net(_)), "{e}");
+    }
+
+    #[test]
+    fn a_project_that_takes_too_long_is_not_gone() {
+        if isolated("a_project_that_takes_too_long_is_not_gone") {
+            return;
+        }
+        // Takes the connection and never answers.
+        let quiet = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", quiet.local_addr().unwrap());
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let e = rt.block_on(ask_release(&reqwest::Client::new(), &url, Duration::from_millis(300), true)).unwrap_err();
+        assert!(e.to_string().contains("took too long"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn a_project_read_through_the_site_is_not_gone_while_the_site_cant_be_reached() {
+        let http = reqwest::Client::new();
+        let mut rels = list(&[("v2", "2026-12-02")]);
+        assert!(find_release(&http, Path::new("d"), "gitlab:group/game", &mut rels, "v1", true, true).await.is_err());
+        assert!(!find_release(&http, Path::new("d"), "gitlab:group/game", &mut rels, "v1", false, true).await.unwrap());
+    }
+
+    #[test]
+    fn a_release_is_asked_of_its_own_project() {
+        let gh = "https://api.github.com";
+        assert_eq!(release_url(REPO, "v1", gh).unwrap(), "https://api.github.com/repos/owner/game/releases/tags/v1");
+        assert_eq!(release_url("forgejo:git.example.dev/Studio/Hopper", "v1", gh).unwrap(), "https://git.example.dev/api/v1/repos/Studio/Hopper/releases/tags/v1");
+        assert_eq!(release_url(REPO, "pc/v1#2", gh).unwrap(), "https://api.github.com/repos/owner/game/releases/tags/pc%2Fv1%232");
+        assert_eq!(release_url("gitlab:group/game", "v1", gh), None);
     }
 }
