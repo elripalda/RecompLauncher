@@ -169,12 +169,19 @@ pub fn size(image: &Path, kind: &str) -> io::Result<u64> {
     Ok(list(image, kind)?.iter().map(|e| e.size).sum())
 }
 
+/// Whether an unpack stopped because the image couldn't be read, not because of where it unpacks to.
+pub fn image_fault(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::InvalidData
+}
+
 /// Unpacks the image into `dest`. `progress(done, total)` is called as it goes; `stop()` true
 /// ends it early (with an error).
 pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64), stop: &dyn Fn() -> bool) -> io::Result<u64> {
-    let entries = list(image, kind)?;
+    // Marked as the image's fault (image_fault): what the drive it unpacks to says comes back as it is.
+    let bad_image = |e: io::Error| io::Error::new(io::ErrorKind::InvalidData, e.to_string());
+    let entries = list(image, kind).map_err(bad_image)?;
     let total: u64 = entries.iter().map(|e| e.size).sum();
-    let mut f = File::open(image)?;
+    let mut f = File::open(image).map_err(bad_image)?;
     std::fs::create_dir_all(dest)?;
     let mut buf = vec![0u8; 4 << 20];
     let (mut done, mut last) = (0u64, std::time::Instant::now());
@@ -192,7 +199,7 @@ pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64)
             continue;
         }
         let mut out = io::BufWriter::new(File::create(&to)?);
-        f.seek(SeekFrom::Start(e.offset))?;
+        f.seek(SeekFrom::Start(e.offset)).map_err(bad_image)?;
         let mut left = e.size;
         while left > 0 {
             if stop() {
@@ -201,7 +208,7 @@ pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64)
                 return Err(io::Error::other("Stopped."));
             }
             let n = (left as usize).min(buf.len());
-            f.read_exact(&mut buf[..n])?;
+            f.read_exact(&mut buf[..n]).map_err(bad_image)?;
             out.write_all(&buf[..n])?;
             left -= n as u64;
             done += n as u64;
@@ -217,11 +224,11 @@ pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A tiny Xbox disc image: default.xex and media/a.bin.
-    fn xiso(path: &Path) {
+    pub(crate) fn xiso(path: &Path) {
         let mut img = vec![0u8; 64 * 2048];
         let vd = 32 * 2048;
         img[vd..vd + 20].copy_from_slice(b"MICROSOFT*XBOX*MEDIA");
@@ -271,6 +278,34 @@ mod tests {
         assert_eq!(xbox_root_file(&img, "media", 1 << 20).unwrap(), None);
         assert_eq!(xbox_root_file(&img, "nope.xex", 1 << 20).unwrap(), None);
         assert_eq!(xbox_root_file(&img, "default.xex", 2).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_image_cut_short_is_the_images_fault() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let img = d.join("game.iso");
+        xiso(&img);
+        // Its folders are all there, its last file isn't.
+        File::options().write(true).open(&img).unwrap().set_len(45 * 2048 + 1).unwrap();
+        let e = unpack(&img, "xdvdfs", &d.join("out"), &|_, _| {}, &|| false).unwrap_err();
+        assert!(image_fault(&e), "{e}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Cut short after `size` read it whole: unpacking reads its folders again.
+    #[test]
+    fn an_image_whose_folders_are_cut_off_is_the_images_fault_too() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-folders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let img = d.join("game.iso");
+        xiso(&img);
+        File::options().write(true).open(&img).unwrap().set_len(41 * 2048 + 1).unwrap();
+        let e = unpack(&img, "xdvdfs", &d.join("out"), &|_, _| {}, &|| false).unwrap_err();
+        assert!(image_fault(&e), "{e}");
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -105,6 +105,45 @@ pub fn elf_arch(p: &Path) -> Option<&'static str> {
     }
 }
 
+/// Whether a 64-bit ELF file is a program the system starts: the code it starts at is in the file,
+/// and it's built to load at a fixed place or names the loader that starts it
+/// ("/lib64/ld-linux-x86-64.so.2"). A library's header is the same but for the loader, and a file of
+/// debug symbols lists the code and the loader of its program without holding them.
+/// One that loads anywhere and needs no loader isn't told from a library: a game needs the loader
+/// for its graphics driver.
+pub fn elf_starts(p: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    const FIXED: u16 = 2;
+    const ANYWHERE: u16 = 3;
+    const LOADED: [u8; 4] = [1, 0, 0, 0];
+    const LOADER: [u8; 4] = [3, 0, 0, 0];
+    let Ok(mut f) = std::fs::File::open(p) else { return false };
+    let mut h = [0u8; 64];
+    if f.read_exact(&mut h).is_err() || !h.starts_with(b"\x7fELF\x02\x01") {
+        return false;
+    }
+    let number = |bytes: &[u8], at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+    // Its parts, 56 bytes each: what a part is comes first, where it starts in the file at 8, its
+    // address once loaded at 16, and how much of it the file holds at 32.
+    let count = u16::from_le_bytes([h[56], h[57]]).min(256);
+    let mut parts = vec![0u8; count as usize * 56];
+    if f.seek(SeekFrom::Start(number(&h, 32))).and_then(|_| f.read_exact(&mut parts)).is_err() {
+        return false;
+    }
+    let start = number(&h, 24);
+    let holds_start = |part: &[u8]| part.starts_with(&LOADED) && start.checked_sub(number(part, 16)).is_some_and(|at| at < number(part, 32));
+    if !parts.chunks_exact(56).any(holds_start) {
+        return false;
+    }
+    let kind = u16::from_le_bytes([h[16], h[17]]);
+    if kind != ANYWHERE {
+        return kind == FIXED;
+    }
+    let Some(loader) = parts.chunks_exact(56).find(|part| part.starts_with(&LOADER)) else { return false };
+    let mut first = [0u8; 1];
+    f.seek(SeekFrom::Start(number(loader, 8))).and_then(|_| f.read_exact(&mut first)).is_ok() && &first == b"/"
+}
+
 /// The processor a Proton folder's own programs are built for, when that can be read.
 fn built_for(dir: &Path) -> Option<&'static str> {
     ["files/bin/wineserver", "files/bin/wine64", "files/bin/wine", "dist/bin/wineserver", "dist/bin/wine64", "dist/bin/wine"].iter().find_map(|b| elf_arch(&dir.join(b)))

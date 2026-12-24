@@ -112,6 +112,8 @@ mod update_launch;
 mod update_rollback_tests;
 #[cfg(test)]
 mod update_check_tests;
+#[cfg(test)]
+mod setup_fail_tests;
 pub mod usage;
 pub mod webview_crash;
 mod webview_end;
@@ -1052,11 +1054,11 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // build of another one picked (one region for another), so the new one is the one that starts.
     let mut dropped = vec![];
     if let Some(p) = prev.as_ref() {
-        dropped = install::dropped(&target, &p.files, &files, p.updated_at, program_to_keep(p, os).as_deref());
+        dropped = install::dropped(&target, &p.files, &files, p.updated_at, program_that_stays(p, os).as_deref());
         let low = p.asset.to_lowercase();
         let single_file = low.ends_with(".appimage") || low.ends_with(".exe");
         let other_build = PathBuf::from(&p.asset);
-        if single_file && p.asset != asset.name && !files.contains(&other_build) {
+        if single_file && p.asset != asset.name && !files.contains(&other_build) && !dropped.contains(&other_build) {
             dropped.push(other_build);
         }
     }
@@ -5408,6 +5410,55 @@ struct SetupEv {
     /// Each step it has finished, with the last line that step said (StepLines).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     said: BTreeMap<String, String>,
+    /// On "error": the player's copy is why (SetupFail).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    bad_copy: bool,
+}
+
+/// Why Easy Setup stopped, and whether the player's copy of the game is the reason. Only what found
+/// a fault in the copy says so (`copy`); anything else (a full drive, the recomp's own step, a file
+/// in the way) would fail the same with another copy, so the window keeps the one picked.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) struct SetupFail {
+    message: String,
+    bad_copy: bool,
+}
+
+impl SetupFail {
+    pub(crate) fn copy(why: impl Into<String>) -> Self {
+        SetupFail { message: why.into(), bad_copy: true }
+    }
+
+    /// The setup step's own failure: it's the copy when the step named it (`game`, named_wrong).
+    fn step(said: String) -> Self {
+        let named = said.strip_prefix(WRONG_INPUT).is_some_and(|rest| rest.starts_with("game|"));
+        SetupFail { message: said, bad_copy: named }
+    }
+
+    /// A fault found in the file picked for `i`. Another file than the game's copy (its second
+    /// disc, a firmware folder) leaves the copy as picked: that one isn't what has to change.
+    fn of(self, i: &inputs::Input, p: &profile::Profile) -> Self {
+        let main = p.main_input().is_some_and(|m| m.id == i.id);
+        SetupFail { bad_copy: self.bad_copy && main, ..self }
+    }
+}
+
+impl From<String> for SetupFail {
+    fn from(message: String) -> Self {
+        SetupFail { message, bad_copy: false }
+    }
+}
+
+impl From<&str> for SetupFail {
+    fn from(why: &str) -> Self {
+        why.to_string().into()
+    }
+}
+
+impl From<Error> for SetupFail {
+    fn from(e: Error) -> Self {
+        e.to_string().into()
+    }
 }
 
 /// A setup run's finished steps and the last line each said, so a window opened again while it
@@ -5446,17 +5497,17 @@ impl StepLines {
 /// pick is. Empty: the one picked before, or, when that's gone, the setup step runs again from
 /// what it kept (prepare.keeps_copy).
 #[tauri::command(async)]
-fn setup_copy(app: AppHandle, st: State<'_, App>, id: String, path: String) -> Res<()> {
+fn setup_copy(app: AppHandle, st: State<'_, App>, id: String, path: String) -> Result<(), SetupFail> {
     setup_run(app, &st, id, Some(path))
 }
 
 /// The same run, from the setup screen of a game with more files than its copy.
 #[tauri::command(async)]
-fn setup_inputs_run(app: AppHandle, st: State<'_, App>, id: String, copy: Option<String>) -> Res<()> {
+fn setup_inputs_run(app: AppHandle, st: State<'_, App>, id: String, copy: Option<String>) -> Result<(), SetupFail> {
     setup_run(app, &st, id, copy)
 }
 
-fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<()> {
+fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Result<(), SetupFail> {
     // One game of several: only its files are set up, and the release it finished on is kept for
     // that game. `id` stays what the window asked for (its progress comes back under it); `rid` is
     // the install.
@@ -5464,7 +5515,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     let rid = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or_else(|| id.clone());
     let sub = pick.as_ref().map(|p| p.game.id.clone());
     if setup_busy(&id) || setup_busy(&rid) || st.running.lock().unwrap().contains_key(&rid) {
-        return Err(Error::Msg("Close the game or stop setup first.".into()));
+        return Err("Close the game or stop setup first.".into());
     }
     // The window whose picks it runs with: only that one is told what its step refuses.
     let (window, mut g) = window_picks(&rid, in_plain_folder(st, &rid)?);
@@ -5472,10 +5523,10 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     if let Some(pk) = &pick {
         games::scope(&mut p, &pk.game, &pk.all);
     }
-    inputs::validate(&p).map_err(Error::Msg)?;
+    inputs::validate(&p)?;
     let main = p.main_input().cloned();
     if let (Some(m), Some(path)) = (main.as_ref(), copy.filter(|c| !c.is_empty())) {
-        let taken = take_pick(st, &p, m, &g, PathBuf::from(path)).map_err(Error::Msg)?;
+        let taken = take_pick(st, &p, m, &g, PathBuf::from(path)).map_err(SetupFail::copy)?;
         g.setup_inputs.insert(m.id.clone(), taken);
     }
     // The other discs the window showed as found in the player's folders, each in its own box.
@@ -5494,10 +5545,10 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), edition).0);
     let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = match main.as_ref().filter(|_| from_kept) {
-        Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?, &m.id),
+        Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir)?, &m.id),
         None => p.clone(),
     };
-    inputs::resolve(&run_p, &g, &st.dir).map_err(Error::Msg)?;
+    inputs::resolve(&run_p, &g, &st.dir)?;
     if let Some(pr) = &p.prepare {
         required_ticked(&st.dir, pr, &g)?;
         settle_prepare_opts(st, &rid, pr);
@@ -5526,7 +5577,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
         if let Some(result) = result.filter(|_| !stopped()) {
             match result {
                 Ok((verified, text)) => emit(SetupEv { step: "done".into(), pct: 1.0, text, verified, ..Default::default() }),
-                Err(why) => emit(SetupEv { step: "error".into(), text: why, ..Default::default() }),
+                Err(why) => emit(SetupEv { step: "error".into(), text: why.message, bad_copy: why.bad_copy, ..Default::default() }),
             }
         }
         if let Some(m) = SETUP_RUN.lock().unwrap().as_mut() {
@@ -5561,7 +5612,7 @@ struct SetupJob<'a> {
 }
 
 /// The run itself (setup_run). Ok: the known dump it matched, and what its last step says.
-fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, String), String> {
+fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, String), SetupFail> {
     let (p, st) = (job.p, job.app.state::<App>());
     let kept_text = if job.from_kept { "What it kept from your copy" } else { "" };
     emit(SetupEv { step: "read".into(), text: kept_text.into(), ..Default::default() });
@@ -5574,7 +5625,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     let mut results: Vec<(String, Option<String>)> = vec![];
     for (i, path) in &to_read {
         let part = ReadPart { label: if several { i.label.clone() } else { String::new() }, before, all };
-        let (crc, total) = read_whole(&st, job.rid, i, path, g, &part, emit, stopped)?;
+        let (crc, total) = read_whole(&st, job.rid, i, path, g, &part, emit, stopped).map_err(|e| SetupFail::copy(e).of(i, p))?;
         before += total;
         let known = i.dumps.iter().find(|d| d.crc32.eq_ignore_ascii_case(&crc) && (d.size == 0 || d.size == total));
         results.push((i.label.clone(), known.map(|d| d.name.clone())));
@@ -5594,7 +5645,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     // 2. A disc for a recomp that reads the disc's files: unpacked where it reads them.
     for i in p.inputs.iter().filter(|i| i.picked() && !i.extract.is_empty()) {
         let Some(image) = inputs::picked(g, &i.id).filter(|x| x.is_file()) else { continue };
-        let dest = unpack_disc(i, &image, &g.path, emit, stopped, &writing)?;
+        let dest = unpack_disc(i, &image, &g.path, emit, stopped, &writing).map_err(|e| e.of(i, p))?;
         g.setup_inputs.insert(i.id.clone(), dest);
         g.unpacked_from.insert(i.id.clone(), image);
     }
@@ -5627,7 +5678,8 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
             said
         });
         // A setup program Windows blocked fails the same with the player's copy: not offered.
-        done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) && !setup_blocked(&e) { kept_failed(&e) } else { e })?;
+        let done = done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) && !setup_blocked(&e) { kept_failed(&e) } else { e });
+        done.map_err(SetupFail::step)?;
     }
     if stopped() {
         return Err("Stopped.".into());
@@ -5844,7 +5896,7 @@ fn remember_check(st: &App, rid: &str, input: &str, files: &[PathBuf], crc32: &s
 /// A disc image unpacked for a recomp that reads the disc's files (`extract`): into its `into`
 /// folder (or game-files), checked for the file it must have. Gives back that folder. `writing`
 /// is called once its checks pass, right before it writes.
-fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool, writing: &dyn Fn()) -> Result<PathBuf, String> {
+fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool, writing: &dyn Fn()) -> Result<PathBuf, SetupFail> {
     let into = i.into.trim().trim_matches(['/', '\\']).to_string();
     let dest = if into == "." {
         install.to_path_buf()
@@ -5855,22 +5907,23 @@ fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(Se
     };
     let say = "Unpacking your disc";
     emit(SetupEv { step: "extras".into(), text: say.into(), ..Default::default() });
-    let need = extract::size(image, &i.extract).map_err(|e| format!("Couldn't read the disc image: {e}"))?;
+    let need = extract::size(image, &i.extract).map_err(|e| SetupFail::copy(format!("Couldn't read the disc image: {e}")))?;
     if let Some(free) = manage::free_space(install) {
         if free < need + (256 << 20) {
-            return Err(format!("Unpacking it needs {} free on that drive ({} free).", human_size(need), human_size(free)));
+            return Err(format!("Unpacking it needs {} free on that drive ({} free).", human_size(need), human_size(free)).into());
         }
     }
     let progress = |d: u64, t: u64| emit(SetupEv { step: "extras".into(), pct: d as f32 / t.max(1) as f32, done: d, total: t, text: say.into(), ..Default::default() });
     writing();
     if let Err(e) = extract::unpack(image, &i.extract, &dest, &progress, stopped) {
-        return Err(if stopped() { "Stopped.".into() } else { format!("Couldn't unpack the disc: {e}") });
+        let why = format!("Couldn't unpack the disc: {e}");
+        return Err(if stopped() { "Stopped.".into() } else if extract::image_fault(&e) { SetupFail::copy(why) } else { why.into() });
     }
     let want = i.check.file.trim();
     // Any case: discs name it default.xex or Default.xex, and Linux tells them apart.
     let has = want.is_empty() || dest.join(want).is_file() || std::fs::read_dir(&dest).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(want));
     if !has {
-        return Err(format!("The disc unpacked, but it doesn't have {want}. It may be a different game."));
+        return Err(SetupFail::copy(format!("The disc unpacked, but it doesn't have {want}. It may be a different game.")));
     }
     Ok(dest)
 }
@@ -6225,8 +6278,8 @@ struct ConvertEv {
 
 /// Where the plain copy of a compressed image would go, and how big it gets.
 #[tauri::command(async)]
-fn convert_plan(path: String) -> Res<Value> {
-    let (dest, size) = convert::plan(Path::new(&path)).map_err(Error::Msg)?;
+fn convert_plan(path: String) -> Result<Value, SetupFail> {
+    let (dest, size) = convert::plan(Path::new(&path)).map_err(SetupFail::copy)?;
     let free = manage::free_space(dest.parent().unwrap_or(Path::new("."))).unwrap_or(u64::MAX);
     Ok(json!({ "dest": dest, "size": size, "free": free, "exists": dest.exists() }))
 }
@@ -6234,7 +6287,7 @@ fn convert_plan(path: String) -> Res<Value> {
 /// Make a plain copy of a compressed image beside it (convert.rs), with `convert` events as it
 /// goes. Returns the file to pick.
 #[tauri::command(async)]
-async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
+async fn convert_copy(app: AppHandle, path: String) -> Result<String, SetupFail> {
     let stop = next_convert();
     // Once the one before has stopped and taken its own half-made file away.
     let _turn = CONVERTING.lock().await;
@@ -6257,8 +6310,7 @@ async fn convert_copy(app: AppHandle, path: String) -> Res<String> {
         )
     })
     .await
-    .map_err(|e| Error::Msg(e.to_string()))?
-    .map_err(Error::Msg)?;
+    .map_err(|e| e.to_string())??;
     trail::note(format!("Convert: done, {}", out.display()));
     Ok(out.to_string_lossy().into_owned())
 }
@@ -10738,6 +10790,15 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
 fn program_to_keep(g: &Installed, os: &str) -> Option<PathBuf> {
     let exe = g.exe.clone()?;
     (build_os(g) == os || exe.is_absolute()).then_some(exe)
+}
+
+/// The program an update leaves in the game's folder even when the new release doesn't have it: the
+/// player's own pick. One the launcher picked goes with the rest of the old release and is picked
+/// again: left behind, Play would go on starting the old version, without the files it came with.
+/// An AppImage stays until the new release's is known (install::updated_exe takes it away then).
+fn program_that_stays(g: &Installed, os: &str) -> Option<PathBuf> {
+    let players_pick = g.exe_rules == u8::MAX;
+    program_to_keep(g, os).filter(|exe| players_pick || exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("appimage")))
 }
 
 /// The system whose build an installed game plays: Windows for a game played through Proton.
@@ -18751,6 +18812,68 @@ mod tests {
     #[test]
     fn a_program_of_the_players_own_stays_when_the_system_changes() {
         assert_eq!(super::program_to_keep(&starting("/opt/wrapper.sh", false), "windows"), Some(PathBuf::from("/opt/wrapper.sh")));
+    }
+
+    /// What a game that starts `exe`, one of its release's files or not, starts from once a release
+    /// with `new` goes in, and which files go with the old release (see do_install).
+    fn after_update(tag: &str, g: Installed, old: &[&str], new: &[&str]) -> (Option<PathBuf>, Vec<PathBuf>) {
+        let d = std::env::temp_dir().join(format!("rl-update-program-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let paths = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+        for f in paths(old).iter().chain(&g.exe) {
+            std::fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
+            std::fs::write(d.join(f), b"old release").unwrap();
+        }
+        let (os, picked) = (assets::os_now(), g.exe_rules == u8::MAX);
+        let program = super::program_to_keep(&g, os);
+        let gone = install::dropped(&d, &paths(old), &paths(new), now() + 60, super::program_that_stays(&g, os).as_deref());
+        let kept = install::kept_exe(program, &d, os, &gone, picked, &["Sky Racer"]);
+        let (exe, _) = install::updated_exe("g", &d, kept, &paths(new), picked);
+        let _ = std::fs::remove_dir_all(&d);
+        (exe, gone)
+    }
+
+    #[test]
+    fn a_program_the_new_release_renamed_goes_with_the_old_release() {
+        let (exe, gone) = after_update("renamed", starting("SkyRacer-1.0", false), &["SkyRacer-1.0", "data.pak"], &["SkyRacer-1.1", "data.pak"]);
+        assert_eq!((exe, gone), (None, vec![PathBuf::from("SkyRacer-1.0")]));
+    }
+
+    #[test]
+    fn going_back_to_a_release_without_the_program_takes_it_away_too() {
+        let (exe, gone) = after_update("back", starting("bin/SkyRacer", false), &["bin/SkyRacer", "bin/core.lib"], &["SkyRacer"]);
+        assert_eq!((exe, gone.len()), (None, 2));
+    }
+
+    #[test]
+    fn a_program_the_new_release_still_has_is_kept() {
+        let (exe, gone) = after_update("same", starting("SkyRacer", false), &["SkyRacer", "old.pak"], &["SkyRacer", "new.pak"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("SkyRacer")), vec![PathBuf::from("old.pak")]));
+    }
+
+    #[test]
+    fn a_program_the_player_picked_stays_through_an_update_without_it() {
+        let g = Installed { exe_rules: u8::MAX, ..starting("editor", false) };
+        let (exe, gone) = after_update("picked", g, &["SkyRacer", "editor"], &["SkyRacer"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("editor")), vec![]));
+    }
+
+    #[test]
+    fn a_program_setup_built_stays_through_an_update() {
+        let (exe, gone) = after_update("built", starting("build/SkyRacer", false), &["builder"], &["builder"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("build/SkyRacer")), vec![]));
+    }
+
+    #[test]
+    fn a_program_in_a_game_added_without_its_list_of_files_stays() {
+        let (exe, gone) = after_update("adopted", starting("SkyRacer-1.0", false), &[], &["SkyRacer-1.1"]);
+        assert_eq!((exe, gone), (Some(PathBuf::from("SkyRacer-1.0")), vec![]));
+    }
+
+    #[test]
+    fn an_appimage_gives_way_to_the_new_releases_own() {
+        let (exe, _) = after_update("appimage", starting("SkyRacer-1.0.AppImage", false), &["SkyRacer-1.0.AppImage"], &["SkyRacer-1.1.AppImage"]);
+        assert_eq!(exe, Some(PathBuf::from("SkyRacer-1.1.AppImage")));
     }
 
     /// What an install falls back on when the AppImage of a release with `names` won't unpack.
