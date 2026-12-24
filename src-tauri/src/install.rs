@@ -828,11 +828,12 @@ pub fn dropped(target: &Path, old: &[PathBuf], new: &[PathBuf], installed_at: u6
 /// chosen from. `picked`: the player chose it, so it stays while it's there.
 pub fn kept_exe(exe: Option<PathBuf>, game: &Path, os: &str, old: &[PathBuf], dropped: &[PathBuf], picked: bool, names: &[&str]) -> Option<PathBuf> {
     let exe = exe?;
-    // Where case tells files apart (Linux), a release can have both Game.x86_64 and game.x86_64, and
-    // the one that starts can stay (changed since the install) while the other goes. A program not
-    // in its list under this very name is the one listed in another case.
-    let listed = old.contains(&exe);
-    let taken_away = dropped.iter().any(|d| if listed { *d == exe } else { fold(d) == fold(&exe) });
+    // Exact names count only when the old release has two that differ just in case (Game.x86_64 and
+    // game.x86_64, on Linux): one can stay, changed since the install, while the other goes. Else a
+    // name in another case is the same file: `dropped` can have it as the disk spells it (a Mac
+    // app's, see for_game), not as the release does.
+    let twins = old.iter().filter(|f| fold(f) == fold(&exe)).count() > 1;
+    let taken_away = dropped.iter().any(|d| if twins { *d == exe } else { fold(d) == fold(&exe) });
     if taken_away || !game.join(&exe).is_file() {
         return None;
     }
@@ -2095,6 +2096,16 @@ mod tests {
         let old = paths(&["Game.x86_64", "game.x86_64"]);
         let exe = Some(PathBuf::from("game.x86_64"));
         assert_eq!(kept_exe(exe.clone(), &d, "linux", &old, &paths(&["Game.x86_64"]), false, &["Game"]), exe);
+    }
+
+    #[test]
+    fn a_picked_program_the_update_takes_away_under_the_disks_spelling_is_not_kept() {
+        let d = tmp("dropped-exe-disk-case");
+        fs::create_dir_all(d.join("Contents/MacOS")).unwrap();
+        fs::write(d.join("Contents/MacOS/Engine"), b"exe").unwrap();
+        let exe = Some(PathBuf::from("Contents/MacOS/Engine"));
+        let (old, gone) = (paths(&["Contents/MacOS/Engine"]), paths(&["Contents/MacOS/engine"]));
+        assert_eq!(kept_exe(exe, &d, "macos", &old, &gone, true, &["Game"]), None);
     }
 
     #[cfg(unix)]
