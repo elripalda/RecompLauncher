@@ -10839,17 +10839,23 @@ async function copiesModal(id) {
   }, t('Your Copy of the Game'));
 }
 
-// What a program's exit code means, when it's one of the usual Windows ones.
+// What a program's exit code means, when it's one of the usual Windows ones. On Linux and the Mac a
+// crash ends the game with a signal, told as 128 and its number: 139 for memory it shouldn't touch
+// (and a bus error), 134 when it aborts. Those get the words of Windows' codes for the same. Others
+// stay a number: 137 can be low memory or the player's own Force Quit, and .NET ends with some too.
 function codeMeaning(code, secs, english = false) {
   const c = Number(code);
   if (!Number.isFinite(c) || c === 0) return '';
-  const u = c < 0 ? c + 4294967296 : c;
+  const signals = { 134: 0xC0000409, 139: 0xC0000005, [S.os === 'macos' ? 138 : 135]: 0xC0000005 };
+  const u = (S.os !== 'windows' && signals[c]) || (c < 0 ? c + 4294967296 : c);
   // A processor missing an instruction fails as the game starts. Later, the code is the game
   // stopping itself on purpose (Azahar after losing its Vulkan device, say), so it says nothing.
   if (u === 0xC000001D && secs >= 10) return '';
   const M = {
     0xC0000005: N_('it read or wrote memory it shouldn\'t (access violation)'),
     0xC0000409: N_('it stopped itself after a serious error'),
+    0xC000041D: N_('it stopped itself after a serious error'),
+    0xE06D7363: N_('it stopped itself after a serious error'),
     0xC0000374: N_('its memory got corrupted (heap corruption)'),
     0xC00000FD: N_('it ran out of stack space'),
     0xC000001D: N_('your processor doesn\'t have an instruction it needs'),
@@ -11217,8 +11223,10 @@ async function crashModal(p) {
   // "Longshot isn't set up yet": the game by its name.
   const notReady = [...stopLines(said).matchAll(/([^\n:]{1,80}) (?:is not|isn't) (?:set up|built) yet/gi)];
   const named = notReady.some((m) => [g.name, p.id].some((n) => n && m[1].trim().toLowerCase() === String(n).toLowerCase()));
+  // A crash told by its signal's number: one of those codeMeaning knows.
+  const bySignal = S.os !== 'windows' && Number(p.code) > 128 && Number(p.code) < 160 && !!meaning;
   // A memory crash, by its exit code or in the game's own words (some end with a plain code).
-  const memoryCrash = [-1073741819, 3221225477, -1073740940, 3221226356, -1073740791, 3221226505, -1073741571, 3221225725].includes(Number(p.code)) || /access violation|exception (?:0x)?c0000005|segmentation fault|stack overflow/i.test(said);
+  const memoryCrash = [-1073741819, 3221225477, -1073740940, 3221226356, -1073740791, 3221226505, -1073741571, 3221225725, -1073740771, 3221226525, -529697949, 3765269347].includes(Number(p.code)) || bySignal || /access violation|exception (?:0x)?c0000005|segmentation fault|\(signal 11\)|stack overflow/i.test(said);
   // The log counts only for a game that stopped early, with nothing else found that ended it: some
   // print a setup status and then crash, or run for an hour. What its developer says its exit code
   // means always counts.
