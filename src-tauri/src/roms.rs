@@ -1342,13 +1342,17 @@ fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     })
 }
 
-/// The console of a file inside the archive `p` (a zip or 7z, as `kind` says), when it's a cartridge ROM.
-fn archived_rom(p: &Path, kind: &str, name: &str) -> Option<&'static str> {
+/// The most .bin files an archive can have for their starts to be read. In a 7z each one read can
+/// mean unpacking up to `SEVENZ_HEAD_REACH`, and an archive with more than a few isn't one Genesis game.
+const MOST_BINS_READ: usize = 4;
+
+/// The console of a file inside the archive `p`, when it's a cartridge ROM. `head` is the file's start.
+fn archived_rom(p: &Path, name: &str, head: impl FnOnce() -> Option<Vec<u8>>) -> Option<&'static str> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
     if N64.contains(&ext.as_str()) || cart_ext(&ext) {
         return Some(system_for(&ext));
     }
-    let folder_cart = cartridge_folder_kind(p, &ext, || archive_head(p, kind, name));
+    let folder_cart = cartridge_folder_kind(p, &ext, head);
     (!folder_cart.is_empty()).then_some(folder_cart)
 }
 
@@ -1408,7 +1412,9 @@ fn is_set_name(stem: &str) -> bool {
 fn identify_archive(p: &Path, ext: &str, size: impl FnOnce() -> Option<u64>) -> Option<RomFile> {
     let entries = archive_entries(p, ext)?;
     let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
-    let roms: Vec<&str> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| archived_rom(p, ext, n)).collect();
+    let bins = names.iter().filter(|n| ext_of(Path::new(n)) == "bin").count();
+    let bin_head = |n: &str| if bins > MOST_BINS_READ { None } else { archive_head(p, ext, n) };
+    let roms: Vec<&str> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| archived_rom(p, n, || bin_head(n))).collect();
     let stem = p.file_stem()?.to_str()?.to_string();
     let system = match roms.as_slice() {
         [console] => console,
@@ -3844,6 +3850,51 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&d);
         assert_eq!(in_its_folder.as_deref(), Some("genesis"));
         assert_eq!((elsewhere, no_header), (None, None));
+    }
+
+    /// What a 7z in a Genesis folder counts as, with `roms` Genesis ROMs and then `others` more .bin
+    /// files in one solid block. `name` is the test's own folder.
+    fn system_of_packed_bins(name: &str, roms: usize, others: usize) -> Option<String> {
+        let d = tmp(name);
+        let names: Vec<String> = (0..roms + others).map(|i| format!("{i}.bin")).collect();
+        for (i, n) in names.iter().enumerate() {
+            let bin = if i < roms { mega_drive_rom() } else { vec![0; 8192] };
+            fs::write(d.join(n), bin).unwrap();
+        }
+        let p = d.join("Genesis/Harbor Racer.7z");
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        write_solid_7z(&p, &d, &names.iter().map(String::as_str).collect::<Vec<_>>());
+        let found = identify(&p, 1).map(|r| r.system);
+        let _ = fs::remove_dir_all(&d);
+        found
+    }
+
+    #[test]
+    fn a_7z_with_one_genesis_bin_among_a_few_is_a_genesis_copy() {
+        assert_eq!(system_of_packed_bins("cart-7z-few", 1, MOST_BINS_READ - 1).as_deref(), Some("genesis"));
+    }
+
+    #[test]
+    fn a_7z_with_two_genesis_bins_isnt_a_copy() {
+        assert_eq!(system_of_packed_bins("cart-7z-two", 2, 0), None);
+    }
+
+    #[test]
+    fn the_bins_of_a_7z_with_many_arent_read() {
+        // The first one is a Genesis ROM, so the archive would count as a copy if it had been read.
+        assert_eq!(system_of_packed_bins("cart-7z-many", 1, MOST_BINS_READ), None);
+    }
+
+    #[test]
+    fn a_zipped_cue_with_many_tracks_in_a_genesis_folder_is_still_a_disc() {
+        let d = tmp("cart-zipped-tracks");
+        let p = d.join("Genesis/Harbor Racer.zip");
+        let tracks: Vec<String> = (0..=MOST_BINS_READ).map(|i| format!("Harbor Racer (Track {i}).bin")).collect();
+        let names: Vec<&str> = ["Harbor Racer.cue"].into_iter().chain(tracks.iter().map(String::as_str)).collect();
+        write_zip(&p, &names);
+        let found = identify(&p, 1).map(|r| r.system);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(found.as_deref(), Some(""), "a disc of a console nothing says");
     }
 
     #[test]
