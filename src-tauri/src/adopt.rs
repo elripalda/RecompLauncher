@@ -73,8 +73,9 @@ pub fn repo_match(cat: &Value, repo: &str) -> Option<String> {
     apps.iter().find(|a| { let ar = s(a, "repo").to_lowercase(); ar == r || ar == forgejo }).map(|a| s(a, "id"))
 }
 
-/// How close a name that's exactly the recomp's is (see `scored`).
-const SAME_NAME: usize = 100;
+/// How close a name that's exactly the recomp's is (see `scored`): above any that's only close,
+/// which counts for more the longer it is.
+const SAME_NAME: usize = usize::MAX;
 
 /// Recomps whose names are close to `hints` (a program's name, a folder's name, a Steam name),
 /// best first. A program called Launcher.exe or Game.exe says nothing about which game it is:
@@ -128,14 +129,18 @@ pub fn guesses(cat: &Value, hints: &[&str], n: usize) -> Vec<String> {
     scored(cat, hints).into_iter().map(|(_, id)| id).take(n).collect()
 }
 
+/// Whether one of `names` is exactly a recomp's, and not only close to it.
+fn same_name(cat: &Value, names: &[&str]) -> bool {
+    scored(cat, names).first().is_some_and(|(score, _)| *score == SAME_NAME)
+}
+
 /// Something found on this PC, matched by its project or its names; None when it's no recomp as far
 /// as can be told. Two recomps with exactly its name: it comes without an id, and the player says
 /// which. Names only close to several don't count, since any ordinary game's can be.
 fn recomp_named(cat: &Value, repo: &str, names: &[&str]) -> Option<Found> {
     let id = guess(cat, repo, names).unwrap_or_default();
     let says_so = names.iter().any(|n| n.to_lowercase().contains("recomp"));
-    let same_name = scored(cat, names).first().is_some_and(|(score, _)| *score == SAME_NAME);
-    if id.is_empty() && !says_so && !same_name {
+    if id.is_empty() && !says_so && !same_name(cat, names) {
         return None;
     }
     let sure = repo_match(cat, repo).is_some();
@@ -498,6 +503,18 @@ fn from_library(cat: &Value, root: &Path, os: &str) -> Vec<Found> {
     out
 }
 
+/// Whether a game in another launcher's list is on this PC and a recomp, as far as can be told. Two
+/// recomps with exactly its name count too, as in `recomp_named`: the player says which.
+fn recomp_here(cat: &Value, f: &Found) -> bool {
+    if f.missing {
+        return false;
+    }
+    let says_so = f.name.to_lowercase().contains("recomp") || f.link.to_lowercase().contains("recomp");
+    let folder = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let stem = f.exe.as_ref().and_then(|e| e.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    !f.id.is_empty() || says_so || same_name(cat, &[&f.name, &folder, &stem])
+}
+
 /// A program and the folder that holds the game: the start folder when the program is inside it,
 /// otherwise the program's own folder.
 fn split(exe: &Path, start: Option<&Path>) -> (PathBuf, Option<PathBuf>) {
@@ -541,8 +558,7 @@ fn scan(cat: &Value, every: bool) -> Vec<Found> {
     let mut out: Vec<Found> = vec![];
     for root in library_roots() {
         for f in from_library(cat, &root, os) {
-            let looks = f.name.to_lowercase().contains("recomp") || f.link.to_lowercase().contains("recomp");
-            if !every && (f.missing || f.id.is_empty() && !looks) {
+            if !every && !recomp_here(cat, &f) {
                 continue;
             }
             if out.iter().any(|o| o.path == f.path) {
@@ -1433,6 +1449,35 @@ mod tests {
         assert_eq!(guesses(&c, &["Sky Rac"], 3).len(), 2);
         assert_eq!(recomp_named(&c, "", &["Sky Rac"]), None);
         assert_eq!(recomp_named(&c, "", &["Photo Studio"]), None);
+    }
+
+    #[test]
+    fn a_long_name_only_close_to_several_recomps_is_left_out() {
+        let c = json!({"apps": [
+            {"id": "boat-one", "name": "The Little Paper Boat That Once Crossed the Seven Quiet Seas Again"},
+            {"id": "boat-two", "name": "The Little Paper Boat That Once Crossed the Seven Quiet Seas Twice"},
+        ]});
+        // Long enough that a score with a fixed top would take it for the same name.
+        let game = "The Little Paper Boat That Once Crossed the Seven Quiet Seas";
+        assert_eq!(norm(game).len(), 50);
+        assert_eq!(guesses(&c, &[game], 3).len(), 2);
+        assert_eq!(recomp_named(&c, "", &[game]), None);
+    }
+
+    #[test]
+    fn another_launchers_game_two_recomps_have_the_name_of_is_kept_for_the_player_to_pick() {
+        let d = other_library("tie");
+        std::fs::write(d.join("apps.json"), r#"{"apps":[{"name":"SkyRacer","repository":"","folderName":"MyRacer"}]}"#).unwrap();
+        let found = from_library(&same_name_cat(), &d, "windows");
+        assert_eq!(found[0].id, "");
+        assert!(recomp_here(&same_name_cat(), &found[0]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_launchers_ordinary_game_only_close_to_several_recomps_is_left_out() {
+        let game = Found { name: "Sky Rac".into(), path: "Apps/SkyRac".into(), exe: Some("play.exe".into()), ..Default::default() };
+        assert!(!recomp_here(&plain_cat(), &game));
     }
 
     #[test]
