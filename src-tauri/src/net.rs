@@ -1053,13 +1053,15 @@ pub fn proxy_for(target: &reqwest::Url) -> Option<reqwest::Url> {
     }
 }
 
-/// The proxy in use, without its password, for messages ("Couldn't reach the proxy 1.2.3.4:7890").
+/// The proxy in use, without its password, for Settings. Asked for GitHub, where most requests go.
 pub fn proxy_shown() -> Option<String> {
-    let u = match PROXY.read().unwrap().clone().unwrap_or_default() {
-        Proxy::Off => return None,
-        Proxy::System => system_proxy(&reqwest::Url::parse("https://github.com").ok()?)?,
-        Proxy::Custom(u) => u,
-    };
+    proxy_shown_for(&reqwest::Url::parse("https://github.com").ok()?)
+}
+
+/// The proxy a request to `target` goes through, without its password, for messages ("Couldn't
+/// reach the proxy 1.2.3.4:7890").
+pub fn proxy_shown_for(target: &reqwest::Url) -> Option<String> {
+    let u = proxy_for(target)?;
     Some(format!("{}:{}", u.host_str()?, u.port_or_known_default().unwrap_or(0)))
 }
 
@@ -1280,6 +1282,17 @@ mod connection_failure_tests {
     }
 
     #[test]
+    fn a_cut_connection_that_went_past_the_proxy_does_not_blame_it() {
+        let _turn = super::proxy_tests::SETTING.lock().unwrap_or_else(|p| p.into_inner());
+        // A proxy is set, but an address on this PC never goes through it.
+        set_proxy("custom", &format!("http://127.0.0.1:{}", closed_port()), "", "").unwrap();
+        let e = get_error(&format!("https://127.0.0.1:{}/", cutting_server()));
+        let msg = crate::Error::from(e).to_string();
+        set_proxy("system", "", "", "").unwrap();
+        assert!(msg.starts_with("Couldn't open a secure connection to 127.0.0.1."), "{msg}");
+    }
+
+    #[test]
     fn the_cause_is_the_deepest_reason() {
         let e = get_error(&format!("https://127.0.0.1:{}/", plain_text_server()));
         assert_ne!(cause(&e), e.to_string());
@@ -1315,6 +1328,9 @@ mod connection_failure_tests {
 mod proxy_tests {
     use super::*;
 
+    /// The proxy is one setting for the whole program: tests that change it take turns.
+    pub(super) static SETTING: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_proxy_setting_reads_and_rejects_clearly() {
         assert_eq!(parse_proxy("off", "", "", ""), Ok(Proxy::Off));
@@ -1330,6 +1346,7 @@ mod proxy_tests {
 
     #[test]
     fn a_dead_proxy_fails_fast_with_its_address() {
+        let _turn = SETTING.lock().unwrap_or_else(|p| p.into_inner());
         // Nothing listens on this port: the request through it fails at once (not a hang), and
         // the error names the proxy.
         let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
