@@ -6819,7 +6819,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let mut c = if wine {
         let r = proton::runner().ok_or("This game's setup step is a Windows program, and it needs Proton to run on Linux. Settings → General → GE-Proton installs it in one press, then set the game up again.")?;
         let shared = proton::data_dir().ok_or("Couldn't find the launcher's Proton prefix.")?;
-        proton::std_command(&r, &shared, &exe)
+        proton::setup_command(&r, &shared, &exe)
     } else {
         std::process::Command::new(&exe)
     };
@@ -19339,6 +19339,37 @@ mod prepare_env_tests {
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {
         run_prepare(pr, dir, None, &[], &|_, _| {}, &|| false, &|| {}, None)
+    }
+
+    /// A Windows setup step on Linux: its progress and its reason reach the launcher. umu-run is a
+    /// stand-in that loses the program's output for a Linux path, as Proton does (umu.exe).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_step_on_linux_shows_its_progress_and_reason() {
+        // The runner is found by PATH and HOME, so it runs in a process of its own.
+        const DIR: &str = "RL_TEST_WINDOWS_STEP";
+        if let Some(dir) = std::env::var_os(DIR).map(PathBuf::from) {
+            proton::set_data(&dir);
+            let bar = std::cell::RefCell::new(vec![]);
+            let pr = step_named(&dir, "setup.exe", "");
+            let e = run_prepare(&pr, &dir, None, &[], &|pct, text| bar.borrow_mut().push((pct, text)), &|| false, &|| {}, None).unwrap_err();
+            assert_eq!(e, "Its setup step stopped with code 1.\nThis is not Cry of Fear 1.6a");
+            assert_eq!(bar.into_inner(), [(0.4, "Checking".to_string())]);
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("rl-windows-step-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let umu = "#!/bin/sh\ncase \"$1\" in Z:*) echo 'progress 0.4 Checking'; echo 'This is not Cry of Fear 1.6a';; esac\nexit 1\n";
+        step_named(&dir, "umu-run", umu);
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "prepare_env_tests::a_windows_step_on_linux_shows_its_progress_and_reason", "--nocapture"])
+            .env(DIR, &dir)
+            .env("HOME", &dir)
+            .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 
     /// What a program the step left running wrote when it looked for its temp folder a second
