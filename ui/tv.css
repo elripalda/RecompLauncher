@@ -202,6 +202,46 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-gridwrap.swap .tv-cell:nth-child(2){animation-delay:.03s}.tv-gridwrap.swap .tv-cell:nth-child(3){animation-delay:.06s}.tv-gridwrap.swap .tv-cell:nth-child(4){animation-delay:.09s}.tv-gridwrap.swap .tv-cell:nth-child(5){animation-delay:.12s}.tv-gridwrap.swap .tv-cell:nth-child(6){animation-delay:.15s}.tv-gridwrap.swap .tv-cell:nth-child(7){animation-delay:.18s}.tv-gridwrap.swap .tv-cell:nth-child(n+8){animation-delay:.21s}
 .tv-empty{font-size:22px;color:var(--tvmuted,#a7b3c4);margin:10px 0}
 .tv-rowview.chips{padding-top:6px;padding-bottom:22px}
+/* Downloads: parts with a heading and a count, and rows with the game's wide picture (460 x 215, the
+   Grid picture's shape) filling their left end. */
+.tv-dl{--row:124px;position:relative}
+.tv-dl.low{--row:108px}
+.tv-dl .tv-head{margin-bottom:14px}
+.tv-dl .tv-chk{position:absolute;right:0;top:20px;margin:0}
+.tv-dlh{display:flex;align-items:center;gap:14px;min-height:56px;margin:22px 0 12px}
+.tv-dl.low .tv-dlh{margin:14px 0 8px}
+.tv-dlh h3{margin:0;font:700 semi-expanded 27px Archivo,sans-serif;letter-spacing:-.01em}
+.tv-dlh .n{font-size:22px;font-weight:600;color:var(--tvdim,#8f9cb0)}
+.tv-dlh .tv-chip{margin-left:auto}
+.tv-dl .tv-list{max-width:none}
+.tv-dl.low .tv-list{gap:10px}
+.tv-item.tv-dlrow{height:var(--row);min-height:0;padding:0 30px 0 0;gap:28px;font-size:27px;border-radius:12px;overflow:hidden}
+.tv-item.tv-dlrow .k small{font-size:20px}
+.tv-dlrow .nm{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tv-dlrow .gs-new{color:var(--acc,#34F2E8);font-weight:700}
+.tv-dlpic{position:relative;flex:none;align-self:stretch;aspect-ratio:460/215;overflow:hidden;background:var(--tvcard)}
+.tv-dlrow .tv-dlpic>img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:none}
+.tv-dlrow .tv-dlpic.tall img:not(.soft),.tv-dlrow .tv-dlpic .mark{object-fit:contain}
+.tv-dlrow .tv-dlpic .mark{inset:22% 0;height:56%}
+.tv-dlrow .tv-dlpic .soft{inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);filter:blur(12px) brightness(.6)}
+body.cpu-draw .tv-dlrow .tv-dlpic .soft{display:none}
+.tv-item.tv-dlrow .prog{width:min(620px,42%)}
+.tv-dlrow .prog .lbl{font-size:18px}
+.tv-dlrow .tv-btn{height:60px;min-width:172px;padding:0 24px;justify-content:center;gap:12px;font-size:22px}
+.tv-item.tv-dlrow:not(.f) .tv-btn .glyph{display:none}
+.tv-past{margin-top:36px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.12)}
+.tv-past .tv-dlh{margin:12px 0 4px}
+.tv-past .tv-dlh h3{font-size:22px;color:var(--tvmuted,#a7b3c4)}
+.tv-past .tv-dlh .n{display:none}
+.tv-past .tv-list{gap:6px}
+.tv-item.tv-dlrow.past{height:72px;gap:22px;font-size:21px;color:var(--tvsoft,#c9d3e0)}
+.tv-item.tv-dlrow.past .k small{font-size:18px}
+.tv-item.tv-dlrow.past:not(.f){background:none;border-color:transparent}
+.tv-item.tv-dlrow.past:not(.f) .tv-dlpic{opacity:.6}
+.tv-dlrow.past .tv-dlpic{border-radius:8px}
+.tv-dlrow.past .gs-new{color:inherit;font-weight:inherit}
+.tv-dlrow .when{flex:none;font-size:18px;font-weight:500;color:var(--tvmuted,#a7b3c4)}
+.tv-dlrow .when::first-letter{text-transform:uppercase}
 /* The filter chips stop before the page's scroll rail on the right, instead of running under it. */
 .tv-rowview.chips{clip-path:inset(-20px calc(var(--sx,96px) - 40px) -20px 0)}
 .tv-chips{gap:10px}
@@ -985,17 +1025,8 @@ body.lighter .tv-stage .tv-flow-row .tv-fcase.f[data-f],body.cpu-draw .tv-stage 
 .tv-stage .ph{animation:none!important}
 body.light .tv-stage .tv-flow-row .tv-fcase{opacity:1!important}
 
-/* Setup Required: yellow, so it reads as "do this first" next to Play. */
-.tv-btn.main.warn,body .tv-stage .tv-btn.main.warn{background:linear-gradient(180deg,#ffd43b,#f5c518);color:#1a1400;box-shadow:0 14px 34px -12px rgba(245,197,24,.6)}
 .tv-btn.main.easy,body .tv-stage .tv-btn.main.easy{background:linear-gradient(180deg,#6ae9a8,#2fc77c);color:#03170c;box-shadow:0 14px 34px -12px rgba(62,224,143,.6)}
 .tv-btn.main.easy .glyph{color:#03170c}
-.tv-btn.main.warn .glyph,.tv-btn.main.warn svg{color:#1a1400}
-.tv-btn.warn-o{color:#f5c518;border:2px solid rgba(245,197,24,.6);background:rgba(245,197,24,.08)}
-.tv-btn.warn-o svg{color:#f5c518}
-.tv-stage .tv-btn.warn-o.f{background:rgba(245,197,24,.18)}
-.tv-badge.sreq{display:inline-flex;align-items:center;gap:6px;left:12px;right:auto;background:#f5c518;color:#1a1400}
-.tv-dk .tv-badge.sreq{left:8px;font-size:12px}
-.tv-easy.sreq{color:#f5c518;background:rgba(245,197,24,.1);border-color:rgba(245,197,24,.4)}
 .tv-sheet.sreq .tv-sheet-in{width:760px}
 .tv-sheet.sreq h3{white-space:normal}
 .tv-sreq-p{margin:0;font-size:21px;line-height:1.45;color:var(--tvink,#F4F8FC)}
@@ -1013,8 +1044,6 @@ body.light .tv-stage .tv-flow-row .tv-fcase{opacity:1!important}
 .tv-pack.fades{-webkit-mask-image:linear-gradient(#000 calc(100% - 64px),transparent);mask-image:linear-gradient(#000 calc(100% - 64px),transparent)}
 .tv-sheet .tv-item.warn{background:rgba(245,197,24,.12);border-color:rgba(245,197,24,.45)}
 .tv-sheet .tv-item.warn svg{color:#f5c518}
-body.light .tv-btn.warn-o{color:#7a5a00;border-color:#d9a900;background:rgba(245,197,24,.16)}
-body.light .tv-btn.warn-o svg,body.light .tv-easy.sreq{color:#7a5a00}
 body.light .tv-sreq-steps li::marker{color:#b38900}
 body.light .tv-sheet .tv-item.warn svg{color:#9a7200}
 /* A switch in a sheet (Sort & Filter) that is on: tinted with the accent, so it stands out from the ones that are off. */
@@ -1474,7 +1503,6 @@ body.light .tv-newer{color:var(--ok)}
 .tv-panel{border-radius:12px;box-shadow:none}
 .tv-btn,.tv-pill{box-shadow:none}
 .tv-btn.main,.tv-pill,.tv-ach-pill.in{background:var(--acc,#34F2E8)}
-.tv-btn.main.warn,body .tv-stage .tv-btn.main.warn{background:#f5c518;box-shadow:none}
 .tv-btn.main.easy,body .tv-stage .tv-btn.main.easy{background:#3ee08f;box-shadow:none}
 .tv-rank{box-shadow:none}
 .tv-cell .aura{display:none}
@@ -1488,8 +1516,6 @@ body.light .tv-newer{color:var(--ok)}
 .tv-g-chips>span.k1::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:11px}
 .tv-g-chips>span.k+span.k::before{content:"·";margin:0 8px 0 -2px}
 .tv-g-chips>span.k+span:not(.k){margin-left:8px}
-/* Setup Required is said once, on its button */
-.tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
 .tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}
 /* The screensaver (Settings, Screensaver): a game's 4K art full screen, drifting slowly, its logo and
    how long ago it was played, the time. Over the whole window (outside the scaled stage, so sizes go
