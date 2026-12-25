@@ -203,11 +203,17 @@ fn end_program_in(pid: u32, dir: &Path) -> bool {
     ended
 }
 
+/// Ends one program by its id.
+#[cfg(target_os = "linux")]
+pub fn end_program(pid: i32) -> bool {
+    group::signal(pid, group::SIGKILL)
+}
+
 #[cfg(target_os = "linux")]
 fn end_program_in(pid: u32, dir: &Path) -> bool {
     let still = std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| crate::runs_from(&exe, dir));
     let Ok(pid) = i32::try_from(pid) else { return false };
-    still && group::signal(pid, group::SIGKILL)
+    still && end_program(pid)
 }
 
 /// Programs from the folder aren't looked for here (see `programs_running_in`).

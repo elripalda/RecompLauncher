@@ -94,6 +94,8 @@ pub mod roms;
 pub mod phone_copies;
 pub mod saves;
 mod scans;
+#[cfg(target_os = "linux")]
+mod setup_stop;
 pub mod setup_temp;
 pub mod shortcuts;
 mod start_wait;
@@ -6917,6 +6919,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     die_with_launcher(&mut c);
     // The last build's `done` files as they are now: only ones written again count as this run's.
     let done_before = DoneBefore::note(pr, install);
+    #[cfg(target_os = "linux")]
+    let run_mark = wine.then(|| setup_stop::mark(&mut c));
+    #[cfg(target_os = "linux")]
+    let started = if wine { setup_stop::start(c) } else { spawn_just_written(&mut c) };
+    #[cfg(not(target_os = "linux"))]
     let started = spawn_just_written(&mut c);
     // The system's own words, for the log: for a block by Windows the window gets only its code.
     // The program's name only, not its folder: the log can go out with a report, and a path can
@@ -7000,15 +7007,20 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     #[cfg(windows)]
     let cpu_time = || job.as_ref().map(win_job::cpu_time).unwrap_or(0);
     // Whatever the step started, ended: its job on Windows (which reaches processes whose parent
-    // has already ended), its group elsewhere, and the step itself when it still runs.
-    let end_step = |child: &mut std::process::Child| {
+    // has already ended), its group elsewhere, and the step itself when it still runs. A Windows
+    // step on Linux: its own programs only (setup_stop).
+    let end_step = |mut child: std::process::Child| {
+        #[cfg(target_os = "linux")]
+        if let Some(mark) = run_mark.clone() {
+            return setup_stop::end(mark, child);
+        }
         #[cfg(windows)]
         if let Some(j) = job.as_ref() {
             win_job::end_all(j);
         }
         #[cfg(unix)]
         end_group(pid);
-        kill_process_tree(child);
+        kill_process_tree(&mut child);
     };
     // Set once the step's own program has ended well but left its build running (handed off to
     // another program) with its `done` files not written yet: the setup waits for them.
@@ -7035,7 +7047,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             }
             if gone || idle {
                 if idle {
-                    end_step(&mut child);
+                    end_step(child);
                 }
                 // The last of what it printed, which can arrive just after it closed.
                 std::thread::sleep(std::time::Duration::from_millis(150));
@@ -7097,7 +7109,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             return Err(step_failed(&code, &said));
         }
         if let Some(why) = step_given_up(stopped(), handoff.is_some(), heard.elapsed()) {
-            end_step(&mut child);
+            end_step(child);
             return Err(why.into());
         }
         std::thread::sleep(std::time::Duration::from_millis(60));
@@ -19778,10 +19790,60 @@ mod prepare_env_tests {
         assert_eq!(said, setup_temp::SPACE_IN_PATH);
     }
 
+    /// The program is in a session of its own, as under umu-run and Wine, so it outlives the
+    /// launcher's own process group. What Wine runs for every game goes on.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_cancelled_windows_step_ends_its_program_and_not_wines() {
+        let service = r"'C:\windows\system32\services.exe'";
+        let shared = format!("mkdir -p drive_c/windows; ln -s ../../wine64 drive_c/windows/{service}; (cd drive_c/windows; PATH=.:$PATH setsid {service} -c 'while [ -e ../../umu-run ]; do echo x >> ../../shared; sleep 0.05; done' &)");
+        let own = "setsid ./program.exe -c 'while [ -e umu-run ]; do echo x >> own; sleep 0.05; done' &";
+        let dir = cancelled_step("cancel", &format!("{shared}; {own} sleep 0.5; touch stop; wait"));
+        let written = || ["own", "shared"].map(|f| std::fs::metadata(dir.join(f)).unwrap().len());
+        let [own, shared] = written();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let [own_later, shared_later] = written();
+        let closed = dir.join("closed").exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(own, own_later, "the step's program still writes");
+        assert!(shared < shared_later, "Wine's own program was ended");
+        assert!(closed, "what runs the program was ended instead of closing by itself");
+    }
+
+    /// Cancelled while Wine still makes the prefix: that's finished, and the program doesn't run.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_step_cancelled_before_its_program_starts_never_runs_it() {
+        let dir = cancelled_step("early", "touch stop; ./wine64 -c 'sleep 1.5; touch made; exec ./program.exe -c \"sleep 0.5; touch ran\"'");
+        let [made, ran, closed] = ["made", "ran", "closed"].map(|f| dir.join(f).exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!([made, ran, closed], [true, false, true]);
+    }
+
+    /// The folder of a Windows setup step that does `step` (shell), stopped once it has made the
+    /// file `stop`. Its `wine64` is a shell by the name Wine runs a Windows program under, and
+    /// `program.exe` is the same, once the program has its own name.
+    #[cfg(target_os = "linux")]
+    fn cancelled_step(name: &str, step: &str) -> PathBuf {
+        let dir = windows_step_in(name, &format!("cp /bin/sh wine64; ln -s wine64 program.exe; {step}; touch closed"));
+        assert_eq!(std::fs::read_to_string(dir.join("told")).unwrap(), "Stopped.");
+        dir
+    }
+
     /// Runs a Windows setup step that does `step` (shell) and fails. Gives back its progress, what
     /// the player is told, and the full log.
     #[cfg(target_os = "linux")]
     fn windows_step(name: &str, step: &str) -> (String, String, String) {
+        let dir = windows_step_in(name, step);
+        let [bar, told, log] = ["bar", "told", "log"].map(|f| std::fs::read_to_string(dir.join(f)).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+        (bar, told, log)
+    }
+
+    /// The same, giving back the folder it ran in, with what it was told in the files `bar`, `told`
+    /// and `log`.
+    #[cfg(target_os = "linux")]
+    fn windows_step_in(name: &str, step: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("rl-windows-step-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // printf, because some shells' echo reads the \r of Z:\tmp\rl-... as a line return.
@@ -19796,9 +19858,7 @@ mod prepare_env_tests {
             .output()
             .unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        let [bar, told, log] = ["bar", "told", "log"].map(|f| std::fs::read_to_string(dir.join(f)).unwrap());
-        std::fs::remove_dir_all(&dir).unwrap();
-        (bar, told, log)
+        dir
     }
 
     #[cfg(target_os = "linux")]
@@ -19814,7 +19874,12 @@ mod prepare_env_tests {
         let report = |pct, text: String| bar.borrow_mut().push_str(&format!("{pct} {text}\n"));
         let log = std::fs::File::create(dir.join("log")).unwrap();
         let pr = step_named(&dir, "setup.exe", "");
-        let told = run_prepare(&pr, &dir, None, &[], &report, &|| false, &|| {}, Some(&log)).unwrap_err();
+        let told = run_prepare(&pr, &dir, None, &[], &report, &|| dir.join("stop").exists(), &|| {}, Some(&log)).unwrap_err();
+        // A cancelled step can still be ending, and goes with this process.
+        let until = Instant::now() + std::time::Duration::from_secs(5);
+        while dir.join("stop").exists() && !dir.join("closed").exists() && Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         std::fs::write(dir.join("told"), told).unwrap();
         std::fs::write(dir.join("bar"), bar.into_inner()).unwrap();
     }
