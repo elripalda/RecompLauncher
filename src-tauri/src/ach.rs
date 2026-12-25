@@ -2169,15 +2169,21 @@ fn moved_to_data(w: &RexWatch, seen: Option<&Path>) -> Option<PathBuf> {
     newest(files)
 }
 
-/// In the folder it was found in before, else wherever it is. Only the file named after the
-/// game's title id; while that isn't known, the only one in the remembered or catalog folder (its
-/// name then says the title).
+/// In the folder it was found in before, else wherever it is (nowhere else once that folder is in
+/// {data}). Only the file named after the game's title id; while that isn't known, the only one in
+/// the remembered or catalog folder (its name then says the title).
 fn remembered_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let Some(title) = w.title.as_deref() else { return lone_unlock_file(w, remembered) };
     if let Some(f) = remembered {
         let files: Vec<PathBuf> = unlock_files_in(&expand(f, &w.install)).into_iter().filter(|x| is_title_file(x, title)).collect();
         if let Some(x) = newest(files) {
             return Some(x);
+        }
+        // The game keeps its data in {data} now, so an old file elsewhere isn't its current one: a
+        // reset set the current one aside, and the old one would bring its unlocks back.
+        let folder = f.replace("{game}", &w.install.to_string_lossy());
+        if Path::new(&folder).starts_with(crate::profile::data_dir(&w.install)) {
+            return None;
         }
     }
     newest(rex_candidates(w))
@@ -2294,6 +2300,9 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
             since_look = Instant::now();
             let (w2, seen) = (w.copy(), file.clone());
             if let Some(f) = tokio::task::spawn_blocking(move || moved_to_data(&w2, seen.as_deref())).await.ok().flatten() {
+                // A player who starts over there earns the same ones again: what's known is the old
+                // file's. An unlock that's kept already isn't kept or shown twice (keep_unlock).
+                known.clear();
                 file = Some(f);
                 first_sight = true;
                 moved = true;
@@ -2312,11 +2321,9 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
                         crate::trail::note(format!("Achievements {}: ReXGlue unlock file in {folder}", w.game));
                     }
                     // Already there: from before this session.
-                    for (id, at) in &now_entries {
-                        if !known.contains_key(id) && from_before(*at, w.started, begun.elapsed().as_secs()) {
-                            record(&app, &w.game, *id, "native", None, true, None);
-                            known.insert(*id, *at);
-                        }
+                    for (id, at) in already_there(&now_entries, w.started, begun.elapsed().as_secs()) {
+                        record(&app, &w.game, id, "native", None, true, None);
+                        known.insert(id, at);
                     }
                 }
                 let new: Vec<(u32, u64)> = now_entries.iter().filter(|(id, _)| !known.contains_key(id)).map(|(a, b)| (*a, *b)).collect();
@@ -2422,6 +2429,11 @@ fn from_before(at: u64, started: u64, secs_in: u64) -> bool {
     at == 0 || at + 60 < started || secs_in < 3
 }
 
+/// The entries of a file seen for the first time that came from an earlier session.
+fn already_there(entries: &BTreeMap<u32, u64>, started: u64, secs_in: u64) -> BTreeMap<u32, u64> {
+    entries.iter().filter(|(_, at)| from_before(**at, started, secs_in)).map(|(id, at)| (*id, *at)).collect()
+}
+
 impl RexWatch {
     /// For a look on another thread (no roots: those are only for the table).
     fn copy(&self) -> RexWatch {
@@ -2443,17 +2455,26 @@ fn new_entries(text: &str, known: &BTreeMap<u32, u64>) -> Vec<(u32, u64)> {
     parse_unlock_file(text).into_iter().filter(|(id, _)| !known.contains_key(id)).collect()
 }
 
+/// What's new in the file read after the game closed. In another file than the watched one, what's
+/// known is the old file's, so only the entries made in this session are. Pure, for tests.
+fn new_after_close(text: &str, f: &Path, watched: Option<&Path>, known: &BTreeMap<u32, u64>, started: u64, secs: u64) -> Vec<(u32, u64)> {
+    if watched.is_none_or(|x| x == f) {
+        return new_entries(text, known);
+    }
+    new_entries(text, &already_there(&parse_unlock_file(text), started, secs))
+}
+
 /// After the game closed: some games write their unlocks as they go. A few seconds, the same
 /// search once more, and what's new is recorded for this session with its own time, before the
 /// session's last sync.
 async fn after_close(app: &AppHandle, mut w: RexWatch, seen: Option<PathBuf>, known: BTreeMap<u32, u64>, remembered: Option<String>, ctx: Option<RecCtx>, secs: u64) {
     let dir = app.state::<App>().dir.clone();
     tokio::time::sleep(Duration::from_secs(5)).await;
-    let had = seen.is_some();
+    let watched = seen.clone();
     let w2 = w.copy();
     let rem = remembered.clone();
     let found = tokio::task::spawn_blocking(move || file_after_close(&w2, seen, rem.as_deref())).await.ok().flatten();
-    let mut file_known = had;
+    let mut file_known = watched.is_some();
     if let Some(f) = found {
         file_known = true;
         if w.title.is_none() {
@@ -2468,7 +2489,7 @@ async fn after_close(app: &AppHandle, mut w: RexWatch, seen: Option<PathBuf>, kn
         let folder = f.parent().and_then(|p| p.parent()).map(|p| unexpand(p, &w.install)).unwrap_or_default();
         with_store(&dir, |d| { let c = d.found.get(&w.game) != Some(&folder); d.found.insert(w.game.clone(), folder.clone()); (c, c) });
         if let (Ok(text), Some(c)) = (tokio::fs::read_to_string(&f).await, ctx.clone()) {
-            let new = new_entries(&text, &known);
+            let new = new_after_close(&text, &f, watched.as_deref(), &known, w.started, secs);
             for (id, at) in &new {
                 let old = *at != 0 && *at + 60 < w.started;
                 record_with(app, &w.game, c.clone(), *id, "native", None, old, None, (*at != 0).then_some(*at));
@@ -3857,16 +3878,63 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// What counts as new in the file that turned up in {data}: read while the game runs, and read
+    /// after it closed. The old file's unlocks 1 and 2 are the ones known.
+    fn new_in_data(body: &str, started: u64) -> [Vec<(u32, u64)>; 2] {
+        let entries = parse_unlock_file(body);
+        let during = new_entries(body, &already_there(&entries, started, 60));
+        let known = parse_unlock_file(&old_unlocks());
+        let after = new_after_close(body, Path::new("/data/new.toml"), Some(Path::new("/old.toml")), &known, started, 60);
+        [during, after]
+    }
+
+    #[test]
+    fn an_unlock_earned_again_in_data_counts_as_new() {
+        let at = now();
+        let new = new_in_data(&format!("[unlocked.1]\nfiletime = {}\n", ft(at)), at);
+        assert_eq!(new, [vec![(1, at)], vec![(1, at)]]);
+    }
+
     #[test]
     fn old_unlocks_copied_into_data_arent_new_again() {
-        let (d, w, remembered, old) = moved_game("moved-copies");
-        let known = parse_unlock_file(&std::fs::read_to_string(&old).unwrap());
         let at = now();
-        unlock(&data_user(&w), "4D53082D", &format!("{}[unlocked.3]\nfiletime = {}\n", old_unlocks(), ft(at)));
-        let f = file_after_close(&w, Some(old), Some(&remembered)).expect("the file in {data}");
-        let new = new_entries(&std::fs::read_to_string(f).unwrap(), &known);
-        assert_eq!(new, vec![(3, at)]);
-        assert!(!from_before(at, w.started, 60));
+        let new = new_in_data(&format!("{}[unlocked.3]\nfiletime = {}\n", old_unlocks(), ft(at)), at);
+        assert_eq!(new, [vec![(3, at)], vec![(3, at)]]);
+    }
+
+    #[test]
+    fn unlocks_without_a_time_copied_into_data_arent_new() {
+        let new = new_in_data("[unlocked.1]\n[unlocked.5]\n", now());
+        assert_eq!(new, [vec![], vec![]]);
+    }
+
+    #[test]
+    fn the_watched_file_read_after_closing_gives_only_what_wasnt_known() {
+        let (f, known, at) = (Path::new("/a.toml"), parse_unlock_file(&old_unlocks()), now());
+        let body = format!("{}[unlocked.3]\nfiletime = {}\n", old_unlocks(), ft(at));
+        assert_eq!(new_after_close(&body, f, Some(f), &known, at, 60), vec![(3, at)]);
+    }
+
+    #[test]
+    fn after_a_reset_the_old_file_elsewhere_isnt_the_games_anymore() {
+        let (d, w, old_folder, _) = moved_game("moved-reset");
+        let w = RexWatch { catalog_folder: Some(old_folder), ..w };
+        let file = unlock(&data_user(&w), "4D53082D", "[unlocked.1]\n");
+        let remembered = unexpand(&data_user(&w), &w.install);
+        std::fs::rename(&file, set_aside_name(&file, 1)).unwrap();
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), None);
+        // The game makes a new one with its next unlock.
+        let new = unlock(&data_user(&w), "4D53082D", "[unlocked.1]\n");
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), Some(new));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_remembered_folder_outside_data_without_its_file_still_searches_everywhere() {
+        let (d, w, catalog_folder, old) = moved_game("moved-gone");
+        let w = RexWatch { catalog_folder: Some(catalog_folder), ..w };
+        let gone = d.join("gone").to_string_lossy().to_string();
+        assert_eq!(find_unlock_file(&w, Some(&gone)), Some(old));
         let _ = std::fs::remove_dir_all(&d);
     }
 
