@@ -1335,8 +1335,13 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of", "opens"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
+        }
+        // Text, not a closed list: a word added later must not make a file invalid on the website.
+        for opens in [&props["start"]["properties"]["opens"], &games["properties"]["opens"]] {
+            assert_eq!(opens["type"], "string");
+            assert!(opens.get("enum").is_none());
         }
     }
 

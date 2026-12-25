@@ -543,14 +543,6 @@ impl GameCopy {
         others.ids.clear();
         id_read || !others.is_empty() || !self.dumps.is_empty()
     }
-
-    /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
-    /// is there. Known good dumps, title IDs, build IDs, cartridge codes and Mac bundle IDs do.
-    /// The website's rs_sdk_checks_copy is the same rule.
-    pub fn knows_the_copy(&self) -> bool {
-        !self.dumps.is_empty() || !self.check.ids.is_empty() || !self.check.nup_build_id.is_empty()
-            || !self.check.n64_id.is_empty() || !self.check.mac_bundle_ids.is_empty()
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -562,6 +554,44 @@ pub struct Start {
     /// Environment variables for the game, such as SDL hints. Paths fill in like everywhere else.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// What Play opens (see Opens). With a `games` list, each game's own line counts instead. Left
+    /// out of the profile when there's none.
+    #[serde(default, deserialize_with = "opens_lenient", skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Opens>,
+}
+
+/// What a player sees after pressing Play, once Easy Setup is done: a file's `opens`. Only what the
+/// developer says; the launcher never works it out or checks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Opens {
+    /// The game itself, also when the project's launcher runs without showing its window.
+    Game,
+    /// The project's own launcher window.
+    Launcher,
+}
+
+impl Opens {
+    /// What one page says for several games: the launcher's window when any of them opens it, the
+    /// game only when every one says so, else nothing.
+    pub fn of_all(lines: &[Option<Opens>]) -> Option<Opens> {
+        if lines.contains(&Some(Opens::Launcher)) {
+            return Some(Opens::Launcher);
+        }
+        let all_say_game = !lines.is_empty() && lines.iter().all(|l| *l == Some(Opens::Game));
+        all_say_game.then_some(Opens::Game)
+    }
+}
+
+/// `opens` as written. Anything this launcher doesn't know counts as no line, so a word added later
+/// never costs an older launcher the rest of the file.
+pub fn opens_lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Opens>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(match v.as_str() {
+        Some("game") => Some(Opens::Game),
+        Some("launcher") => Some(Opens::Launcher),
+        _ => None,
+    })
 }
 
 /// A path, used when `if` (another path) exists, or always without one.
@@ -3252,6 +3282,15 @@ mod tests {
         let problem = super::release_file_problem(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(problem, None);
+    }
+
+    #[test]
+    fn a_start_and_a_game_without_opens_write_none() {
+        let file = r#"{"format":1,"start":{"program":["game.exe"]},"games":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}"#;
+        let plain: super::Profile = serde_json::from_str(file).unwrap();
+        let games = crate::games::of(plain.games.as_ref(), &serde_json::Value::Null);
+        assert!(!serde_json::to_string(&plain).unwrap().contains("opens"));
+        assert!(!serde_json::to_string(&games).unwrap().contains("opens"));
     }
 
     #[test]

@@ -310,9 +310,8 @@ options `game` had, so anything `game` did, an input does too:
   data tracks, in disc order: `size` and `crc32` are theirs (Redump's values for a disc with one
   data track, kept as one `.bin` per track). When data and music share one `.bin`, the whole file
   counts, so give such a copy an entry of its own
-  ([`dumps`](DEVELOPERS.md#dumps-known-good-copies)). Launcher Support's Verified Copies counts `dumps`,
-  `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the game input (or the first disc); a
-  `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
+  ([`dumps`](DEVELOPERS.md#dumps-known-good-copies)). A `check.file`, `xdvdfs` or `iso9660` alone
+  only says a file is there, not which game it is, so add the game's ID too. See
   [IDs for each console](DEVELOPERS.md#ids-for-each-console).
 - `into` and `name`: placed in that folder of your release before each start (links, or a copy on
   another drive). `contains` lists what the folder must hold; files the player already put there
