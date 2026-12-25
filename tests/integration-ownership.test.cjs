@@ -146,9 +146,9 @@ test("our profile's line that Play opens the game gets the launcher's logo", () 
   assert.equal(tipOf(row)[1], 'Set up by RecompLauncher.');
 });
 
-test("Play opening the project's launcher first shows the small window and says so", () => {
+test("Play opening the project's launcher first shows the exclamation mark and says so", () => {
   const row = rowOf(render({}, { ...FOLDER, opens: 'launcher' }, null, true), 'Straight to Game');
-  assert.match(row, /sup-w/);
+  assert.match(row, /<svg class="sup-m sup-w"[^>]*><circle [^>]*fill="currentColor"\/><path /);
   assert.deepEqual(tipOf(row), ["Play opens the project's own launcher first. You start the game from there."]);
 });
 

@@ -2284,7 +2284,7 @@ body.light .tag.ended, body.light .gp-note.ended b{color:#b42318}
 body.light .tag.paused, body.light .gp-note.paused b{color:#8a5a00}
 body.light .tag.complete, body.light .gp-note.complete b{color:#127a45}
 body.light .sup-h .tag.sup-full{color:#8a5a00;box-shadow:none;--shine:rgba(255,255,255,.95)}
-body.light .sup-m.sup-w{color:#8a5a00}
+body.light .sup-m.sup-w{color:#b67a00}
 body.light .sup-chip.sup-ours, body.light .sup-row.st-l .sup-ib{color:#2a6aa5}
 body.light .gp-note{background:rgba(247,248,250,.8)}
 
@@ -2833,7 +2833,7 @@ body.mac .tile .glow{display:none}
 .sup-i{width:18px;height:18px}
 .sup-k{min-width:0;font-size:14px;color:var(--muted)}.sup-row.on .sup-k{color:var(--ink)}
 .sup-no{width:20px;height:20px;color:var(--dim);stroke-width:2.5}
-/* A row's mark: the project's filled check, our logo, a small window (Play opens the project's
+/* A row's mark: the project's filled check, our logo, a yellow exclamation mark (Play opens the project's
    launcher first) or a dash. The row's tooltip says which. */
 .sup-row.st-l .sup-ib{background:rgba(55,123,182,.16);color:#8fb4ff}
 .sup-st{position:relative;display:grid;place-items:center;width:24px;height:24px}
@@ -2842,7 +2842,7 @@ body.mac .tile .glow{display:none}
 .sup-row:is(:hover,:focus-visible,.pad-focus) .sup-tip{display:flex}
 .sup-m{width:22px;height:22px;display:block}
 .sup-m.sup-p{color:var(--cyan)}
-.sup-m.sup-p path{fill:none;stroke:var(--card);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.sup-m:is(.sup-p,.sup-w) path{fill:none;stroke:var(--card);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .sup-m.sup-l{width:20px;height:20px}
 .sup-m.sup-w{color:#ffc65c}
 /* The note on Full Support when it's pointed at: shown at once, above and to the left. */

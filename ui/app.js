@@ -1941,7 +1941,7 @@ function supportCard(a) {
   const markOf = (r) => {
     if (r.s === 'p') return '<svg class="sup-m sup-p" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m7.5 12.3 3 3 6-6.3"/></svg>';
     if (r.s === 'l') return '<img class="sup-m sup-l" src="img/mark.svg" alt="">';
-    if (r.s === 'launcher') return svg('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/>', 'sup-m sup-w');
+    if (r.s === 'launcher') return '<svg class="sup-m sup-w" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v5.5M12 16.9v.01"/></svg>';
     return svg('<path d="M7 12h10"/>', 'sup-no');
   };
   // The tooltip's second line says who set it up; the launcher window's own line says it all.
