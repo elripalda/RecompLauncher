@@ -935,6 +935,7 @@ fn add_known(st: &App, cat: &Value, items: Vec<Adopt>) -> (Vec<Installed>, Vec<A
                 mode: crate::brought_in_mode(&l.settings.ui, &it.id),
                 exe_rules: install::EXE_RULES,
                 proton,
+                listing: catalog::kept_listing(entry),
                 ..Default::default()
             };
             l.put(&it.id, g.clone());
