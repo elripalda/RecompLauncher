@@ -336,7 +336,7 @@ fn backup_unless(skip: &std::sync::atomic::AtomicBool, dir: &Path, files: &[Path
     }
     fs::rename(&part.0, &file)?;
     // Before the count is cut: a copy that differs never goes while the same saves are kept twice.
-    drop_same_as(&file, backups);
+    drop_same_as(&file, when, backups);
     let mut all = list_backups(backups);
     while all.len() > keep {
         if let Some(old) = all.pop() {
@@ -361,10 +361,10 @@ fn held(zip_file: &Path) -> Option<Vec<(String, u64, u32)>> {
 
 /// Takes away the older backups that hold exactly what `newest` does. Saves often don't change
 /// between two updates, and the same ones kept five times take the space, and push out the backups
-/// that differ.
-fn drop_same_as(newest: &Path, backups: &Path) {
+/// that differ. Only ones from before `when`: of two backups made at once, each could take the other away.
+fn drop_same_as(newest: &Path, when: u64, backups: &Path) {
     let Some(now) = held(newest) else { return };
-    for old in list_backups(backups).into_iter().filter(|b| b.file != newest) {
+    for old in list_backups(backups).into_iter().filter(|b| b.when < when) {
         if held(&old.file).is_some_and(|files| files == now) {
             let _ = fs::remove_file(old.file);
         }
@@ -794,6 +794,16 @@ mod tests {
         backed_up_at(&game, &backups, 300, "two");
         let (now, left) = backed_up_now(&game, &backups, "one");
         assert_eq!(left, [now, 300]);
+    }
+
+    /// Back Up Now pressed twice: the one that ends last must not take the newer one away.
+    #[test]
+    fn a_newer_backup_of_the_same_saves_stays() {
+        let (game, backups) = game_without_backups("newer-stays");
+        let newer = crate::library::now() + 1000;
+        backed_up_at(&game, &backups, newer, "one");
+        let (now, left) = backed_up_now(&game, &backups, "one");
+        assert_eq!(left, [newer, now]);
     }
 
     #[test]
