@@ -21097,6 +21097,19 @@ mod beta54_tests {
     }
 
     #[test]
+    fn the_right_disc_picked_after_a_wrong_one_is_the_one_unpacked() {
+        let d = tmp("rightdisc");
+        let (wrong, right, install) = (d.join("wrong.iso"), d.join("right.iso"), d.join("game"));
+        extract::tests::xiso(&wrong);
+        extract::tests::xiso_other(&right);
+        let i: inputs::Input = serde_json::from_value(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "extract": "xdvdfs", "check": { "file": "default.xex" } })).unwrap();
+        unpack_disc(&i, &wrong, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        let dest = unpack_disc(&i, &right, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        assert_eq!(std::fs::read(dest.join("default.xex")).unwrap(), b"XEX2?");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn the_same_game_already_in_the_new_place_is_recognized() {
         let d = tmp("same");
         let from = d.join("a/hopper");

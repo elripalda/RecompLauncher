@@ -193,11 +193,6 @@ pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64)
         if let Some(p) = to.parent() {
             std::fs::create_dir_all(p)?;
         }
-        // Already there from an earlier unpack, the same size: kept.
-        if std::fs::metadata(&to).map(|m| m.len() == e.size).unwrap_or(false) {
-            done += e.size;
-            continue;
-        }
         let mut out = io::BufWriter::new(File::create(&to)?);
         f.seek(SeekFrom::Start(e.offset)).map_err(bad_image)?;
         let mut left = e.size;
@@ -278,6 +273,52 @@ pub(crate) mod tests {
         assert_eq!(xbox_root_file(&img, "media", 1 << 20).unwrap(), None);
         assert_eq!(xbox_root_file(&img, "nope.xex", 1 << 20).unwrap(), None);
         assert_eq!(xbox_root_file(&img, "default.xex", 2).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// `xiso` with other bytes in default.xex and media/a.bin, the same sizes (another region's disc).
+    pub(crate) fn xiso_other(path: &Path) {
+        xiso(path);
+        let mut img = std::fs::read(path).unwrap();
+        img[44 * 2048..44 * 2048 + 5].copy_from_slice(b"XEX2?");
+        img[45 * 2048..45 * 2048 + 3].copy_from_slice(b"xyz");
+        std::fs::write(path, img).unwrap();
+    }
+
+    #[test]
+    fn another_disc_replaces_files_of_the_same_name_and_size() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-other-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        xiso(&d.join("a.iso"));
+        xiso_other(&d.join("b.iso"));
+        let out = d.join("out");
+        unpack(&d.join("a.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        unpack(&d.join("b.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        assert_eq!(std::fs::read(out.join("default.xex")).unwrap(), b"XEX2?");
+        assert_eq!(std::fs::read(out.join("media/a.bin")).unwrap(), b"xyz");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Stopped after its first file, over another disc's files.
+    #[test]
+    fn an_unpack_stopped_halfway_is_complete_when_run_again() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        xiso(&d.join("a.iso"));
+        xiso_other(&d.join("b.iso"));
+        let out = d.join("out");
+        unpack(&d.join("a.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        let asked = std::cell::Cell::new(0);
+        let second_file = || {
+            asked.set(asked.get() + 1);
+            asked.get() == 2
+        };
+        assert!(unpack(&d.join("b.iso"), "xdvdfs", &out, &|_, _| {}, &second_file).is_err());
+        unpack(&d.join("b.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        assert_eq!(std::fs::read(out.join("default.xex")).unwrap(), b"XEX2?");
+        assert_eq!(std::fs::read(out.join("media/a.bin")).unwrap(), b"xyz");
         let _ = std::fs::remove_dir_all(&d);
     }
 
