@@ -15572,7 +15572,7 @@ mod tests {
 
     // The core's answer for a project's own file with this `start.opens` and these `games`.
     fn answer_for(opens: serde_json::Value, games: serde_json::Value) -> serde_json::Value {
-        let mut file = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game.exe"] } });
+        let mut file = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
         if !opens.is_null() {
             file["start"]["opens"] = opens;
         }
@@ -15674,22 +15674,22 @@ mod tests {
 
     #[test]
     fn play_opening_the_game_is_ours_when_our_profile_says_it() {
-        let ours = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game.exe"], "opens": "game" } });
+        let ours = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"], "opens": "game" } });
         let found = super::support_for(None, &with_ours(serde_json::json!({ "id": "game" }), ours), false).unwrap();
         assert_eq!(found["opens"], "l");
     }
 
     #[test]
     fn our_profiles_line_does_not_stand_in_for_one_the_projects_start_leaves_out() {
-        let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game.exe"] } });
-        let ours = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"], "opens": "game" } });
+        let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
+        let ours = serde_json::json!({ "format": 1, "start": { "program": ["game"], "opens": "game" } });
         let entry = with_ours(serde_json::json!({ "id": "game", "launcher_from": "release", "launcher": theirs }), ours);
         assert_eq!(super::support_for(None, &entry, false).unwrap()["opens"], "");
     }
 
     #[test]
     fn a_games_list_our_profile_fills_in_is_ours() {
-        let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game.exe"] } });
+        let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
         let ours = serde_json::json!({ "format": 1, "games": two_games("game".into(), "game".into()) });
         let entry = with_ours(serde_json::json!({ "id": "game", "launcher_from": "release", "launcher": theirs }), ours);
         let found = super::support_for(None, &entry, false).unwrap();
