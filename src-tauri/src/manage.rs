@@ -304,9 +304,14 @@ pub(crate) fn finish_copy(z: zip::ZipWriter<fs::File>) -> Result<(), Error> {
 }
 
 /// Zip `files` (paths inside the game's folder `dir`: its saves there, see `saves::files_inside`)
-/// into `<backups>/<when>.zip`, keeping the newest `keep`. None when there are none.
+/// into `<backups>/<when>.zip`, keeping the newest `keep` that differ. None when there are none.
 pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Result<Option<Backup>, Error> {
     SKIP_BACKUP.store(false, std::sync::atomic::Ordering::Relaxed);
+    backup_unless(&SKIP_BACKUP, dir, files, backups, keep)
+}
+
+/// `backup`, given up without keeping anything once `skip` is set.
+fn backup_unless(skip: &std::sync::atomic::AtomicBool, dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Result<Option<Backup>, Error> {
     if files.is_empty() {
         return Ok(None);
     }
@@ -319,7 +324,7 @@ pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Res
         let mut z = zip::ZipWriter::new(fs::File::create(&part.0)?);
         let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for rel in files {
-            if SKIP_BACKUP.load(std::sync::atomic::Ordering::Relaxed) {
+            if skip.load(std::sync::atomic::Ordering::Relaxed) {
                 return Ok(None);
             }
             let name = rel.to_string_lossy().replace('\\', "/");
@@ -330,6 +335,8 @@ pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Res
         finish_copy(z)?;
     }
     fs::rename(&part.0, &file)?;
+    // Before the count is cut: a copy that differs never goes while the same saves are kept twice.
+    drop_same_as(&file, backups);
     let mut all = list_backups(backups);
     while all.len() > keep {
         if let Some(old) = all.pop() {
@@ -338,6 +345,30 @@ pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Res
     }
     let size = fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
     Ok(Some(Backup { name: format!("{when}.zip"), file, when, size, files: files.len() }))
+}
+
+/// What a backup holds: each file's name, size and checksum, in order. None when it can't be read.
+fn held(zip_file: &Path) -> Option<Vec<(String, u64, u32)>> {
+    let mut z = zip::ZipArchive::new(fs::File::open(zip_file).ok()?).ok()?;
+    let mut out = vec![];
+    for i in 0..z.len() {
+        let e = z.by_index_raw(i).ok()?;
+        out.push((e.name().to_string(), e.size(), e.crc32()));
+    }
+    out.sort();
+    Some(out)
+}
+
+/// Takes away the older backups that hold exactly what `newest` does. Saves often don't change
+/// between two updates, and the same ones kept five times take the space, and push out the backups
+/// that differ.
+fn drop_same_as(newest: &Path, backups: &Path) {
+    let Some(now) = held(newest) else { return };
+    for old in list_backups(backups).into_iter().filter(|b| b.file != newest) {
+        if held(&old.file).is_some_and(|files| files == now) {
+            let _ = fs::remove_file(old.file);
+        }
+    }
 }
 
 /// A game's backups, newest first.
@@ -725,6 +756,100 @@ mod tests {
         assert_eq!(restore(&made.file, &game).unwrap(), 1);
         assert_eq!(fs::read(game.join("a.sav")).unwrap(), b"progress");
         assert!(!backups.join(format!("{}.part", made.when)).exists());
+    }
+
+    /// The game's save changed to `progress` and backed up, under an older time than the next backup gets.
+    fn backed_up_at(game: &Path, backups: &Path, when: u64, progress: &str) {
+        fs::write(game.join("a.sav"), progress).unwrap();
+        let made = backup(game, &[PathBuf::from("a.sav")], backups, 5).unwrap().unwrap();
+        fs::rename(made.file, backups.join(format!("{when}.zip"))).unwrap();
+    }
+
+    /// The save changed to `progress` and backed up now: when that was, and the times of all kept.
+    fn backed_up_now(game: &Path, backups: &Path, progress: &str) -> (u64, Vec<u64>) {
+        fs::write(game.join("a.sav"), progress).unwrap();
+        let made = backup(game, &[PathBuf::from("a.sav")], backups, 5).unwrap().unwrap();
+        (made.when, list_backups(backups).iter().map(|x| x.when).collect())
+    }
+
+    /// A game with one save and no backups yet.
+    fn game_without_backups(name: &str) -> (PathBuf, PathBuf) {
+        let (game, backups) = game_with_a_backup(name);
+        fs::remove_file(backups.join("100.zip")).unwrap();
+        (game, backups)
+    }
+
+    #[test]
+    fn saves_that_didnt_change_are_kept_once_with_the_new_date() {
+        let (game, backups) = game_without_backups("same-once");
+        backed_up_at(&game, &backups, 200, "one");
+        let (now, left) = backed_up_now(&game, &backups, "one");
+        assert_eq!(left, [now]);
+    }
+
+    #[test]
+    fn saves_that_went_back_to_older_ones_are_kept_once() {
+        let (game, backups) = game_without_backups("back-to-older");
+        backed_up_at(&game, &backups, 200, "one");
+        backed_up_at(&game, &backups, 300, "two");
+        let (now, left) = backed_up_now(&game, &backups, "one");
+        assert_eq!(left, [now, 300]);
+    }
+
+    #[test]
+    fn no_backup_that_differs_goes_while_one_is_kept_twice() {
+        let (game, backups) = game_without_backups("differ-first");
+        for n in 1..=5u64 {
+            backed_up_at(&game, &backups, n * 100, &format!("save {n}"));
+        }
+        let (now, left) = backed_up_now(&game, &backups, "save 5");
+        assert_eq!(left, [now, 400, 300, 200, 100]);
+    }
+
+    #[test]
+    fn a_changed_save_of_the_same_size_isnt_the_same() {
+        let (game, backups) = game_without_backups("same-size");
+        backed_up_at(&game, &backups, 200, "one");
+        let (now, left) = backed_up_now(&game, &backups, "two");
+        assert_eq!(left, [now, 200]);
+    }
+
+    #[test]
+    fn a_backup_with_one_more_file_isnt_the_same() {
+        let (game, backups) = game_without_backups("one-more-file");
+        fs::write(game.join("b.sav"), b"other").unwrap();
+        let both = [PathBuf::from("a.sav"), PathBuf::from("b.sav")];
+        let made = backup(&game, &both, &backups, 5).unwrap().unwrap();
+        fs::rename(made.file, backups.join("200.zip")).unwrap();
+        let (now, left) = backed_up_now(&game, &backups, "progress");
+        assert_eq!(left, [now, 200]);
+    }
+
+    #[test]
+    fn a_backup_that_cant_be_read_isnt_taken_for_the_same() {
+        let (game, backups) = game_with_a_backup("unreadable-stays");
+        let (now, left) = backed_up_now(&game, &backups, "one");
+        assert_eq!(left, [now, 100]);
+    }
+
+    #[test]
+    fn a_skipped_backup_removes_nothing() {
+        let (game, backups) = game_without_backups("skipped");
+        backed_up_at(&game, &backups, 200, "one");
+        let skip = std::sync::atomic::AtomicBool::new(true);
+        assert!(backup_unless(&skip, &game, &[PathBuf::from("a.sav")], &backups, 5).unwrap().is_none());
+        let left: Vec<u64> = list_backups(&backups).iter().map(|x| x.when).collect();
+        assert_eq!(left, [200]);
+    }
+
+    #[test]
+    fn the_same_saves_in_the_saves_folder_stay() {
+        let (game, backups) = game_without_backups("saves-folder");
+        backed_up_at(&game, &backups, 200, "one");
+        fs::create_dir_all(backups.join("saves")).unwrap();
+        fs::copy(backups.join("200.zip"), backups.join("saves/200.zip")).unwrap();
+        backed_up_now(&game, &backups, "one");
+        assert!(backups.join("saves/200.zip").is_file());
     }
 
     /// A file last written this many hours ago.
