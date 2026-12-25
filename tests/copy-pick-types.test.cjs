@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const games = fs.readFileSync(path.join(__dirname, '../ui/games.js'), 'utf8');
+const setupFileOf = games.match(/^const setupFileOf = .*$/m)[0];
 const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 
 // The copy picker for one game: `setup` is its installed setup, `entry` its catalog entry.
@@ -17,25 +19,57 @@ function pickerFor({ setup = null, entry = {} } = {}) {
     extsFor: (origin) => (origin === 'NES' ? ['nes'] : null),
     originName: (o) => o, tf: (s) => s, ROM_EXTS: { n64: [], disc: [] },
   });
-  vm.runInContext(fn('inputCopyExts') + fn('copyPickOpts'), c);
+  vm.runInContext(setupFileOf + fn('inputCopyExts') + fn('copyPickOpts'), c);
   return c.copyPickOpts('g');
 }
+
+const shown = (opts) => Array.from(opts.filters[0].extensions);
+// Setup unpacks these for any copy that isn't an archive itself.
+const ARCHIVES = ['zip', '7z', 'rar'];
+// Setup offers to make a plain .iso of these.
+const COMPRESSED = ['rvz', 'wia', 'gcz', 'wbfs', 'chd', 'cso', 'zso'];
+const typed = (...copy_extensions) => ({ setup: { kind: 'iso', copy_extensions, inputs: [] } });
 
 const JAR_INPUT = { id: 'jar', label: 'Your copy', role: 'game', formats: [{ type: 'file', extensions: ['jar'] }] };
 
 test('the catalog manifest\'s named input types the copy picker before install', () => {
   const opts = pickerFor({ entry: { launcher: { inputs: [JAR_INPUT] } } });
-  assert.deepEqual(Array.from(opts.filters[0].extensions), ['jar']);
+  assert.deepEqual(shown(opts), ['jar', ...ARCHIVES]);
 });
 
 test('an installed game\'s setup rows type the copy picker', () => {
   const opts = pickerFor({ setup: { inputs: [{ id: 'jar', role: 'game', active: true, extensions: ['jar'] }] } });
-  assert.deepEqual(Array.from(opts.filters[0].extensions), ['jar']);
+  assert.deepEqual(shown(opts), ['jar', ...ARCHIVES]);
 });
 
-test('with declared types the copy picker offers only those, no All files', () => {
+test('with declared types the copy picker has no All files', () => {
   const opts = pickerFor({ entry: { launcher: { inputs: [JAR_INPUT] } } });
   assert.equal(opts.filters.length, 1);
+});
+
+test('a ROM in an archive shows for a game that names its ROM types', () => {
+  assert.deepEqual(shown(pickerFor(typed('z64', 'n64', 'v64'))), ['z64', 'n64', 'v64', ...ARCHIVES]);
+});
+
+test('a compressed disc image shows for a game that takes an .iso', () => {
+  assert.deepEqual(shown(pickerFor(typed('iso'))), ['iso', ...ARCHIVES, ...COMPRESSED]);
+});
+
+test('a CD in a .chd shows for a game that takes a .cue', () => {
+  assert.deepEqual(shown(pickerFor(typed('cue', 'bin'))), ['cue', 'bin', ...ARCHIVES, 'chd']);
+});
+
+test('compressed disc images stay hidden for a copy that isn\'t a disc image', () => {
+  const exts = shown(pickerFor(typed('z64')));
+  for (const e of COMPRESSED) assert.ok(!exts.includes(e), e);
+});
+
+test('a game that takes only archives gets no other kind of archive', () => {
+  assert.deepEqual(shown(pickerFor(typed('zip'))), ['zip']);
+});
+
+test('a type the project names itself is listed once', () => {
+  assert.deepEqual(shown(pickerFor(typed('iso', 'rvz', 'zip'))), ['iso', 'rvz', 'zip', '7z', 'rar', 'wia', 'gcz', 'wbfs', 'chd', 'cso', 'zso']);
 });
 
 test('a game block\'s copy is not typed by a named input of role game (installed)', () => {
@@ -63,7 +97,7 @@ test('keys and other games\' inputs do not type the copy picker', () => {
     { id: 'other', role: 'game', active: false, extensions: ['iso'] },
     { id: 'jar', role: 'game', active: true, extensions: ['.JAR'] },
   ];
-  assert.deepEqual(Array.from(pickerFor({ setup: { inputs } }).filters[0].extensions), ['jar']);
+  assert.deepEqual(shown(pickerFor({ setup: { inputs } })), ['jar', ...ARCHIVES]);
 });
 
 test('an optional disc input does not type the copy picker', () => {
@@ -71,7 +105,7 @@ test('an optional disc input does not type the copy picker', () => {
     { id: 'jar', role: 'game', active: true, extensions: ['jar'] },
     { id: 'bonus', role: 'disc', optional: true, active: true, extensions: ['iso'] },
   ];
-  assert.deepEqual(Array.from(pickerFor({ setup: { inputs } }).filters[0].extensions), ['jar']);
+  assert.deepEqual(shown(pickerFor({ setup: { inputs } })), ['jar', ...ARCHIVES]);
 });
 
 test('without declared types the console\'s own files are used as before', () => {

@@ -16,6 +16,45 @@ pub fn free_space(p: &Path) -> Option<u64> {
     fs2::available_space(&q).ok()
 }
 
+/// The drive a path is on, the way a player knows it: its letter on Windows ("D:"), its mount point
+/// elsewhere ("/run/media/deck/SD"). Empty when the path has no part that exists.
+pub fn drive_of(p: &Path) -> String {
+    #[cfg(windows)]
+    {
+        use std::path::Component;
+        match p.components().next() {
+            Some(Component::Prefix(pre)) => pre.as_os_str().to_string_lossy().to_string(),
+            _ => String::new(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        mount_point(p).map(|m| m.display().to_string()).unwrap_or_default()
+    }
+}
+
+/// The folder a path's file system is mounted at: going up from the nearest folder that exists
+/// until the next one up is on another device.
+#[cfg(not(windows))]
+fn mount_point(p: &Path) -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut here = p.to_path_buf();
+    while !here.exists() {
+        here = here.parent()?.to_path_buf();
+    }
+    // A library folder can be a link to another drive (an SD card): go up from where it points.
+    here = fs::canonicalize(&here).ok()?;
+    let dev = fs::metadata(&here).ok()?.dev();
+    while let Some(up) = here.parent() {
+        let same = fs::metadata(up).is_ok_and(|m| m.dev() == dev);
+        if !same {
+            break;
+        }
+        here = up.to_path_buf();
+    }
+    Some(here)
+}
+
 /// Size of everything under a folder.
 pub fn dir_size(p: &Path) -> u64 {
     let mut total = 0;
@@ -48,9 +87,18 @@ pub fn game_size(p: &Path) -> u64 {
     dir_size(p).saturating_sub(dir_size(&p.join(crate::swap::FOLDER)))
 }
 
+/// Said when a folder would move inside itself (the file browser's paste says the same).
+pub const INTO_ITSELF: &str = "A folder can't go inside itself.";
+
 /// Move a game's folder to `to`. A rename when it's the same drive; otherwise a copy, reporting
 /// bytes as it goes, then the old folder is deleted once everything has been copied.
 pub fn move_dir(from: &Path, to: &Path, report: &dyn Fn(u64, u64)) -> Result<(), Error> {
+    // Into a folder inside itself (a library picked inside the game's folder): a rename can't, and
+    // the copy would walk into what it's writing and copy itself again and again, until the path is
+    // too long or the drive is full.
+    if goes_inside(to, from) {
+        return Err(Error::Msg(INTO_ITSELF.into()));
+    }
     if to.exists() && fs::read_dir(to).map(|mut r| r.next().is_some()).unwrap_or(false) {
         return Err(Error::Msg(format!("{} already has files in it.", to.display())));
     }
@@ -77,6 +125,25 @@ pub fn move_dir(from: &Path, to: &Path, report: &dyn Fn(u64, u64)) -> Result<(),
     // open) is only clutter, not a reason to say the move failed.
     let _ = fs::remove_dir_all(from);
     Ok(())
+}
+
+/// `to` is inside `from`, as written or through links (on Bazzite /home is a link to /var/home).
+pub(crate) fn goes_inside(to: &Path, from: &Path) -> bool {
+    crate::library::inside(to, from) || crate::library::inside(&real_path(to), &real_path(from))
+}
+
+/// The path read through the links of the part of it that's there, the rest as written.
+fn real_path(p: &Path) -> PathBuf {
+    let mut there = p;
+    let mut rest = vec![];
+    while !there.exists() {
+        let (Some(up), Some(name)) = (there.parent(), there.file_name()) else { return p.to_path_buf() };
+        rest.push(name);
+        there = up;
+    }
+    let mut real = fs::canonicalize(there).unwrap_or_else(|_| there.to_path_buf());
+    real.extend(rest.iter().rev());
+    real
 }
 
 fn copy_tree(from: &Path, to: &Path, done: &mut u64, total: u64, report: &dyn Fn(u64, u64)) -> io::Result<()> {
@@ -200,6 +267,42 @@ pub struct Backup {
     pub files: usize,
 }
 
+/// How long a `.part` stays untouched before it counts as broken off. One being written changes all
+/// the time, on this PC or on another that shares the library; a day also covers a drive whose clock
+/// is hours off.
+const BROKEN_OFF: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// A copy of saves while it's being written: under a `.part` name, so it's never listed or restored
+/// before it's whole. It goes when the writing ends, whichever way, unless it got its real name.
+pub(crate) struct Unfinished(pub(crate) PathBuf);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Takes away the `.part` files a copy left in `dir` when the launcher was closed or the PC went off
+/// partway. Nothing shows them, and each can be as big as all the saves.
+pub(crate) fn clear_broken_off(dir: &Path) {
+    for f in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = f.file_name();
+        let ours = name.to_str().and_then(|n| n.strip_suffix(".part")).is_some_and(|n| n.parse::<u64>().is_ok());
+        let untouched = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if ours && untouched.is_some_and(|t| t > BROKEN_OFF) {
+            let _ = fs::remove_file(f.path());
+        }
+    }
+}
+
+/// The copy's zip, whole and on the disk before it gets its real name. Some network drives can't say
+/// a file is on the disk: no reason to go without the copy.
+pub(crate) fn finish_copy(z: zip::ZipWriter<fs::File>) -> Result<(), Error> {
+    let file = z.finish().map_err(|e| Error::Msg(e.to_string()))?;
+    let _ = file.sync_all();
+    Ok(())
+}
+
 /// Zip `files` (paths inside the game's folder `dir`: its saves there, see `saves::files_inside`)
 /// into `<backups>/<when>.zip`, keeping the newest `keep`. None when there are none.
 pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Result<Option<Backup>, Error> {
@@ -210,13 +313,13 @@ pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Res
     fs::create_dir_all(backups)?;
     let when = crate::library::now();
     let file = backups.join(format!("{when}.zip"));
+    clear_broken_off(backups);
+    let part = Unfinished(backups.join(format!("{when}.part")));
     {
-        let mut z = zip::ZipWriter::new(fs::File::create(&file)?);
+        let mut z = zip::ZipWriter::new(fs::File::create(&part.0)?);
         let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for rel in files {
             if SKIP_BACKUP.load(std::sync::atomic::Ordering::Relaxed) {
-                drop(z);
-                let _ = fs::remove_file(&file);
                 return Ok(None);
             }
             let name = rel.to_string_lossy().replace('\\', "/");
@@ -224,8 +327,9 @@ pub fn backup(dir: &Path, files: &[PathBuf], backups: &Path, keep: usize) -> Res
             let mut f = fs::File::open(dir.join(rel))?;
             io::copy(&mut f, &mut z)?;
         }
-        z.finish().map_err(|e| Error::Msg(e.to_string()))?;
+        finish_copy(z)?;
     }
+    fs::rename(&part.0, &file)?;
     let mut all = list_backups(backups);
     while all.len() > keep {
         if let Some(old) = all.pop() {
@@ -315,19 +419,34 @@ pub fn pc_check() -> PcCheck {
     {
         c.vcredist = Some(crate::win::has_vcredist());
         c.vcredist_old = crate::win::vcredist_version().filter(|&(a, b, _)| a == 14 && b < 44).map(|(a, b, d)| format!("{a}.{b}.{d}"));
-        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        c.vulkan = Some(Path::new(&sys).join("System32").join("vulkan-1.dll").is_file());
         c.build_tools = Some(crate::win::has_build_tools());
         c.clang = Some(crate::win::has_clang());
         c.python = Some(crate::win::python_version().unwrap_or_default());
     }
+    c.vulkan = has_vulkan();
     #[cfg(target_os = "linux")]
     {
-        c.vulkan = Some(["/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"].iter().any(|p| Path::new(p).exists()));
         c.vkbasalt = Some(crate::looks::vkbasalt_installed());
         c.proton = Some(crate::proton::runner().map(|r| r.name()).unwrap_or_default());
     }
     c
+}
+
+/// Whether a Vulkan driver is there (its loader library), on Windows and Linux; None elsewhere.
+/// Its version isn't known.
+pub fn has_vulkan() -> Option<bool> {
+    #[cfg(windows)]
+    {
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        return Some(Path::new(&sys).join("System32").join("vulkan-1.dll").is_file());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let libs = ["/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"];
+        return Some(libs.iter().any(|p| Path::new(p).exists()));
+    }
+    #[allow(unreachable_code)]
+    None
 }
 
 #[cfg(test)]
@@ -339,6 +458,23 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_on_windows_is_its_letter() {
+        assert_eq!(drive_of(Path::new(r"D:\Games\Not There Yet")), "D:");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_drive_elsewhere_is_its_mount_point() {
+        // A folder not made yet is on the drive of the nearest one that is.
+        let d = tmp("drive").join("not there yet");
+        let mount = drive_of(&d);
+        assert!(!mount.is_empty());
+        assert!(d.starts_with(&mount), "{mount}");
+        assert_eq!(drive_of(Path::new("/")), "/");
     }
 
     #[test]
@@ -432,6 +568,79 @@ mod tests {
     }
 
     #[test]
+    fn a_game_never_moves_into_a_folder_inside_itself() {
+        // A library picked inside the game's own folder: refused before anything is copied, since
+        // the copy would walk into what it's writing and copy itself again and again.
+        let d = tmp("move-into-itself");
+        let game = game_with_caches(&d);
+        let to = game.join("recompdata").join("Game");
+        let copied = std::cell::Cell::new(0u64);
+        let r = move_dir(&game, &to, &|done, _| copied.set(done));
+        assert_eq!(r.unwrap_err().to_string(), INTO_ITSELF);
+        assert_eq!(copied.get(), 0);
+        assert!(!to.exists());
+        assert!(has_caches(&game));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_game_never_moves_into_itself_through_a_link() {
+        // The place written through a link to the game's folder (on Bazzite /home is a link to
+        // /var/home): still inside it.
+        let d = tmp("move-into-itself-link");
+        let game = game_with_caches(&d);
+        std::os::unix::fs::symlink(&game, d.join("link")).unwrap();
+        let to = d.join("link").join("recompdata").join("Game");
+        let r = move_dir(&game, &to, &|_, _| {});
+        assert_eq!(r.unwrap_err().to_string(), INTO_ITSELF);
+        assert!(has_caches(&game));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn paste_refuses_a_folder_into_a_subfolder_of_itself() {
+        // The file browser's Paste asks with the path it would make: the folder's name in `dir`.
+        let d = tmp("paste-into-itself");
+        let from = game_with_caches(&d);
+        let to = from.join("recompdata").join("Game");
+        assert!(goes_inside(&to, &from));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn paste_refuses_a_folder_into_itself_written_in_other_letter_case() {
+        // Windows paths ignore letter case, so GAME\recompdata is still inside Game.
+        let d = tmp("paste-into-itself-case");
+        let from = game_with_caches(&d);
+        let to = d.join("GAME").join("recompdata").join("Game");
+        assert!(goes_inside(&to, &from));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn paste_refuses_a_folder_into_itself_through_a_link() {
+        let d = tmp("paste-into-itself-link");
+        let from = game_with_caches(&d);
+        std::os::unix::fs::symlink(&from, d.join("link")).unwrap();
+        let to = d.join("link").join("recompdata").join("Game");
+        assert!(goes_inside(&to, &from));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_beside_the_game_with_a_name_like_its_own_isnt_inside_it() {
+        let d = tmp("move-beside");
+        let game = game_with_caches(&d);
+        let to = d.join("Game-old").join("Game");
+        move_dir(&game, &to, &|_, _| {}).unwrap();
+        assert!(has_caches(&to));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn copying_a_game_to_another_drive_carries_its_caches() {
         // What a move to another drive does: every file, the caches in {data} too.
         let d = tmp("copy-caches");
@@ -485,6 +694,66 @@ mod tests {
         let left: Vec<u64> = list_backups(&b).iter().map(|x| x.when).collect();
         assert_eq!(left.len(), 2);
         assert!(!left.contains(&100) && !left.contains(&200));
+    }
+
+    /// A game with one save and one older backup, for a backup that can't be finished.
+    fn game_with_a_backup(name: &str) -> (PathBuf, PathBuf) {
+        let d = tmp(name);
+        let (game, backups) = (d.join("g"), d.join("backups"));
+        fs::create_dir_all(&game).unwrap();
+        fs::create_dir_all(&backups).unwrap();
+        fs::write(game.join("a.sav"), b"progress").unwrap();
+        fs::write(backups.join("100.zip"), b"").unwrap();
+        (game, backups)
+    }
+
+    #[test]
+    fn a_backup_that_breaks_off_is_not_kept_and_the_good_one_stays() {
+        let (game, backups) = game_with_a_backup("broke-off");
+        let files = [PathBuf::from("a.sav"), PathBuf::from("gone.sav")];
+        assert!(backup(&game, &files, &backups, 1).is_err());
+        let left: Vec<u64> = list_backups(&backups).iter().map(|x| x.when).collect();
+        assert_eq!(left, [100]);
+        assert_eq!(fs::read_dir(&backups).unwrap().count(), 1, "nothing half made is left behind");
+    }
+
+    #[test]
+    fn a_finished_backup_holds_every_save() {
+        let (game, backups) = game_with_a_backup("finished");
+        let made = backup(&game, &[PathBuf::from("a.sav")], &backups, 5).unwrap().unwrap();
+        fs::write(game.join("a.sav"), b"later").unwrap();
+        assert_eq!(restore(&made.file, &game).unwrap(), 1);
+        assert_eq!(fs::read(game.join("a.sav")).unwrap(), b"progress");
+        assert!(!backups.join(format!("{}.part", made.when)).exists());
+    }
+
+    /// A file last written this many hours ago.
+    fn written_hours_ago(file: &Path, hours: u64) {
+        fs::write(file, b"half").unwrap();
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 60 * 60);
+        fs::File::options().write(true).open(file).unwrap().set_modified(then).unwrap();
+    }
+
+    #[test]
+    fn only_a_part_nobody_writes_anymore_is_cleared() {
+        let d = tmp("clear-parts");
+        fs::create_dir_all(&d).unwrap();
+        written_hours_ago(&d.join("100.part"), 48);
+        written_hours_ago(&d.join("200.part"), 1);
+        written_hours_ago(&d.join("notes.part"), 48);
+        written_hours_ago(&d.join("100.zip"), 48);
+        clear_broken_off(&d);
+        let mut left: Vec<String> = fs::read_dir(&d).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, ["100.zip", "200.part", "notes.part"]);
+    }
+
+    #[test]
+    fn the_next_backup_clears_one_that_broke_off() {
+        let (game, backups) = game_with_a_backup("next-clears");
+        written_hours_ago(&backups.join("90.part"), 48);
+        backup(&game, &[PathBuf::from("a.sav")], &backups, 5).unwrap();
+        assert!(!backups.join("90.part").exists());
     }
 
     #[test]

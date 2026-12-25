@@ -23,11 +23,11 @@ update this page in the same commit.**
 | Console (`origin`) | Found | Console from | ID read | Not found yet |
 | --- | --- | --- | --- | --- |
 | Nintendo 64 (`n64`) | `.z64`, `.n64`, `.v64` (any byte order); one inside a `.zip` or `.7z` | File type | Game code from the header (`NZSE`). The header's title and region are read too. Nothing is read from a zipped ROM | `.ndd` (64DD) |
-| GameCube (`gc`) | `.iso`, `.gcm`, `.rvz`, `.wia`, `.wbfs`, `.ciso` | The disc header | Disc ID (`GZLE01`), also inside WBFS, CISO, WIA and RVZ | `.gcz`, `.tgc`, `.dol`/`.elf`, extracted folders |
+| GameCube (`gc`) | `.iso`, `.gcm`, `.rvz`, `.wia`, `.wbfs`, `.ciso` | The disc header | Disc ID (`GZLE01`), also inside WBFS, CISO, WIA and RVZ; which disc of a set it is (byte 6 of the header) | `.gcz`, `.tgc`, `.dol`/`.elf`, extracted folders |
 | Wii (`wii`) | Same as GameCube | The disc header | Disc ID (`RMGE01`) | `.wad`, extracted folders |
 | Wii U (`wiiu`) | `.wua`, `.wux`, `.wud`, each checked by its own header | File type | Title ID from a `.wua` (`00050000...`). Not read from `.wux` or `.wud` | Extracted folders (`code`/`content`/`meta`), `.rpx` |
-| Switch (`switch`) | `.xci`, `.nsp`; an extracted game (`exefs/main.npdm` and `exefs/main`, or the same under `base/`) inside a folder named `Switch` | File type; the `Switch` folder for an extracted game | Title ID from an `.nsp`'s ticket, else from the file name (`[01007300020FA800]`); from `main.npdm` for an extracted game; from the name only for an `.xci` | `.nsz`, `.xcz` |
-| Switch 2 (`switch2`) | `.nup`; `.xci` and `.nsp` too; an extracted game inside a folder named `Switch2` or `Switch 2` | File type (a `.nup` fits Switch or Switch 2) | Title ID from the file name (`04...`). The `nup_build_id` check is separate (see DEVELOPERS.md) | |
+| Switch (`switch`) | `.xci`, `.nsp`, and the `.xcz` and `.nsz` they compress to; an extracted game (`exefs/main.npdm` and `exefs/main`, or the same under `base/`) inside a folder named `Switch` | File type; the `Switch` folder for an extracted game | Title ID from an `.nsp`'s or `.nsz`'s ticket, else from the file name (`[01007300020FA800]`); from `main.npdm` for an extracted game; from the name only for an `.xci` or `.xcz`. Nothing that needs keys is read | |
+| Switch 2 (`switch2`) | `.nup`; `.xci`, `.nsp`, `.xcz` and `.nsz` too; an extracted game inside a folder named `Switch2` or `Switch 2` | File type (a `.nup` fits Switch or Switch 2) | Title ID from the file name (`04...`). The `nup_build_id` check is separate (see DEVELOPERS.md) | |
 | 3DS (`3ds`) | `.3ds`, `.cci`, `.cia`, `.cxi`; one in a zip or 7z | File type | Title ID from the header (`0004000000030100`) of a `.3ds`, `.cci`, `.cxi` or `.cia`. Nothing is read from a zipped ROM | `.3dsx`, `.app` |
 | DS (`ds`) | `.nds`; one in a zip or 7z | File type | Game code from the header (`ACVE`). Nothing is read from a zipped ROM | `.dsi` |
 | Game Boy, Color, Advance (`gb`, `gbc`, `gba`) | `.gb`, `.gbc`, `.gba`; one in a zip or 7z. A GB file fits a GBC recomp and the other way round | File type | A `.gba`'s game code from the header (`BPEE`). None for `.gb` and `.gbc`, nor from a zipped ROM | `.sgb` |
@@ -35,7 +35,7 @@ update this page in the same commit.**
 | NES (`nes`) | `.nes`, `.fds`, `.unf`; one in a zip or 7z | File type | None | |
 | SNES (`snes`) | `.sfc`, `.smc`; one in a zip or 7z | File type | None | `.bs`, `.st` |
 | Virtual Boy (`vb`) | `.vb`, `.vboy`; one in a zip or 7z | File type | None | |
-| Genesis / Mega Drive (`genesis`) | `.md`, `.gen`, `.smd`; one in a zip or 7z | File type | None | `.bin` (too common a type to scan) |
+| Genesis / Mega Drive (`genesis`) | `.md`, `.gen`, `.smd`; `.bin` only in a Genesis or Mega Drive folder and with the console's header (SEGA at 0x100); one inside a zip or 7z | File type, or the folder name for `.bin` | None | `.bin` in any other folder (too common a type to scan) |
 | 32X (`s32x`) | `.32x`; one in a zip or 7z | File type | None | |
 | Game Gear, Master System (`gg`, `sms`) | `.gg`, `.sms`; one in a zip or 7z | File type | None | |
 | Amiga (`amiga`) | `.adf`, `.hdf`, `.ipf`, `.lha`; one in a zip or 7z | File type | None | `.dms`, WHDLoad folders |
@@ -46,7 +46,7 @@ update this page in the same commit.**
 | PlayStation 4 (`ps4`) | An extracted game (`eboot.bin` and `sce_sys/param.sfo`, `CUSA...` ID) | The folder's files | Title ID from `param.sfo` (`CUSA00242`) | `.pkg` (PS4 packages are skipped) |
 | PlayStation 5 (`ps5`) | An extracted game (`eboot.bin` and `sce_sys/param.json`, `PPSA...` ID) | The folder's files | Title ID from `param.json` (`PPSA21559`) | |
 | Xbox (`xbox`) | `.iso` | What's on the disc (XDVDFS with `default.xbe`) | None | `.xiso` file type, extracted folders (`default.xbe`) |
-| Xbox 360 (`x360`) | `.iso`; an extracted game (the folder holding `default.xex`); Xbox Live Arcade games, title updates and DLC (CON, LIVE and PIRS packages, usually with no file type) | What's on the disc (XDVDFS with `default.xex`); a package's header | Title ID from `default.xex` (`454107EC`), in a disc image or a folder; from a package's header | Games on Demand packages (their ID is read when a recomp checks a picked one, but the scan skips them), `.xex` files not named `default` |
+| Xbox 360 (`x360`) | `.iso`; an extracted game (the folder holding `default.xex`); Xbox Live Arcade games, title updates and DLC (CON, LIVE and PIRS packages, usually with no file type) | What's on the disc (XDVDFS with `default.xex`); a package's header | Title ID from `default.xex` (`454107EC`), in a disc image or a folder, and which disc of a set it is (its disc number and count); from a package's header | Games on Demand packages (their ID is read when a recomp checks a picked one, but the scan skips them), `.xex` files not named `default` |
 | Saturn (`saturn`) | `.iso`; a `.cue` and its `.bin` tracks; `.chd` | What's on the disc (`SEGA SEGASATURN`); a `.chd` by its folder name, else it fits any disc console | None | `.mdf` |
 | Dreamcast (`dc`) | `.gdi` and its tracks; `.cue`; `.iso`; `.chd` | What's on the disc (`SEGA SEGAKATANA`); a `.gdi` is a Dreamcast disc; a `.chd` by its folder name, else it fits any disc console | None | `.cdi` |
 | Arcade (`arcade`) | A MAME-style set: a `.zip` or `.7z` with a short name (`hopr`) in a folder named arcade, MAME, FBNeo, FBA or FinalBurn | The folder name, even if the set has a disc image inside | The set's name, which has to be listed whole in `copy_ids` | `.chd` disks that go with a set |
@@ -66,12 +66,16 @@ A recomp whose `origin` is empty, `other` or `arcade` takes any file that matche
   50 MiB before compression, or a disc sheet. An archived `.cue` needs a `.bin` in the same archive.
   The disc scan uses the member names and sizes, and the archive's console folder when needed.
   An archived `.rvz` or `.gcm` counts as GameCube unless its folder is a Wii one, since its header,
-  which says which, isn't read.
+  which says which, isn't read. A Genesis `.bin` is only found in an archive with at most four `.bin`
+  files: reading a header can mean unpacking what comes before it, and more files aren't one game.
 - **Extracted games** (PS3, PS4, PS5, Switch) are found as one folder, and what's inside them
   isn't looked through.
 - **Skipped folders:** names starting with `.`, `node_modules` and `windows`. A linked folder is
   looked through once. A scan stops after a million files.
 - **Region** is only read from N64 headers. When several copies match, a US one is picked first.
+- **File types the game takes:** a found file is only offered to a game whose copy input lists its
+  type (or takes any file), as a pick by hand is. A `.nsz` isn't offered to a game that takes only
+  `.nsp` and `.xci`. An archive is unpacked first, so it's judged by what's inside it.
 
 ## Folder names
 
@@ -94,10 +98,12 @@ case, with `_` and `-` read as spaces:
 | Dreamcast | `Dreamcast` |
 | Saturn | `Saturn` |
 | Atari 2600 (cartridge files only) | `Atari 2600`, `Atari2600`, `Atari VCS`, `VCS`, `2600` |
+| Genesis / Mega Drive (cartridge files only) | `Genesis`, `Mega Drive`, `MegaDrive` |
 | Arcade | `Arcade`, `MAME`, `FBNeo`, `FBA`, `FinalBurn` |
 
-Atari 2600 folder aliases identify ambiguous `.bin` and `.rom` cartridge files only; they do not
-classify disc images as Atari games. So `Sony - PlayStation 2` and `ps2_games` both count. Switch
+Atari 2600 folder aliases identify ambiguous `.bin` and `.rom` cartridge files only, and Genesis ones
+only `.bin` files with a Genesis header; they do not classify disc images as those consoles' games.
+So `Sony - PlayStation 2` and `ps2_games` both count. Switch
 and Switch 2 extracted games use their own check: a folder named exactly `Switch`, `Switch2` or `Switch 2` (any case) above the game. A
 game with a plain `exefs` (no `base/`) has to sit right inside that folder, so an update kept
 next to its game isn't taken for one.
@@ -108,8 +114,8 @@ in `roms.rs`, so a name added there shows up by itself. **Create Console Folders
 for each console with the names ES-DE and EmuDeck use (`CONSOLE_FOLDERS`): `psx`, `ps2`, `ps3`,
 `psp`, `gc`, `wii`, `wiiu`, `xbox`, `xbox360`, `saturn`, `dreamcast` and `arcade` are names the
 scanner reads; the cartridge consoles' folders (`atari2600`, `snes`, `n64`, `gba`…) help sort,
-and Atari 2600 folders also identify otherwise ambiguous `.bin` and `.rom` files. Tests in
-`roms.rs` hold the two lists to that. The player picks one of their ROM folders, or adds a new
+and the `atari2600` folder also identifies otherwise ambiguous `.bin` and `.rom` files, and the
+`genesis` one `.bin` files. Tests in `roms.rs` hold the two lists to that. The player picks one of their ROM folders, or adds a new
 one, and it has to be empty, so nothing they have gets mixed in (`console_folders_state`). What a
 system leaves on its own doesn't count: anything named with a leading dot (`.DS_Store`, `._` files,
 `.Spotlight-V100`, `.Trashes`, `.fseventsd`, `.directory`, `.Trash-1000`), `desktop.ini`,
@@ -137,8 +143,12 @@ drive never fills with 30 folders. The core checks this again when it makes them
 5. **The recomp's own check.** For recomps the launcher sets up, the copy also has to pass the
    recomp's `check` (see [DEVELOPERS.md](DEVELOPERS.md#inputs-the-players-copy)).
 
-An Xbox Live Arcade package is the game itself. Xbox 360 updates and DLC are never picked as the
-game: they're kept as that game's extra content.
+An Xbox Live Arcade package is the game itself. Updates and DLC are never picked as the game:
+they're kept as that game's extra content. That goes for Xbox 360 update and DLC packages, a Switch
+`.nsp` or `.nsz` whose title ID is an update's or DLC's (in its name, with no ticket of the game
+inside), a PS3 update `.pkg` and a `.wua` without the game's own title. A recomp made from a Switch
+update still gets it by listing that update's title ID. A file that only has a word like
+"Update" or "DLC" in its name can be a full copy, so it's picked when nothing better matches.
 Whether a file is the game, an update or DLC, and which disc it is, is read from its name
 (`(Disc 2 of 3)`, `[UPD]`, `Title Update`, `DLC`, a Switch title ID ending in `800` for an update),
 or from the header for Xbox 360 packages and PS3 update `.pkg` files.

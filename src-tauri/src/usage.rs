@@ -252,9 +252,12 @@ pub fn pc_info(dir: &Path) -> PcInfo {
     p
 }
 
-fn sharing(st: &App) -> bool {
-    let s = &st.lib.lock().unwrap().settings;
+fn shares(s: &crate::library::Settings) -> bool {
     s.data_asked && s.share_usage
+}
+
+fn sharing(st: &App) -> bool {
+    shares(&st.lib.lock().unwrap().settings)
 }
 
 fn token(dir: &Path) -> Option<String> {
@@ -287,6 +290,8 @@ async fn post(st: &App, a: &str, body: Value) -> Res<Value> {
 pub async fn usage_hello(app: AppHandle, lang: String, screen: String) -> Res<()> {
     let st = app.state::<App>();
     if !sharing(&st) {
+        // An older launcher kept what was waiting when sharing was turned off.
+        forget_unshared(&st.dir, &st.lib.lock().unwrap().settings);
         return Ok(());
     }
     let mark = st.dir.join("cache/hello.day");
@@ -329,8 +334,16 @@ pub struct Event {
     pub detail: String,
 }
 
-fn pending_file(st: &App) -> std::path::PathBuf {
-    st.dir.join("cache/events.json")
+fn pending_file(dir: &Path) -> std::path::PathBuf {
+    dir.join("cache/events.json")
+}
+
+/// While the player doesn't share, what's waiting is deleted: it isn't sent now, nor later when
+/// they turn sharing on again.
+pub fn forget_unshared(dir: &Path, s: &crate::library::Settings) {
+    if !shares(s) {
+        let _ = std::fs::remove_file(pending_file(dir));
+    }
 }
 
 /// A send of what's waiting is planned.
@@ -360,7 +373,7 @@ pub async fn event(app: &AppHandle, e: Event) {
     if !sharing(&st) {
         return;
     }
-    let f = pending_file(&st);
+    let f = pending_file(&st.dir);
     let mut list: Vec<Event> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     list.push(e);
     let n = list.len();
@@ -373,7 +386,10 @@ pub async fn event(app: &AppHandle, e: Event) {
 }
 
 async fn send_pending(st: &App) -> Res<()> {
-    let f = pending_file(st);
+    // Sharing may have been turned off since this send was planned. With nothing left to send, it
+    // isn't tried again either.
+    forget_unshared(&st.dir, &st.lib.lock().unwrap().settings);
+    let f = pending_file(&st.dir);
     let list: Vec<Event> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if list.is_empty() {
         return Ok(());
@@ -391,33 +407,6 @@ pub async fn usage_event(app: AppHandle, kind: String, game: String, version: Op
     }
     event(&app, Event { kind, at: crate::library::now(), game, version: version.unwrap_or_default(), detail: detail.unwrap_or_default().chars().take(250).collect(), ..Default::default() }).await;
     Ok(())
-}
-
-/// How a game's profile did, for the admin (only when the player allows sharing): which version of
-/// the profile (its fingerprint), the step (`files`: Easy Setup, `settings`, `start`), whether it
-/// worked, and the error in short. No paths or names.
-pub async fn profile_event(app: &AppHandle, id: &str, step: &str, ok: bool, error: &str) {
-    let st = app.state::<App>();
-    let cat = crate::cached_catalog(&st);
-    let Some(entry) = crate::catalog::app(&cat, id) else { return };
-    let hash = crate::boot::hash_of(entry);
-    if hash.is_empty() {
-        return;
-    }
-    let version = st.lib.lock().unwrap().installed.get(id).map(|g| g.tag.clone()).unwrap_or_default();
-    let detail = json!({"profile_hash": hash, "step": step, "ok": ok, "error": scrub(error)}).to_string();
-    event(app, Event { kind: "profile".into(), at: crate::library::now(), game: id.into(), version, detail, ..Default::default() }).await;
-}
-
-/// An error as it goes to the site: anything that looks like a path (or carries the player's name)
-/// left out, and short.
-fn scrub(e: &str) -> String {
-    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-    let words: Vec<String> = e
-        .split_whitespace()
-        .map(|w| if w.contains('/') || w.contains('\\') || (w.len() > 1 && w.as_bytes()[1] == b':') || (!user.is_empty() && w.to_lowercase().contains(&user.to_lowercase())) { "…".to_string() } else { w.to_string() })
-        .collect();
-    words.join(" ").chars().take(160).collect()
 }
 
 /// This PC's home folder and user name, for the window to hide in a crash report before it goes
@@ -463,16 +452,6 @@ fn home_forms(home: &str, real: Option<&str>, user: &str) -> Vec<String> {
     forms.retain(|f| seen.insert(f.to_lowercase()));
     forms.sort_by_key(|f| std::cmp::Reverse(f.len()));
     forms
-}
-
-/// From the window: how an Easy Setup or a settings change went.
-#[tauri::command]
-pub async fn profile_report(app: AppHandle, id: String, step: String, ok: bool, error: Option<String>) -> Res<()> {
-    if !["files", "settings", "start"].contains(&step.as_str()) {
-        return Ok(());
-    }
-    profile_event(&app, &id, &step, ok, error.as_deref().unwrap_or("")).await;
-    Ok(())
 }
 
 // ---------- "How did it run?": reports developers can act on ----------
@@ -840,11 +819,51 @@ mod tests {
         assert_eq!(mac_gpu("not json"), (String::new(), String::new()));
     }
 
+    /// A data folder in which one event waits to be sent.
+    fn one_event_waiting(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-events-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let list = vec![Event { kind: "session".into(), game: "g".into(), ..Default::default() }];
+        std::fs::write(pending_file(&d), serde_json::to_vec(&list).unwrap()).unwrap();
+        d
+    }
+
+    fn share_usage(on: bool) -> crate::library::Settings {
+        crate::library::Settings { data_asked: true, share_usage: on, ..Default::default() }
+    }
+
+    #[tokio::test]
+    async fn events_waiting_when_sharing_is_turned_off_are_never_sent() {
+        let d = one_event_waiting("send");
+        let lib = crate::library::Library { settings: share_usage(false), ..Default::default() };
+        let mut st = crate::tests::app_in(&d, lib);
+        // Nothing listens on this port, so a send would fail here and never reach the website.
+        let nowhere = reqwest::Proxy::all("http://127.0.0.1:9").unwrap();
+        st.http = reqwest::Client::builder().proxy(nowhere).build().unwrap();
+        let sent = send_pending(&st).await;
+        let waiting = pending_file(&d).exists();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(sent.is_ok(), "nothing to send, so nothing to try again");
+        assert!(!waiting);
+    }
+
     #[test]
-    fn profile_errors_leave_paths_out() {
-        let e = scrub("Couldn't open C:\\Users\\Ruben\\game.iso: not found at /home/ruben/x");
-        assert!(!e.contains("Users") && !e.contains("/home") && e.contains("not found"));
-        assert!(scrub(&"x ".repeat(300)).chars().count() <= 160);
+    fn turning_sharing_off_deletes_the_events_waiting() {
+        let d = one_event_waiting("off");
+        forget_unshared(&d, &share_usage(false));
+        let waiting = pending_file(&d).exists();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(!waiting);
+    }
+
+    #[test]
+    fn events_waiting_stay_while_sharing_is_on() {
+        let d = one_event_waiting("on");
+        forget_unshared(&d, &share_usage(true));
+        let waiting = pending_file(&d).exists();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(waiting);
     }
 
     #[test]

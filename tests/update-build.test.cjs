@@ -12,7 +12,7 @@ const tf = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 const esc = (s) => String(s);
 
 // The two checks, on a game's setup status, for an Easy Setup game.
-const checks = (status) => new Function('S', `${line(app, 'setupStatus')} ${line(app, 'easyNotReady')} ${line(app, 'updateBuildDue')} return { easyNotReady, updateBuildDue };`)({ easy: new Set(['g']), setup: { g: { status } } });
+const checks = (status) => new Function('S', 'parentId', `${line(app, 'setupStatus')} ${line(app, 'easyNotReady')} ${line(app, 'updateBuildDue')} return { easyNotReady, updateBuildDue };`)({ easy: new Set(['g']), setup: { g: { status } } }, (id) => id);
 
 test('an update that changed the setup step keeps Play and needs the update window', () => {
   const c = checks({ ready: false, reason: 'rebuild', detail: 'kept', changed: true });
@@ -84,7 +84,7 @@ test('the window says what it builds from: what it kept, or the copy', () => {
 test('it runs Easy Setup\'s own setup, from what it kept or the copy, and starts the game when built', () => {
   assert.match(upd, /return suBegin\(su\.kept \? '' : \(su\.copy \|\| ''\), true\);/);
   assert.match(fn(upd, 'updDraw'), /if \(SU\.stage === 'ready'\) \{ closeSetup\(true\); return playGame\(id\); \}/);
-  assert.match(fn(app, 'suDraw'), /if \(SU\.upd\) return updDraw\(\);/);
+  assert.match(fn(app, 'suDraw'), /if \(SU\.upd && updDraws\(\)\) return updDraw\(\);/);
   assert.match(html, /<script src="setup-steps\.js"><\/script>\n<script src="update-build\.js"><\/script>/);
 });
 

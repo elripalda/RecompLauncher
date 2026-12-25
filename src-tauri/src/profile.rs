@@ -3,7 +3,7 @@
 //! start and how, where its settings file is, and which settings to offer.
 //!
 //! A developer ships one as `recomplauncher.json` in their release (it lands in the game's folder),
-//! or the catalog carries it (`"launcher": {...}`), or one is built in here (none right now; docs/examples has two).
+//! or the catalog carries it (`"launcher": {...}`, or `"launcher_for"` by system), or one is built in here (none right now; docs/examples has two).
 //! docs/DEVELOPERS.md describes the format.
 
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,10 @@ pub struct Profile {
     /// Exit codes and what they mean, said to the player.
     #[serde(default)]
     pub exit_codes: BTreeMap<String, String>,
+    /// The game shows its own Discord status, so the launcher shows none while it runs. Left out of
+    /// the profile when it isn't given, so setups fingerprinted before it existed stay as they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handles_discord_presence: bool,
     #[serde(default)]
     pub settings: Vec<Setting>,
     /// Groups of settings, next to "settings": a whole group can be advanced (hidden until the
@@ -60,6 +64,10 @@ pub struct Profile {
     /// Whether looks (ReShade filters) can be used with it, and how.
     #[serde(default)]
     pub looks: Option<crate::looks::ProfileLooks>,
+    /// Where its mods come from and how it reads them, as written: read with mods::source, so a
+    /// mistake in it costs only the Mods tab, never the whole file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mods: Option<Value>,
     /// What it needs from the PC, by system (sysneeds.rs). Left out of the profile when it isn't
     /// given, so setups fingerprinted before it existed stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,10 +80,6 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
-    /// Made by the launcher from the catalog's boot profile, not by the game's developer: the
-    /// release's own setup still runs first, and its settings only change files that are there.
-    #[serde(skip)]
-    pub from_boot: bool,
     /// Whose this profile is (see Origin), worked out by `find`, never read from a file.
     #[serde(skip)]
     pub origin: Origin,
@@ -314,10 +318,6 @@ pub struct GameCopy {
     /// Xbox 360) or "iso9660" (PlayStation 2, PSP). The unpacked folder is then the copy.
     #[serde(default)]
     pub extract: String,
-    /// Made from the catalog's boot profile: its check is a common file (default.xex), so it isn't
-    /// used to recognise this game among the player's copies, only to check the one they pick.
-    #[serde(skip)]
-    pub generic: bool,
     /// What the folder the game reads must hold once the copy is there (`default.xex`, `Media`).
     #[serde(skip)]
     pub contains: Vec<String>,
@@ -429,11 +429,13 @@ impl Extra {
     }
 
     /// Puts it where the game reads it: a file as a hard link (or a copy on another drive), a
-    /// folder's contents the same way. What's already there stays.
-    pub fn place(&self, install: &Path, from: &Path) -> std::io::Result<()> {
-        let Some(dir) = self.dir(install) else { return Ok(()) };
+    /// folder's contents the same way. What's already there stays. Answers what it put there, so a
+    /// file its setup step then refuses can be taken out again (unplace).
+    pub fn place(&self, install: &Path, from: &Path) -> std::io::Result<Vec<PathBuf>> {
+        let mut placed = Vec::new();
+        let Some(dir) = self.dir(install) else { return Ok(placed) };
         if dir == from {
-            return Ok(());
+            return Ok(placed);
         }
         std::fs::create_dir_all(&dir)?;
         let items: Vec<PathBuf> = if from.is_dir() { std::fs::read_dir(from)?.flatten().map(|e| e.path()).collect() } else { vec![from.to_path_buf()] };
@@ -460,8 +462,17 @@ impl Extra {
             } else if std::fs::hard_link(&f, &to).is_err() {
                 copy_checked(&f, &to)?;
             }
+            placed.push(to);
         }
-        Ok(())
+        Ok(placed)
+    }
+}
+
+/// Takes out what `Extra::place` put in the game's folder: its links and the files it linked or
+/// copied, never what a link points at.
+pub fn unplace(placed: &[PathBuf]) {
+    for p in placed {
+        let _ = remove_link(p);
     }
 }
 
@@ -499,12 +510,15 @@ pub struct Check {
     /// a PlayStation disc's serial (crate::roms::copy_id).
     #[serde(default)]
     pub ids: Vec<String>,
+    /// Exact CFBundleIdentifier values for an installed Mac application folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mac_bundle_ids: Vec<String>,
 }
 
 impl Check {
     /// Nothing to check.
     pub fn is_empty(&self) -> bool {
-        self.file.is_empty() && self.xdvdfs.is_empty() && self.iso9660.is_empty() && self.nup_build_id.is_empty() && self.n64_region.is_empty() && self.n64_id.is_empty() && self.n64_rev.is_none() && self.ids.is_empty()
+        self.file.is_empty() && self.xdvdfs.is_empty() && self.iso9660.is_empty() && self.nup_build_id.is_empty() && self.n64_region.is_empty() && self.n64_id.is_empty() && self.n64_rev.is_none() && self.ids.is_empty() && self.mac_bundle_ids.is_empty()
     }
 }
 
@@ -515,12 +529,27 @@ impl GameCopy {
         !self.check.is_empty() || !self.dumps.is_empty()
     }
 
+    /// `checks_anything` for this copy. A Switch NSP, XCI, NSZ or XCZ (not a .nup by its content)
+    /// isn't read for its build, so `nup_build_id` says nothing about it, and `ids` only do when
+    /// its title ID could be read: one with neither is only there, not checked.
+    pub fn checks_copy(&self, p: &Path) -> bool {
+        let unread_build = !p.is_dir() && crate::roms::is_switch_dump(p) && !nup::is_package(p);
+        if !unread_build {
+            return self.checks_anything();
+        }
+        let id_read = !self.check.ids.is_empty() && crate::roms::copy_id(p).is_some();
+        let mut others = self.check.clone();
+        others.nup_build_id.clear();
+        others.ids.clear();
+        id_read || !others.is_empty() || !self.dumps.is_empty()
+    }
+
     /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
-    /// is there. Known good dumps, title ids, the exact build (nup_build_id) or the cartridge's game
-    /// code (n64_id) do; a file, an xdvdfs or iso9660 path, or a region or revision alone don't.
+    /// is there. Known good dumps, title IDs, build IDs, cartridge codes and Mac bundle IDs do.
     /// The website's rs_sdk_checks_copy is the same rule.
     pub fn knows_the_copy(&self) -> bool {
-        !self.dumps.is_empty() || !self.check.ids.is_empty() || !self.check.nup_build_id.is_empty() || !self.check.n64_id.is_empty()
+        !self.dumps.is_empty() || !self.check.ids.is_empty() || !self.check.nup_build_id.is_empty()
+            || !self.check.n64_id.is_empty() || !self.check.mac_bundle_ids.is_empty()
     }
 }
 
@@ -866,17 +895,19 @@ pub enum Origin {
     Release,
     /// Our profile, turned on for this game by hand (the catalog's `ours`), on its own.
     Ours,
-    /// A catalog profile that doesn't say whose it is (a catalog from before `launcher_from`, or
-    /// `launcher_from: "store"`): ours, used as before, never credited.
-    Store,
-    /// Made from the catalog's old-style boot profile: ours, never credited.
-    Boot,
 }
 
 impl Origin {
     /// The project's own file.
     pub fn project(self) -> bool {
         matches!(self, Origin::Folder | Origin::Release)
+    }
+
+    /// The project's file or ours sets the game up. Not so with only ours' mods parts, on a release
+    /// ours isn't pinned to (Origin::None): the game is then as it would be with no profile, but for
+    /// its Mods tab.
+    pub fn sets_up(self) -> bool {
+        self != Origin::None
     }
 }
 
@@ -885,11 +916,14 @@ impl Origin {
 ///
 /// The project's own file comes first: the installed folder's (or its AppImage's), else the
 /// catalog's copy of the file in the release players get, but only for that same release, never
-/// another version's. Our own profile (the catalog's `ours`) applies only to the release it's
-/// pinned to: on its own when the project has no file, or filling only the parts the project's
-/// file lacks entirely. Otherwise a catalog profile that says nothing about whose it is, or one
-/// made from the old-style boot profile, as before.
-pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
+/// another version's. Our own profile (the catalog's `ours`) applies to the release it's pinned to:
+/// on its own when the project has no file, or filling only the parts the project's file lacks
+/// entirely. For any other release only its mods parts apply, the same way (`ours_mods`). Neither:
+/// no profile.
+///
+/// `build_os` is the system of the build it's for ("windows" for one played through Proton): a
+/// project's file can be in one system's download only, and then counts for that build alone.
+pub fn find(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<Profile> {
     // On Android a game is an app of its own: Android keeps its files out of every other app's
     // reach, so the launcher can't put the player's copy or any settings where the game reads
     // them. No game has a profile there (no Easy Setup, no Game Settings): Play opens the game,
@@ -897,7 +931,7 @@ pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
     if cfg!(target_os = "android") {
         return None;
     }
-    let mut p = find_as_written(game_dir, tag, entry)?;
+    let mut p = find_as_written(game_dir, tag, entry, build_os)?;
     p.lift_game();
     to_apprun(&mut p, game_dir);
     Some(p)
@@ -906,74 +940,285 @@ pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
 /// `find` for an installed game. Once the catalog has moved on to a newer release, the copies this
 /// install kept of its own release's file (and of our profile pinned to it) stand in for the
 /// catalog's, so a newer release coming out takes nothing away from it: it's still that release's
-/// file, never another version's. And a game moved to Set Up by You (one_road.rs) never takes a
-/// profile of ours again: it starts with its program and its launch options only.
+/// file, never another version's.
 pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile> {
-    let at = entry.get("tag").and_then(Value::as_str).unwrap_or("");
-    let kept;
-    let entry = if !g.tag.is_empty() && at != g.tag && (g.release_file.is_some() || g.ours_file.is_some()) {
-        let mut e = entry.clone();
-        e["tag"] = Value::String(g.tag.clone());
-        if let Some(f) = &g.release_file {
-            e["launcher"] = f.clone();
-            e["launcher_from"] = Value::String("release".into());
-        }
-        if let Some(o) = &g.ours_file {
-            e["ours"] = o.clone();
-        }
-        kept = e;
-        &kept
-    } else {
-        entry
-    };
-    let p = find(&g.path, &g.tag, entry)?;
-    if g.one_road == "moved" && matches!(p.origin, Origin::Store | Origin::Boot) {
-        return None;
+    let build_os = crate::build_os(g);
+    let file = kept_file(g, build_os).filter(|_| file_release(entry, build_os) != g.tag);
+    let ours = g.ours_file.as_ref().filter(|_| listed_release(entry) != g.tag);
+    if g.tag.is_empty() || (file.is_none() && ours.is_none()) {
+        return find(&g.path, &g.tag, entry, build_os);
     }
-    Some(p)
+    let mut kept = entry.clone();
+    kept["tag"] = Value::String(g.tag.clone());
+    if let Some(f) = file {
+        put_back(&mut kept, f, &g.release_file_for);
+    } else if file_release(entry, build_os) != g.tag {
+        // A newer release's file, which the installed release's tag above would otherwise pass off
+        // as its own.
+        kept["launcher"] = Value::Null;
+        kept["launcher_for"] = Value::Null;
+    }
+    if let Some(o) = ours {
+        kept["ours"] = with_current_mods(o, entry);
+    }
+    find(&g.path, &g.tag, &kept, build_os)
+}
+
+/// A release file an install kept, back in the entry where it came from: `launcher`, or its system's
+/// place in `launcher_for` (`only_for`). A Mac download's own file isn't held to `may_start_on`.
+fn put_back(entry: &mut Value, file: &Value, only_for: &str) {
+    if only_for.is_empty() {
+        entry["launcher"] = file.clone();
+        entry["launcher_from"] = Value::String("release".into());
+        return;
+    }
+    entry["launcher"] = Value::Null;
+    entry["launcher_for"] = serde_json::json!({ only_for: file });
+    // The file is the installed release's, which the entry's `tag` now names: not the one that
+    // system's newest build comes from.
+    entry["linux_tag"] = Value::Null;
+    entry["macos_tag"] = Value::Null;
+}
+
+/// The release file this install kept, when it's good for the build it has now: one kept for the
+/// Windows build says nothing about the Linux build of the same release.
+fn kept_file<'a>(g: &'a crate::library::Installed, build_os: &str) -> Option<&'a Value> {
+    let file = g.release_file.as_ref()?;
+    let shared = g.release_file_for.is_empty();
+    let fits = if shared { may_start_on(file, build_os) } else { g.release_file_for == build_os };
+    fits.then_some(file)
+}
+
+/// What an installed game keeps from the catalog for when a newer release is out: `release_file`,
+/// `release_file_for` and `ours_file` of `library::Installed`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptCopies {
+    pub release_file: Option<Value>,
+    pub release_file_for: String,
+    pub ours_file: Option<Value>,
 }
 
 /// What an installed game should keep from the catalog while it's at the game's own release: the
 /// release's file and our profile pinned to it. None: nothing new to keep.
-pub fn copies_to_keep(g: &crate::library::Installed, entry: &Value) -> Option<(Option<Value>, Option<Value>)> {
-    if g.tag.is_empty() || entry.get("tag").and_then(Value::as_str) != Some(g.tag.as_str()) {
+pub fn copies_to_keep(g: &crate::library::Installed, entry: &Value) -> Option<KeptCopies> {
+    if g.tag.is_empty() {
         return None;
     }
-    let release = (entry.get("launcher_from").and_then(Value::as_str) == Some("release")).then(|| entry.get("launcher").cloned()).flatten();
-    let ours = entry.get("ours").filter(|o| o.get("tag").and_then(Value::as_str) == Some(g.tag.as_str())).cloned();
-    if release == g.release_file && ours == g.ours_file {
-        return None;
+    let had = KeptCopies { release_file: g.release_file.clone(), release_file_for: g.release_file_for.clone(), ours_file: g.ours_file.clone() };
+    let mut keep = had.clone();
+    let build_os = crate::build_os(g);
+    if file_release(entry, build_os) == g.tag {
+        let listed = catalog_file(entry, build_os);
+        keep.release_file_for = listed.as_ref().map(|f| f.only_for.to_string()).unwrap_or_default();
+        keep.release_file = listed.map(|f| f.file.clone());
     }
-    Some((release, ours))
+    if listed_release(entry) == g.tag {
+        keep.ours_file = entry.get("ours").filter(|o| o.get("tag").and_then(Value::as_str) == Some(g.tag.as_str())).cloned();
+    }
+    (keep != had).then_some(keep)
 }
 
 /// `find`'s choice, as the files are written (before the older `game` field is read as an input).
-fn find_as_written(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
-    let release = if tag.is_empty() { entry.get("tag").and_then(Value::as_str).unwrap_or("") } else { tag };
-    let ours = ours_for(entry, release);
-    match (project_file(game_dir, release, entry), ours) {
-        (Some((base, origin)), Some(ours)) => with_ours(base, origin, &ours),
-        (Some((base, origin)), None) => from_value(base, origin),
-        (None, Some(ours)) => from_value(ours, Origin::Ours),
-        (None, None) => store_profile(entry).or_else(|| crate::boot::raw(entry).and_then(|b| from_boot(&b)).map(|mut b| {
-            b.origin = Origin::Boot;
-            b
-        })),
+fn find_as_written(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<Profile> {
+    // Before install, the release this build would be installed from (a Linux or Mac build can have
+    // one of its own), as Install picks it: ours pinned to another release isn't this build's, before
+    // install or after.
+    let release = if tag.is_empty() { crate::catalog_tag_for(entry, build_os).unwrap_or_default() } else { tag.to_string() };
+    let ours = ours_for(entry, &release);
+    // Ours pinned to another release: only its mods parts, which are the game's, not one build's.
+    let mods_only = if ours.is_none() { ours_mods(entry) } else { None };
+    match (project_file(game_dir, tag, entry, build_os), ours, mods_only) {
+        (Some((base, origin)), Some(ours), _) => with_ours(base, origin, &ours),
+        (Some((base, origin)), None, Some(m)) => with_ours_mods(base, origin, &m),
+        (Some((base, origin)), None, None) => from_value(base, origin),
+        (None, Some(ours), _) => from_value(ours, Origin::Ours),
+        (None, None, Some(m)) => mods_part(m),
+        (None, None, None) => None,
     }
 }
 
-/// The project's own file for `release`, as written: the installed folder's, else the catalog's
-/// copy of the file in the release players get, when that's the same release.
-fn project_file(game_dir: &Path, release: &str, entry: &Value) -> Option<(Value, Origin)> {
+/// The parts of our profile that hold for every release of the game, also one it isn't pinned to:
+/// how the game reads mods and where they're listed (`mods`), and where they go (`folders.mods`).
+/// A release from before the game read mods gets a Mods tab too, unless its own file says
+/// `"mods": false`: which releases read mods isn't data the catalog has. None when ours has no `mods`.
+fn ours_mods(entry: &Value) -> Option<Value> {
+    let profile = entry.get("ours")?.get("profile").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1))?;
+    let mods = profile.get("mods").filter(|m| m.is_object())?;
+    let mut out = serde_json::json!({ "format": 1, "mods": mods });
+    if let Some(place) = profile.get("folders").and_then(|f| f.get("mods")) {
+        out["folders"] = serde_json::json!({ "mods": place });
+    }
+    Some(out)
+}
+
+/// Ours' mods parts (`ours_mods`) on a release's own file, for a release ours isn't pinned to. A file
+/// with `mods` of its own keeps it, and gets only the keys inside it that it leaves out (fill_mods):
+/// its loader decides where mods go, so ours' folder stays out, and `"mods": false` keeps all of ours
+/// out. A file with no `mods` gets ours' `mods` and its folder, as one.
+fn with_ours_mods(mut base: Value, origin: Origin, m: &Value) -> Option<Profile> {
+    let mut filled = vec![];
+    if let (Some(b), Some(o)) = (base.as_object_mut(), m.as_object()) {
+        if b.contains_key("mods") {
+            fill_mods(b, o, &mut filled);
+        } else {
+            add_mods(b, o, &mut filled);
+        }
+    }
+    let mut p = from_value(base, origin)?;
+    p.ours_parts = filled;
+    Some(p)
+}
+
+/// Ours' `mods` into a file that has none, with ours' mods folder in its `folders`, beside the ones
+/// it names. A mods folder the file names itself stays.
+fn add_mods(base: &mut serde_json::Map<String, Value>, ours: &serde_json::Map<String, Value>, filled: &mut Vec<String>) {
+    let Some(mods) = ours.get("mods") else { return };
+    base.insert("mods".into(), mods.clone());
+    filled.push("mods".into());
+    let Some(place) = ours.get("folders").and_then(|f| f.get("mods")) else { return };
+    let folders = base.entry("folders").or_insert_with(|| serde_json::json!({}));
+    let Some(folders) = folders.as_object_mut().filter(|f| !f.contains_key("mods")) else { return };
+    folders.insert("mods".into(), place.clone());
+    filled.push("folders.mods".into());
+}
+
+/// A copy of ours this install kept from before ours had `mods`: the catalog's mods parts now, which
+/// are the game's, not one release's (ours_mods). A kept copy with `mods` of its own keeps it.
+fn with_current_mods(kept: &Value, entry: &Value) -> Value {
+    let mut out = kept.clone();
+    let Some(m) = ours_mods(entry) else { return out };
+    let Some(profile) = out.get_mut("profile").and_then(Value::as_object_mut) else { return out };
+    if profile.contains_key("mods") {
+        return out;
+    }
+    if let Some(o) = m.as_object() {
+        add_mods(profile, o, &mut vec![]);
+    }
+    out
+}
+
+/// Ours' mods parts on their own, for a release with no file of its own and ours pinned to another.
+/// Nobody's setup (Origin::None): the game isn't credited to us, only its mods parts are.
+fn mods_part(m: Value) -> Option<Profile> {
+    let mut parts = vec!["mods".to_string()];
+    if m.get("folders").is_some() {
+        parts.push("folders.mods".into());
+    }
+    let mut p = from_value(m, Origin::None)?;
+    p.ours_parts = parts;
+    Some(p)
+}
+
+/// The project's own file for a build, as written: the installed folder's, else the catalog's copy
+/// of the file in the release players get, when that's the installed release (`tag`, "" before install).
+fn project_file(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<(Value, Origin)> {
     if let Some(owned) = release_profile(game_dir) {
         return Some((owned.raw, Origin::Folder));
     }
-    let from = entry.get("launcher_from").and_then(Value::as_str);
-    let same = !release.is_empty() && entry.get("tag").and_then(Value::as_str) == Some(release);
-    if from != Some("release") || !same {
+    let listed = catalog_file_at(entry, tag, build_os)?;
+    if listed.file.get("format").and_then(Value::as_u64) != Some(1) {
         return None;
     }
-    entry.get("launcher").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1)).map(|v| (v.clone(), Origin::Release))
+    Some((listed.file.clone(), Origin::Release))
+}
+
+/// The catalog's copy of a project's own file.
+pub(crate) struct CatalogFile<'a> {
+    pub file: &'a Value,
+    /// The release it was read from.
+    pub release: String,
+    /// The one system whose build it's for, "" when it's good for every system's.
+    pub only_for: &'a str,
+}
+
+/// Whether a file made for every system can start anything in a build for `build_os`. The store sends
+/// one out as soon as it names something besides a Windows program, so a Mac build can get a file with
+/// only an .exe and an AppImage in it, and then a setup step that can't run. Only names that can
+/// never run on a Mac count against it: one with no ending can be a Mac program. A Mac download's own
+/// file isn't asked: its .exe can still stand for the Mac program of the same name (native_twin).
+fn may_start_on(file: &Value, build_os: &str) -> bool {
+    if build_os != "macos" {
+        return true;
+    }
+    let listed = |part: &str| file.get(part).and_then(|p| p.get("program")).and_then(Value::as_array);
+    let mut programs = ["start", "prepare"].into_iter().filter_map(listed).flatten().filter_map(Value::as_str).peekable();
+    // It names no program at all: nothing says it's for another system.
+    if programs.peek().is_none() {
+        return true;
+    }
+    programs.any(|name| !never_on_a_mac(name))
+}
+
+/// A Windows program or an AppImage, by its name.
+fn never_on_a_mac(name: &str) -> bool {
+    let path = Path::new(name.trim());
+    let appimage = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("appimage"));
+    appimage || crate::proton::is_windows_program(path)
+}
+
+/// The catalog's file made for every system (`launcher`), when a build for `build_os` can use it.
+fn shared_file<'a>(entry: &'a Value, build_os: &str) -> Option<&'a Value> {
+    entry.get("launcher").filter(|v| !v.is_null() && may_start_on(v, build_os))
+}
+
+/// The list as the window gets it: without the shared files a build for `build_os` can't use. The
+/// window reads the copy a game asks for and its editions from `launcher` before install, and has
+/// to see the same file Install does.
+pub(crate) fn drop_unusable_files(cat: &mut Value, build_os: &str) {
+    let apps = cat.get_mut("apps").and_then(Value::as_array_mut);
+    for entry in apps.into_iter().flatten() {
+        let unusable = entry.get("launcher").is_some_and(|file| !may_start_on(file, build_os));
+        if unusable {
+            entry["launcher"] = Value::Null;
+        }
+    }
+}
+
+/// The catalog's copy of the project's file for a build for `build_os`: `launcher`, good for every
+/// system that can start something in it, else that build's own in `launcher_for`. The second is for
+/// a project whose file isn't in every system's download: it would set up the wrong build anywhere
+/// else, so a system without one of its own has none.
+pub(crate) fn catalog_file<'a>(entry: &'a Value, build_os: &'a str) -> Option<CatalogFile<'a>> {
+    if let Some(file) = shared_file(entry, build_os) {
+        let from_release = entry.get("launcher_from").and_then(Value::as_str) == Some("release");
+        return from_release.then(|| CatalogFile { file, release: listed_release(entry).into(), only_for: "" });
+    }
+    let file = entry.get("launcher_for")?.get(build_os).filter(|v| v.get("format").and_then(Value::as_u64) == Some(1))?;
+    // A Linux or Mac build can come from a release of its own.
+    let release = crate::catalog_tag_for(entry, build_os).unwrap_or_default();
+    Some(CatalogFile { file, release, only_for: build_os })
+}
+
+/// `catalog_file`, only when it's from the release `tag` ("" for the listed one).
+pub(crate) fn catalog_file_at<'a>(entry: &'a Value, tag: &str, build_os: &'a str) -> Option<CatalogFile<'a>> {
+    catalog_file(entry, build_os).filter(|f| !f.release.is_empty() && (tag.is_empty() || tag == f.release))
+}
+
+/// The release the catalog lists, its `tag`.
+fn listed_release(entry: &Value) -> &str {
+    entry.get("tag").and_then(Value::as_str).unwrap_or("")
+}
+
+/// The release the catalog's answer about a build's file is for: the file's own, or with no file
+/// the release that build comes from (that release has none). A file for every system (`launcher`)
+/// is the listed release's, so its absence is too.
+fn file_release(entry: &Value, build_os: &str) -> String {
+    if let Some(f) = catalog_file(entry, build_os) {
+        return f.release;
+    }
+    if shared_file(entry, build_os).is_some() {
+        return listed_release(entry).into();
+    }
+    crate::catalog_tag_for(entry, build_os).unwrap_or_default()
+}
+
+/// The games the catalog's copy of an installed game's file lists (`games`): the copy it kept, else
+/// the catalog's of its own release, never a newer one's. Apart from `find_for`, which gives nothing
+/// on Android, where a recomp's games still show.
+pub(crate) fn catalog_games(g: &crate::library::Installed, entry: &Value) -> Option<Value> {
+    let build_os = crate::build_os(g);
+    let file = kept_file(g, build_os).or_else(|| catalog_file_at(entry, &g.tag, build_os).map(|f| f.file))?;
+    file.get("games").cloned()
 }
 
 /// Our profile for this game (the catalog's `ours`), when it's pinned to `release`.
@@ -986,17 +1231,8 @@ fn ours_for(entry: &Value, release: &str) -> Option<Value> {
     ours.get("profile").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1)).cloned()
 }
 
-/// A catalog profile that doesn't say it's the release's: a catalog from before `launcher_from`,
-/// or ours sent the older way (`launcher_from: "store"`). Used as before, never credited.
-fn store_profile(entry: &Value) -> Option<Profile> {
-    if entry.get("launcher_from").and_then(Value::as_str) == Some("release") {
-        return None;
-    }
-    let v = entry.get("launcher")?.clone();
-    from_value(v, Origin::Store)
-}
-
-/// The project's file with ours filling in what it lacks entirely, one top-level part at a time.
+/// The project's file with ours filling in what it lacks entirely, one top-level part at a time, and
+/// inside `mods` one key at a time.
 fn with_ours(mut base: Value, origin: Origin, ours: &Value) -> Option<Profile> {
     let mut filled = vec![];
     if let (Some(b), Some(o)) = (base.as_object_mut(), ours.as_object()) {
@@ -1009,10 +1245,25 @@ fn with_ours(mut base: Value, origin: Origin, ours: &Value) -> Option<Profile> {
                 filled.push(k.clone());
             }
         }
+        fill_mods(b, o, &mut filled);
     }
     let mut p = from_value(base, origin)?;
     p.ours_parts = filled;
     Some(p)
+}
+
+/// Inside `mods`, ours fills the keys the project's own `mods` leaves out (its `stores`, mostly).
+/// Each key there stands alone; in `start` or `game` a part of ours under theirs would make a launch
+/// nobody wrote. A project whose `mods` isn't an object (null, false) said no mods: ours stays out.
+fn fill_mods(base: &mut serde_json::Map<String, Value>, ours: &serde_json::Map<String, Value>, filled: &mut Vec<String>) {
+    let (Some(Value::Object(theirs)), Some(Value::Object(mine))) = (base.get_mut("mods"), ours.get("mods")) else { return };
+    for (k, v) in mine {
+        if theirs.contains_key(k) {
+            continue;
+        }
+        theirs.insert(k.clone(), v.clone());
+        filled.push(format!("mods.{k}"));
+    }
 }
 
 fn from_value(v: Value, origin: Origin) -> Option<Profile> {
@@ -1055,9 +1306,6 @@ pub(crate) fn to_apprun(p: &mut Profile, dir: &Path) {
     }
 }
 
-/// From the catalog's boot profile (crate::boot): the player's copy and how it reaches the game,
-/// when it goes on the command line (`files.how: "flag"`) or into a folder (`"folder"`), and the
-/// game's settings the launcher can show (`settings: {config, settings}`).
 /// A program a profile names (`start.program`, `prepare.program`), as a path in the game's folder:
 /// the file itself, or on a Mac a Game.app, as the program inside it its Info.plist names, the one
 /// Play starts for a bundle anyway.
@@ -1171,152 +1419,6 @@ fn through_start_script(host: PathBuf) -> PathBuf {
         return host;
     }
     crate::linux_twin(&host).unwrap_or(host)
-}
-
-pub fn from_boot(b: &Value) -> Option<Profile> {
-    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let (config, settings) = boot_settings(b);
-    let copy = boot_copy(b);
-    if copy.is_none() && settings.is_empty() {
-        return None;
-    }
-    // `files.how: "env"`: the copy reaches the game through an environment variable it reads
-    // (`files.env`, e.g. STRIKERS_DATA), a disc image or a folder alike.
-    let mut env = BTreeMap::new();
-    if let Some(f) = b.get("files").filter(|f| s(f, "how") == "env") {
-        let name = s(f, "env");
-        if env_name_ok(&name) {
-            env.insert(name, "{game}".to_string());
-        }
-    }
-    Some(Profile {
-        format: 1,
-        start: copy.as_ref().map(|(_, args)| Start { program: crate::boot::starts(b), args: args.clone(), env: env.clone() }),
-        game: copy.map(|(g, _)| g),
-        config,
-        settings,
-        groups: b.get("settings").and_then(|v| v.get("groups")).and_then(|g| serde_json::from_value::<Vec<Group>>(g.clone()).ok()).unwrap_or_default(),
-        from_boot: true,
-        ..Default::default()
-    })
-}
-
-/// The settings a boot profile describes, when they're sound: each one in a file it lists (or on
-/// the command line), with at least two choices.
-fn boot_settings(b: &Value) -> (Vec<Config>, Vec<Setting>) {
-    let Some(v) = b.get("settings").filter(|v| v.is_object()) else { return (vec![], vec![]) };
-    let config: Vec<Config> = v.get("config").and_then(|c| serde_json::from_value::<Vec<Config>>(c.clone()).ok()).unwrap_or_default();
-    let config: Vec<Config> = config
-        .into_iter()
-        .filter(|c| matches!(c.format.as_str(), "toml" | "ini" | "json") && !c.file.is_empty() && c.file.iter().all(|p| safe_place(&p.path) && (p.when.is_empty() || safe_place(&p.when))))
-        // Only what the player picks is written: nothing on every start.
-        .map(|c| Config { game_path: String::new(), ensure: BTreeMap::new(), always: BTreeMap::new(), new: BTreeMap::new(), ..c })
-        .collect();
-    let settings: Vec<Setting> = v.get("settings").and_then(|c| serde_json::from_value::<Vec<Setting>>(c.clone()).ok()).unwrap_or_default();
-    let settings: Vec<Setting> = settings
-        .into_iter()
-        .filter(|st| {
-            (st.choices.len() >= 2
-                || st.slider.as_ref().map(|sl| sl.min < sl.max && (st.target != "args" || st.args.iter().chain(sl.args.iter()).any(|a| a.contains("{value}")))).unwrap_or(false)
-                || st.bindings.as_ref().map(|b| st.target != "args" && !b.actions.is_empty() && b.actions.iter().all(|a| !a.key.trim().is_empty())).unwrap_or(false))
-                && (st.target == "args" || config.iter().any(|c| c.id == st.target))
-        })
-        .collect();
-    let used: Vec<Config> = config.into_iter().filter(|c| settings.iter().any(|st| st.target == c.id)).collect();
-    (used, settings)
-}
-
-/// A settings file's place from the catalog: in the game's folder or the player's own folders, never
-/// out of them.
-fn safe_place(p: &str) -> bool {
-    let p = p.trim().replace('\\', "/");
-    ["{install}/", "{data}/", "{documents}/", "{local}/", "{config}/", "{home}/"].iter().any(|r| p.starts_with(r)) && !p.split('/').any(|c| c == "..")
-}
-
-/// The player's copy, when the boot profile says it goes on the command line or into a folder:
-/// what it is, and the arguments the game starts with.
-fn boot_copy(b: &Value) -> Option<(GameCopy, Vec<String>)> {
-    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let f = b.get("files")?;
-    let how = s(f, "how");
-    let start = s(b, "start");
-    if start.is_empty() || !matches!(how.as_str(), "flag" | "folder" | "env") {
-        return None;
-    }
-    let flag = s(f, "flag");
-    let into = s(f, "folder");
-    // A flag, or none: the copy as the first thing on the command line.
-    if (how == "flag" && !flag.is_empty() && !flag.starts_with('-')) || (how == "folder" && (into.is_empty() || into.contains(".."))) {
-        return None;
-    }
-    let accepts = s(f, "accepts").to_ascii_lowercase();
-    let contains_early: Vec<String> = f.get("contains").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase).collect()).unwrap_or_default();
-    let extract = match s(f, "extract").as_str() {
-        x @ ("xdvdfs" | "iso9660") => x.to_string(),
-        // A recomp that reads the disc's files from a folder and takes the disc image too, without
-        // saying how to unpack it: an Xbox or Xbox 360 disc (it has default.xbe or default.xex) is
-        // unpacked like one, so the folder ends up with the files the game reads, not the image.
-        _ if how == "folder" && accepts.contains("iso") && accepts.contains("folder") && contains_early.iter().any(|c| c == "default.xbe" || c == "default.xex") => "xdvdfs".to_string(),
-        _ if how == "folder" && accepts.contains("iso") && accepts.contains("folder") && contains_early.iter().any(|c| c == "system.cnf") => "iso9660".to_string(),
-        _ => String::new(),
-    };
-    let kind = if !extract.is_empty() || (accepts.contains("iso") && accepts.contains("folder")) {
-        "iso_or_folder"
-    } else if accepts.contains("iso") || accepts == "file" {
-        "iso"
-    } else {
-        "folder"
-    };
-    let contains: Vec<String> = f.get("contains").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
-    // A file it must have, to check the folder picked (a folder name like `code` can't be checked
-    // as a file, so only names with a dot).
-    let check_file = contains.iter().find(|c| c.contains('.')).cloned().unwrap_or_default();
-    // A ROM the game reads under one name only.
-    let name = if how == "folder" && kind == "iso" && contains.len() == 1 && contains[0].contains('.') && !contains[0].contains(['/', '\\', '*']) { contains[0].clone() } else { String::new() };
-    let what = s(f, "what");
-    // A disc image the game reads as it is: checked to be one it can read when it's picked.
-    let image_file = if s(f, "check_image") == "xdvdfs" && kind == "iso" { "default.xex".to_string() } else { String::new() };
-    // The game's update, when it needs one beside the copy.
-    let update = f.get("update").filter(|u| u.is_object()).map(|u| Extra {
-        into: s(u, "folder"),
-        label: { let w = s(u, "what"); if w.is_empty() || w.ends_with('.') { w } else { format!("{w}.") } },
-        accepts: s(u, "accepts"),
-        optional: u.get("optional").and_then(Value::as_bool).unwrap_or(false),
-        name: s(u, "name"),
-        sha256: s(u, "sha256"),
-    }).filter(|x| x.dir(Path::new("/x")).is_some() && !x.label.is_empty() && !x.name.contains(['/', '\\']));
-    let mut args: Vec<String> = crate::split_args(&s(b, "args"));
-    if how == "flag" {
-        if !flag.is_empty() {
-            args.push(flag);
-        }
-        args.push("{game}".into());
-    }
-    Some((
-        GameCopy {
-            kind: kind.into(),
-            label: if what.is_empty() || what.ends_with('.') { what.clone() } else { format!("{what}.") },
-            check: Check {
-                // On the disc image too, when the launcher unpacks it: the same file at its top.
-                xdvdfs: if extract == "xdvdfs" { check_file.clone() } else { image_file },
-                iso9660: if extract == "iso9660" { contains.first().cloned().unwrap_or_default() } else { String::new() },
-                file: if kind == "iso" { String::new() } else { check_file },
-                n64_region: s(f, "region").to_ascii_uppercase(),
-                n64_id: s(f, "n64_id").to_ascii_uppercase(),
-                n64_rev: f.get("n64_rev").and_then(Value::as_u64).map(|v| v as u8),
-                ids: f.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default(),
-                nup_build_id: String::new(),
-            },
-            into: if how == "folder" { into } else { String::new() },
-            name,
-            extract,
-            generic: true,
-            contains: if how == "folder" { contains.clone() } else { vec![] },
-            update,
-            ..Default::default()
-        },
-        args,
-    ))
 }
 
 /// A release-owned profile and its source, shared with Developer tools.
@@ -2233,9 +2335,6 @@ impl Profile {
         }
         let key = if sl.key.is_empty() { st.id.as_str() } else { sl.key.as_str() };
         let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        if self.from_boot && !f.existed {
-            return Err("Play the game once first: it makes its settings file then.".into());
-        }
         let now = f.get(key).map(|v| v.trim().to_string()).unwrap_or_default();
         let q = now.chars().next().filter(|c| (*c == '"' || *c == '\'') && now.len() >= 2 && now.ends_with(*c));
         let out = match q {
@@ -2285,9 +2384,6 @@ impl Profile {
         let b = st.bindings.as_ref().ok_or("That setting isn't a list of keys.")?;
         let act = b.actions.iter().find(|a| a.key == action).ok_or("That isn't one of its actions.")?;
         let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        if self.from_boot && !f.existed {
-            return Err("Play the game once first: it makes its settings file then.".into());
-        }
         let now = f.get(&act.key).or_else(|| st.defaults.get(&act.key).cloned()).map(|v| b.split(&v)).unwrap_or_default();
         // Every name this setting uses already, in the file and in the game's defaults.
         let present: Vec<String> = b.actions.iter().flat_map(|a| f.get(&a.key).into_iter().chain(st.defaults.get(&a.key).cloned())).flat_map(|v| b.split(&v)).collect();
@@ -2392,11 +2488,6 @@ impl Profile {
         args
     }
 
-    /// Whether a settings file its settings change isn't there yet (the game makes it on its first start).
-    pub fn waiting_for_files(&self, install: &Path) -> bool {
-        self.settings.iter().filter(|s| s.target != "args").any(|s| self.config_file(&s.target, install).map(|f| !f.existed).unwrap_or(true))
-    }
-
     /// The values its settings have in their files, to put back after an update replaces the files.
     pub fn kept(&self, install: &Path) -> Vec<(String, String, String)> {
         let mut out = vec![];
@@ -2453,10 +2544,6 @@ impl Profile {
             return Ok(());
         }
         let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        // The launcher's own settings for a game only change a file the game made.
-        if self.from_boot && !f.existed {
-            return Err("Play the game once first: it makes its settings file then.".into());
-        }
         for (k, v) in &c.set {
             f.set(k, v);
         }
@@ -2832,7 +2919,6 @@ impl GameCopy {
     /// Whether its check tells this game's copy from another game's of the same console: a file
     /// only this game has, a disc ID. "Any disc image" or "any N64 ROM" doesn't, so
     /// it isn't used to find the game among the player's copies.
-    /// A catalog boot profile's file checks are common files (`generic`): only an ID counts there.
     pub fn identifies(&self) -> bool {
         self.identifies_by_contents() || self.check.ids.iter().any(|i| crate::roms::id_key(i).len() >= 3)
     }
@@ -2849,18 +2935,18 @@ impl GameCopy {
     }
 
     /// The same for one copy. A build ID is read only from a folder or a .nup, so it says nothing
-    /// about a Switch NSP or XCI.
+    /// about a Switch NSP, XCI, NSZ or XCZ.
     pub fn identifies_copy(&self, p: &Path, folder: bool) -> bool {
-        self.identifies_as(folder, folder || !switch_dump(p) || nup::is_package(p))
+        self.identifies_as(folder, folder || !crate::roms::is_switch_dump(p) || nup::is_package(p))
     }
 
     fn identifies_as(&self, folder: bool, build: bool) -> bool {
         let c = &self.check;
         let own = |f: &str| !f.is_empty() && !COMMON_FILES.iter().any(|x| f.eq_ignore_ascii_case(x));
         (build && !c.nup_build_id.is_empty()) || if folder {
-            !self.generic && own(&c.file)
+            !c.mac_bundle_ids.is_empty() || own(&c.file)
         } else {
-            !c.n64_id.is_empty() || (!self.generic && (own(&c.xdvdfs) || own(&c.iso9660)))
+            !c.n64_id.is_empty() || own(&c.xdvdfs) || own(&c.iso9660)
         }
     }
 }
@@ -2870,7 +2956,7 @@ const COMMON_FILES: [&str; 9] = ["default.xex", "default.xbe", "eboot.bin", "par
 
 /// The copy's own ID when the game lists IDs and it isn't one of them. None when none are listed
 /// or the copy's ID can't be read.
-fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
+pub(crate) fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
     let ids: Vec<String> = g.check.ids.iter().map(|i| crate::roms::id_key(i)).filter(|i| i.len() >= 3).collect();
     if ids.is_empty() {
         return None;
@@ -2894,6 +2980,13 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if !kind_ok {
         let disc = g.label.to_lowercase().contains("iso") || g.label.to_lowercase().contains("disc");
         return Err(if !folder { "It needs the game's folder, not a file.".into() } else if disc { "It needs the disc image (.iso), not a folder.".into() } else { "It needs the file itself, not a folder.".into() });
+    }
+    if !g.check.mac_bundle_ids.is_empty() {
+        let id = crate::macos::bundle_identifier(p)
+            .ok_or("Pick your copy of the Mac game (.app).")?;
+        if !g.check.mac_bundle_ids.contains(&id) {
+            return Err("That Mac app is a different game.".into());
+        }
     }
     if folder {
         if !g.check.file.is_empty() && !p.join(&g.check.file).is_file() && !std::fs::read_dir(p).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(&g.check.file)) {
@@ -2950,11 +3043,10 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     }
     // A .cue, .gdi or .m3u: what's on the disc is in its data tracks, so those are what's checked.
     // A sheet whose tracks aren't beside it is said now, rather than read as the wrong game.
-    let tracks = crate::roms::sheet_data_tracks(p);
-    if tracks.as_ref().is_some_and(Vec::is_empty) {
-        return Err(format!("The disc's track files (.bin) aren't beside that .{ext}. Keep them in the same folder, with the names it lists."));
+    let on_disc = crate::roms::data_files(p);
+    if on_disc.is_empty() {
+        return Err(crate::roms::no_tracks_said(p));
     }
-    let on_disc = tracks.unwrap_or_else(|| vec![p.to_path_buf()]);
     if !g.check.iso9660.is_empty() && !on_disc.iter().any(|d| iso9660_has(d, &g.check.iso9660)) {
         return Err("That disc image isn't the release this recomp reads.".into());
     }
@@ -2974,9 +3066,10 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         if nup::is_package(p) {
             return check_nup_build(&g.check.nup_build_id, nup::build_id_of_package(p));
         }
-        // A Switch NSP or XCI keeps its build encrypted, so it can't be read without keys: like a
-        // copy whose ID can't be read, it isn't refused for it. Its ids and dumps check it.
-        if !switch_dump(p) {
+        // A Switch NSP, XCI, NSZ or XCZ keeps its build encrypted, so it can't be read without keys:
+        // like a copy whose ID can't be read, it isn't refused for it. Its ids check it instead
+        // (roms::copy_id reads an NSP's or NSZ's ticket, else the title ID in any of their names).
+        if !crate::roms::is_switch_dump(p) {
             return Err("That isn't a Nintendo Switch .nup package.".into());
         }
     }
@@ -3006,11 +3099,6 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// A Switch NSP or XCI, by its name: a build ID can't be read from one without keys.
-fn switch_dump(p: &Path) -> bool {
-    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("nsp") || e.eq_ignore_ascii_case("xci"))
 }
 
 /// The build a package or folder is, against the one the recomp needs.
@@ -3475,7 +3563,7 @@ mod tests {
             "prepare":{"program":["Original.AppImage"],"args":["--prepare"]}}"#;
         std::fs::write(&path, image(Some(raw), backhand::compression::Compressor::Gzip)).unwrap();
         std::fs::write(dir.0.join("recomplauncher.json"), r#"{"format":1,"game":{"label":"adjacent"}}"#).unwrap();
-        let entry = serde_json::json!({"launcher":{"format":1,"game":{"label":"catalog"}}});
+        let entry = serde_json::json!({"tag":"v1","launcher_from":"release","launcher":{"format":1,"game":{"label":"catalog"}}});
         let owned = release_profile(&dir.0).unwrap();
         assert!(owned.embedded);
         assert_eq!(owned.raw["name"], "Embedded game");
@@ -3493,7 +3581,7 @@ mod tests {
     fn appimage_invalid_or_missing_metadata_falls_back_to_adjacent_then_catalog() {
         use crate::appimage::tests::{image, TempDir};
         let dir = TempDir::new();
-        let entry = serde_json::json!({"launcher":{"format":1,"game":{"label":"catalog"}}});
+        let entry = serde_json::json!({"tag":"v1","launcher_from":"release","launcher":{"format":1,"game":{"label":"catalog"}}});
         for content in [None, Some(&b"not JSON"[..]), Some(&br#"{"format":2}"#[..]),
                         Some(&br#"{"format":1,"start":{"program":42}}"#[..])] {
             std::fs::write(dir.0.join("game.AppImage"), image(content, backhand::compression::Compressor::Xz)).unwrap();
@@ -3535,7 +3623,7 @@ mod tests {
     fn appimage_plain_folders_keep_existing_fallback_order() {
         use crate::appimage::tests::TempDir;
         let dir = TempDir::new();
-        let entry = serde_json::json!({"launcher":{"format":1,"game":{"label":"catalog"}}});
+        let entry = serde_json::json!({"tag":"v1","launcher_from":"release","launcher":{"format":1,"game":{"label":"catalog"}}});
         assert_eq!(find_own(&dir.0, "", &entry).unwrap().game.unwrap().label, "catalog");
         std::fs::write(dir.0.join("recomplauncher.json"), r#"{"format":1,"game":{"label":"adjacent"}}"#).unwrap();
         assert_eq!(find_own(&dir.0, "", &entry).unwrap().game.unwrap().label, "adjacent");
@@ -3543,38 +3631,6 @@ mod tests {
     }
 
 
-    #[test]
-    fn game_data_profiles_from_the_store() {
-        use super::*;
-        let mk = |b: &str| from_boot(&serde_json::from_str::<Value>(b).unwrap()).unwrap();
-        // A flag that takes the disc's files: an image is unpacked, the folder goes after the flag.
-        let p = mk(r#"{"kind":"portable","start":"pgr4_recompiled.exe","start_is":"game","args":"--execute_unclipped_draw_vs_on_cpu --gpu_plugin=xenos","files":{"how":"flag","flag":"--game_data_root","accepts":"folder or iso","extract":"xdvdfs","contains":["default.xex"]}}"#);
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.extract.as_str(), g.check.file.as_str()), ("iso_or_folder", "xdvdfs", "default.xex"));
-        assert_eq!(p.start.as_ref().unwrap().args, ["--execute_unclipped_draw_vs_on_cpu", "--gpu_plugin=xenos", "--game_data_root", "{game}"]);
-        // A folder holding only the package file is fine.
-        let p = mk(r#"{"kind":"portable","start":"NHL3on3 Launcher.bat","files":{"how":"flag","flag":"--game_data_root","accepts":"folder"}}"#);
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.check.file.as_str()), ("folder", ""));
-        let d = std::env::temp_dir().join("rl-3on3-test");
-        let _ = std::fs::create_dir_all(&d);
-        std::fs::write(d.join("58410975"), b"x").unwrap();
-        assert!(check_copy(g, &d).is_ok());
-        // A file beside the program, under its own name.
-        let p = mk(r#"{"kind":"portable","start":"NBA JAM Mod Manager.exe","files":{"how":"folder","folder":".","accepts":"file"}}"#);
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.name.as_str(), g.into.as_str()), ("iso", "", "."));
-        let inst = std::env::temp_dir().join("rl-openjam-test");
-        let _ = std::fs::remove_dir_all(&inst);
-        std::fs::create_dir_all(&inst).unwrap();
-        let file = d.join("0123456789ABCDEF0123456789ABCDEF0123456789");
-        std::fs::write(&file, b"pkg").unwrap();
-        p.place(&inst, Some(&file)).unwrap();
-        assert!(inst.join("0123456789ABCDEF0123456789ABCDEF0123456789").is_file());
-        assert!(check_copy(g, &d).is_err());
-        let _ = std::fs::remove_dir_all(&d);
-        let _ = std::fs::remove_dir_all(&inst);
-    }
     #[cfg(unix)]
     #[test]
     fn a_native_build_starts_its_own_region() {
@@ -3834,87 +3890,634 @@ mod tests {
 
     /// The project's own file in a folder, else the catalog's (no `launcher_from`: as before).
     fn find_own(dir: &Path, _repo: &str, entry: &Value) -> Option<Profile> {
-        find_as_written(dir, "", entry)
+        find_as_written(dir, "", entry, crate::assets::os_now())
     }
 
     fn release_entry() -> Value {
         serde_json::json!({
             "tag": "v2", "launcher_from": "release",
-            "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "settings": [] },
+            "launcher": { "format": 1, "start": { "program": ["game"] }, "settings": [] },
         })
     }
 
     #[test]
     fn the_release_file_counts_for_its_own_release_only() {
         let e = release_entry();
-        let p = find(Path::new(""), "", &e).unwrap();
+        let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Release);
         assert!(p.origin.project());
         // Installed: the same release, yes; an older one without a file of its own, never.
-        assert_eq!(find(Path::new(""), "v2", &e).unwrap().origin, Origin::Release);
-        assert!(find(Path::new(""), "v1", &e).is_none());
+        assert_eq!(find(Path::new(""), "v2", &e, crate::assets::os_now()).unwrap().origin, Origin::Release);
+        assert!(find(Path::new(""), "v1", &e, crate::assets::os_now()).is_none());
     }
 
     #[test]
-    fn a_catalog_profile_that_doesnt_say_whose_is_ours() {
-        let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
-        let p = find(Path::new(""), "v1", &old).unwrap();
-        assert_eq!(p.origin, Origin::Store);
-        assert!(!p.origin.project());
-        let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
-        assert_eq!(find(Path::new(""), "", &store).unwrap().origin, Origin::Store);
+    fn a_catalog_profile_that_doesnt_say_its_the_releases_isnt_used() {
+        let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game"] } } });
+        assert!(find(Path::new(""), "", &old, crate::assets::os_now()).is_none());
+        let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game"] } } });
+        assert!(find(Path::new(""), "", &store, crate::assets::os_now()).is_none());
+        let boot = serde_json::json!({ "tag": "v2", "boot": { "start": "game.exe", "files": { "how": "flag", "flag": "--game", "accepts": "folder" } } });
+        assert!(find(Path::new(""), "", &boot, crate::assets::os_now()).is_none());
     }
 
     #[test]
     fn our_profile_applies_only_to_the_release_it_is_pinned_to() {
         let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "start": { "program": ["game.exe"] } } } });
-        assert_eq!(find(Path::new(""), "", &e).unwrap().origin, Origin::Ours);
-        assert_eq!(find(Path::new(""), "v2", &e).unwrap().origin, Origin::Ours);
-        assert!(find(Path::new(""), "v1", &e).is_none());
+        assert_eq!(find(Path::new(""), "", &e, crate::assets::os_now()).unwrap().origin, Origin::Ours);
+        assert_eq!(find(Path::new(""), "v2", &e, crate::assets::os_now()).unwrap().origin, Origin::Ours);
+        assert!(find(Path::new(""), "v1", &e, crate::assets::os_now()).is_none());
         let moved = serde_json::json!({ "tag": "v3", "ours": e["ours"].clone() });
-        assert!(find(Path::new(""), "", &moved).is_none());
+        assert!(find(Path::new(""), "", &moved, crate::assets::os_now()).is_none());
+    }
+
+    /// A project that wants no launcher support still gets its Mods tab from us: `mods` alone, and
+    /// the game starts, and asks for its own files, as it does without a profile.
+    // Our profile pinned to v1; the Linux build comes from a release of its own, v0.9-linux.
+    fn ours_and_a_linux_release() -> Value {
+        serde_json::json!({ "tag": "v1", "linux_tag": "v0.9-linux", "ours": { "tag": "v1", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } })
+    }
+
+    #[test]
+    fn ours_is_on_a_build_from_its_release_before_and_after_install() {
+        let e = ours_and_a_linux_release();
+        assert_eq!(find(Path::new(""), "", &e, "windows").map(|p| p.origin), Some(Origin::Ours));
+        assert_eq!(find(Path::new(""), "v1", &e, "windows").map(|p| p.origin), Some(Origin::Ours));
+    }
+
+    #[test]
+    fn a_build_from_another_release_gets_only_the_mods_of_ours_before_and_after_install() {
+        let e = ours_and_a_linux_release();
+        for tag in ["", "v0.9-linux"] {
+            let p = find(Path::new(""), tag, &e, "linux").unwrap();
+            assert_eq!(p.origin, Origin::None);
+            assert_eq!(p.ours_parts, ["mods"]);
+        }
+    }
+
+    #[test]
+    fn our_profile_can_have_only_mods() {
+        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } });
+        let p = find(Path::new(""), "v2", &e, crate::assets::os_now()).unwrap();
+        assert_eq!(p.origin, Origin::Ours);
+        assert!(p.start.is_none() && p.inputs.is_empty());
+        assert!(!p.easy_setup());
+        assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 5);
+    }
+
+    /// Ours pinned to v2 with a setup and mods (Zelda 64's real `mods`); the release players get is v2.
+    fn ours_pinned_to_v2() -> Value {
+        let mods = serde_json::json!({ "loader": "nrm", "data": "Zelda64Recompiled", "stores": { "thunderstore": "zelda-64-recompiled", "gamebanana": 21763 } });
+        let profile = serde_json::json!({ "format": 1, "start": { "args": ["--x"] }, "saves": ["{data}/saves"], "mods": mods });
+        serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": profile } })
+    }
+
+    #[test]
+    fn an_older_release_keeps_the_mods_of_ours_pinned_to_a_newer_one() {
+        let p = find(Path::new(""), "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        let src = crate::mods::source(&p).unwrap();
+        assert_eq!((src.community.as_str(), src.gamebanana), ("zelda-64-recompiled", 21763));
+        assert_eq!(src.loader, crate::gamebanana::Loader::Nrm { data: "Zelda64Recompiled".into() });
+    }
+
+    #[test]
+    fn an_older_release_gets_nothing_else_of_ours_pinned_to_a_newer_one() {
+        let p = find(Path::new(""), "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        assert!(p.start.is_none() && p.saves.is_empty() && p.inputs.is_empty());
+        assert!(!p.easy_setup());
+        assert!(p.settings.is_empty() && p.prepare.is_none());
+    }
+
+    #[test]
+    fn an_older_release_credits_only_the_mods_to_us() {
+        let p = find(Path::new(""), "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        assert_eq!(p.origin, Origin::None);
+        assert_eq!(p.ours_parts, ["mods"]);
+    }
+
+    #[test]
+    fn an_older_release_whose_file_has_no_mods_gets_ours_and_is_credited_for_mods_only() {
+        let mut e = ours_pinned_to_v2();
+        e["launcher_from"] = Value::String("release".into());
+        e["launcher"] = serde_json::json!({ "format": 1 });
+        e["tag"] = Value::String("v1".into());
+        e["ours"]["tag"] = Value::String("v2".into());
+        let p = find(Path::new(""), "v1", &e, crate::assets::os_now()).unwrap();
+        assert_eq!(p.origin, Origin::Release);
+        assert_eq!(p.ours_parts, ["mods"]);
+        assert!(p.saves.is_empty());
+    }
+
+    #[test]
+    fn a_release_whose_own_file_says_no_mods_keeps_ours_out() {
+        let d = tmp("mods-false");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":false}"#).unwrap();
+        assert!(crate::mods::source(&find(&d, "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_releases_own_mods_loader_wins_over_ours_for_another_release() {
+        let d = tmp("mods-own-loader");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr"}}"#).unwrap();
+        let p = find(&d, "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Otr);
+        assert_eq!(p.ours_parts, ["mods.data", "mods.stores"]);
+    }
+
+    #[test]
+    fn where_ours_puts_mods_comes_along_for_another_release() {
+        let mut e = ours_pinned_to_v2();
+        e["ours"]["profile"]["folders"] = serde_json::json!({ "mods": [{ "path": "{install}/mods" }], "saves": [{ "path": "{install}/saves" }] });
+        let p = find(Path::new(""), "v1", &e, crate::assets::os_now()).unwrap();
+        assert!(p.folders.contains_key("mods") && !p.folders.contains_key("saves"));
+        assert_eq!(p.ours_parts, ["mods", "folders.mods"]);
+    }
+
+    /// Ours pinned to v2, its mods going in `{install}/mods`.
+    fn ours_with_a_mods_folder() -> Value {
+        let mut e = ours_pinned_to_v2();
+        e["ours"]["profile"]["folders"] = serde_json::json!({ "mods": [{ "path": "{install}/mods" }] });
+        e
+    }
+
+    #[test]
+    fn a_release_naming_other_folders_gets_ours_mods_folder_beside_them() {
+        let d = tmp("mods-beside-saves");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"folders":{"saves":[{"path":"{install}/saves"}]}}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert!(p.folders.contains_key("saves") && p.folders.contains_key("mods"));
+        assert_eq!(p.ours_parts, ["mods", "folders.mods"]);
+    }
+
+    #[test]
+    fn a_release_naming_its_own_mods_folder_keeps_it() {
+        let d = tmp("mods-own-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"folders":{"mods":[{"path":"{install}/mine"}]}}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert_eq!(p.folders["mods"][0].path, "{install}/mine");
+        assert_eq!(p.ours_parts, ["mods"]);
+    }
+
+    #[test]
+    fn a_release_with_its_own_mods_gets_no_mods_folder_from_ours() {
+        let d = tmp("mods-own-no-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr","stores":{"gamebanana":5}}}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert!(!p.folders.contains_key("mods"));
+    }
+
+    #[test]
+    fn a_release_that_says_no_mods_gets_no_mods_folder_from_ours() {
+        let d = tmp("mods-false-no-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":false}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert!(!p.folders.contains_key("mods"));
+        assert!(p.ours_parts.is_empty());
+    }
+
+    /// v1 installed with ours pinned to v1 kept (`kept_profile`); the catalog has moved on to ours
+    /// pinned to v2, with mods.
+    fn kept_ours(kept_profile: Value) -> (crate::library::Installed, Value) {
+        let g = crate::library::Installed { id: "x".into(), tag: "v1".into(), ours_file: Some(serde_json::json!({ "tag": "v1", "profile": kept_profile })), ..Default::default() };
+        (g, ours_pinned_to_v2())
+    }
+
+    #[test]
+    fn a_kept_copy_of_ours_from_before_it_had_mods_gets_the_catalogs_mods() {
+        let (g, e) = kept_ours(serde_json::json!({ "format": 1, "saves": ["{data}/kept"] }));
+        let p = find_for(&g, &e).unwrap();
+        assert_eq!(crate::mods::source(&p).map(|s| s.gamebanana), Some(21763));
+        assert_eq!(p.saves.len(), 1);
+    }
+
+    #[test]
+    fn a_kept_copy_of_ours_that_says_no_mods_stays_without() {
+        let (g, e) = kept_ours(serde_json::json!({ "format": 1, "mods": false }));
+        assert!(crate::mods::source(&find_for(&g, &e).unwrap()).is_none());
+    }
+
+    #[test]
+    fn mods_are_read_from_the_folders_own_file() {
+        let d = tmp("mods-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr","stores":{"gamebanana":5}}}"#).unwrap();
+        assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null, crate::assets::os_now()).unwrap()).unwrap().gamebanana, 5);
+    }
+
+    #[test]
+    fn mods_are_read_from_the_catalogs_copy_of_the_release() {
+        let mut e = release_entry();
+        e["launcher"]["mods"] = serde_json::json!({ "loader": "otr", "stores": { "gamebanana": 5 } });
+        assert_eq!(crate::mods::source(&find(Path::new(""), "", &e, crate::assets::os_now()).unwrap()).unwrap().gamebanana, 5);
+    }
+
+    /// A project file that names its store the old way (beside its settings), and ours that names it
+    /// in `stores`: nsmbu-recomp's real `mods`.
+    fn old_store_and_ours() -> Value {
+        let mut e = release_entry();
+        e["launcher"]["mods"] = serde_json::json!({ "gamebanana": 6391, "loader": "hmm", "user": "NSMBU" });
+        e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 6391 } } } });
+        e
+    }
+
+    #[test]
+    fn our_profile_adds_the_store_the_projects_mods_leaves_out() {
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
+        assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 6391);
+    }
+
+    #[test]
+    fn the_projects_own_mods_settings_stay_theirs() {
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
+        assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Hmm { user: "NSMBU".into() });
+    }
+
+    #[test]
+    fn our_profile_says_what_a_folder_mods_files_start_with() {
+        let mut e = release_entry();
+        let mods = serde_json::json!({ "loader": "folder", "starts_with": ["cars"], "stores": { "gamebanana": 5199 } });
+        e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "mods": mods, "folders": { "mods": [{ "path": "{install}/mods" }] } } });
+        let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
+        let crate::gamebanana::Loader::Folder { starts_with } = crate::mods::source(&p).unwrap().loader else { panic!("not the folder loader") };
+        assert_eq!(starts_with, ["cars"]);
+    }
+
+    #[test]
+    fn launcher_support_says_ours_gave_the_store() {
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
+        assert_eq!(p.ours_parts, ["mods.stores"]);
+    }
+
+    #[test]
+    fn a_project_that_says_no_mods_gets_none_from_ours() {
+        for no in [Value::Null, Value::Bool(false)] {
+            let mut e = old_store_and_ours();
+            e["launcher"]["mods"] = no.clone();
+            let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
+            assert_eq!(crate::mods::source(&p), None, "{no}");
+        }
     }
 
     #[test]
     fn our_profile_only_fills_what_the_projects_file_lacks() {
         let mut e = release_entry();
         e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] }, "settings": [{ "id": "x", "label": "X" }], "saves": ["{local}/Game"] } });
-        let p = find(Path::new(""), "", &e).unwrap();
+        let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Release);
-        assert_eq!(p.start.unwrap().program, ["game.exe"]);
+        assert_eq!(p.start.unwrap().program, ["game"]);
         assert!(p.settings.is_empty(), "the project's own (empty) settings stay theirs");
         assert_eq!(p.saves, ["{local}/Game"]);
         assert_eq!(p.ours_parts, ["saves"]);
+    }
+
+    /// A catalog entry whose project ships its file only in the Windows download.
+    fn windows_only_entry() -> Value {
+        serde_json::json!({
+            "tag": "v2", "launcher": null,
+            "launcher_for": { "windows": { "format": 1, "start": { "program": ["win.exe"] } } },
+        })
+    }
+
+    /// The program of the file a build gets before install, and of one installed at `tag`.
+    fn program_of(tag: &str, entry: &Value, build_os: &str) -> Option<String> {
+        find(Path::new(""), tag, entry, build_os).map(|p| p.start.unwrap().program[0].clone())
+    }
+
+    #[test]
+    fn a_file_for_windows_counts_for_the_windows_build() {
+        let p = find(Path::new(""), "", &windows_only_entry(), "windows").unwrap();
+        assert_eq!(p.origin, Origin::Release);
+        assert_eq!(p.start.unwrap().program, ["win.exe"]);
+        assert_eq!(program_of("v2", &windows_only_entry(), "windows").as_deref(), Some("win.exe"));
+    }
+
+    #[test]
+    fn a_file_for_windows_never_counts_for_a_linux_or_mac_build() {
+        assert!(find(Path::new(""), "", &windows_only_entry(), "linux").is_none());
+        assert!(find(Path::new(""), "", &windows_only_entry(), "macos").is_none());
+    }
+
+    #[test]
+    fn a_mac_build_gets_the_file_of_the_mac_download() {
+        let mut e = windows_only_entry();
+        e["launcher_for"]["macos"] = serde_json::json!({ "format": 1, "start": { "program": ["Game.app"] } });
+        assert_eq!(program_of("", &e, "macos").as_deref(), Some("Game.app"));
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("win.exe"));
+    }
+
+    /// An entry whose file for every system starts these programs, with a setup step of the same.
+    fn shared_entry(programs: &[&str]) -> Value {
+        serde_json::json!({
+            "tag": "v2", "launcher_from": "release",
+            "launcher": { "format": 1, "start": { "program": programs }, "prepare": { "program": programs }, "saves": ["{appdata}/Game"] },
+        })
+    }
+
+    #[test]
+    fn a_mac_build_gets_nothing_from_a_file_with_only_windows_programs_and_appimages() {
+        for programs in [&["Game.exe", "game-x86_64.AppImage"][..], &["Game.EXE", "setup.bat", "setup.cmd"], &["GAME.APPIMAGE"]] {
+            assert!(find(Path::new(""), "", &shared_entry(programs), "macos").is_none(), "{programs:?}");
+            assert!(find(Path::new(""), "v2", &shared_entry(programs), "macos").is_none(), "{programs:?}");
+        }
+    }
+
+    #[test]
+    fn a_windows_or_linux_build_still_gets_a_file_with_nothing_for_a_mac() {
+        let e = shared_entry(&["Game.exe", "game-x86_64.AppImage"]);
+        for os in ["windows", "linux"] {
+            let p = find(Path::new(""), "", &e, os).unwrap();
+            assert_eq!(p.start.unwrap().program, ["Game.exe", "game-x86_64.AppImage"], "{os}");
+            assert!(p.prepare.is_some(), "{os}");
+            assert_eq!(p.saves, ["{appdata}/Game"], "{os}");
+        }
+    }
+
+    #[test]
+    fn a_mac_build_keeps_a_file_that_may_have_a_mac_program() {
+        for mac in ["Game.app", "Game.app/Contents/MacOS/Game", "bounce", "game.sh", "setup.command", "pd.x86_64"] {
+            let p = find(Path::new(""), "", &shared_entry(&["Game.exe", mac]), "macos").unwrap();
+            assert_eq!(p.start.unwrap().program, ["Game.exe", mac]);
+        }
+    }
+
+    #[test]
+    fn a_mac_setup_step_is_enough_to_keep_the_file() {
+        let mut e = shared_entry(&["Game.exe"]);
+        e["launcher"]["prepare"]["program"] = serde_json::json!(["setup.sh"]);
+        assert!(find(Path::new(""), "", &e, "macos").is_some());
+    }
+
+    #[test]
+    fn a_file_that_names_no_program_still_counts_on_a_mac() {
+        let e = serde_json::json!({ "tag": "v2", "launcher_from": "release", "launcher": { "format": 1, "saves": ["{appdata}/Game"] } });
+        assert_eq!(find(Path::new(""), "", &e, "macos").unwrap().saves, ["{appdata}/Game"]);
+    }
+
+    #[test]
+    fn a_mac_downloads_own_file_counts_when_the_shared_one_cant_start_there() {
+        let mut e = shared_entry(&["Game.exe", "game.AppImage"]);
+        e["launcher_for"] = serde_json::json!({ "macos": { "format": 1, "start": { "program": ["Game.app"] } } });
+        assert_eq!(program_of("", &e, "macos").as_deref(), Some("Game.app"));
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("Game.exe"));
+        assert_eq!(program_of("", &e, "linux").as_deref(), Some("Game.exe"));
+    }
+
+    #[test]
+    fn a_mac_downloads_own_file_may_name_only_the_windows_program() {
+        let e = serde_json::json!({ "tag": "v2", "launcher": null, "launcher_for": { "macos": { "format": 1, "start": { "program": ["Game.exe"] } } } });
+        assert_eq!(program_of("", &e, "macos").as_deref(), Some("Game.exe"));
+    }
+
+    #[test]
+    fn an_installed_mac_builds_own_file_wins_over_a_shared_one_that_cant_start_there() {
+        let d = std::env::temp_dir().join(format!("rl-mac-own-file-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{ "format": 1, "start": { "program": ["Game.app"] } }"#).unwrap();
+        let p = find(&d, "v2", &shared_entry(&["Game.exe", "game.AppImage"]), "macos").unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(p.origin, Origin::Folder);
+        assert_eq!(p.start.unwrap().program, ["Game.app"]);
+    }
+
+    /// An install at v2 that kept this release file, for one system's build or ("") for every one.
+    fn install_that_kept(programs: &[&str], only_for: &str) -> crate::library::Installed {
+        let file = shared_entry(programs)["launcher"].clone();
+        crate::library::Installed { tag: "v2".into(), release_file: Some(file), release_file_for: only_for.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_kept_shared_file_that_cant_start_on_a_mac_isnt_used_there() {
+        let g = install_that_kept(&["Game.exe", "game.AppImage"], "");
+        assert!(kept_file(&g, "macos").is_none());
+        assert!(kept_file(&g, "windows").is_some());
+        assert!(kept_file(&g, "linux").is_some());
+    }
+
+    #[test]
+    fn a_file_kept_from_the_mac_download_may_name_only_the_windows_program() {
+        let g = install_that_kept(&["Game.exe"], "macos");
+        let mut entry = shared_entry(&["New.exe", "new.AppImage"]);
+        entry["macos_tag"] = "v3-mac".into();
+        put_back(&mut entry, kept_file(&g, "macos").unwrap(), &g.release_file_for);
+        assert_eq!(program_of("v2", &entry, "macos").as_deref(), Some("Game.exe"));
+    }
+
+    #[test]
+    fn a_mac_build_has_no_file_from_the_release_its_own_build_comes_from() {
+        let mut e = shared_entry(&["Game.exe", "game.AppImage"]);
+        e["macos_tag"] = "v2-mac".into();
+        assert_eq!(file_release(&e, "macos"), "v2-mac");
+        assert_eq!(file_release(&e, "windows"), "v2");
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn an_installed_mac_build_drops_the_shared_file_it_kept_and_its_games() {
+        let g = install_that_kept(&["Game.exe", "game.AppImage"], "");
+        let mut e = shared_entry(&["Game.exe", "game.AppImage"]);
+        e["launcher"]["games"] = serde_json::json!([{ "id": "one" }, { "id": "two" }]);
+        assert!(find_for(&g, &e).is_none());
+        assert!(catalog_games(&g, &e).is_none());
+        assert!(copies_to_keep(&g, &e).unwrap().release_file.is_none());
+        // The same with the list at a newer release.
+        e["tag"] = "v3".into();
+        assert!(find_for(&g, &e).is_none());
+        assert!(catalog_games(&g, &e).is_none());
+    }
+
+    #[test]
+    fn the_window_gets_the_list_without_the_files_a_mac_cant_use() {
+        let good = shared_entry(&["Game.exe", "Game.app"]);
+        let list = serde_json::json!({ "apps": [shared_entry(&["Game.exe", "game.AppImage"]), good, windows_only_entry()] });
+        let mut mac = list.clone();
+        drop_unusable_files(&mut mac, "macos");
+        assert!(mac["apps"][0]["launcher"].is_null());
+        assert_eq!(mac["apps"][1], list["apps"][1]);
+        assert_eq!(mac["apps"][2], list["apps"][2]);
+        for os in ["windows", "linux"] {
+            let mut same = list.clone();
+            drop_unusable_files(&mut same, os);
+            assert_eq!(same, list, "{os}");
+        }
+    }
+
+    #[test]
+    fn the_file_good_for_every_system_wins_over_one_for_a_system() {
+        let mut e = release_entry();
+        e["launcher_for"] = windows_only_entry()["launcher_for"].clone();
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("game"));
+    }
+
+    #[test]
+    fn a_systems_file_counts_for_its_own_release_only() {
+        assert!(find(Path::new(""), "v1", &windows_only_entry(), "windows").is_none());
+        let mut untagged = windows_only_entry();
+        untagged["tag"] = Value::Null;
+        assert!(find(Path::new(""), "", &untagged, "windows").is_none());
+    }
+
+    #[test]
+    fn the_folders_own_file_wins_over_a_systems_file() {
+        let d = std::env::temp_dir().join(format!("rl-launcher-for-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{ "format": 1, "start": { "program": ["own.exe"] } }"#).unwrap();
+        let p = find(&d, "v2", &windows_only_entry(), "windows").unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(p.origin, Origin::Folder);
+        assert_eq!(p.start.unwrap().program, ["own.exe"]);
+    }
+
+    #[test]
+    fn a_systems_file_in_an_unknown_format_isnt_used() {
+        let mut e = windows_only_entry();
+        e["launcher_for"]["windows"]["format"] = 2.into();
+        assert!(find(Path::new(""), "", &e, "windows").is_none());
+    }
+
+    #[test]
+    fn a_linux_build_with_a_release_of_its_own_gets_that_releases_file() {
+        let mut e = windows_only_entry();
+        e["linux_tag"] = "v2-linux".into();
+        e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
+        assert_eq!(program_of("", &e, "linux").as_deref(), Some("game.sh"));
+        assert_eq!(program_of("v2-linux", &e, "linux").as_deref(), Some("game.sh"));
+        assert_eq!(program_of("v2", &e, "linux"), None);
+        // The Windows build, through Proton too, is the listed release's.
+        assert_eq!(program_of("v2", &e, "windows").as_deref(), Some("win.exe"));
+        assert_eq!(program_of("v2-linux", &e, "windows"), None);
+    }
+
+    /// An installed Windows build (`proton` makes it one on Linux too).
+    fn windows_install(tag: &str) -> crate::library::Installed {
+        crate::library::Installed { id: "x".into(), tag: tag.into(), proton: true, ..Default::default() }
+    }
+
+    /// Keeps the catalog's copies with the install, as the launcher does when it reads the list.
+    fn keep(g: &mut crate::library::Installed, entry: &Value) {
+        let kept = copies_to_keep(g, entry).unwrap();
+        g.release_file = kept.release_file;
+        g.release_file_for = kept.release_file_for;
+        g.ours_file = kept.ours_file;
+    }
+
+    #[test]
+    fn an_install_keeps_its_builds_file_when_a_newer_release_is_out() {
+        let mut g = windows_install("v2");
+        keep(&mut g, &windows_only_entry());
+        assert_eq!(g.release_file_for, "windows");
+        assert!(copies_to_keep(&g, &windows_only_entry()).is_none(), "nothing new the second time");
+        let mut v3 = windows_only_entry();
+        v3["tag"] = "v3".into();
+        v3["launcher_for"]["windows"]["start"]["program"] = serde_json::json!(["new.exe"]);
+        assert_eq!(find_for(&g, &v3).unwrap().start.unwrap().program, ["win.exe"]);
+        assert!(copies_to_keep(&g, &v3).is_none(), "the catalog at another release keeps nothing");
+    }
+
+    #[test]
+    fn our_kept_profile_never_brings_in_a_newer_releases_file() {
+        let profile = serde_json::json!({ "format": 1, "start": { "program": ["ours.exe"] } });
+        let v1 = serde_json::json!({ "tag": "v1", "ours": { "tag": "v1", "profile": profile } });
+        let mut g = windows_install("v1");
+        keep(&mut g, &v1);
+        let mut v2 = release_entry();
+        v2["launcher"]["saves"] = serde_json::json!(["{local}/New"]);
+        let p = find_for(&g, &v2).unwrap();
+        assert_eq!(p.origin, Origin::Ours);
+        assert_eq!(p.start.unwrap().program, ["ours.exe"]);
+        assert!(p.saves.is_empty());
+    }
+
+    #[test]
+    fn our_kept_profile_never_brings_in_a_newer_releases_systems_file() {
+        let mut v2 = serde_json::json!({ "tag": "v2" });
+        v2["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] } } });
+        let mut g = windows_install("v2");
+        keep(&mut g, &v2);
+        let mut v3 = windows_only_entry();
+        v3["tag"] = "v3".into();
+        let p = find_for(&g, &v3).unwrap();
+        assert_eq!(p.origin, Origin::Ours);
+        assert_eq!(p.start.unwrap().program, ["ours.exe"]);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_file_kept_for_the_windows_build_isnt_used_after_changing_to_the_linux_one() {
+        let mut g = windows_install("v2");
+        keep(&mut g, &windows_only_entry());
+        g.proton = false;
+        let mut v3 = windows_only_entry();
+        v3["tag"] = "v3".into();
+        assert!(find_for(&g, &v3).is_none(), "the same release, but another build");
+        assert!(find_for(&g, &windows_only_entry()).is_none());
+        // The list still at that release: the Windows file goes, and nothing stands in for it.
+        keep(&mut g, &windows_only_entry());
+        assert!(g.release_file.is_none() && g.release_file_for.is_empty());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_installed_linux_build_at_its_own_release_keeps_that_releases_file() {
+        let mut e = windows_only_entry();
+        e["linux_tag"] = "v2-linux".into();
+        e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
+        let mut g = crate::library::Installed { tag: "v2-linux".into(), ..Default::default() };
+        assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
+        keep(&mut g, &e);
+        // Its next Linux release is out, with the listed release unchanged.
+        e["linux_tag"] = "v3-linux".into();
+        e["launcher_for"]["linux"]["start"]["program"] = serde_json::json!(["new.sh"]);
+        assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
+        assert!(copies_to_keep(&g, &e).is_none());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_installed_linux_build_keeps_its_file_when_the_next_linux_release_has_none() {
+        // The Linux build comes from the listed release, v2, until it gets one of its own.
+        let mut e = windows_only_entry();
+        e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
+        let mut g = crate::library::Installed { tag: "v2".into(), ..Default::default() };
+        keep(&mut g, &e);
+        e["linux_tag"] = "v3-linux".into();
+        e["launcher_for"].as_object_mut().unwrap().remove("linux");
+        assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
+        assert!(copies_to_keep(&g, &e).is_none());
+    }
+
+    #[test]
+    fn an_installed_builds_games_come_from_its_systems_file() {
+        let mut e = windows_only_entry();
+        e["launcher_for"]["windows"]["games"] = serde_json::json!([{ "id": "one" }, { "id": "two" }]);
+        assert_eq!(catalog_games(&windows_install("v2"), &e).unwrap().as_array().unwrap().len(), 2);
+        assert!(catalog_games(&windows_install("v1"), &e).is_none());
+        assert!(catalog_games(&windows_install(""), &e).is_some(), "with no release known, the listed one's");
+    }
+
+    #[test]
+    fn an_older_installs_games_come_from_the_file_it_kept() {
+        let mut v2 = release_entry();
+        v2["launcher"]["games"] = serde_json::json!([{ "id": "old" }]);
+        let mut g = windows_install("v2");
+        keep(&mut g, &v2);
+        let mut v3 = v2.clone();
+        v3["tag"] = "v3".into();
+        v3["launcher"]["games"] = serde_json::json!([{ "id": "new" }]);
+        assert_eq!(catalog_games(&g, &v3).unwrap()[0]["id"], "old");
+        assert!(catalog_games(&windows_install("v2"), &v3).is_none(), "nothing kept, and the list is at a newer release");
     }
 
     #[test]
     fn an_install_keeps_its_own_releases_file_when_a_newer_release_is_out() {
         let v2 = release_entry();
         let mut g = crate::library::Installed { id: "x".into(), tag: "v2".into(), ..Default::default() };
-        let (release, ours) = copies_to_keep(&g, &v2).unwrap();
-        g.release_file = release;
-        g.ours_file = ours;
+        keep(&mut g, &v2);
         assert!(copies_to_keep(&g, &v2).is_none(), "kept once, nothing new the second time");
         // v3 is out: the catalog carries v3's file, and the v2 install still gets v2's own.
-        let v3 = serde_json::json!({ "tag": "v3", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["new.exe"] } } });
+        let v3 = serde_json::json!({ "tag": "v3", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["new"] } } });
         let p = find_for(&g, &v3).unwrap();
         assert_eq!(p.origin, Origin::Release);
-        assert_eq!(p.start.unwrap().program, ["game.exe"]);
+        assert_eq!(p.start.unwrap().program, ["game"]);
         assert!(copies_to_keep(&g, &v3).is_none(), "the catalog at another release keeps nothing");
-    }
-
-    #[test]
-    fn a_game_moved_to_set_up_by_you_never_takes_our_profile_again() {
-        let store = serde_json::json!({ "tag": "v1", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game.exe"], "args": ["--disc", "{game}"] } } });
-        let mut g = crate::library::Installed { id: "x".into(), tag: "v1".into(), ..Default::default() };
-        assert_eq!(find_for(&g, &store).unwrap().origin, Origin::Store);
-        // Its start is in its launch options now: Play adds nothing of ours, so nothing comes twice.
-        g.one_road = "moved".into();
-        assert!(find_for(&g, &store).is_none());
-        // The project's own file still counts.
-        assert_eq!(find_for(&g, &release_entry()).map(|p| p.origin), None, "another release's file isn't this install's");
-        g.tag = "v2".into();
-        assert_eq!(find_for(&g, &release_entry()).unwrap().origin, Origin::Release);
     }
 
     #[test]
@@ -3925,7 +4528,7 @@ mod tests {
             "ours": { "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] }, "game": { "kind": "iso", "label": "Disc" },
                 "inputs": [{ "id": "game", "label": "Game", "role": "game", "formats": [{ "type": "file" }] }], "saves": ["{local}/G"] } },
         });
-        let p = find_as_written(Path::new(""), "", &e).unwrap();
+        let p = find_as_written(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert!(p.start.is_none() && p.game.is_none() && p.inputs.is_empty());
         assert!(!p.easy_setup(), "no Easy Setup credited to the project from our parts");
         assert_eq!(p.ours_parts, ["saves"]);
@@ -3938,7 +4541,7 @@ mod tests {
         let mut e = release_entry();
         e["ours"] = serde_json::json!({ "tag": "v1", "profile": { "format": 1, "saves": ["{local}/Game"] } });
         // Installed v1 with its own file: the folder's, with ours pinned to v1 filling its saves.
-        let p = find(&d, "v1", &e).unwrap();
+        let p = find(&d, "v1", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Folder);
         assert_eq!(p.start.unwrap().program, ["mine.exe"]);
         assert_eq!(p.ours_parts, ["saves"]);
@@ -4006,16 +4609,16 @@ mod tests {
         // The AppImage is still there: nothing changes.
         std::fs::write(d.join("Game-x86_64.AppImage"), b"x").unwrap();
         std::fs::write(d.join("AppRun"), b"#!/bin/sh\n").unwrap();
-        let p = find(&d, "", &Value::Null).unwrap();
+        let p = find(&d, "", &Value::Null, crate::assets::os_now()).unwrap();
         assert_eq!(p.start.unwrap().program, ["Game-x86_64.AppImage"]);
         // Unpacked at install: the AppImage is gone, so AppRun starts it (and runs its setup step).
         std::fs::remove_file(d.join("Game-x86_64.AppImage")).unwrap();
-        let p = find(&d, "", &Value::Null).unwrap();
+        let p = find(&d, "", &Value::Null, crate::assets::os_now()).unwrap();
         assert_eq!(p.start.unwrap().program, ["AppRun"]);
         assert_eq!(p.prepare.unwrap().program, ["AppRun"]);
         // No AppRun either: the profile is left as it is.
         std::fs::remove_file(d.join("AppRun")).unwrap();
-        assert_eq!(find(&d, "", &Value::Null).unwrap().start.unwrap().program, ["Game-x86_64.AppImage"]);
+        assert_eq!(find(&d, "", &Value::Null, crate::assets::os_now()).unwrap().start.unwrap().program, ["Game-x86_64.AppImage"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -4025,7 +4628,7 @@ mod tests {
         std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"start":{"program":["Game-x86_64.AppImage"]}}"#).unwrap();
         std::fs::create_dir_all(d.join("Game-x86_64")).unwrap();
         std::fs::write(d.join("Game-x86_64/AppRun"), b"#!/bin/sh\n").unwrap();
-        let p = find(&d, "", &Value::Null).unwrap();
+        let p = find(&d, "", &Value::Null, crate::assets::os_now()).unwrap();
         assert_eq!(p.start.unwrap().program, ["Game-x86_64/AppRun"]);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -4353,6 +4956,15 @@ mod tests {
         assert_eq!(sl.text(sl.snap(-3.0)), "0.1");
     }
 
+    /// A project's file whose one input is the player's copy, as `input` describes it (id and
+    /// label filled in).
+    fn with_copy(input: Value) -> Profile {
+        let mut input = input;
+        input["id"] = "game".into();
+        input["label"] = "Your copy".into();
+        serde_json::from_value(serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] }, "inputs": [input] })).unwrap()
+    }
+
     #[test]
     fn a_cue_picked_for_a_named_bin_places_its_track() {
         let d = tmp("cuebin");
@@ -4362,8 +4974,7 @@ mod tests {
         std::fs::write(disc.join("CTR (USA).cue"), "FILE \"CTR (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n").unwrap();
         let install = d.join("game");
         std::fs::create_dir_all(&install).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"ctr.exe","files":{"how":"folder","folder":"assets","accepts":"iso","contains":["ctr-u.bin"],"what":"Your USA Crash Team Racing disc (.bin)"}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "assets", "name": "ctr-u.bin" }));
         p.place(&install, Some(&disc.join("CTR (USA).cue"))).unwrap();
         assert_eq!(std::fs::metadata(install.join("assets/ctr-u.bin")).unwrap().len(), 4096);
         assert!(!install.join("assets/CTR (USA).cue").exists());
@@ -4381,8 +4992,7 @@ mod tests {
         let install = d.join("game");
         std::fs::create_dir_all(install.join("targets/exefs")).unwrap();
         std::fs::create_dir_all(install.join("targets/romfs")).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"build/xcde_launcher.exe","files":{"how":"folder","folder":"targets","accepts":"folder","contains":["exefs","romfs"]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "folder" }], "into": "targets", "contains": ["exefs", "romfs"] }));
         assert!(p.already_in_place(&install).is_none());
         assert_eq!(p.missing_after_place(&install).len(), 2);
         p.place(&install, Some(&copy)).unwrap();
@@ -4410,12 +5020,7 @@ mod tests {
     }
 
     #[test]
-    fn boot_profiles_become_easy_setup() {
-        let b: Value = serde_json::from_str(r#"{"start":"fable2.exe","files":{"how":"flag","flag":"--game_data_root","accepts":"folder","contains":["default.xex"],"what":"Xbox 360 disc, extracted"}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.check.file.as_str(), g.generic), ("folder", "default.xex", true));
-        assert_eq!(p.start.as_ref().unwrap().args, vec!["--game_data_root", "{game}"]);
+    fn a_copy_goes_where_the_game_reads_it() {
         // Into a folder: the copy's files go there as links.
         let d = tmp("place");
         let copy = d.join("my copy");
@@ -4424,12 +5029,8 @@ mod tests {
         let install = d.join("game");
         std::fs::create_dir_all(install.join("assets")).unwrap();
         std::fs::write(install.join("assets/README.txt"), b"put files here").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"SCDA.exe","files":{"how":"folder","folder":"assets","accepts":"folder or iso","contains":["default.xbe","Media"]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        assert_eq!(p.game.as_ref().unwrap().kind, "iso_or_folder");
-        // An Xbox disc image picked for it is unpacked into the folder, and checked to be this game.
-        assert_eq!(p.game.as_ref().unwrap().extract, "xdvdfs");
-        assert_eq!(p.game.as_ref().unwrap().check.xdvdfs, "default.xbe");
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "folder" }, { "type": "file" }], "into": "assets", "extract": "xdvdfs", "check": { "xdvdfs": "default.xbe" }, "contains": ["default.xbe", "Media"] }));
+        assert_eq!(p.main_copy().unwrap().kind, "iso_or_folder");
         p.place(&install, Some(&copy)).unwrap();
         assert!(install.join("assets/default.xbe").is_file());
         assert!(install.join("assets/Media").is_dir());
@@ -4437,18 +5038,15 @@ mod tests {
         // A ROM goes in under the name the game reads.
         let rom = d.join("Shadows (USA).z64");
         std::fs::write(&rom, b"rom").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"sote.exe","files":{"how":"folder","folder":".","accepts":"file","contains":["sote.us.v1.2.z64"]}}"#).unwrap();
-        from_boot(&b).unwrap().place(&install, Some(&rom)).unwrap();
+        with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": ".", "name": "sote.us.v1.2.z64" })).place(&install, Some(&rom)).unwrap();
         assert_eq!(std::fs::read(install.join("sote.us.v1.2.z64")).unwrap(), b"rom");
-        // Nothing to do for a game that asks for its copy itself.
-        assert!(from_boot(&serde_json::from_str(r#"{"start":"x.exe","files":{"how":"self"}}"#).unwrap()).is_none());
     }
 
     #[test]
     fn built_in_profiles_load() {
-        let f = find(Path::new("/nope"), "", &as_release(FIFA)).unwrap();
+        let f = find(Path::new("/nope"), "", &as_release(FIFA), "windows").unwrap();
         assert!(f.settings.iter().any(|s| s.id == "resolution"));
-        let s = find(Path::new("/nope"), "", &as_release(STREETBALL)).unwrap();
+        let s = find(Path::new("/nope"), "", &as_release(STREETBALL), crate::assets::os_now()).unwrap();
         assert_eq!(s.main_copy().unwrap().check.iso9660, "SLUS_206.51");
     }
 
@@ -4527,26 +5125,15 @@ mod tests {
     }
 
     #[test]
-    fn boot_settings_only_change_what_is_there() {
-        let b: Value = serde_json::from_str(r#"{"start":"game.exe","files":{"how":"self"},"settings":{
-            "config":[{"id":"main","format":"toml","file":[{"path":"{install}/game.toml"}],"always":{"evil":"1"}},{"id":"bad","format":"toml","file":[{"path":"C:/Windows/win.ini"}]}],
+    fn settings_change_their_file_and_come_back_after_an_update() {
+        let p: Profile = serde_json::from_str(r#"{"format":1,
+            "config":[{"id":"main","format":"toml","file":[{"path":"{install}/game.toml"}]}],
             "settings":[
-              {"id":"fs","label":"Full screen","choices":[{"label":"Off","set":{"fullscreen":"false"}},{"label":"On","set":{"fullscreen":"true"}}],"defaults":{"fullscreen":"false"}},
-              {"id":"x","label":"Nowhere","in":"bad","choices":[{"label":"A","set":{"a":"1"}},{"label":"B","set":{"a":"2"}}]},
+              {"id":"fs","label":"Full screen","in":"main","choices":[{"label":"Off","set":{"fullscreen":"false"}},{"label":"On","set":{"fullscreen":"true"}}],"defaults":{"fullscreen":"false"}},
               {"id":"w","label":"Window","in":"args","choices":[{"label":"Game's choice","args":[]},{"label":"Windowed","args":["--windowed"]}]}
-            ]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        assert!(p.from_boot && p.start.is_none() && p.game.is_none());
-        assert_eq!(p.settings.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vec!["fs", "w"]);
-        assert_eq!(p.config.len(), 1);
-        assert!(p.config[0].always.is_empty());
-        let d = tmp("bootset");
-        // Before the game made its file: nothing is written.
-        assert!(p.waiting_for_files(&d));
-        assert!(p.pick(&d, "fs", 1).is_err());
-        assert!(!d.join("game.toml").exists());
+            ]}"#).unwrap();
+        let d = tmp("settings-file");
         std::fs::write(d.join("game.toml"), "fullscreen = false\nlog = 1\n").unwrap();
-        assert!(!p.waiting_for_files(&d));
         p.pick(&d, "fs", 1).unwrap();
         assert_eq!(std::fs::read_to_string(d.join("game.toml")).unwrap(), "fullscreen = true\nlog = 1\n");
         assert!(same("1.0", "1") && same("\"4x MSAA\"", "\"4x msaa\"") && !same("2", "1"));
@@ -4558,10 +5145,6 @@ mod tests {
         std::fs::write(d.join("game.toml"), "fullscreen = false\nlog = 1\nnew = 2\n").unwrap();
         p.restore(&d, &kept);
         assert_eq!(std::fs::read_to_string(d.join("game.toml")).unwrap(), "fullscreen = true\nlog = 1\nnew = 2\n");
-        // A copy and settings together.
-        let b: Value = serde_json::from_str(r#"{"start":"g.exe","files":{"how":"flag","flag":"--game","accepts":"folder"},"settings":{"config":[],"settings":[{"id":"w","label":"W","in":"args","choices":[{"label":"A","args":[]},{"label":"B","args":["-w"]}]}]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        assert!(p.game.is_some() && p.start.is_some() && p.settings.len() == 1);
     }
 
     #[test]
@@ -4572,8 +5155,7 @@ mod tests {
         h[..4].copy_from_slice(&[0x80, 0x37, 0x12, 0x40]);
         h[0x3E] = b'P';
         std::fs::write(&rom, &h).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"ge.exe","files":{"how":"folder","folder":"data","accepts":"file","contains":["ge007.ntsc-final.z64"],"region":"E"}}"#).unwrap();
-        let g = from_boot(&b).unwrap().game.unwrap();
+        let g = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "data", "name": "ge007.ntsc-final.z64", "check": { "n64_region": "E" } })).main_copy().unwrap();
         assert_eq!(check_copy(&g, &rom).unwrap_err(), "That ROM isn't the USA version, which this recomp needs.");
         // The same ROM byte-swapped (.v64), from the USA.
         let mut v = h.clone();
@@ -4584,8 +5166,7 @@ mod tests {
         std::fs::write(&rom, &v).unwrap();
         assert!(check_copy(&g, &rom).is_ok());
         // An Xbox 360 disc image read as it is: one with no Xbox file system is turned down.
-        let b: Value = serde_json::from_str(r#"{"start":"svr.exe","files":{"how":"folder","folder":".","accepts":"iso","check_image":"xdvdfs"}}"#).unwrap();
-        let g = from_boot(&b).unwrap().game.unwrap();
+        let g = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": ".", "check": { "xdvdfs": "default.xex" } })).main_copy().unwrap();
         let iso = d.join("bad.iso");
         std::fs::write(&iso, vec![0u8; 100_000]).unwrap();
         assert!(check_copy(&g, &iso).unwrap_err().starts_with("That disc image can't be read"));
@@ -4596,8 +5177,7 @@ mod tests {
         let d = tmp("cue");
         std::fs::write(d.join("TS (USA).cue"), "FILE \"TS (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"../evil.bin\" BINARY\n").unwrap();
         std::fs::write(d.join("TS (USA).bin"), b"disc").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"ts.exe","files":{"how":"folder","folder":".","accepts":"iso"}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "." }));
         let install = d.join("game");
         std::fs::create_dir_all(&install).unwrap();
         p.place(&install, Some(&d.join("TS (USA).cue"))).unwrap();
@@ -4610,10 +5190,10 @@ mod tests {
         std::fs::write(d.join("game.gdi"), "2\n1 0 4 2352 track01.bin 0\n2 600 0 2352 track02.raw 0\n").unwrap();
         std::fs::write(d.join("track01.bin"), b"data").unwrap();
         std::fs::write(d.join("track02.raw"), b"music").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"g.exe","files":{"how":"folder","folder":".","accepts":"iso"}}"#).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "." }));
         let install = d.join("game");
         std::fs::create_dir_all(&install).unwrap();
-        from_boot(&b).unwrap().place(&install, Some(&d.join("game.gdi"))).unwrap();
+        p.place(&install, Some(&d.join("game.gdi"))).unwrap();
         assert!(install.join("track01.bin").is_file() && install.join("track02.raw").is_file());
     }
 
@@ -4639,9 +5219,8 @@ mod tests {
         h[100] = 0xAB;
         let rom = d.join("pd.z64");
         std::fs::write(&rom, &h).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"pd.exe","files":{"how":"folder","folder":"data","accepts":"file","contains":["pd.ntsc-final.z64"],"region":"E","n64_id":"PD","n64_rev":1}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        let g = p.game.clone().unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "data", "name": "pd.ntsc-final.z64", "check": { "n64_region": "E", "n64_id": "PD", "n64_rev": 1 } }));
+        let g = p.main_copy().unwrap();
         assert!(check_copy(&g, &rom).unwrap_err().contains("different version"));
         h[0x3F] = 1;
         std::fs::write(&rom, &h).unwrap();
@@ -4665,22 +5244,6 @@ mod tests {
     }
 
     #[test]
-    fn shipped_settings_all_load() {
-        let all: Value = serde_json::from_str(include_str!("../boot/boot-profiles.json")).unwrap();
-        let mut n = 0;
-        for (id, b) in all.as_object().unwrap() {
-            let Some(want) = b.get("settings").and_then(|s| s.get("settings")).and_then(Value::as_array) else { continue };
-            let p = from_boot(b).unwrap_or_else(|| panic!("{id}"));
-            assert_eq!(p.settings.len(), want.len(), "{id}");
-            for st in &p.settings {
-                assert!(st.target == "args" || p.config.iter().any(|c| c.id == st.target), "{id} {}", st.id);
-            }
-            n += 1;
-        }
-        assert!(n >= 30, "{n}");
-    }
-
-    #[test]
     fn toml_edits_keep_the_rest() {
         let d = tmp("toml");
         let p = d.join("a.toml");
@@ -4699,7 +5262,7 @@ mod tests {
         let d = tmp("fifa");
         std::fs::write(d.join("portable.txt"), "").unwrap();
         std::fs::write(d.join("fifawc14.exe"), "").unwrap();
-        let p = find(&d, "", &as_release(FIFA)).unwrap();
+        let p = find(&d, "", &as_release(FIFA), "windows").unwrap();
         p.prepare(&d, Some(Path::new("C:\\Games\\FIFA 14.iso"))).unwrap();
         let t = std::fs::read_to_string(d.join("fifawc14.toml")).unwrap();
         assert!(t.contains("game_data_root = \"C:/Games/FIFA 14.iso\""), "{t}");
@@ -4726,7 +5289,7 @@ mod tests {
         let d = tmp("sb");
         std::fs::create_dir_all(d.join("bin")).unwrap();
         std::fs::write(d.join("bin").join(if cfg!(windows) { "street-game.exe" } else { "street-game" }), "").unwrap();
-        let mut p = find(&d, "", &as_release(STREETBALL)).unwrap();
+        let mut p = find(&d, "", &as_release(STREETBALL), crate::assets::os_now()).unwrap();
         // As profile_of fills them in from what's picked.
         p.input_paths.insert("game".into(), PathBuf::from("/isos/nbas2.iso"));
         let mut picks = BTreeMap::new();
@@ -4902,6 +5465,108 @@ mod tests {
     }
 
     #[test]
+    fn nup_build_id_leaves_a_switch_nsz_or_xcz_to_its_other_checks() {
+        // xcx-recomp takes .nup, .nsp, .xci, .nsz and .xcz on one input. An NSZ or XCZ is a
+        // compressed NSP or XCI, so its build can't be read without keys either.
+        let d = tmp("nup-compressed");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        };
+        for name in ["Game [01002DA013484000][v0].nsz", "Game [01002DA013484000][v0].xcz", "GAME.NSZ", "GAME.XCZ"] {
+            std::fs::write(d.join(name), [0u8; 0x200]).unwrap();
+            assert!(check_copy(&g, &d.join(name)).is_ok(), "{name}");
+            // Nothing was read from it, so it doesn't tell this game's copy from another's.
+            assert!(!g.identifies_copy(&d.join(name), false), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A Switch game checked by its build and its title ID, as most Switch recomps' files are.
+    fn switch_copy() -> GameCopy {
+        GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_cant_be_read_isnt_counted_as_checked() {
+        let d = tmp("checks-unread-dump");
+        let p = d.join("GAME.XCZ");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(switch_copy().checks_anything());
+        assert!(!checked);
+    }
+
+    #[test]
+    fn a_switch_dump_whose_title_id_was_read_is_counted_as_checked() {
+        let d = tmp("checks-read-dump");
+        let p = d.join("Game [01002DA013484000][v0].nsz");
+        std::fs::write(&p, [0u8; 0x200]).unwrap();
+        let checked = switch_copy().checks_copy(&p);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(checked);
+    }
+
+    #[test]
+    fn ids_refuse_an_nsz_or_xcz_of_the_games_update() {
+        let d = tmp("ids-compressed-update");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        };
+        for name in ["Game [01002DA013484800][v65536].nsz", "Game [01002DA013484800][v65536].XCZ"] {
+            std::fs::write(d.join(name), [0u8; 0x200]).unwrap();
+            assert!(check_copy(&g, &d.join(name)).is_err(), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_reads_a_nup_named_nsz_by_its_content() {
+        use crate::nup::tests::{nso, package};
+        let d = tmp("nup-as-nsz");
+        let mut id = [0u8; 32];
+        id[..4].copy_from_slice(&[0xe0, 0xf3, 0xcc, 0xfa]);
+        std::fs::write(d.join("game.nsz"), package(&[(0, vec![("main", nso(&id), 0)])])).unwrap();
+        let g = |build: &str| GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: build.into(), ..Default::default() },
+            ..Default::default()
+        };
+        assert!(check_copy(&g("e0f3ccfa"), &d.join("game.nsz")).is_ok());
+        assert!(check_copy(&g("11223344"), &d.join("game.nsz")).unwrap_err().contains("11223344"));
+        assert!(g("e0f3ccfa").identifies_copy(&d.join("game.nsz"), false));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_still_refuses_a_file_that_isnt_a_switch_dump() {
+        let d = tmp("nup-other-file");
+        let g = GameCopy {
+            kind: "file".into(),
+            label: "Your game".into(),
+            check: Check { nup_build_id: "e0f3ccfa".into(), ..Default::default() },
+            ..Default::default()
+        };
+        std::fs::write(d.join("game.iso"), [0u8; 0x200]).unwrap();
+        assert!(check_copy(&g, &d.join("game.iso")).unwrap_err().contains("isn't a Nintendo Switch .nup"));
+        std::fs::write(d.join("game.zip"), b"PK\x03\x04").unwrap();
+        assert!(check_copy(&g, &d.join("game.zip")).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_games_own_build_folder_is_not_a_copy() {
         // Hookshot's and Longshot's builders keep what they built from in their output folder, in a
         // hidden folder of their own. That's the builder's private layout, not the player's copy:
@@ -5032,7 +5697,7 @@ mod lift_tests {
     fn rules(g: &GameCopy) -> Value {
         serde_json::json!({
             "kind": g.kind, "label": g.label, "check": serde_json::to_value(&g.check).unwrap(), "dumps": serde_json::to_value(&g.dumps).unwrap(),
-            "into": g.into, "name": g.name, "extract": g.extract, "generic": g.generic, "contains": g.contains,
+            "into": g.into, "name": g.name, "extract": g.extract, "contains": g.contains,
         })
     }
 
@@ -5061,30 +5726,6 @@ mod lift_tests {
         assert!(crate::inputs::validate(&after).is_ok() || !ok_before, "{what}: valid before, not after: {:?}", crate::inputs::validate(&after));
     }
 
-    fn boot_profiles(all: &Value) -> Vec<(String, Profile)> {
-        let mut out = vec![];
-        let apps: Vec<(String, Value)> = match all.get("apps").and_then(Value::as_array) {
-            Some(list) => list.iter().map(|a| (a.get("id").and_then(Value::as_str).unwrap_or("?").to_string(), a.get("boot").cloned().unwrap_or(Value::Null))).collect(),
-            None => all.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default(),
-        };
-        for (id, b) in apps {
-            if let Some(p) = from_boot(&b) {
-                out.push((id, p));
-            }
-        }
-        out
-    }
-
-    #[test]
-    fn the_shipped_boot_profiles_lift_with_every_rule() {
-        let all: Value = serde_json::from_str(include_str!("../boot/boot-profiles.json")).unwrap();
-        let list = boot_profiles(&all);
-        assert!(list.iter().filter(|(_, p)| p.game.is_some()).count() > 20);
-        for (id, p) in &list {
-            lifts_the_same(id, p);
-        }
-    }
-
     #[test]
     fn the_examples_lift_with_every_rule() {
         for (n, text) in [FIFA, STREETBALL].iter().enumerate() {
@@ -5093,8 +5734,8 @@ mod lift_tests {
         }
     }
 
-    /// The developers' manifests and the store's catalog (`RL_CORPUS`: a folder with `manifests/`
-    /// and `pc-catalog.json`), kept out of the repository. Every one with `game` lifts the same,
+    /// The developers' manifests (`RL_CORPUS`: a folder with `manifests/`), kept out of the
+    /// repository. Every one with `game` lifts the same,
     /// and none that read before fails to read now.
     #[test]
     fn the_corpus_lifts_with_every_rule() {
@@ -5121,13 +5762,6 @@ mod lift_tests {
         }
         assert!(lifted >= 170, "only {lifted} manifests with game");
         assert!(unreadable <= 2, "{unreadable} manifests don't read");
-        let cat: Value = serde_json::from_slice(&std::fs::read(root.join("pc-catalog.json")).unwrap()).unwrap();
-        let store = boot_profiles(&cat);
-        let copies = store.iter().filter(|(_, p)| p.game.is_some()).count();
-        assert!(copies >= 200, "only {copies} store profiles with a copy");
-        for (id, p) in &store {
-            lifts_the_same(id, p);
-        }
     }
 
     #[test]
@@ -5380,5 +6014,18 @@ mod listed_program_tests {
         assert_eq!(step(true).through_proton(&d), !cfg!(windows));
         assert_eq!(step(false).program_in(&d), Some(d.join("setup.sh")));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_says_its_game_shows_its_own_discord_status() {
+        let p: Profile = serde_json::from_str(r#"{"format":1,"handles_discord_presence":true}"#).unwrap();
+        assert!(p.handles_discord_presence);
+    }
+
+    #[test]
+    fn a_profile_without_the_discord_field_stays_as_it_was() {
+        let p: Profile = serde_json::from_str(r#"{"format":1}"#).unwrap();
+        assert!(!p.handles_discord_presence);
+        assert!(serde_json::to_value(&p).unwrap().get("handles_discord_presence").is_none());
     }
 }

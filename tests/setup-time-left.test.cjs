@@ -20,12 +20,13 @@ function base() {
     baseName: (p) => String(p).split('/').pop(),
     verifyLine: (s, d) => d,
     byId: () => ({ name: 'Test Game' }),
+    parentId: (id) => id.split('--')[0],
     S: { library: {}, setup: {}, view: 'home' },
     setupClosed: (id) => c.closed.push(id),
     invoke: (cmd, args) => { c.invoked.push(cmd); return Promise.resolve(); },
     toast: (s) => c.toasts.push(s),
     gameMediaHtml: () => '', media: (u) => u, cssUrl: (u) => u, thumbOf: (u) => u,
-    profileSaid: () => {}, render: () => {}, refreshGame: () => {}, sfx: () => {},
+    render: () => {}, refreshGame: () => {}, sfx: () => {},
   };
   c.Date = { now: () => c.clock };
   c.setInterval = (f) => { c.ticks.push(f); return c.ticks.length; };
@@ -116,7 +117,7 @@ function desktop() {
     suDrive: { start() {}, stop() { c.driveStopped = true; } },
     document: { activeElement: null },
     CHECK: '', XMARK: '', MINMARK: '',
-    ask: () => Promise.resolve(c.answer), loadSetup: () => {},
+    ask: () => Promise.resolve(c.answer), loadSetup: () => {}, forgetSetup: (id) => { if (c.S && c.S.setup) delete c.S.setup[id]; },
     $: (sel, r) => {
       if (sel === '.modal') return box;
       if (sel === '.steps') return box.html.includes('class="steps"') ? {} : null;
@@ -135,7 +136,7 @@ function desktop() {
   vm.createContext(c);
   vm.runInContext([
     left, line(app, /^const SU_TICK = .*$/m), line(app, /^function suTickStop\(\) \{.*\}$/m),
-    fn(app, 'suTick'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), fn(app, 'suAct'),
+    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), fn(app, 'suAct'),
   ].join('\n'), c);
   return c;
 }
@@ -268,7 +269,7 @@ function bigPicture() {
   vm.createContext(c);
   vm.runInContext([
     left, line(tv, /^ {2}const TS_ORDER = .*$/m), line(tv, /^ {2}const TS_TICK = .*$/m),
-    fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
+    fn(app, 'setupWaits'), fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
   ].join('\n'), c);
   c.line = () => st.el.tks[2].span.textContent;
   return c;

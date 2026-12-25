@@ -21,12 +21,13 @@ async function crashWindow(code, secs, log, app_ = null) {
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
     modal: (h, click) => { html = h; onClick = click; return {}; },
     troubleshootModal: (id, lastCode) => { shown = lastCode; },
-    byId: () => app_, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    byId: () => app_, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
-  vm.runInContext(`${lines}\n${code_}`, c);
+  const unsigned = app.match(/^\/\/ Smart App Control stopped a program[^]*?^function unsignedText[^]*?^}/m)[0];
+  vm.runInContext(`${lines}\n${unsigned}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs, started: 0 });
   await onClick({ dataset: { x: 'trouble' } }, () => {});
   return { html, shown };
@@ -78,6 +79,17 @@ test('DXGI\'s device removed code with nothing in the log is not a driver reset'
   assert.ok(!w.html.includes(DRIVER));
 });
 
+// #1524: a failed Vulkan submit with -4 (VK_ERROR_DEVICE_LOST), then the runtime's memory status line.
+const lostSubmit = [
+  'FATAL: vk: vkQueueSubmit2 of a part of value 53161 failed (-4)',
+  '[host] FATAL: memory: process 3446 MiB resident, 3363 MiB private; system 13414 of 15078 MiB in use, commit 10144 of 15731 MiB',
+];
+test('a Vulkan submit that failed with -4 is a driver reset, not memory', async () => {
+  const w = await crashWindow(70, 1218, lostSubmit);
+  assert.ok(w.html.includes(DRIVER));
+  assert.ok(!w.html.includes('Your PC ran out of memory'));
+});
+
 test('a lost audio device is not a driver reset', async () => {
   const w = await crashWindow(1, 40, ['audio: device lost, reopening']);
   assert.ok(!w.html.includes(DRIVER));
@@ -109,4 +121,69 @@ test('a runtime\'s memory status line after another fatal error is not running o
 test('the same runtime failing to commit its heap is running out of memory', async () => {
   const w = await crashWindow(70, 5, ['FATAL: memory: commit heap 0x1000+0x100000 failed', memoryStatus]);
   assert.ok(w.html.includes('Your PC ran out of memory'));
+});
+
+// #1181, #1600: a program started bare printed its help and stopped. One of its commands is
+// described with a driver error's code; it never drew, so that's not what happened.
+const helpText = ['Usage: tool.exe [OPTIONS] <COMMAND>', '', 'Commands:', '  nv-profile  Set the shader heap to prevent `0x887A0005` Device Lost crashes', '  help  Print this message'];
+
+test('a help text that names a driver error isn\'t a driver reset', async () => {
+  const w = await crashWindow(2, 0, helpText);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a help text that names a driver error says it printed how it\'s used', async () => {
+  const w = await crashWindow(2, 0, helpText);
+  assert.ok(w.html.includes('It printed how it\'s used and stopped.'));
+  assert.ok(w.html.includes('data-x="pickexe"'));
+});
+
+// A slow first start (under Proton, say) prints the same help text later.
+test('a help text that names a driver error 10 s in isn\'t a driver reset', async () => {
+  const w = await crashWindow(2, 10, helpText);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a lost Vulkan device 3 s after a usage line is a driver reset', async () => {
+  const w = await crashWindow(1, 3, ['usage: game [--fullscreen]', 'VK_ERROR_DEVICE_LOST']);
+  assert.ok(w.html.includes(DRIVER));
+  assert.ok(!w.html.includes('data-x="pickexe"'));
+});
+
+test('a GPU hang setting before running out of memory still says memory', async () => {
+  const w = await crashWindow(70, 5, ['GPU hang timeout: 5000 ms', 'FATAL: memory: commit heap 0x1000+0x100000 failed', memoryStatus]);
+  assert.ok(!w.html.includes(DRIVER));
+  assert.ok(w.html.includes('Your PC ran out of memory'));
+});
+
+test('a driver reset after a long run with a usage line earlier in the log is still one', async () => {
+  const w = await crashWindow(1, 300, ['usage: game [--fullscreen]', 'DXGI_ERROR_DEVICE_REMOVED']);
+  assert.ok(w.html.includes(DRIVER));
+});
+
+// Windows words its message in the player's language, so only its error number is sure to be there.
+test('a program Smart App Control blocked says to ask its developer, or to turn it off', async () => {
+  const w = await crashWindow(121, 0, ['Die Datei wurde blockiert. (os error 4551)']);
+  assert.ok(w.html.includes('Ask the game\'s developer to sign it.'));
+  assert.ok(w.html.includes('Or turn Smart App Control off'));
+});
+
+test('a "vk:" call that failed with -4 (#1662) is the graphics driver', async () => {
+  const w = await crashWindow(70, 1358, ['FATAL: vk: upload submit failed (-4)']);
+  assert.ok(w.html.includes(DRIVER));
+});
+
+test('a "vk:" call that failed with another number isn\'t the graphics driver', async () => {
+  const w = await crashWindow(70, 1358, ['FATAL: vk: upload submit failed (-45)']);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a GPU hang limit printed at the start (#1375) isn\'t the graphics driver', async () => {
+  const w = await crashWindow(1, 32, ['ico_pc: GPU hang limit 15.0 s (half the watchdog\'s 30 s, at least 2 s; 0 = off): one wait for the GPU this long ends the run as a GPU hang']);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a GPU hang after its limit was printed is still the graphics driver', async () => {
+  const w = await crashWindow(1, 300, ['GPU hang limit 15.0 s: ends the run as a GPU hang', 'vk: GPU hang: the timeline at 369509']);
+  assert.ok(w.html.includes(DRIVER));
 });

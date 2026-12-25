@@ -29,3 +29,19 @@ test('no two window scripts declare the same top-level name', () => {
   }
   assert.deepEqual(clashes, []);
 });
+
+// Two top-level functions of the same name don't stop a script: the later one quietly replaces the
+// earlier for every file, so the earlier file then runs code that isn't its own.
+test('no two window scripts declare the same top-level function', () => {
+  const seen = new Map();
+  const clashes = [];
+  for (const f of scripts) {
+    const src = fs.readFileSync(path.join(ui, f), 'utf8');
+    for (const m of src.matchAll(/^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/gm)) {
+      const was = seen.get(m[1]);
+      if (was && was !== f) clashes.push(`${m[1]}: ${was} and ${f}`);
+      if (!was) seen.set(m[1], f);
+    }
+  }
+  assert.deepEqual(clashes, []);
+});

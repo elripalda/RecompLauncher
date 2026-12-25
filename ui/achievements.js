@@ -35,6 +35,25 @@ function achConsole(c) {
     if (onTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
   }
+  // The player's level, boards and games, asked again (refresh.js).
+  window.achStatusAgain = () => {
+    loadStatus(true);
+    // The players' leaderboard: the one picked is asked for again, the others when they're picked.
+    const key = pkey(), picked = A.pboards[key];
+    A.pboards = picked ? { [key]: picked } : {};
+    if (picked) loadPlayers(true);
+    // The achievements and boards of the games on screen, the page's picked one too. The others are
+    // read again when they open, which the strip on a game's page does once per game (stripAsk).
+    const shown = uniq([...gamesOnScreen(), A.bgame].filter(Boolean));
+    forgetGames(shown, [A.games, A.web]);
+    stripAsk.clear();
+    for (const id of shown) {
+      if (A.games[id]) load(id, true);
+      if (A.web[id]) loadWeb(id);
+    }
+  };
+  // Asked again for a game whose achievements were read before (it's played in another edition now).
+  window.achAgain = (id) => { if (A.games[id]) load(id, true); };
   let logTimer = 0;
   async function loadLog(id) {
     try { A.log[id] = await invoke('ach_log', { id }); } catch (e) { A.log[id] = []; }
@@ -1095,8 +1114,8 @@ Your account's Terms and Privacy still apply.`;
   setInterval(() => { if (S.view === 'achievements' && !document.hidden) loadStatus(false); }, 4 * 60 * 1000);
 
   T.event.listen('ach-access', ({ payload }) => { A.allowed = !!(payload && payload.allowed); if (S.view === 'game') refreshGame(); loadStatus(false); });
-  T.event.listen('ach-changed', ({ payload }) => { const id = payload && payload.game; if (id && (A.games[id] || onTab(id))) load(id); });
-  T.event.listen('ach-log', ({ payload }) => { const id = payload && payload.game; if (!id || !onTab(id)) return; clearTimeout(logTimer); logTimer = setTimeout(() => loadLog(id), 250); });
+  T.event.listen('ach-changed', ({ payload }) => { const id = payload && idOnPage(payload.game); if (id && (A.games[id] || onTab(id))) load(id); });
+  T.event.listen('ach-log', ({ payload }) => { const id = payload && idOnPage(payload.game); if (!id || !onTab(id)) return; clearTimeout(logTimer); logTimer = setTimeout(() => loadLog(id), 250); });
   T.event.listen('account', () => setTimeout(() => { A.profile = null; A.form = null; loadStatus(true); }, 800));
   T.event.listen('game', ({ payload }) => { const id = payload && payload.id; if (id && A.allowed) setTimeout(() => load(id), payload.state === 'running' ? 1500 : 300); });
 

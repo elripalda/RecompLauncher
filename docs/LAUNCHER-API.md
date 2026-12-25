@@ -40,6 +40,11 @@ same saves have the same hash. The launcher remembers the hash it last agreed on
 - Only this PC changed: play; it goes up afterwards.
 - Both changed: the player picks. The other one is always kept as a copy.
 
+A copy the player puts back on purpose (an older cloud save, or one of this PC's own copies) counts
+as a change on this PC. Play keeps it and it goes up afterwards, unless the cloud's newest isn't the
+save this PC last agreed on: then both changed, and the player picks. Restoring the save this PC last
+agreed on makes the launcher forget that hash, so Play asks there too instead of replacing it.
+
 ## The account page
 
 With the website's sign-in cookie: `GET ?a=pcs`, `POST ?a=pc-remove {id}`, `GET ?a=cloud`,
@@ -148,7 +153,9 @@ accounts are turned off on the website, and are rate limited per IP.
   requests today). Until the site has it, the launcher says the request didn't go through.
 
 Hello and events only go when "Share usage and diagnostics" is on (Settings, General; on by default,
-and in first-time setup). The admin page shows them on its Players and Problems tabs.
+and in first-time setup). Turning it off deletes the events still waiting in `cache/events.json`, so
+they aren't sent then, nor after it's turned on again. The admin page shows them on its Players and
+Problems tabs.
 
 ## RecompLauncher's own updates
 
@@ -197,9 +204,17 @@ Everything the launcher asks this server goes to one address, `API_BASE` in `src
   push, and when the site answers again after Offline. Its `updated` (when the site built it) tells
   the window that a list asked for again is another one: Big Picture draws its page again only
   then. A list without `updated` always counts as another one.
+  An entry's `launcher` is the project's own recomplauncher.json, good for every system
+  (`launcher_from: "release"`). When the file isn't in every system's download, `launcher` is null
+  and `launcher_for` has it by the system of the build it came with, `{"windows": {...}}`
+  (`windows`, `linux`, `macos`): each is used for that build alone (`profile::catalog_file`). Both
+  belong to the entry's `tag`, except a `linux` or `macos` one when the entry has a `linux_tag` or
+  `macos_tag`: it belongs to that.
 - `api/gh.php?repo=`: kept on disk for 6 hours per repo. Asked for when the player opens a game's
   page, installs or updates, and on start for installed games whose copy is older than 6 hours.
 - `api/pc.php?a=counts` and `a=feedback`: only when a page that shows them opens, kept for 1 hour.
+  Right after the player sends, changes or deletes a review they're asked for again, and
+  `api/play.php?a=scores` too, with `&fresh=<unix ms>` so the site answers instead of Cloudflare's copy.
 - `api/pc.php?a=interest&id=`: `{n}`, how many saved the recomp or wait for its email (each account
   once), the number on its website page's Save button. Asked when its game page opens, kept for 10
   minutes (`cache/interest/`). The game page shows it on Save (Coming Soon games) and Add to
@@ -245,6 +260,9 @@ time: anything else that wants it meanwhile waits for that one. Each time, the l
 why it failed (took too long, couldn't connect, the secure connection failed, an answer cut off or
 stopped coming, or the status it answered, with Cloudflare's check page said as such) and after how
 long, and the "Offline" line names the failure that started it.
+A success that isn't the JSON that was asked for (a network's sign-in page, a warning printed before
+it) or that's cut off counts as no answer too: never as an account without cloud saves or saved
+games, or as a save that went up.
 
 ## Project maintenance status
 

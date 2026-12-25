@@ -52,12 +52,10 @@
           },
           "shared": {
             "enum": [
-              "switch.prod-keys",
-              "switch.title-keys",
               "wiiu.common-key",
               "nvidia.dlss"
             ],
-            "description": "Shared across games, kept once by the launcher: wiiu.common-key and nvidia.dlss. switch.prod-keys and switch.title-keys are still read in older files, as a .keys file the player picks for that game (nothing kept for every game); new files write a role key input with formats instead. nvidia.dlss is downloaded from NVIDIA on Windows and Linux PCs with an NVIDIA RTX card (first in RecompLauncher 0.90 Beta 37); launchers from then on skip optional inputs with a shared type or role they don't know."
+            "description": "Shared across games, kept once by the launcher: wiiu.common-key and nvidia.dlss. Switch prod.keys and title.keys aren't shared: each is a role key input with formats. nvidia.dlss is downloaded from NVIDIA on Windows and Linux PCs with an NVIDIA RTX card (first in RecompLauncher 0.90 Beta 37); launchers from then on skip optional inputs with a shared type or role they don't know."
           },
           "destination": {
             "type": "string",
@@ -93,7 +91,7 @@
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   },
-                  "description": "IDs of any inputs in this manifest (any role, required or optional) shown only while a file of this format is picked in an input that is shown itself; any input's formats can use it. A Switch game names its prod.keys and title.keys on its XCI and NSP formats, never on .nup; an XCI can also name the update a .nup holds. An input cannot require itself, directly or through another, and the game's copy (the main input) cannot be named."
+                  "description": "IDs of any inputs in this manifest (any role, required or optional) shown only while a file of this format is picked in an input that is shown itself; any input's formats can use it. A Switch game names its prod.keys and title.keys on its XCI and NSP formats (and XCZ and NSZ, when it reads those), never on .nup; an XCI can also name the update a .nup holds. An input cannot require itself, directly or through another, and the game's copy (the main input) cannot be named."
                 }
               },
               "additionalProperties": false
@@ -130,7 +128,7 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{64}$",
-            "description": "The one known file (a title update): any other file is refused when it's picked."
+            "description": "With role update: the one known file, any other file is refused when it's picked (a folder isn't checked). With another role nothing checks it: for a copy of a game, dumps says whether it's a known one."
           }
         },
         "allOf": [
@@ -169,8 +167,6 @@
               "properties": {
                 "shared": {
                   "enum": [
-                    "switch.prod-keys",
-                    "switch.title-keys",
                     "wiiu.common-key"
                   ]
                 }
@@ -363,7 +359,7 @@
     },
     "prepare": {
       "type": "object",
-      "description": "Your own setup step, run without a window after the copy is checked. Print progress <0-1> <text> lines as you go, and exit with 0 when it worked. On a failure the player sees the last 10 lines you printed, so print the reason last. A file the player picked that's wrong: print wrong-input <id> <reason> and exit with a code other than 0, and Easy Setup reopens that row.",
+      "description": "Your own setup step, run without a window after the copy is checked. It starts in its program's own folder: with a program in a subfolder, write a path to another file of your release as {install}/... Print progress <0-1> <text> lines as you go, and exit with 0 when it worked. On a failure the player sees the last 10 lines you printed, so print the reason last. A file the player picked that's wrong: print wrong-input <id> <reason> and exit with a code other than 0, and Easy Setup reopens that row.",
       "required": [
         "program"
       ],
@@ -530,10 +526,14 @@
     },
     "exit_codes": {
       "type": "object",
-      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault).",
+      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault). A code over 255 or below 0 arrives whole only on Windows: Linux and Mac keep its last 8 bits, also for a Windows game played through Proton (252968961 comes in as 1).",
       "additionalProperties": {
         "type": "string"
       }
+    },
+    "handles_discord_presence": {
+      "type": "boolean",
+      "description": "true when your game shows its own Discord status. RecompLauncher then shows none of its own while the game runs. Through Proton or Wine on Linux and Mac, a Windows game can't normally reach Discord, so the launcher's status shows there."
     },
     "settings": {
       "type": "array",
@@ -763,7 +763,7 @@
       "type": "array",
       "minItems": 2,
       "maxItems": 512,
-      "description": "Several games in one release (a pack: a whole series), or one game from several consoles' copies (editions, joined with edition_of), or a pack with a game in editions. In a pack each game gets its own tile, play time, achievements and shortcuts; a game in editions is one tile and the player picks the edition they own. The install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
+      "description": "Several games in one release (a pack: a whole series), or one game from several consoles' copies (editions, joined with edition_of), or a pack with a game in editions. In a pack each game gets its own tile, play time, achievements and shortcuts; a game in editions is one tile and the player picks the edition they own. The install, updates and removal stay one. One game or none: the recomp shows as one game. A pack's games come only from this list, in the file in your release.",
       "items": {
         "type": "object",
         "required": [
@@ -780,14 +780,14 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "Shown on its tile."
+            "description": "Shown on its tile. Keep it to 120 characters: recomplauncher.com cuts off the rest."
           },
           "args": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Added after start.args when this game is played. Filled in as start.args are: the paths ({data}, {install} and the rest) and {input:id} with this game's file; an argument whose file isn't chosen is left out. None: Play opens your own menu, and the tile says to pick the game there."
+            "description": "Added after start.args when this game is played. Filled in as start.args are: the paths ({data}, {install} and the rest) and {input:id} with this game's file; an argument whose file isn't chosen is left out. With Easy Setup skipped none are added, as start.args aren't. None, or Easy Setup skipped: Play opens your own menu, and the tile says to pick the game there."
           },
           "title_id": {
             "type": "string",
@@ -804,12 +804,12 @@
           "console": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,12}$",
-            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page. Each edition of a game (edition_of) needs its own, a different one each."
+            "description": "This game's console: switch, ps4, n64, x360 and so on, as recomplauncher.com names them. In a release with several games, name each game's own, because the release's consoles are worked out from its games. Optional: without it, the game shows the release's. Shown on its tile and page. Each edition of a game (edition_of) needs its own, a different one each."
           },
           "edition_of": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,16}$",
-            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own. Only this list groups editions, never the one on recomplauncher.com."
+            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own."
           },
           "saves": {
             "type": "array",
@@ -887,39 +887,73 @@
       "additionalProperties": false
     },
     "mods": {
-      "type": "object",
-      "description": "Where players get mods for your game. Leave it out if the launcher already knows (Zelda 64: Recompiled, Banjo: Recompiled, Unleashed Recompiled, Marathon Recompiled and the Ship of Harkinian family).",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "not": {
+        "const": true
+      },
+      "description": "Where players get mods for your game, for the Mods tab on its page: the stores in 'stores', and how your game reads mods. Mods go in folders.mods when you name that folder, else where 'loader' says. Or false: this release reads no mods, so it gets no Mods tab, not even from RecompLauncher's own profile for the game.",
       "properties": {
-        "thunderstore": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9._-]+$",
-          "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. Needs 'data'."
+        "stores": {
+          "type": "object",
+          "description": "The mod stores your game has a page on, by name. This launcher reads thunderstore and gamebanana, and skips names it doesn't know.",
+          "properties": {
+            "thunderstore": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+$",
+              "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. For .nrm mods only. Needs 'data', or a folder in folders.mods without 'if'."
+            },
+            "gamebanana": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Your game's id on GameBanana, as in gamebanana.com/games/<id>. Needs 'loader'."
+            }
+          }
         },
         "data": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._ -]+$",
-          "description": "Your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there."
-        },
-        "gamebanana": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Your game's id on GameBanana, as in gamebanana.com/games/<id>. Needs 'loader'."
+          "description": "For nrm: your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there. Not needed when folders.mods has a folder without 'if'."
         },
         "loader": {
           "enum": [
             "nrm",
             "otr",
-            "hmm"
+            "hmm",
+            "folder"
           ],
-          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data'), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user')."
+          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data', or a folder in folders.mods without 'if'), otr (.otr and .o2r files in a mods folder next to the executable), hmm (Hedge Mod Manager mods with a mod.ini, needs 'user') or folder (each mod a folder of its own in folders.mods, needs a folder there without 'if'). With folders.mods, mods go in that folder instead."
         },
         "user": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._ -]+$",
           "description": "For hmm: your folder in AppData\\Roaming that holds cpkredir.ini."
+        },
+        "starts_with": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^(?!\\.{1,2}$)[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+          },
+          "description": "For folder: the file or folder names a mod's files start with, in any case. In each mod's download the launcher finds the shallowest folder that holds one of them and installs that folder's contents as the mod, leaving out what's beside it (screenshots, a readme). A mod with none of them, or with them in two folders at the same depth, isn't installed. Plain names only, no slashes. Without it, a download that's all one folder is installed from inside that folder.",
+          "examples": [
+            [
+              "cars"
+            ],
+            [
+              "romfs",
+              "exefs"
+            ]
+          ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": { "required": ["starts_with"] },
+      "then": { "required": ["loader"], "properties": { "loader": { "const": "folder" } } }
     },
     "actions": {
       "type": "array",
@@ -952,14 +986,16 @@
       }
     },
     "system": {
-      "description": "What your game needs from the PC, for each system you ship a build for. The launcher checks what it can (the Windows or macOS version, glibc on Linux) and tells the player when their PC is older, but never stops the game. A system or a key left out is no known need.",
+      "description": "What your game needs from the PC, for each system you ship a build for. The game's System requirements table shows the build's version (glibc on Linux) in its Operating system row and its graphics API in its Graphics card row, as pills in the Minimum column, with the same pills under Your PC marked for the player's PC: a tick when it has it, a cross when it doesn't, no mark when the launcher can't tell. The launcher also tells the player at Play when their system is older, but never stops the game. A system or a key left out is no known need. `minimum`, `recommended` and `notes` give a minimum and a recommended PC for that table, shown as written; only their `cpu_features` are checked. A system's own `minimum` or `recommended` replaces the shared one key by key.",
       "type": "object",
       "properties": {
         "windows": {
           "type": "object",
           "properties": {
             "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$", "description": "The oldest Windows it runs on: \"10\", \"11\", or a build like \"10.0.19041\"." },
-            "graphics": { "$ref": "#/definitions/systemGraphics" }
+            "graphics": { "$ref": "#/definitions/systemGraphics" },
+            "minimum": { "$ref": "#/definitions/systemLevel" },
+            "recommended": { "$ref": "#/definitions/systemLevel" }
           },
           "additionalProperties": false
         },
@@ -967,7 +1003,9 @@
           "type": "object",
           "properties": {
             "glibc": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$", "description": "The oldest glibc your Linux build runs with, like \"2.35\": the glibc of the system you built it on." },
-            "graphics": { "$ref": "#/definitions/systemGraphics" }
+            "graphics": { "$ref": "#/definitions/systemGraphics" },
+            "minimum": { "$ref": "#/definitions/systemLevel" },
+            "recommended": { "$ref": "#/definitions/systemLevel" }
           },
           "additionalProperties": false
         },
@@ -975,10 +1013,15 @@
           "type": "object",
           "properties": {
             "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$", "description": "The oldest macOS it runs on, like \"13\" or \"14.4\"." },
-            "graphics": { "$ref": "#/definitions/systemGraphics" }
+            "graphics": { "$ref": "#/definitions/systemGraphics" },
+            "minimum": { "$ref": "#/definitions/systemLevel" },
+            "recommended": { "$ref": "#/definitions/systemLevel" }
           },
           "additionalProperties": false
-        }
+        },
+        "minimum": { "$ref": "#/definitions/systemLevel", "description": "The minimum PC, for every system you ship a build for." },
+        "recommended": { "$ref": "#/definitions/systemLevel", "description": "The recommended PC, for every system you ship a build for." },
+        "notes": { "type": "string", "description": "Anything else about the PC your game needs, for every system, shown under System requirements as plain text with its line breaks; past about 600 characters it's cut with an ellipsis. Example: \"Using outdated Intel drivers may cause crashes. Get the latest drivers from Intel's website.\"" }
       },
       "additionalProperties": false
     },
@@ -992,7 +1035,7 @@
   "definitions": {
     "inputCheck": {
       "type": "object",
-      "description": "How to tell it's the right game, checked when the player picks it and never again on Play. A wrong copy is refused with a plain reason. Verified Copies counts only dumps, ids, nup_build_id or n64_id on the game input or the first disc.",
+      "description": "How to tell it's the right game, checked when the player picks it and never again on Play. A wrong copy is refused with a plain reason. Verified Copies counts only dumps, ids, nup_build_id, n64_id or mac_bundle_ids on the game input or the first disc.",
       "properties": {
         "file": {
           "type": "string",
@@ -1009,12 +1052,17 @@
         "nup_build_id": {
           "type": "string",
           "pattern": "^[0-9A-Fa-f]{8,64}$",
-          "description": "The build ID of a .nup package (both Switch consoles; hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way, so give the input both formats, file and folder. Judged by the file's content, never its name. Needs no keys. On the game input it counts as accepting .nup. Checked only on a folder and a .nup: a Switch NSP or XCI isn't read for it (its build needs keys) and is checked by ids and dumps instead. Any other file picked for the input is refused (\"That isn't a Nintendo Switch .nup package.\"), so never set it on an input that takes copies from another console."
+          "description": "The build ID of a .nup package (both Switch consoles; hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way, so give the input both formats, file and folder. Judged by the file's content, never its name. Needs no keys. On the game input it counts as accepting .nup. Checked only on a folder and a .nup: a Switch NSP, XCI, NSZ or XCZ isn't read for it (its build needs keys) and isn't refused for it. It's checked by ids instead (an NSP's or NSZ's ticket, else the title ID in the file's name), and an NSP or XCI by dumps too: a compressed copy never matches those, which is only noted at setup. Any other file picked for the input is refused (\"That isn't a Nintendo Switch .nup package.\"), so never set it on an input that takes copies from another console."
         },
         "n64_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9]{2}$",
           "description": "The 2-letter cartridge ID of an N64 ROM (SM), from its header. Another game's ROM is refused. Counts for Verified Copies, like ids."
+        },
+        "mac_bundle_ids": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$" },
+          "description": "Accepted CFBundleIdentifier values from an installed .app's Contents/Info.plist. Exact, case-sensitive matches. Use on a game input with only a folder format. Counts for Verified Copies."
         },
         "ids": {
           "type": "array",
@@ -1029,7 +1077,7 @@
     },
     "inputDumps": {
       "type": "array",
-      "description": "Known good dumps (from Redump). Only a file with these is read whole on setup, for the verified badge.",
+      "description": "Known good dumps (from Redump). Only a file with these is read whole on setup, for the verified badge. A .cue, .gdi or .m3u copy is read through its data tracks, in disc order: size/crc32 are theirs. When data and music share one .bin, the whole .bin counts, music included: give such a copy an entry of its own.",
       "items": {
         "type": "object",
         "required": [
@@ -1053,8 +1101,21 @@
         "additionalProperties": false
       }
     },
+    "systemLevel": {
+      "description": "A minimum or recommended PC for the game's page, in your own words. Each value but cpu_features is plain text shown exactly as you write it, with its line breaks (no HTML or Markdown); past about 200 characters it's cut with an ellipsis. The launcher checks none of the text against the player's PC, only cpu_features, and never stops an install or Play over it. The page labels os, cpu, gpu, ram and storage in the player's language; any other key is shown with its own name as the label.",
+      "type": "object",
+      "properties": {
+        "os": { "type": "string", "description": "The system it runs on. Example: \"Windows 10 (version 1909), or a modern Linux such as Ubuntu 22.04 LTS\"." },
+        "cpu": { "type": "string", "description": "The processor. Example: \"Intel Core 2nd generation (Sandy Bridge) or AMD FX series, with AVX\"." },
+        "cpu_features": { "type": "array", "items": { "enum": ["avx2"] }, "uniqueItems": true, "description": "Instruction sets the processor needs, shown as pills in the Processor row (under this level's column) and checked against the player's processor under Your PC: a tick when it has it, a cross when it doesn't, no mark when the launcher can't tell (a processor that isn't x86-64). Only \"avx2\" for now; to ask for another, open an issue on RecompLauncher. A system's own list replaces the shared one. Example: [\"avx2\"]." },
+        "gpu": { "type": "string", "description": "The graphics card. Never checked: the launcher keeps no list of cards, so the player compares it with their own. Example: \"NVIDIA GeForce GT 630, AMD Radeon HD 7750 or Intel HD Graphics 510, with Vulkan 1.2\"." },
+        "ram": { "type": "string", "description": "Memory, with its unit. Example: \"8 GB\"." },
+        "storage": { "type": "string", "description": "The free space it needs, with its unit. Example: \"10 GB with the DLC, 6 GB without\"." }
+      },
+      "additionalProperties": { "type": "string", "description": "Anything else, shown with its key as the label. Example: \"vram\": \"2 GB\"." }
+    },
     "systemGraphics": {
-      "description": "The graphics API the build draws with, and the oldest version it needs: {\"vulkan\": \"1.3\"}. Shown on the game's page; the launcher doesn't check it.",
+      "description": "The graphics API the build draws with, and the oldest version it needs: {\"vulkan\": \"1.3\"}. Shown as a pill in the Graphics card row of the game's System requirements. Only Vulkan is checked, and only that a Vulkan driver is there (its version can't be read); the other APIs show with no mark.",
       "type": "object",
       "propertyNames": { "enum": ["vulkan", "opengl", "d3d12", "d3d11", "d3d9", "metal"] },
       "additionalProperties": { "type": "string", "pattern": "^\\d+([._]\\d+)*$" }

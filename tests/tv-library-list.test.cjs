@@ -29,9 +29,9 @@ function bigPicture() {
   const c = vm.createContext({
     S: { settings: { ui: { tv_view: 'list' } }, library: { z: { id: 'z', tag: 'v1.2', last_played: 1 } }, running: new Set(), updates: {} },
     TV: {}, root: {}, pane,
-    esc: same, t: same, tf: same, media: same, thumbOf: same, sharpOf: same, android: () => false,
-    htmlIn: (s, v) => s.replace('{game}', v.game), originName: (o) => (o === 'n64' ? 'Nintendo 64' : o),
-    timeLine: () => 'Played today', sreqBadge: () => '', gamePlaytime: () => ({ played_secs: 7200 }), fmtTime: () => '2 hours',
+    packWall: () => [], packFour: () => '', gridOf: (a) => a.grid || '', logoOf: (a) => a.logo || '', isPackPage: () => false, esc: same, t: same, tf: same, media: same, thumbOf: same, sharpOf: same, android: () => false,
+    htmlIn: (s, v) => s.replace('{game}', v.game), shownConsoles: (a) => [a.origin], consoleHTML: (a) => (a.origin === 'n64' ? 'Nintendo 64' : a.origin),
+    timeLine: () => 'Played today', gamePlaytime: () => ({ played_secs: 7200 }), fmtTime: () => '2 hours',
     storeVersion: () => '', window: { verText: same }, bannerWords: () => '', ago: () => 'today',
     libAppOf: (id) => games[id], $: (sel) => (sel === '#tv-lpane' ? pane : null),
   });
@@ -83,4 +83,24 @@ test('Moving to a row shows that game in the panel', () => {
   assert.equal(c.TV.listId, 'm');
   assert.equal(c.pane.dataset.id, 'm');
   assert.match(c.pane.innerHTML, /<h3>Mario<\/h3>/);
+});
+
+// draw's own lines for where focus goes once a page is in, on a Library whose games are z and m.
+function startsOn(tv_view, TV) {
+  const want = vm.runInNewContext(`${line('const lastOn = ')}\n${line('let want = ')}\nwant`, {
+    S: { settings: { ui: { tv_view } } }, TV: Object.assign({ view: 'library' }, TV),
+    pick: (k) => (['L:z', 'L:m'].includes(k) ? k : null), prevKey: 'tab:store', dlTo: undefined, dlNext: [], first: 'L:z',
+  });
+  return want;
+}
+
+test('Coming back to the Library starts on the game you were last on in the List, not its first', () => {
+  assert.equal(startsOn('list', { listId: 'm' }), 'L:m');
+  assert.equal(startsOn('list', { listId: 'm', flowId: 'z' }), 'L:m', "not Cover Flow's game");
+  assert.equal(startsOn('list', { listId: 'gone' }), 'L:z', 'one that isn\'t listed anymore: the first');
+  assert.equal(startsOn('list', {}), 'L:z');
+});
+
+test("Cover Flow still starts on its own last game", () => {
+  assert.equal(startsOn('flow', { flowId: 'm', listId: 'z' }), 'L:m');
 });

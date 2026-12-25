@@ -5,28 +5,48 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// A copy read whole, with no errors: which file, as it was then, and its checksum.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
-pub struct CopyCheck {
+/// One file read whole, as it was then.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckFile {
     pub path: PathBuf,
     pub size: u64,
     /// Its modified time, in seconds.
     pub modified: i64,
+}
+
+impl CheckFile {
+    /// The file as it is now: None when it can't be read.
+    pub fn stamp(path: &Path) -> Option<Self> {
+        let m = std::fs::metadata(path).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+        Some(CheckFile { path: path.to_path_buf(), size: m.len(), modified: t })
+    }
+
+    /// Whether `path` is this file, unchanged since.
+    fn is(&self, path: &Path) -> bool {
+        self.path == path && Self::stamp(path).is_some_and(|now| now.size == self.size && now.modified == self.modified)
+    }
+}
+
+/// A copy read whole, with no errors: the files it was read from, as they were then, and the
+/// CRC32 of their bytes, in order. A sheet is read through its data tracks, so those are the
+/// files; any other copy is its one file.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct CopyCheck {
+    /// Empty for a record from before they were kept: that copy is read once more.
+    #[serde(default)]
+    pub files: Vec<CheckFile>,
     pub crc32: String,
 }
 
 impl CopyCheck {
-    /// The file as it is now: None when it can't be read.
-    pub fn stamp(path: &Path) -> Option<(u64, i64)> {
-        let m = std::fs::metadata(path).ok()?;
-        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
-        Some((m.len(), t))
-    }
-
-    /// Its checksum, when `path` is the file it read and it hasn't changed since.
-    pub fn still(&self, path: &Path) -> Option<&str> {
-        let (size, modified) = Self::stamp(path)?;
-        (self.path == path && self.size == size && self.modified == modified).then_some(self.crc32.as_str())
+    /// Its checksum, when `files` (what the copy is read from, in order: a sheet's data tracks, or
+    /// the file itself) are the files it read and none has changed since.
+    pub fn still(&self, files: &[PathBuf]) -> Option<&str> {
+        if files.is_empty() || files.len() != self.files.len() {
+            return None;
+        }
+        self.files.iter().zip(files).all(|(was, now)| was.is(now)).then_some(self.crc32.as_str())
     }
 }
 
@@ -177,6 +197,10 @@ pub struct Installed {
     /// nothing has to be asked (the launcher queues them, one at a time). Off: Play builds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rebuild_after_update: bool,
+    /// Install new versions of its mods as soon as the launcher finds them (its Mods tab), like
+    /// `auto_update` for the game. The window runs them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mods_auto: bool,
     /// A developer's own build, added from a folder on this PC: never updated, moved or deleted.
     #[serde(default)]
     pub local: bool,
@@ -239,20 +263,15 @@ pub struct Installed {
     /// breaks it. Empty until it has been updated.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prev_tag: String,
-    /// The fingerprint of how its profile started it at the last Play (boot::start_hash_of): a new
-    /// one from the catalog is applied on the next Play.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub boot_hash: String,
-    /// The move to one road (one_road.rs), done once: "moved" (it's the player's own now, with what
-    /// our profile did kept in its launch options), or "again: <why>" (left as it was; set up again
-    /// once the catalog stops carrying our profile).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub one_road: String,
     /// The catalog's copy of this release's own recomplauncher.json (and our profile, when one is
     /// pinned to this release), kept while the catalog is at this release: once a newer release is
     /// out, the catalog carries that one's, and this install still gets its own (profile::find_for).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_file: Option<serde_json::Value>,
+    /// The one system whose build `release_file` is for ("windows" for one played through Proton);
+    /// empty when it's good for every system's. Change Build can keep the release and change this.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub release_file_for: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ours_file: Option<serde_json::Value>,
     /// The files Easy Setup read whole, by input id, and what it read: Set Up Again with the same
@@ -351,6 +370,9 @@ pub struct Settings {
     /// A folder the player picked for the copies of their saves (none: the launcher's own).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_dir: Option<PathBuf>,
+    /// A folder the player picked for screenshots (none: Pictures\RecompLauncher).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshots_dir: Option<PathBuf>,
     /// TV mode's size: "small", "medium" or "large" (empty: picked from the screen).
     #[serde(default)]
     pub tv_size: String,
@@ -434,6 +456,15 @@ pub struct Settings {
     /// so nobody's games start updating by themselves after the launcher updates.
     #[serde(default)]
     pub auto_update_all: bool,
+    /// Settings → Update Every Game's Mods Automatically: each game's mods take a new version as
+    /// soon as the launcher finds it, like each game's own switch in its Mods tab. A game turned off
+    /// there while this is on is on the window's list `ui.mods_auto_skip`. Off by default.
+    #[serde(default)]
+    pub mods_auto_all: bool,
+    /// Settings → Plugins → Update Plugins Automatically: a plugin takes a new version from the signed
+    /// list on its own, unless it asks to do more (get_plugins.rs). Off by default.
+    #[serde(default)]
+    pub plugins_auto: bool,
 }
 
 fn yes() -> bool {
@@ -482,6 +513,7 @@ impl Default for Settings {
             notify_owned: false,
             backup_before_update: true,
             save_dir: None,
+            screenshots_dir: None,
             tv_size: String::new(),
             tv_monitor: String::new(),
             sounds: true,
@@ -494,6 +526,8 @@ impl Default for Settings {
             steam_sync: false,
             auto_install: true,
             auto_update_all: false,
+            mods_auto_all: false,
+            plugins_auto: false,
         }
     }
 }
@@ -539,6 +573,11 @@ pub struct Library {
     /// Library first, or kept when a game is uninstalled): put on the game when it's installed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub arts: BTreeMap<String, ArtSet>,
+    /// The shortcuts the launcher made on the desktop and in the app menu (the Start menu on
+    /// Windows), by game id (one game of several by its full id). Uninstalling takes away these
+    /// and no others: a game's own installer makes shortcuts too, and those stay the player's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcuts: BTreeMap<String, Vec<crate::shortcuts::Made>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -624,6 +663,62 @@ impl Library {
         }
     }
 
+    /// The launcher just made these shortcuts for a game. One it made for another game before, at
+    /// the same place, is this game's now: with Show Game Names on, the versions of one game make
+    /// shortcuts of the same name, and the newer one is written over the older one.
+    pub fn note_shortcuts(&mut self, id: &str, made: &[crate::shortcuts::Made]) {
+        for list in self.shortcuts.values_mut() {
+            list.retain(|m| !made.iter().any(|n| crate::shortcuts::same_file(&n.file, &m.file)));
+        }
+        self.shortcuts.retain(|_, list| !list.is_empty());
+        self.shortcuts.entry(id.to_string()).or_default().extend(made.iter().cloned());
+    }
+
+    /// The ids a game's shortcuts are kept under: its own, and its games' full ids.
+    fn shortcut_ids(&self, id: &str) -> Vec<String> {
+        let of_it = |k: &str| k == id || crate::games::split(k).is_some_and(|(r, _)| r == id);
+        self.shortcuts.keys().filter(|k| of_it(k)).cloned().collect()
+    }
+
+    /// The shortcuts to move when switching completely from `id` to another version. None when
+    /// the launcher also made shortcuts for its games (one of several): those have no game of the
+    /// other version to start, and uninstalling would take them away unmoved.
+    pub fn shortcuts_to_move(&self, id: &str) -> Option<Vec<crate::shortcuts::Made>> {
+        if self.shortcut_ids(id).iter().any(|k| k != id) {
+            return None;
+        }
+        Some(self.shortcuts.get(id).cloned().unwrap_or_default())
+    }
+
+    /// Shortcuts moved from one version to another: the new ones are the new version's, and old
+    /// ones that couldn't be deleted (`left`) stay the old version's, so uninstalling it tries
+    /// again. -> whether every old one went.
+    pub fn note_moved_shortcuts(&mut self, from: &str, to: &str, new: &[crate::shortcuts::Made], left: &[crate::shortcuts::Made]) -> bool {
+        self.shortcuts.remove(from);
+        self.note_shortcuts(to, new);
+        if left.is_empty() {
+            return true;
+        }
+        self.note_shortcuts(from, left);
+        false
+    }
+
+    /// The shortcuts the launcher made for a game and for each of its games, no longer kept.
+    pub fn take_shortcuts(&mut self, id: &str) -> Vec<crate::shortcuts::Made> {
+        self.shortcut_ids(id).iter().flat_map(|k| self.shortcuts.remove(k).unwrap_or_default()).collect()
+    }
+
+    /// A project's new id takes over the shortcuts made under its old one (and its games'), so
+    /// uninstalling it still takes them away.
+    pub(crate) fn move_shortcut_records(&mut self, old: &str, new: &str) {
+        for id in self.shortcut_ids(old) {
+            let Some(list) = self.shortcuts.remove(&id) else { continue };
+            let game = crate::games::split(&id).filter(|_| id != old).map(|(_, game)| game.to_string());
+            let moved = game.map(|g| crate::games::full(new, &g)).unwrap_or_else(|| new.to_string());
+            self.shortcuts.entry(moved).or_default().extend(list);
+        }
+    }
+
     /// Forgets this PC's play time for an installed game (issue #487: some setups start the game
     /// and count as play). A recomp's id clears it and all its games; one game of several clears
     /// that game and takes its time off the recomp's, so the two still add up.
@@ -703,6 +798,18 @@ impl ArtSet {
     }
 }
 
+/// Play history kept from an uninstall, added to an installed game's own time.
+fn add_play_history(g: &mut Installed, history: PlayHistory) {
+    let mut recomp = crate::games::Played { played_secs: g.played_secs, last_played: g.last_played, sessions: std::mem::take(&mut g.sessions), ..Default::default() };
+    recomp.absorb(history.recomp);
+    g.played_secs = recomp.played_secs;
+    g.last_played = recomp.last_played;
+    g.sessions = recomp.sessions;
+    for (sub, played) in history.games {
+        g.games.entry(sub).or_default().absorb(played);
+    }
+}
+
 impl Library {
     pub fn resolve_project_id(&self, id: &str) -> String {
         if self.installed.contains_key(id) { return id.to_string(); }
@@ -716,22 +823,27 @@ impl Library {
         }
         // Added to, not replaced: a record that already has time (a rename, a backup) keeps it.
         if let Some(history) = self.removed_play_history.remove(id) {
-            let mut recomp = crate::games::Played { played_secs: g.played_secs, last_played: g.last_played, sessions: std::mem::take(&mut g.sessions), ..Default::default() };
-            recomp.absorb(history.recomp);
-            g.played_secs = recomp.played_secs;
-            g.last_played = recomp.last_played;
-            g.sessions = recomp.sessions;
-            for (sub, played) in history.games {
-                g.games.entry(sub).or_default().absorb(played);
-            }
+            add_play_history(&mut g, history);
         }
         g.exe = g.exe.map(|e| unix_path(&g.path, e));
         self.installed.insert(id.to_string(), g);
     }
 
+    /// The play history kept for `from` (uninstalled) counts for `to` (installed) from now on:
+    /// switching completely to another version of a game. -> whether there was any.
+    pub fn take_play_history(&mut self, from: &str, to: &str) -> bool {
+        let Some(g) = self.installed.get_mut(to) else { return false };
+        let Some(history) = self.removed_play_history.remove(from) else { return false };
+        add_play_history(g, history);
+        true
+    }
+
     /// A game out of the Library: keep its pictures and play history.
     pub fn forget(&mut self, id: &str) -> Option<Installed> {
         let g = self.installed.remove(id)?;
+        // Installed again, its mods go by Settings again.
+        drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
+        drop_switches(&mut self.settings.ui, id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
             self.arts.insert(id.to_string(), a);
@@ -752,6 +864,20 @@ impl Library {
         }
         Some(g)
     }
+}
+
+/// A switch waiting to happen (`ui.switch_completely`: {new id: old id}) ends when either version
+/// leaves the Library: the player said Switch Completely about that install of the old one, and a
+/// version installed again later is asked about again.
+fn drop_switches(ui: &mut Value, id: &str) {
+    let Some(all) = ui.get_mut("switch_completely").and_then(Value::as_object_mut) else { return };
+    all.retain(|new, old| new != id && old.as_str() != Some(id));
+}
+
+/// Take `id` off the window's list `ui[list]`, when it's there.
+fn drop_from_list(ui: &mut Value, list: &str, id: &str) {
+    let Some(a) = ui.get_mut(list).and_then(Value::as_array_mut) else { return };
+    a.retain(|x| x.as_str() != Some(id));
 }
 
 impl Settings {
@@ -787,6 +913,10 @@ pub fn add_library_for_tests(lib: &Path) {
     LIBRARIES.write().unwrap().push(lib.to_path_buf());
 }
 
+/// The folder beside the games in a library that keeps the player's own copies of games: they're moved
+/// there before a game's folder is deleted.
+pub const GAME_COPIES: &str = "Game Copies";
+
 /// A game's folder right inside one of the player's libraries, where the launcher made it.
 pub fn in_library(game: &Path) -> bool {
     let Some(parent) = game.parent() else { return false };
@@ -794,15 +924,16 @@ pub fn in_library(game: &Path) -> bool {
 }
 
 /// A folder that holds more than one thing of the player's: a drive, their home folder, Downloads,
-/// Desktop, Documents and the like, or a library itself. Never taken as one game's folder, so
-/// never moved or deleted as one.
+/// Desktop, Documents and the like, a library itself, or the player's copies of games kept in one.
+/// Never taken as one game's folder, so never moved or deleted as one.
 pub fn shared_folder(p: &Path, libs: &[PathBuf]) -> bool {
     if p.parent().is_none() || p.components().count() <= 2 {
         return true;
     }
     let known = [dirs::home_dir(), dirs::download_dir(), dirs::desktop_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::data_dir(), dirs::config_dir(),
         dirs::picture_dir(), dirs::video_dir(), dirs::audio_dir(), dirs::public_dir()];
-    known.iter().flatten().chain(libs.iter()).any(|k| same_path(k, p))
+    let copies = libs.iter().any(|l| same_path(&l.join(GAME_COPIES), p));
+    copies || known.iter().flatten().chain(libs.iter()).any(|k| same_path(k, p))
 }
 
 impl Library {
@@ -951,9 +1082,7 @@ impl Library {
             return Err(std::io::Error::other("library.json couldn't be read when the launcher started, so it isn't replaced"));
         }
         std::fs::create_dir_all(dir)?;
-        let tmp = dir.join("library.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, dir.join("library.json"))
+        replace_library_file(dir, &serde_json::to_vec_pretty(self)?)
     }
 
     /// Games whose folder can't be found right now: deleted, or on a drive that isn't connected.
@@ -963,9 +1092,17 @@ impl Library {
     }
 }
 
+/// library.json as `bytes`, written beside it first: a crash or a full drive partway leaves the old
+/// one whole.
+pub(crate) fn replace_library_file(dir: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = dir.join("library.json.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, dir.join("library.json"))
+}
+
 /// library.json's bytes. A read that fails though the file is there is tried again a few times:
 /// a virus scan or a cloud sync holding it for a moment shouldn't cost the player their list.
-fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
+pub(crate) fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
     let mut read = std::fs::read(p);
     for _ in 0..4 {
         let there_but_unread = read.as_ref().is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);
@@ -1068,6 +1205,31 @@ pub fn folder_name(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_game_saved_with_fields_since_removed_still_loads() {
+        // boot_hash (the old boot profile's start fingerprint) and one_road (the one-time move), as
+        // launchers before their removal wrote them: the game stays, the rest of it as saved.
+        let mut v = serde_json::to_value(super::Installed { id: "game".into(), tag: "v1".into(), ..Default::default() }).unwrap();
+        v["boot_hash"] = "0123456789ab".into();
+        v["one_road"] = "moved".into();
+        let lib = serde_json::json!({ "installed": { "game": v } });
+        let lib: super::Library = serde_json::from_value(lib).unwrap();
+        let g = &lib.installed["game"];
+        assert_eq!((g.id.as_str(), g.tag.as_str()), ("game", "v1"));
+        let again = serde_json::to_value(g).unwrap();
+        assert!(again.get("boot_hash").is_none() && again.get("one_road").is_none());
+    }
+
+    #[test]
+    fn screenshots_dir_defaults_to_none_and_roundtrips_when_set() {
+        assert!(super::Settings::default().screenshots_dir.is_none());
+        let old: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(old.screenshots_dir.is_none());
+        let custom: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","screenshots_dir":"D:\\Shots"}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&custom).unwrap()).unwrap();
+        assert_eq!(restored.screenshots_dir, Some(std::path::PathBuf::from("D:\\Shots")));
+    }
+
+    #[test]
     fn auto_install_is_on_by_default_and_for_settings_saved_before_it() {
         // On keeps what every launcher before the switch did.
         assert!(super::Settings::default().auto_install);
@@ -1126,6 +1288,34 @@ mod tests {
         let saved = serde_json::to_string(&settings).unwrap();
         let restored: super::Settings = serde_json::from_str(&saved).unwrap();
         assert!(restored.auto_update_all);
+    }
+
+    #[test]
+    fn update_every_games_mods_automatically_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().mods_auto_all);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(!settings.mods_auto_all);
+    }
+
+    #[test]
+    fn update_every_games_mods_automatically_turned_on_stays_on() {
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","mods_auto_all":true}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(restored.mods_auto_all);
+    }
+
+    #[test]
+    fn update_plugins_automatically_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().plugins_auto);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(!settings.plugins_auto);
+    }
+
+    #[test]
+    fn a_games_own_mods_switch_turned_on_stays_on() {
+        let g = Installed { id: "x".into(), mods_auto: true, ..Default::default() };
+        let restored: Installed = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        assert!(restored.mods_auto);
     }
 
     #[test]
@@ -1194,6 +1384,15 @@ mod tests {
         assert!(!l.arts.contains_key("y"));
     }
 
+    #[test]
+    fn an_uninstalled_game_leaves_the_list_of_games_whose_mods_wait() {
+        let mut l = Library::default();
+        l.settings.ui = serde_json::json!({ "mods_auto_skip": ["x", "y"] });
+        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
+        l.forget("x");
+        assert_eq!(l.settings.ui["mods_auto_skip"], serde_json::json!(["y"]));
+    }
+
     use super::*;
 
     /// A library file with one game this launcher can't read (a number saved as text), beside a
@@ -1232,6 +1431,18 @@ mod tests {
         let l = Library::lenient(&v);
         assert_eq!(l.seen_apps, vec!["x".to_string()]);
         assert!(l.mods.is_empty());
+    }
+
+    #[test]
+    fn a_mod_read_in_a_way_this_launcher_does_not_know_keeps_every_mod() {
+        let v = serde_json::json!({"mods": {"x": [
+            {"full": "gb:1", "name": "New", "version": "1", "files": ["dir:New"], "place": "{install}/mods", "loader": {"kind": "from-a-newer-launcher", "names": ["cars"]}},
+            {"full": "gb:2", "name": "Old", "version": "1", "files": ["a.o2r"]}
+        ]}});
+        let l: Library = serde_json::from_value(v).unwrap();
+        assert_eq!(l.mods["x"].len(), 2);
+        // Written back as it was, for the launcher that does know it.
+        assert_eq!(serde_json::to_value(&l).unwrap()["mods"]["x"][0]["loader"]["names"][0], "cars");
     }
 
     #[test]
@@ -1278,6 +1489,145 @@ mod tests {
 
         assert_eq!(l.installed["new"].played_secs, 60);
         assert!(l.removed_play_history.is_empty());
+    }
+
+    #[test]
+    fn switching_versions_brings_the_old_ones_play_time_along() {
+        let mut l = Library::default();
+        l.put("hookshot", Installed { id: "hookshot".into(), played_secs: 600, last_played: 500, sessions: vec![[100, 600]], ..Default::default() });
+        l.put("longshot", Installed { id: "longshot".into(), played_secs: 60, last_played: 900, sessions: vec![[840, 60]], ..Default::default() });
+        l.forget("hookshot").unwrap();
+
+        assert!(l.take_play_history("hookshot", "longshot"));
+        let g = &l.installed["longshot"];
+        assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (660, 900, &[[100, 600], [840, 60]][..]));
+        // Not counted twice if the old version is installed again.
+        assert!(l.removed_play_history.is_empty());
+    }
+
+    #[test]
+    fn uninstalling_the_old_version_ends_the_switch_waiting_for_it() {
+        let mut l = Library::default();
+        l.put("hookshot", Installed { id: "hookshot".into(), ..Default::default() });
+        l.settings.ui = serde_json::json!({ "switch_completely": { "longshot": "hookshot", "other": "third" } });
+        l.forget("hookshot").unwrap();
+        assert_eq!(l.settings.ui["switch_completely"], serde_json::json!({ "other": "third" }));
+    }
+
+    #[test]
+    fn uninstalling_the_new_version_ends_its_switch() {
+        let mut l = Library::default();
+        l.put("longshot", Installed { id: "longshot".into(), ..Default::default() });
+        l.settings.ui = serde_json::json!({ "switch_completely": { "longshot": "hookshot" } });
+        l.forget("longshot").unwrap();
+        assert_eq!(l.settings.ui["switch_completely"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn switching_from_a_version_never_played_moves_nothing() {
+        let mut l = Library::default();
+        l.put("longshot", Installed { id: "longshot".into(), played_secs: 60, ..Default::default() });
+        assert!(!l.take_play_history("hookshot", "longshot"));
+        assert_eq!(l.installed["longshot"].played_secs, 60);
+    }
+
+    fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
+        crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false, game: None }
+    }
+
+    #[test]
+    fn switching_versions_moves_a_games_own_shortcuts() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/d/Hookshot.desktop", false)]);
+        assert_eq!(l.shortcuts_to_move("hookshot"), Some(vec![shortcut("/d/Hookshot.desktop", false)]));
+    }
+
+    #[test]
+    fn moved_shortcuts_become_the_new_versions() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/d/Hookshot.desktop", false)]);
+        assert!(l.note_moved_shortcuts("hookshot", "longshot", &[shortcut("/d/Longshot.desktop", false)], &[]));
+        assert_eq!(l.shortcuts.get("hookshot"), None);
+        assert_eq!(l.shortcuts["longshot"], vec![shortcut("/d/Longshot.desktop", false)]);
+    }
+
+    #[test]
+    fn an_old_shortcut_left_behind_stays_the_old_versions() {
+        let mut l = Library::default();
+        let stuck = shortcut("/d/Hookshot.desktop", false);
+        l.note_shortcuts("hookshot", &[stuck.clone(), shortcut("/m/Hookshot.desktop", true)]);
+        assert!(!l.note_moved_shortcuts("hookshot", "longshot", &[shortcut("/d/Longshot.desktop", false)], std::slice::from_ref(&stuck)));
+        assert_eq!(l.shortcuts["hookshot"], vec![stuck]);
+        assert_eq!(l.shortcuts["longshot"], vec![shortcut("/d/Longshot.desktop", false)]);
+    }
+
+    #[test]
+    fn switching_versions_stops_at_shortcuts_for_one_game_of_several() {
+        let mut l = Library::default();
+        l.note_shortcuts("pack", &[shortcut("/d/Pack.desktop", false)]);
+        l.note_shortcuts(&crate::games::full("pack", "first"), &[shortcut("/d/First.desktop", false)]);
+        assert_eq!(l.shortcuts_to_move("pack"), None);
+    }
+
+    #[test]
+    fn a_shortcut_written_over_by_another_version_is_that_versions_now() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/desk/Ocarina-of-Time.desktop", false), shortcut("/menu/Ocarina-of-Time.desktop", true)]);
+        l.note_shortcuts("longshot", &[shortcut("/desk/Ocarina-of-Time.desktop", false)]);
+        assert_eq!(l.shortcuts["hookshot"], [shortcut("/menu/Ocarina-of-Time.desktop", true)]);
+        assert_eq!(l.shortcuts["longshot"], [shortcut("/desk/Ocarina-of-Time.desktop", false)]);
+        // Uninstalling Hookshot no longer takes away Longshot's.
+        assert_eq!(l.take_shortcuts("hookshot"), [shortcut("/menu/Ocarina-of-Time.desktop", true)]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_shortcut_of_the_same_name_in_another_case_is_the_same_one() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut(r"C:\desk\Game.lnk", false)]);
+        l.note_shortcuts("longshot", &[shortcut(r"C:\desk\game.lnk", false)]);
+        assert!(l.take_shortcuts("hookshot").is_empty());
+        assert_eq!(l.take_shortcuts("longshot").len(), 1);
+    }
+
+    #[test]
+    fn a_recomps_shortcuts_go_with_its_games_shortcuts_but_not_another_recomps() {
+        let mut l = Library::default();
+        l.note_shortcuts("series", &[shortcut("/desk/Series.desktop", false)]);
+        l.note_shortcuts(&crate::games::full("series", "first"), &[shortcut("/desk/First.desktop", false)]);
+        l.note_shortcuts("series2", &[shortcut("/desk/Series 2.desktop", false)]);
+        let taken = l.take_shortcuts("series");
+        assert_eq!(taken.len(), 2);
+        assert_eq!(l.shortcuts.keys().collect::<Vec<_>>(), ["series2"]);
+    }
+
+    #[test]
+    fn renamed_project_takes_its_old_shortcuts() {
+        let mut l = Library::default();
+        l.note_shortcuts("old", &[shortcut("/desk/Game.desktop", false)]);
+        l.note_shortcuts(&crate::games::full("old", "first"), &[shortcut("/desk/First.desktop", false)]);
+        l.move_shortcut_records("old", "new");
+        assert_eq!(l.take_shortcuts("new").len(), 2);
+        assert!(l.shortcuts.is_empty());
+    }
+
+    #[test]
+    fn the_players_copies_in_a_library_are_never_one_games_folder() {
+        let libs = [PathBuf::from("/games/library")];
+        assert!(super::shared_folder(Path::new("/games/library/Game Copies"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/library/cavequest"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/library/Game Copies/cavequest"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/other/Game Copies"), &libs));
+    }
+
+    #[test]
+    fn the_shortcuts_the_launcher_made_are_kept_in_the_library_file() {
+        let mut l = Library::default();
+        l.note_shortcuts("x", &[shortcut("/desk/X.desktop", false)]);
+        let back: Library = serde_json::from_value(serde_json::to_value(&l).unwrap()).unwrap();
+        assert_eq!(back.shortcuts["x"], [shortcut("/desk/X.desktop", false)]);
+        // A library from before keeps none, and writes none.
+        assert!(!serde_json::to_string(&Library::default()).unwrap().contains("shortcuts"));
     }
 
     fn series_with_two_games() -> Library {
@@ -1402,6 +1752,28 @@ mod tests {
         std::fs::write(d.join("library.json"), b"{broken").unwrap();
         assert!(Library::load(&d).installed.is_empty());
         assert!(d.join("library.broken.json").is_file());
+    }
+
+    #[test]
+    fn a_copy_check_without_its_files_loads_and_counts_as_not_read() {
+        let d = std::env::temp_dir().join(format!("rl-lib-old-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let copy = d.join("game.iso");
+        std::fs::write(&copy, b"disc bytes").unwrap();
+        let read = CheckFile::stamp(&copy).unwrap();
+        let saved = serde_json::json!({ "format": crate::library_convert::FORMAT, "installed": { "z": {
+            "id": "z", "name": "Z", "tag": "v1", "path": d.join("Z"), "played_secs": 40,
+            "input_checks": { "game": { "path": read.path, "size": read.size, "modified": read.modified, "crc32": "0011aabb" } }
+        } }, "settings": { "library_dir": d, "setup_done": true } });
+        std::fs::write(d.join("library.json"), saved.to_string()).unwrap();
+
+        let l = Library::load(&d);
+        assert!(!d.join("library.broken.json").exists());
+        let z = &l.installed["z"];
+        assert_eq!((z.name.as_str(), z.tag.as_str(), z.played_secs), ("Z", "v1", 40));
+        assert_eq!(z.input_checks["game"].still(&[copy]), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A data folder with a library of one game, "z", saved the usual way.
@@ -1641,19 +2013,42 @@ mod copy_check_tests {
         std::fs::create_dir_all(&d).unwrap();
         let nup = d.join("game.nup");
         std::fs::write(&nup, b"package").unwrap();
-        let (size, modified) = CopyCheck::stamp(&nup).unwrap();
-        let check = CopyCheck { path: nup.clone(), size, modified, crc32: "e0f3ccfa".into() };
-        assert_eq!(check.still(&nup), Some("e0f3ccfa"));
+        let check = CopyCheck { files: vec![CheckFile::stamp(&nup).unwrap()], crc32: "e0f3ccfa".into() };
+        assert_eq!(check.still(&[nup.clone()]), Some("e0f3ccfa"));
         // Another file, even with the same size and time.
         let other = d.join("other.nup");
         std::fs::write(&other, b"package").unwrap();
-        assert_eq!(check.still(&other), None);
+        assert_eq!(check.still(&[other]), None);
         // The same file, changed: read again.
         std::fs::write(&nup, b"a longer package").unwrap();
-        assert_eq!(check.still(&nup), None);
+        assert_eq!(check.still(&[nup.clone()]), None);
         // Gone: nothing to go by.
         std::fs::remove_file(&nup).unwrap();
-        assert_eq!(check.still(&nup), None);
+        assert_eq!(check.still(&[nup]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_sheet_is_counted_by_its_data_tracks_not_by_the_cue() {
+        // A .cue is checked through its data tracks: those are the files it remembers, so an
+        // identical .cue in another folder doesn't bring its different track along.
+        let d = std::env::temp_dir().join(format!("rl-copy-check-sheet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let cue = d.join("game.cue");
+        let track = d.join("game (Track 1).bin");
+        std::fs::write(&cue, "FILE \"game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n").unwrap();
+        std::fs::write(&track, b"disc bytes").unwrap();
+        let check = CopyCheck { files: vec![CheckFile::stamp(&track).unwrap()], crc32: "1234abcd".into() };
+        assert_eq!(check.still(&[track.clone()]), Some("1234abcd"));
+        // The .cue alone wasn't read.
+        assert_eq!(check.still(&[cue.clone()]), None);
+        // Not the files it read: one more, or none.
+        assert_eq!(check.still(&[track.clone(), cue]), None);
+        assert_eq!(check.still(&[]), None);
+        // The track changed: read again.
+        std::fs::write(&track, b"disc bytes, damaged").unwrap();
+        assert_eq!(check.still(&[track]), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

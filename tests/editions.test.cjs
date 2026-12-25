@@ -27,9 +27,11 @@ function ctx() {
   const c = vm.createContext({
     S: { library: {}, gameSets: {}, os: 'windows', running: new Set(), settings: { ui: {} } },
     window: {}, invoke: async () => ({}), t: (s) => s, esc: (s) => String(s),
+    forgetSetup: (id) => { if (c.S.setup) delete c.S.setup[id]; },
   });
   vm.runInContext(`${app.match(/^const ART_KINDS = .*$/m)[0]}\n${fn(app, 'gameArt')}`, c);
   vm.runInContext('const htmlFill = (s, v) => s.replace(/\\{(\\w+)\\}/g, (m, k) => v[k]);', c);
+  vm.runInContext(fn(app, 'isPackPage'), c);
   vm.runInContext(games, c);
   return c;
 }
@@ -106,6 +108,13 @@ test('not installed: only the developer\'s list (launcher.games) groups the cata
   assert.equal(vm.runInContext('editionsOf("solo", entry).map((g) => g.id).join()', c), 'sw,ps');
 });
 
+test('not installed: the file for the build Install gets here groups them too', () => {
+  const c = ctx();
+  const entry = { id: 'solo', launcher: null, games: [{ id: 'sw', name: 'Game (Switch)' }, { id: 'ps', name: 'Game (PS4)' }] };
+  c.S.sup = { solo: { file: { games: EDS } } };
+  assert.equal(vm.runInContext('editionsOf("solo", entry).map((g) => g.id).join()', Object.assign(c, { entry })), 'sw,ps');
+});
+
 test('an edition_of that does not fit is left out, and that entry is a game of its own', () => {
   const c = ctx();
   const bad = (list) => vm.runInContext('settleEditions(list).map((g) => g.edition_of || "-").join()', Object.assign(c, { list }));
@@ -124,6 +133,26 @@ test('a game in several editions sends its game commands to the edition played, 
   assert.equal(vm.runInContext("gameArgs('game_setup', { id: 'solo' }).id", c), 'solo--ps');
   assert.equal(vm.runInContext("gameArgs('saves_backup', { id: 'solo' }).id", c), 'solo--ps', 'its own saves');
   assert.equal(vm.runInContext("gameArgs('uninstall', { id: 'solo' }).id", c), 'solo', 'the release\'s own');
+});
+
+test('changing the edition reads its saves and achievements again, not those of the edition before', async () => {
+  const c = ctx();
+  const account = fs.readFileSync(path.join(__dirname, '../ui/account.js'), 'utf8');
+  const own = EDS.map((g) => Object.assign({ saves: [`{install}/${g.id}`] }, g));
+  c.S.gameSets.solo = { games: own, editions: { sw: 'sw' } };
+  Object.assign(c.S, { view: 'game', arg: 'solo', tab: 'saves', setup: {}, saves: { solo: { local: ['of sw'] } }, saveNext: { solo: 'of sw' } });
+  c.toast = () => {};
+  c.loadGameSets = async () => { c.S.gameSets.solo.editions = { sw: 'ps' }; };
+  c.loadSaveStatus = () => {};
+  const asked = [];
+  const sentTo = (cmd, id) => vm.runInContext(`gameArgs('${cmd}', { id: '${id}' }).id`, c);
+  c.loadSaves = (id) => asked.push(`saves_info ${sentTo('saves_info', id)}`);
+  c.window.achAgain = (id) => asked.push(`ach_game ${sentTo('ach_game', id)}`);
+  vm.runInContext(`${account.match(/^const savesChanged = .*$/m)[0]}\n${fn(app, 'keepEdition')}`, c);
+  assert.equal(await vm.runInContext("keepEdition('solo', { rid: 'solo', lead: 'sw' }, 'ps')", c), 'solo');
+  assert.equal(c.S.saves.solo, undefined);
+  assert.equal(c.S.saveNext.solo, undefined);
+  assert.deepEqual(asked, ['saves_info solo--ps', 'ach_game solo--ps'], 'the edition played now');
 });
 
 test('Easy Setup asks which edition first, and Change Edition is in both menus once one is played', () => {

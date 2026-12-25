@@ -137,6 +137,7 @@
   addEventListener('resize', () => { if (document.body.classList.contains('anb-desk')) reserve(); });
   setInterval(() => { if (windowInFront() && Date.now() - askedAt >= EVERY) ask(); else if (bar && bar.ends) place(); }, 60e3);
   addEventListener('focus', () => { if (Date.now() - askedAt >= 2 * 60e3) ask(); });
+  window.announceAsk = ask;
   window.announceRedraw = () => { drawn = ''; place(); };
   ask();
 })();

@@ -12,12 +12,12 @@ const block = source.match(/^\/\/ The part of recomplauncher\.json that adds eac
 const INSTALLED = { path: '/games/game', tag: 'v1.0.0', updated_at: 1 };
 
 // The Launcher Support box on Overview, for a catalog entry and the core's answer for it (`core`:
-// what game_support gives before install, or support_local once `installed`). `dev` is the
+// what game_support gives for it, `installed` or not). `dev` is the
 // developer's account, when they have one: { name, verified }.
 function render(entry, core = null, dev = null, installed = false) {
   const fill = (s, args) => s.replace(/\{(\w+)\}/g, (m, k) => (k in args ? String(args[k]) : m));
   const ctx = vm.createContext({
-    S: { library: installed ? { game: INSTALLED } : {}, sup: !installed && core ? { game: core } : {}, supLocal: {} },
+    S: { library: installed ? { game: INSTALLED } : {}, sup: core ? { game: core } : {} },
     invoke: async () => core,
     t: (s) => s, N_: (s) => s, tf: fill, curLocale: () => 'en',
     esc: (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
@@ -28,8 +28,6 @@ function render(entry, core = null, dev = null, installed = false) {
     a: { id: 'game', name: 'Example Game', repo: 'studio/game', ...entry },
   });
   vm.runInContext(block, ctx);
-  // The block starts the card's own cache empty; the installed release's answer goes in after it.
-  ctx.S.supLocal = installed ? { game: { key: vm.runInContext('supLocalKey', ctx)(INSTALLED), v: core } } : {};
   return vm.runInContext('supportCard(a)', ctx);
 }
 const rowOf = (html, name) => html.match(new RegExp(`<b>${name}</b>[^]*?</span></div>`))[0];
@@ -84,7 +82,7 @@ test('a release file the catalog has no copy of is read once installed, and nobo
   assert.doesNotMatch(html, /sup-ask/);
 });
 
-// Installed: support_local read the release's file and says what's wrong with it.
+// Installed: game_support read the release's file and says what's wrong with it.
 const PROBLEM = { problem: '"config[0].file" should be a list.' };
 
 test("an installed release file the launcher can't read shows the problem, not Full Support", () => {
@@ -107,16 +105,6 @@ test('Tell the Developer opens an issue with the game, its release and the probl
   assert.match(issue, /recomplauncher\.json` in MTF Recomp v1\.0\.0/);
   assert.match(issue, /The problem: "config\[0\]\.file" should be a list\./);
   assert.match(decodeURIComponent(html.match(/title=([^"&]*)/)[1]), /can't read recomplauncher\.json in v1\.0\.0/);
-});
-
-test('the installed release\'s answer counts once the page has read it, not the one from before', () => {
-  // game_support said ours before the update; support_local reads the new release's own file.
-  const ctx = vm.createContext({ S: { library: { game: INSTALLED }, sup: { game: { from: 'store', easy: true, easy_setup: 'l' } }, supLocal: {} }, invoke: async () => null });
-  vm.runInContext(block.match(/^const supLocalKey = .*$/m)[0].replace(/^const /, 'globalThis.') + '\n' + block.match(/^function supOf\([^]*?^}/m)[0], ctx);
-  const a = { id: 'game' };
-  assert.equal(ctx.supOf(a).from, 'store');
-  ctx.S.supLocal = { game: { key: ctx.supLocalKey(INSTALLED), v: FOLDER } };
-  assert.equal(ctx.supOf(a).from, 'folder');
 });
 
 test('an installed release file the launcher reads, with everything in it, is Full Support', () => {

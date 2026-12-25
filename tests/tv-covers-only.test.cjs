@@ -34,6 +34,11 @@ test('Covers Only off, or never set: the names stay', () => {
   assert.match(library({ hide_names: false }), /^<div class="tv-grid "/);
 });
 
+test('the Wide view follows it too', () => {
+  assert.match(library({ tv_view: 'wide', hide_names: true }), /^<div class="tv-grid bare"/);
+  assert.match(library({ tv_view: 'wide' }), /^<div class="tv-grid "/);
+});
+
 test('the focused cover gets no name of its own either: nothing in the rule spares it', () => {
   assert.doesNotMatch(css, /\.tv-grid\.bare [^{]*\.f[^{]*\.tv-name/);
 });

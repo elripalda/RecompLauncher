@@ -5,7 +5,8 @@
 // `setup` events in app.js) and only draws it smaller: the build, then the game starts.
 //
 // SU.upd marks Easy Setup's state as this window's. Stages: 'confirm' (what happens, any option the
-// update added, Build Now), then Easy Setup's own 'run', 'error' and 'ready'.
+// update added, Build Now), then Easy Setup's own 'run', 'error' and 'ready'. Any other stage of Easy
+// Setup is about choosing a file: this window grows into Easy Setup's for it (updDraws).
 
 // The words for what it's built from: what the setup step kept (prepare.keeps_copy), or the copy.
 function updLead(a, su, g) {
@@ -49,6 +50,7 @@ function updRun(a, su) {
     extras: (st.extras && t(st.extras.text)) || '',
     setup: (st.setup && st.setup.text) || '',
   };
+  if (setupWaits(SU.id)) sub[order[0]] = t('Waiting for the build before it');
   const weight = { read: 5, verify: 40, extras: 50, setup: 5 };
   let total = 0, have = 0;
   const cur = order.indexOf(SU.step);
@@ -66,9 +68,40 @@ function updRun(a, su) {
   return `<div class="steps">${rows}</div><div class="su-bar"><i style="width:${pc}%"></i></div><div class="upd-prog"><span>${pc}%</span></div>`;
 }
 
+// Whether this window draws the stage it's on. Choosing another file (the steps, the page for a copy
+// that reads as another one, the offer to make a plain copy) is on Easy Setup's own screens, as in
+// Big Picture. The build after it is this window's again.
+function updDraws() {
+  if (SU.stage === 'error') return !/^CONVERT\|/.test(SU.err || '');
+  return ['confirm', 'run', 'ready'].includes(SU.stage);
+}
+
+// This window's Copy and Open Full Log.
+const UPD_FAIL = { p: 'su-err', row: 'su-logb', tail: 'su-tail', button: (act, label) => `<button type="button" class="btn sm" data-up="fail-${act}">${esc(label)}</button>` };
+
+// The name of a file its setup step refused that has no row to mark (stepsMarkWrong): said over the
+// reason, which often doesn't name it.
+function updRefused(su) {
+  const wrong = stepsWrong(SU.err);
+  if (!wrong) return '';
+  const row = namedInputRows(su).concat(su.inputs || []).find((r) => r.id === wrong.id);
+  return row ? `<b>${esc(row.label)}</b>` : '';
+}
+
+// The failed build's button. Windows blocking its setup program fails the same every time: Close.
+function updFailBtn() {
+  const btn = (act, label) => `<button type="button" class="btn main big" data-up="${act}">${esc(label)}</button>`;
+  if (!setupFailRetry(SU.err)) return btn('close', t('Close'));
+  return btn('again', stepsWrong(SU.err) ? t('Choose Another…') : t('Try Again'));
+}
+
 function updDraw() {
   if (!SU.el || !SU.upd) return;
   const id = SU.id, box = $('.modal', SU.el);
+  // Small again after one of Easy Setup's screens, which then draws itself whole the next time.
+  box.classList.remove('su', 'ss-modal');
+  box.classList.add('upd');
+  box.dataset.stage = '';
   const a = byId(id) || { name: (S.library[id] || {}).name || id };
   const g = S.library[id] || {};
   const su = S.setup[id] || {};
@@ -95,8 +128,8 @@ function updDraw() {
     body = updRun(a, su);
     foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span></div>`;
   } else {
-    body = `<p class="su-err" role="alert">${esc(t(SU.err || 'Setup didn\'t finish.'))}</p>`;
-    foot = `<div class="upd-foot"><span class="why"></span><button type="button" class="btn main big" data-up="again">${esc(t('Try Again'))}</button></div>`;
+    body = `<div class="upd-fail" role="alert">${updRefused(su)}${setupFailHtml(SU.err || 'Setup didn\'t finish.', UPD_FAIL)}</div>`;
+    foot = `<div class="upd-foot"><span class="why"></span>${updFailBtn()}</div>`;
   }
   box.innerHTML = head + body + foot;
 }
@@ -106,7 +139,16 @@ async function updAct(b) {
   switch (b.dataset.up) {
     case 'close': return closeSetup();
     case 'hide': return suBackground();
-    case 'again': SU.stage = 'confirm'; SU.err = ''; return updDraw();
+    case 'fail-copy': return setupFailAct('copy', id, SU.err);
+    case 'fail-open': return setupFailAct('open', id, SU.err);
+    // A refused file, or a copy picked here since: back to the steps, where the picks are. Build Now
+    // builds from the copy it was set up with.
+    case 'again': {
+      const picks = stepsWrong(SU.err) || SU.named.copy;
+      SU.stage = picks ? 'steps' : 'confirm';
+      SU.err = '';
+      return suDraw();
+    }
     case 'auto': await toggleRebuildAfterUpdate(parentId(id)); return updDraw();
     case 'opt': {
       const o = (su.prepare_options || []).find((x) => x.id === b.dataset.opt);
@@ -136,7 +178,9 @@ async function updateBuildModal(id) {
   if (SU.el && SU.stage === 'run') return toast(t('Finish the setup that\'s running first.'));
   let su = S.setup[id];
   if (su === undefined || su === 'loading') {
-    try { su = S.setup[id] = await invoke('game_setup', { id }); } catch (e) { return fail(e); }
+    await loadSetup(id);
+    su = S.setup[id];
+    if (SETUP_ERRORS[id]) return fail(SETUP_ERRORS[id]);
   }
   closeSetup(true);
   // The options its update added start as their developer set them (on, unless they say otherwise
@@ -161,7 +205,12 @@ async function updateBuildModal(id) {
     const link = e.target.closest('a[data-url]');
     if (link) { e.preventDefault(); return invoke('open_url', { url: link.dataset.url }).catch(fail); }
     const b = e.target.closest('[data-up]');
-    if (b) updAct(b);
+    if (b) return updAct(b);
+    // Easy Setup's screens, while another file is chosen.
+    const su = e.target.closest('[data-su]');
+    if (su) return suAct(su);
+    const step = e.target.closest('[data-ss]');
+    if (step) ssAct(step);
   });
   s.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }

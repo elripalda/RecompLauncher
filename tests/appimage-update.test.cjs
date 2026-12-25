@@ -8,6 +8,8 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+// The question before an update closes the launcher. Here nothing runs, so it's never asked.
+const asking = fs.readFileSync(path.join(__dirname, '../ui/closing.js'), 'utf8').match(/^async function updateAsking\([^]*?^}/m)[0];
 const more = fs.readFileSync(path.join(__dirname, '../ui/more.js'), 'utf8');
 const helper = fs.readFileSync(path.join(__dirname, '../src-tauri/src/appimage_update.sh'), 'utf8');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -21,7 +23,7 @@ test('Linux update passes the current mode, ignores duplicate clicks, and allows
       invoke: (...args) => { calls.push(args); return new Promise((_, no) => { reject = no; }); },
       toast() {}, t: (s) => s, blocked: () => false, cantReplace: () => false, fail() {}, lookForLauncher() {},
     });
-    vm.runInContext(app.match(/^async function selfUpdate\([^]*?^}/m)[0], ctx);
+    vm.runInContext(`${asking}\n${app.match(/^async function selfUpdate\([^]*?^}/m)[0]}`, ctx);
     const first = ctx.selfUpdate();
     await ctx.selfUpdate();
     assert.equal(calls.length, 1);
@@ -41,7 +43,7 @@ test('Windows and macOS retain their original update invocation', async () => {
   for (const osName of ['windows', 'macos']) {
     const calls = [];
     const ctx = vm.createContext({ S: { os: osName }, toast() {}, t: (s) => s, invoke: async (...args) => calls.push(args) });
-    vm.runInContext(app.match(/^async function selfUpdate\([^]*?^}/m)[0], ctx);
+    vm.runInContext(`${asking}\n${app.match(/^async function selfUpdate\([^]*?^}/m)[0]}`, ctx);
     await ctx.selfUpdate();
     assert.deepEqual(calls, [['update_launcher']]);
   }

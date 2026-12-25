@@ -1,6 +1,8 @@
 //! Discord status: "Playing <game>" with the game's cover and the time played, while a game
 //! runs, and "Playing RecompLauncher" while the launcher's window is open without one (not while
-//! it waits in the tray). Talks to the Discord app on this PC; nothing happens when it isn't open.
+//! it waits in the tray). A game that shows its own status (`handles_discord_presence`) gets none
+//! from the launcher while it runs. Talks to the Discord app on this PC; nothing happens when it
+//! isn't open.
 //!
 //! It needs RecompLauncher's Discord application id: the catalog's top-level `"discord"`, or
 //! the one built in.
@@ -23,6 +25,8 @@ pub enum Msg {
     Playing { app_id: String, game: String, recomp: String, cover: String, start: u64 },
     /// The game's own line (Recomp Achievements' rich presence) in place of "via RecompLauncher".
     State(String),
+    /// A game that shows its own status is running: nothing of the launcher's until it closes.
+    OwnPresence,
     Clear,
     /// The launcher is open (app id, since when): "RecompLauncher" shows while no game is running.
     /// None when the Discord status is turned off.
@@ -37,6 +41,7 @@ static TX: OnceLock<Mutex<Sender<Msg>>> = OnceLock::new();
 
 /// What Discord is shown: a game, or the launcher itself.
 #[cfg(desktop)]
+#[derive(Debug, PartialEq)]
 enum Show<'a> {
     Game { game: &'a str, recomp: &'a str, cover: &'a str, start: u64, line: &'a str },
     Launcher { start: u64 },
@@ -101,49 +106,15 @@ fn tx() -> &'static Mutex<Sender<Msg>> {
         let (tx, rx) = channel::<Msg>();
         std::thread::spawn(move || {
             let mut client: Option<(String, DiscordIpcClient)> = None;
-            // What's showing, to show again with a new state line.
-            let mut last: Option<(String, String, String, String, u64)> = None;
-            let mut state_line = String::new();
-            // The launcher open with the status on: what shows when no game runs.
-            let mut idle: Option<(String, u64)> = None;
-            // The window starts hidden (it shows once its page is drawn, or never when a shortcut
-            // only starts a game), so the launcher's line waits for it.
-            let mut shown = false;
+            let mut status = Status::default();
             for m in rx {
-                match m {
-                    Msg::State(text) => {
-                        if let Some((app_id, game, recomp, cover, start)) = &last {
-                            if text != state_line {
-                                state_line = text;
-                                put(&mut client, app_id, Show::Game { game, recomp, cover, start: *start, line: &state_line });
-                            }
-                        }
-                    }
-                    Msg::Playing { app_id, game, recomp, cover, start } => {
-                        if last.as_ref().map(|l| l.1 != game).unwrap_or(true) {
-                            state_line.clear();
-                        }
-                        put(&mut client, &app_id, Show::Game { game: &game, recomp: &recomp, cover: &cover, start, line: &state_line });
-                        last = Some((app_id, game, recomp, cover, start));
-                    }
-                    Msg::Clear => {
-                        last = None;
-                        state_line.clear();
-                        show_idle(&mut client, idle_status(false, idle.as_ref(), shown));
-                    }
-                    Msg::Idle(on) => {
-                        idle = on;
-                        show_idle(&mut client, idle_status(last.is_some(), idle.as_ref(), shown));
-                    }
-                    Msg::Shown(now) => {
-                        // Focusing the window says "shown" again and again; Discord only takes a
-                        // few updates a minute, so only a real change goes out.
-                        if now == shown {
-                            continue;
-                        }
-                        shown = now;
-                        show_idle(&mut client, idle_status(last.is_some(), idle.as_ref(), shown));
-                    }
+                if !status.take(m) {
+                    continue;
+                }
+                if let Some((app_id, show)) = status.showing() {
+                    put(&mut client, app_id, show);
+                } else if let Some((_, c)) = client.as_mut() {
+                    let _ = c.clear_activity();
                 }
             }
         });
@@ -151,45 +122,83 @@ fn tx() -> &'static Mutex<Sender<Msg>> {
     })
 }
 
-/// What the status shows after the launcher's own line changed (turned on or off, the window
-/// hidden or shown, a game closed).
-#[cfg_attr(mobile, allow(dead_code))]
-#[derive(Debug, PartialEq)]
-enum Idle<'a> {
-    /// A game is showing: it stays as it is.
-    Game,
-    /// "In the launcher" (app id, since when).
-    Launcher(&'a str, u64),
-    /// Nothing at all.
-    Nothing,
+/// A game the launcher shows, kept to show again with a new line of its own.
+#[cfg(desktop)]
+struct Game {
+    app_id: String,
+    game: String,
+    recomp: String,
+    cover: String,
+    start: u64,
+    line: String,
 }
 
-/// "In the launcher" only while the player can see it: closed to the tray, the launcher is just
-/// waiting by the clock, and saying they're in it would be wrong.
-#[cfg_attr(mobile, allow(dead_code))]
-fn idle_status(playing: bool, idle: Option<&(String, u64)>, shown: bool) -> Idle<'_> {
-    if playing {
-        return Idle::Game;
-    }
-    let Some((app_id, start)) = idle else {
-        return Idle::Nothing;
-    };
-    if !shown {
-        return Idle::Nothing;
-    }
-    Idle::Launcher(app_id, *start)
+/// What's going on, as the messages told it, and what Discord shows for it. The game started last
+/// decides until no game runs anymore.
+#[cfg(desktop)]
+#[derive(Default)]
+struct Status {
+    game: Option<Game>,
+    /// A game that shows its own status is running (`handles_discord_presence`).
+    shows_itself: bool,
+    /// The launcher open with the status on: what shows when no game runs.
+    idle: Option<(String, u64)>,
+    /// The window starts hidden (it shows once its page is drawn, or never when a shortcut only
+    /// starts a game), so the launcher's line waits for it.
+    visible: bool,
 }
 
 #[cfg(desktop)]
-fn show_idle(client: &mut Option<(String, DiscordIpcClient)>, what: Idle) {
-    match what {
-        Idle::Game => {}
-        Idle::Launcher(app_id, start) => put(client, app_id, Show::Launcher { start }),
-        Idle::Nothing => {
-            if let Some((_, c)) = client.as_mut() {
-                let _ = c.clear_activity();
+impl Status {
+    /// Whether Discord has to be told. It only takes a few updates a minute, so only a real change
+    /// goes out: focusing the window says "shown" again and again.
+    fn take(&mut self, m: Msg) -> bool {
+        match m {
+            Msg::State(text) => {
+                let Some(g) = self.game.as_mut().filter(|g| g.line != text) else { return false };
+                g.line = text;
+                true
+            }
+            Msg::Playing { app_id, game, recomp, cover, start } => {
+                let line = self.game.take().filter(|g| g.game == game).map(|g| g.line).unwrap_or_default();
+                self.game = Some(Game { app_id, game, recomp, cover, start, line });
+                self.shows_itself = false;
+                true
+            }
+            Msg::OwnPresence => {
+                self.game = None;
+                self.shows_itself = true;
+                true
+            }
+            Msg::Clear => {
+                self.game = None;
+                self.shows_itself = false;
+                true
+            }
+            Msg::Idle(on) => {
+                self.idle = on;
+                self.game.is_none()
+            }
+            Msg::Shown(now) => {
+                let changed = now != self.visible;
+                self.visible = now;
+                changed && self.game.is_none()
             }
         }
+    }
+
+    /// What Discord shows now, and the application it shows it as. None: nothing.
+    fn showing(&self) -> Option<(&str, Show<'_>)> {
+        if let Some(g) = &self.game {
+            return Some((&g.app_id, Show::Game { game: &g.game, recomp: &g.recomp, cover: &g.cover, start: g.start, line: &g.line }));
+        }
+        // "In the launcher" only while the player can see it: closed to the tray, the launcher is
+        // just waiting by the clock, and saying they're in it would be wrong.
+        if self.shows_itself || !self.visible {
+            return None;
+        }
+        let (app_id, start) = self.idle.as_ref()?;
+        Some((app_id, Show::Launcher { start: *start }))
     }
 }
 
@@ -202,31 +211,111 @@ pub fn send(m: Msg) {
     let _ = tx().lock().unwrap().send(m);
 }
 
-#[cfg(test)]
+#[cfg(all(test, desktop))]
 mod tests {
     use super::*;
 
-    fn on() -> Option<(String, u64)> {
-        Some(("123".to_string(), 1000))
+    const LAUNCHER: Option<(&str, Show<'static>)> = Some(("123", Show::Launcher { start: 1000 }));
+
+    fn on() -> Msg {
+        Msg::Idle(Some(("123".into(), 1000)))
+    }
+
+    fn playing(game: &str) -> Msg {
+        Msg::Playing { app_id: "123".into(), game: game.into(), recomp: "Recomp".into(), cover: String::new(), start: 2000 }
+    }
+
+    /// What shows for a game started with `playing`, with its line.
+    fn game<'a>(game: &'a str, line: &'a str) -> Option<(&'a str, Show<'a>)> {
+        Some(("123", Show::Game { game, recomp: "Recomp", cover: "", start: 2000, line }))
+    }
+
+    fn after(msgs: Vec<Msg>) -> Status {
+        let mut s = Status::default();
+        for m in msgs {
+            s.take(m);
+        }
+        s
     }
 
     #[test]
     fn launcher_shows_while_its_window_is_in_sight() {
-        assert_eq!(idle_status(false, on().as_ref(), true), Idle::Launcher("123", 1000));
+        assert_eq!(after(vec![on(), Msg::Shown(true)]).showing(), LAUNCHER);
     }
 
     #[test]
     fn launcher_goes_while_its_window_is_in_the_tray() {
-        assert_eq!(idle_status(false, on().as_ref(), false), Idle::Nothing);
+        assert_eq!(after(vec![on(), Msg::Shown(true), Msg::Shown(false)]).showing(), None);
     }
 
     #[test]
     fn a_game_stays_when_the_window_goes_to_the_tray() {
-        assert_eq!(idle_status(true, on().as_ref(), false), Idle::Game);
+        let mut s = after(vec![on(), Msg::Shown(true), playing("A")]);
+        assert!(!s.take(Msg::Shown(false)));
+        assert_eq!(s.showing(), game("A", ""));
     }
 
     #[test]
     fn nothing_shows_with_the_status_off() {
-        assert_eq!(idle_status(false, None, true), Idle::Nothing);
+        assert_eq!(after(vec![Msg::Idle(None), Msg::Shown(true)]).showing(), None);
+    }
+
+    #[test]
+    fn a_window_shown_twice_is_said_once() {
+        let mut s = after(vec![on(), Msg::Shown(true)]);
+        assert!(!s.take(Msg::Shown(true)));
+    }
+
+    #[test]
+    fn a_games_line_shows_until_another_game_starts() {
+        let mut s = after(vec![playing("A"), Msg::State("Level 2".into())]);
+        assert_eq!(s.showing(), game("A", "Level 2"));
+        s.take(playing("B"));
+        assert_eq!(s.showing(), game("B", ""));
+    }
+
+    #[test]
+    fn the_launcher_goes_while_a_game_shows_its_own_status() {
+        let mut s = after(vec![on(), Msg::Shown(true)]);
+        assert!(s.take(Msg::OwnPresence));
+        assert_eq!(s.showing(), None);
+    }
+
+    #[test]
+    fn the_launcher_comes_back_when_that_game_closes() {
+        assert_eq!(after(vec![on(), Msg::Shown(true), Msg::OwnPresence, Msg::Clear]).showing(), LAUNCHER);
+    }
+
+    #[test]
+    fn an_achievement_line_stays_off_over_a_games_own_status() {
+        let mut s = after(vec![on(), Msg::Shown(true), Msg::OwnPresence]);
+        assert!(!s.take(Msg::State("Level 2".into())));
+        assert_eq!(s.showing(), None);
+    }
+
+    #[test]
+    fn the_status_turned_off_and_on_stays_off_over_a_games_own() {
+        assert_eq!(after(vec![on(), Msg::Shown(true), Msg::OwnPresence, Msg::Idle(None), on()]).showing(), None);
+    }
+
+    #[test]
+    fn the_window_opened_during_play_stays_off_over_a_games_own() {
+        assert_eq!(after(vec![on(), Msg::OwnPresence, Msg::Shown(true)]).showing(), None);
+    }
+
+    #[test]
+    fn the_game_started_last_decides() {
+        assert_eq!(after(vec![playing("A"), Msg::OwnPresence]).showing(), None);
+        assert_eq!(after(vec![Msg::OwnPresence, playing("A")]).showing(), game("A", ""));
+    }
+
+    #[test]
+    fn a_game_started_with_the_status_off_ends_an_earlier_games_own() {
+        assert_eq!(after(vec![Msg::Shown(true), Msg::OwnPresence, Msg::Clear, on()]).showing(), LAUNCHER);
+    }
+
+    #[test]
+    fn a_game_found_outside_then_one_from_the_launcher_then_both_closed() {
+        assert_eq!(after(vec![on(), Msg::Shown(true), Msg::OwnPresence, playing("A"), Msg::Clear]).showing(), LAUNCHER);
     }
 }

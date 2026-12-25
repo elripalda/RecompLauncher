@@ -7,7 +7,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 // More Like This on a game page, with the catalog stubbed.
 function moreLike(a, list) {
-  const ctx = vm.createContext({ visible: () => list, forOS: () => true, tagsOf: (x) => x.tags || [], a });
+  const ctx = vm.createContext({ visible: () => list, forOS: () => true, tagsOf: (x) => x.tags || [], shownConsoles: (x) => (x.origin ? [x.origin] : []), a });
   vm.runInContext(source.match(/^function moreLike\([^]*?^}/m)[0], ctx);
   return vm.runInContext('moreLike(a)', ctx).map((x) => x.id);
 }

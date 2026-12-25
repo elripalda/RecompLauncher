@@ -92,7 +92,7 @@ test('picking for every game makes every game follow it again', async () => {
 test('Play asks nothing about cloud saves for a game never switched', async () => {
   const invoked = [];
   const S = { library: { g: { name: 'Game', cloud: null } }, account: { signedIn: true }, settings: { ui: {} } };
-  const context = { S, invoke: async (c) => { invoked.push(c); return { action: 'play' }; }, toast() {}, savesChanged() {}, fail: assert.fail, t: String, tf: String };
+  const context = { S, invoke: async (c) => { invoked.push(c); return { action: 'play' }; }, toast() {}, savesChanged() {}, subOf: () => null, fail: assert.fail, t: String, tf: String };
   context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
   const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
   assert.equal(await play('g'), true);
@@ -100,4 +100,49 @@ test('Play asks nothing about cloud saves for a game never switched', async () =
   S.settings.ui.cloud_all = true;
   assert.equal(await play('g'), true);
   assert.deepEqual(invoked, ['saves_check']);
+});
+
+test('Play on a pack game asks the core for its other games\' cloud saves', async () => {
+  const invoked = [];
+  const S = { library: { 'pack--one': { name: 'One', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
+  const answers = { saves_check: { action: 'play' } };
+  const invoke = async (c, a) => { invoked.push([c, a]); return answers[c]; };
+  const context = { S, invoke, toast() {}, savesChanged() {}, subOf: (id) => (id.includes('--') ? {} : null), fail: assert.fail, t: String, tf: String };
+  context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
+  const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
+  assert.equal(await play('pack--one'), true);
+  assert.equal(JSON.stringify(invoked), JSON.stringify([['saves_check', { id: 'pack--one' }], ['saves_pull_pack', { id: 'pack--one' }]]));
+});
+
+test('Play goes on without a word when the pack\'s other saves can\'t be looked at', async () => {
+  const S = { library: { 'pack--one': { name: 'One', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
+  const invoke = async (c) => { if (c === 'saves_pull_pack') throw new Error('no answer'); return { action: 'play' }; };
+  const context = { S, invoke, toast() {}, savesChanged() {}, subOf: () => ({}), fail: assert.fail, t: String, tf: String };
+  context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
+  const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
+  assert.equal(await play('pack--one'), true);
+});
+
+test('a release\'s saves changing reads them again on its games that share them', () => {
+  const listenSrc = between(account, 'T.event.listen(\'saves\',', '// A check, upload or download for a game started');
+  let handler = null;
+  const subs = { 'pack--one': { rid: 'pack', game: { saves: [] } }, 'pack--two': { rid: 'pack', game: { saves: ['{data}/two'] } } };
+  const S = { view: 'game', arg: 'pack--one', tab: 'saves', saves: { pack: {}, 'pack--one': {}, 'pack--two': {}, other: {} } };
+  const loaded = [];
+  const context = {
+    S, T: { event: { listen: (_, f) => { handler = f; } } }, idOnPage: (id) => id, subOf: (id) => subs[id] || null,
+    loadSaveStatus() {}, loadSaves: (id) => loaded.push(id), loadSavesAll() {},
+  };
+  runInNewContext(listenSrc, context);
+  handler({ payload: { id: 'pack' } });
+  assert.deepEqual(Object.keys(S.saves).sort(), ['other', 'pack--two']);
+  assert.deepEqual(loaded, ['pack--one']);
+});
+
+test('Play says when the cloud save could not be checked', async () => {
+  const S = { library: { g: { name: 'Game', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
+  const context = { S, invoke: async () => ({ action: 'offline' }), toast() {}, savesChanged() {}, subOf: () => null, fail: assert.fail, t: String, tf: String };
+  context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
+  const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
+  assert.equal(await play('g'), 'unknown');
 });

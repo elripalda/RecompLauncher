@@ -3,13 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { tvDownloadsCode, tvDownloadsParts } = require('./tv-downloads-context.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
-const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const topFn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 const topConst = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const topBlock = (name) => app.match(new RegExp(`^const ${name} = \\{[^]*?^\\};`, 'm'))[0];
-const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 
 const helpers = {
   curLocale: () => 'en-US',
@@ -18,6 +17,7 @@ const helpers = {
   esc: String,
   tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
   tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
+  parentId: (id) => id.split('--')[0],
 };
 
 function appContext() {
@@ -69,16 +69,16 @@ test('a fresh install says the version it installed', () => {
 // Big Picture's Downloads page, drawn for real with plain stand-ins for its helpers.
 function tvPage(more = {}) {
   const c = vm.createContext({
-    ...helpers,
-    S: { jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
-    verName: (v) => v, thumbOf: String,
+    ...helpers, ...tvDownloadsParts, TV: {},
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd: null, version: '0.90.0-beta.67', building: null, buildQ: [], setupJobs: {}, ...more },
+    verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
-    libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: '', progress: () => '', cleanMsg: String,
-    scanInfo: () => ({ cls: 'ok', ic: '✓', text: 'Safe' }),
+    libAppOf: (id) => ({ id, name: id }), SCAN_TIP: '', progress: () => '', cleanMsg: String,
+    scanPill: () => '', wasFile: (h) => h, haveFile: (g) => g, nextFile: (id, tag, more) => ({ id, tag, ...more }),
     // The Check for Updates line has its own tests in tv-downloads.test.cjs.
     checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
   });
-  vm.runInContext(topFn('latestPerGame') + topFn('buildsNow') + topFn('buildPct') + topFn('buildLine') + topFn('buildBar') + tvFn('scanTag') + tvFn('pageDownloads'), c);
+  vm.runInContext(topFn('buildsNow') + topFn('buildPct') + topFn('setupWaits') + topFn('buildLine') + topFn('buildBar') + tvDownloadsCode, c);
   return c.pageDownloads();
 }
 
@@ -128,7 +128,7 @@ function desktopPage(hist, library, more = {}) {
   const c = vm.createContext({
     ...helpers,
     S: { jobs: {}, paused: {}, recent: [], updates: {}, library, dlHist: hist, settings: { ui: {} }, launcherUpd: null, building: null, buildQ: [], setupJobs: {}, ...more },
-    fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update ? `[safe ${h.tag}]` : ''), pic: () => '', thumbOf: String, N_: (s) => s,
+    fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update && h.tag ? `[safe ${h.tag}]` : ''), wasFile: (h) => h, haveFile: (g) => ({ tag: g.tag }), nextFile: (id, tag, more) => ({ id, tag, ...more }), pic: () => '', thumbOf: String, N_: (s) => s,
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
@@ -274,7 +274,7 @@ test("a game still downloading isn't counted as building", () => {
 // A build row's line, with the real helpers.
 function buildLineOf(ev) {
   const c = vm.createContext({ ...helpers, S: { setupJobs: { g: ev } } });
-  vm.runInContext(topFn('buildPct') + topFn('buildLine'), c);
+  vm.runInContext(topFn('buildPct') + topFn('setupWaits') + topFn('buildLine'), c);
   return vm.runInContext("buildLine('g')", c);
 }
 
@@ -422,4 +422,8 @@ test('no Built pill on a game that never built after an update', () => {
 test('the Downloads header has Check for Updates, with when the games were last looked at', () => {
   const html = desktopPage([], {}, { updLookedAt: Date.now() - 3 * 60e3 });
   assert.match(html, /<div class="head">.*<div class="dl-checkall"><button type="button" class="btn sm" data-act="check-all">.*<span>Check for Updates<\/span>.*<\/button><small>Checked 3 min ago<\/small><\/div><\/div>/s);
+});
+
+test('a build waiting for the one before it says so on Downloads', () => {
+  assert.equal(buildLineOf({ step: 'queued', extras: true }), 'Waiting for the build before it');
 });

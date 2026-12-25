@@ -13,15 +13,15 @@ const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0].rep
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 function context(sup, os = 'windows') {
-  const c = vm.createContext({ S: { os, library: {}, supLocal: {}, sup, settings: { ui: {} } }, needsSetup: () => false, render: () => {} });
-  vm.runInContext([line('supLocalKey'), fn('supOf'), fn('applyEasySkip'), line('feedsCopy'), line('turnkey'), line('easyTag'), line('turnkeyFirst')].join('\n'), c);
+  const c = vm.createContext({ S: { os, library: {}, sup, setup: {}, settings: { ui: {} } }, parentId: (id) => id, render: () => {} });
+  vm.runInContext([line('supOf'), fn('applyEasySkip'), line('feedsCopy'), line('turnkey'), line('easyTag'), line('turnkeyFirst')].join('\n'), c);
   return c;
 }
 // What loadEasy does with the core's answer.
 const loaded = (sup, os) => {
   const c = context(sup, os);
   c.invoke = async () => sup;
-  vm.runInContext(fn('loadEasy'), c);
+  vm.runInContext(['let SUPPORT_READS = 0;', ...['copyKeys', 'keepSupport', 'renewSupport', 'askSupport', 'loadEasy'].map(fn)].join('\n'), c);
   return vm.runInContext('loadEasy(true)', c).then(() => c);
 };
 const SUP = {

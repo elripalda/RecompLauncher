@@ -16,6 +16,7 @@
 
 use crate::play_host::Game;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The programs a game started, from its first one on.
 pub struct Tree {
@@ -81,6 +82,95 @@ impl Tree {
     pub fn runs_on(&self) -> bool {
         false
     }
+}
+
+/// Whether the game's own program ran under the launch options' wrapper (gamescope, gamemoderun,
+/// mangohud...). A wrapper that fails before it runs the game ends with its own code, and that code
+/// was taken for the game's: the game's Troubleshoot box and a crash for a game that never ran.
+/// Linux only, where these wrappers are; elsewhere the game's code is reported as before.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub struct GameSeen {
+    seen: AtomicBool,
+    over: AtomicBool,
+    group: i32,
+    names: Vec<String>,
+    wrapper: String,
+}
+
+/// How often the game's group is looked at, and how long. A wrapper that still runs after a minute
+/// without the game seen is taken as running it (a game whose program name couldn't be matched).
+#[cfg(target_os = "linux")]
+const SEEN_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
+#[cfg(target_os = "linux")]
+const SEEN_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+impl GameSeen {
+    /// Starts looking in the game's group for its own program, by `names` (see `is_program`).
+    #[cfg(target_os = "linux")]
+    pub fn watch(tree: std::sync::Arc<Tree>, names: Vec<String>, wrapper: String) -> Option<std::sync::Arc<GameSeen>> {
+        let group = tree.group?;
+        let watch = std::sync::Arc::new(GameSeen { seen: AtomicBool::new(false), over: AtomicBool::new(false), group, names, wrapper });
+        let w = watch.clone();
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            while !w.over.load(Ordering::Relaxed) {
+                if started.elapsed() >= SEEN_FOR || w.runs_now() {
+                    w.seen.store(true, Ordering::Relaxed);
+                    return;
+                }
+                std::thread::sleep(SEEN_EVERY);
+            }
+        });
+        Some(watch)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn watch(_tree: std::sync::Arc<Tree>, _names: Vec<String>, _wrapper: String) -> Option<std::sync::Arc<GameSeen>> {
+        None
+    }
+
+    /// Once the wrapper has ended with `code` (a signal's as 128 + its number, as `Game::wait` gives
+    /// it): whether it failed without the game ever running. A wrapper that ends cleanly, or a game
+    /// that ran and then crashed, is reported as the game's.
+    pub fn wrapper_failed(&self, code: Option<i32>) -> bool {
+        self.over.store(true, Ordering::Relaxed);
+        let failed = code.is_some_and(|c| c != 0);
+        if !failed || self.seen.load(Ordering::Relaxed) {
+            return false;
+        }
+        // A game the wrapper started since the last look, still running now that the wrapper has
+        // ended, ran too.
+        !self.runs_now()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn runs_now(&self) -> bool {
+        linux::runs_program(self.group, &self.names, &self.wrapper)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn runs_now(&self) -> bool {
+        false
+    }
+}
+
+/// Whether a running program is the game's own: its file, or the first word it was started with,
+/// carry one of the `names` (the game's program and the file the game is). The second word counts
+/// only when it's the script an interpreter runs (`runs_script`: proton and umu-run are Python
+/// scripts). Never for the `wrapper` itself: gamescope has the game there, Proton's script too,
+/// before it has started it.
+#[cfg(any(target_os = "linux", test))]
+pub fn is_program(names: &[String], wrapper: &str, exe: Option<&Path>, argv: &[String], runs_script: bool) -> bool {
+    let exe = exe.map(|e| e.to_string_lossy().into_owned());
+    let is_wrapper = exe.iter().chain(argv.first()).any(|w| program_name(w) == wrapper);
+    let script = argv.get(1).filter(|_| runs_script && !is_wrapper);
+    let mut words = exe.iter().chain(argv.first()).chain(script);
+    words.any(|w| names.iter().any(|n| n == program_name(w)))
+}
+
+/// A program's file name from its path, a Windows path too (what Wine runs).
+pub fn program_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 /// The game's program leads a process group of its own (Linux and macOS), so the whole group can be
@@ -282,6 +372,26 @@ mod linux {
         found.retain(|pid| *pid != me && *pid > 1);
         found
     }
+
+    /// Whether one of the group's programs is the game's own (`is_program`).
+    pub fn runs_program(group: i32, names: &[String], wrapper: &str) -> bool {
+        members(group).into_iter().any(|pid| {
+            let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok();
+            let line = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+            let argv: Vec<String> = line.split(|b| *b == 0).filter(|w| !w.is_empty()).map(|w| String::from_utf8_lossy(w).into_owned()).collect();
+            let runs_script = argv.get(1).is_some_and(|w| is_script(pid, w));
+            super::is_program(names, wrapper, exe.as_deref(), &argv, runs_script)
+        })
+    }
+
+    /// Whether a program's word is a script file ("#!" first), found from where the program runs.
+    fn is_script(pid: i32, word: &str) -> bool {
+        use std::io::Read;
+        let path = std::path::Path::new(&format!("/proc/{pid}/cwd")).join(word);
+        let mut head = [0u8; 2];
+        let read = std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head));
+        read.is_ok() && &head == b"#!"
+    }
 }
 
 #[cfg(test)]
@@ -382,6 +492,132 @@ mod tests {
         assert!(tree.runs_on(), "what it handed off to still runs");
         tree.end();
         until("the sleep ended", || !tree.runs_on()).await;
+    }
+
+    /// The launch options' wrapper in the name tests.
+    const WRAPPER: &str = "gamescope";
+
+    fn names(of: &[&str]) -> Vec<String> {
+        of.iter().map(|n| n.to_string()).collect()
+    }
+
+    fn argv(words: &str) -> Vec<String> {
+        words.split(' ').map(String::from).collect()
+    }
+
+    #[test]
+    fn a_native_game_is_its_own_program() {
+        let exe = Path::new("/home/p/Games/Zelda64Recomp/Zelda64Recompiled");
+        assert!(is_program(&names(&["Zelda64Recompiled"]), WRAPPER, Some(exe), &argv("/home/p/Games/Zelda64Recomp/Zelda64Recompiled"), false));
+    }
+
+    #[test]
+    fn proton_is_found_as_the_script_python_runs() {
+        let found = is_program(&names(&["proton", "Game.exe"]), WRAPPER, Some(Path::new("/usr/bin/python3.13")), &argv("python3 /opt/GE-Proton10/proton run /g/Game.exe"), true);
+        assert!(found);
+    }
+
+    #[test]
+    fn umu_run_is_found_by_its_bare_name() {
+        let found = is_program(&names(&["umu-run", "Game.exe"]), WRAPPER, Some(Path::new("/usr/bin/python3.13")), &argv("/usr/bin/python3 /usr/bin/umu-run /g/Game.exe"), true);
+        assert!(found);
+    }
+
+    #[test]
+    fn flatpak_is_found_as_the_program_it_starts_with() {
+        let found = is_program(&names(&["flatpak", "io.github.Example"]), WRAPPER, Some(Path::new("/usr/bin/flatpak")), &argv("flatpak run io.github.Example"), false);
+        assert!(found);
+    }
+
+    #[test]
+    fn a_game_wine_runs_is_found_by_its_windows_path() {
+        let found = is_program(&names(&["wine", "Game.exe"]), WRAPPER, Some(Path::new("/usr/bin/wine64-preloader")), &argv(r"C:\games\x\Game.exe"), false);
+        assert!(found);
+    }
+
+    #[test]
+    fn a_wrapper_script_is_not_the_game_it_will_run() {
+        let found = is_program(&names(&["Zelda64Recompiled"]), WRAPPER, Some(Path::new("/usr/bin/bash")), &argv("/bin/sh /usr/bin/mangohud /g/Zelda64Recompiled"), true);
+        assert!(!found);
+    }
+
+    #[test]
+    fn gamescope_is_not_the_game_it_will_run() {
+        let found = is_program(&names(&["Zelda64Recompiled"]), WRAPPER, Some(Path::new("/usr/bin/gamescope")), &argv("gamescope -W 1280 -- /g/Zelda64Recompiled"), false);
+        assert!(!found);
+    }
+
+    #[test]
+    fn gamescope_given_the_game_right_after_its_name_is_not_the_game() {
+        let found = is_program(&names(&["Zelda64Recompiled"]), WRAPPER, Some(Path::new("/usr/bin/gamescope")), &argv("gamescope /g/Zelda64Recompiled"), false);
+        assert!(!found);
+    }
+
+    #[test]
+    fn gamescope_given_protons_script_is_not_the_game() {
+        let found = is_program(&names(&["proton", "Game.exe"]), WRAPPER, Some(Path::new("/usr/bin/gamescope")), &argv("gamescope /opt/GE-Proton10/proton run /g/Game.exe"), true);
+        assert!(!found);
+    }
+
+    /// The game behind the wrapper: a second, then code 1.
+    #[cfg(target_os = "linux")]
+    const GAME: &str = "sleep 1; exit 1";
+
+    /// A game's program behind a wrapper, as Play starts it: `wrapper` is the shell script the
+    /// wrapper runs, with the game's program (a link to the shell) as $0, which runs `GAME`.
+    /// Whether the launcher says the wrapper failed.
+    #[cfg(target_os = "linux")]
+    async fn wrapper_failed(wrapper: &str) -> bool {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("rl-wrapper-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let game = dir.join("stand-in-game");
+        // A link to the shell, not a script written here: a file just written can be "busy" for a
+        // moment to a program another test starts meanwhile.
+        std::os::unix::fs::symlink("/bin/sh", &game).unwrap();
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.args(["-c", wrapper]).arg(&game).kill_on_drop(true);
+        lead_own_group(&mut cmd);
+        let mut game_run = Game::Own(cmd.spawn().unwrap());
+        let tree = std::sync::Arc::new(Tree::of(&game_run, true));
+        let seen = GameSeen::watch(tree.clone(), names(&["stand-in-game"]), "sh".into()).unwrap();
+        let code = game_run.wait().await;
+        let failed = seen.wrapper_failed(code);
+        // A game the wrapper left running.
+        tree.end();
+        let _ = std::fs::remove_dir_all(&dir);
+        failed
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_wrapper_that_fails_before_the_game_is_said_to_have_failed() {
+        assert!(wrapper_failed("sleep 0.5; exit 1").await);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_game_a_wrapper_turned_into_that_crashed_is_the_games_crash() {
+        assert!(!wrapper_failed(&format!("exec \"$0\" -c \"{GAME}\"")).await);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_game_still_running_when_its_wrapper_failed_is_not_the_wrappers_failure() {
+        assert!(!wrapper_failed(&format!("\"$0\" -c \"{GAME}\" & sleep 0.1; exit 1")).await);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_game_a_wrapper_started_that_crashed_is_the_games_crash() {
+        assert!(!wrapper_failed(&format!("\"$0\" -c \"{GAME}\"; exit 1")).await);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_wrapper_that_ends_cleanly_without_the_game_is_not_a_failure() {
+        assert!(!wrapper_failed("exit 0").await);
     }
 
     #[cfg(unix)]

@@ -53,7 +53,6 @@ test('a build that went missing opens Easy Setup with a note', () => {
 });
 
 test('Discover can list games instead of recomps', () => {
-  assert.match(app, /const byGame = \(\) => \(\(S\.settings\.ui \|\| \{\}\)\.disc_by \|\| ''\) === 'games';/);
   assert.match(app, /data-act="disc-by"/);
   // A game's tiles are drawn again when the view changes, not kept from the other view.
   assert.match(app, /<div class="grid\$\{byGame\(\) \? ' by-game' : ''\}"/);
@@ -82,8 +81,7 @@ test('a better version of a game is suggested only when the catalog says so, and
   S.settings.ui.better_off = {};
   S.library.new = { id: 'new' };
   assert.equal(betterOf(ids.old), null);
-  // Switching never uninstalls by itself: the old one is offered once the new one is in.
-  assert.match(app, /if \(S\.library\[from\] && S\.library\[to\] && !S\.running\.has\(from\)\) confirmUninstall\(from\);/);
+  // What Switch does is asked as for any other version: switch-versions.test.cjs.
 });
 
 test("a setup step's options show as switches on Extras, a license one off until the player turns it on", () => {

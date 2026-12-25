@@ -223,7 +223,12 @@ test('without the desktop\'s controller handling, up and down still scroll a dia
 });
 
 test('Big Picture picks a build with the controller, in a sheet of its own', () => {
-  assert.match(tvJs, /window\.tvPickBuild = \(id, builds, current, go\) => \{/);
+  const c = vm.createContext({ window: {}, TV: { on: true }, draw: () => {}, t: (x) => x, esc: String, picked: [] });
+  c.sheet = (title, items) => { c.items = items; };
+  vm.runInContext(tvJs.match(/^  window\.tvPickBuild = [^]*?^  };/m)[0], c);
+  c.window.tvPickBuild('Which?', '', [{ system: 'linux' }, { system: 'windows' }], (system) => c.picked.push(system));
+  c.items.slice(0, 2).forEach((item) => item.run());
+  assert.deepEqual(c.picked, ['linux', 'windows']);
 });
 
 test('every Big Picture hook the desktop asks for is there in tv.js', () => {

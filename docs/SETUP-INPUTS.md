@@ -48,8 +48,8 @@ only, and leaves every check to the project.
 
 The shared types stay closed: `wiiu.common-key` and `nvidia.dlss`. The runtime and JSON schema use
 a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (maintainer's
-decision, 2026-12-02): they're a file input per game. `switch.prod-keys` and `switch.title-keys`
-are still read in older files, as that file input (see below), but new files shouldn't write them.
+decision, 2026-12-02): they're a file input per game. The schema no longer accepts
+`switch.prod-keys` and `switch.title-keys` ([older files](#keys-only-for-xcinsp-never-inferred-from-the-extension)).
 Emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
 shared type, or any other automatic download, requires a separate explicit user/maintainer
 decision; research notes are not authorization to implement their other findings.
@@ -60,8 +60,15 @@ shared type the launcher downloads itself, from NVIDIA's own GitHub. No other NV
 
 **Multidisc content hashing is deferred.** The launcher checks that the declared files/folders
 exist and match their accepted format, and refuses assigning the same path to two named slots.
-It does not identify a renamed disc, prove that Disc 2 is really Disc 2, verify regions/revisions,
-or mark a multidisc set as a verified dump. Labels come from the manifest and the player's choices.
+Where the disc image says which disc it is, the launcher reads that number and puts each disc in
+the box with the same number (`disc1` to `discN`): an Xbox 360 disc's `default.xex` (its disc
+number and disc count) and a GameCube disc's header (byte 6, counted from 0). Easy Setup fills
+each box with the disc found for it, and turns away a disc picked for another disc's box ("This
+is Disc 4. This box needs Disc 1."). All discs of such a set share one game ID, so the number is
+what tells them apart. A disc that doesn't say its number (PlayStation discs, which have an ID
+per disc instead) is checked by its `check` as before. Nothing in `recomplauncher.json` changes
+for this. The launcher still doesn't verify regions/revisions, or mark a multidisc set as a
+verified dump. Labels come from the manifest and the player's choices.
 The project's prepare program must perform its own content validation. An input with `dumps` is
 read whole and compared by CRC32 (see below); nothing else is.
 
@@ -103,11 +110,15 @@ This is an illustrative integration: use arguments that the actual project suppo
 - A key is a file the player picks for this game, kept in that game's `setup_inputs` like any
   other pick. Another game that needs keys asks for them again: nothing is kept or reused across
   games. If the file is moved or deleted, it's asked for again.
+- If your recomp can read `.nsz` and `.xcz` (compressed NSP and XCI), add them to the same format:
+  `"extensions": ["xci", "nsp", "xcz", "nsz"]`. A game that lists only `xci` and `nsp` isn't offered
+  them.
 - An input no format's `requires` names is always shown.
 - File extension rules must not overlap.
-- **Older files:** `{"role": "key", "shared": "switch.prod-keys"}` (or `"switch.title-keys"`) is
-  still read, as exactly this input: a `.keys` file picked for that game, which `requires` can
-  name. Nothing is kept for every game any more. New files write the form above, not `shared`.
+- **Older files:** the schema no longer accepts `{"role": "key", "shared": "switch.prod-keys"}`
+  (or `"switch.title-keys"`). Launchers still read it in files that are out already, as exactly
+  this input: a `.keys` file picked for that game, which `requires` can name. Change it to the
+  form above in your next release.
 
 The NSP container's name/extension does not establish encryption state. `prod.keys` is a keyset,
 not a universal guarantee of successful decryption. Some packages need title rights from a ticket
@@ -168,10 +179,11 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
   "inputs": [
     {
       "id": "game",
-      "label": "Your game (.xci, .nsp or .nup)",
+      "label": "Your game (.nup, or .xci/.nsp with keys)",
       "formats": [
+        {"type": "file", "extensions": ["nup"]},
         {"type": "file", "extensions": ["xci"], "requires": ["keys"]},
-        {"type": "file", "extensions": ["nsp", "nup"], "requires": ["keys", "firmware"]}
+        {"type": "file", "extensions": ["nsp"], "requires": ["keys", "firmware"]}
       ]
     },
     {"id": "keys", "label": "prod.keys from your own Nintendo Switch", "role": "key",
@@ -179,7 +191,7 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
     {
       "id": "firmware",
       "label": "Your Switch's firmware folder",
-      "help": "The folder of .nca files you dumped from your own console. An XCI doesn't need it.",
+      "help": "The folder of .nca files you dumped from your own console. Only an NSP needs it.",
       "role": "other",
       "formats": [{"type": "folder"}]
     }
@@ -199,8 +211,9 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
   own formats can name `requires`, like any input's. It isn't a shared type: it's kept for this
   game only.
 - **Shown only when needed:** a format's [`requires`](#requires-an-input-shown-only-for-some-files)
-  can name it. Above, the firmware row shows only while an NSP or a NUP is picked (in the box too,
-  before Set Up); with an XCI it isn't asked for and `--firmware=...` is left out. Launchers from
+  can name it. Above, the firmware row shows only while an NSP is picked (in the box too,
+  before Set Up); with an XCI or a `.nup` it isn't asked for and `--firmware=...` is left out. A
+  `.nup` needs no keys either, so it asks for nothing more. Launchers from
   before role `other` refuse a file with a required one, and one that names an optional one in
   `requires`.
 - A required one holds Set Up until it's chosen; an optional one (`"optional": true`) sits in
@@ -229,7 +242,10 @@ exit 1
 
 `<id>` is the input's id, the rest of the line the reason, in words a player can act on. Easy
 Setup goes back to that row, marks it wrong with your reason (a plain one when you give none),
-keeps every other pick, and lets the player choose again. It works for any input the player picks
+keeps every other pick, and lets the player choose again. The refused file leaves the row: setup
+waits until the player chooses another, or removes it when the input is optional. The row already
+names the refused file (its whole path on hover), so the reason needn't repeat the path; say what
+the file is and which one to choose instead. It works for any input the player picks
 (the copy, a disc, DLC, an update or role `other`), never for a shared key. Without the line, or
 with an id the manifest doesn't have, the failure shows as any other: the step's last lines. A
 step that exits with 0 is set up, whatever it printed.
@@ -290,8 +306,12 @@ options `game` had, so anything `game` did, an input does too:
 - `check` (`file`, `iso9660`, `xdvdfs`, `nup_build_id`, `ids`): checked when the player picks it;
   another game's copy is refused with a plain reason. Never again on Play.
 - `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup; any other
-  is checked by its shape and `check` only. Launcher Support's Verified Copies counts `dumps`,
-  `check.ids`, `check.nup_build_id` or `check.n64_id` on the game input (or the first disc); a
+  is checked by its shape and `check` only. A `.cue`, `.gdi` or `.m3u` copy is read through its
+  data tracks, in disc order: `size` and `crc32` are theirs (Redump's values for a disc with one
+  data track, kept as one `.bin` per track). When data and music share one `.bin`, the whole file
+  counts, so give such a copy an entry of its own
+  ([`dumps`](DEVELOPERS.md#dumps-known-good-copies)). Launcher Support's Verified Copies counts `dumps`,
+  `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the game input (or the first disc); a
   `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
   [IDs for each console](DEVELOPERS.md#ids-for-each-console).
 - `into` and `name`: placed in that folder of your release before each start (links, or a copy on
@@ -300,6 +320,23 @@ options `game` had, so anything `game` did, an input does too:
 - `extract`: a disc image unpacked on setup into `into` (or `game-files`): `xdvdfs` (Xbox, Xbox
   360) or `iso9660` (PS2, PSP).
 - With role `update`, `sha256` (the one known file) or `name` checks the file when it's picked.
+
+For an installed Mac game, give the game input one folder format and a list of its bundle IDs.
+The player can pick the `.app` or the folder directly containing it, when only one app matches:
+
+```json
+{
+  "id": "game",
+  "role": "game",
+  "label": "Your installed Mac game",
+  "formats": [{"type": "folder"}],
+  "check": {"mac_bundle_ids": ["com.example.macgame"]}
+}
+```
+
+The check reads `CFBundleIdentifier` from `Contents/Info.plist` inside the app. It requires an
+exact, case-sensitive match. The project still checks versions, executable architecture and data
+files it needs in its own setup or start program.
 
 A field the launcher doesn't know is ignored, so an input written for a newer launcher still reads.
 
