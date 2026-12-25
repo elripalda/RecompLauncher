@@ -78,7 +78,7 @@ discord-rich-presence = "1"
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 # Controllers. SDL 3 is built from source and linked in, with only its joystick and HIDAPI parts:
 # no SDL library to ship, and nothing needed on the player's system.
-sdl3-sys = { version = "=0.7.2", default-features = false, features = ["build-from-source-static", "no-default-subsystems", "sdl-joystick", "sdl-hidapi", "sdl-unix-console-build"] }
+sdl3-sys = { version = "=0.7.4", default-features = false, features = ["build-from-source-static", "no-default-subsystems", "sdl-joystick", "sdl-hidapi", "sdl-unix-console-build"] }
 
 [dev-dependencies]
 # DwarFS AppImages for appimage.rs's tests (never part of the launcher itself).
