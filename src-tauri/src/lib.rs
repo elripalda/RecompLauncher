@@ -7084,7 +7084,13 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             std::thread::sleep(std::time::Duration::from_millis(150));
             read(&mut said, &mut too_long, &mut heard);
             if unbuilt {
-                let appeared = done_within(pr, install, done_grace, stopped, &mut || read(&mut said, &mut too_long, &mut heard))?;
+                let appeared = done_within(pr, install, done_grace, stopped, &mut || read(&mut said, &mut too_long, &mut heard));
+                // Cancelled in that wait: a Windows program out of the step's group may still build.
+                #[cfg(target_os = "linux")]
+                if let (Err(_), Some(mark)) = (&appeared, run_mark.clone()) {
+                    setup_stop::end(mark, child);
+                }
+                let appeared = appeared?;
                 if appeared {
                     return Ok(());
                 }
@@ -19820,6 +19826,20 @@ mod prepare_env_tests {
         assert_eq!([made, ran, closed], [true, false, true]);
     }
 
+    /// Its first program ended well and left another one building, which the launcher doesn't see.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_step_cancelled_while_its_files_are_waited_for_ends_its_builder() {
+        let builder = "setsid ./program.exe -c 'while [ -e umu-run ]; do echo x >> own; sleep 0.05; done' &";
+        let dir = cancelled_step("waited", &format!("{builder} setsid sh -c 'sleep 1; touch stop' & touch closed; exit 0"));
+        let written = || std::fs::metadata(dir.join("own")).unwrap().len();
+        let before = written();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let after = written();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(before, after, "the builder still writes");
+    }
+
     /// The folder of a Windows setup step that does `step` (shell), stopped once it has made the
     /// file `stop`. Its `wine64` is a shell by the name Wine runs a Windows program under, and
     /// `program.exe` is the same, once the program has its own name.
@@ -19873,7 +19893,8 @@ mod prepare_env_tests {
         let bar = std::cell::RefCell::new(String::new());
         let report = |pct, text: String| bar.borrow_mut().push_str(&format!("{pct} {text}\n"));
         let log = std::fs::File::create(dir.join("log")).unwrap();
-        let pr = step_named(&dir, "setup.exe", "");
+        let mut pr = step_named(&dir, "setup.exe", "");
+        pr.done = vec![dir.join("built.txt").to_string_lossy().to_string()];
         let told = run_prepare(&pr, &dir, None, &[], &report, &|| dir.join("stop").exists(), &|| {}, Some(&log)).unwrap_err();
         // A cancelled step can still be ending, and goes with this process.
         let until = Instant::now() + std::time::Duration::from_secs(5);
