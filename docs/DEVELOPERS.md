@@ -29,25 +29,24 @@ runs is completely set up without a `prepare` step.
 | Launch | Drop in a disc, it's checked and set up, Play starts the game directly | `inputs` and `start` |
 | Settings | Your video and gameplay settings on the game's page and in Big Picture mode | `config` and `settings` |
 | Preparation | Your own setup step that runs once before Play | `prepare` |
-| Verification | A "verified" badge when the player's copy matches a known good dump, and Verified Copies in Launcher Support when the check tells which copy it is | `dumps` for the badge; `dumps`, `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the `game` input for Verified Copies ([IDs for each console](#ids-for-each-console)) |
+| Verification | A "verified" badge when the player's copy matches a known good dump, and another game's copy refused | `dumps` for the badge; `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the `game` input for the right copy ([IDs for each console](#ids-for-each-console)) |
 
 The rule: use `start` to pass inputs the game reads when it starts. Add `prepare` only when your
 game has separate work to do before Play, like importing assets or recompiling from the player's
 dump. Verification works with either.
 
-Game pages have a Launcher Support box. Each feature in it is marked as coming from your own
-`recomplauncher.json`, from RecompLauncher, or not there yet. Only the file in your release counts
+Game pages have a Launcher Support box with four rows: Easy Setup (`start` and the player's copy),
+Straight to Game ([`"opens": "game"`](#opens-what-play-opens)), Game Settings (`settings`) and Cloud
+Saves (`saves`). When all four come from your own file, the box says Full Support.
+
+Each row is marked as coming from your own `recomplauncher.json`, from RecompLauncher, or not there
+yet. Only the file in your release counts
 (see [Where the file goes](#where-the-file-goes)): one that is only in your repo doesn't reach
 players, on any host. Only what the launcher can use counts: a file that
-doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
+doesn't fit the format is skipped whole (the box says the launcher can't read it), and Easy Setup
 needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
 isn't a shared type, never one without `start` (the cases are in
-[easy-setup-cases.json](easy-setup-cases.json), which the launcher tests against), and Verified
-Copies needs a check that tells which copy it is on the player's copy (the input `game`, or the
-first disc): `dumps`, `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids`. A `check.file`, an
-`xdvdfs` or `iso9660` path, or a region alone only says a file is there, so it doesn't count.
-When everything you can control comes from
-your own file, the box says Full Support. A free
+[easy-setup-cases.json](easy-setup-cases.json), which the launcher tests against). A free
 [developer account](https://recomplauncher.com/developers?signup=1) puts the verified tick next to
 your name there.
 
@@ -587,12 +586,13 @@ Which input for which file:
 
 #### IDs for each console
 
-`ids`, `nup_build_id` (a Switch build) or `n64_id` (an N64 cartridge) is what earns your game
-Verified Copies in the Launcher Support box, along with `dumps`. Write the ID as the copy has it; dashes, spaces and
+`ids`, `nup_build_id` (a Switch build) or `n64_id` (an N64 cartridge) tells the launcher which game
+a copy is: it finds the player's copy in their game folders and refuses another game's. A
+`check.file`, an `xdvdfs` or `iso9660` path, or a region alone only says a file is there. Write the ID as the copy has it; dashes, spaces and
 case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
 
 For an installed Mac application, use the exact, case-sensitive `check.mac_bundle_ids` option on a
-[folder input](SETUP-INPUTS.md#checking-placing-and-unpacking-a-file). It also counts for Verified Copies.
+[folder input](SETUP-INPUTS.md#checking-placing-and-unpacking-a-file).
 
 | Console | What to write in `ids` | Example | Where to find it on your copy |
 | --- | --- | --- | --- |
@@ -708,6 +708,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
   Players can set their own variables in their launch options (`NAME=value %command%`); theirs
   come after yours, so a player's value wins. They can also start your game through another program
   (`gamemoderun %command%`); it gets your program, arguments and variables unchanged.
+- `opens`: `"game"` or `"launcher"`, what the player sees first after pressing Play. See
+  [`opens`](#opens-what-play-opens) below.
 
 ```json
 "start": {
@@ -745,6 +747,35 @@ when the mode is `bigpicture`, and show the right button glyphs from the first f
 A game with a `recomplauncher.json` also gets `RECOMPLAUNCHER_DATA`: its `{data}` folder, made
 before it starts (see [Where your game writes](#where-your-game-writes)). Through Proton on Linux
 it's given as Windows names it (`Z:\...`).
+
+#### `opens`: what Play opens
+
+Say what a player sees after pressing Play, once Easy Setup is done: the game itself, or your own
+launcher window first.
+
+```json
+"start": {
+  "program": ["MyRecomp.exe"],
+  "args": ["--play", "--iso", "{input:game}"],
+  "opens": "game"
+}
+```
+
+| When the player presses Play | Write |
+| --- | --- |
+| The game opens | `"opens": "game"` |
+| Your launcher starts the game without showing its window | `"opens": "game"` |
+| The game opens on a title screen or its own settings menu | `"opens": "game"` |
+| Your launcher's window opens, and the player presses Play again | `"opens": "launcher"` |
+| A window opens where the player picks one of several games | `"opens": "launcher"`. Better: give each game its own entry in [`games`](#games-several-games-or-one-game-for-several-consoles), and put the line there |
+
+- **To skip your launcher**, start the game with an option like `--play`, or have your program check
+  for `RECOMPLAUNCHER=1`.
+- **Settings that are only in that window** belong in a menu inside the game, or in
+  [`settings`](#settings-what-the-player-can-change).
+- **RecompLauncher doesn't test the line.** Press Play once and see what opens first.
+- **Without the line, a game can't get Full Support.** `"launcher"` doesn't count for it either.
+- **With a `games` list**, write the line on each game there. The one in `start` isn't read then.
 
 ### Paths
 
@@ -939,8 +970,8 @@ game has its own About on its page.
 
 ```json
 "games": [
-  { "id": "gow2", "name": "Gears of War 2", "args": ["--game=gow2"], "title_id": "4D53082D", "inputs": ["disc2"] },
-  { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "title_id": "4D530906", "inputs": ["disc3"] }
+  { "id": "gow2", "name": "Gears of War 2", "args": ["--game=gow2"], "opens": "game", "title_id": "4D53082D", "inputs": ["disc2"] },
+  { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "opens": "game", "title_id": "4D530906", "inputs": ["disc3"] }
 ]
 ```
 
@@ -1018,6 +1049,10 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   copies and syncs the saves of every game (only the ones that changed get a new copy), so give
   each game its own `saves`. The session's play time counts for the release, not for the tile
   pressed, and no achievements session is opened.
+- `opens`: what Play opens for this game, `"game"` or `"launcher"`, as
+  [`opens` in `start`](#opens-what-play-opens). A game's page goes by its own line. The release's
+  page says the game opens only when every entry says `"game"`, and that your launcher opens first
+  when one says `"launcher"`. A game's editions answer together the same way.
 - `title_id` (Xbox 360): this game's title id. Only its own unlock file, `<title_id>.toml`, is read.
 - `inputs`: the ids of the setup inputs this game needs. Inputs no game lists are shared by all.
   Easy Setup for a game asks only for its own and the shared ones.

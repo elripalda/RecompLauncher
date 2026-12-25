@@ -1795,7 +1795,12 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
 }
 
 // The part of recomplauncher.json that adds each feature, for the issue a player sends.
-const SUP_KEYS = { easy_setup: '`game` and `start`', settings: '`config` and `settings`', prepare: '`prepare`', verified: '`dumps`, `check.ids` or `check.nup_build_id` on the `game` input (or the first disc)', saves: '`saves`' };
+const SUP_KEYS = {
+  easy_setup: '`game` and `start`',
+  opens: '`"opens": "game"` next to `program` in `start`, or on each entry of `games` if you have that list. It says what players see after pressing Play, and `"game"` is only right when Play goes straight into the game, without your launcher\'s window opening first',
+  settings: '`config` and `settings`',
+  saves: '`saves`',
+};
 // The issue's text, in English for the developer: the one ask, then the links that do the work.
 function supportIssue(ask) {
   const lines = ['Hi! I play this through RecompLauncher.', ''];
@@ -1845,20 +1850,20 @@ function supportSource(a, core, sup) {
   return '';
 }
 // Each feature's state, as the core says (game_support): 'p' the project's own
-// file, 'l' RecompLauncher (our profile, or a part it fills in), '' nobody yet, 'na' a setup step
-// the project's own file leaves out (not needed, so not shown). Save folders the catalog names
-// itself are RecompLauncher's too. Verified Copies is only the core's answer: the catalog's
-// copy_ids help the game scanner, but don't count as a copy check (#914).
-function supportStates(a, core, source) {
-  const own = source === 'own';
+// file, 'l' RecompLauncher (our profile, or a part it fills in), '' nobody yet. Save folders the
+// catalog names itself are RecompLauncher's too. `opens` can also be 'launcher': Play opens the
+// project's own launcher first, which counts as missing.
+function supportStates(a, core) {
   const of = (k) => (core && (core[k] === 'p' || core[k] === 'l') ? core[k] : '');
   const named = (v) => Array.isArray(v) && v.length > 0;
   const or = (k, oursToo) => of(k) || (oursToo ? 'l' : '');
+  // One game of a pack goes by its own line, the release's page by the core's answer for them all.
+  const games = core && a.parent ? core.opens_games : null;
+  const opens = games ? games[a.sub] : core && core.opens;
   return {
     easy_setup: of('easy_setup'),
+    opens: ['p', 'l', 'launcher'].includes(opens) ? opens : '',
     settings: of('settings'),
-    prepare: of('prepare') || (own ? 'na' : ''),
-    verified: of('verified'),
     saves: or('saves', named(a.saves)),
   };
 }
@@ -1866,13 +1871,11 @@ function supportStates(a, core, source) {
 // recomp, and whether the project's own recomplauncher.json or RecompLauncher makes each part work.
 // Only the core's answer (supOf): the window never works it out from the files itself.
 const SUP_TIP = {
-  p: N_('From the project: its own recomplauncher.json sets this up.'),
-  l: N_('From RecompLauncher: the launcher does this for the game.'),
-  '': N_('Not yet: neither the project nor RecompLauncher does this.'),
-  players: N_('From players: handheld players say it runs well.'),
-  unrated: N_('Not yet: no handheld player has rated it.'),
+  p: N_('Set up by the developer.'),
+  l: N_('Set up by RecompLauncher.'),
+  '': N_('This game doesn\'t have it yet.'),
 };
-const SUP_FULL_TIP = N_('Full Support: everything RecompLauncher can do here is set up by the project\'s own file. The handheld rating comes from players, so it doesn\'t count.');
+const SUP_FULL_TIP = N_('Works fully with RecompLauncher, set up by the developer.');
 const SUP_GIT = '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-10.5 5.6"/>';
 // The Ask box, most important first: no file that reaches players, a feature nobody does, features
 // we fill in for them, then only the verification. Null when there's nothing to ask.
@@ -1882,19 +1885,17 @@ function supportAsk(a, source, rows) {
   const d = devOf(a);
   const verified = !!(d && d.verified);
   const who = (d && d.name) || a.author || repoOwner(a);
-  // The handheld rating is up to players, and a step that isn't needed isn't asked for.
-  const asked = rows.filter((r) => r.k !== 'hh' && r.s !== 'na');
-  const gaps = asked.filter((r) => r.s === '');
-  const filled = asked.filter((r) => r.s === 'l');
+  // Play opening the project's launcher first is as much a gap as no line at all.
+  const gaps = rows.filter((r) => r.s === '' || r.s === 'launcher');
+  const filled = rows.filter((r) => r.s === 'l');
   const base = { verified, todo: [...gaps, ...filled] };
-  if (source === 'repo') return { ...base, kind: 'repo', text: verified ? tf('{who}\'s repo has a setup file, but their releases don\'t include it yet. Ask them to add it to their next release.', { who }) : tf('{who}\'s repo has a setup file, but their releases don\'t include it yet. Ask them to add it to their next release, and to sign up as a developer and verify.', { who }) };
+  if (source === 'repo') return { ...base, kind: 'repo', text: t('The developer has this ready, but not in a release yet.') };
   // Not read yet: nothing is known to be missing, so there's nothing to ask for.
   if (source === 'unchecked') return null;
-  if (source !== 'own') return { ...base, kind: 'none', text: verified ? t('Ask the developer to add RecompLauncher support.') : t('Ask the developer to add RecompLauncher support, and to sign up as a developer and verify.') };
-  if (gaps.length) return { ...base, kind: 'gaps', text: verified ? t('Is a feature missing? Ask the developer to add it.') : t('Is a feature missing? Ask the developer to add it, and to sign up as a developer and verify.') };
-  const features = listOf(filled.map((r) => t(r.name)));
-  if (filled.length) return { ...base, kind: 'ours', text: verified ? tf('RecompLauncher fills in {features} for this game. Ask the developer to add this to their own file for Full Support.', { features }) : tf('RecompLauncher fills in {features} for this game. Ask the developer to add this to their own file for Full Support, and to sign up as a developer and verify.', { features }) };
-  if (!verified) return { ...base, kind: 'verify', text: tf('{who} ships their own setup file. Ask them to sign up as a developer and verify, so their name gets the tick.', { who }) };
+  if (source !== 'own') return { ...base, kind: 'none', text: t('Want RecompLauncher to set this game up for you?') };
+  if (gaps.length) return { ...base, kind: 'gaps', text: t('Want the missing features too?') };
+  if (filled.length) return { ...base, kind: 'ours', text: t('RecompLauncher filled in a part. The developer can add it for Full Support.') };
+  if (!verified) return { ...base, kind: 'verify', text: tf('{who} isn\'t verified yet. Signing up gives their name the tick.', { who }) };
   return null;
 }
 // "A, B and C" in the player's language.
@@ -1922,45 +1923,74 @@ function supportCard(a) {
   if (core && core.problem) return supportProblemCard(a, String(core.problem));
   const sup = a.support && typeof a.support === 'object' ? a.support : null;
   const source = supportSource(a, core, sup);
-  const st = supportStates(a, core, source);
-  const hh = a.handheld && a.handheld.ok;
-  const devices = hh ? (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') : '';
+  const st = supportStates(a, core);
   // Backups need someone to say where the game saves. Nothing is guessed, so with neither the
   // project's file nor ours naming a folder, the player picks it on the Saves tab.
-  const savesLine = st.saves === 'p' ? t('The recomp tells the launcher exactly where it saves.') : st.saves ? t('RecompLauncher knows where it saves.') : t('Where it saves isn\'t known yet. You can pick the folder on its Saves tab.');
+  const savesLine = st.saves ? t('Your saves follow you to your other PCs and handhelds.') : t('RecompLauncher doesn\'t know where this game saves yet. Pick the folder on its Saves tab to use cloud saves.');
   const rows = [
-    { k: 'easy_setup', name: N_('Easy Setup'), line: t('Pick your copy and the launcher sets it up.'), s: st.easy_setup, icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>' },
-    { k: 'settings', name: N_('Game Settings'), line: t('Change the game\'s own settings from its page.'), s: st.settings, icon: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>' },
-    { k: 'prepare', name: N_('Full Setup Step'), line: t('The recomp\'s own setup step, run for you.'), s: st.prepare, icon: '<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-3-1-1-3z"/>' },
-    { k: 'verified', name: N_('Verified Copies'), line: t('Shows when your copy matches a known good one.'), s: st.verified, icon: '<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/>' },
+    { k: 'easy_setup', name: N_('Easy Setup'), line: t('Pick your copy of the game and RecompLauncher sets it up for you.'), s: st.easy_setup, icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>' },
+    { k: 'opens', name: N_('Straight to Game'), line: st.opens === 'launcher' ? t('Play opens the project\'s own launcher first. You start the game from there.') : t('Press Play and you\'re in the game. No other launcher opens first.'), s: st.opens, icon: '<path d="M13 3 5 13.5h6L10.5 21 19 10.5h-6z"/>' },
+    { k: 'settings', name: N_('Game Settings'), line: t('Change resolution, frame rate and more in RecompLauncher, before you press Play.'), s: st.settings, icon: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>' },
     { k: 'saves', name: N_('Cloud Saves'), line: savesLine, s: st.saves, icon: '<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4 4 0 0 1 0 9.5z"/>' },
-    { k: 'hh', name: N_('Handheld Rating'), line: hh ? tf('Handheld players say it runs well: {devices}', { devices: devices || t('several players') }) : t('From handheld players\' reviews. None yet.'), s: hh ? 'players' : '', icon: '<rect x="2.5" y="7" width="19" height="10" rx="3"/><path d="M7 10.5v3M5.5 12h3M16 11h.01M18 13h.01"/>' },
   ];
-  // A setup step the project's own file leaves out isn't needed: not shown, and not counted.
-  const shown = rows.filter((r) => r.s !== 'na');
-  const n = shown.filter((r) => r.s).length;
-  // Full Support: every feature the project controls comes from its own file. The handheld rating
-  // is up to players, so it doesn't count.
-  const full = source === 'own' && shown.every((r) => r.k === 'hh' || r.s === 'p');
+  const n = rows.filter((r) => r.s && r.s !== 'launcher').length;
+  // Full Support: all of it comes from the project's own file.
+  const full = source === 'own' && rows.every((r) => r.s === 'p');
   const ask = supportAsk(a, source, rows);
   const svg = (d, cls) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const markOf = (r) => {
     if (r.s === 'p') return '<svg class="sup-m sup-p" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m7.5 12.3 3 3 6-6.3"/></svg>';
     if (r.s === 'l') return '<img class="sup-m sup-l" src="img/mark.svg" alt="">';
-    if (r.s === 'players') return svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'sup-ok');
+    if (r.s === 'launcher') return '<svg class="sup-m sup-w" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v5.5M12 16.9v.01"/></svg>';
     return svg('<path d="M7 12h10"/>', 'sup-no');
   };
-  const tipOf = (r) => (r.k === 'hh' ? t(r.s ? SUP_TIP.players : SUP_TIP.unrated) : t(SUP_TIP[r.s]));
-  const row = (r) => `<div class="sup-row${r.s ? ' on st-' + r.s : ''}"><span class="sup-ib">${svg(r.icon, 'sup-i')}</span><span class="sup-k"><b>${esc(t(r.name))}</b><span>${esc(r.line)}</span></span><span class="sup-st" role="img" data-tip="${esc(tipOf(r))}" aria-label="${esc(tipOf(r))}">${markOf(r)}</span></div>`;
+  // The tooltip's second line says who set it up; the launcher window's own line says it all.
+  const row = (r) => {
+    const name = t(r.name), who = SUP_TIP[r.s] ? t(SUP_TIP[r.s]) : '';
+    const label = `${name}: ${r.line}${who ? ' ' + who : ''}`;
+    const tip = `<span class="sup-tip" aria-hidden="true"><span>${esc(r.line)}</span>${who ? `<span>${esc(who)}</span>` : ''}</span>`;
+    return `<div class="sup-row${r.s ? ' on st-' + r.s : ''}" role="listitem" tabindex="0" aria-label="${esc(label)}"><span class="sup-ib">${svg(r.icon, 'sup-i')}</span><b class="sup-k">${esc(name)}</b><span class="sup-st">${markOf(r)}</span>${tip}</div>`;
+  };
   // Where the setup comes from, and who made the game (with the tick when they're verified).
-  const ourSetup = ['easy_setup', 'settings', 'prepare', 'verified'].some((k) => st[k] === 'l');
+  const ourSetup = ['easy_setup', 'settings'].some((k) => st[k] === 'l');
   const chip = source === 'own' ? ['own', svg(SUP_GIT, 'sup-ci'), t('From the project')] : source === 'repo' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the repo, not in a release yet')] : source === 'unchecked' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the release, read once it\'s installed')] : source === 'ours' || ourSetup ? ['ours', '<img class="sup-ci" src="img/mark.svg" alt="">', t('From RecompLauncher')] : ['none', svg('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', 'sup-ci'), t('No support yet')];
-  const badge = full ? `<span class="tag sup-full" data-tip="${esc(t(SUP_FULL_TIP))}">${svg('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor" stroke="none"/>', 'sup-star')}${esc(t('Full Support'))}</span>` : `<span class="tag ${n >= 3 ? 'complete' : 'paused'}" data-raw>${esc(tf('{n} of {total}', { n, total: shown.length }))}</span>`;
-  const askBox = ask ? `<div class="sup-ask"><p>${esc(ask.text)}</p><button type="button" class="btn main" data-act="url" data-url="${esc(askSupportUrl(a, ask))}">${esc(ask.kind === 'verify' ? t('Ask to Verify') : t('Ask the Developer'))}</button></div>` : '';
+  const badge = full ? `<span class="tag sup-full" role="img" tabindex="0" aria-label="${esc(`${t('Full Support')}: ${t(SUP_FULL_TIP)}`)}" data-tip="${esc(t(SUP_FULL_TIP))}">${svg('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor" stroke="none"/>', 'sup-star')}${esc(t('Full Support'))}</span>` : `<span class="tag ${n >= 3 ? 'complete' : 'paused'}" data-raw>${esc(tf('{n} of {total}', { n, total: rows.length }))}</span>`;
+  const askBox = ask ? `<div class="sup-ask sup-want"><p>${esc(ask.text)}</p><button type="button" class="btn" data-act="url" data-url="${esc(askSupportUrl(a, ask))}">${esc(ask.kind === 'verify' ? t('Ask to Verify') : t('Ask the Developer'))}</button></div>` : '';
   return `<div class="card sup-card"><div class="card-h sup-h"><h3>${esc(t('Launcher Support'))}</h3>${badge}</div>
     <div class="sup-src"><span class="sup-chip sup-${chip[0]}">${chip[1]}${esc(chip[2])}</span>${byDev(a)}</div>
-    <div class="sup-list">${shown.map(row).join('')}</div>
+    <div class="sup-list" role="list">${rows.map(row).join('')}</div>
     ${askBox}</div>`;
+}
+// A row's tooltip sits above it, or below when the top bar would cover it. Set in its own style,
+// which a redraw of the page keeps.
+function placeSupTip(row) {
+  const tip = $('.sup-tip', row);
+  tip.style.top = tip.style.bottom = '';
+  const covered = tip.getBoundingClientRect().top < $('.topbar').getBoundingClientRect().bottom;
+  if (!covered) return;
+  tip.style.top = 'calc(100% + 4px)';
+  tip.style.bottom = 'auto';
+}
+for (const ev of ['mouseover', 'focusin']) {
+  document.addEventListener(ev, (e) => {
+    const row = e.target.closest && e.target.closest('.sup-row');
+    if (row) placeSupTip(row);
+  });
+}
+// Scrolling can take a focused row up to the top bar, tooltip and all.
+document.addEventListener('scroll', () => {
+  const row = document.activeElement;
+  if (row && row.classList.contains('sup-row')) placeSupTip(row);
+}, true);
+// A shine runs over Full Support once when a game's page opens. The page remembers it did: a redraw
+// keeps the page's element, so it doesn't run again, and opening a page makes a new one. Not a CSS
+// animation, which would start over whenever a redraw moves or replaces the badge.
+function shineSupport() {
+  const page = $('.gp'), badge = $('.sup-full');
+  if (!page || !badge || page.supShone === S.arg) return;
+  page.supShone = S.arg;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  badge.animate({ backgroundPosition: ['100% 0, 0 0', '0 0, 0 0'] }, { duration: 1000, delay: 700, easing: 'ease-in-out' });
 }
 
 // The other versions of this game that are installed too.
@@ -4313,6 +4343,7 @@ function refreshGame() {
   paintLooks();
   fitTitles(body);
   layoutShelves(body);
+  shineSupport();
 }
 // Ask for the player's copy: a disc image, or a folder.
 // What the file picker shows for a game's copy: every format its console's games come in, so
@@ -7413,7 +7444,7 @@ function render(keepScroll) {
   stickCheck();
   watchMore();
   reviveSoon(main);
-  if (v === 'game') { paintLooks(); igWatch(); }
+  if (v === 'game') { paintLooks(); igWatch(); shineSupport(); }
   if (v === 'home') sponsWatch();
   if (typing) { const f = $('#' + typing.id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(typing.a, typing.b); } catch (e) { /* fine */ } } }
 }

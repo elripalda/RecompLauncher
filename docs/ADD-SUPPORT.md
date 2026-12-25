@@ -65,6 +65,9 @@ For raw copies, put the file name after
      `"shared": "switch.prod-keys"` / `"switch.title-keys"`: the schema no longer accepts it.
      Launchers still read it in files that are out already; change it in the next release. In
      SETUP-INPUTS.md: "Keys, only for XCI/NSP".
+   - **Play goes straight into the game.** Have the support skip the project's own launcher window,
+     and set `opens` in `start` (or on each entry of `games`) to what a player sees after pressing
+     Play: `"game"` or `"launcher"`. In DEVELOPERS.md: "`opens`: what Play opens".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
    - Setup step and verification (`prepare`, and `dumps` on the copy's input): a windowless setup step with

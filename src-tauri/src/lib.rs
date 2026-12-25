@@ -2597,7 +2597,9 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
 /// (our profile, turned on for this game by hand). `easy`: Install sets the player's copy up (the one rule, Profile::easy_setup).
 /// `tag`: shown as an Easy Setup game, which needs the project's own file or our profile turned
 /// on by hand, never an older one of ours. Each feature: "p" the project's file, "l" ours (our
-/// profile, or a part ours fills in that the project's file leaves out), "" nobody.
+/// profile, or a part ours fills in that the project's file leaves out), "" nobody. `opens` can
+/// also be "launcher": Play opens the project's own launcher window first. With a `games` list it's
+/// the answer for the release's own page, and `opens_games` has each game's by its id.
 fn support_answer(p: &profile::Profile) -> Value {
     use profile::Origin;
     let from = match p.origin {
@@ -2612,20 +2614,35 @@ fn support_answer(p: &profile::Profile) -> Value {
         (true, true) => "p",
         (true, false) => "l",
     };
-    // The copy's rules: lifted into the main input by profile::find.
-    let game = p.main_copy();
+    let opens = |line: Option<profile::Opens>, part: &str| match line {
+        Some(profile::Opens::Launcher) => "launcher",
+        Some(profile::Opens::Game) => who(part, true),
+        None => "",
+    };
     let easy = p.easy_setup();
-    json!({
+    // The file's own list only: the catalog's has no line to read.
+    let all = games::of(p.games.as_ref(), &Value::Null);
+    let own_page = if all.is_empty() {
+        opens(p.start.as_ref().and_then(|s| s.opens), "start")
+    } else {
+        let lines: Vec<_> = all.iter().map(|g| g.opens).collect();
+        opens(profile::Opens::of_all(&lines), "games")
+    };
+    let mut answer = json!({
         "from": from,
         "easy": easy,
         "tag": easy && (p.origin.project() || p.origin == Origin::Ours),
         "ours": p.ours_parts,
         "easy_setup": who("start", easy),
         "settings": who("settings", !p.settings.is_empty()),
-        "prepare": who("prepare", p.prepare.is_some()),
-        "verified": who("game", game.is_some_and(|g| g.knows_the_copy())),
         "saves": who("saves", !p.saves.is_empty()),
-    })
+        "opens": own_page,
+    });
+    if !all.is_empty() {
+        let by_id: HashMap<&str, &str> = all.iter().map(|g| (g.id.as_str(), opens(games::opens(&all, games::lead(g)), "games"))).collect();
+        answer["opens_games"] = json!(by_id);
+    }
+    answer
 }
 
 // ---------- the launcher's own file browser ----------
@@ -15543,73 +15560,141 @@ mod tests {
     fn launcher_support_counts_every_feature_of_a_complete_file() {
         let mut file = unreadable_like_mtf();
         file["config"][0]["file"] = serde_json::json!([{ "path": "{install}/mtf.ini" }]);
-        file["game"]["dumps"] = serde_json::json!([{ "name": "USA", "crc32": "1234abcd" }]);
+        file["start"]["opens"] = "game".into();
         let dir = folder_with_file("complete", file);
         let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null, false).unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!((found["from"].as_str(), found["easy"].as_bool(), found["tag"].as_bool()), (Some("folder"), Some(true), Some(true)));
-        for k in ["easy_setup", "settings", "prepare", "verified", "saves"] {
+        for k in ["easy_setup", "settings", "saves", "opens"] {
             assert_eq!(found[k], "p", "{k}");
         }
     }
 
-    // Launcher Support's Verified Copies for a project's own file that writes the player's copy as
-    // `inputs`, with no `game` block.
-    fn verified_for(name: &str, mut inputs: serde_json::Value) -> serde_json::Value {
-        for i in inputs.as_array_mut().unwrap() {
-            i["label"] = format!("Your {}", i["id"].as_str().unwrap()).into();
+    // The core's answer for a project's own file with this `start.opens` and these `games`.
+    fn answer_for(opens: serde_json::Value, games: serde_json::Value) -> serde_json::Value {
+        let mut file = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
+        if !opens.is_null() {
+            file["start"]["opens"] = opens;
         }
-        let file = serde_json::json!({ "format": 1, "inputs": inputs, "start": { "program": ["game.exe"] } });
-        let dir = folder_with_file(name, file);
-        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null, false).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
-        assert!(found.get("problem").is_none(), "{found}");
-        found["verified"].clone()
+        if !games.is_null() {
+            file["games"] = games;
+        }
+        let entry = serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": file });
+        super::support_for(None, &entry, false).unwrap()
+    }
+
+    // Two games of one pack, each with its own line (null for none).
+    fn two_games(one: serde_json::Value, two: serde_json::Value) -> serde_json::Value {
+        serde_json::json!([{ "id": "one", "name": "One", "opens": one }, { "id": "two", "name": "Two", "opens": two }])
     }
 
     #[test]
-    fn launcher_support_counts_check_ids_on_the_game_input_as_verified_copies() {
-        // UCMR (#914): an extracted PS4 folder, checked by title id only, written as the input "game".
-        let ids = serde_json::json!({ "file": "eboot.bin", "ids": ["CUSA02320", "CUSA02343"] });
-        let found = verified_for("ucmr", serde_json::json!([
-            { "id": "game", "role": "game", "formats": [{ "type": "folder" }], "check": ids },
-            { "id": "update", "role": "update", "optional": true, "formats": [{ "type": "folder" }], "check": ids, "into": "update" }
-        ]));
-        assert_eq!(found, "p");
+    fn play_opening_the_game_is_the_projects() {
+        let found = answer_for("game".into(), serde_json::Value::Null);
+        assert_eq!(found["opens"], "p");
+        assert!(found.get("opens_games").is_none());
     }
 
     #[test]
-    fn launcher_support_counts_check_ids_on_the_first_disc_as_verified_copies() {
-        // A game on discs only (like reblue): no input named game, the check on every disc.
-        let disc = |n: u32| serde_json::json!({ "id": format!("disc{n}"), "role": "disc", "formats": [{ "type": "file", "extensions": ["chd"] }], "check": { "ids": ["SLUS00001"] } });
-        assert_eq!(verified_for("discs", serde_json::json!([disc(1), disc(2), disc(3)])), "p");
+    fn play_opening_the_projects_launcher_is_said() {
+        assert_eq!(answer_for("launcher".into(), serde_json::Value::Null)["opens"], "launcher");
     }
 
     #[test]
-    fn launcher_support_counts_checks_that_tell_which_copy_it_is_as_verified_copies() {
-        // The exact build (a Switch or Wii U nup_build_id) and an N64 cartridge's game code name the
-        // copy as an id does; a file or path that has to be there, or a region alone, doesn't.
-        let checked = |name: &str, check: serde_json::Value| {
-            verified_for(name, serde_json::json!([{ "id": "game", "role": "game", "formats": [{ "type": "folder" }], "check": check }]))
+    fn a_file_without_opens_says_nothing_about_play() {
+        assert_eq!(answer_for(serde_json::Value::Null, serde_json::Value::Null)["opens"], "");
+    }
+
+    #[test]
+    fn an_opens_this_launcher_does_not_know_is_no_line_and_keeps_the_rest_of_the_file() {
+        for unknown in [serde_json::json!("menu"), serde_json::json!("Game"), serde_json::json!(true), serde_json::json!(["game"])] {
+            let found = answer_for(unknown.clone(), serde_json::Value::Null);
+            assert_eq!((found["opens"].as_str(), found["easy"].as_bool()), (Some(""), Some(true)), "{unknown}");
+        }
+    }
+
+    #[test]
+    fn an_opens_this_launcher_does_not_know_keeps_its_game_in_the_list() {
+        let found = answer_for(serde_json::Value::Null, two_games("menu".into(), "game".into()));
+        assert_eq!(found["opens_games"], serde_json::json!({ "one": "", "two": "p" }));
+    }
+
+    #[test]
+    fn each_game_of_a_pack_goes_by_its_own_line() {
+        let found = answer_for(serde_json::Value::Null, two_games("game".into(), "launcher".into()));
+        assert_eq!(found["opens_games"], serde_json::json!({ "one": "p", "two": "launcher" }));
+    }
+
+    #[test]
+    fn a_pack_opens_the_game_only_when_every_game_says_so() {
+        let pack = |one: serde_json::Value, two: serde_json::Value| answer_for(serde_json::Value::Null, two_games(one, two))["opens"].clone();
+        let none = serde_json::Value::Null;
+        assert_eq!(pack("game".into(), "game".into()), "p");
+        assert_eq!(pack("game".into(), none.clone()), "");
+        assert_eq!(pack("game".into(), "launcher".into()), "launcher");
+        assert_eq!(pack(none.clone(), "launcher".into()), "launcher");
+        assert_eq!(pack(none.clone(), none), "");
+    }
+
+    #[test]
+    fn with_a_games_list_the_line_in_start_does_not_count() {
+        let found = answer_for("game".into(), two_games(serde_json::Value::Null, serde_json::Value::Null));
+        assert_eq!(found["opens"], "");
+        assert_eq!(found["opens_games"], serde_json::json!({ "one": "", "two": "" }));
+    }
+
+    #[test]
+    fn a_games_list_with_one_game_is_no_list_so_start_counts() {
+        let found = answer_for("game".into(), serde_json::json!([{ "id": "one", "name": "One" }]));
+        assert_eq!(found["opens"], "p");
+    }
+
+    #[test]
+    fn the_editions_of_one_game_answer_together() {
+        let editions = |ps4: serde_json::Value| {
+            answer_for(serde_json::Value::Null, serde_json::json!([
+                { "id": "switch", "name": "Some Game", "console": "switch", "opens": "game" },
+                { "id": "ps4", "name": "Some Game", "console": "ps4", "edition_of": "switch", "opens": ps4 }
+            ]))
         };
-        let got: Vec<serde_json::Value> = vec![
-            checked("build", serde_json::json!({ "nup_build_id": "d9ba7db72ffafecd07f5f5535dec05734e59bce1" })),
-            checked("n64", serde_json::json!({ "n64_id": "NSM" })),
-            checked("mac", serde_json::json!({ "mac_bundle_ids": ["com.example.macgame"] })),
-            checked("file", serde_json::json!({ "file": "eboot.bin" })),
-            checked("xdvdfs", serde_json::json!({ "xdvdfs": "default.xex" })),
-            checked("region", serde_json::json!({ "n64_region": "E" })),
-        ];
-        assert_eq!(got, ["p", "p", "p", "", "", ""]);
+        assert_eq!(editions("game".into())["opens"], "p");
+        assert_eq!(editions("launcher".into())["opens"], "launcher");
+        assert_eq!(editions(serde_json::Value::Null)["opens"], "");
     }
 
     #[test]
-    fn launcher_support_does_not_count_a_checked_dlc_beside_an_unchecked_game() {
-        let found = verified_for("dlc-only", serde_json::json!([
-            { "id": "game", "role": "game", "formats": [{ "type": "folder" }] },
-            { "id": "dlc1", "role": "dlc", "optional": true, "formats": [{ "type": "folder" }], "check": { "ids": ["BLUS00001"] } }
+    fn a_packs_game_in_editions_answers_for_all_of_them_and_for_no_other_game() {
+        let found = answer_for(serde_json::Value::Null, serde_json::json!([
+            { "id": "switch", "name": "One", "console": "switch", "opens": "game" },
+            { "id": "ps4", "name": "One", "console": "ps4", "edition_of": "switch", "opens": "launcher" },
+            { "id": "two", "name": "Two", "opens": "game" }
         ]));
-        assert_eq!(found, "");
+        assert_eq!(found["opens_games"], serde_json::json!({ "switch": "launcher", "ps4": "launcher", "two": "p" }));
+    }
+
+    #[test]
+    fn play_opening_the_game_is_ours_when_our_profile_says_it() {
+        let ours = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"], "opens": "game" } });
+        let found = super::support_for(None, &with_ours(serde_json::json!({ "id": "game" }), ours), false).unwrap();
+        assert_eq!(found["opens"], "l");
+    }
+
+    #[test]
+    fn our_profiles_line_does_not_stand_in_for_one_the_projects_start_leaves_out() {
+        let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
+        let ours = serde_json::json!({ "format": 1, "start": { "program": ["game"], "opens": "game" } });
+        let entry = with_ours(serde_json::json!({ "id": "game", "launcher_from": "release", "launcher": theirs }), ours);
+        assert_eq!(super::support_for(None, &entry, false).unwrap()["opens"], "");
+    }
+
+    #[test]
+    fn a_games_list_our_profile_fills_in_is_ours() {
+        let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game"] } });
+        let ours = serde_json::json!({ "format": 1, "games": two_games("game".into(), "game".into()) });
+        let entry = with_ours(serde_json::json!({ "id": "game", "launcher_from": "release", "launcher": theirs }), ours);
+        let found = super::support_for(None, &entry, false).unwrap();
+        assert_eq!(found["opens"], "l");
+        assert_eq!(found["opens_games"], serde_json::json!({ "one": "l", "two": "l" }));
     }
 
     // An installed game in `dir`, at release v1 (the catalog entries below are at v1 too).
