@@ -444,6 +444,11 @@ label, so moving a job to a newer runner does not change them. The workflow alon
   front. A `gamecontrollerdb.txt` in the launcher's data folder (`com.recomplauncher.app` in the
   system's app data folder, or `data` beside the program in portable mode) adds SDL mappings for
   controllers SDL doesn't know.
+- `src-tauri/src/g7_pro.rs` reads the GameSir G7 Pro 8K in its HID mode (USB cable or dongle), which
+  SDL 3.4 has no driver for, and hands it to SDL as a virtual controller. It stays
+  open while a game runs, like other controllers: shared, and never written to. On Linux SDL
+  reads the controller by itself until a game or Steam switches it to its extended reports; from then
+  on this file does, which needs access to the controller's `/dev/hidraw*`.
 - `src-tauri/src/webkit_pads.rs` turns WebKitGTK's own controller reading off in the Linux window, so
   SDL is the only reader (WebKitGTK's could spin a core at 100% after a controller reconnected, #709).
 - `src-tauri/src/media.rs` keeps cover art on disk and copies screenshots to the clipboard.

@@ -9,7 +9,7 @@
 //! SDL runs on one thread of its own, which starts it and makes every SDL call: SDL takes the
 //! thread that starts its events for its main thread.
 
-use crate::{ingame, App};
+use crate::{g7_pro::G7Pro, ingame, App};
 use serde::Serialize;
 use sdl3_sys::everything as sdl;
 use std::collections::{HashMap, HashSet};
@@ -383,7 +383,9 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
         }
         READY.store(true, Ordering::Relaxed);
         let mut reader = Reader::default();
+        let mut g7_pro = G7Pro::default();
         while !STOP.load(Ordering::Relaxed) {
+            g7_pro.update();
             reader.poll(&tx);
             // The controllers plugged in when SDL started are open now (see `core_reads`).
             if !LOOKED.swap(true, Ordering::Relaxed) {
@@ -399,6 +401,7 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
         READY.store(false, Ordering::Relaxed);
         LOOKED.store(false, Ordering::Relaxed);
         reader.close();
+        g7_pro.close();
         // SAFETY: the last SDL call, on SDL's thread.
         unsafe { sdl::SDL_Quit() };
         RUNNING.store(false, Ordering::Relaxed);
@@ -725,6 +728,7 @@ pub fn connected() -> Vec<Pad> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::g7_pro::State;
     use sdl::SDL_GamepadAxis as A;
     use sdl::SDL_GamepadButton as B;
     use sdl::SDL_GamepadButtonLabel as L;
@@ -897,8 +901,53 @@ mod tests {
         unsafe {
             sdl::SDL_CloseJoystick(n);
             assert!(sdl::SDL_DetachVirtualJoystick(nid));
-            sdl::SDL_Quit();
         }
+
+        // A GameSir G7 Pro 8K in HID mode, from its own reports (see g7_pro).
+        let mut g7_pro = G7Pro::default();
+        let report = |low, high, hat| State::read(&[0x01, low, high, hat, 0x80, 0x80, 0x80, 0x80, 0, 0]).unwrap();
+        g7_pro.show(report(0, 0, 0x0F));
+        r.poll(&tx);
+        assert_eq!(connected().iter().map(|p| p.kind).collect::<Vec<_>>(), vec!["xbox"]);
+        rx.try_iter().for_each(drop);
+        g7_pro.show(report(0x11, 0x08, 0));
+        r.poll(&tx);
+        let got: Vec<Ev> = rx.try_iter().collect();
+        assert_eq!(got, vec![Ev::Down("a", "xbox"), Ev::Down("y", "xbox"), Ev::Down("menu", "xbox"), Ev::Down("up", "xbox")]);
+        // Closing lets go of it, with all it held.
+        g7_pro.close();
+        r.poll(&tx);
+        assert!(connected().is_empty(), "{:?}", connected());
+        let got: Vec<Ev> = rx.try_iter().collect();
+        assert!(got.contains(&Ev::Up("a")) && got.contains(&Ev::Up("up")), "{got:?}");
+
+        // Linux has the controller as a gamepad too. SDL reads that one while the reports are plain.
+        let (kernel_id, kernel_pad) = crate::g7_pro::attach().unwrap();
+        g7_pro.show(report(0x01, 0, 0x0F));
+        r.poll(&tx);
+        assert_eq!(connected().len(), 1);
+        rx.try_iter().for_each(drop);
+        // Once a game switched the controller to extended reports, that gamepad says nothing more.
+        let mut extended = [0u8; 37];
+        extended[..3].copy_from_slice(&[0x43, 0xA1, 0xC8]);
+        g7_pro.show(State::read(&extended).unwrap());
+        r.poll(&tx);
+        extended[3] = 0x01;
+        g7_pro.show(State::read(&extended).unwrap());
+        r.poll(&tx);
+        assert!(rx.try_iter().any(|ev| ev == Ev::Down("a", "xbox")));
+        // Back to plain reports: SDL's own reading is enough again.
+        g7_pro.show(report(0, 0, 0x0F));
+        r.poll(&tx);
+        assert_eq!(connected().len(), 1);
+        // SAFETY: opened and attached above, each undone once.
+        unsafe {
+            sdl::SDL_CloseJoystick(kernel_pad);
+            assert!(sdl::SDL_DetachVirtualJoystick(kernel_id));
+        }
+        r.close();
+        // SAFETY: nothing is open any more.
+        unsafe { sdl::SDL_Quit() };
     }
 
     /// Only Windows has the Xbox Wireless Adapter trouble (#496): elsewhere the window keeps

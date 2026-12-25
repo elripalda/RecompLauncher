@@ -57,6 +57,8 @@ pub mod mods;
 pub mod net;
 pub mod nup;
 #[cfg(desktop)]
+mod g7_pro;
+#[cfg(desktop)]
 pub mod pads;
 #[cfg(mobile)]
 #[path = "pads_mobile.rs"]
