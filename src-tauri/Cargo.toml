@@ -87,7 +87,8 @@ dwarfs-enc = { version = "0.1", default-features = false, features = ["zstd"] }
 [target.'cfg(windows)'.dependencies]
 # On Windows SDL is built without the C runtime (as SDL's own releases are): its CMake would
 # otherwise pick the DLL runtime, mixing it with the static one release builds use.
-sdl3-sys = { version = "=0.7.2", default-features = false, features = ["no-sdl-libc"] }
+# The exact version is pinned only above: Dependabot raises just one of two equal pins.
+sdl3-sys = { version = "0.7", default-features = false, features = ["no-sdl-libc"] }
 xcap = { version = "0.9", features = ["image", "wgc"] }
 webview2-com = "0.39"
 windows-core = "0.62"
