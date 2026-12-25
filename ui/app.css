@@ -2240,7 +2240,7 @@ body.light{--noise:url(img/noise-light.png);--paper:#F7F8FA;--bg:#ECEEF2;--bg2:#
   --switch-off:rgba(14,22,38,.14);--switch-knob:var(--paper);--switch-knob-shadow:0 1px 3px rgba(14,22,38,.35);color-scheme:light}
 body.light .slide, body.light .gp-hero, body.light .sl-in, body.light .gp-amb, body.light .sl-arrows, body.light .badge{--ink:#F4F8FC;--muted:#C9D2DE;--dim:#AAB4C4;--cyan:#34F2E8;--cyan-h:#6ff7f0;--warn:#f5b83d;--bad:#ff7a7a;--ai:#c9b6ff;--ok:#3ee08f;--line2:rgba(244,248,252,.14);--fill:rgba(244,248,252,.035);--fill2:rgba(244,248,252,.065)}
 /* The dark theme's bright greens and cyans, written as fixed colours, as words or ticks on paper. */
-body.light :is(.tag.complete,.tag.ok,.known-fix b,.gp-note.complete b,.oob-pick .oob-rec,.ca-pick em,.sup-ok,.ach-verdict.yes,.ach-grp code.yes,.ach-rep.fixed,.pick-newer,.set-row .k .svp-set){color:var(--ok)}
+body.light :is(.tag.complete,.tag.ok,.known-fix b,.gp-note.complete b,.oob-pick .oob-rec,.ca-pick em,.ach-verdict.yes,.ach-grp code.yes,.ach-rep.fixed,.pick-newer,.set-row .k .svp-set){color:var(--ok)}
 body.light :is(.vtick,.vpill,.follow-btn.on){color:var(--cyan)}
 body.light .vpill{background:rgba(7,117,112,.08);box-shadow:inset 0 0 0 1px rgba(7,117,112,.3)}
 body.light .rep-pxtag.rep-like{background:rgba(7,117,112,.08);border-color:rgba(7,117,112,.3)}
@@ -2283,7 +2283,8 @@ body.light .toast.bad, body.light .su-err, body.light .mono{color:#b42318}
 body.light .tag.ended, body.light .gp-note.ended b{color:#b42318}
 body.light .tag.paused, body.light .gp-note.paused b{color:#8a5a00}
 body.light .tag.complete, body.light .gp-note.complete b{color:#127a45}
-body.light .sup-h .tag.sup-full{color:#8a5a00;box-shadow:none}
+body.light .sup-h .tag.sup-full{color:#8a5a00;box-shadow:none;--shine:rgba(255,255,255,.95)}
+body.light .sup-m.sup-w{color:#8a5a00}
 body.light .sup-chip.sup-ours, body.light .sup-row.st-l .sup-ib{color:#2a6aa5}
 body.light .gp-note{background:rgba(247,248,250,.8)}
 
@@ -2825,25 +2826,27 @@ body.mac .tile .glow{display:none}
 .sup-card .sup-h{align-items:center;margin-bottom:8px}
 .sup-h .tag{height:24px;padding:0 9px;font-size:12px}
 .sup-list{display:flex;flex-direction:column}
-.sup-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.sup-row{position:relative;cursor:help;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .sup-row:last-child{border-bottom:0}
 .sup-ib{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--fill2);color:var(--dim)}
 .sup-row.on .sup-ib{background:rgba(52,242,232,.1);color:var(--cyan)}
 .sup-i{width:18px;height:18px}
-.sup-k{display:flex;flex-direction:column;min-width:0}
-.sup-k b{font-size:14px;color:var(--muted)}.sup-row.on .sup-k b{color:var(--ink)}
-.sup-k span{font-size:12px;line-height:1.35;color:var(--dim)}
-.sup-ok{width:20px;height:20px;color:#3ee08f;stroke-width:2.5}
+.sup-k{min-width:0;font-size:14px;color:var(--muted)}.sup-row.on .sup-k{color:var(--ink)}
 .sup-no{width:20px;height:20px;color:var(--dim);stroke-width:2.5}
-/* A row's mark: the project's filled check, our logo, or a dash. Hover says which. */
+/* A row's mark: the project's filled check, our logo, a small window (Play opens the project's
+   launcher first) or a dash. The row's tooltip says which. */
 .sup-row.st-l .sup-ib{background:rgba(55,123,182,.16);color:#8fb4ff}
-.sup-st{position:relative;display:grid;place-items:center;width:24px;height:24px;cursor:help}
+.sup-st{position:relative;display:grid;place-items:center;width:24px;height:24px}
+.sup-tip{display:none;flex-direction:column;gap:4px;position:absolute;left:0;bottom:calc(100% + 4px);width:max-content;max-width:min(260px,100%);box-sizing:border-box;padding:8px 10px;border-radius:9px;background:var(--card3);border:1px solid var(--line2);box-shadow:0 8px 24px rgba(0,0,0,.4);color:var(--ink);font-size:12px;font-weight:500;line-height:1.4;z-index:5;pointer-events:none}
+.sup-tip>span+span{color:var(--muted)}
+.sup-row:is(:hover,:focus-visible,.pad-focus) .sup-tip{display:flex}
 .sup-m{width:22px;height:22px;display:block}
 .sup-m.sup-p{color:var(--cyan)}
 .sup-m.sup-p path{fill:none;stroke:var(--card);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .sup-m.sup-l{width:20px;height:20px}
-/* The hover note on a mark and on Full Support: shown at once, above and to the left. */
-.sup-card [data-tip]:hover::after{content:attr(data-tip);position:absolute;right:-6px;bottom:calc(100% + 8px);width:max-content;max-width:240px;padding:8px 10px;border-radius:9px;background:var(--card3);border:1px solid var(--line2);box-shadow:0 8px 24px rgba(0,0,0,.4);color:var(--ink);font-size:12px;font-weight:500;line-height:1.4;text-align:left;white-space:normal;z-index:5;pointer-events:none}
+.sup-m.sup-w{color:#ffc65c}
+/* The note on Full Support when it's pointed at: shown at once, above and to the left. */
+.sup-card [data-tip]:is(:hover,:focus-visible,.pad-focus)::after{content:attr(data-tip);position:absolute;right:-6px;bottom:calc(100% + 8px);width:max-content;max-width:240px;padding:8px 10px;border-radius:9px;background:var(--card3);border:1px solid var(--line2);box-shadow:0 8px 24px rgba(0,0,0,.4);color:var(--ink);font-size:12px;font-weight:500;line-height:1.4;text-align:left;white-space:normal;z-index:5;pointer-events:none}
 /* Where the setup comes from, and who made the game. */
 .sup-card .sup-src{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 6px}
 .sup-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;font-size:12.5px;font-weight:600;white-space:nowrap;color:var(--dim);background:var(--fill);box-shadow:inset 0 0 0 1px var(--line2)}
@@ -2852,10 +2855,16 @@ body.mac .tile .glow{display:none}
 .sup-ci{width:14px;height:14px;flex:none}
 .sup-src .bydev{font-size:12.5px;color:var(--muted)}
 /* Full Support: everything the project controls comes from its own file. */
-.sup-h .tag.sup-full{position:relative;gap:5px;color:#ffd66b;background:linear-gradient(135deg,rgba(255,214,107,.18),rgba(214,150,40,.1));border-color:rgba(255,214,107,.5);box-shadow:0 0 14px rgba(255,200,80,.18);cursor:help}
+.sup-h .tag.sup-full{position:relative;gap:5px;color:#ffd66b;--shine:rgba(255,240,200,.5);background:linear-gradient(110deg,transparent 42%,var(--shine) 50%,transparent 58%) 100% 0/250% 100% no-repeat,linear-gradient(135deg,rgba(255,214,107,.18),rgba(214,150,40,.1));border-color:rgba(255,214,107,.5);box-shadow:0 0 14px rgba(255,200,80,.18);cursor:help}
+/* The shine also runs when it's pointed at; when the page opens, shineSupport (app.js) runs it. */
+.sup-h .tag.sup-full:is(:hover,:focus-visible,.pad-focus){background-position:0 0,0 0;transition:background-position .9s ease-in-out}
 .sup-star{width:13px;height:13px}
 .sup-ask{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:14px;border-radius:14px;background:var(--card2)}
 .sup-ask p{margin:0;font-size:13px;color:var(--muted)}
+/* The question under the rows, with its button beside it. */
+.sup-ask.sup-want{flex-direction:row;align-items:center;gap:14px;margin-top:6px;padding:14px 0 0;border-radius:0;background:none;border-top:1px solid var(--line)}
+.sup-want p{flex:1;min-width:0;line-height:1.4}
+.sup-want .btn{flex:none;height:36px;padding:0 13px;font-size:13px}
 .sup-ask .sup-err{color:var(--ink);font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 /* The crash window: the game's own last error line */
 .modal .fatal-line{display:flex;flex-direction:column;gap:4px;margin:0}
@@ -3473,8 +3482,6 @@ body.light .gp-name .kick{text-shadow:none}
 /* Launcher Support: one line each */
 .sup-row{grid-template-columns:20px minmax(0,1fr) auto;gap:12px;padding:9px 0}
 .sup-ib,.sup-row.on .sup-ib,.sup-row.st-l .sup-ib{width:20px;height:20px;border-radius:0;background:none}
-.sup-k>span{display:none}
-.sup-k b{font-size:14px}
 /* Versions and status flags share one row; the features close the block */
 .gp-title{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 10px}
 .gp-title>*{flex:0 0 100%;min-width:0}
