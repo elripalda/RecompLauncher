@@ -5933,6 +5933,7 @@ fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(Se
     }
     let progress = |d: u64, t: u64| emit(SetupEv { step: "extras".into(), pct: d as f32 / t.max(1) as f32, done: d, total: t, text: say.into(), ..Default::default() });
     writing();
+    extract::own_dir(install, &dest).map_err(|e| format!("Couldn't unpack the disc: {e}"))?;
     if let Err(e) = extract::unpack(image, &i.extract, &dest, &progress, stopped) {
         let why = format!("Couldn't unpack the disc: {e}");
         return Err(if stopped() { "Stopped.".into() } else if extract::image_fault(&e) { SetupFail::copy(why) } else { why.into() });
@@ -21106,6 +21107,55 @@ mod beta54_tests {
         unpack_disc(&i, &wrong, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
         let dest = unpack_disc(&i, &right, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
         assert_eq!(std::fs::read(dest.join("default.xex")).unwrap(), b"XEX2?");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn disc_into(into: &str) -> inputs::Input {
+        serde_json::from_value(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "into": into, "extract": "xdvdfs" })).unwrap()
+    }
+
+    /// Unpacks a disc where `linked` (under the install) is a link to the player's own folder:
+    /// once stopped, once whole. Their folder is as it was both times.
+    fn unpack_over_a_link(name: &str, into: &str, linked: &str) {
+        let d = tmp(name);
+        let (mine, iso, install) = (d.join("mine"), d.join("game.iso"), d.join("game"));
+        extract::tests::own_folder(&mine);
+        extract::tests::xiso(&iso);
+        let link = install.join(linked);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        profile::link_dir(&mine, &link).unwrap();
+        let i = disc_into(into);
+        assert!(unpack_disc(&i, &iso, &install, &|_| {}, &|| true, &|| {}).is_err());
+        extract::tests::assert_untouched(&mine);
+        let dest = unpack_disc(&i, &iso, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        extract::tests::assert_untouched(&mine);
+        assert_eq!(std::fs::read(dest.join("default.xex")).unwrap(), b"XEX2!");
+        assert_eq!(std::fs::read(dest.join("media/a.bin")).unwrap(), b"abc");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_disc_is_not_unpacked_through_a_linked_into_folder() {
+        unpack_over_a_link("linkeddest", "data", "data");
+    }
+
+    #[test]
+    fn a_disc_is_not_unpacked_through_a_linked_folder_on_the_way() {
+        unpack_over_a_link("linkedway", "a/b", "a");
+    }
+
+    #[test]
+    fn an_install_folder_reached_through_a_link_stays_reached_through_it() {
+        let d = tmp("linkedinstall");
+        let (real, install, iso) = (d.join("real"), d.join("game"), d.join("game.iso"));
+        extract::tests::xiso(&iso);
+        std::fs::create_dir_all(&real).unwrap();
+        profile::link_dir(&real, &install).unwrap();
+        for into in [".", "data"] {
+            unpack_disc(&disc_into(into), &iso, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        }
+        assert!(install.symlink_metadata().unwrap().file_type().is_symlink());
+        assert!(real.join("default.xex").is_file() && real.join("data/default.xex").is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 
