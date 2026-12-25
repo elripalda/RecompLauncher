@@ -1977,6 +1977,11 @@ for (const ev of ['mouseover', 'focusin']) {
     if (row) placeSupTip(row);
   });
 }
+// Scrolling can take a focused row up to the top bar, tooltip and all.
+document.addEventListener('scroll', () => {
+  const row = document.activeElement;
+  if (row && row.classList.contains('sup-row')) placeSupTip(row);
+}, true);
 // A shine runs over Full Support once when a game's page opens. The page remembers it did: a redraw
 // keeps the page's element, so it doesn't run again, and opening a page makes a new one. Not a CSS
 // animation, which would start over whenever a redraw moves or replaces the badge.
