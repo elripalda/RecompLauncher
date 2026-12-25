@@ -5560,7 +5560,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
     // As Play reads its mark: an edition its own only, a game of several its own else the release's.
     let edition = pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id));
-    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), edition).0);
+    let (set_up, was_cut) = marks_of(&g, sub.as_deref(), edition);
+    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, set_up);
     let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = match main.as_ref().filter(|_| from_kept) {
         Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir)?, &m.id),
@@ -5587,7 +5588,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
             setup_track(&ev);
             let _ = app.emit("setup", ev);
         };
-        let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir, window };
+        let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir, window, was_cut };
         let waiting = || emit(SetupEv { step: "queued".into(), ..Default::default() });
         // Stopped while it waited: it never ran, so there's nothing to say.
         let result = turn.wait_turn(&waiting, &stopped).then(|| setup_work(&job, &mut g, &emit, &stopped));
@@ -5627,6 +5628,8 @@ struct SetupJob<'a> {
     dir: &'a Path,
     /// The Easy Setup window it started under (window_of), if one was open.
     window: Option<u64>,
+    /// Its last setup was cut short (marks_of).
+    was_cut: bool,
 }
 
 /// The run itself (setup_run). Ok: the known dump it matched, and what its last step says.
@@ -5662,10 +5665,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     emit(SetupEv { step: "verify".into(), pct: 1.0, text: checked, verified: verified.clone(), ..Default::default() });
     // 2. A disc for a recomp that reads the disc's files: unpacked where it reads them.
     for i in p.inputs.iter().filter(|i| i.picked() && !i.extract.is_empty()) {
-        let Some(image) = inputs::picked(g, &i.id).filter(|x| x.is_file()) else { continue };
-        let dest = unpack_disc(i, &image, &g.path, emit, stopped, &writing).map_err(|e| e.of(i, p))?;
-        g.setup_inputs.insert(i.id.clone(), dest);
-        g.unpacked_from.insert(i.id.clone(), image);
+        unpack_picked(i, g, job.was_cut, emit, stopped, &writing).map_err(|e| e.of(i, p))?;
     }
     // 3. The files with a place in the game's folder. What was placed is kept even when what
     // follows fails, so trying again is safe.
@@ -5911,18 +5911,37 @@ fn remember_check(st: &App, rid: &str, input: &str, files: &[PathBuf], crc32: &s
     st.save();
 }
 
-/// A disc image unpacked for a recomp that reads the disc's files (`extract`): into its `into`
-/// folder (or game-files), checked for the file it must have. Gives back that folder. `writing`
-/// is called once its checks pass, right before it writes.
-fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool, writing: &dyn Fn()) -> Result<PathBuf, SetupFail> {
+/// Where an input with `extract` unpacks to.
+fn unpack_folder(i: &inputs::Input, install: &Path) -> PathBuf {
     let into = i.into.trim().trim_matches(['/', '\\']).to_string();
-    let dest = if into == "." {
+    if into == "." {
         install.to_path_buf()
     } else if !into.is_empty() && !into.contains("..") {
         install.join(&into)
     } else {
         install.join("game-files")
-    };
+    }
+}
+
+/// One `extract` input's turn in a setup: the picked image unpacked, and its folder picked in its
+/// place. After a setup that was cut short, that folder can be half another disc's (stopped, then
+/// that pick dropped), so the image it came from is unpacked into it again while it's there.
+fn unpack_picked(i: &inputs::Input, g: &mut Installed, was_cut: bool, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool, writing: &dyn Fn()) -> Result<(), SetupFail> {
+    let Some(pick) = inputs::picked(g, &i.id) else { return Ok(()) };
+    let again = was_cut && pick == unpack_folder(i, &g.path);
+    let image = if again { g.unpacked_from.get(&i.id).cloned() } else { Some(pick) };
+    let Some(image) = image.filter(|x| x.is_file()) else { return Ok(()) };
+    let dest = unpack_disc(i, &image, &g.path, emit, stopped, writing)?;
+    g.setup_inputs.insert(i.id.clone(), dest);
+    g.unpacked_from.insert(i.id.clone(), image);
+    Ok(())
+}
+
+/// A disc image unpacked for a recomp that reads the disc's files (`extract`): into its `into`
+/// folder (or game-files), checked for the file it must have. Gives back that folder. `writing`
+/// is called once its checks pass, right before it writes.
+fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool, writing: &dyn Fn()) -> Result<PathBuf, SetupFail> {
+    let dest = unpack_folder(i, install);
     let say = "Unpacking your disc";
     emit(SetupEv { step: "extras".into(), text: say.into(), ..Default::default() });
     let need = extract::size(image, &i.extract).map_err(|e| SetupFail::copy(format!("Couldn't read the disc image: {e}")))?;
@@ -5933,6 +5952,7 @@ fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(Se
     }
     let progress = |d: u64, t: u64| emit(SetupEv { step: "extras".into(), pct: d as f32 / t.max(1) as f32, done: d, total: t, text: say.into(), ..Default::default() });
     writing();
+    extract::own_dir(install, &dest).map_err(|e| format!("Couldn't unpack the disc: {e}"))?;
     if let Err(e) = extract::unpack(image, &i.extract, &dest, &progress, stopped) {
         let why = format!("Couldn't unpack the disc: {e}");
         return Err(if stopped() { "Stopped.".into() } else if extract::image_fault(&e) { SetupFail::copy(why) } else { why.into() });
@@ -21093,6 +21113,126 @@ mod beta54_tests {
         // Not unpacked (its files aren't in the game's folder): the game still reads the image.
         std::fs::remove_file(install.join("data/default.xex")).unwrap();
         assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_right_disc_picked_after_a_wrong_one_is_the_one_unpacked() {
+        let d = tmp("rightdisc");
+        let (wrong, right, install) = (d.join("wrong.iso"), d.join("right.iso"), d.join("game"));
+        extract::tests::xiso(&wrong);
+        extract::tests::xiso_other(&right);
+        let i: inputs::Input = serde_json::from_value(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "extract": "xdvdfs", "check": { "file": "default.xex" } })).unwrap();
+        unpack_disc(&i, &wrong, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        let dest = unpack_disc(&i, &right, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        assert_eq!(std::fs::read(dest.join("default.xex")).unwrap(), b"XEX2?");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn disc_into(into: &str) -> inputs::Input {
+        serde_json::from_value(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "into": into, "extract": "xdvdfs" })).unwrap()
+    }
+
+    /// Unpacks a disc where `linked` (under the install) is a link to the player's own folder:
+    /// once stopped, once whole. Their folder is as it was both times.
+    fn unpack_over_a_link(name: &str, into: &str, linked: &str) {
+        let d = tmp(name);
+        let (mine, iso, install) = (d.join("mine"), d.join("game.iso"), d.join("game"));
+        extract::tests::own_folder(&mine);
+        extract::tests::xiso(&iso);
+        let link = install.join(linked);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        profile::link_dir(&mine, &link).unwrap();
+        let i = disc_into(into);
+        assert!(unpack_disc(&i, &iso, &install, &|_| {}, &|| true, &|| {}).is_err());
+        extract::tests::assert_untouched(&mine);
+        let dest = unpack_disc(&i, &iso, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        extract::tests::assert_untouched(&mine);
+        assert_eq!(std::fs::read(dest.join("default.xex")).unwrap(), b"XEX2!");
+        assert_eq!(std::fs::read(dest.join("media/a.bin")).unwrap(), b"abc");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_disc_is_not_unpacked_through_a_linked_into_folder() {
+        unpack_over_a_link("linkeddest", "data", "data");
+    }
+
+    #[test]
+    fn a_disc_is_not_unpacked_through_a_linked_folder_on_the_way() {
+        unpack_over_a_link("linkedway", "a/b", "a");
+    }
+
+    #[test]
+    fn an_install_folder_reached_through_a_link_stays_reached_through_it() {
+        let d = tmp("linkedinstall");
+        let (real, install, iso) = (d.join("real"), d.join("game"), d.join("game.iso"));
+        extract::tests::xiso(&iso);
+        std::fs::create_dir_all(&real).unwrap();
+        profile::link_dir(&real, &install).unwrap();
+        for into in [".", "data"] {
+            unpack_disc(&disc_into(into), &iso, &install, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        }
+        assert!(install.symlink_metadata().unwrap().file_type().is_symlink());
+        assert!(real.join("default.xex").is_file() && real.join("data/default.xex").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Set up with disc A, then disc B stopped after its first file: the record as it was (B's pick
+    /// dropped with the window). Gives the input, that record and the unpacked folder.
+    fn half_unpacked(d: &Path) -> (inputs::Input, Installed, PathBuf) {
+        let (a, b, install) = (d.join("a.iso"), d.join("b.iso"), d.join("game"));
+        extract::tests::xiso(&a);
+        extract::tests::xiso_other(&b);
+        let i = disc_into("data");
+        let mut g = Installed { path: install.clone(), ..Default::default() };
+        g.setup_inputs.insert("game".into(), a);
+        unpack_picked(&i, &mut g, false, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        let mut window = g.clone();
+        window.setup_inputs.insert("game".into(), b);
+        let asked = std::cell::Cell::new(0);
+        let second_file = || {
+            asked.set(asked.get() + 1);
+            asked.get() == 2
+        };
+        assert!(unpack_picked(&i, &mut window, false, &|_| {}, &second_file, &|| {}).is_err());
+        (i, g, install.join("data"))
+    }
+
+    #[test]
+    fn a_setup_after_a_stopped_unpack_of_another_disc_unpacks_the_first_again() {
+        let d = tmp("halfdisc");
+        let (i, mut g, dest) = half_unpacked(&d);
+        unpack_picked(&i, &mut g, true, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        assert_eq!(std::fs::read(dest.join("default.xex")).unwrap(), b"XEX2!");
+        assert_eq!(std::fs::read(dest.join("media/a.bin")).unwrap(), b"abc");
+        assert_eq!(g.setup_inputs.get("game"), Some(&dest));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_setup_cut_short_goes_on_when_the_first_disc_is_gone() {
+        let d = tmp("gonedisc");
+        let (i, mut g, dest) = half_unpacked(&d);
+        std::fs::remove_file(d.join("a.iso")).unwrap();
+        unpack_picked(&i, &mut g, true, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        assert_eq!(std::fs::read(dest.join("default.xex")).unwrap(), b"XEX2?");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_setup_cut_short_leaves_the_players_own_folder_alone() {
+        let d = tmp("ownfolder");
+        let (mine, a, install) = (d.join("mine"), d.join("a.iso"), d.join("game"));
+        extract::tests::own_folder(&mine);
+        extract::tests::xiso(&a);
+        let mut g = Installed { path: install.clone(), ..Default::default() };
+        g.setup_inputs.insert("game".into(), mine.clone());
+        g.unpacked_from.insert("game".into(), a);
+        unpack_picked(&disc_into("data"), &mut g, true, &|_| {}, &|| false, &|| {}).map_err(|e| e.message).unwrap();
+        extract::tests::assert_untouched(&mine);
+        assert!(!install.exists());
+        assert_eq!(g.setup_inputs.get("game"), Some(&mine));
         let _ = std::fs::remove_dir_all(&d);
     }
 

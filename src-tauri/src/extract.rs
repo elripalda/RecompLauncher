@@ -174,6 +174,20 @@ pub fn image_fault(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::InvalidData
 }
 
+/// Makes the folder `dir` under `base`. A link on the way (Profile::place links the player's own
+/// folders in) is taken away first, so nothing is written into what it points to. `base` itself and
+/// what's above it stay as they are.
+pub fn own_dir(base: &Path, dir: &Path) -> io::Result<()> {
+    let mut at = base.to_path_buf();
+    for part in dir.strip_prefix(base).into_iter().flat_map(Path::components) {
+        at.push(part);
+        if at.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+            crate::profile::remove_link(&at)?;
+        }
+    }
+    std::fs::create_dir_all(dir)
+}
+
 /// Unpacks the image into `dest`. `progress(done, total)` is called as it goes; `stop()` true
 /// ends it early (with an error).
 pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64), stop: &dyn Fn() -> bool) -> io::Result<u64> {
@@ -185,18 +199,20 @@ pub fn unpack(image: &Path, kind: &str, dest: &Path, progress: &dyn Fn(u64, u64)
     std::fs::create_dir_all(dest)?;
     let mut buf = vec![0u8; 4 << 20];
     let (mut done, mut last) = (0u64, std::time::Instant::now());
-    for e in entries.iter().filter(|e| e.offset == u64::MAX) {
-        std::fs::create_dir_all(dest.join(&e.path))?;
-    }
-    for e in entries.iter().filter(|e| e.offset != u64::MAX) {
+    // A folder is listed after what it holds, so it's only touched once something is written there.
+    for e in &entries {
         let to = dest.join(&e.path);
-        if let Some(p) = to.parent() {
-            std::fs::create_dir_all(p)?;
-        }
-        // Already there from an earlier unpack, the same size: kept.
-        if std::fs::metadata(&to).map(|m| m.len() == e.size).unwrap_or(false) {
-            done += e.size;
+        if e.offset == u64::MAX {
+            own_dir(dest, &to)?;
             continue;
+        }
+        if let Some(p) = to.parent() {
+            own_dir(dest, p)?;
+        }
+        // Removed, not written over: a link or a read-only file there is never written through.
+        match std::fs::remove_file(&to) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
         }
         let mut out = io::BufWriter::new(File::create(&to)?);
         f.seek(SeekFrom::Start(e.offset)).map_err(bad_image)?;
@@ -278,6 +294,106 @@ pub(crate) mod tests {
         assert_eq!(xbox_root_file(&img, "media", 1 << 20).unwrap(), None);
         assert_eq!(xbox_root_file(&img, "nope.xex", 1 << 20).unwrap(), None);
         assert_eq!(xbox_root_file(&img, "default.xex", 2).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// `xiso` with other bytes in default.xex and media/a.bin, the same sizes (another region's disc).
+    pub(crate) fn xiso_other(path: &Path) {
+        xiso(path);
+        let mut img = std::fs::read(path).unwrap();
+        img[44 * 2048..44 * 2048 + 5].copy_from_slice(b"XEX2?");
+        img[45 * 2048..45 * 2048 + 3].copy_from_slice(b"xyz");
+        std::fs::write(path, img).unwrap();
+    }
+
+    #[test]
+    fn another_disc_replaces_files_of_the_same_name_and_size() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-other-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        xiso(&d.join("a.iso"));
+        xiso_other(&d.join("b.iso"));
+        let out = d.join("out");
+        unpack(&d.join("a.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        unpack(&d.join("b.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        assert_eq!(std::fs::read(out.join("default.xex")).unwrap(), b"XEX2?");
+        assert_eq!(std::fs::read(out.join("media/a.bin")).unwrap(), b"xyz");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Stopped after its first file, over another disc's files.
+    #[test]
+    fn an_unpack_stopped_halfway_is_complete_when_run_again() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        xiso(&d.join("a.iso"));
+        xiso_other(&d.join("b.iso"));
+        let out = d.join("out");
+        unpack(&d.join("a.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        let asked = std::cell::Cell::new(0);
+        let second_file = || {
+            asked.set(asked.get() + 1);
+            asked.get() == 2
+        };
+        assert!(unpack(&d.join("b.iso"), "xdvdfs", &out, &|_, _| {}, &second_file).is_err());
+        unpack(&d.join("b.iso"), "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        assert_eq!(std::fs::read(out.join("default.xex")).unwrap(), b"XEX2?");
+        assert_eq!(std::fs::read(out.join("media/a.bin")).unwrap(), b"xyz");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The player's own extracted folder: default.xex the size of the disc's, media/a.bin not.
+    pub(crate) fn own_folder(dir: &Path) {
+        std::fs::create_dir_all(dir.join("media")).unwrap();
+        std::fs::write(dir.join("default.xex"), b"MINE!").unwrap();
+        std::fs::write(dir.join("media/a.bin"), b"my own file").unwrap();
+    }
+
+    pub(crate) fn assert_untouched(dir: &Path) {
+        assert_eq!(std::fs::read(dir.join("default.xex")).unwrap(), b"MINE!");
+        assert_eq!(std::fs::read(dir.join("media/a.bin")).unwrap(), b"my own file");
+        assert_eq!(std::fs::read_dir(dir).unwrap().count(), 2);
+        assert_eq!(std::fs::read_dir(dir.join("media")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_hard_linked_file_is_replaced_not_written_into() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-hard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (mine, out, img) = (d.join("mine"), d.join("out"), d.join("game.iso"));
+        own_folder(&mine);
+        xiso(&img);
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::hard_link(mine.join("default.xex"), out.join("default.xex")).unwrap();
+        assert!(unpack(&img, "xdvdfs", &out, &|_, _| {}, &|| true).is_err());
+        assert_untouched(&mine);
+        unpack(&img, "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        assert_untouched(&mine);
+        assert_eq!(std::fs::read(out.join("default.xex")).unwrap(), b"XEX2!");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Profile::place links the player's folders in (junctions on Windows).
+    #[test]
+    fn a_linked_subfolder_is_taken_away_not_written_into() {
+        let d = std::env::temp_dir().join(format!("rl-xiso-sub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (mine, out, img) = (d.join("mine"), d.join("out"), d.join("game.iso"));
+        own_folder(&mine);
+        xiso(&img);
+        std::fs::create_dir_all(&out).unwrap();
+        crate::profile::link_dir(&mine.join("media"), &out.join("media")).unwrap();
+        let asked = std::cell::Cell::new(0);
+        let second_file = || {
+            asked.set(asked.get() + 1);
+            asked.get() == 2
+        };
+        assert!(unpack(&img, "xdvdfs", &out, &|_, _| {}, &second_file).is_err());
+        assert_untouched(&mine);
+        unpack(&img, "xdvdfs", &out, &|_, _| {}, &|| false).unwrap();
+        assert_untouched(&mine);
+        assert_eq!(std::fs::read(out.join("media/a.bin")).unwrap(), b"abc");
         let _ = std::fs::remove_dir_all(&d);
     }
 

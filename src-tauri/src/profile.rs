@@ -2889,11 +2889,11 @@ fn is_junction(_: &Path) -> bool {
 
 /// Takes a link away, never what it points to: a symlink as a file, a junction as an empty
 /// folder. Never remove_dir_all, which would follow it into the player's dump.
-fn remove_link(p: &Path) -> std::io::Result<()> {
+pub(crate) fn remove_link(p: &Path) -> std::io::Result<()> {
     std::fs::remove_file(p).or_else(|_| std::fs::remove_dir(p))
 }
 
-fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         crate::win::junction(from, to).map_err(|e| std::io::Error::other(format!("Couldn't link {} into the game's folder: {e}", from.display())))
