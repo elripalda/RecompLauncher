@@ -1969,6 +1969,7 @@
  "Needs Android {version} or Newer": "需要 Android {version} 或更新版本",
  "Not Made for This Phone": "不適用於此手機",
  "This game needs a newer version of Android than this phone has.": "此遊戲需要比此手機更新的 Android 版本。",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android 無法讀取此應用程式。它可能需要比此手機更新的 Android 版本，或者檔案可能已損毀。",
  "This game isn't made for this phone's kind of processor.": "此遊戲不適用於此手機的處理器類型。",
  "Controller Test": "控制器測試",
  "The last buttons you pressed, and any press that came in twice": "最近按下的按鍵，以及重複收到的按鍵",

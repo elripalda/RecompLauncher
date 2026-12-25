@@ -1968,6 +1968,7 @@
  "Needs Android {version} or Newer": "Vereist Android {version} of nieuwer",
  "Not Made for This Phone": "Niet gemaakt voor deze telefoon",
  "This game needs a newer version of Android than this phone has.": "Deze game heeft een nieuwere Android-versie nodig dan deze telefoon heeft.",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android kan deze app niet lezen. Misschien heeft de app een nieuwere Android-versie nodig dan deze telefoon heeft, of is het bestand beschadigd.",
  "This game isn't made for this phone's kind of processor.": "Deze game is niet gemaakt voor het soort processor van deze telefoon.",
  "Controller Test": "Controllertest",
  "The last buttons you pressed, and any press that came in twice": "De laatst ingedrukte knoppen, en elke druk die twee keer binnenkwam",

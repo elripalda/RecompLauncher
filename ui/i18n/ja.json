@@ -1968,6 +1968,7 @@
  "Needs Android {version} or Newer": "Android {version} 以降が必要",
  "Not Made for This Phone": "このスマホには対応していません",
  "This game needs a newer version of Android than this phone has.": "このゲームには、このスマホより新しいバージョンの Android が必要です。",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android がこのアプリを読み取れません。このスマホより新しいバージョンの Android が必要か、ファイルが壊れている可能性があります。",
  "This game isn't made for this phone's kind of processor.": "このゲームはこのスマホのプロセッサーの種類に対応していません。",
  "Controller Test": "コントローラーテスト",
  "The last buttons you pressed, and any press that came in twice": "最後に押したボタンと、二重に届いた入力",

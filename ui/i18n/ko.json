@@ -1968,6 +1968,7 @@
  "Needs Android {version} or Newer": "Android {version} 이상 필요",
  "Not Made for This Phone": "이 휴대폰용이 아님",
  "This game needs a newer version of Android than this phone has.": "이 게임은 이 휴대폰보다 최신 버전의 Android가 필요합니다.",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android가 이 앱을 읽을 수 없습니다. 이 휴대폰보다 최신 버전의 Android가 필요하거나 파일이 손상되었을 수 있습니다.",
  "This game isn't made for this phone's kind of processor.": "이 게임은 이 휴대폰의 프로세서 종류용으로 만들어지지 않았습니다.",
  "Controller Test": "컨트롤러 테스트",
  "The last buttons you pressed, and any press that came in twice": "마지막으로 누른 버튼과 두 번 들어온 입력",

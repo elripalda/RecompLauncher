@@ -1968,6 +1968,7 @@
  "Needs Android {version} or Newer": "Wymaga Androida {version} lub nowszego",
  "Not Made for This Phone": "Nie dla tego telefonu",
  "This game needs a newer version of Android than this phone has.": "Ta gra wymaga nowszej wersji Androida, niż ma ten telefon.",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android nie może odczytać tej aplikacji. Może wymagać nowszej wersji Androida, niż ma ten telefon, albo jej plik może być uszkodzony.",
  "This game isn't made for this phone's kind of processor.": "Ta gra nie jest przeznaczona dla rodzaju procesora w tym telefonie.",
  "Controller Test": "Test kontrolera",
  "The last buttons you pressed, and any press that came in twice": "Ostatnio naciśnięte przyciski i każde naciśnięcie, które dotarło dwa razy",
