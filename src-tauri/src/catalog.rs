@@ -1660,7 +1660,7 @@ pub fn app<'a>(cat: &'a Value, id: &str) -> Option<&'a Value> {
 /// What an installed game keeps of its listing: how it looks, the games in it, and what playing it
 /// and backing up its saves read. Never its release or files, so nothing can be installed from it.
 const KEPT_FIELDS: &[&str] = &[
-    "id", "name", "game", "title", "repo", "origin", "genre", "systems", "games", "title_id", "achievements_folder", "android_package",
+    "id", "name", "game", "title", "repo", "origin", "genre", "systems", "games", "title_id", "achievements_folder", "android_package", "saves",
     "cover", "hero", "hero_4k", "logo", "icon", "grid",
     "project_cover", "project_hero", "project_hero_4k", "project_logo", "project_icon", "project_grid",
 ];
@@ -1673,6 +1673,10 @@ pub fn kept_listing(entry: &Value) -> Option<Value> {
     }
     let listed = entry.as_object()?;
     let mut kept: serde_json::Map<String, Value> = KEPT_FIELDS.iter().filter_map(|k| Some((k.to_string(), listed.get(*k)?.clone()))).collect();
+    // The developer's avatar never shows as a game's picture (art_url).
+    if let Some(avatar) = listed.get("developer_avatar").filter(|a| a.as_str().is_some_and(|s| !s.is_empty())) {
+        kept.retain(|_, v| v != avatar);
+    }
     kept.extend(crate::cloud::android_places(entry));
     Some(Value::Object(kept))
 }
@@ -1709,6 +1713,12 @@ mod tests {
     fn a_kept_listing_has_nothing_to_install_from() {
         let kept = kept_listing(&serde_json::json!({ "id": "g", "cover": "/g.jpg", "tag": "v1", "assets": { "windows": "g.zip" }, "launcher": {}, "ours": {} })).unwrap();
         assert_eq!(kept, serde_json::json!({ "id": "g", "cover": "/g.jpg" }));
+    }
+
+    #[test]
+    fn a_kept_listing_leaves_out_the_developers_avatar() {
+        let kept = kept_listing(&serde_json::json!({ "icon": "/g.png", "project_icon": "/me.png", "developer_avatar": "/me.png" })).unwrap();
+        assert_eq!(kept, serde_json::json!({ "icon": "/g.png" }));
     }
 
     #[test]

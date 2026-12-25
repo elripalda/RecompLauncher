@@ -50,3 +50,19 @@ test('back in the catalog, the catalog says how it looks', () => {
   S.cat = { apps: [{ id: 'gone', name: 'Gone Recomp', cover: '/new.jpg' }] };
   assert.deepEqual(run("[byId('gone').cover, byId('gone').delisted].join()"), '/new.jpg,');
 });
+
+test('a game that leaves the list while the launcher is open keeps its pictures', async () => {
+  const { S, run } = launcher(undefined);
+  delete S.library.gone.listing;
+  S.cat = { apps: [{ id: 'gone', name: 'Gone Recomp', cover: '/gone.jpg' }] };
+  run("byId('gone')");
+  const c = run('globalThis');
+  // The core kept the listing when it handed the first list over.
+  Object.assign(c, {
+    invoke: async () => ({ data: { apps: [] } }), anotherList: () => false, ownedHere: (o) => o, uniq: (l) => l,
+    refreshState: async () => { S.library = { gone: { id: 'gone', name: 'Gone Recomp', listing: LISTING } }; },
+  });
+  run(app.match(/^async function loadCatalog\([^]*?^}/m)[0]);
+  await run('loadCatalog(false)');
+  assert.equal(run("byId('gone').cover"), '/gone.jpg');
+});

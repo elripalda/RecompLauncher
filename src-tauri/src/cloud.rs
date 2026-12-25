@@ -750,7 +750,8 @@ fn named_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
     let cat = crate::cached_catalog(st);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
     let profile_saves = crate::profile::find_for(&g, &entry).map(|p| p.saves).unwrap_or_default();
-    named_spots(profile_saves, catalog_saves(&entry, false), g)
+    let listed = catalog::app(&cat, id).or(g.listing.as_ref()).map(|e| catalog_saves(e, false)).unwrap_or_default();
+    named_spots(profile_saves, listed, g)
 }
 
 /// The save places the catalog names for a game. On Android, its Android build's: folders in the

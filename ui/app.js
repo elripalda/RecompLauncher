@@ -7952,6 +7952,10 @@ async function loadCatalog(force, asked) {
     const was = S.cat;
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
     if (anotherList(was, S.cat)) forgetNoMods();
+    // An installed game just left the list: the core has what it kept of its listing, the window may not.
+    const listedNow = new Set(S.cat.apps.map((a) => a.id));
+    const leftList = ((was && was.apps) || []).some((a) => S.library[a.id] && !S.library[a.id].listing && !listedNow.has(a.id));
+    if (leftList) await refreshState().catch(() => {});
     S.offline = !!r.offline;
     S.listGate = '';
     S.owned = ownedHere(S.owned);

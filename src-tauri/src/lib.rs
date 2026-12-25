@@ -18072,7 +18072,7 @@ mod tests {
         let mut lib = Library::default();
         lib.put("pack", Installed { id: "pack".into(), name: "Pack".into(), tag: "v1".into(), path: d.join("g"), ..Default::default() });
         let st = app_in(&d, lib);
-        let listed = json!({ "id": "pack", "name": "Pack", "tag": "v2", "cover": "/pack.jpg", "origin": "x360", "android_package": "com.pack", "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] });
+        let listed = json!({ "id": "pack", "name": "Pack", "tag": "v2", "cover": "/pack.jpg", "origin": "x360", "android_package": "com.pack", "saves": ["{install}/saves"], "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] });
         keep_release_copies(&st, &json!({ "apps": [listed] }));
         std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "other", "repo": "me/other" }] }).to_string()).unwrap();
         keep_release_copies(&st, &cached_catalog(&st));
@@ -18084,6 +18084,15 @@ mod tests {
         let (d, st) = taken_down("pictures");
         let entry = entry_or_kept(&st, &cached_catalog(&st), "pack");
         assert_eq!((str_of(&entry, "cover"), str_of(&entry, "origin")), ("/pack.jpg", "x360"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_taken_off_the_store_keeps_its_save_places() {
+        let (d, st) = taken_down("saves");
+        let g = st.lib.lock().unwrap().installed["pack"].clone();
+        let spots = cloud::spots_of(&st, "pack", &g);
+        assert!(spots.iter().any(|s| s.template == "{install}/saves"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
