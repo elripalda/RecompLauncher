@@ -328,7 +328,7 @@ const foundOnly = (id) => (((S.settings && S.settings.ui) || {}).found_saved || 
 // Whether a game stays in the Library, under Not Installed, once it's uninstalled: it does when the
 // player put it there (Add to Library, Save, their account or its setup). One a scan found leaves
 // with its files (keepOut). What Uninstall says it does comes from here, so it can't drift.
-const staysInLibrary = (id) => isSaved(id) && !!byId(id) && !foundOnly(id);
+const staysInLibrary = (id) => isSaved(id) && !!byId(id) && !byId(id).delisted && !foundOnly(id);
 const PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 async function addToLibrary(id) {
   // Added by the player: it stays, whatever a scan finds later.
@@ -952,13 +952,27 @@ function hiddenModal() {
 // Looked up by id, and grouped by game: the catalog's titles put the recomps of one game together
 // as its versions, the recommended one first, then the most downloaded.
 let IDX = { key: '', cat: null, ids: new Map(), titles: new Map() };
+// Installed games the catalog no longer has, which kept what it said about them (`listing`).
+let LISTED = { cat: null, ids: new Set() };
+function delisted() {
+  if (!S.cat) return [];
+  if (LISTED.cat !== S.cat) LISTED = { cat: S.cat, ids: new Set(all().map((a) => a.id)) };
+  return Object.values(S.library).filter((g) => g.listing && !g._sub && !LISTED.ids.has(g.id));
+}
 function index() {
   const apps = all();
-  const key = apps.length + '|' + Object.keys(S.library).length + '|' + Object.keys(S.builds || {}).length + '|' + (S.gameSetsV || 0) + '|' + (S.supV || 0);
+  const key = apps.length + '|' + Object.keys(S.library).length + '|' + Object.keys(S.builds || {}).length + '|' + (S.gameSetsV || 0) + '|' + (S.supV || 0) + '|' + delisted().map((g) => g.id).join();
   if (IDX.cat !== S.cat || IDX.key !== key) {
     // A recomp that is one game in several editions wears the edition played (games.js).
     for (const a of apps) wearEdition(a);
     const ids = new Map(apps.map((a) => [a.id, a]));
+    // Installed games taken off the store, as they were listed: on their page and in the Library,
+    // never in Discover, which lists the catalog's own.
+    for (const g of delisted()) {
+      const a = Object.assign({}, g.listing, { id: g.id, delisted: true });
+      wearEdition(a);
+      ids.set(g.id, a);
+    }
     // Each game of a recomp that carries several, by its full id (not in Discover's list).
     addGameApps(ids);
     const titles = new Map();
@@ -9098,7 +9112,7 @@ function gameMenu(id) {
     ...(S.view !== 'game' || S.arg !== id ? [{ act: 'open', id, label: t('Game page'), icon: 'page' }] : []),
     { act: 'pin', id, label: pinned ? t('Unpin from the sidebar') : t('Pin to the sidebar'), icon: 'pin' },
     ...(!g && isSaved(id) ? [{ act: 'unsave', id, label: t('Remove from Library'), icon: 'bin' }] : []),
-    ...(x && !x.custom ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
+    ...(x && !x.custom && !x.delisted ? [isHidden(id) ? { act: 'unhide', id, label: t('Show in Catalog'), icon: 'hide' } : { act: 'hide', id, label: t('Hide from Catalog'), icon: 'hide' }] : []),
     // Its own pictures and words before it's installed too (they stay when it is).
     ...(!g && x ? [{ act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' }] : []),
     ...(g ? ['-',

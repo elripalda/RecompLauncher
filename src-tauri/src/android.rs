@@ -141,7 +141,7 @@ fn package_of(st: &App, id: &str) -> Res<String> {
         return Ok(pkg.to_string());
     }
     let cat = list_on_disk(st);
-    catalog::app(&cat, id).map(|e| str_of(e, "android_package").to_string()).filter(|p| !p.is_empty()).ok_or_else(|| Error::Msg("The website's list has no Android app for this game.".into()))
+    Some(crate::entry_or_kept(st, &cat, id)).map(|e| str_of(&e, "android_package").to_string()).filter(|p| !p.is_empty()).ok_or_else(|| Error::Msg("The website's list has no Android app for this game.".into()))
 }
 
 /// Said when the player said no (or went back) at Android's "Install this app?".
@@ -284,6 +284,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         played_secs: prev.as_ref().map(|p| p.played_secs).unwrap_or(0),
         last_played: prev.as_ref().map(|p| p.last_played).unwrap_or(0),
         sessions: prev.as_ref().map(|p| p.sessions.clone()).unwrap_or_default(),
+        listing: catalog::kept_listing(&entry),
         setup_checked: true,
         ..Default::default()
     };
@@ -334,7 +335,7 @@ pub fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
 fn ach_start(app: &AppHandle, st: &App, id: &str) -> Option<String> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
     let cat = list_on_disk(st);
-    let origin = catalog::app(&cat, id).map(|e| str_of(e, "origin").to_string()).unwrap_or_default();
+    let origin = catalog::listing_of(&cat, &g).map(|e| str_of(e, "origin").to_string()).unwrap_or_default();
     crate::ach::start(app, crate::ach::Start { id, play_id: id, name: &g.name, version: &g.tag, install: &g.path, origin: &origin, prof: None, catalog_folder: None, title: None, roots: vec![] })
 }
 
@@ -438,7 +439,10 @@ pub fn uninstall(st: &App, id: &str) -> Res<Value> {
 pub fn sync(st: &App) -> bool {
     let cat = list_on_disk(st);
     let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
-    let by_pkg: HashMap<String, &Value> = apps.iter().filter_map(|e| Some((str_of(e, "android_package").to_string(), *e)).filter(|(p, _)| !p.is_empty())).collect();
+    // Games taken off the store since they were installed go by the listing they kept. The list's
+    // own come after, so a package it still names is the list's.
+    let kept: Vec<Value> = st.lib.lock().unwrap().installed.values().filter(|g| catalog::app(&cat, &g.id).is_none()).filter_map(|g| g.listing.clone()).collect();
+    let by_pkg: HashMap<String, &Value> = kept.iter().chain(apps).filter_map(|e| Some((str_of(e, "android_package").to_string(), e)).filter(|(p, _)| !p.is_empty())).collect();
     // Apps the player added themselves (Bring Your Own Recomps) leave the Library when they're gone too.
     let own: Vec<String> = st.lib.lock().unwrap().installed.keys().filter_map(|k| k.strip_prefix(OWN).map(str::to_string)).collect();
     let mut pkgs: Vec<String> = by_pkg.keys().cloned().collect();
@@ -475,6 +479,7 @@ pub fn sync(st: &App) -> bool {
                 path: folder,
                 installed_at: library::now(),
                 updated_at: library::now(),
+                listing: catalog::kept_listing(e),
                 setup_checked: true,
                 ..Default::default()
             });

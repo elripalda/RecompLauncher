@@ -725,8 +725,7 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
     // Named folders win over a save door: that's how the store corrects a game.
     if cfg!(target_os = "android") {
         let cat = crate::cached_catalog(st);
-        let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-        let named = catalog_saves(&entry, true);
+        let named = catalog::listing_of(&cat, g).map(|e| catalog_saves(e, true)).unwrap_or_default();
         if !named.is_empty() {
             return saves::spots(&[], &named, g);
         }
@@ -784,6 +783,21 @@ fn android_side(entry: &Value) -> &Value {
     }
 }
 
+/// A listing's Android save places as an installed game keeps them (catalog::kept_listing): read
+/// from the kept copy, they give the same folders and the same shared answer as the listing did.
+pub fn android_places(entry: &Value) -> Vec<(String, Value)> {
+    let places = catalog_saves(entry, true);
+    let shared = shares_saves(entry, true);
+    let mut out = vec![];
+    if !places.is_empty() {
+        out.push(("android_saves".to_string(), json!(places)));
+    }
+    if shared {
+        out.push(("android_saves_shared".to_string(), json!(true)));
+    }
+    out
+}
+
 /// The game's name in cloud saves. A phone's copies go under `<id>.android`, apart from a PC's: the
 /// Android build of a game keeps other files in other places, and a PC restoring them (or a phone
 /// restoring a PC's) would put them where they don't belong. Not for a game whose catalog entry says
@@ -792,7 +806,7 @@ fn android_side(entry: &Value) -> &Value {
 fn cloud_id(st: &App, id: &str) -> String {
     let android = cfg!(target_os = "android");
     let has_door = !crate::door::templates(id).is_empty();
-    let shared = android && catalog::app(&crate::cached_catalog(st), id).is_some_and(|e| shares_saves(e, has_door));
+    let shared = android && shares_saves(&crate::entry_or_kept(st, &crate::cached_catalog(st), id), has_door);
     cloud_id_for(id, android && !shared)
 }
 
@@ -3950,6 +3964,18 @@ mod android_tests {
         let e = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"], "android_saves_shared": true}});
         assert_eq!(catalog_saves(&e, true), vec!["{storage}/MyGame/saves".to_string()]);
         assert!(shares_saves(&e, false));
+    }
+
+    #[test]
+    fn a_kept_listing_has_the_same_android_saves_as_the_listing() {
+        let dev = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"], "android_saves_shared": true}});
+        let door = json!({"launcher": {"android_saves_shared": true}});
+        let own = json!({"android_saves": ["{storage}/Fixed"], "launcher": {"android_saves_shared": true}});
+        for e in [dev, door, own, json!({})] {
+            let kept = catalog::kept_listing(&e).unwrap();
+            assert_eq!(catalog_saves(&kept, true), catalog_saves(&e, true), "{e}");
+            assert_eq!([true, false].map(|d| shares_saves(&kept, d)), [true, false].map(|d| shares_saves(&e, d)), "{e}");
+        }
     }
 
     #[test]

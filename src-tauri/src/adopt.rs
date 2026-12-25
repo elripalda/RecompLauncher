@@ -1061,6 +1061,7 @@ fn associated_game(g: &Installed, id: &str, entry: Option<&Value>) -> Installed 
     let mut next = g.clone();
     next.id = id.into();
     next.repo = entry.map(|e| crate::str_of(e, "repo").to_string()).unwrap_or_default();
+    next.listing = entry.and_then(catalog::kept_listing);
     next.local = entry.is_none();
     next.tag = if next.local { "own".into() } else { String::new() };
     next.version.clear();

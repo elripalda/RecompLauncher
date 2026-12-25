@@ -1177,6 +1177,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         release_file: None,
         release_file_for: String::new(),
         ours_file: None,
+        listing: catalog::kept_listing(&entry),
         unpacked: prev.as_ref().map(|p| p.unpacked).unwrap_or(false),
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
         input_checks: prev.as_ref().map(|p| p.input_checks.clone()).unwrap_or_default(),
@@ -3420,7 +3421,7 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
 /// The game's own name for shortcuts and Steam ("NBA Street Vol. 2", not the recomp's name).
 async fn game_name(st: &App, id: &str, fallback: &str) -> String {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
-    catalog::app(&cat, id).map(|a| str_of(a, "game").trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| fallback.to_string())
+    Some(entry_or_kept(st, &cat, id)).map(|a| str_of(&a, "game").trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| fallback.to_string())
 }
 
 async fn fetch_bytes(http: &reqwest::Client, url: &str) -> Vec<u8> {
@@ -3460,8 +3461,8 @@ struct GameArt {
 async fn art_entry(st: &App, id: &str, pk: Option<&GamePick>) -> Value {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     match pk {
-        Some(pk) => games::with_game_art(catalog::app(&cat, &pk.recomp).unwrap_or(&Value::Null), &pk.game),
-        None => catalog::app(&cat, id).cloned().unwrap_or(Value::Null),
+        Some(pk) => games::with_game_art(&entry_or_kept(st, &cat, &pk.recomp), &pk.game),
+        None => entry_or_kept(st, &cat, id),
     }
 }
 
@@ -3471,7 +3472,7 @@ pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art)
     let Ok(g) = installed_or_game(st, id) else { return (String::new(), Default::default()) };
     let pick = game_of(st, id);
     let cat = cached_catalog(st);
-    let entry = catalog::app(&cat, pick.as_ref().map_or(id, |p| p.recomp.as_str())).unwrap_or(&Value::Null);
+    let entry = catalog::listing_of(&cat, &g).unwrap_or(&Value::Null);
     let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
     let game_only = game_names_on(st);
     let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
@@ -4831,7 +4832,7 @@ fn start_game_with_monitor_context(
     let mut ach_id = full_id.clone();
     let ach_session = {
         let cat = cached_catalog(&st);
-        let mut entry = catalog::app(&cat, id);
+        let mut entry = catalog::listing_of(&cat, &g);
         // A copy the player added of a listed game (a fork, another repo of the same developer):
         // its achievements go by the listing's id.
         if entry.is_none() && pick.is_none() {
@@ -7342,7 +7343,7 @@ fn looks_info(app: AppHandle, st: State<'_, App>, id: String) -> Res<LooksInfo> 
         String::new()
     };
     let cat = cached_catalog(&st);
-    let lines = pl.as_ref().map(|p| p.lines).filter(|&n| n > 0).unwrap_or_else(|| looks::lines_for(catalog::app(&cat, &id).map(|e| str_of(e, "origin")).unwrap_or("")));
+    let lines = pl.as_ref().map(|p| p.lines).filter(|&n| n > 0).unwrap_or_else(|| looks::lines_for(catalog::listing_of(&cat, &g).map(|e| str_of(e, "origin")).unwrap_or("")));
     let skip = looks::shots_with_look(&st.dir, &id);
     let shot = shots_shown(&app, &g.name).into_iter().find(|p| !skip.iter().any(|s| p.file_name().and_then(|n| n.to_str()) == Some(s))).map(|p| p.display().to_string());
     Ok(LooksInfo { ok: why.is_empty(), why, look: g.look.clone(), amount: g.look_amount, lines, reshade: looks::have_version(&st.dir), shot })
@@ -7383,6 +7384,15 @@ async fn look_picture(path: String) -> Res<String> {
 
 pub(crate) fn cached_catalog(st: &App) -> Value {
     catalog::with_mine(&st.dir, catalog_on_disk(&st.dir.join("cache/pc-catalog.json")))
+}
+
+/// A game's entry in `cat`, or what an installed one kept of it once it's off the store
+/// (catalog::listing_of). Null for a game that is neither.
+pub(crate) fn entry_or_kept(st: &App, cat: &Value, id: &str) -> Value {
+    if let Some(entry) = catalog::app(cat, id) {
+        return entry.clone();
+    }
+    st.lib.lock().unwrap().installed.get(id).and_then(|g| g.listing.clone()).unwrap_or(Value::Null)
 }
 
 /// The list on disk, read again only when the file changed (its size or time): a game page, the
@@ -7675,7 +7685,7 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
 /// copy of it), else the catalog entry's. Fewer than two: none.
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
     let cat = cached_catalog(st);
-    installed_games(g, catalog::app(&cat, id).unwrap_or(&Value::Null))
+    installed_games(g, catalog::app(&cat, id).or(g.listing.as_ref()).unwrap_or(&Value::Null))
 }
 
 fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
@@ -8913,7 +8923,7 @@ fn g_discord(st: &App) -> bool {
 fn discord_info(st: &App, id: &str) -> (String, String, String) {
     let cat = cached_catalog(st);
     let app_id = cat.get("discord").and_then(Value::as_str).filter(|s| s.chars().all(|c| c.is_ascii_digit()) && !s.is_empty()).unwrap_or(discord::APP_ID).to_string();
-    let a = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
+    let a = entry_or_kept(st, &cat, id);
     let game = Some(str_of(&a, "game").trim().to_string()).filter(|s| !s.is_empty()).or_else(|| st.lib.lock().unwrap().installed.get(id).map(|g| g.name.clone())).unwrap_or_default();
     let cover = str_of(&a, "cover");
     let cover = if cover.starts_with('/') { format!("{}{}", catalog::base(), cover) } else { cover.to_string() };
@@ -9031,7 +9041,7 @@ fn look_plan(st: &App, id: &str, g: &Installed, prof: Option<&profile::Profile>,
         pl.lines
     } else {
         let cat = cached_catalog(st);
-        looks::lines_for(catalog::app(&cat, id).map(|e| str_of(e, "origin")).unwrap_or(""))
+        looks::lines_for(catalog::app(&cat, id).or(g.listing.as_ref()).map(|e| str_of(e, "origin")).unwrap_or(""))
     };
     let from_setting = (!pl.graphics_key.is_empty())
         .then(|| prof.and_then(|p| p.config_file(&pl.r#in, &g.path)).and_then(|f| f.get(&pl.graphics_key)).and_then(|v| looks::Api::from_name(&v)))
@@ -10560,7 +10570,8 @@ fn back_online(app: &AppHandle) {
 }
 
 /// While the catalog is at an install's own release, its copies of that release's file (and of our
-/// profile pinned to it) are kept with the install, for when a newer release is out.
+/// profile pinned to it) are kept with the install, for when a newer release is out. So is how the
+/// game is listed, whatever the release, for when it's taken off the store.
 fn keep_release_copies(st: &App, cat: &Value) {
     let mut changed = false;
     {
@@ -10571,6 +10582,11 @@ fn keep_release_copies(st: &App, cat: &Value) {
                 g.release_file = kept.release_file;
                 g.release_file_for = kept.release_file_for;
                 g.ours_file = kept.ours_file;
+                changed = true;
+            }
+            let listing = catalog::kept_listing(entry);
+            if g.listing != listing {
+                g.listing = listing;
                 changed = true;
             }
         }
@@ -18046,6 +18062,51 @@ mod tests {
         let of = |tag: &str| file_of_release(&st, &entry, &rels, "reincomp", tag, Some("Game-windows.zip")).unwrap();
         assert_eq!(label_of(&of("v1.7.0"), "Game-windows.zip", "a"), scans::Verdict::Ok);
         assert_eq!(label_of(&of("v1.6.0"), "Game-windows.zip", "a"), scans::Verdict::None);
+    }
+
+    /// "pack" installed while the catalog listed it with two games, then taken off the store.
+    fn taken_down(name: &str) -> (PathBuf, App) {
+        let d = std::env::temp_dir().join(format!("rl-taken-down-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let mut lib = Library::default();
+        lib.put("pack", Installed { id: "pack".into(), name: "Pack".into(), tag: "v1".into(), path: d.join("g"), ..Default::default() });
+        let st = app_in(&d, lib);
+        let listed = json!({ "id": "pack", "name": "Pack", "tag": "v2", "cover": "/pack.jpg", "origin": "x360", "android_package": "com.pack", "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] });
+        keep_release_copies(&st, &json!({ "apps": [listed] }));
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "other", "repo": "me/other" }] }).to_string()).unwrap();
+        keep_release_copies(&st, &cached_catalog(&st));
+        (d, st)
+    }
+
+    #[test]
+    fn an_installed_game_taken_off_the_store_keeps_its_pictures() {
+        let (d, st) = taken_down("pictures");
+        let entry = entry_or_kept(&st, &cached_catalog(&st), "pack");
+        assert_eq!((str_of(&entry, "cover"), str_of(&entry, "origin")), ("/pack.jpg", "x360"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_pack_taken_off_the_store_keeps_its_games() {
+        let (d, st) = taken_down("games");
+        assert_eq!(game_of(&st, "pack--two").unwrap().game.name, "Two");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_android_game_taken_off_the_store_keeps_the_app_play_opens() {
+        let (d, st) = taken_down("package");
+        // The app android.rs opens (package_of).
+        assert_eq!(str_of(&entry_or_kept(&st, &cached_catalog(&st), "pack"), "android_package"), "com.pack");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_taken_off_the_store_is_not_in_the_list_an_install_reads() {
+        let (d, st) = taken_down("install");
+        assert!(catalog::app(&cached_catalog(&st), "pack").is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -39,7 +39,7 @@ test('Play on Android starts a session for a game with save places, finished whe
 
 test('a phone uses only its Android save places, and keeps its cloud copies apart', () => {
   const spots = cloud.match(/pub fn spots_of\([^]*?\n}\n/)[0];
-  assert.match(spots, /if cfg!\(target_os = "android"\) \{[^}]*catalog_saves\(&entry, true\)/);
+  assert.match(spots, /if cfg!\(target_os = "android"\) \{[^}]*catalog::listing_of\(&cat, g\)\.map\(\|e\| catalog_saves\(e, true\)\)/);
   for (const a of ['save-put', 'save-get']) assert.match(cloud, new RegExp(`"${a}"\\), \\("game", &cloud_id\\(`), a);
   assert.match(cloud, /\("a", "saves"\), \("game", &cloud_id\(&app\.state::<App>\(\), id\)\)/);
   assert.match(cloud, /"save-delete", json!\(\{"game": cloud_id\(&app\.state::<App>\(\), &id\)/);
@@ -47,7 +47,7 @@ test('a phone uses only its Android save places, and keeps its cloud copies apar
 
 test('a game whose phone and PC builds share saves uses one cloud name on both', () => {
   const id = cloud.match(/fn cloud_id\(st: &App, id: &str\) -> String \{[^]*?\n}\n/)[0];
-  assert.match(id, /shared = android && catalog::app\(&crate::cached_catalog\(st\), id\)\.is_some_and\(\|e\| shares_saves\(e, has_door\)\)/);
+  assert.match(id, /shared = android && shares_saves\(&crate::entry_or_kept\(st, &crate::cached_catalog\(st\), id\), has_door\)/);
   assert.match(id, /cloud_id_for\(id, android && !shared\)/);
   const shares = cloud.match(/fn shares_saves\(entry: &Value, has_door: bool\) -> bool \{[^]*?\n}\n/)[0];
   assert.match(shares, /if !catalog_saves\(entry, true\)\.is_empty\(\) \{\r?\n        return says\(android_side\(entry\)\);/);

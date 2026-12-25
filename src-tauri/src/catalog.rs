@@ -1657,6 +1657,31 @@ pub fn app<'a>(cat: &'a Value, id: &str) -> Option<&'a Value> {
     cat.get("apps")?.as_array()?.iter().find(|a| a.get("id").and_then(Value::as_str) == Some(id))
 }
 
+/// What an installed game keeps of its listing: how it looks, the games in it, and what playing it
+/// and backing up its saves read. Never its release or files, so nothing can be installed from it.
+const KEPT_FIELDS: &[&str] = &[
+    "id", "name", "game", "title", "repo", "origin", "genre", "systems", "games", "title_id", "achievements_folder", "android_package",
+    "cover", "hero", "hero_4k", "logo", "icon", "grid",
+    "project_cover", "project_hero", "project_hero_4k", "project_logo", "project_icon", "project_grid",
+];
+
+/// The part of a listing an installed game keeps (`Installed::listing`). None for one the player
+/// added by link: that entry is theirs already (`mine`) and no takedown reaches it.
+pub fn kept_listing(entry: &Value) -> Option<Value> {
+    if entry.get("custom").and_then(Value::as_bool).unwrap_or(false) {
+        return None;
+    }
+    let listed = entry.as_object()?;
+    let mut kept: serde_json::Map<String, Value> = KEPT_FIELDS.iter().filter_map(|k| Some((k.to_string(), listed.get(*k)?.clone()))).collect();
+    kept.extend(crate::cloud::android_places(entry));
+    Some(Value::Object(kept))
+}
+
+/// An installed game's listing: the catalog's, or what the game kept of it once it's off the store.
+pub fn listing_of<'a>(cat: &'a Value, g: &'a crate::library::Installed) -> Option<&'a Value> {
+    app(cat, &g.id).or(g.listing.as_ref())
+}
+
 /// The picture of a kind (cover, hero, logo, icon) a recomp shows from its catalog entry, the same
 /// pick as ui/app.js pickArt: the project's own (project_<kind>, the look its developer gave it on
 /// their website page) first, else the game's. `game_only` (Show Game Names): the game's only, to
@@ -1680,6 +1705,17 @@ pub fn art_url<'a>(entry: &'a Value, kind: &str, game_only: bool) -> &'a str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_kept_listing_has_nothing_to_install_from() {
+        let kept = kept_listing(&serde_json::json!({ "id": "g", "cover": "/g.jpg", "tag": "v1", "assets": { "windows": "g.zip" }, "launcher": {}, "ours": {} })).unwrap();
+        assert_eq!(kept, serde_json::json!({ "id": "g", "cover": "/g.jpg" }));
+    }
+
+    #[test]
+    fn a_game_the_player_added_by_link_keeps_no_listing() {
+        assert!(kept_listing(&serde_json::json!({ "id": "gh-me-game", "custom": true })).is_none());
+    }
+
     #[test]
     fn a_backup_release_keeps_only_checked_files_for_this_pc() {
         let sha = "a".repeat(64);

@@ -34,7 +34,7 @@ function ctx(os) {
     sheet: (title, items) => sheets.push(items),
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
-  const src = [line(app, 'let IDX = '), fn(app, 'index'), app.match(/^const verGroup = [^]*?^};/m)[0], line(app, 'const pickWhy = '), fn(app, 'verRow'), fn(app, 'betterOf'), fn(app, 'betterNote'), tvPickVersion].join('\n');
+  const src = [line(app, 'let IDX = '), line(app, 'let LISTED = '), fn(app, 'delisted'), fn(app, 'index'), app.match(/^const verGroup = [^]*?^};/m)[0], line(app, 'const pickWhy = '), fn(app, 'verRow'), fn(app, 'betterOf'), fn(app, 'betterNote'), tvPickVersion].join('\n');
   vm.runInContext(src, c);
   c.byId = (id) => vm.runInContext('index()', c).ids.get(id);
   return c;

@@ -274,6 +274,10 @@ pub struct Installed {
     pub release_file_for: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ours_file: Option<serde_json::Value>,
+    /// What the catalog last said about the game (catalog::kept_listing), for when its listing is
+    /// taken off the store: the copy the player has keeps its pictures, games and save places.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listing: Option<serde_json::Value>,
     /// The files Easy Setup read whole, by input id, and what it read: Set Up Again with the same
     /// file, unchanged since, doesn't read it all again (a Switch 2 package is over 20 GB).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
