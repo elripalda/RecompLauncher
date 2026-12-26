@@ -35,6 +35,25 @@ function achConsole(c) {
     if (onTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
   }
+  // The player's level, boards and games, asked again (refresh.js).
+  window.achStatusAgain = () => {
+    loadStatus(true);
+    // The players' leaderboard: the one picked is asked for again, the others when they're picked.
+    const key = pkey(), picked = A.pboards[key];
+    A.pboards = picked ? { [key]: picked } : {};
+    if (picked) loadPlayers(true);
+    // The achievements and boards of the games on screen, the page's picked one too. The others are
+    // read again when they open, which the strip on a game's page does once per game (stripAsk).
+    const shown = uniq([...gamesOnScreen(), A.bgame].filter(Boolean));
+    forgetGames(shown, [A.games, A.web]);
+    stripAsk.clear();
+    for (const id of shown) {
+      if (A.games[id]) load(id, true);
+      if (A.web[id]) loadWeb(id);
+    }
+  };
+  // Asked again for a game whose achievements were read before (it's played in another edition now).
+  window.achAgain = (id) => { if (A.games[id]) load(id, true); };
   let logTimer = 0;
   async function loadLog(id) {
     try { A.log[id] = await invoke('ach_log', { id }); } catch (e) { A.log[id] = []; }
@@ -994,7 +1013,7 @@ Your account's Terms and Privacy still apply.`;
         <div class="full achp-lbl">${esc(t('Recomps You Play'))}<div class="achp-picks">${mine.map((n) => `<button type="button" class="${f.picks.has(n) ? 'on' : ''}" data-ach="pick" data-n="${esc(n)}" aria-pressed="${f.picks.has(n)}">${esc(n)}</button>`).join('')}</div><input class="field" data-af="other" maxlength="300" value="${esc(f.other)}" placeholder="${esc(mine.length ? t('Others, separated by commas') : t('The recomps you play, separated by commas'))}"></div>
         <label class="full">${esc(t('Why You Want to Test (Optional)'))}<textarea class="field" data-af="why" maxlength="600" rows="3" placeholder="${esc(t('Anything you\'d like us to know'))}">${esc(f.why)}</textarea></label>
         <details class="full achp-terms"${f.terms ? ' open' : ''}><summary>${esc(t('Tester Terms'))}</summary><div>${TERMS.split('\n').map((l) => `<p>${esc(l)}</p>`).join('')}</div></details>
-        <label class="full achp-check"><input type="checkbox" data-af="agree"${f.agree ? ' checked' : ''}><span>${esc(t('I\'ve read the tester terms and agree to them.'))}</span></label>
+        <label class="full achp-check sw-row"><span>${esc(t('I\'ve read the tester terms and agree to them.'))}</span><input type="checkbox" class="sw" role="switch" data-af="agree"${f.agree ? ' checked' : ''}></label>
         <div class="full achp-send"><button type="button" class="btn main" data-ach="apply"${f.agree && !f.busy ? '' : ' disabled'}>${esc(f.busy ? t('Sending…') : t('Apply'))}</button>${f.error ? `<span class="achp-err" role="alert">${esc(f.error)}</span>` : ''}</div>
       </div></section>`;
   }
@@ -1104,8 +1123,8 @@ Your account's Terms and Privacy still apply.`;
   setInterval(() => { if (S.view === 'achievements' && !document.hidden) loadStatus(false); }, 4 * 60 * 1000);
 
   T.event.listen('ach-access', ({ payload }) => { A.allowed = !!(payload && payload.allowed); if (S.view === 'game') refreshGame(); loadStatus(false); });
-  T.event.listen('ach-changed', ({ payload }) => { const id = payload && payload.game; if (id && (A.games[id] || onTab(id))) load(id); });
-  T.event.listen('ach-log', ({ payload }) => { const id = payload && payload.game; if (!id || !onTab(id)) return; clearTimeout(logTimer); logTimer = setTimeout(() => loadLog(id), 250); });
+  T.event.listen('ach-changed', ({ payload }) => { const id = payload && idOnPage(payload.game); if (id && (A.games[id] || onTab(id))) load(id); });
+  T.event.listen('ach-log', ({ payload }) => { const id = payload && idOnPage(payload.game); if (!id || !onTab(id)) return; clearTimeout(logTimer); logTimer = setTimeout(() => loadLog(id), 250); });
   T.event.listen('account', () => setTimeout(() => { A.profile = null; A.form = null; loadStatus(true); }, 800));
   T.event.listen('game', ({ payload }) => { const id = payload && payload.id; if (id && A.allowed) setTimeout(() => load(id), payload.state === 'running' ? 1500 : 300); });
 
@@ -1225,6 +1244,8 @@ Your account's Terms and Privacy still apply.`;
     isBonus,
     topOf,
     nameIn,
+    // One game's count for the line under its cover in Cover Flow, from what's here already (asks for nothing).
+    count(id) { if (!A.allowed) return null; const g = games().find((x) => x.id === id); return g && g.achievements ? { got: g.unlocked || 0, total: g.achievements } : null; },
     game(id) { if (!A.allowed) return null; if (A.games[id] === undefined) { A.games[id] = null; load(id, true); } const d = A.games[id]; if (d) { d.id = id; const b = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : []; if (b.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); } } return d; },
     page() { if (!A.tvAsked) { A.tvAsked = true; loadStatus(true); if (A.allowed) loadBoard('', 'points'); } return { status: A.status, tester: !!(A.status && A.status.tester && A.allowed), profile: A.profile, board: A.boards['|points'] || null, games: games() }; },
     left() { A.tvAsked = false; },

@@ -67,7 +67,7 @@ function whatsNewCard(v, from) {
   card.innerHTML = `<div class="wn-top"><img class="wn-mark" src="img/mark.svg" alt=""><div class="wn-h"><h3>${esc(tf('Updated to {version}', { version: verName(S.version) }))}</h3>${from ? `<span>${esc(tf('From {version}', { version: verName(from) }))}</span>` : ''}</div>
       <button type="button" class="wn-x" data-x="close" aria-label="${esc(t('Close'))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     ${points ? `<ul>${points}</ul>` : ''}
-    <div class="wn-bot"><label class="wn-chk"><input type="checkbox" data-x="off">${esc(t('Don\'t show this after updates'))}</label><button type="button" class="btn sm main" data-x="open">${esc(t('See What\'s New'))}</button></div>`;
+    <div class="wn-bot"><label class="wn-chk"><input type="checkbox" class="sw" role="switch" data-x="off">${esc(t('Don\'t show this after updates'))}</label><button type="button" class="btn sm main" data-x="open">${esc(t('See What\'s New'))}</button></div>`;
   document.body.append(card);
   let timer = 0;
   const close = () => { clearTimeout(timer); card.classList.add('out'); setTimeout(() => card.remove(), 300); };
@@ -264,8 +264,7 @@ async function askRun(id, secs, asked_for) {
     keep(Object.assign({}, r, { sent: true }));
     toast(r2 && r2.warning ? t(r2.warning) : t('Thanks! It\'s on the game\'s page on recomplauncher.com.'));
     delete S.reports[id];
-    if (S.view === 'game' && S.arg === id) setTimeout(() => loadReports(id, true), 1500);
-    if (S.account && S.account.signedIn && window.loadMyReports) setTimeout(() => window.loadMyReports(true), 2500);
+    reviewChanged(id, 1500, 2500);
   };
   const specsLine = pre ? [pre.device, pre.specs, pre.version].filter(Boolean).join(' · ') : '';
   if (tvOn() && window.tvAsk) {
@@ -305,10 +304,21 @@ async function deleteReview(id) {
   goneReview(id, mine);
   if (S.myReports && S.myReports.list) S.myReports.list = S.myReports.list.filter((x) => x.app !== id);
   toast(t('Your review is deleted.'));
-  if (S.view === 'game' && S.arg === id) { refreshGame(); loadReports(id, true); }
+  if (S.view === 'game' && S.arg === id) refreshGame();
+  reviewChanged(id, 0, 1500);
   if (S.view === 'home' || S.view === 'discover') render(true);
   if (S.view === 'settings') render(true);
-  if (window.loadMyReports) setTimeout(() => window.loadMyReports(true), 1500);
+}
+// The player's review went up, changed or came off: what shows it is asked for again, past the hour
+// it's kept. The score is the site's own sum, which the launcher can't work out itself. Desktop, Big
+// Picture and the phone all come through here. `wait`: before the game's reviews and the score are
+// asked for (ms); `mineWait`: before Your Reviews is.
+function reviewChanged(id, wait, mineWait) {
+  // Whatever page is open: the game's own, opened later, would show the reviews kept from before.
+  REVIEWS_OLD.add(id);
+  setTimeout(() => loadReports(id, true), wait);
+  setTimeout(() => loadCounts(true), wait);
+  if (S.account && S.account.signedIn && window.loadMyReports) setTimeout(() => window.loadMyReports(), mineWait);
 }
 // A review is about the project (the recomp), so the question names it, not the game: the catalog's
 // own name, which Show Game Names keeps aside while the game's shows on the page.
@@ -349,7 +359,7 @@ function reviewDialog({ id, g, secs, auto, pre, specsLine, send, prev }) {
   const hint = (v) => (isBad(v) ? t('What happened, and when? (For example: crashes after the intro on the first level.)') : t('What works, what doesn\'t, settings that helped'));
   const field = (v) => `<textarea rows="4" maxlength="1000" placeholder="${esc(hint(v))}"${isBad(v) ? ' required aria-required="true"' : ''}>${esc(draft)}</textarea>
       <small class="rv-count" aria-live="polite"></small>`;
-  const extras = (v) => `${pre && pre.log ? `<label class="ask-log"><input type="checkbox" data-log${isBad(v) ? ' checked' : ''}><span>${esc(t('Attach the Game\'s Log'))}<small>${esc(t('Only the game\'s developer sees the log.'))}</small></span></label>` : ''}
+  const extras = (v) => `${pre && pre.log ? `<label class="ask-log sw-row"><span>${esc(t('Attach the Game\'s Log'))}<small>${esc(t('Only the game\'s developer sees the log.'))}</small></span><input type="checkbox" class="sw" role="switch" data-log${isBad(v) ? ' checked' : ''}></label>` : ''}
       ${specs}${verNote}
       ${howTo ? `<button type="button" class="linkbtn ask-how" data-x="how">${esc(t('How to Report Bugs for This Game'))}</button>` : ''}
       <p class="ask-err" hidden></p>`;

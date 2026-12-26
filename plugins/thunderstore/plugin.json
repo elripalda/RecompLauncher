@@ -1,0 +1,13 @@
+{
+  "id": "thunderstore",
+  "name": "Thunderstore",
+  "version": "1.0.0",
+  "author": "RecompLauncher",
+  "description": "Find and install mods from Thunderstore on a game's Mods tab, with the mods they need, and hear when they have updates.",
+  "icon": "icon.svg",
+  "homepage": "https://thunderstore.io",
+  "permissions": ["network"],
+  "sites": ["*.thunderstore.io"],
+  "min_launcher": "0.95.0-beta.3",
+  "provides": [{ "kind": "mod-store", "api": 1, "store": "thunderstore", "entry": "store.html" }]
+}

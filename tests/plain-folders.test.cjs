@@ -46,6 +46,23 @@ test('Bring Your Recomps doesn\'t move a game that was unpacked into the library
   assert.match(adopt, /added\.some\(\(g\) => g\.id === f\.id && !g\.from_appimage\)/);
 });
 
+// Play's answer to an AppImage, as the launcher's core sends it: the window translates that same text.
+const notRun = read('src-tauri/src/lib.rs').match(/const APPIMAGE_NOT_RUN: &str = "([^"]+)";/)[1];
+const sections = new Function('N_', `${app.match(/^const SET_SECTIONS = .*$/m)[0]} return SET_SECTIONS;`)((s) => s);
+
+test('the message about an AppImage sends the player to a page Settings has', () => {
+  const page = notRun.match(/Settings → (.+?), and/);
+  assert.ok(page, notRun);
+  assert.deepEqual(sections.find(([, name]) => name === page[1]), ['bring', 'Bring Your Games']);
+});
+
+test('every language calls that page what its own Settings do', () => {
+  for (const f of fs.readdirSync(path.join(__dirname, '../ui/i18n'))) {
+    const words = JSON.parse(read(`ui/i18n/${f}`));
+    if (words[notRun]) assert.ok(words[notRun].includes(words['Bring Your Games']), f);
+  }
+});
+
 test('the launcher no longer says it unpacks a game the first time it is played', () => {
   assert.doesNotMatch(app, /Unpacking the game the first time it\\'s played/);
   for (const f of fs.readdirSync(path.join(__dirname, '../ui/i18n'))) {

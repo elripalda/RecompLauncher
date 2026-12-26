@@ -7,10 +7,11 @@ plain HTML, CSS and JavaScript (`ui/`).
 
 You need [Rust](https://rustup.rs) 1.90 or newer, Node.js 20 or newer and
 [CMake](https://cmake.org). CMake builds SDL 3, which reads controllers; it's compiled into the
-launcher, so there is no SDL library to ship or install. On Windows you also need Rust's default
-MSVC toolchain, with the Visual Studio C++ build tools it asks for. The Build Tools come with a
-CMake of their own if you tick "C++ CMake tools for Windows" in the installer. On Linux you also
-need the WebKitGTK libraries (`libwebkit2gtk-4.1-dev`, see the
+launcher, so there is no SDL library to ship or install. Dependabot opens a pull request when a new
+stable SDL is out. On Windows you also need Rust's default MSVC toolchain, with the Visual Studio
+C++ build tools it asks for. The Build Tools come with a CMake of their own if you tick "C++ CMake
+tools for Windows" in the installer. On Linux you also need the WebKitGTK libraries
+(`libwebkit2gtk-4.1-dev`, see the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)) and `libudev-dev`.
 
 On Windows, a checkout in a deep folder can break SDL's build with MSBuild's "could not create
@@ -67,7 +68,10 @@ The **PR checks** workflow tests and builds on an Apple Silicon `macos-26` runne
 Its `installers-macos-26` artifact contains a ZIP, a DMG and SHA-256 checksums, retained for
 14 days. These are test builds: the workflow does not publish releases, and does not use an
 Apple Developer ID certificate or notarization. The app is ad-hoc signed. ZIP packaging uses
-`ditto` to preserve the application's links and permissions.
+`ditto` to preserve the application's links and permissions. The **Release builds** workflow
+signs the release's app with the Developer ID certificate and notarizes it when the repository's
+`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
+`APPLE_TEAM_ID` secrets are set; without them it stays ad-hoc signed.
 
 For game installation, Mac releases may be a ZIP, a DMG, a RAR or a 7z containing an `.app` or
 a native executable. A DMG is mounted read-only, its apps and folders copied out, and unmounted
@@ -350,7 +354,10 @@ into place, so the game never finds half a save. No All files access is needed f
 `android_saves_shared` (the listing's or the developer's) lets a door game share the PC's copies.
 
 The desktop view isn't drawn at all on Android: `ui/droid.js` marks the page from `<head>` so it
-never shows at start-up, and `render()` builds nothing for it. The launcher tells the page which
+never shows at start-up, and `render()` builds nothing for it. It goes the other way too: only
+Android loads the phone layout. `droid.js` writes `phone.css` into the page on Android only (it isn't
+in `index.html`), and `phone.js` stops at its first line on Windows, Linux and Mac, so none of its
+styles, listeners or timers are there (`tests/desktop-no-phone.test.cjs`). The launcher tells the page which
 system it's on before any of the page's scripts run (`page_os` in `lib.rs` sets `window.__RL_OS__`).
 The web view's own name (its user agent) is never asked: WebKitGTK on a Linux handheld calls itself
 "Linux; like Android 4.4", which once hid the desktop view on a ROG Ally. Android also draws lighter by default
@@ -393,10 +400,15 @@ remove it. The Library follows what's installed on the device: it's checked at s
 the launcher comes back to the front, so a game installed or removed outside the launcher shows
 right. The first install asks the player to let RecompLauncher install apps.
 
-The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub when the
-Android parts change, or when run by hand, and keeps it for a week (time to put it on a phone). It also opens the APK on an
+The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub for every
+pull request that changes code the Android app is built from (the shared Rust core in `src-tauri/src`,
+the page in `ui/`, the Android project, dependencies and app settings), or when run by hand. A change
+made for Windows, Linux or Mac can break the Android app, so it's checked there too; files only the PC
+builds use (installers, Linux and Mac setup) don't start it. It keeps the APK for a week (time to put it on a phone). It also opens the APK on an
 Android emulator and prints a few small screenshots (base64 JPEG between `=====SHOT` lines) and
-the app's log into the job's log (`.github/scripts/android-smoke.sh`).
+the app's log into the job's log (`.github/scripts/android-smoke.sh`). The job fails when the app
+doesn't stay open: a Java crash, a Rust panic, Android closing it or finding it stuck. If the emulator
+itself stops answering, that's a warning, not a failure.
 
 ## Pull request builds
 
@@ -433,14 +445,19 @@ label, so moving a job to a newer runner does not change them. The workflow alon
   front. A `gamecontrollerdb.txt` in the launcher's data folder (`com.recomplauncher.app` in the
   system's app data folder, or `data` beside the program in portable mode) adds SDL mappings for
   controllers SDL doesn't know.
+- `src-tauri/src/webkit_pads.rs` turns WebKitGTK's own controller reading off in the Linux window, so
+  SDL is the only reader (WebKitGTK's could spin a core at 100% after a controller reconnected, #709).
 - `src-tauri/src/media.rs` keeps cover art on disk and copies screenshots to the clipboard.
 - `src-tauri/src/ingame.rs` handles the quick menu, hotkeys and taking screenshots.
-- `src-tauri/src/mods.rs` installs mods from Thunderstore and `gamebanana.rs` from GameBanana;
+- `src-tauri/src/mods.rs` installs Thunderstore mods and `gamebanana.rs` GameBanana mods, from
+  what the stores' plugins (`plugins/`) say; `ui/stores.js` asks those plugins' hidden pages.
   `info.rs` reads Wikipedia; `discord.rs` sets the Discord status.
 - `src-tauri/src/files.rs` lists drives and folders for the launcher's file browser.
 - `src-tauri/src/saves.rs` finds where each game saves and keeps copies; `cloud.rs` signs the PC in to a
   RecompStore account and sends copies to it ([LAUNCHER-API.md](LAUNCHER-API.md) has the website's side).
 - `src-tauri/src/tray.rs` is the icon by the clock.
+- `src-tauri/src/closing.rs` decides whether the launcher closes at once, hides or asks first, and
+  `unfinished.rs` lists what closing would cut short; `ui/closing.js` shows the question.
 - `src-tauri/src/profile.rs` reads a recomp's `recomplauncher.json` (examples are in
   [`docs/examples/`](examples)): how to start it with the player's copy and which settings to show.
 - `src-tauri/src/looks.rs` gets ReShade, writes a game's look, and puts ReShade where the game loads it

@@ -1,0 +1,13 @@
+{
+  "id": "gamebanana",
+  "name": "GameBanana",
+  "version": "1.0.0",
+  "author": "RecompLauncher",
+  "description": "Find and install mods from GameBanana on a game's Mods tab, and hear when they have updates.",
+  "icon": "icon.svg",
+  "homepage": "https://gamebanana.com",
+  "permissions": ["network"],
+  "sites": ["*.gamebanana.com"],
+  "min_launcher": "0.95.0-beta.3",
+  "provides": [{ "kind": "mod-store", "api": 1, "store": "gamebanana", "entry": "store.html" }]
+}

@@ -185,13 +185,13 @@ const MAX_UPLOAD: usize = 95 * 1024 * 1024;
 /// The address a save going up or coming down is gated by (net.rs rests it on its own, so one
 /// cut-off upload never marks the whole site Offline).
 fn save_url(action: &str) -> String {
-    format!("{}?a={action}", api())
+    post_gate(action)
 }
 
 /// The account's cloud saves are full (the site answered 413): no copies go up on their own until
 /// a saves list shows room for the one refused, or an hour passes. Said once, not on every try.
-/// (When it said so, the size of the copy it refused.)
-static FULL: Mutex<Option<(std::time::Instant, u64)>> = Mutex::new(None);
+/// (When it said so, on the clock that counts sleep, and the size of the copy it refused.)
+static FULL: Mutex<Option<(crate::clock::Mark, u64)>> = Mutex::new(None);
 static FULL_TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 // No size here: the site sets it (300 MB now) and says it in its own answer.
 const FULL_TEXT: &str = "Your cloud saves are full. The newest save of each game is always kept, so make room by deleting another game's cloud saves on your account page at recomplauncher.com. Your saves stay on this PC.";
@@ -210,7 +210,7 @@ fn full_now() -> bool {
 }
 
 fn set_full(size: u64) {
-    *FULL.lock().unwrap() = Some((std::time::Instant::now(), size));
+    *FULL.lock().unwrap() = Some((crate::clock::Mark::now(), size));
 }
 
 /// A saves list says how much room is left: enough for the copy that was refused, and uploads
@@ -231,8 +231,9 @@ fn is_full(e: &Error) -> bool {
 }
 
 /// A copy that didn't go up whole (cut off, too slow, "didn't arrive whole"): tried again after 1,
-/// 5, 15 and then 60 minutes, so at most a few tries an hour, whatever else asks for it.
-static TRIES: Mutex<Option<std::collections::HashMap<String, (u32, std::time::Instant)>>> = Mutex::new(None);
+/// 5, 15 and then 60 minutes, so at most a few tries an hour, whatever else asks for it. The next try
+/// is on the clock that counts sleep: a wait that ran out while the PC slept is over when it wakes.
+static TRIES: Mutex<Option<std::collections::HashMap<String, (u32, crate::clock::Mark)>>> = Mutex::new(None);
 const UPLOAD_WAITS: [u64; 4] = [60, 300, 900, 3600];
 
 fn copy_key(id: &str, name: &str) -> String {
@@ -243,23 +244,26 @@ fn copy_key(id: &str, name: &str) -> String {
 fn copy_wait_left(id: &str, name: &str) -> Option<u64> {
     let t = TRIES.lock().unwrap();
     let (_, next) = t.as_ref()?.get(&copy_key(id, name))?;
-    let left = next.saturating_duration_since(std::time::Instant::now()).as_secs();
+    let left = next.saturating_duration_since(crate::clock::Mark::now()).as_secs();
     (left > 0).then_some(left)
 }
 
-/// The soonest any copy waiting this way may be tried again.
+/// The soonest any copy waiting this way may be tried again (None: none is waiting). One whose time
+/// is over isn't waiting: a copy a newer one replaced is never tried again and stays here, and
+/// counting it as 0 seconds had the uploads tried again without a pause until the newer one's turn.
 fn next_copy_try() -> Option<u64> {
     let t = TRIES.lock().unwrap();
-    let now = std::time::Instant::now();
-    t.as_ref()?.values().map(|(_, next)| next.saturating_duration_since(now).as_secs()).min()
+    let now = crate::clock::Mark::now();
+    let left = t.as_ref()?.values().map(|(_, next)| next.saturating_duration_since(now).as_secs());
+    left.filter(|secs| *secs > 0).min()
 }
 
 fn copy_failed(id: &str, name: &str, why: &str) -> u64 {
     let mut t = TRIES.lock().unwrap();
-    let e = t.get_or_insert_with(Default::default).entry(copy_key(id, name)).or_insert((0, std::time::Instant::now()));
+    let e = t.get_or_insert_with(Default::default).entry(copy_key(id, name)).or_insert((0, crate::clock::Mark::now()));
     e.0 = e.0.saturating_add(1);
     let secs = UPLOAD_WAITS[(e.0 as usize - 1).min(UPLOAD_WAITS.len() - 1)];
-    e.1 = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    e.1 = crate::clock::Mark::now() + std::time::Duration::from_secs(secs);
     crate::trail::note(format!("Cloud saves: upload of {id} failed ({why}), next try in {secs}s"));
     secs
 }
@@ -270,11 +274,38 @@ fn copy_went_up(id: &str, name: &str) {
     }
 }
 
-async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
+/// The site answered, but with something that can't be read: the same as no connection, so nothing
+/// is decided from it, the site rests (net.rs) and what was asked is tried again after that.
+/// `why`: for the log.
+fn unreadable(asked: &str, why: &str) -> Error {
+    crate::net::bad_answer(asked, why);
+    Error::Net("The website didn't answer properly. Try again in a moment.".into())
+}
+
+/// `asked`: the address the request was gated by (net.rs).
+async fn answer(app: &AppHandle, r: reqwest::Response, asked: &str) -> Res<Value> {
+    let signed_out = r.status().as_u16() == 401;
+    let said = read_answer(r, asked).await;
+    if signed_out {
+        forget(app);
+    }
+    said
+}
+
+/// What the site said, or why it's no use. A success that isn't a JSON object, or was cut off, is
+/// no answer: a sign-in page of the network, a web filter's notice, a server's warning in front
+/// of the answer. Read as nothing said, it looked like an account without saves or saved games, or
+/// like a save that had arrived.
+async fn read_answer(r: reqwest::Response, asked: &str) -> Res<Value> {
     let code = r.status().as_u16();
     let action = r.url().query_pairs().find(|(k, _)| k == "a").map(|(_, v)| v.to_string()).unwrap_or_default();
     let cloud = matches!(action.as_str(), "saves" | "save-get" | "save-put" | "save-start" | "save-done" | "save-delete");
-    let v: Value = r.json().await.unwrap_or(Value::Null);
+    let read = match r.json::<Value>().await {
+        Ok(v) if v.is_object() => Ok(v),
+        Ok(_) => Err(crate::net::NOT_ASKED.to_string()),
+        Err(e) => Err(crate::net::why_failed(&e)),
+    };
+    let v = read.as_ref().unwrap_or(&Value::Null);
     let said = v.get("error").and_then(Value::as_str).map(str::trim).filter(|w| !w.is_empty() && w.len() <= 300).map(String::from);
     if code == 423 {
         PAUSED.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -286,7 +317,6 @@ async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
         return Err(Error::Msg(said.unwrap_or_else(|| "Cloud saves aren't available right now. Your saves on this PC are safe.".into())));
     }
     if code == 401 {
-        forget(app);
         return Err(Error::Msg("You were signed out. Sign in again to use cloud saves.".into()));
     }
     // The site having trouble (blocked, busy, down): the same as no connection, so it's quiet.
@@ -302,7 +332,7 @@ async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
         let why = v.get("error").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("The website didn't answer properly ({code}). Try again in a moment."));
         return Err(Error::Msg(why));
     }
-    Ok(v)
+    read.map_err(|why| unreadable(asked, &why))
 }
 
 fn net(e: reqwest::Error) -> Error {
@@ -314,7 +344,13 @@ async fn get(app: &AppHandle, q: &[(&str, &str)]) -> Res<Value> {
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let url = api();
     let r = crate::net::send(st.http.get(&url).query(q).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(crate::net::QUICK), &url, true).await?;
-    answer(app, r).await
+    answer(app, r, &url).await
+}
+
+/// The address a call to the launcher API is gated by: with its action, so net.rs rests cloud saves,
+/// usage and playtime on their own (net::key), and only the site's own trouble marks it Offline.
+pub(crate) fn post_gate(action: &str) -> String {
+    format!("{}?a={action}", api())
 }
 
 async fn post(app: &AppHandle, a_: &str, body: Value, token: bool) -> Res<Value> {
@@ -325,7 +361,8 @@ async fn post(app: &AppHandle, a_: &str, body: Value, token: bool) -> Res<Value>
         let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
         req = req.bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
     }
-    answer(app, crate::net::send(req, &url, true).await?).await
+    let gate = post_gate(a_);
+    answer(app, crate::net::send(req, &gate, true).await?, &gate).await
 }
 
 // ---------- the saved list, kept with the account ----------
@@ -734,7 +771,8 @@ fn string_list(v: &Value, k: &str) -> Vec<String> {
 /// Where a game's Android save places come from. The listing's own (set on the website) when it has
 /// them, as that is how the store corrects a game; else the developer's recomplauncher.json, which
 /// the catalog carries as `launcher`. Both keys are read from the same side, so `android_saves_shared`
-/// always describes the folders actually used.
+/// always describes the folders actually used. Not from `launcher_for`: its files are for the PC
+/// builds alone, and say nothing about a phone's.
 fn android_side(entry: &Value) -> &Value {
     let has = |v: &Value| v.get("android_saves").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
     if has(entry) {
@@ -840,12 +878,73 @@ pub fn shown_root(st: &App) -> PathBuf {
 /// One game's saves at the same time: two backups of one game never overlap.
 static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// How long a save step waits for another to finish before it gives up.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// Waits its turn for the saves, but not forever: something else that's stuck can't keep a
 /// backup spinning.
 async fn busy() -> Res<tokio::sync::MutexGuard<'static, ()>> {
-    tokio::time::timeout(std::time::Duration::from_secs(90), BUSY.lock())
+    busy_for(BUSY_WAIT).await
+}
+
+async fn busy_for(wait: std::time::Duration) -> Res<tokio::sync::MutexGuard<'static, ()>> {
+    tokio::time::timeout(wait, BUSY.lock())
         .await
         .map_err(|_| Error::Msg("Another save copy is still being made. Try again in a minute.".into()))
+}
+
+/// A cloud save is being put in place: a start that's cancelled lets it finish, so the player's saves
+/// are never half written.
+static WRITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn writing_a_save() -> bool {
+    WRITING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Only one at a time (BUSY), so it's a plain yes or no. Over on every way out.
+struct Writing;
+
+impl Writing {
+    fn begin() -> Self {
+        WRITING.store(true, std::sync::atomic::Ordering::Relaxed);
+        Self
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        WRITING.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// How many saves of closed games aren't copied yet. A game with several saves takes BUSY once for
+/// each, so BUSY alone looks free between two of them.
+static AFTER_STEPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One of those, until it's dropped.
+struct AfterStep;
+
+impl AfterStep {
+    fn begin() -> Self {
+        AFTER_STEPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for AfterStep {
+    fn drop(&mut self) {
+        AFTER_STEPS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Until every closed game's saves are copied and no save step is running: a cancelled start waits
+/// for them before the hidden launcher closes. However long that takes (busy gives up after a
+/// while): closing earlier would cut them off.
+pub(crate) async fn settled() {
+    while AFTER_STEPS.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    drop(BUSY.lock().await);
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Res<T> {
@@ -867,10 +966,18 @@ pub struct CloudCopy {
     pub played: u64,
 }
 
+/// The copies in the site's answer about a game's saves, none when it names none. None when they
+/// can't be read, even if it's only one of them: without it an older copy would look like the newest.
+fn copies_in(v: &Value) -> Option<Vec<CloudCopy>> {
+    match v.get("versions") {
+        None | Some(Value::Null) => Some(vec![]),
+        Some(said) => serde_json::from_value(said.clone()).ok(),
+    }
+}
+
 async fn cloud_list(app: &AppHandle, id: &str) -> Res<(Vec<CloudCopy>, Value)> {
     let v = get(app, &[("a", "saves"), ("game", &cloud_id(&app.state::<App>(), id))]).await?;
-    let list: Vec<CloudCopy> = serde_json::from_value(v.get("versions").cloned().unwrap_or(json!([]))).unwrap_or_default();
-    let mut list = list;
+    let mut list = copies_in(&v).ok_or_else(|| unreadable(&api(), crate::net::NOT_ASKED))?;
     list.sort_by(|a, b| b.made.cmp(&a.made));
     if let (Some(used), Some(quota)) = (v.get("used").and_then(Value::as_u64), v.get("quota").and_then(Value::as_u64)) {
         room_now(used, quota);
@@ -947,6 +1054,7 @@ fn first_time_paused(id: &str) -> bool {
 /// What a game's saves are doing right now, for its page: "check", "up" or "down", then "idle".
 /// The page asks saves_status for how it ended.
 fn phase(app: &AppHandle, id: &str, what: &str) {
+    crate::start_wait::doing(app, what);
     let _ = app.emit("save-sync", json!({"id": id, "phase": what}));
 }
 
@@ -1135,7 +1243,7 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
         }
     };
     let code = r.status().as_u16();
-    if let Err(e) = answer(app, r).await {
+    if let Err(e) = answer(app, r, &save_url("save-put")).await {
         if code == 413 || is_full(&e) {
             set_full(size);
             crate::trail::note(format!("Cloud saves: upload of {id} failed (cloud saves full), no uploads until there's room"));
@@ -1258,7 +1366,7 @@ async fn upload_direct(app: &AppHandle, id: &str, name: &str, man: &saves::Manif
         }
     };
     let code = r.status().as_u16();
-    match answer(app, r).await {
+    match answer(app, r, &save_url("save-done")).await {
         Ok(_) => Direct::Done,
         Err(e) => {
             if code == 413 || is_full(&e) {
@@ -1374,7 +1482,7 @@ fn retry_pending_later(app: &AppHandle) {
         // The site's own rest, or the soonest a copy that failed may be tried again.
         let wait = crate::net::wait_left(&save_url("save-put")).max(next_copy_try().unwrap_or((30u64 << n).min(3600)));
         crate::trail::note(format!("Cloud saves: waiting uploads tried again in {wait}s"));
-        tokio::time::sleep(crate::net::spread(wait, 0.3)).await;
+        crate::clock::wait(crate::net::spread(wait, 0.3)).await;
         RETRY_PLANNED.store(false, std::sync::atomic::Ordering::SeqCst);
         if paused() {
             return;
@@ -1473,8 +1581,14 @@ pub(crate) fn set_after_play(dir: &Path, id: &str, open: bool) {
 /// The step after a game closes, from its end to its save copied (and sent): the status above
 /// Play keeps saying "Syncs after you play" until then, instead of an "Up to date" that the
 /// session's save may already have made untrue. Ends (idle) on every way out.
-pub(crate) fn after_play_step(app: &AppHandle, id: &str) -> Working {
-    working(app, id, "after")
+pub(crate) fn after_play_step(app: &AppHandle, id: &str) -> AfterPlay {
+    AfterPlay { _status: working(app, id, "after"), _step: AfterStep::begin() }
+}
+
+/// Both end when it's dropped: the status, and what `settled` waits for.
+pub(crate) struct AfterPlay {
+    _status: Working,
+    _step: AfterStep,
 }
 
 /// Sessions the launcher didn't see to the end (it closed or crashed while a game ran, or before
@@ -1484,7 +1598,7 @@ pub(crate) async fn finish_open_sessions(app: &AppHandle) {
     let st = app.state::<App>();
     for id in open_sessions(&st.dir.join("saves")) {
         // A game being uninstalled: its session stays open until the folder is gone or kept.
-        if st.running.lock().unwrap().contains_key(&id) || crate::uninstalling(&st, &id) || game(&st, &id).is_err() {
+        if crate::save_in_play(&st, &id) || crate::uninstalling(&st, &id) || game(&st, &id).is_err() {
             continue;
         }
         let _step = after_play_step(app, &id);
@@ -1508,11 +1622,28 @@ fn open_sessions(saves_dir: &Path) -> Vec<String> {
         .collect()
 }
 
+/// How long a cloud save's download may take.
+const DOWNLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// The time left until `by` (a pack's other game before Play), else `wait`.
+fn left_until(by: Option<std::time::Instant>, wait: std::time::Duration) -> std::time::Duration {
+    by.map_or(wait, |by| by.saturating_duration_since(std::time::Instant::now()))
+}
+
+/// A request that has to be answered by `by`, when there is one: None when it wasn't. Safe to cut
+/// short: it only reads.
+async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<Output = T>) -> Option<T> {
+    let Some(by) = by else { return Some(f.await) };
+    let left = by.saturating_duration_since(std::time::Instant::now());
+    tokio::time::timeout(left, f).await.ok()
+}
+
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
-/// this cloud save themselves, over whatever is there.
-async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&str>) -> Res<usize> {
+/// this cloud save themselves, over whatever is there. `newest`: the cloud's newest copy, which
+/// is `c` itself unless the player picked an older one.
+async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
     let st = app.state::<App>();
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let _working = working(app, id, "down");
@@ -1522,19 +1653,28 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
         .get(&url)
         .query(&[("a", "save-get"), ("game", &cloud_id(&st, id)), ("v", &c.v)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
-        .timeout(std::time::Duration::from_secs(300));
-    let r = crate::net::send(req, &save_url("save-get"), true).await?;
-    if r.status().as_u16() != 200 {
-        answer(app, r).await?;
+        .timeout(left_until(by, DOWNLOAD_WAIT));
+    // The whole read, retries and all, keeps to `by`: nothing is written until it's done.
+    let fetch = async {
+        let r = crate::net::send(req, &save_url("save-get"), true).await?;
+        if r.status().as_u16() != 200 {
+            answer(app, r, &save_url("save-get")).await?;
+            return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
+        }
+        r.bytes().await.map_err(net)
+    };
+    let Some(fetched) = within(by, fetch).await else {
         return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
-    }
-    let bytes = r.bytes().await.map_err(net)?;
+    };
+    let bytes = fetched?;
     let g = game(&st, id)?;
     // Checked after the download too: a big save takes a while, and the game can be opened
     // from its folder meanwhile.
     if let Some(program) = open_outside(id, &g).await? {
         return Err(still_open(&program));
     }
+    let _writing = Writing::begin();
+    let _doing = crate::unfinished::doing(crate::unfinished::Kind::Save, id);
     let d = copies_dir(&st, id);
     let not_kept = |path: &Path, e: std::io::Error| Error::Msg(format!("{CLOUD_NOT_KEPT}\n{}: {e}", path.display()));
     tokio::fs::create_dir_all(&d).await.map_err(|e| not_kept(&d, e))?;
@@ -1557,10 +1697,21 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
         saves::set_state(&st.dir, id, &s);
         return Ok(n);
     }
-    s.mark_synced(&c.hash, c.made, &c.device);
-    s.last_hash = c.hash.clone();
+    note_taken(&mut s, c, newest);
     saves::set_state(&st.dir, id, &s);
     Ok(n)
+}
+
+/// What this PC's note says once a cloud copy is in place. Only the newest one makes this PC and
+/// the cloud agree. An older one was picked on purpose (Saves > Restore) and is a change here,
+/// like one of this PC's own copies (`put_back`): noted as synced with it, Play would put the
+/// newest back over it, and noted as synced with the newest, a save the player may never have
+/// seen would be replaced by the next upload.
+fn note_taken(s: &mut saves::State, taken: &CloudCopy, newest: &CloudCopy) {
+    s.put_back(&taken.hash);
+    if taken.hash == newest.hash {
+        s.mark_synced(&newest.hash, newest.made, &newest.device);
+    }
 }
 
 /// The cloud save that Play puts in place by itself: another PC saved after this one, and nothing
@@ -1648,12 +1799,41 @@ fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
 #[tauri::command]
 pub async fn saves_check(app: AppHandle, id: String, manual: Option<bool>) -> Res<Value> {
     if manual == Some(true) {
-        return crate::net::now(check_saves(app, id, true)).await;
+        return crate::net::now(check_saves(app, id, Check::Manual)).await;
     }
-    check_saves(app, id, false).await
+    check_saves(app, id, Check::Play).await
 }
 
-async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
+/// Before Play, for a game of the pack other than the one pressed (its release's menu picks the
+/// game): its newer cloud save is put in place only when this PC's hasn't changed since the last
+/// sync, so nothing needs asking. True when it came down. Saves changed on both sides are left to
+/// the copy after the session, which won't send them up over the cloud's. It waits
+/// for the cloud's lock only until `by`, and no download begins after it.
+pub(crate) async fn pull_if_clean(app: &AppHandle, id: &str, by: std::time::Instant) -> bool {
+    match check_saves(app.clone(), id.to_string(), Check::Clean(by)).await {
+        Ok(v) => v["action"] == "restored",
+        Err(e) => {
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: {}", e.to_string().replace('\n', " ")));
+            false
+        }
+    }
+}
+
+/// Who asks check_saves: Play for the game pressed, Sync Now, or Play for a pack's other games
+/// (with the time Play waits for them until).
+#[derive(PartialEq)]
+enum Check {
+    Play,
+    Manual,
+    Clean(std::time::Instant),
+}
+
+async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
+    let manual = how == Check::Manual;
+    let clean_by = match how {
+        Check::Clean(by) => Some(by),
+        _ => None,
+    };
     let st = app.state::<App>();
     let g = game(&st, &id)?;
     if g.cloud != Some(true) || !signed_in(&st.dir) {
@@ -1662,10 +1842,15 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
         }
         return Ok(json!({"action": "play"}));
     }
-    let _busy = busy().await?;
+    // A pack's other game waits for the lock only as long as Play waits for it.
+    let _busy = busy_for(left_until(clean_by, BUSY_WAIT)).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
-    let (list, _) = match cloud_list(&app, &id).await {
+    let Some(listed) = within(clean_by, cloud_list(&app, &id)).await else {
+        crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: no time left"));
+        return Ok(json!({"action": "play"}));
+    };
+    let (list, _) = match listed {
         Ok(x) => x,
         Err(Error::Net(_)) => return Ok(json!({"action": "offline"})),
         Err(e) => return Err(e),
@@ -1704,7 +1889,10 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
         if manual {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
-        if first_time_paused(&id) {
+        // Said only for the game pressed: a pack's other game wasn't asked for.
+        if clean_by.is_some() {
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place is too big to look through"));
+        } else if first_time_paused(&id) {
             let _ = app.emit("toast", SYNC_PAUSED);
         }
         return Ok(json!({"action": "play"}));
@@ -1740,7 +1928,11 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
             let why = format!("{PROGRAM_OPEN_PLAY}\n{program}");
             return Ok(json!({"action": "not-restored", "why": why, "cloud": top}));
         }
-        let taken = take_cloud(&app, &id, top, Some(&local)).await;
+        if clean_by.is_some_and(|by| std::time::Instant::now() >= by) {
+            crate::trail::note(format!("Cloud saves: {id}'s newer cloud save wasn't put in place: no time left before Play"));
+            return Ok(json!({"action": "play"}));
+        }
+        let taken = take_cloud(&app, &id, top, top, Some(&local), clean_by).await;
         // Sync Now says why. Before Play the player is asked whether to play with this PC's save
         // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
         if let (Err(e), false) = (&taken, manual) {
@@ -1756,6 +1948,10 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
             return Ok(json!({"action": "uploaded"}));
         }
         // After Play, the local changes go up at the end of the session.
+        return Ok(json!({"action": "play"}));
+    }
+    // Not the game pressed: nobody is asked about it now.
+    if clean_by.is_some() {
         return Ok(json!({"action": "play"}));
     }
     // Both changed: kept until the player picks, so the game's page can ask after this prompt.
@@ -1810,6 +2006,8 @@ pub async fn sync_quiet(app: &AppHandle, id: &str) -> Res<()> {
         let why = result["why"].as_str().unwrap_or_default();
         return Err(Error::Msg(format!("{NOT_RESTORED}\n{why}")));
     }
+    // A pack's game that opens its release's menu: the other games' too, as the window's Play does.
+    crate::pull_pack_saves(app, id).await;
     Ok(())
 }
 
@@ -1836,7 +2034,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
             return Err(changed());
         }
         match keep.as_str() {
-            "cloud" => take_cloud(&app, &id, top, Some(&hash)).await.map(|_| ()),
+            "cloud" => take_cloud(&app, &id, top, top, Some(&hash), None).await.map(|_| ()),
             "local" => upload_current(&app, &id, g, spots, hash, top.made).await,
             _ => Err(Error::Msg("Choose this PC or the cloud.".into())),
         }
@@ -1850,7 +2048,7 @@ pub fn saves_cloud_follow_all(app: AppHandle) -> Res<()> {
     let st = app.state::<App>();
     let mut l = st.lib.lock().unwrap();
     follow_every_game(&mut l);
-    l.save(&st.dir).map_err(|e| Error::Msg(e.to_string()))
+    st.save_held(&l).map_err(|e| Error::Msg(e.to_string()))
 }
 
 fn follow_every_game(l: &mut crate::library::Library) {
@@ -1869,7 +2067,7 @@ pub async fn saves_cloud(app: AppHandle, id: String, on: bool) -> Res<Installed>
         let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
         g.cloud = Some(on);
         let g = g.clone();
-        let _ = l.save(&st.dir);
+        let _ = st.save_held(&l);
         g
     };
     if on && signed_in(&st.dir) {
@@ -1924,8 +2122,9 @@ pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
                 cloud = serde_json::to_value(l).unwrap_or(Value::Null);
                 space = sp;
             }
-            Err(Error::Net(_)) => offline = true,
-            Err(_) => {}
+            // Refused is said too, not only unreachable: without a word the cloud looks empty. After
+            // a sign-out from the website the tab asks to sign in instead.
+            Err(_) => offline = signed_in(&st.dir),
         }
     }
     let waiting = waiting_copies(&local, &state);
@@ -2001,7 +2200,8 @@ fn sync_status(app: &AppHandle, id: &str) -> Res<Value> {
 /// synced save) asks anew, since the list it kept may be the one it just changed. Each list is the
 /// account's it was asked for (account_uid), and only that account gets it back.
 struct Peek {
-    at: std::time::Instant,
+    /// On the clock that counts sleep: a list kept before the PC slept is old when it wakes.
+    at: crate::clock::Mark,
     synced: String,
     account: String,
     list: Vec<CloudCopy>,
@@ -2019,7 +2219,7 @@ fn peeked(id: &str, synced: &str, account: &str) -> Option<Vec<CloudCopy>> {
 /// `account` is who was signed in when the list was asked for: a reply that comes after a switch
 /// stays that account's.
 fn keep_peek(id: &str, synced: &str, account: &str, list: &[CloudCopy]) {
-    let peek = Peek { at: std::time::Instant::now(), synced: synced.to_string(), account: account.to_string(), list: list.to_vec() };
+    let peek = Peek { at: crate::clock::Mark::now(), synced: synced.to_string(), account: account.to_string(), list: list.to_vec() };
     PEEKED.lock().unwrap().get_or_insert_with(Default::default).insert(id.to_string(), peek);
 }
 
@@ -2074,13 +2274,15 @@ fn upload_candidate(dir: &Path, id: &str, g: &Installed, running: bool) -> Res<O
 
 /// The newest copy, if it's the current save and the cloud doesn't have it. After a restore the
 /// newest archive can be the save the player replaced: sending it would make it the cloud's newest.
+/// It can also be what a restore found in a folder the game doesn't use anymore. While the note names
+/// no current save, no copy is known to be it.
 fn newest_unsent(dir: &Path, id: &str, g: &Installed) -> Option<saves::Copy> {
     let s = saves::state(dir, id);
     let latest = saves::list(dir, id, g).into_iter().next()?;
     if latest.hash == s.synced_hash {
         return None;
     }
-    if !s.last_hash.is_empty() && latest.hash != s.last_hash {
+    if latest.hash != s.last_hash {
         return None;
     }
     Some(latest)
@@ -2217,6 +2419,150 @@ pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>
     after_session(&app, &id).await
 }
 
+/// Nothing is using a version's files: no setup, download, file move or session.
+fn share_free(st: &App, id: &str) -> bool {
+    !crate::setup_busy(id)
+        && !st.jobs.lock().unwrap().contains_key(id) && crate::files_busy(st, id).is_none()
+        && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id)
+}
+
+/// Switching completely from `from` to `id` (another version of the same game), on `id`'s first
+/// start: `from`'s save goes into `id` when `id` has none yet (saves::switch_save).
+/// `bring`: false when the catalog says this game's saves don't work across its versions; only
+/// the folder is checked then.
+/// -> {result}: "copied", "kept" (`id` has a save of its own, which stays), "nothing" (no save to
+/// bring), or "missing": `from`'s folder isn't there (an unplugged drive, say), so nothing was done.
+#[tauri::command]
+pub async fn saves_switch(app: AppHandle, id: String, from: String, bring: bool) -> Res<Value> {
+    let _busy = busy().await?;
+    blocking(move || switch_saves(&app.state::<App>(), &id, &from, bring)).await?
+}
+
+fn switch_saves(st: &App, id: &str, from: &str, bring: bool) -> Res<Value> {
+    let (g, old) = {
+        let lib = st.lib.lock().unwrap();
+        let pair = lib.installed.get(id).cloned().zip(lib.installed.get(from).cloned());
+        pair.ok_or_else(|| Error::Msg("It isn't installed.".into()))?
+    };
+    if !old.path.is_dir() {
+        return Ok(json!({ "result": "missing" }));
+    }
+    if !bring {
+        return Ok(json!({ "result": "nothing" }));
+    }
+    let busy_now = || Error::Msg("The saves changed or one of the versions is busy. Try again.".into());
+    if !share_free(st, id) || !share_free(st, from) {
+        return Err(busy_now());
+    }
+    let from_spots = spots_of(st, from, &old);
+    let to_spots = spots_of(st, id, &g);
+    if from_spots.is_empty() || to_spots.is_empty() {
+        return Err(Error::Msg(SAVES_UNKNOWN.into()));
+    }
+    let ([from_spot], [spot]) = (from_spots.as_slice(), to_spots.as_slice()) else {
+        return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
+    };
+    // The launcher's copy behind a save door isn't the game's saves until it's pulled.
+    if crate::door::is_door(&from_spot.template) || crate::door::is_door(&spot.template) {
+        return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
+    }
+    let _reserved = {
+        let mut starting = crate::STARTING.lock().unwrap();
+        // Checked again while held: a game could have started since the check above.
+        if [id, from].into_iter().any(|i| starting.iter().any(|s| s == i) || !share_free(st, i)) {
+            return Err(busy_now());
+        }
+        starting.extend([id.to_string(), from.to_string()]);
+        (crate::Starting(id.to_string()), crate::Starting(from.to_string()))
+    };
+    let result = match saves::switch_save(&st.dir, id, spot, &g, from_spot, &old)? {
+        saves::SwitchSave::Copied => "copied",
+        saves::SwitchSave::KeptOwn => "kept",
+        saves::SwitchSave::Nothing => "nothing",
+    };
+    crate::trail::note(format!("Switch from {from} to {id}: saves {result}"));
+    Ok(json!({ "result": result }))
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+    use crate::library::{Installed, Library};
+
+    // Two versions of a game in `d`, each saving to `{install}/saves` (the player's pick), with
+    // the old one's folder at `old_dir`.
+    // -> the launcher, and the new and old versions' ids: each test its own, as the versions being
+    // switched are held while their saves are copied, and the tests run side by side.
+    fn two_versions(d: &Path, old_dir: &Path) -> (App, String, String) {
+        let tag = d.file_name().unwrap().to_string_lossy().into_owned();
+        let (new, old) = (format!("{tag}-new"), format!("{tag}-old"));
+        let place = Some("{install}/saves".to_string());
+        let mut lib = Library::default();
+        lib.installed.insert(old.clone(), Installed { id: old.clone(), name: "Old".into(), path: old_dir.to_path_buf(), save_place: place.clone(), ..Default::default() });
+        lib.installed.insert(new.clone(), Installed { id: new.clone(), name: "New".into(), path: d.join("new"), save_place: place, ..Default::default() });
+        (crate::tests::app_in(d, lib), new, old)
+    }
+
+    fn put_save(dir: &Path, data: &[u8], seconds: u64) {
+        std::fs::create_dir_all(dir.join("saves")).unwrap();
+        let mut file = std::fs::File::create(dir.join("saves/slot.sav")).unwrap();
+        std::io::Write::write_all(&mut file, data).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds)).unwrap();
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-switch-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("new")).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_switch_from_a_version_on_an_unplugged_drive_touches_nothing() {
+        let d = temp("unplugged");
+        put_save(&d.join("new"), b"new", 1000);
+        let (st, new, old) = two_versions(&d, &d.join("drive-gone/Old"));
+        let r = switch_saves(&st, &new, &old, true).unwrap();
+        assert_eq!(r["result"], "missing");
+        assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_keeps_the_save_the_new_version_brought_back_from_the_cloud() {
+        let d = temp("cloud");
+        put_save(&d.join("old"), b"older, from this PC", 1000);
+        put_save(&d.join("new"), b"newer, from the cloud", 5000);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        let r = switch_saves(&st, &new, &old, true).unwrap();
+        assert_eq!(r["result"], "kept");
+        assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"newer, from the cloud");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_brings_the_old_save_to_a_version_that_has_none() {
+        let d = temp("copy");
+        put_save(&d.join("old"), b"progress", 1000);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        let r = switch_saves(&st, &new, &old, true).unwrap();
+        assert_eq!(r["result"], "copied");
+        assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"progress");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_whose_saves_dont_carry_over_only_checks_the_folder() {
+        let d = temp("no-saves");
+        put_save(&d.join("old"), b"progress", 1000);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        let r = switch_saves(&st, &new, &old, false).unwrap();
+        assert_eq!(r["result"], "nothing");
+        assert!(!d.join("new/saves/slot.sav").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
 /// Checks a catalog title's other installed recomps, or copies the one the player just approved.
 #[tauri::command]
 pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -> Res<Option<Value>> {
@@ -2234,9 +2580,7 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
             let peers: Vec<_> = lib.installed.values().filter(|g| g.id != id && title(&g.id) == Some(group)).cloned().collect();
             (target, peers)
         };
-        let available = |id: &str| !crate::setup_busy(id)
-            && !st.jobs.lock().unwrap().contains_key(id) && crate::files_busy(&st, id).is_none()
-            && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id);
+        let available = |id: &str| share_free(&st, id);
         let offer = || {
             if !available(&id) || crate::STARTING.lock().unwrap().contains(&id) {
                 return None;
@@ -2301,8 +2645,9 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
     let _busy = BUSY.lock().await;
     if let Some(v) = v {
         let (list, _) = cloud_list(&app, &id).await?;
-        let c = list.into_iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
-        return take_cloud(&app, &id, &c, None).await;
+        let c = list.iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
+        let newest = list.first().unwrap_or(c);
+        return take_cloud(&app, &id, c, newest, None, None).await;
     }
     let name = name.unwrap_or_default();
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
@@ -2316,6 +2661,7 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
     reach(&spots, &g).await?;
     let (dir, id2) = (st.dir.clone(), id.clone());
     let file = saves::dir_of(&st.dir, &id, &g).join(&name);
+    let _doing = crate::unfinished::doing(crate::unfinished::Kind::Save, &id);
     blocking(move || saves::restore(&dir, &id2, &file, &spots, &g)).await?
 }
 
@@ -2340,6 +2686,16 @@ fn deletable(list: &[CloudCopy], v: &str) -> bool {
     list.iter().skip(1).any(|c| c.v == v)
 }
 
+/// A save folder the player picks isn't the home folder, one all apps share or Steam's
+/// (saves::shared_refused): the file browser lists ~/.config and the like, so it can be picked.
+fn not_shared(dir: &Path) -> Res<()> {
+    let steam = crate::shortcuts::steam_dir();
+    match saves::shared_refused(dir, dirs::home_dir().as_deref(), steam.as_deref()) {
+        Some(why) => Err(Error::Msg(why.into())),
+        None => Ok(()),
+    }
+}
+
 /// The player's own answer to where the game saves (a folder they picked), or None to forget it.
 /// It only counts while neither the developer nor the catalog names a folder (saves::spots).
 #[tauri::command(async)]
@@ -2352,13 +2708,14 @@ pub fn saves_set_place(st: State<'_, App>, id: String, path: Option<String>) -> 
             if !p.is_dir() {
                 return Err(Error::Msg("That folder couldn't be found.".into()));
             }
+            not_shared(&p)?;
             Some(saves::templatize_for(&p, g))
         }
         None => None,
     };
     g.more_save_places.clear();
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2377,7 +2734,7 @@ pub fn saves_set_override(st: State<'_, App>, id: String, path: Option<String>) 
     let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     g.save_override = template;
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2390,6 +2747,7 @@ fn override_template(st: &App, id: &str, g: &Installed, dir: &Path) -> Res<Strin
     if !dir.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
+    not_shared(dir)?;
     if let Some(why) = saves::override_refused(dir, &g.path, dirs::home_dir().as_deref()) {
         return Err(Error::Msg(why.into()));
     }
@@ -2408,6 +2766,7 @@ pub fn saves_add_place(st: State<'_, App>, id: String, path: String) -> Res<Inst
     if !p.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
+    not_shared(&p)?;
     let now: Vec<String> = spots_of(&st, &id, &g).into_iter().map(|s| s.template).collect();
     let list = saves::add_place(&now, &p, &g).map_err(Error::Msg)?;
     let mut l = st.lib.lock().unwrap();
@@ -2415,7 +2774,7 @@ pub fn saves_add_place(st: State<'_, App>, id: String, path: String) -> Res<Inst
     g.save_place = list.first().cloned();
     g.more_save_places = list.get(1..).map(<[String]>::to_vec).unwrap_or_default();
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2429,7 +2788,7 @@ pub fn saves_remove_place(st: State<'_, App>, id: String, template: String) -> R
     g.save_place = list.first().cloned();
     g.more_save_places = list.get(1..).map(<[String]>::to_vec).unwrap_or_default();
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2508,7 +2867,7 @@ pub fn watch_inbox(app: AppHandle) {
                     }
                 }
             }
-            tokio::time::sleep(crate::net::spread(INBOX_EVERY, 0.2)).await;
+            crate::clock::wait(crate::net::spread(INBOX_EVERY, 0.2)).await;
         }
     });
 }
@@ -2563,6 +2922,18 @@ mod account_tests {
     }
 
     #[test]
+    fn a_replaced_copy_whose_wait_is_over_doesnt_hurry_the_next_try() {
+        let (id, replaced, newer) = ("replaced-copy-test", "1700000000.zip", "1700000100.zip");
+        let over = (1, crate::clock::Mark::now());
+        TRIES.lock().unwrap().get_or_insert_with(Default::default).insert(copy_key(id, replaced), over);
+        copy_failed(id, newer, "cut off");
+        let next = next_copy_try();
+        copy_went_up(id, replaced);
+        copy_went_up(id, newer);
+        assert!(next.is_some_and(|secs| secs > 30), "{next:?}");
+    }
+
+    #[test]
     fn a_full_cloud_stops_uploads_until_there_is_room() {
         const MB: u64 = 1024 * 1024;
         set_full(37 * MB);
@@ -2574,6 +2945,85 @@ mod account_tests {
         assert!(full_now());
         room_now(100 * MB, 150 * MB);
         assert!(!full_now());
+    }
+
+    /// What the launcher makes of `body`, sent as the site's answer with `status`, and the address it
+    /// was asked at. `cut`: the connection ends before the last byte.
+    fn read_from_site(name: &str, status: &str, body: &'static str, cut: bool) -> (Res<Value>, String) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let here = format!("http://{}", l.local_addr().unwrap());
+        let length = body.len() + usize::from(cut);
+        let head = format!("HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+        std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let _ = c.read(&mut [0u8; 4096]);
+            let _ = c.write_all(head.as_bytes());
+            let _ = c.write_all(body.as_bytes());
+        });
+        // Its own site in net.rs's notes, so no other test sees it rest.
+        let asked = format!("https://{name}.example/api/launcher.php");
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let said = rt.block_on(async {
+            let http = reqwest::Client::builder().no_proxy().build().unwrap();
+            let r = http.get(&here).send().await.unwrap();
+            read_answer(r, &asked).await
+        });
+        (said, asked)
+    }
+
+    #[test]
+    fn a_page_instead_of_the_answer_is_no_answer() {
+        let (said, asked) = read_from_site("page-for-answer", "200 OK", "<html>Sign in to the network</html>", false);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+        assert!(crate::net::resting(&asked, false), "asked again after a rest, like after any trouble");
+    }
+
+    #[test]
+    fn an_answer_that_was_cut_off_is_no_answer() {
+        let (said, _) = read_from_site("cut-answer", "200 OK", r#"{"ok":true,"versions":[]"#, true);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+    }
+
+    #[test]
+    fn a_warning_in_front_of_the_answer_is_no_answer() {
+        let (said, _) = read_from_site("warned-answer", "200 OK", r#"Warning: low memory {"ok":true}"#, false);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+    }
+
+    #[test]
+    fn json_that_isnt_an_object_is_no_answer() {
+        let (said, _) = read_from_site("null-answer", "200 OK", "null", false);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+    }
+
+    #[test]
+    fn an_answer_that_leaves_things_out_is_still_an_answer() {
+        let (said, asked) = read_from_site("short-answer", "200 OK", "{}", false);
+        assert_eq!(said.unwrap(), json!({}));
+        assert!(!crate::net::resting(&asked, false));
+    }
+
+    #[test]
+    fn a_refusal_keeps_the_sites_own_words() {
+        let (said, asked) = read_from_site("refused-answer", "400 Bad Request", r#"{"ok":false,"error":"Unknown request."}"#, false);
+        assert!(matches!(&said, Err(Error::Msg(why)) if why == "Unknown request."), "{said:?}");
+        assert!(!crate::net::resting(&asked, false), "it answered");
+    }
+
+    #[test]
+    fn a_game_without_cloud_saves_has_an_empty_list() {
+        assert!(copies_in(&json!({"ok": true, "versions": []})).unwrap().is_empty());
+        assert!(copies_in(&json!({"ok": true})).unwrap().is_empty());
+        assert!(copies_in(&json!({"ok": true, "versions": null})).unwrap().is_empty());
+    }
+
+    #[test]
+    fn one_cloud_save_that_cant_be_read_is_not_no_cloud_saves() {
+        assert!(copies_in(&json!({"versions": [{"v": "1", "made": 100}, {"v": "2", "made": "today"}]})).is_none());
+        assert!(copies_in(&json!({"versions": "none"})).is_none());
+        // What an older site leaves out of a copy doesn't make it unreadable.
+        assert_eq!(copies_in(&json!({"versions": [{"v": "1"}]})).unwrap().len(), 1);
     }
 
     struct AccountDir(PathBuf);
@@ -2634,8 +3084,8 @@ mod account_tests {
         sign_in_for_tests(&dir.0, "a");
         keep_peek("peek-kept", "", &account_uid(&dir.0), &other_pcs_save());
         assert_eq!(badge_list(&dir.0, "peek-kept").map(|l| l.len()), Some(1));
-        // Older than PEEK_REST, it's asked again. (A PC up for less than that has no such Instant.)
-        if let Some(old) = std::time::Instant::now().checked_sub(PEEK_REST) {
+        // Older than PEEK_REST, it's asked again. (A PC up for less than that has no such mark.)
+        if let Some(old) = crate::clock::Mark::now().checked_sub(PEEK_REST) {
             PEEKED.lock().unwrap().as_mut().unwrap().get_mut("peek-kept").unwrap().at = old;
             assert!(badge_list(&dir.0, "peek-kept").is_none());
         }
@@ -2726,7 +3176,7 @@ mod child_retry_tests {
                 dir, http: reqwest::Client::new(), lib: Mutex::new(lib), jobs: Mutex::default(),
                 running: Mutex::default(), pids: Mutex::default(), started: Mutex::default(),
                 download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Mutex::default(), uninstalling: Mutex::default(),
-                overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false),
+                overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false), saving: Default::default(),
             })
         }
     }
@@ -2956,7 +3406,7 @@ mod play_id_tests {
 
 #[cfg(test)]
 mod sync_tests {
-    use super::{first_time_paused, hold_for_pick, incoming, should_restore, CloudCopy};
+    use super::{first_time_paused, hold_for_pick, incoming, note_taken, should_restore, CloudCopy};
     use crate::saves::State;
 
     fn cloud(v: &str, hash: &str) -> CloudCopy {
@@ -2965,6 +3415,25 @@ mod sync_tests {
 
     fn agreed_on(hash: &str) -> State {
         State { last_hash: hash.into(), synced_hash: hash.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn an_older_cloud_save_picked_on_purpose_stays_at_the_next_play() {
+        let list = [cloud("2", "newest"), cloud("1", "older")];
+        let mut s = agreed_on("newest");
+        note_taken(&mut s, &list[1], &list[0]);
+        assert_eq!(s.last_hash, "older");
+        assert!(incoming(&s, &list).is_none(), "the newest copy isn't brought in over the one picked");
+        assert!(!should_restore(&s.last_hash, &s.synced_hash, "newest", false));
+    }
+
+    #[test]
+    fn the_newest_cloud_save_put_in_place_is_synced_with_it() {
+        let list = [cloud("2", "newest"), cloud("1", "older")];
+        let mut s = agreed_on("older");
+        note_taken(&mut s, &list[0], &list[0]);
+        assert_eq!((s.last_hash.as_str(), s.synced_hash.as_str()), ("newest", "newest"));
+        assert!(incoming(&s, &list).is_none());
     }
 
     #[test]
@@ -3484,6 +3953,13 @@ mod android_tests {
     }
 
     #[test]
+    fn a_phone_reads_nothing_from_a_file_for_a_pc_build_alone() {
+        let e = json!({"launcher": null, "launcher_for": {"windows": {"android_saves": ["{storage}/MyGame/saves"], "android_saves_shared": true}}});
+        assert!(catalog_saves(&e, true).is_empty());
+        assert!(!shares_saves(&e, true));
+    }
+
+    #[test]
     fn the_listings_android_save_places_win_over_the_developers() {
         let e = json!({"android_saves": ["{storage}/Fixed"], "launcher": {"android_saves": ["{storage}/Dev"], "android_saves_shared": true}});
         assert_eq!(catalog_saves(&e, true), vec!["{storage}/Fixed".to_string()]);
@@ -3523,5 +3999,302 @@ mod ultra_tests {
         assert_eq!(ultra_names(&v), vec!["Ana".to_string(), "Bo".to_string()]);
         assert!(ultra_names(&json!({"tiers": {}})).is_empty());
         assert!(ultra_names(&json!(null)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod settled_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_cancelled_start_waits_between_two_saves_of_a_closed_game() {
+        let step = AfterStep::begin();
+        assert!(tokio::time::timeout(Duration::from_millis(200), settled()).await.is_err());
+        drop(step);
+        assert!(tokio::time::timeout(Duration::from_secs(10), settled()).await.is_ok());
+    }
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn without_a_deadline_the_usual_wait_holds() {
+        assert_eq!(left_until(None, DOWNLOAD_WAIT), DOWNLOAD_WAIT);
+    }
+
+    #[test]
+    fn a_passed_deadline_leaves_no_time() {
+        let by = Instant::now() - Duration::from_secs(1);
+        assert_eq!(left_until(Some(by), DOWNLOAD_WAIT), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_request_still_going_at_the_deadline_is_cut_short() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let by = Instant::now() + Duration::from_millis(20);
+        let cut = rt.block_on(async { within(Some(by), tokio::time::sleep(Duration::from_secs(5))).await });
+        assert!(cut.is_none());
+    }
+
+    #[test]
+    fn a_request_done_before_the_deadline_keeps_its_answer() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        let done = rt.block_on(async { within(Some(by), async { 7 }).await });
+        assert_eq!(done, Some(7));
+    }
+}
+
+/// Copies put back on purpose, with real save folders: what the next Play does about the cloud's
+/// newest save, and whether the save made then may go up over it.
+#[cfg(test)]
+mod put_back_tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("rl-put-back-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct Pc {
+        app: PathBuf,
+        game: Installed,
+        spots: Vec<Spot>,
+    }
+
+    /// A save in the cloud, and the archive the website holds for it.
+    struct Sent {
+        copy: CloudCopy,
+        archive: PathBuf,
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum Play {
+        KeepsThisPcs,
+        TakesTheClouds,
+        Asks,
+    }
+
+    impl Pc {
+        fn new(dir: &Folder, name: &str) -> Self {
+            let app = dir.0.join(name).join("app");
+            let path = dir.0.join(name).join("game");
+            std::fs::create_dir_all(&path).unwrap();
+            sign_in_for_tests(&app, "A");
+            let game = Installed { id: "g".into(), path, cloud: Some(true), ..Default::default() };
+            let mut pc = Self { app, game, spots: vec![] };
+            pc.saves_in(&["{install}/save"]);
+            pc
+        }
+
+        fn saves_in(&mut self, folders: &[&str]) {
+            self.spots = folders.iter().map(|f| Spot { template: f.to_string(), from: "developer" }).collect();
+        }
+
+        fn slot(&self) -> PathBuf {
+            saves::resolve_for(&self.spots[0].template, &self.game).join("slot.sav")
+        }
+
+        /// A session: the game writes its save, and the launcher copies it.
+        fn plays(&self, text: &str) -> saves::Copy {
+            std::fs::create_dir_all(self.slot().parent().unwrap()).unwrap();
+            std::fs::write(self.slot(), text).unwrap();
+            saves::backup(&self.app, "g", &self.spots, &self.game).unwrap().unwrap()
+        }
+
+        fn archive(&self, copy: &saves::Copy) -> PathBuf {
+            saves::dir_of(&self.app, "g", &self.game).join(&copy.name)
+        }
+
+        fn sends(&self, v: &str, text: &str) -> Sent {
+            let made = self.plays(text);
+            let copy = CloudCopy { v: v.into(), hash: made.hash.clone(), made: made.when, ..Default::default() };
+            self.synced_with(&copy);
+            Sent { copy, archive: self.archive(&made) }
+        }
+
+        fn synced_with(&self, c: &CloudCopy) {
+            let mut s = saves::state(&self.app, "g");
+            s.mark_synced(&c.hash, c.made, &c.device);
+            saves::set_state(&self.app, "g", &s);
+        }
+
+        /// What take_cloud does once the copy is downloaded.
+        fn takes(&self, sent: &Sent, newest: &Sent) {
+            saves::restore(&self.app, "g", &sent.archive, &self.spots, &self.game).unwrap();
+            let mut s = saves::state(&self.app, "g");
+            note_taken(&mut s, &sent.copy, &newest.copy);
+            saves::set_state(&self.app, "g", &s);
+        }
+
+        /// What check_saves decides before Play, in its order.
+        fn at_play(&self, newest: &Sent) -> Play {
+            let (entries, _, local, _) = saves::current(&self.spots, &self.game);
+            let synced = saves::state(&self.app, "g").synced_hash;
+            let cloud = &newest.copy.hash;
+            if *cloud == local {
+                return Play::KeepsThisPcs;
+            }
+            if should_restore(&local, &synced, cloud, entries.is_empty()) {
+                return Play::TakesTheClouds;
+            }
+            if *cloud == synced { Play::KeepsThisPcs } else { Play::Asks }
+        }
+
+        /// Whether the save of a session played now goes up over the cloud's newest (upload_one).
+        fn next_save_goes_over(&self, newest: &Sent) -> bool {
+            self.plays("played after the restore");
+            let waiting = newest_unsent(&self.app, "g", &self.game).is_some();
+            waiting && saves::state(&self.app, "g").synced_hash == newest.copy.hash
+        }
+
+        fn save(&self) -> String {
+            std::fs::read_to_string(self.slot()).unwrap()
+        }
+    }
+
+    #[test]
+    fn an_older_cloud_save_is_played_and_goes_up_as_the_newest() {
+        let dir = Folder::new("older");
+        let pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        let newest = pc.sends("2", "newest");
+        pc.takes(&older, &newest);
+        assert_eq!(pc.at_play(&newest), Play::KeepsThisPcs);
+        assert_eq!(pc.save(), "older");
+        assert!(pc.next_save_goes_over(&newest));
+    }
+
+    #[test]
+    fn a_save_another_pc_sends_after_the_pick_is_asked_about() {
+        let dir = Folder::new("sent-after");
+        let pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        let newest = pc.sends("2", "newest");
+        pc.takes(&older, &newest);
+        let later = Pc::new(&dir, "deck").sends("3", "from the deck");
+        assert_eq!(pc.at_play(&later), Play::Asks);
+        assert!(!pc.next_save_goes_over(&later));
+    }
+
+    #[test]
+    fn a_newer_cloud_save_the_player_had_not_seen_is_asked_about() {
+        let dir = Folder::new("unseen");
+        let pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        pc.sends("2", "newest the tab showed");
+        let unseen = Pc::new(&dir, "deck").sends("3", "from the deck");
+        pc.takes(&older, &unseen);
+        assert_eq!(pc.at_play(&unseen), Play::Asks);
+        assert!(!pc.next_save_goes_over(&unseen));
+    }
+
+    #[test]
+    fn picking_the_last_synced_cloud_save_asks_about_an_unseen_newer_one() {
+        let dir = Folder::new("unseen-synced");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        let unseen = Pc::new(&dir, "deck").sends("2", "from the deck");
+        pc.takes(&synced, &unseen);
+        assert_eq!(pc.at_play(&unseen), Play::Asks);
+        assert!(!pc.next_save_goes_over(&unseen));
+    }
+
+    #[test]
+    fn an_older_save_put_in_a_former_folder_does_not_let_this_pcs_go_over_the_newest() {
+        let dir = Folder::new("folder-count");
+        let mut pc = Pc::new(&dir, "desk");
+        let older = pc.sends("1", "older");
+        pc.saves_in(&["{install}/new", "{install}/more"]);
+        pc.sends("2", "last synced");
+        pc.plays("played here since");
+        let newest = Pc::new(&dir, "deck").sends("3", "from the deck");
+        pc.takes(&older, &newest);
+        assert_eq!(pc.save(), "played here since", "the copy went into the folder it was made from");
+        assert_eq!(pc.at_play(&newest), Play::Asks);
+        assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    /// A PC that hasn't copied this game's save yet takes one from the cloud into the folder it was
+    /// made from, and that fails after what the folder held was copied.
+    #[test]
+    fn a_former_folders_save_is_never_sent_as_this_pcs() {
+        let dir = Folder::new("former-not-sent");
+        let cloud = Pc::new(&dir, "deck").sends("1", "from the deck");
+        let mut pc = Pc::new(&dir, "desk");
+        std::fs::create_dir_all(pc.slot().with_extension("rl-part")).unwrap();
+        std::fs::write(pc.slot(), "in the former folder").unwrap();
+        pc.saves_in(&["{install}/new", "{install}/more"]);
+
+        assert!(saves::restore(&pc.app, "g", &cloud.archive, &pc.spots, &pc.game).is_err());
+
+        assert_eq!(saves::list(&pc.app, "g", &pc.game).len(), 1);
+        assert!(newest_unsent(&pc.app, "g", &pc.game).is_none());
+    }
+
+    #[test]
+    fn the_newest_cloud_save_put_in_place_is_synced() {
+        let dir = Folder::new("newest");
+        let pc = Pc::new(&dir, "desk");
+        pc.sends("1", "last synced");
+        let newest = Pc::new(&dir, "deck").sends("2", "from the deck");
+        pc.takes(&newest, &newest);
+        assert_eq!(pc.save(), "from the deck");
+        assert_eq!(saves::state(&pc.app, "g").sync_state(true, true), "up-to-date");
+        assert!(pc.next_save_goes_over(&newest));
+    }
+
+    /// Both PCs played since they last synced, then this PC's own copy of the synced save is put
+    /// back, with `who` signed in (None: nobody).
+    fn own_copy_of_the_synced_save_put_back(name: &str, who: Option<&str>) -> Play {
+        let dir = Folder::new(name);
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        pc.plays("played here since");
+        let newest = Pc::new(&dir, "deck").sends("2", "from the deck");
+        if who.is_none() {
+            sign_out_for_tests(&pc.app);
+        }
+        saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
+        sign_in_for_tests(&pc.app, "A");
+        assert_eq!(pc.save(), "last synced");
+        pc.at_play(&newest)
+    }
+
+    #[test]
+    fn this_pcs_own_copy_of_the_synced_save_is_not_replaced_without_asking() {
+        assert_eq!(own_copy_of_the_synced_save_put_back("own", Some("A")), Play::Asks);
+    }
+
+    #[test]
+    fn this_pcs_own_copy_put_back_signed_out_is_not_replaced_after_signing_in() {
+        assert_eq!(own_copy_of_the_synced_save_put_back("own-signed-out", None), Play::Asks);
+    }
+
+    #[test]
+    fn putting_back_the_save_the_cloud_still_has_asks_nothing() {
+        let dir = Folder::new("own-same");
+        let pc = Pc::new(&dir, "desk");
+        let synced = pc.sends("1", "last synced");
+        pc.plays("played here since");
+        saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
+        assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
+        assert_eq!(pc.save(), "last synced");
     }
 }

@@ -152,7 +152,7 @@ pub fn usage_open(app: AppHandle, mode: String) {
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(crate::net::spread(NEXT.load(Ordering::Relaxed), 0.1)).await;
+            crate::clock::wait(crate::net::spread(NEXT.load(Ordering::Relaxed), 0.1)).await;
             let st = app2.state::<App>();
             let mut b = body(&st, "heartbeat");
             now_playing(&st, &mut b);

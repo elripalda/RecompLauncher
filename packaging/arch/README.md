@@ -36,7 +36,8 @@ sudo pacman -U dist/arch/recomplauncher-0.90.0beta.42-1-x86_64.pkg.tar.zst
 The package installs `/usr/bin/recomplauncher`, the application menu entry, the
 `recomplauncher://` URL handler and icons. Player data uses the existing
 `com.recomplauncher.app` data directory. Install a newer package with `pacman -U`;
-the launcher's Update Now button opens the download page for native Linux installs.
+on native Linux installs the launcher offers Download It, which opens the download page,
+and has no switch to update by itself.
 
 ## CI and releases
 
