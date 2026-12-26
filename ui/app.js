@@ -7481,9 +7481,9 @@ function render(keepScroll) {
   const main = $('#main'), top = main.scrollTop;
   const v = S.view;
   // Typing in a search: it keeps its text, caret and focus across a redraw.
-  const ae = document.activeElement, typing = ae && (ae.id === 'dq' || ae.id === 'lq') ? { id: ae.id, v: ae.value, a: ae.selectionStart, b: ae.selectionEnd } : null;
+  const ae = document.activeElement, typing = ae && (ae.id === 'dq' || ae.id === 'lq' || ae.id === 'ach-game-search') ? { id: ae.id, v: ae.value, a: ae.selectionStart, b: ae.selectionEnd } : null;
   if (ae && ae.id === 'dqs') S.q = ae.value;
-  if (typing) { if (typing.id === 'dq') S.q = typing.v; else S.lq = typing.v; }
+  if (typing) { if (typing.id === 'dq') S.q = typing.v; else if (typing.id === 'lq') S.lq = typing.v; }
   const gp = $('.gp', main);
   // A plugin's page keeps running while the rest of the window is redrawn.
   if (v.startsWith('plug:') && !S.anim && main.dataset.v === v) { renderSide(); paintIsland(); $('#offline').hidden = !offNow(); return; }
@@ -12563,6 +12563,8 @@ document.addEventListener('change', (e) => {
   render(true);
 });
 function focusSearch() {
+  const games = S.view === 'achievements' && $('#ach-game-search');
+  if (games) { games.focus(); games.select(); return; }
   if (S.view !== 'discover' && S.view !== 'library') go('discover');
   setTimeout(() => { const q = $('#dstick.on #dqs') || $('#dq') || $('#lq'); if (q) { q.focus(); q.select(); } }, 60);
 }
