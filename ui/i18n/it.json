@@ -588,6 +588,7 @@
  "Installing {name}. Sent from recomplauncher.com.": "Installazione di {name}. Inviato da recomplauncher.com.",
  "Installing. RecompLauncher opens again in a moment.": "Installazione in corso. RecompLauncher si riaprirà tra un attimo.",
  "Installing…": "Installazione…",
+ "Waiting for the install before it": "In attesa dell'installazione precedente",
  "Installing… {pct}%": "Installazione… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "Installa le nuove release appena il launcher le trova. Prima viene fatto il backup dei salvataggi.",
  "It already has a recomplauncher.json.": "Ha già un recomplauncher.json.",

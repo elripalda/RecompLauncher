@@ -588,6 +588,7 @@
  "Installing {name}. Sent from recomplauncher.com.": "{name} をインストールしています。recomplauncher.com から送信されました。",
  "Installing. RecompLauncher opens again in a moment.": "インストールしています。まもなく RecompLauncher がもう一度開きます。",
  "Installing…": "インストールしています…",
+ "Waiting for the install before it": "前のインストールを待っています",
  "Installing… {pct}%": "インストールしています… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "ランチャーが新しいリリースを見つけたらすぐにインストールします。先にセーブデータがバックアップされます。",
  "It already has a recomplauncher.json.": "すでに recomplauncher.json があります。",

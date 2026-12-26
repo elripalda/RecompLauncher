@@ -588,6 +588,7 @@
  "Installing {name}. Sent from recomplauncher.com.": "جارٍ تثبيت {name}. أُرسل من recomplauncher.com.",
  "Installing. RecompLauncher opens again in a moment.": "جارٍ التثبيت. سيُفتح RecompLauncher مجددًا بعد لحظات.",
  "Installing…": "جارٍ التثبيت…",
+ "Waiting for the install before it": "بانتظار التثبيت الذي يسبقه",
  "Installing… {pct}%": "جارٍ التثبيت… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "يثبت الإصدارات الجديدة فور عثور المشغل عليها. يتم نسخ ملفات الحفظ احتياطيًا أولًا.",
  "It already has a recomplauncher.json.": "يحتوي بالفعل على recomplauncher.json.",

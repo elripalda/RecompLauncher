@@ -96,6 +96,7 @@ pub mod phone_copies;
 mod kept_apk;
 pub mod saves;
 mod scans;
+mod ask_turn;
 #[cfg(target_os = "linux")]
 mod setup_stop;
 pub mod setup_temp;

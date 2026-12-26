@@ -588,6 +588,7 @@
  "Installing {name}. Sent from recomplauncher.com.": "กำลังติดตั้ง {name} ส่งมาจาก recomplauncher.com",
  "Installing. RecompLauncher opens again in a moment.": "กำลังติดตั้ง RecompLauncher จะเปิดขึ้นอีกครั้งในอีกสักครู่",
  "Installing…": "กำลังติดตั้ง…",
+ "Waiting for the install before it": "รอให้รายการก่อนหน้าติดตั้งเสร็จ",
  "Installing… {pct}%": "กำลังติดตั้ง… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "ติดตั้งรุ่นใหม่ทันทีที่ตัวเปิดเกมพบ โดยจะสำรองเซฟของคุณไว้ก่อน",
  "It already has a recomplauncher.json.": "โฟลเดอร์นี้มี recomplauncher.json อยู่แล้ว",

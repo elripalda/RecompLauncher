@@ -1179,6 +1179,7 @@
  "Installing {v}…": "Инсталиране на {v}…",
  "Installing. RecompLauncher opens again in a moment.": "Инсталира се. RecompLauncher ще се отвори отново след малко.",
  "Installing…": "Инсталиране…",
+ "Waiting for the install before it": "Изчакване на предишното инсталиране",
  "Installing… {pct}%": "Инсталиране… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "Инсталира новите версии веднага щом стартерът ги открие. Първо архивира записите ти.",
  "Into {dir}. The other launcher won't see them after that.": "В {dir}. След това другият стартер няма да ги вижда.",

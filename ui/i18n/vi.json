@@ -588,6 +588,7 @@
  "Installing {name}. Sent from recomplauncher.com.": "Đang cài {name}. Gửi từ recomplauncher.com.",
  "Installing. RecompLauncher opens again in a moment.": "Đang cài đặt. RecompLauncher sẽ mở lại trong giây lát.",
  "Installing…": "Đang cài đặt…",
+ "Waiting for the install before it": "Đang chờ lượt cài đặt trước nó",
  "Installing… {pct}%": "Đang cài đặt… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "Cài bản phát hành mới ngay khi trình khởi chạy tìm thấy. Dữ liệu lưu của bạn được sao lưu trước.",
  "It already has a recomplauncher.json.": "Thư mục này đã có recomplauncher.json.",

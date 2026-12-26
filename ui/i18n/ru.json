@@ -588,6 +588,7 @@
  "Installing {name}. Sent from recomplauncher.com.": "Установка: {name}. Отправлено с recomplauncher.com.",
  "Installing. RecompLauncher opens again in a moment.": "Установка. RecompLauncher сейчас снова откроется.",
  "Installing…": "Установка…",
+ "Waiting for the install before it": "Ждёт предыдущей установки",
  "Installing… {pct}%": "Установка… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "Устанавливает новые релизы, как только лаунчер их находит. Сначала создаётся копия ваших сохранений.",
  "It already has a recomplauncher.json.": "В ней уже есть recomplauncher.json.",

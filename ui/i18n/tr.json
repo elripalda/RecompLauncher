@@ -588,6 +588,7 @@
  "Installing {name}. Sent from recomplauncher.com.": "{name} yükleniyor. recomplauncher.com'dan gönderildi.",
  "Installing. RecompLauncher opens again in a moment.": "Yükleniyor. RecompLauncher birazdan yeniden açılacak.",
  "Installing…": "Yükleniyor…",
+ "Waiting for the install before it": "Önceki kurulum bekleniyor",
  "Installing… {pct}%": "Yükleniyor… %{pct}",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "Yeni sürümleri başlatıcı bulur bulmaz yükler. Önce kayıtlarınız yedeklenir.",
  "It already has a recomplauncher.json.": "Zaten bir recomplauncher.json dosyası var.",

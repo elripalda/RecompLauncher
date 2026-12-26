@@ -1154,6 +1154,7 @@
  "Installing {v}…": "Εγκατάσταση του {v}…",
  "Installing. RecompLauncher opens again in a moment.": "Εγκατάσταση. Το RecompLauncher ανοίγει ξανά σε λίγο.",
  "Installing…": "Εγκατάσταση…",
+ "Waiting for the install before it": "Περιμένει την εγκατάσταση πριν από αυτή",
  "Installing… {pct}%": "Εγκατάσταση… {pct}%",
  "Installs new releases as soon as the launcher finds them. Your saves are backed up first.": "Εγκαθιστά τις νέες εκδόσεις μόλις τις βρει ο launcher. Κρατιέται πρώτα αντίγραφο ασφαλείας των αποθηκεύσεών σου.",
  "Into {dir}. The other launcher won't see them after that.": "Στο {dir}. Ο άλλος launcher δεν θα τα βλέπει μετά από αυτό.",
