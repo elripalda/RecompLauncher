@@ -44,6 +44,22 @@ test('a reason inside another message is said in the player\'s language too', as
   assert.equal(t('The update couldn\'t move game.exe: the drive is full. Nothing was changed: the game is as it was before the update.'), 'Das Update konnte game.exe nicht verschieben: Das Laufwerk ist voll. Nichts wurde geändert: Das Spiel ist so wie vor dem Update.');
 });
 
+test('a reason that begins with a name leaves the message around it alone', async () => {
+  const t = await tIn('de');
+  assert.equal(t('Your save for My Game is backed up on this PC. It goes to the cloud next time: recomplauncher.com took too long to answer. Try again in a minute.'),
+    'Dein Spielstand für My Game ist auf diesem PC gesichert. Er kommt beim nächsten Mal in die Cloud: recomplauncher.com hat zu lange gebraucht, um zu antworten. Versuch es in einer Minute noch mal.');
+});
+
+test('each message on the list can be the reason inside each that takes one', async () => {
+  const t = await tIn('de');
+  const list = vm.runInNewContext(read('i18n.js').match(/const FILLED_IN = (\[[^]*?\n  \]);/)[1]);
+  const fill = (text, why) => text.replace(/\{(\w+)\}/g, (m, name) => (name === 'why' ? why : `my-${name}`));
+  const reasons = list.filter((m) => !m.includes('{why}')).map((m) => fill(m));
+  for (const message of list.filter((m) => m.includes('{why}'))) {
+    for (const reason of reasons) assert.equal(t(fill(message, reason)), fill(t(message), t(reason)));
+  }
+});
+
 test('a reason the system gave stays as the system said it', async () => {
   const t = await tIn('de');
   assert.equal(t('Couldn\'t unpack the disc: Permission denied (os error 13)'), 'Die Disc konnte nicht entpackt werden: Permission denied (os error 13)');

@@ -76,7 +76,11 @@
     'That isn\'t a disc image the launcher can unpack.',
     'The launcher can\'t unpack that kind of disc image.',
   ];
-  const filledIn = FILLED_IN.map((en) => [en, new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, '(?<$1>.+?)')}$`)]);
+  // The ones with a {why} are tried first. A message that begins with a {…} fits those too, with all
+  // before its own words as that name: "Your save for My Game … next time: site.com took too long to answer."
+  const hasWhy = (en) => en.includes('{why}');
+  const inOrder = [...FILLED_IN.filter(hasWhy), ...FILLED_IN.filter((en) => !hasWhy(en))];
+  const filledIn = inOrder.map((en) => [en, new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, '(?<$1>.+?)')}$`)]);
   function refill(s) {
     for (const [en, filled] of filledIn) {
       const found = has(en) && filled.exec(s);
