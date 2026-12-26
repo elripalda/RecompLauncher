@@ -1964,8 +1964,9 @@ reimplementation: new code that is neither a decomp nor a recomp. If yours isn't
 
 1. **Make your source public.** All the code that builds the program has to be in your public git
    repo, as normal files rather than a source zip, so anyone can read it and see what changed.
-   Any license is fine. We ask for one, but don't require it. What counts, and why we ask this, is in
-   [Why We Only List Open Source Projects](OPEN-SOURCE.md).
+   Please also let a CI, for example GitHub Actions, build your releases from that code, rather than
+   uploading a zip made by hand. Any license is fine. We ask for one, but don't require it. What
+   counts, and why we ask this, is in [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 2. **Put `recomplauncher.json` in your release first** (see [Where the file goes](#where-the-file-goes)).
    Without it, players set your game up by hand. A pack needs it: its games come only from there.
 3. **Make a free [developer account](https://recomplauncher.com/developers?signup=1)** and sign in
