@@ -69,7 +69,7 @@ You choose this in **Settings > Networking > Hide the Site's Name**:
 
 ## Windows says "Windows protected your PC". Is it safe?
 
-Yes. Windows shows that for newer apps it hasn't seen many times yet. The installer is code-signed, and each release lists its file's SHA-256 so you can check you have the real one. Click **More info**, then **Run anyway**.
+Yes. Windows shows that for newer apps it hasn't seen many times yet. The installer is code-signed (`recomplauncher.exe`, the program it installs, isn't), and each release lists its file's SHA-256 so you can check you have the real one. Click **More info**, then **Run anyway**.
 
 ## How do I add launch options or environment variables to a game?
 
