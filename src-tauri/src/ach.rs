@@ -1982,7 +1982,7 @@ fn rex_candidates(w: &RexWatch) -> Vec<PathBuf> {
 /// Every ReXGlue unlock file where a game may keep its user data, whichever game's it is.
 fn unlock_files_near(w: &RexWatch) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = vec![];
-    if let Some(f) = w.catalog_folder.as_deref().map(|f| expand(f, &w.install)) {
+    for f in w.catalog_folder.iter().flat_map(|f| expand(f, &w.install)) {
         out.extend(unlock_files_in(&f));
         // A folder that's the achievements folder itself.
         out.extend(std::fs::read_dir(&f).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)));
@@ -1994,9 +1994,9 @@ fn unlock_files_near(w: &RexWatch) -> Vec<PathBuf> {
             stack.extend(std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).map(|e| (e.path(), depth + 1)).take(200));
         }
     }
-    let home = dirs::home_dir();
+    let homes: Vec<PathBuf> = dirs::home_dir().into_iter().chain(prefix_users()).collect();
     for r in search_roots() {
-        out.extend(files_under(&r, home.as_deref() == Some(r.as_path())));
+        out.extend(files_under(&r, homes.contains(&r)));
     }
     // One file reached two ways (the game's folder inside AppData, or a short 8.3 name on Windows
     // beside the long one) is one file: the first path found for it is kept.
@@ -2029,10 +2029,38 @@ thread_local! {
     /// Tests keep to their own folders: on Windows the temporary folder is inside %LOCALAPPDATA%,
     /// so other tests' files would turn up as fresh unlock files.
     static NO_ROOTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Made-up prefixes' user folders, for tests.
+    static PREFIX_USERS: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(vec![]) };
 }
 
-/// The player's folders a game may keep its user data in, each looked in two levels down.
+/// The Windows user folders of the games played here through Proton or Wine, once there are any: a
+/// Windows game on Linux or Mac keeps its user data there, not in the player's own folders.
+fn prefix_users() -> Vec<PathBuf> {
+    #[cfg(test)]
+    if let Some(users) = Some(PREFIX_USERS.with_borrow(Clone::clone)).filter(|u| !u.is_empty()) {
+        return users;
+    }
+    crate::proton::windows_users_made()
+}
+
+/// A Windows user folder's places, as a folder from the catalog names them.
+fn windows_places(user: &Path) -> [(&'static str, PathBuf); 4] {
+    let data = user.join("AppData");
+    [("%LOCALAPPDATA%", data.join("Local")), ("%APPDATA%", data.join("Roaming")), ("%DOCUMENTS%", user.join("Documents")), ("%USERPROFILE%", user.to_path_buf())]
+}
+
+/// The folders a game may keep its user data in, each looked in two levels down.
 fn search_roots() -> Vec<PathBuf> {
+    let mut roots = own_roots();
+    for user in prefix_users() {
+        let data = user.join("AppData");
+        roots.extend(roots_for(vec![data.join("Roaming"), data.join("Local")], Some(user), None));
+    }
+    roots
+}
+
+/// The player's own ones.
+fn own_roots() -> Vec<PathBuf> {
     #[cfg(test)]
     if NO_ROOTS.with(|c| c.get()) {
         return vec![];
@@ -2080,7 +2108,7 @@ fn roots_for(env: Vec<PathBuf>, home: Option<PathBuf>, documents: Option<PathBuf
 fn unlock_file_since(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let mut all = unlock_files_near(w);
     if let Some(f) = remembered {
-        all.extend(unlock_files_in(&expand(f, &w.install)));
+        all.extend(unlock_files_at(f, &w.install));
     }
     let fresh: Vec<PathBuf> = one_each(all).into_iter().filter(|p| changed_since(p, w.started)).collect();
     if fresh.len() == 1 { fresh.into_iter().next() } else { None }
@@ -2104,9 +2132,9 @@ fn one_each(mut files: Vec<PathBuf>) -> Vec<PathBuf> {
 fn lone_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let mut files = vec![];
     if let Some(f) = remembered {
-        files.extend(unlock_files_in(&expand(f, &w.install)));
+        files.extend(unlock_files_at(f, &w.install));
     }
-    if let Some(f) = w.catalog_folder.as_deref().map(|f| expand(f, &w.install)) {
+    for f in w.catalog_folder.iter().flat_map(|f| expand(f, &w.install)) {
         files.extend(unlock_files_in(&f));
         files.extend(std::fs::read_dir(&f).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| title_file(p)));
     }
@@ -2114,34 +2142,49 @@ fn lone_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     if files.len() == 1 { files.into_iter().next() } else { None }
 }
 
-/// A folder from the catalog: {game} is the game's folder; %APPDATA%, %LOCALAPPDATA%,
-/// %USERPROFILE% and %DOCUMENTS% the player's own.
-fn expand(f: &str, install: &Path) -> PathBuf {
-    let mut s = f.replace("{game}", &install.to_string_lossy());
-    let pairs: Vec<(&str, Option<PathBuf>)> = vec![
+/// Where a folder from the catalog (or one `unexpand` wrote) can be on this PC: {game} is the
+/// game's folder; %APPDATA%, %LOCALAPPDATA%, %USERPROFILE% and %DOCUMENTS% are the player's own,
+/// or those of the prefixes Windows games play in here.
+fn expand(f: &str, install: &Path) -> Vec<PathBuf> {
+    // One remembered on a Windows PC has Windows' separators, which its first one tells. In a
+    // folder of this PC's own a backslash is part of a name.
+    let from_windows = !cfg!(windows) && f.find(['/', '\\']).is_some_and(|at| f[at..].starts_with('\\'));
+    let f = if from_windows { f.replace('\\', "/") } else { f.to_string() };
+    let f = f.replace("{game}", &install.to_string_lossy());
+    let own: Vec<(&str, Option<PathBuf>)> = vec![
         ("%APPDATA%", std::env::var_os("APPDATA").map(PathBuf::from).or_else(dirs::config_dir)),
         ("%LOCALAPPDATA%", std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(dirs::data_local_dir)),
         ("%USERPROFILE%", dirs::home_dir()),
         ("%DOCUMENTS%", dirs::document_dir()),
     ];
-    for (k, v) in pairs {
-        if let Some(v) = v {
-            s = s.replace(k, &v.to_string_lossy());
-        }
-    }
-    PathBuf::from(s)
+    let mut out = vec![with_places(&f, own.into_iter().filter_map(|(k, v)| Some((k, v?))))];
+    out.extend(prefix_users().iter().map(|user| with_places(&f, windows_places(user))));
+    out.dedup();
+    out
+}
+
+fn with_places(f: &str, places: impl IntoIterator<Item = (&'static str, PathBuf)>) -> PathBuf {
+    let named = |s: String, (k, v): (&'static str, PathBuf)| s.replace(k, &v.to_string_lossy());
+    PathBuf::from(places.into_iter().fold(f.to_string(), named))
+}
+
+/// The unlock files in such a folder.
+fn unlock_files_at(f: &str, install: &Path) -> Vec<PathBuf> {
+    expand(f, install).iter().flat_map(|d| unlock_files_in(d)).collect()
 }
 
 /// The other way: a folder written for the catalog, without the player's name in it.
 fn unexpand(p: &Path, install: &Path) -> String {
     let s = p.to_string_lossy().to_string();
-    let pairs: Vec<(Option<PathBuf>, &str)> = vec![
-        (Some(install.to_path_buf()), "{game}"),
+    let mut pairs: Vec<(Option<PathBuf>, &str)> = vec![(Some(install.to_path_buf()), "{game}")];
+    // Before the player's own folders: a prefix is inside one of them, and nowhere on another PC.
+    pairs.extend(prefix_users().iter().flat_map(|u| windows_places(u)).map(|(k, v)| (Some(v), k)));
+    pairs.extend([
         (std::env::var_os("LOCALAPPDATA").map(PathBuf::from), "%LOCALAPPDATA%"),
         (std::env::var_os("APPDATA").map(PathBuf::from), "%APPDATA%"),
         (dirs::document_dir(), "%DOCUMENTS%"),
         (dirs::home_dir(), "%USERPROFILE%"),
-    ];
+    ]);
     for (k, v) in pairs {
         if let Some(k) = k.filter(|k| !k.as_os_str().is_empty()) {
             if let Ok(rest) = p.strip_prefix(&k) {
@@ -2215,7 +2258,7 @@ fn moved_to_data(w: &RexWatch, seen: Option<&Path>) -> Option<PathBuf> {
 fn remembered_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let Some(title) = w.title.as_deref() else { return lone_unlock_file(w, remembered) };
     if let Some(f) = remembered {
-        let files: Vec<PathBuf> = unlock_files_in(&expand(f, &w.install)).into_iter().filter(|x| is_title_file(x, title)).collect();
+        let files: Vec<PathBuf> = unlock_files_at(f, &w.install).into_iter().filter(|x| is_title_file(x, title)).collect();
         if let Some(x) = newest(files) {
             return Some(x);
         }
@@ -3120,15 +3163,17 @@ pub fn ach_reset(app: AppHandle, id: String) {
     });
 }
 
-/// The game's own unlock file where this PC last found it: in that folder, named after the title
-/// id its latest session had (else the only one there). Pure, for tests.
-fn known_unlock_file(found: &str, install: &Path, title: Option<&str>) -> Option<PathBuf> {
-    let files = unlock_files_in(&expand(found, install));
-    match title {
-        Some(t) => files.into_iter().find(|f| is_title_file(f, t)),
-        None if files.len() == 1 => files.into_iter().next(),
-        None => None,
-    }
+/// The game's own unlock files where this PC last found one: in that folder, named after the title
+/// id its latest session had (else none, unless all there are one game's). The folder can be in the
+/// player's own folders and in each prefix, with a copy in every one, and the next start reads
+/// whichever is left. Pure, for tests.
+fn known_unlock_files(found: &str, install: &Path, title: Option<&str>) -> Vec<PathBuf> {
+    let mut files = one_each(unlock_files_at(found, install));
+    let titles: std::collections::BTreeSet<String> = files.iter().filter_map(|f| title_of_unlock_file(f)).collect();
+    let only = titles.first().filter(|_| titles.len() == 1);
+    let Some(title) = title.or(only.map(String::as_str)) else { return vec![] };
+    files.retain(|f| is_title_file(f, title));
+    files
 }
 
 /// Where a reset moves the game's unlock file: next to it, under a name the watch never reads (it
@@ -3168,21 +3213,21 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
         ((d.found.get(&id).cloned(), title), true)
     });
     let install = install.map(PathBuf::from).unwrap_or_default();
-    let file = found.and_then(|f| known_unlock_file(&f, &install, title.as_deref()));
-    let mut set_aside = None;
+    let files = found.map(|f| known_unlock_files(&f, &install, title.as_deref())).unwrap_or_default();
+    let mut set_aside: Vec<String> = vec![];
     let mut file_error = false;
-    if let Some(f) = file {
+    for f in files {
         let to = set_aside_name(&f, now());
         match tokio::fs::rename(&f, &to).await {
-            Ok(()) => set_aside = Some(unexpand(&to, &install)),
+            Ok(()) => set_aside.push(unexpand(&to, &install)),
             Err(e) => {
                 file_error = true;
                 crate::trail::note(format!("Achievements {id}: reset couldn't move the unlock file {} ({e})", unexpand(&f, &install)));
             }
         }
     }
-    log_line(&id, "*", &format!("reset by the player: {cleared} cleared on the account{}", set_aside.as_deref().map(|p| format!(", unlock file moved to {p}")).unwrap_or_default()));
-    crate::trail::note(format!("Achievements {id}: reset by the player ({cleared} cleared on the account{})", if set_aside.is_some() { ", unlock file set aside" } else { "" }));
+    log_line(&id, "*", &format!("reset by the player: {cleared} cleared on the account{}", if set_aside.is_empty() { String::new() } else { format!(", unlock file moved to {}", set_aside.join(", ")) }));
+    crate::trail::note(format!("Achievements {id}: reset by the player ({cleared} cleared on the account{})", if set_aside.is_empty() { "" } else { ", unlock file set aside" }));
     let _ = app.emit("ach-changed", json!({"game": id}));
     let _ = app.emit("ach-profile", json!({}));
     Ok(json!({"cleared": cleared, "set_aside": set_aside, "file_error": file_error}))
@@ -4050,13 +4095,13 @@ mod tests {
         std::fs::create_dir_all(&ach).unwrap();
         std::fs::write(ach.join("4D5307DB.toml"), "").unwrap();
         let found = base.join("User").to_string_lossy().to_string();
-        assert_eq!(known_unlock_file(&found, &base, Some("4d5307db")), Some(ach.join("4D5307DB.toml")));
-        assert_eq!(known_unlock_file(&found, &base, None), Some(ach.join("4D5307DB.toml")));
+        assert_eq!(known_unlock_files(&found, &base, Some("4d5307db")), [ach.join("4D5307DB.toml")]);
+        assert_eq!(known_unlock_files(&found, &base, None), [ach.join("4D5307DB.toml")]);
         // Another game's file next to it: only the title id says which is this one's.
         std::fs::write(ach.join("584109FF.toml"), "").unwrap();
-        assert_eq!(known_unlock_file(&found, &base, None), None);
-        assert_eq!(known_unlock_file(&found, &base, Some("584109FF")), Some(ach.join("584109FF.toml")));
-        assert_eq!(known_unlock_file(&found, &base, Some("AAAAAAAA")), None);
+        assert!(known_unlock_files(&found, &base, None).is_empty());
+        assert_eq!(known_unlock_files(&found, &base, Some("584109FF")), [ach.join("584109FF.toml")]);
+        assert!(known_unlock_files(&found, &base, Some("AAAAAAAA")).is_empty());
         std::fs::remove_dir_all(&base).unwrap();
     }
 
@@ -4251,7 +4296,126 @@ mod tests {
     fn folders_are_written_without_the_players_name() {
         let install = Path::new("/games/x");
         assert_eq!(unexpand(Path::new("/games/x/user"), install), format!("{{game}}{}user", std::path::MAIN_SEPARATOR));
-        assert_eq!(expand("{game}/user", install), PathBuf::from("/games/x/user"));
+        assert_eq!(expand("{game}/user", install), [PathBuf::from("/games/x/user")]);
+    }
+
+    /// A made-up Proton prefix (`user`) and Wine one, with a game's folder beside them, gone again
+    /// at the end of the test.
+    struct MadePrefix { base: PathBuf, install: PathBuf, user: PathBuf, wine: PathBuf }
+
+    impl Drop for MadePrefix {
+        fn drop(&mut self) {
+            PREFIX_USERS.set(vec![]);
+            let _ = std::fs::remove_dir_all(&self.base);
+        }
+    }
+
+    fn made_prefix(name: &str) -> MadePrefix {
+        let base = tmp(name);
+        let (install, user, wine) = (base.join("game"), base.join("proton/pfx/drive_c/users/steamuser"), base.join("proton/wine/drive_c/users/player"));
+        for d in [&install, &user, &wine] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        PREFIX_USERS.set(vec![user.clone(), wine.clone()]);
+        MadePrefix { base, install, user, wine }
+    }
+
+    #[test]
+    fn a_windows_games_unlock_file_is_found_in_its_prefix() {
+        let p = made_prefix("pfx");
+        for place in ["AppData/Roaming", "AppData/Local", "AppData/LocalLow", "Saved Games", "Documents", ""] {
+            let f = unlock(&p.user.join(place).join("Harbor"), "4D5307E6", "[unlocked.1]\n");
+            let found = find_unlock_file(&watch(&p.install, Some("4D5307E6")), None);
+            std::fs::remove_file(&f).unwrap();
+            assert_eq!(found, Some(f), "{place}");
+        }
+    }
+
+    #[test]
+    fn another_games_unlock_file_in_the_prefix_isnt_taken() {
+        let p = made_prefix("pfx-other");
+        unlock(&p.user.join("AppData/Roaming/Racer"), "454108D2", "[unlocked.1]\n");
+        let found = find_unlock_file(&watch(&p.install, Some("4D5307E6")), None);
+        assert_eq!(found, None);
+    }
+
+    #[test]
+    fn a_folder_in_the_prefix_is_remembered_by_its_windows_place() {
+        let p = made_prefix("pfx-rem");
+        let sep = std::path::MAIN_SEPARATOR;
+        for (place, name) in [("AppData/Roaming", "%APPDATA%"), ("AppData/Local", "%LOCALAPPDATA%"), ("Documents", "%DOCUMENTS%"), ("Saved Games", "%USERPROFILE%")] {
+            let folder = p.user.join(place).join("Harbor");
+            let remembered = unexpand(&folder, &p.install);
+            let inner = if name == "%USERPROFILE%" { format!("Saved Games{sep}Harbor") } else { "Harbor".to_string() };
+            assert_eq!(remembered, format!("{name}{sep}{inner}"));
+            assert!(expand(&remembered, &p.install).contains(&folder), "{remembered}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_folder_remembered_on_a_windows_pc_is_found_in_the_prefix() {
+        let p = made_prefix("pfx-win");
+        let f = unlock(&p.user.join("AppData/Roaming/Harbor/user"), "4D5307E6", "[unlocked.1]\n");
+        let found = find_unlock_file(&watch(&p.install, None), Some(r"%APPDATA%\Harbor\user"));
+        assert_eq!(found, Some(f));
+    }
+
+    #[test]
+    fn a_file_in_either_prefix_is_found() {
+        let p = made_prefix("pfx-both");
+        for user in [&p.user, &p.wine] {
+            let f = unlock(&user.join("Documents/Harbor"), "4D5307E6", "[unlocked.1]\n");
+            let found = find_unlock_file(&watch(&p.install, Some("4D5307E6")), None);
+            let remembered = unexpand(&user.join("Documents/Harbor"), &p.install);
+            std::fs::remove_file(&f).unwrap();
+            assert_eq!(found, Some(f));
+            assert_eq!(remembered, format!("%DOCUMENTS%{}Harbor", std::path::MAIN_SEPARATOR));
+        }
+    }
+
+    #[test]
+    fn a_reset_leaves_no_copy_for_the_next_start() {
+        let p = made_prefix("pfx-reset");
+        let w = watch(&p.install, Some("4D5307E6"));
+        let copies = [&p.user, &p.wine].map(|u| unlock(&u.join("Documents/Harbor"), "4D5307E6", "[unlocked.1]\n"));
+        // Without the title id too: both are named after the same game.
+        assert_eq!(known_unlock_files("%DOCUMENTS%/Harbor", &p.install, None), copies);
+        let other = unlock(&p.wine.join("Documents/Harbor"), "454108D2", "[unlocked.7]\n");
+        for f in known_unlock_files("%DOCUMENTS%/Harbor", &p.install, w.title.as_deref()) {
+            std::fs::rename(&f, set_aside_name(&f, 1)).unwrap();
+        }
+        assert_eq!(find_unlock_file(&w, Some("%DOCUMENTS%/Harbor")), None);
+        assert!(other.is_file());
+    }
+
+    /// Wine makes a prefix's Documents a link to the player's own.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_reached_through_a_linked_documents_folder_is_reset_once() {
+        let p = made_prefix("pfx-link");
+        let f = unlock(&p.user.join("Documents/Harbor"), "4D5307E6", "[unlocked.1]\n");
+        std::os::unix::fs::symlink(p.user.join("Documents"), p.wine.join("Documents")).unwrap();
+        assert_eq!(known_unlock_files("%DOCUMENTS%/Harbor", &p.install, None), [f]);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_backslash_in_a_folders_own_name_is_kept() {
+        let d = tmp("backslash");
+        let f = unlock(&d.join(r"Harbor\user"), "4D5307E6", "[unlocked.1]\n");
+        for install in [d.join("game"), d.clone()] {
+            let remembered = unexpand(&d.join(r"Harbor\user"), &install);
+            assert_eq!(find_unlock_file(&watch(&install, None), Some(&remembered)), Some(f.clone()), "{remembered}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn without_a_prefix_a_folder_is_only_the_players_own() {
+        assert_eq!(expand("%APPDATA%/Harbor", Path::new("/games/x")).len(), 1);
+        NO_ROOTS.set(true);
+        assert!(search_roots().is_empty());
     }
 
     #[test]
