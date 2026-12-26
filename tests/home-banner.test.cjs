@@ -67,7 +67,7 @@ test('the desktop banner\'s order comes from downloads and pictures', () => {
     S: { settings: { ui: {} }, library: {}, easy: new Set() }, byId, byDl, uniq,
     visible: () => BANNER, forOS: () => true, bannerApps: () => null, turnkeyFirst: same, oneEach: same,
     notPC: (a) => a.id !== 'pc', withGames: () => { throw new Error('done'); },
-    Math: { min: Math.min, max: Math.max }
+    wantCounts: () => {}, Math: { min: Math.min, max: Math.max }
   });
   const picked = fn('pageHome').replace('S.slide = ', 'shown = feats.map((a) => a.id); S.slide = ');
   vm.runInContext(picked, c);

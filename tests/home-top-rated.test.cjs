@@ -120,6 +120,7 @@ function bigPicture(top) {
     recent: () => [], foundInFolders: () => [], oneEach: same, easyTag: () => false, byNew: () => 0, haveAny: () => false,
     recentlyUpdated: () => [], turnkeyFirst: same, trendList: () => [], topRated: () => top, pool: () => [], notPC: () => true,
     byDl: () => 0, HOME_ROW: 14, favs: () => [], follows: () => [], tvFoundBox: () => '', DISC_L: '',
+    homePlanMine: () => vm.runInContext("TV_HOME_ROWS.map((id) => ({ k: 'row', id }))", c),
   });
   vm.runInContext(fnApp('homePlan') + line(app, 'const HOME_ROWS') + line(tv, 'const TV_HOME_ROWS') + fnTv('tvHomeRows'), c);
   c.dock = { kind: 'top' };
@@ -141,7 +142,7 @@ async function counts(view, answer) {
     S: { view, topRated: [] }, drawn: 0, asked: [],
     invoke: (cmd, args) => { c.asked.push(cmd); return Promise.resolve(cmd === 'top_rated' ? answer : {}); },
     keepGoneCounts: () => {}, refreshGame: () => {}, morphList: () => {}, $: () => null, discoverGrid: () => '',
-    render: () => { c.drawn++; }, window: {}, JSON,
+    render: () => { c.drawn++; }, window: {}, document: { querySelectorAll: () => [] }, JSON,
   });
   vm.runInContext(fnApp('loadCounts'), c);
   await vm.runInContext('loadCounts()', c);
