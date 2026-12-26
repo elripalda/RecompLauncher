@@ -17,7 +17,7 @@ function page(name, about) {
   const c = vm.createContext({
     S: { rels: {}, library: {}, account: null }, N_: (s) => s, t: (s) => s, tn: (n, one) => one, esc: String, ic: none, img: none,
     stateOf: () => 'get', ctaHTML: () => '[Install]', sizeOf: none, tagsOf: () => [], devName: none, consoleWords: none, consoleHTML: none, GENRES: {}, date: none, moreLike: () => [], htmlFill: none,
-    pageWall: none, pageArt: none, coverBox: none, coverUrl: none, shownFirst: none, conMark: none, verPillPh: none, copyBox: none, playBox: none, achBox: none, gameAbout: none, revSection: none, pageRows: none, safetyFact: none, soonNoteText: none,
+    pageWall: none, pageArt: none, coverBox: none, coverUrl: none, shownFirst: none, conMark: none, verPillPh: none, failBox: none, copyBox: none, playBox: none, achBox: none, gameAbout: none, revSection: none, pageRows: none, safetyFact: none, soonNoteText: none,
     verGroup: () => null, bpAchGame: none, bpSide: none, logoOf: none, scoreNow: () => null, listLine: none, isBusy: () => false, isSaved: () => false, oneConsole: none, manyConsoles: () => false, notesLine: none, verText: none, conDots: none, media: none, conDot: none, isPackPage: () => false, noEditionYet: () => false,
   });
   vm.runInContext([...['STATE_PILL', 'projectState'].map(top), (phone.match(/^  const STATE_IC = .*$/m) || [''])[0], ...['stateBox', 'bpInfo', 'gameHTML', 'bpGameHTML'].map(inner)].join('\n'), c);

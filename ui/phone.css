@@ -450,6 +450,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sheet [data-easy] .ph-copy{margin-top:14px}
 .ph-easyacts{gap:10px;margin-top:16px}
 .ph-copy .ph-row{margin-top:10px}
+.ph-copy.failed .ib{background:rgba(255,107,107,.16);color:#ff6b6b}
+.ph-copy.failed small{white-space:pre-line;overflow-wrap:anywhere}
 .ph-copy .ph-btn .ph-spin,.ph-copyacts .ph-btn .ph-spin{width:14px;height:14px;margin-right:6px}
 .ph-copyhow{align-items:flex-start;margin-top:4px}
 .ph-copyacts{margin:12px 0}

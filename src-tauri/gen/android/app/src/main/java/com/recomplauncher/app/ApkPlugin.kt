@@ -23,6 +23,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.util.Base64
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -368,15 +370,22 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
-  // Android's own Uninstall question for the game. The launcher checks afterwards whether it went.
+  // Android's own Uninstall question for the game, answered once Android is done with it.
   @Command
   fun uninstall(invoke: Invoke) {
     val args = invoke.parseArgs(PackageArgs::class.java)
     @Suppress("DEPRECATION")
     val i = Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:" + args.pkg))
-    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    activity.startActivity(i)
-    invoke.resolve()
+    // Android's screen stays until the app is gone, instead of closing at the player's yes.
+    i.putExtra(Intent.EXTRA_RETURN_RESULT, true)
+    startActivityForResult(invoke, i, "uninstalled")
+  }
+
+  // Whether the game went is asked of Android: the result's number isn't the same on every phone.
+  @ActivityCallback
+  fun uninstalled(invoke: Invoke, @Suppress("UNUSED_PARAMETER") result: ActivityResult) {
+    val args = invoke.parseArgs(PackageArgs::class.java)
+    if (installedInfo(args.pkg) == null) invoke.resolve() else invoke.reject("CANCELLED")
   }
 
   // Bring Your Own Recomps: every app with an icon on the phone's home screen, as {pkg, name, icon}

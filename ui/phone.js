@@ -984,6 +984,17 @@
     if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
     return `<button type="button" class="ph-btn pri" disabled>${esc(noBuildText(a))}</button>`;
   }
+  // Why its last install or update didn't go through, under the button until it's tried again: the
+  // message that pops up is gone in seconds, and Android's own installer can be in front of it.
+  function failBox(a) {
+    const st = stateOf(a), again = { get: 'install', update: 'update' }[st];
+    if (!again && st !== 'installed') return '';
+    // A game inside a recomp installs as the whole recomp.
+    const f = S.recent.find((r) => r.id === parentId(a.id) && r.phase === 'error' && r.msg);
+    if (!f) return '';
+    const btn = again ? `<span class="ph-row"><button type="button" class="ph-btn sec sm ph-press" data-act="${again}" data-id="${esc(a.id)}">${esc(t('Try Again'))}</button></span>` : '';
+    return `<div class="ph-panel ph-note ph-copy failed" data-key="fail:${esc(a.id)}" role="alert"><span class="ib">${ic('x', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Didn\'t finish'))}</b><small dir="auto">${esc(f.msg)}</small>${btn}</span></div>`;
+  }
   // Under Install: the project has ended, is on hold or is finished. As in Big Picture: a phone has
   // no tooltips for a pill to explain itself in either.
   const STATE_IC = { ended: 'warn', paused: 'soon', complete: 'check' };
@@ -1012,6 +1023,7 @@
         <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${conMark(a) ? `<span class="ph-tag">${conMark(a)}${consoleHTML(a)}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
         ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
+        <div class="ph-copybox" data-failed="${id}">${failBox(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         ${stateBox(a)}
@@ -1670,7 +1682,7 @@
     const bar = pr && pr.target ? `<span class="ph-achpr"><i style="width:${Math.min(100, (pr.value / pr.target) * 100)}%"></i></span><small>${esc(tf('{n} of {total}', { n: fmtN(pr.value), total: fmtN(pr.target) }))}</small>` : '';
     const rate = full ? (((d.mine || {}).rarity || {})[id] || {}).rate : null;
     const rare = rate != null ? AT.rarityText(rate) : '';
-    return `<div class="ph-achrow${got ? ' got' : ''}">${ic('star', 's')}<span class="ph-col ph-grow"><b dir="auto">${esc(x.title || tf('Achievement {n}', { n: id }))}</b>${x.description ? `<small dir="auto">${esc(x.description)}</small>` : ''}${bar}${rare ? `<small>${esc(rare)}</small>` : ''}</span>${pts ? `<em>${esc(tf('{n} pts', { n: fmtN(pts) }))}</em>` : ''}</div>`;
+    return `<div class="ph-achrow${got ? ' got' : ''}">${achIcon(x.icon, 36, !got) || ic('star', 's')}<span class="ph-col ph-grow"><b dir="auto">${esc(x.title || tf('Achievement {n}', { n: id }))}</b>${x.description ? `<small dir="auto">${esc(x.description)}</small>` : ''}${bar}${rare ? `<small>${esc(rare)}</small>` : ''}</span>${pts ? `<em>${esc(tf('{n} pts', { n: fmtN(pts) }))}</em>` : ''}</div>`;
   }
   function achSum(p, d) {
     return `<div class="ph-achsum"><b>${esc(tf('{n} of {total}', { n: p.got, total: p.of }))}</b>${d.total ? `<small>${esc(tf('{n} of {total} points', { n: fmtN(d.points || 0), total: fmtN(d.total) }))}</small>` : ''}</div><div class="ph-achbar${p.mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div>`;
@@ -1941,20 +1953,12 @@
       <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'))}</p>
       <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1" data-act="down-go" data-id="${esc(id)}" data-tag="${esc(tag)}">${esc(t('Uninstall, then install'))}</button></div>`);
   }
-  // Android's uninstall question first; once the player comes back with it gone, the older one installs.
+  // Android's uninstall question first; once the newer one is gone, the older one installs.
   async function downGo(id, tag) {
-    P.down = { id, tag, at: Date.now() };
-    try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { P.down = null; return fail(e); }
-  }
-  async function downBack() {
-    const d = P.down;
-    if (!d) return;
-    P.down = null;
-    await androidSync();
+    try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { return fail(e); }
     try { await refreshState(); } catch (e) { /* the next look */ }
-    if (S.library[d.id]) { refresh(); return toast(t('It\'s still installed, so nothing changed.')); }
-    toast(tf('Installing {v}…', { v: d.tag }));
-    await startInstall(d.id, undefined, d.tag);
+    toast(tf('Installing {v}…', { v: tag }));
+    await startInstall(id, undefined, tag);
     refresh();
   }
 
@@ -2184,7 +2188,6 @@
   window.droidInstallOk = () => invoke('android_install_allowed', { ask: false }).catch(() => true);
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden) return;
-    if (P.down) downBack();
     // Back from Android's settings or the browser during first-time setup: the step shows what changed.
     if (P.fts != null) setTimeout(ftsDraw, 300);
     if (!permWait) return;
@@ -2397,6 +2400,7 @@
     const s = P.subs[P.subs.length - 1];
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
+    for (const box of root.querySelectorAll('[data-failed]')) { const a = appOf(box.dataset.failed); if (a) paint(box, failBox(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
@@ -3219,6 +3223,7 @@
     const score = s ? `<span class="ph-bpscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
     return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
       <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
+      ${full ? failBox(a) : ''}
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}${full ? stateBox(a) : ''}</div>`;
   }
   function bpSide(a) {

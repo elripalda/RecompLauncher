@@ -256,10 +256,11 @@ fn in_plain_folder(st: &App, id: &str) -> Res<Installed> {
 
 /// Long work that blocks (a game's one-time unpack, gigabytes) where it may be on one of the async
 /// runtime's workers: Play runs there, and so do the sync commands marked async (setup_copy,
-/// setup_inputs_run). The runtime moves its other tasks to another thread while it waits, so
-/// downloads and the window's calls keep going. Off a multi-threaded runtime (a plain thread, a
-/// test) it just runs, since block_in_place would panic on a single-threaded one.
-#[cfg(target_os = "linux")]
+/// setup_inputs_run, and Android's uninstall, which waits for the player's answer). The runtime
+/// moves its other tasks to another thread while it waits, so downloads and the window's calls
+/// keep going. Off a multi-threaded runtime (a plain thread, a test) it just runs, since
+/// block_in_place would panic on a single-threaded one.
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn block_here<T>(work: impl FnOnce() -> T) -> T {
     use tokio::runtime::{Handle, RuntimeFlavor};
     let multi = Handle::try_current().is_ok_and(|h| h.runtime_flavor() == RuntimeFlavor::MultiThread);
@@ -588,6 +589,15 @@ fn picked_by_player(tag: &str, newest: &str, fell_back: bool, store: Option<&str
     store != Some(tag)
 }
 
+/// `picked_by_player` for a game on Android (`prev`: as it was installed), where updates only ever
+/// go to the release the list names (`listed`).
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn picked_on_android(tag: &str, listed: &str, prev: Option<&Installed>) -> bool {
+    let usual = same_tag(tag, listed);
+    let have = prev.map_or(("", false), |p| (p.tag.as_str(), p.pinned));
+    picked_by_player(tag, listed, usual, Some(listed), have)
+}
+
 /// Said when the release the store let out, or the version the player picked, is gone.
 pub(crate) const NOT_AVAILABLE: &str = "This version isn't available right now. Try again later.";
 
@@ -669,7 +679,7 @@ fn release_after_404<'a>(fresh: &'a [Release], rel: &Release, only_this: bool, h
 }
 
 /// The same release name, give or take a leading "v" and letter case.
-fn same_tag(a: &str, b: &str) -> bool {
+pub(crate) fn same_tag(a: &str, b: &str) -> bool {
     let n = |s: &str| s.trim().trim_start_matches(['v', 'V']).trim_start_matches('.').to_ascii_lowercase();
     !a.trim().is_empty() && n(a) == n(b)
 }
@@ -1950,7 +1960,7 @@ fn uninstall(st: State<'_, App>, id: String, delete_files: bool, keep_saves: Opt
 fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<bool>) -> Res<Value> {
     // Android uninstalls the game's app, after its own question.
     #[cfg(target_os = "android")]
-    return android::uninstall(st, &id);
+    return block_here(|| android::uninstall(st, &id));
     // Marked first, so a second call (test control, another window) can't start on the same folder.
     let Some(_uninstalling) = start_uninstalling(st, &id) else { return Err(Error::Msg(UNINSTALLING.into())) };
     // Asked once it's marked: a mod that takes its turn from now on sees the uninstall
@@ -16501,6 +16511,33 @@ mod tests {
         assert!(!picked_by_player("v3.0.0", "nightly-681", false, Some("v3.0.0"), ("nightly-681", true)));
         assert!(!picked_by_player("v3.1.0", "v3.1.0", false, None, ("v3.0.0", false)));
         assert!(!picked_by_player("v2.9.0", "v3.0.0", true, None, ("", false)));
+    }
+
+    /// A game on a phone, on `tag`, and whether the player picked that version.
+    fn on_a_phone(tag: &str, pinned: bool) -> Installed {
+        Installed { id: "x".into(), tag: tag.into(), pinned, ..Default::default() }
+    }
+
+    #[test]
+    fn android_keeps_a_picked_version_picked_when_the_list_has_caught_up_with_it() {
+        assert!(picked_on_android("v3", "v3", Some(&on_a_phone("v3", true))));
+    }
+
+    #[test]
+    fn android_doesnt_pick_the_installed_version_again_when_the_list_moved_on() {
+        assert!(!picked_on_android("v2", "v3", Some(&on_a_phone("v2", false))));
+    }
+
+    #[test]
+    fn going_to_another_version_than_the_lists_picks_it_on_android() {
+        assert!(picked_on_android("v1", "v3", None));
+        assert!(picked_on_android("v4", "v3", Some(&on_a_phone("v3", false))));
+    }
+
+    #[test]
+    fn going_to_the_lists_version_picks_nothing_on_android() {
+        assert!(!picked_on_android("3.0", "v3.0", Some(&on_a_phone("v2", true))));
+        assert!(!picked_on_android("v3", "v3", None));
     }
 
     #[test]
