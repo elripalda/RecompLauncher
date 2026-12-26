@@ -54,7 +54,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
   });
   vm.runInContext(games, c);
   vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupOpen'), 'let SUPPORT_READS = 0;',
-    ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
+    ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'settingUp', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
     'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvMain, tvItem, installHandler].join('\n'), c);
   const run = (code) => vm.runInContext(code, c);
   await run('refreshState()');

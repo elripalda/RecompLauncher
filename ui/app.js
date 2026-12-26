@@ -4965,6 +4965,10 @@ S.updQ = [];
 S.updStarting = new Set();
 S.afterUpd = new Set();
 const buildsAfterUpdate = (id) => !!(S.library[parentId(id)] || {}).rebuild_after_update;
+// It's being set up, or one of its games is: the core turns its update down until that ends.
+function settingUp(id) {
+  return Object.keys(S.setupJobs || {}).some((x) => parentId(x) === id);
+}
 // An update that builds after it downloads is on its way: starting, downloading, just in, or building.
 function updateChainBusy() {
   const downloading = Object.values(S.jobs).some((j) => !j.held && buildsAfterUpdate(j.id));
@@ -4980,8 +4984,10 @@ function holdUpdate(id) {
 }
 function pumpUpdates() {
   if (updateChainBusy()) return;
-  const id = S.updQ.shift();
+  // One whose game the player is setting up meanwhile waits for that too (nextInLine).
+  const id = S.updQ.find((x) => !settingUp(x));
   if (!id) return;
+  S.updQ = S.updQ.filter((x) => x !== id);
   delete S.jobs[id];
   updateGame(id);
 }
@@ -8302,7 +8308,6 @@ async function checkUpdates(loud, byButton) {
   if (S.view === 'downloads') render(true);
   // Never on its own to a version the site found crashing for a lot of players, nor into a game
   // that's being uninstalled or set up (the core turns that down: the next check updates it).
-  const settingUp = (id) => !!(S.setupJobs || {})[id];
   const auto = Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
@@ -9504,9 +9509,9 @@ function updateGame(id) {
   });
 }
 // What Update All starts, the desktop's and Big Picture's: every update that's ready, except for a
-// game that's running or being uninstalled.
+// game that's running, being set up or being uninstalled.
 function updatesForAll() {
-  const busy = (id) => S.jobs[id] || S.running.has(id) || S.uninstalling.has(parentId(id)) || (S.paused || {})[id];
+  const busy = (id) => S.jobs[id] || S.running.has(id) || settingUp(id) || S.uninstalling.has(parentId(id)) || (S.paused || {})[id];
   return Object.keys(S.updates).filter((id) => S.library[id] && !busy(id));
 }
 // Starts them (downloads wait their turn). Returns the games it started.
