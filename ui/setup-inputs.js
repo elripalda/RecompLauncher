@@ -60,7 +60,7 @@ async function namedInputsAction(id, act, input, ns) {
     } else if (act === 'clear') {
       await invoke('setup_input_set', { id, input, path: null, pending: true });
     } else if (row && (act === 'file' || act === 'folder')) {
-      const options = { title: row.label, directory: act === 'folder', multiple: false };
+      const options = { title: row.label, directory: act === 'folder', multiple: false, keys: row.role === 'key' };
       if (!options.directory && row.extensions?.length) options.filters = [{ name: row.label, extensions: row.extensions }];
       const picked = await pickFile(options);
       if (!picked) return;
