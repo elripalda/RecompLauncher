@@ -1410,6 +1410,9 @@
  "Light to strong.": "Από ήπιο έως έντονο.",
  "Lighter Launcher": "Ελαφρύτερος launcher",
  "Lighter Launcher is on. It's in Settings → While Playing.": "Ο Ελαφρύτερος launcher είναι ενεργός. Είναι στις Ρυθμίσεις → Ενώ παίζεις.",
+ "Delete Older Cloud Saves": "Διαγραφή Παλιότερων Αποθηκεύσεων Cloud",
+ "Delete older cloud saves?": "Διαγραφή των παλιότερων αποθηκεύσεων cloud;",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Η νεότερη μένει, ώστε να την πάρει ο επόμενος υπολογιστής σου. Ελευθερώνονται {size}. Τα αντίγραφα σε αυτόν τον υπολογιστή μένουν.",
  "Light|theme": "Φωτεινό",
  "Link to the project itself, not just the site.": "Βάλε σύνδεσμο προς το ίδιο το project, όχι μόνο προς τον ιστότοπο.",
  "Links (up to {n})": "Σύνδεσμοι (έως {n})",
@@ -3029,6 +3032,7 @@
  "This game isn't listed anymore.": "Αυτό το παιχνίδι δεν είναι πια στη λίστα.",
  "This game isn't made for this phone's kind of processor.": "Αυτό το παιχνίδι δεν είναι φτιαγμένο για το είδος επεξεργαστή αυτού του κινητού.",
  "This game needs a newer version of Android than this phone has.": "Αυτό το παιχνίδι χρειάζεται νεότερη έκδοση Android από αυτή που έχει αυτό το κινητό.",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Το Android δεν μπορεί να διαβάσει αυτή την εφαρμογή. Ίσως χρειάζεται νεότερη έκδοση Android από αυτή που έχει αυτό το κινητό ή το αρχείο της μπορεί να είναι κατεστραμμένο.",
  "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "Αυτό το παιχνίδι χρειάζεται το δικό σου αντίγραφο του {game}. Δώσε πρόσβαση στα αρχεία σου και ο launcher θα το ψάξει σε αυτό το κινητό.",
  "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "Αυτό το παιχνίδι χρειάζεται το δικό σου αντίγραφο του {game}. Βάλ' το οπουδήποτε σε αυτό το κινητό και πάτα Ψάξε ξανά.",
  "This game still needs your files, so they stay.": "Αυτό το παιχνίδι χρειάζεται ακόμα τα αρχεία σου, οπότε μένουν.",
@@ -4029,8 +4033,5 @@
  "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…",
  "Update Plugins Automatically": "Αυτόματη ενημέρωση πρόσθετων",
  "New versions install on their own. One that asks to do more waits for you.": "Οι νέες εκδόσεις εγκαθίστανται μόνες τους. Όποια ζητά να κάνει περισσότερα σε περιμένει.",
- "This version isn't available right now. Try again later.": "Αυτή η έκδοση δεν είναι διαθέσιμη αυτή τη στιγμή. Δοκίμασε ξανά αργότερα.",
- "Delete Older Cloud Saves": "Διαγραφή Παλιότερων Αποθηκεύσεων Cloud",
- "Delete older cloud saves?": "Διαγραφή των παλιότερων αποθηκεύσεων cloud;",
- "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Η νεότερη μένει, ώστε να την πάρει ο επόμενος υπολογιστής σου. Ελευθερώνονται {size}. Τα αντίγραφα σε αυτόν τον υπολογιστή μένουν."
+ "This version isn't available right now. Try again later.": "Αυτή η έκδοση δεν είναι διαθέσιμη αυτή τη στιγμή. Δοκίμασε ξανά αργότερα."
 }
