@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Vereist je eigen SteamGridDB-sleutel, in te stellen op de desktop bij Instellingen → Games en mappen",
  "Your Own Picture": "Je eigen afbeelding",
  "A file on this PC": "Een bestand op deze pc",
- "Back to the one picked for this game.": "Terug naar die voor deze game gekozen."
+ "Back to the one picked for this game.": "Terug naar die voor deze game gekozen.",
+ "Hide Unlocked": "Ontgrendelde verbergen",
+ "Show only the achievements you still need.": "Toon alleen de prestaties die je nog nodig hebt.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Je hebt hier elke prestatie. Zet Ontgrendelde verbergen uit om ze te zien."
 }

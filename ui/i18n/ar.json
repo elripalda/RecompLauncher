@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "يتطلب مفتاح SteamGridDB الخاص بك، يُضبط على سطح المكتب في الإعدادات ← الألعاب والمجلدات",
  "Your Own Picture": "صورتك الخاصة",
  "A file on this PC": "ملف على هذا الكمبيوتر",
- "Back to the one picked for this game.": "عادت إلى الصورة المختارة لهذه اللعبة."
+ "Back to the one picked for this game.": "عادت إلى الصورة المختارة لهذه اللعبة.",
+ "Hide Unlocked": "إخفاء المفتوحة",
+ "Show only the achievements you still need.": "اعرض فقط الإنجازات التي لا تزال تحتاجها.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "لديك كل إنجاز هنا. أوقف إخفاء المفتوحة لرؤيتها."
 }

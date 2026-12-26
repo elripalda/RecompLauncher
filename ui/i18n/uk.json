@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Потрібен ваш ключ SteamGridDB, задається на робочому столі в Налаштування → Ігри й теки",
  "Your Own Picture": "Власне зображення",
  "A file on this PC": "Файл на цьому ПК",
- "Back to the one picked for this game.": "Повернуто вибране для цієї гри."
+ "Back to the one picked for this game.": "Повернуто вибране для цієї гри.",
+ "Hide Unlocked": "Сховати отримані",
+ "Show only the achievements you still need.": "Показувати лише досягнення, яких у вас ще немає.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас тут усі досягнення. Вимкніть «Сховати отримані», щоб їх побачити."
 }

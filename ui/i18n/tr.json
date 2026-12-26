@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Kendi SteamGridDB anahtarın gerekir; masaüstünde Ayarlar → Oyunlar ve klasörler bölümünden girilir",
  "Your Own Picture": "Kendi Resmin",
  "A file on this PC": "Bu bilgisayardaki bir dosya",
- "Back to the one picked for this game.": "Bu oyun için seçilene geri dönüldü."
+ "Back to the one picked for this game.": "Bu oyun için seçilene geri dönüldü.",
+ "Hide Unlocked": "Açılanları Gizle",
+ "Show only the achievements you still need.": "Yalnızca henüz almadığın başarımları göster.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Buradaki tüm başarımlar sende. Görmek için Açılanları Gizle’yi kapat."
 }

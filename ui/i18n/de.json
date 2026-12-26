@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Braucht deinen eigenen SteamGridDB-Schlüssel, am Desktop unter Einstellungen → Spiele und Ordner",
  "Your Own Picture": "Eigenes Bild",
  "A file on this PC": "Eine Datei auf diesem PC",
- "Back to the one picked for this game.": "Zurück zu dem für dieses Spiel ausgewählten."
+ "Back to the one picked for this game.": "Zurück zu dem für dieses Spiel ausgewählten.",
+ "Hide Unlocked": "Freigeschaltete ausblenden",
+ "Show only the achievements you still need.": "Zeigt nur die Erfolge, die dir noch fehlen.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Du hast hier jeden Erfolg. Schalte „Freigeschaltete ausblenden“ aus, um sie zu sehen."
 }

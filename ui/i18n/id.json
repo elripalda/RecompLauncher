@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Perlu kunci SteamGridDB milikmu, diatur di desktop di Pengaturan → Game dan folder",
  "Your Own Picture": "Gambarmu Sendiri",
  "A file on this PC": "File di PC ini",
- "Back to the one picked for this game.": "Kembali ke yang dipilih untuk game ini."
+ "Back to the one picked for this game.": "Kembali ke yang dipilih untuk game ini.",
+ "Hide Unlocked": "Sembunyikan yang Terbuka",
+ "Show only the achievements you still need.": "Tampilkan hanya pencapaian yang masih kamu perlukan.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Kamu punya semua pencapaian di sini. Matikan Sembunyikan yang Terbuka untuk melihatnya."
 }

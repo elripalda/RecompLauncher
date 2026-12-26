@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Cần khóa SteamGridDB của bạn, đặt trên giao diện máy tính tại Cài đặt → Game và thư mục",
  "Your Own Picture": "Ảnh của bạn",
  "A file on this PC": "Một tệp trên PC này",
- "Back to the one picked for this game.": "Đã quay lại ảnh đã chọn cho game này."
+ "Back to the one picked for this game.": "Đã quay lại ảnh đã chọn cho game này.",
+ "Hide Unlocked": "Ẩn đã mở khóa",
+ "Show only the achievements you still need.": "Chỉ hiện những thành tựu bạn còn thiếu.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Bạn đã có mọi thành tựu ở đây. Tắt Ẩn đã mở khóa để xem."
 }

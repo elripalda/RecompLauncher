@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "ต้องใช้คีย์ SteamGridDB ของคุณ ตั้งค่าบนเดสก์ท็อปใน การตั้งค่า → เกมและโฟลเดอร์",
  "Your Own Picture": "ภาพของคุณเอง",
  "A file on this PC": "ไฟล์ในพีซีเครื่องนี้",
- "Back to the one picked for this game.": "กลับไปใช้ภาพที่เลือกไว้สำหรับเกมนี้แล้ว"
+ "Back to the one picked for this game.": "กลับไปใช้ภาพที่เลือกไว้สำหรับเกมนี้แล้ว",
+ "Hide Unlocked": "ซ่อนที่ปลดล็อกแล้ว",
+ "Show only the achievements you still need.": "แสดงเฉพาะความสำเร็จที่คุณยังไม่ได้",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "คุณได้ความสำเร็จทั้งหมดที่นี่แล้ว ปิดซ่อนที่ปลดล็อกแล้วเพื่อดู"
 }

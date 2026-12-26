@@ -4297,5 +4297,8 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Serve la tua chiave SteamGridDB, da impostare sul desktop in Impostazioni → Giochi e cartelle",
  "Your Own Picture": "La tua immagine",
  "A file on this PC": "Un file su questo PC",
- "Back to the one picked for this game.": "Tornata a quella scelta per questo gioco."
+ "Back to the one picked for this game.": "Tornata a quella scelta per questo gioco.",
+ "Hide Unlocked": "Nascondi sbloccati",
+ "Show only the achievements you still need.": "Mostra solo gli obiettivi che ti mancano.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Hai tutti gli obiettivi qui. Disattiva Nascondi sbloccati per vederli."
 }
