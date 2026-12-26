@@ -650,7 +650,7 @@
   // launcher can't set up from the inside, so a game that needs its file asks for it there and the
   // copy is a tap away. A game whose project sets up the player's copy on a PC (the website's
   // support.easy_setup) needs one, and its page says so until a copy is found.
-  const CP = { files: null, access: null, looked: false, busy: false, asked: false };
+  const CP = { files: null, access: null, looked: false, busy: false, asked: false, checks: {} };
   async function cpLoad(look) {
     if (CP.busy || S.os !== 'android') return;
     CP.busy = !!look;
@@ -658,6 +658,7 @@
     try {
       const r = await invoke('android_copies', { look: !!look });
       Object.assign(CP, { files: Array.isArray(r && r.files) ? r.files : [], access: !!(r && r.access), looked: !!(r && r.looked) });
+      if (look) CP.checks = {};
     } catch (e) { if (look) toast(String(e), true); }
     CP.busy = false;
     soon();
@@ -670,13 +671,52 @@
   const copyBtn = () => CP.access === false
     ? `<button type="button" class="ph-btn sec sm ph-press" data-act="files" data-key="cpb">${esc(t('Allow Access'))}</button>`
     : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-look" data-key="cpb"${CP.busy ? ' disabled' : ''}>${CP.busy ? `<span class="ph-spin"></span>${esc(t('Looking…'))}` : esc(t('Look Again'))}</button>`;
+  // Check My Copy: the file found, against the versions the game's developer lists for it
+  // (android_check_copy). Offered when something is listed that tells one file from another. A disc
+  // image is read whole, so it's only done when asked, and kept until the next look.
+  // The copies the project asks for, as the core reads them (Profile::lift_game): the older `game`
+  // block comes first, unless an input with the id "game" stands in for it.
+  const copyInputs = (a) => {
+    const l = (a && a.launcher) || {}, own = (Array.isArray(l.inputs) ? l.inputs : []).filter(Boolean);
+    return (l.game && !own.some((i) => i.id === 'game') ? [l.game] : []).concat(own.filter((i) => !i.shared && ['game', 'disc'].includes(i.role || 'game')));
+  };
+  const CHECKS = ['ids', 'iso9660', 'xdvdfs', 'nup_build_id', 'n64_id', 'n64_region', 'n64_rev'];
+  const canCheck = (a) => copyInputs(a).some((i) => (i.dumps || []).length || CHECKS.some((k) => { const v = (i.check || {})[k]; return Array.isArray(v) ? v.length : v != null && v !== ''; }));
+  async function cpCheck(id) {
+    const c = copiesOf(id)[0];
+    if (!c || CP.checks[id] === 'busy') return;
+    const of = CP.checks;
+    of[id] = 'busy';
+    soon();
+    let got = null;
+    let failed = false;
+    try { got = await invoke('android_check_copy', { id, path: c.path }); } catch (e) { failed = true; toast(cleanMsg(e), true); }
+    // Looked again meanwhile: this was about the file as it was before.
+    if (got) of[id] = got; else delete of[id];
+    soon();
+    // The file was moved, deleted or can't be read: the phone is looked through again.
+    if (failed && of === CP.checks) cpLoad(true);
+  }
+  // What the check says: how it's shown, its title and the line under it.
+  function copyVerdict(a, r) {
+    const what = copyWhat(a);
+    if (r.state === 'right') return ['ok', t('This Is the Right Version'), r.name ? tf('It matches {name}, a version the developer lists.', { name: r.name }) : ''];
+    if (r.state === 'game') return ['ok', t('This Is the Right Game'), t('The developer doesn\'t list exact versions to check it against.')];
+    if (r.state === 'other') return ['bad', t('This May Be the Wrong Version'), (r.names || []).length ? tf('The developer lists: {names}', { names: r.names.slice(0, 8).join(', ') }) : what];
+    if (r.state === 'packed') return ['bad', t('This File Is Compressed'), t('Unpack it first, then press Look Again.')];
+    return ['ok', t('Your Copy Is Ready'), t('This copy can\'t be checked for this game.')];
+  }
   // On a game's page: the copy that's ready for it, or what it needs.
   function copyBox(a) {
     if (!a || a.pc_only || a.local || a.soon) return '';
     const mine = copiesOf(a.id), id = esc(a.id);
     if (mine.length) {
-      const c = mine[0];
-      return `<div class="ph-panel ph-note ph-copy ok" data-key="copy:${id}"><span class="ib">${ic('check', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy Is Ready'))}</b><small dir="auto">${esc([c.name, c.folder || t('On this phone')].join(' · '))}</small><small>${esc(t('When the game asks for its file, open the menu in the file picker and choose RecompLauncher.'))}</small></span></div>`;
+      const c = mine[0], r = CP.checks[a.id], busy = r === 'busy';
+      const [cls, title, said] = r && !busy ? copyVerdict(a, r) : ['ok', t('Your Copy Is Ready'), ''];
+      const btn = cls === 'bad' ? copyBtn()
+        : (r && !busy) || !canCheck(a) ? ''
+          : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-check" data-id="${id}" data-key="cpc"${busy ? ' disabled' : ''}>${busy ? `<span class="ph-spin"></span>${esc(t('Checking…'))}` : esc(t('Check My Copy'))}</button>`;
+      return `<div class="ph-panel ph-note ph-copy ${cls}" data-key="copy:${id}"><span class="ib">${ic(cls === 'bad' ? 'file' : 'check', 's')}</span><span class="ph-col ph-grow"><b>${esc(title)}</b><small dir="auto">${esc([c.name, c.folder || t('On this phone')].join(' · '))}</small>${said ? `<small class="ph-copywhat" dir="auto">${esc(said)}</small>` : ''}${cls === 'bad' ? '' : `<small>${esc(t('When the game asks for its file, open the menu in the file picker and choose RecompLauncher.'))}</small>`}${btn ? `<span class="ph-row">${btn}</span>` : ''}</span></div>`;
     }
     if (!needsCopy(a)) return '';
     const game = a.game || a.name;
@@ -689,7 +729,7 @@
   // Which file it wants, as its profile asks for it ("Your Twilight Princess GameCube or Wii disc
   // image (.iso or .rvz)…").
   function copyWhat(a) {
-    const said = ((a.launcher || {}).game || {}).label || '';
+    const said = (copyInputs(a)[0] || {}).label || '';
     return said && !/no game data/i.test(said) ? String(said) : '';
   }
   // Easy Setup on a phone: right after a game that needs the player's own copy is installed (not
@@ -984,6 +1024,17 @@
     if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
     return `<button type="button" class="ph-btn pri" disabled>${esc(noBuildText(a))}</button>`;
   }
+  // Why its last install or update didn't go through, under the button until it's tried again: the
+  // message that pops up is gone in seconds, and Android's own installer can be in front of it.
+  function failBox(a) {
+    const st = stateOf(a), again = { get: 'install', update: 'update' }[st];
+    if (!again && st !== 'installed') return '';
+    // A game inside a recomp installs as the whole recomp.
+    const f = S.recent.find((r) => r.id === parentId(a.id) && r.phase === 'error' && r.msg);
+    if (!f) return '';
+    const btn = again ? `<span class="ph-row"><button type="button" class="ph-btn sec sm ph-press" data-act="${again}" data-id="${esc(a.id)}">${esc(t('Try Again'))}</button></span>` : '';
+    return `<div class="ph-panel ph-note ph-copy failed" data-key="fail:${esc(a.id)}" role="alert"><span class="ib">${ic('x', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Didn\'t finish'))}</b><small dir="auto">${esc(f.msg)}</small>${btn}</span></div>`;
+  }
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;
     const stats = [
@@ -1004,6 +1055,7 @@
         <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${conMark(a) ? `<span class="ph-tag">${conMark(a)}${consoleHTML(a)}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
         ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
+        <div class="ph-copybox" data-failed="${id}">${failBox(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
@@ -2379,6 +2431,7 @@
     const s = P.subs[P.subs.length - 1];
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
+    for (const box of root.querySelectorAll('[data-failed]')) { const a = appOf(box.dataset.failed); if (a) paint(box, failBox(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
@@ -2661,6 +2714,7 @@
       case 'fts-done': return ftsDone();
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
+      case 'copy-check': return cpCheck(id);
       case 'copy-look': CP.asked = true; return cpLoad(true);
       case 'byo-all': P.byoAll = true; buzz(); if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML()); return;
       case 'byo-add': return byoAdd(b);
@@ -3201,6 +3255,7 @@
     const score = s ? `<span class="ph-bpscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
     return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
       <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
+      ${full ? failBox(a) : ''}
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;
   }
   function bpSide(a) {
