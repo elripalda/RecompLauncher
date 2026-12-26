@@ -435,6 +435,10 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-note .ib{width:36px;height:36px;border-radius:99px;display:grid;place-items:center;background:var(--accbg);color:var(--acc);flex:none}
 .ph-note b{display:block;font-size:13.5px}
 .ph-note small{display:block;font-size:12.5px;line-height:1.4;color:var(--mut)}
+.ph-state{align-items:flex-start}
+.ph-state.ended .ib{background:rgba(255,107,111,.14);color:#ff6b6f}
+.ph-state.paused .ib{background:rgba(245,181,61,.14);color:#f5b53d}
+.ph-state.complete .ib{background:rgba(61,220,151,.16);color:#3ddc97}
 /* Easy Setup: a game's copy, ready or still needed, and the copies page. */
 .ph-copybox:empty{display:none}
 .ph-copy{align-items:flex-start}
