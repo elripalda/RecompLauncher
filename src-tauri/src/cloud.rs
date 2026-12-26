@@ -1638,6 +1638,41 @@ async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<O
     tokio::time::timeout(left, f).await.ok()
 }
 
+/// How long Play waits for a site that hasn't been answering (net::silent). Not nothing: the
+/// Offline mark can stay for five minutes after the site is back, and a start that didn't ask would
+/// miss a newer save from another PC. A site that's back answers in time on nearly every connection.
+const SILENT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The site's answer about a game's saves, waited for as long as whoever asks can wait. None: not
+/// in time. `silent`: how long Play waits when the site hasn't been answering, else None.
+/// `saves_here`: whether this PC has saves of the game. With none, the cloud's may be the only one,
+/// so Play waits as long as for any other answer: starting over could send the new save up over it.
+async fn waited_for<T: Send + 'static>(
+    how: &Check,
+    silent: Option<std::time::Duration>,
+    ask: impl std::future::Future<Output = T> + Send + 'static,
+    saves_here: impl std::future::Future<Output = bool>,
+) -> Option<T> {
+    match (how, silent) {
+        // The site was just asked for the game pressed, and said nothing.
+        (Check::Clean(_), Some(_)) => None,
+        (Check::Clean(by), None) => within(Some(*by), ask).await,
+        (Check::Play, Some(wait)) => {
+            // On its own, so an answer that comes after the game started still ends Offline.
+            let answer = tokio::spawn(ask);
+            let waited_enough = async {
+                tokio::time::sleep(wait).await;
+                saves_here.await
+            };
+            tokio::select! {
+                said = answer => said.ok(),
+                true = waited_enough => None,
+            }
+        }
+        _ => Some(ask.await),
+    }
+}
+
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
@@ -1846,9 +1881,18 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     let _busy = busy_for(left_until(clean_by, BUSY_WAIT)).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
-    let Some(listed) = within(clean_by, cloud_list(&app, &id)).await else {
-        crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: no time left"));
-        return Ok(json!({"action": "play"}));
+    let ask = {
+        let (app, id) = (app.clone(), id.clone());
+        async move { cloud_list(&app, &id).await }
+    };
+    let saves_here = async {
+        let (spots, g) = (spots_of(&st, &id, &g), g.clone());
+        blocking(move || !saves::collect(&spots, &g).is_empty()).await.unwrap_or(false)
+    };
+    let silent = crate::net::silent().then_some(SILENT_WAIT);
+    let Some(listed) = waited_for(&how, silent, ask, saves_here).await else {
+        crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: the site didn't answer in time"));
+        return Ok(json!({"action": "offline"}));
     };
     let (list, _) = match listed {
         Ok(x) => x,
@@ -4076,6 +4120,65 @@ mod deadline_tests {
         let by = Instant::now() + Duration::from_secs(5);
         let done = rt.block_on(async { within(Some(by), async { 7 }).await });
         assert_eq!(done, Some(7));
+    }
+}
+
+/// Play while the site hasn't been answering. None: the game starts with this PC's save.
+#[cfg(test)]
+mod silent_site_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+    use tokio::sync::oneshot;
+    use tokio::time::timeout;
+
+    const MOMENT: Duration = Duration::from_millis(10);
+    const LONG: Duration = Duration::from_secs(10);
+
+    #[tokio::test]
+    async fn play_goes_on_when_the_site_stays_silent() {
+        let ask = std::future::pending::<u8>();
+        let play = waited_for(&Check::Play, Some(MOMENT), ask, async { true });
+        assert_eq!(timeout(LONG, play).await, Ok(None));
+    }
+
+    #[tokio::test]
+    async fn an_answer_after_play_went_on_is_still_heard() {
+        let (answers, site) = oneshot::channel::<()>();
+        let (hears, heard) = oneshot::channel::<()>();
+        let ask = async move {
+            let _ = site.await;
+            let _ = hears.send(());
+        };
+        let play = waited_for(&Check::Play, Some(MOMENT), ask, async { true });
+        assert_eq!(timeout(LONG, play).await, Ok(None));
+        answers.send(()).unwrap();
+        assert_eq!(timeout(LONG, heard).await, Ok(Ok(())));
+    }
+
+    #[tokio::test]
+    async fn a_site_thats_back_is_heard_before_play() {
+        let ask = async {
+            tokio::time::sleep(MOMENT).await;
+            7
+        };
+        assert_eq!(waited_for(&Check::Play, Some(LONG), ask, async { true }).await, Some(7));
+    }
+
+    #[tokio::test]
+    async fn without_a_save_here_play_waits_for_the_clouds() {
+        let ask = async {
+            tokio::time::sleep(MOMENT * 20).await;
+            7
+        };
+        assert_eq!(waited_for(&Check::Play, Some(MOMENT), ask, async { false }).await, Some(7));
+    }
+
+    #[tokio::test]
+    async fn a_packs_other_games_dont_ask_a_silent_site_again() {
+        let ask = async { panic!("asked again") };
+        let by = Instant::now() + LONG;
+        let looked: Option<()> = waited_for(&Check::Clean(by), Some(MOMENT), ask, async { true }).await;
+        assert!(looked.is_none());
     }
 }
 
