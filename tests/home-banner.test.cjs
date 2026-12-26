@@ -24,7 +24,7 @@ function home(ui) {
     notPC: () => true, byDl: () => 0, byNew: () => 0, byId: () => a, withGames: same, turnkey: () => false, easyTag: () => false,
     jumpRecs: list, libApp: same, foundInFolders: none, haveAny: () => false, favs: none, follows: none,
     recentlyUpdated: none, devOf: () => null, foundSection: () => '', foundCallout: () => '',
-    trendShelf: () => '', newsSection: () => '', offlineNote: () => '', sponsBand: () => '',
+    trendShelf: () => '', topRated: none, wantCounts: () => {}, newsSection: () => '', offlineNote: () => '', sponsBand: () => '',
     t: same, tf: same, esc: same, ago: same,
     homeBanner: () => '', homeBox: () => '',
     slider: () => '[banner]',
