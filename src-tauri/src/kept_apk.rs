@@ -10,6 +10,7 @@
 
 use crate::library;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// What's kept of a download: which file, from which release, and what Android was asked.
@@ -57,6 +58,14 @@ pub fn keep(cache: &Path, k: &Kept) {
     }
 }
 
+/// The player said no at Android's question: the download stays for the next Get, but an install of
+/// the game from now on isn't this one.
+pub fn called_off(cache: &Path, id: &str) {
+    if let Some(k) = read(&note(cache, id)) {
+        keep(cache, &Kept { asked: 0, ..k });
+    }
+}
+
 /// Lets go of a game's kept download, the file with it.
 pub fn drop(cache: &Path, id: &str) {
     let n = note(cache, id);
@@ -96,6 +105,20 @@ pub fn waiting(cache: &Path) -> Vec<Kept> {
 /// change theirs, so the app also has to have been installed or updated since Android was asked.
 pub fn landed(k: &Kept, now: Option<OnDevice>) -> bool {
     now.is_some_and(|d| d.version_code == k.version_code && d.updated >= k.asked)
+}
+
+/// The Library's records take what Android installed without the launcher. Gives the games that did:
+/// their downloads can go once the Library is saved. One the Library doesn't have yet waits for the
+/// next look, and one that's being installed again (`busy`) is that install's.
+pub fn settle(waiting: &[Kept], on_device: impl Fn(&str) -> Option<OnDevice>, busy: impl Fn(&str) -> bool, installed: &mut BTreeMap<String, library::Installed>) -> Vec<String> {
+    let mut done = Vec::new();
+    for k in waiting.iter().filter(|k| landed(k, on_device(&k.pkg)) && !busy(&k.id)) {
+        if let Some(g) = installed.get_mut(&k.id) {
+            into_record(k, g);
+            done.push(k.id.clone());
+        }
+    }
+    done
 }
 
 /// The Library's record of a game, for the release Android installed. What the player has for the
@@ -197,6 +220,31 @@ mod tests {
         assert!(!landed(&k, None));
         drop(&d, "game");
         assert!(waiting(&d).is_empty() && !k.file.exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cancelled_one_keeps_its_download_and_a_later_install_isnt_it() {
+        let d = tmp("called-off");
+        let k = kept(&d, "game");
+        keep(&d, &k);
+        called_off(&d, "game");
+        assert!(waiting(&d).is_empty());
+        assert_eq!(find(&d, "game", &asset(14, None), "v1.2").map(|k| k.file), Some(k.file));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_a_game_in_the_library_that_nothing_else_installs_is_settled() {
+        let d = tmp("settle");
+        let ks: Vec<Kept> = ["done", "new", "busy", "no"].iter().map(|id| Kept { pkg: format!("org.{id}"), ..kept(&d, id) }).collect();
+        let mut lib: BTreeMap<String, library::Installed> = ["done", "busy", "no"].iter().map(|id| (id.to_string(), library::Installed { tag: "v1.1".into(), ..Default::default() })).collect();
+        let on_device = |pkg: &str| Some(OnDevice { version_code: 3, updated: if pkg == "org.no" { 4_000 } else { 6_000 } });
+        assert_eq!(settle(&ks, on_device, |id| id == "busy", &mut lib), ["done"]);
+        assert_eq!((lib["done"].tag.as_str(), lib["busy"].tag.as_str(), lib["no"].tag.as_str()), ("v1.2", "v1.1", "v1.1"));
+        assert!(!lib.contains_key("new"));
+        // The downloads stay until the Library is saved.
+        assert!(ks.iter().all(|k| k.file.exists()));
         let _ = fs::remove_dir_all(&d);
     }
 

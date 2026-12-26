@@ -21,6 +21,8 @@ test("the download is kept before Android's installer is in front", () => {
 test('a cancelled install keeps its download and says how to finish', () => {
   const on = android.match(/if let Err\(Error::Cancelled\) = r \{[^]*?\n {4}\}/)[0];
   assert.doesNotMatch(on, /drop\(|remove_file/);
+  // An install of the game later on isn't the one that was cancelled.
+  assert.match(on, /kept_apk::called_off\(&cache, id\);/);
   assert.match(on, /return Err\(Error::Msg\(INSTALL_CANCELLED\.into\(\)\)\);/);
   assert.match(android, /Press Get again to finish installing: the download is kept\./);
 });
@@ -32,7 +34,9 @@ test('Get again uses the kept download, and a finished install lets go of it', (
 
 test('an install finished while the launcher was closed is noticed when the Library follows the device', () => {
   const sync = android.match(/pub fn sync\(st: &App\)[^]*?\n}\n/)[0];
-  assert.match(sync, /drop\(l\);\r?\n\s*changed \|= finish_waiting\(st\);/);
+  assert.match(sync, /drop\(l\);\r?\n\s*let done = finish_waiting\(st\);/);
+  // Its download goes only once the Library is saved.
+  assert.match(sync, /if changed && st\.try_save\(\)\.is_ok\(\) \{\r?\n\s*let_go\(st, &done\);/);
   assert.match(kt, /one\.put\("updated", info\.lastUpdateTime\)/);
 });
 

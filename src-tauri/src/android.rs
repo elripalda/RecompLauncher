@@ -161,33 +161,34 @@ fn now_ms() -> u64 {
 }
 
 /// Installs Android finished after the launcher was closed: each game's record takes the release
-/// that was installed, and its download goes. True when the Library changed.
-fn finish_waiting(st: &App) -> bool {
+/// that was installed. Gives the games it did that for: `let_go` once the Library is saved.
+fn finish_waiting(st: &App) -> Vec<String> {
     let cache = apk_cache(st);
     let waiting: Vec<Kept> = kept_apk::waiting(&cache).into_iter().filter(|k| !st.jobs.lock().unwrap().contains_key(&k.id)).collect();
     if waiting.is_empty() {
-        return false;
+        return Vec::new();
     }
     let pkgs: Vec<&str> = waiting.iter().map(|k| k.pkg.as_str()).collect();
-    let Ok(v) = call::<Value>("installed", json!({ "pkgs": pkgs })) else { return false };
+    let Ok(v) = call::<Value>("installed", json!({ "pkgs": pkgs })) else { return Vec::new() };
     let on_device = |pkg: &str| {
         let a = v.get(pkg)?;
         Some(kept_apk::OnDevice { version_code: a.get("versionCode")?.as_i64()?, updated: a.get("updated")?.as_u64()? })
     };
-    let mut changed = false;
-    for k in waiting.iter().filter(|k| kept_apk::landed(k, on_device(&k.pkg))) {
-        // Started again since it was looked at: that install has the download now.
-        if st.jobs.lock().unwrap().contains_key(&k.id) {
-            continue;
-        }
-        if let Some(g) = st.lib.lock().unwrap().installed.get_mut(&k.id) {
-            kept_apk::into_record(k, g);
-            changed = true;
-        }
-        crate::trail::note(format!("Install {} (Android): Android finished it while the launcher was closed", k.id));
-        kept_apk::drop(&cache, &k.id);
+    let busy = |id: &str| st.jobs.lock().unwrap().contains_key(id);
+    let done = kept_apk::settle(&waiting, on_device, busy, &mut st.lib.lock().unwrap().installed);
+    for id in &done {
+        crate::trail::note(format!("Install {id} (Android): Android finished it while the launcher was closed"));
     }
-    changed
+    done
+}
+
+/// The downloads of installs that are over. One started again since has the download now, and none
+/// starts while it's looked at (the jobs stay held).
+fn let_go(st: &App, done: &[String]) {
+    let jobs = st.jobs.lock().unwrap();
+    for id in done.iter().filter(|id| !jobs.contains_key(*id)) {
+        kept_apk::drop(&apk_cache(st), id);
+    }
 }
 
 /// Downloads the game's APK, checks it, and has Android install it (or update it). Called from
@@ -282,9 +283,11 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     report(Progress::new(id, "installing", 0, 0));
     let r: Res<Value> = call_async("install", json!({ "path": path })).await;
     if let Err(Error::Cancelled) = r {
+        kept_apk::called_off(&cache, id);
         crate::trail::note(format!("Install {id} (Android): cancelled at Android's question, the download is kept"));
         return Err(Error::Msg(INSTALL_CANCELLED.into()));
     }
+    let _ = std::fs::remove_file(&got.file);
     kept_apk::drop(&cache, id);
     r?;
     // In the Library like any game: its folder holds nothing (Android keeps the app), so it's made
@@ -521,9 +524,11 @@ pub fn sync(st: &App) -> bool {
         }
     }
     drop(l);
-    changed |= finish_waiting(st);
-    if changed {
-        st.save();
+    let done = finish_waiting(st);
+    changed |= !done.is_empty();
+    // A download is only let go of once the Library has its release: the next look tries again.
+    if changed && st.try_save().is_ok() {
+        let_go(st, &done);
     }
     changed
 }
