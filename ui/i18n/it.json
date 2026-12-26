@@ -4279,5 +4279,14 @@
  "To play another, use \"…\" → Change Edition…": "Per giocarne un'altra, usa «…» → Cambia edizione…",
  "Update Plugins Automatically": "Aggiorna automaticamente i plugin",
  "New versions install on their own. One that asks to do more waits for you.": "Le nuove versioni si installano da sole. Una che chiede di fare di più ti aspetta.",
- "This version isn't available right now. Try again later.": "Questa versione al momento non è disponibile. Riprova più tardi."
+ "This version isn't available right now. Try again later.": "Questa versione al momento non è disponibile. Riprova più tardi.",
+ "Only testers can report achievements for now.": "Per ora solo i tester possono segnalare problemi con gli obiettivi.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher è stato aperto da Steam, quindi chiudendo Steam si chiuderebbe anche lui. Apri RecompLauncher dal desktop o dal menu delle app, poi premi Aggiungi a Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Accedi al tuo account RecompLauncher per inviare una segnalazione. Il tuo nome non viene mostrato.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam non può riavviarsi in Modalità gioco. Passa alla Modalità desktop, apri RecompLauncher dal desktop, poi premi Aggiungi a Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Questa è un'immagine disco. Installa l'applicazione che contiene, poi scegli l'applicazione.",
+ "The report couldn't be sent right now.": "Non è stato possibile inviare la segnalazione ora.",
+ "The website didn't take the request. Try again later.": "Il sito non ha accettato la richiesta. Riprova più tardi.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan non è riuscito ad avviarsi con ciò che serve a questo gioco. Aggiorna il driver grafico NVIDIA, AMD o Intel; su un portatile, controlla che usi la scheda grafica più veloce.",
+ "Your graphics driver can't run it": "Il tuo driver grafico non riesce a eseguirlo"
 }

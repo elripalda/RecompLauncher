@@ -4029,5 +4029,17 @@
  "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…",
  "Update Plugins Automatically": "Αυτόματη ενημέρωση πρόσθετων",
  "New versions install on their own. One that asks to do more waits for you.": "Οι νέες εκδόσεις εγκαθίστανται μόνες τους. Όποια ζητά να κάνει περισσότερα σε περιμένει.",
- "This version isn't available right now. Try again later.": "Αυτή η έκδοση δεν είναι διαθέσιμη αυτή τη στιγμή. Δοκίμασε ξανά αργότερα."
+ "This version isn't available right now. Try again later.": "Αυτή η έκδοση δεν είναι διαθέσιμη αυτή τη στιγμή. Δοκίμασε ξανά αργότερα.",
+ "Only testers can report achievements for now.": "Προς το παρόν μόνο οι testers μπορούν να αναφέρουν επιτεύγματα.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "Το RecompLauncher άνοιξε από το Steam, οπότε αν κλείσει το Steam θα κλείσει κι αυτό. Άνοιξε το RecompLauncher από την επιφάνεια εργασίας ή το μενού εφαρμογών και μετά πάτα Προσθήκη στο Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Συνδέσου στον λογαριασμό σου στο RecompLauncher για να στείλεις αναφορά. Το όνομά σου δεν εμφανίζεται μαζί της.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Το Steam δεν μπορεί να επανεκκινήσει στο Gaming Mode. Πήγαινε στο Desktop Mode, άνοιξε το RecompLauncher από την επιφάνεια εργασίας και μετά πάτα Προσθήκη στο Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Αυτό είναι εικόνα δίσκου. Εγκατάστησε την εφαρμογή που περιέχει και μετά διάλεξε την εφαρμογή.",
+ "The report couldn't be sent right now.": "Η αναφορά δεν μπόρεσε να σταλεί αυτή τη στιγμή.",
+ "The website didn't take the request. Try again later.": "Ο ιστότοπος δεν δέχτηκε το αίτημα. Δοκίμασε ξανά αργότερα.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Το Vulkan δεν μπόρεσε να ξεκινήσει με όσα χρειάζεται αυτό το παιχνίδι. Ενημέρωσε τον driver γραφικών από την NVIDIA, την AMD ή την Intel· σε φορητό υπολογιστή, βεβαιώσου ότι χρησιμοποιεί την ταχύτερη κάρτα γραφικών του.",
+ "Your graphics driver can't run it": "Ο driver γραφικών σου δεν μπορεί να το τρέξει",
+ "It couldn't be sent right now. Try again in a bit.": "Δεν μπόρεσε να σταλεί αυτή τη στιγμή. Δοκίμασε ξανά σε λίγο.",
+ "Its setup step stopped answering: it printed nothing for an hour.": "Το βήμα ρύθμισης σταμάτησε να αποκρίνεται: δεν έγραψε τίποτα για μία ώρα.",
+ "Screenshots come to Linux in a later build.": "Τα στιγμιότυπα οθόνης θα έρθουν στο Linux σε επόμενη έκδοση."
 }

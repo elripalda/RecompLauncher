@@ -4279,5 +4279,14 @@
  "To play another, use \"…\" → Change Edition…": "別のエディションで遊ぶには、「…」→ エディションを変更…",
  "Update Plugins Automatically": "プラグインを自動でアップデート",
  "New versions install on their own. One that asks to do more waits for you.": "新しいバージョンは自動でインストールされます。より多くのことを求めるバージョンは、あなたの確認を待ちます。",
- "This version isn't available right now. Try again later.": "このバージョンは現在利用できません。しばらくしてからもう一度お試しください。"
+ "This version isn't available right now. Try again later.": "このバージョンは現在利用できません。しばらくしてからもう一度お試しください。",
+ "Only testers can report achievements for now.": "現在、実績の問題を報告できるのはテスターだけです。",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher は Steam から起動されているため、Steam を終了すると一緒に閉じてしまいます。デスクトップかアプリメニューから RecompLauncher を開き、「Steam に追加」を押してください。",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "報告を送信するには RecompLauncher アカウントにサインインしてください。名前は報告に表示されません。",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "ゲーミングモードでは Steam を再起動できません。デスクトップモードに切り替え、デスクトップから RecompLauncher を開いて、「Steam に追加」を押してください。",
+ "That's a disk image. Install the application from it, then choose the application.": "それはディスクイメージです。中のアプリをインストールしてから、そのアプリを選んでください。",
+ "The report couldn't be sent right now.": "今は報告を送信できませんでした。",
+ "The website didn't take the request. Try again later.": "Web サイトでリクエストが受け付けられませんでした。しばらくしてからもう一度お試しください。",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "このゲームに必要な機能で Vulkan を開始できませんでした。NVIDIA、AMD、Intel のグラフィックドライバーを更新してください。ノート PC では、速いほうのグラフィックカードが使われているか確認してください。",
+ "Your graphics driver can't run it": "グラフィックドライバーが対応していません"
 }

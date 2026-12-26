@@ -4279,5 +4279,14 @@
  "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…",
  "Update Plugins Automatically": "อัปเดตปลั๊กอินอัตโนมัติ",
  "New versions install on their own. One that asks to do more waits for you.": "เวอร์ชันใหม่จะติดตั้งเอง เวอร์ชันที่ขอทำมากกว่าเดิมจะรอคุณ",
- "This version isn't available right now. Try again later.": "เวอร์ชันนี้ยังไม่พร้อมใช้งานในขณะนี้ ลองอีกครั้งในภายหลัง"
+ "This version isn't available right now. Try again later.": "เวอร์ชันนี้ยังไม่พร้อมใช้งานในขณะนี้ ลองอีกครั้งในภายหลัง",
+ "Only testers can report achievements for now.": "ตอนนี้มีเพียงผู้ทดสอบเท่านั้นที่รายงานความสำเร็จได้",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher ถูกเปิดจาก Steam การปิด Steam จึงจะปิดตัวมันด้วย ให้เปิด RecompLauncher จากเดสก์ท็อปหรือเมนูแอปแทน แล้วกด เพิ่มลงใน Steam",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "ลงชื่อเข้าใช้บัญชี RecompLauncher เพื่อส่งรายงาน ชื่อของคุณจะไม่แสดงพร้อมรายงาน",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam เริ่มใหม่ใน Gaming Mode ไม่ได้ สลับไปที่ Desktop Mode เปิด RecompLauncher จากเดสก์ท็อป แล้วกด เพิ่มลงใน Steam",
+ "That's a disk image. Install the application from it, then choose the application.": "นั่นเป็นดิสก์อิมเมจ ติดตั้งแอปที่อยู่ข้างในก่อน แล้วเลือกแอปนั้น",
+ "The report couldn't be sent right now.": "ตอนนี้ส่งรายงานไม่ได้",
+ "The website didn't take the request. Try again later.": "เว็บไซต์ไม่รับคำขอ ลองอีกครั้งภายหลัง",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan เริ่มทำงานด้วยส่วนที่เกมนี้ต้องใช้ไม่ได้ อัปเดตไดรเวอร์การ์ดจอจาก NVIDIA, AMD หรือ Intel ถ้าเป็นแล็ปท็อป ตรวจดูว่าใช้การ์ดจอตัวที่เร็วกว่า",
+ "Your graphics driver can't run it": "ไดรเวอร์การ์ดจอของคุณเปิดเกมนี้ไม่ได้"
 }

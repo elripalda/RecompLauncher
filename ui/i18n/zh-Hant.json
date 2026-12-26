@@ -4279,5 +4279,14 @@
  "To play another, use \"…\" → Change Edition…": "要玩其他版本，請用「…」→ 更換版本…",
  "Update Plugins Automatically": "自動更新外掛程式",
  "New versions install on their own. One that asks to do more waits for you.": "新版本會自行安裝。要求做更多事的版本會等你確認。",
- "This version isn't available right now. Try again later.": "此版本目前無法使用。請稍後再試。"
+ "This version isn't available right now. Try again later.": "此版本目前無法使用。請稍後再試。",
+ "Only testers can report achievements for now.": "目前只有測試員可以回報成就問題。",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher 是從 Steam 開啟的，關閉 Steam 也會把它關掉。請改從桌面或應用程式選單開啟 RecompLauncher，然後按「新增至 Steam」。",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "登入你的 RecompLauncher 帳號才能傳送回報。回報不會顯示你的名字。",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam 無法在遊戲模式下重新啟動。請切換到桌面模式，從桌面開啟 RecompLauncher，然後按「新增至 Steam」。",
+ "That's a disk image. Install the application from it, then choose the application.": "這是磁碟映像檔。請先安裝其中的應用程式，然後選擇該應用程式。",
+ "The report couldn't be sent right now.": "暫時無法傳送回報。",
+ "The website didn't take the request. Try again later.": "網站沒有接受這個要求。請稍後再試。",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan 無法以這款遊戲所需的功能啟動。請更新 NVIDIA、AMD 或 Intel 的顯示卡驅動程式；如果是筆記型電腦，請確認它使用的是較快的顯示卡。",
+ "Your graphics driver can't run it": "你的顯示卡驅動程式無法執行它"
 }

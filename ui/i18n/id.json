@@ -4279,5 +4279,14 @@
  "To play another, use \"…\" → Change Edition…": "Untuk memainkan yang lain, buka \"…\" → Ganti edisi…",
  "Update Plugins Automatically": "Perbarui Plugin Otomatis",
  "New versions install on their own. One that asks to do more waits for you.": "Versi baru terpasang sendiri. Versi yang meminta melakukan lebih banyak menunggu Anda.",
- "This version isn't available right now. Try again later.": "Versi ini sedang tidak tersedia. Coba lagi nanti."
+ "This version isn't available right now. Try again later.": "Versi ini sedang tidak tersedia. Coba lagi nanti.",
+ "Only testers can report achievements for now.": "Untuk saat ini hanya penguji yang bisa melaporkan pencapaian.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher dibuka dari Steam, jadi menutup Steam juga akan menutupnya. Buka RecompLauncher dari desktop atau menu aplikasi, lalu tekan Tambah ke Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Masuk ke akun RecompLauncher untuk mengirim laporan. Namamu tidak ditampilkan bersamanya.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam tidak bisa dimulai ulang di Gaming Mode. Beralih ke Desktop Mode, buka RecompLauncher dari desktop, lalu tekan Tambah ke Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Itu image disk. Instal aplikasi di dalamnya, lalu pilih aplikasinya.",
+ "The report couldn't be sent right now.": "Laporan belum bisa dikirim sekarang.",
+ "The website didn't take the request. Try again later.": "Situs web tidak menerima permintaannya. Coba lagi nanti.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan tidak bisa berjalan dengan bagian yang dibutuhkan game ini. Perbarui driver grafis NVIDIA, AMD, atau Intel; di laptop, pastikan memakai kartu grafis yang lebih cepat.",
+ "Your graphics driver can't run it": "Driver grafismu tidak bisa menjalankannya"
 }

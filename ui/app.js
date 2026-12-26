@@ -11629,7 +11629,7 @@ function gameInfoModal({ link, info, id }) {
             render(true);
             toast(t('Saved.'));
           }
-        } catch (e) { err.textContent = String(e && e.message ? e.message : e); err.hidden = false; x.disabled = false; }
+        } catch (e) { err.textContent = t(String(e && e.message ? e.message : e)); err.hidden = false; x.disabled = false; }
       }
     }
   }, link ? t('Check the Details') : t('Edit Game Info'));
@@ -11656,7 +11656,7 @@ function gameInfoModal({ link, info, id }) {
       take(a, true);
       paint();
       if (!art.covers.length) { err.textContent = t('SteamGridDB has no art under that name. Try the game\'s full name.'); err.hidden = false; }
-    } catch (e) { if (my === artSeq) { err.textContent = String(e && e.message ? e.message : e); err.hidden = false; } }
+    } catch (e) { if (my === artSeq) { err.textContent = t(String(e && e.message ? e.message : e)); err.hidden = false; } }
     if (my === artSeq) status(hint);
   };
   const refind = () => {

@@ -1742,5 +1742,14 @@
  "That plugin doesn't add that mod store.": "Cette extension n'ajoute pas cette boutique de mods.",
  "Update Plugins Automatically": "Mettre à jour les extensions automatiquement",
  "New versions install on their own. One that asks to do more waits for you.": "Les nouvelles versions s'installent d'elles-mêmes. Celle qui demande à faire plus vous attend.",
- "This version isn't available right now. Try again later.": "Cette version n'est pas disponible pour le moment. Réessayez plus tard."
+ "This version isn't available right now. Try again later.": "Cette version n'est pas disponible pour le moment. Réessayez plus tard.",
+ "Only testers can report achievements for now.": "Pour le moment, seuls les testeurs peuvent signaler des succès.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher a été ouvert depuis Steam : fermer Steam le fermerait aussi. Ouvrez plutôt RecompLauncher depuis votre bureau ou votre menu des applications, puis appuyez sur Ajouter à Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Connectez-vous à votre compte RecompLauncher pour envoyer un signalement. Votre nom n’y est pas affiché.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam ne peut pas redémarrer en Mode Jeu. Passez en Mode Bureau, ouvrez RecompLauncher depuis le bureau, puis appuyez sur Ajouter à Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "C'est une image disque. Installez l'application qu'elle contient, puis choisissez l'application.",
+ "The report couldn't be sent right now.": "Impossible d'envoyer le signalement pour le moment.",
+ "The website didn't take the request. Try again later.": "Le site n'a pas accepté la demande. Réessayez plus tard.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan n'a pas pu démarrer avec ce dont ce jeu a besoin. Mettez à jour votre pilote graphique NVIDIA, AMD ou Intel ; sur un ordinateur portable, vérifiez qu'il utilise sa carte graphique la plus rapide.",
+ "Your graphics driver can't run it": "Votre pilote graphique ne peut pas le lancer"
 }
