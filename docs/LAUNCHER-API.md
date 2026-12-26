@@ -260,6 +260,9 @@ time: anything else that wants it meanwhile waits for that one. Each time, the l
 why it failed (took too long, couldn't connect, the secure connection failed, an answer cut off or
 stopped coming, or the status it answered, with Cloudflare's check page said as such) and after how
 long, and the "Offline" line names the failure that started it.
+A success that isn't the JSON that was asked for (a network's sign-in page, a warning printed before
+it) or that's cut off counts as no answer too: never as an account without cloud saves or saved
+games, or as a save that went up.
 
 ## Project maintenance status
 

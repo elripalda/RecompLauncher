@@ -8,6 +8,7 @@
 use crate::mobile::*;
 use crate::install;
 use crate::library::Installed;
+use crate::profile::Profile;
 use crate::App;
 
 fn names(g: &Installed) -> Vec<String> {
@@ -29,32 +30,64 @@ fn keeps_old_program(usable: bool, unclear: bool, played_secs: u64) -> bool {
     usable && !unproven_guess
 }
 
+/// Left on something that can't start (a disc image or an archive picked by mistake).
+fn cant_start(g: &Installed) -> bool {
+    g.exe.as_ref().is_some_and(|e| crate::not_a_program(&g.path.join(e)).is_some())
+}
+
+/// Whether Play looks at the game's program again. A developer's own profile says what starts the
+/// game. The game's own program only stands in when that one isn't there, so it's looked at just
+/// when it can't start.
+fn due(prof: Option<&Profile>, g: &Installed) -> bool {
+    let profile_starts = prof.is_some_and(|p| p.start.is_some());
+    !profile_starts || cant_start(g)
+}
+
+/// What Play does about the game's program before it starts the game.
+pub fn before_play(st: &App, id: &str, prof: Option<&Profile>, g: &Installed) {
+    if due(prof, g) {
+        look_again(st, id, g);
+    }
+}
+
 /// Looks at the game's program again when it has to, and writes the new pick down. Asked by Play,
 /// shortcuts and the game's page.
 pub fn look_again(st: &App, id: &str, g: &Installed) {
-    if g.local {
+    // The player's own build starts what they added, whatever its name ends in. Only a Mac's "._"
+    // file is let go: an older version could take one for the start script, and it's never a program.
+    let mac_metadata = g.exe.as_ref().is_some_and(|e| install::mac_metadata(e));
+    if g.local && !mac_metadata {
+        return;
+    }
+    let stuck = cant_start(g);
+    if !stuck && g.setup_checked && g.exe_rules >= install::EXE_RULES {
+        return;
+    }
+    // Its folder can't be read (its drive isn't connected): nothing to pick from, and a pick written
+    // down now would leave it without a program once the drive is back.
+    if std::fs::read_dir(&g.path).is_err() {
         return;
     }
     let mut g = g.clone();
-    // Left on something that can't start (a disc image or an archive picked by mistake): picked
-    // again, or asked.
-    if g.exe.as_ref().is_some_and(|e| crate::not_a_program(&g.path.join(e)).is_some()) {
+    // Picked again, or asked.
+    if stuck {
         crate::trail::note(format!("Play {id}: its program was set to a file that can't start, picked again"));
         g.exe = None;
         g.exe_rules = 0;
         g.setup_checked = false;
     }
-    if g.setup_checked && g.exe_rules >= install::EXE_RULES {
-        return;
-    }
-    let os = crate::assets::os_now();
+    // A game played through Proton has Windows programs in its folder.
+    let os = crate::build_os(&g);
     let n = names(&g);
     let nr: Vec<&str> = n.iter().map(String::as_str).collect();
+    let usable = g.exe.as_ref().is_some_and(|e| g.path.join(e).is_file() && !install::looks_like_setup(e) && !install::looks_like_tool(e, &nr));
+    // Newer rules that only find more programs have nothing to say about the one it has.
+    let settled = usable && g.exe_rules >= install::RULES_THAT_CHOOSE;
     // The program, picked again by this version's rules: a game's own launcher goes ahead of its
     // engine (CTR Nitro-Fueled, BotW Native), and "Crash" in a game's name doesn't read as a crash
     // handler. One outside its folder, or one the player picked, stays.
     let outside = g.exe.as_ref().map(|e| e.is_absolute()).unwrap_or(false);
-    if !outside && g.exe_rules != u8::MAX {
+    if !outside && !settled && g.exe_rules != u8::MAX {
         if let Some(e) = install::find_game_exe(&g.path, os, &nr) {
             // Launch options were for the program it started before (a path to the game's files
             // for its engine, say): its launcher doesn't take them.
@@ -63,7 +96,6 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
             }
             g.exe = Some(e);
         } else {
-            let usable = g.exe.as_ref().map(|e| g.path.join(e).is_file() && !install::looks_like_setup(e) && !install::looks_like_tool(e, &nr)).unwrap_or(false);
             let unclear = install::unclear_game_exe(&g.path, os, &nr);
             if !keeps_old_program(usable, unclear, g.played_secs) {
                 g.exe = None;
@@ -126,6 +158,9 @@ mod tests {
         rel
     }
 
+    /// The rules before the ones that last chose between programs.
+    const OLDER_RULES: u8 = install::RULES_THAT_CHOOSE - 1;
+
     /// An install from an older version, left on its automatic guess between two programs that
     /// don't name the game (the bigger one won), and what it starts after the next look.
     fn exe_after_look(tag: &str, played_secs: u64, exe_rules: u8) -> Option<PathBuf> {
@@ -148,19 +183,160 @@ mod tests {
 
     #[test]
     fn an_older_guess_played_briefly_is_cleared_so_the_player_is_asked() {
-        assert_eq!(exe_after_look("brief", 30, install::EXE_RULES - 1), None);
+        assert_eq!(exe_after_look("brief", 30, OLDER_RULES), None);
     }
 
     #[test]
     fn an_older_guess_played_a_while_is_kept() {
-        let kept = exe_after_look("long", 600, install::EXE_RULES - 1).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
+        let kept = exe_after_look("long", 600, OLDER_RULES).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
         assert_eq!(kept.as_deref(), Some("FrameHost"));
+    }
+
+    /// The program of a game in a folder with "engine" and "Night Harbor", after the next look.
+    fn found_after_look(tag: &str, has: Option<&str>, exe_rules: u8) -> Option<String> {
+        let d = std::env::temp_dir().join(format!("rl-repick-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let game = d.join("game");
+        let named = put_program(&game, "Night Harbor", 4_000_000);
+        let engine = put_program(&game, "engine", 4_000_000);
+        let exe = has.map(|h| if h == "engine" { engine } else { named });
+        let g = Installed { id: tag.into(), name: "Night Harbor".into(), path: game, exe, exe_rules, setup_checked: true, ..Default::default() };
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert(tag.into(), g.clone());
+        let st = crate::tests::app_in(&d, lib);
+        look_again(&st, tag, &g);
+        let exe = st.lib.lock().unwrap().installed.get(tag).and_then(|r| r.exe.clone());
+        let _ = std::fs::remove_dir_all(&d);
+        exe.and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()))
+    }
+
+    #[test]
+    fn a_game_without_a_program_is_looked_at_again_by_rules_that_find_more() {
+        assert_eq!(found_after_look("finds-more", None, install::RULES_THAT_CHOOSE).as_deref(), Some("Night Harbor"));
+    }
+
+    #[test]
+    fn a_game_with_its_program_keeps_it_when_the_rules_only_find_more() {
+        assert_eq!(found_after_look("has-one", Some("engine"), install::RULES_THAT_CHOOSE).as_deref(), Some("engine"));
+    }
+
+    #[test]
+    fn older_rules_still_give_way_to_ones_that_choose_better() {
+        assert_eq!(found_after_look("chooses", Some("engine"), OLDER_RULES).as_deref(), Some("Night Harbor"));
     }
 
     #[test]
     fn the_players_own_pick_is_never_looked_at_again() {
         let kept = exe_after_look("mine", 0, u8::MAX).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
         assert_eq!(kept.as_deref(), Some("FrameHost"));
+    }
+
+    /// What a Mac leaves beside "Play Hopper.bat" when it packs a release.
+    const MAC_FILE: &str = "._Play Hopper.bat";
+
+    /// Hopper, left on the Mac's file by an older version, in a folder with `files` too.
+    fn left_on_mac_file(d: &Path, files: &[&str]) -> Installed {
+        let _ = std::fs::remove_dir_all(d);
+        let game = d.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        for f in files.iter().chain([&MAC_FILE]) {
+            std::fs::write(game.join(f), b"@echo off").unwrap();
+        }
+        Installed { id: "hopper".into(), name: "Hopper".into(), path: game, exe: Some(MAC_FILE.into()), exe_rules: install::EXE_RULES, setup_checked: true, ..Default::default() }
+    }
+
+    /// A developer's own setup that says what starts the game.
+    fn setup_with_a_start() -> Profile {
+        serde_json::from_str(r#"{"format":1,"start":{"program":["renamed.exe"]}}"#).unwrap()
+    }
+
+    /// The game's own program after Play looked at it.
+    fn after_play(d: &Path, prof: Option<&Profile>, g: &Installed) -> Option<PathBuf> {
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert(g.id.clone(), g.clone());
+        let st = crate::tests::app_in(d, lib);
+        before_play(&st, &g.id, prof, g);
+        let exe = st.lib.lock().unwrap().installed.get(&g.id).and_then(|r| r.exe.clone());
+        let _ = std::fs::remove_dir_all(d);
+        exe
+    }
+
+    fn folder(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("rl-repick-{tag}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn a_game_the_player_added_isnt_left_on_a_macs_metadata_file() {
+        let d = folder("own-mac-file");
+        let g = Installed { local: true, ..left_on_mac_file(&d, &[]) };
+        let program = put_program(&g.path, "Hopper", 4_000);
+        assert_eq!(after_play(&d, None, &g), Some(program));
+    }
+
+    #[test]
+    fn a_game_whose_drive_wasnt_connected_gets_its_program_once_it_is() {
+        let d = folder("drive-away");
+        let g = Installed { local: true, ..left_on_mac_file(&d, &[]) };
+        let program = put_program(&g.path, "Hopper", 4_000);
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert(g.id.clone(), g.clone());
+        let st = crate::tests::app_in(&d, lib);
+        let away = d.join("away");
+        std::fs::rename(&g.path, &away).unwrap();
+        before_play(&st, &g.id, None, &g);
+        std::fs::rename(&away, &g.path).unwrap();
+        let connected = st.lib.lock().unwrap().installed[&g.id].clone();
+        before_play(&st, &g.id, None, &connected);
+        let exe = st.lib.lock().unwrap().installed[&g.id].exe.clone();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(exe, Some(program));
+    }
+
+    /// Play starts it, so it stays, though a game the launcher installed would be picked again.
+    #[test]
+    fn a_program_the_player_added_stays_whatever_its_name_ends_in() {
+        let d = folder("own-elf");
+        let g = Installed { local: true, exe: Some("hopper.elf".into()), ..left_on_mac_file(&d, &["hopper.elf"]) };
+        put_program(&g.path, "Hopper", 4_000);
+        assert_eq!(after_play(&d, None, &g), Some("hopper.elf".into()));
+    }
+
+    #[test]
+    fn a_game_played_through_proton_gets_its_windows_script_back() {
+        let d = folder("proton-mac-file");
+        let g = Installed { proton: true, ..left_on_mac_file(&d, &["Play Hopper.bat"]) };
+        assert_eq!(after_play(&d, None, &g), Some("Play Hopper.bat".into()));
+    }
+
+    #[test]
+    fn a_program_that_cant_start_never_stands_in_for_the_profiles() {
+        let d = folder("profile-mac-file");
+        let g = left_on_mac_file(&d, &[]);
+        let program = put_program(&g.path, "Hopper", 4_000);
+        assert_eq!(after_play(&d, Some(&setup_with_a_start()), &g), Some(program));
+    }
+
+    /// Hopper, on a program that can start, though today's rules would pick another one.
+    fn on_an_older_pick(d: &Path) -> Installed {
+        let g = left_on_mac_file(d, &[]);
+        put_program(&g.path, "Hopper", 4_000);
+        let older = put_program(&g.path, "runtime/EntryRunner", 4_000);
+        Installed { exe: Some(older), exe_rules: 0, ..g }
+    }
+
+    #[test]
+    fn a_program_that_can_start_stays_when_the_profile_names_one() {
+        let d = folder("profile-older-pick");
+        let g = on_an_older_pick(&d);
+        assert_eq!(after_play(&d, Some(&setup_with_a_start()), &g), g.exe);
+    }
+
+    #[test]
+    fn an_older_pick_is_made_again_when_no_profile_names_the_program() {
+        let d = folder("older-pick");
+        let g = on_an_older_pick(&d);
+        let picked = after_play(&d, None, &g).and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
+        assert_eq!(picked.as_deref(), Some("Hopper"));
     }
 
     /// A game an earlier launcher's installer support put somewhere else: its program, an absolute

@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { assertOpensQuickly } = require('./crash-speed.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 
@@ -36,7 +37,7 @@ async function crashWindow(log) {
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
     modal: (h) => { html = h; return {}; },
     troubleshootModal() {},
-    byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    byId: () => null, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
@@ -98,12 +99,8 @@ for (const line of ['No Vulkan device\nUsing D3D12', 'No Vulkan device\n[host] u
   });
 }
 
-// The window reads the log before it opens, so a long padded line may not hold it up.
-// Measured as processor time, in microseconds: a busy machine stretches the clock.
 for (const line of [`no Vulkan device${' '.repeat(8000)}x`, 'no Vulkan '.repeat(800), ','.repeat(8000)]) {
   test(`a long line starting "${line.slice(0, 16).trim()}" (${line.length}) doesn't hold up the window`, async () => {
-    const start = process.cpuUsage();
-    await crashWindow([line, line]);
-    assert.ok(process.cpuUsage(start).user < 1.5e6);
+    await assertOpensQuickly(() => crashWindow([line, line]));
   });
 }

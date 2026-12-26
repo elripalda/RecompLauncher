@@ -13,11 +13,11 @@ function banner(state, more = {}) {
     S: { library: {}, setup: {}, os: 'linux', setupJobs: {} },
     status: () => state, esc: same, t: same, tf: same, tn: same,
     canSetUpAgain: () => true, newPrepOpts: () => [], wantTag: () => '', wantCount: () => 0,
-    isPackPage: () => false, isSaved: () => false, turnkey: () => false, needsSetup: () => true,
+    isPackPage: () => false, isSaved: () => false, turnkey: () => false,
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => ['other'],
     withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
-    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '', DISC_S: '', PLUS: '', WRENCH: '', FOLDER_OPEN: '', PICK_ICON: '',
+    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '',
     ...more,
   };
   const run = new Function(...Object.keys(env), `${fn('actions')} ${fn('slideActs')} return { actions, slideActs };`);
@@ -54,7 +54,7 @@ test('a banner game that is downloading shows its progress and Details only', ()
 
 test('the game page keeps all its buttons', () => {
   const { actions } = banner('get');
-  assert.deepEqual(acts(actions({ id: 'g' }, 'big')), ['addlib', 'setupreq', 'have-it', 'menu']);
+  assert.deepEqual(acts(actions({ id: 'g' }, 'big')), ['addlib', 'have-it', 'menu']);
   const installed = banner('installed').actions;
   assert.deepEqual(acts(installed({ id: 'g' }, 'big')), ['play', 'play-pick', 'menu']);
 });

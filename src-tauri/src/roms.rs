@@ -124,10 +124,21 @@ fn mega_drive_header(head: &[u8]) -> bool {
     head.get(0x100..MEGA_DRIVE_HEAD).is_some_and(|console| has_bytes(console, b"SEGA"))
 }
 
+/// The start of a file, as far as a Mega Drive header goes.
+fn file_head(p: &Path) -> Option<Vec<u8>> {
+    let mut head = vec![0u8; MEGA_DRIVE_HEAD];
+    fs::File::open(p).ok()?.read_exact(&mut head).ok()?;
+    Some(head)
+}
+
 fn mega_drive_file(p: &Path) -> bool {
-    let mut head = [0u8; MEGA_DRIVE_HEAD];
-    let read = fs::File::open(p).and_then(|mut f| f.read_exact(&mut head));
-    read.is_ok() && mega_drive_header(&head)
+    file_head(p).is_some_and(|head| mega_drive_header(&head))
+}
+
+/// Whether a .bin is a Genesis cartridge: it has the header, and isn't one of the two others that say
+/// SEGA in the same place, a 32X cartridge or a Sega CD disc's data track.
+fn genesis_bin(head: &[u8]) -> bool {
+    mega_drive_header(head) && !has_bytes(&head[0x100..], b"32X") && !head.starts_with(b"SEGADISCSYSTEM")
 }
 
 /// Which console a disc image is for, from what's inside it: an Xbox or Xbox 360 disc (its XDVDFS
@@ -679,9 +690,11 @@ const FOLDER_WORDS: [(&str, &str); 31] = [
     ("gamecube", "gc"), ("ngc", "gc"), ("gc", "gc"), ("wii u", "wiiu"), ("wiiu", "wiiu"), ("wii", "wii"), ("dreamcast", "dc"), ("saturn", "saturn"),
 ];
 
-/// Atari 2600 folder hints apply only to its generic .bin and .rom files, not disc images.
-const CART_FOLDER_WORDS: [(&str, &str); 5] = [
+/// Folder hints for cartridge files of a type that says nothing (.bin, and .rom for Atari 2600), not
+/// for disc images.
+const CART_FOLDER_WORDS: [(&str, &str); 8] = [
     ("atari 2600", "atari2600"), ("atari2600", "atari2600"), ("atari vcs", "atari2600"), ("vcs", "atari2600"), ("2600", "atari2600"),
+    ("genesis", "genesis"), ("mega drive", "genesis"), ("megadrive", "genesis"),
 ];
 
 /// The folders an extracted Switch or Switch 2 game has to sit under, matched whole (any case).
@@ -698,8 +711,8 @@ pub fn folder_names() -> Vec<(&'static str, &'static str)> {
 
 /// The folder Make Console Folders makes for each console, with the names ES-DE and EmuDeck use, so
 /// a player who has those already shares one tree. A disc console's name is one the scanner falls
-/// back on (tests hold it to that); a cartridge console's only helps sort, as its files say what
-/// they are.
+/// back on (tests hold it to that); a cartridge console's mostly helps sort, as its files say what
+/// they are (see `CART_FOLDER_WORDS` for the ones that don't).
 pub const CONSOLE_FOLDERS: [(&str, &str); 31] = [
     ("n64", "n64"), ("snes", "snes"), ("nes", "nes"), ("atari2600", "atari2600"), ("gb", "gb"), ("gbc", "gbc"), ("gba", "gba"),
     ("ds", "nds"), ("3ds", "n3ds"), ("vb", "virtualboy"), ("gc", "gc"), ("wii", "wii"), ("wiiu", "wiiu"),
@@ -806,9 +819,19 @@ pub fn folder_kind(p: &Path) -> &'static str {
     folder_kind_from(p, &FOLDER_WORDS)
 }
 
-/// Atari 2600's generic .bin and .rom files are recognized only inside an Atari folder.
-fn cartridge_folder_kind(p: &Path) -> &'static str {
-    folder_kind_from(p, &CART_FOLDER_WORDS)
+/// The console of a cartridge file whose type (`ext`) says nothing: its nearest cartridge-console
+/// folder does. A Genesis one has a header to check too (`head`, the file's start); an Atari 2600 one
+/// has none. "" when it isn't one.
+fn cartridge_folder_kind(p: &Path, ext: &str, head: impl FnOnce() -> Option<Vec<u8>>) -> &'static str {
+    if !matches!(ext, "bin" | "rom") {
+        return "";
+    }
+    let console = folder_kind_from(p, &CART_FOLDER_WORDS);
+    if console != "genesis" {
+        return console;
+    }
+    let is_genesis = ext == "bin" && head().is_some_and(|h| genesis_bin(&h));
+    if is_genesis { console } else { "" }
 }
 
 /// A disc image's console: what's inside it says (`inside`, from `disc_kind`), and where it says
@@ -1123,16 +1146,16 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
     }
     let is_n64 = N64.contains(&ext.as_str());
     let is_disc = DISC.contains(&ext.as_str());
-    let atari_folder_rom = matches!(ext.as_str(), "bin" | "rom") && cartridge_folder_kind(p) == "atari2600";
+    let folder_cart = cartridge_folder_kind(p, &ext, || file_head(p));
     // .md is also Markdown, and READMEs and licenses sit in every recomp's folder: one only counts
-    // when it has a Mega Drive header. Generic .bin and .rom files need an Atari 2600 folder.
-    let is_cart = (cart_ext(&ext) || atari_folder_rom) && (ext != "md" || mega_drive_file(p));
+    // when it has a Mega Drive header. Generic .bin and .rom files need a folder named for their console.
+    let is_cart = (cart_ext(&ext) || !folder_cart.is_empty()) && (ext != "md" || mega_drive_file(p));
     if !is_n64 && !is_disc && !is_cart && ext != "xex" {
         return None;
     }
     let size = size()?;
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-    let cart_system = if atari_folder_rom { "atari2600" } else { system_for(&ext) };
+    let cart_system = if folder_cart.is_empty() { system_for(&ext) } else { folder_cart };
     let min_cart_size = if cart_system == "atari2600" { 2 * 1024 } else { 8 * 1024 };
     if is_n64 {
         let (title, region) = n64_header(p).unwrap_or((stem.clone(), String::new()));
@@ -1319,12 +1342,18 @@ fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     })
 }
 
-/// The file type of a name inside an archive, when it's a cartridge ROM's.
-fn rom_ext(name: &str, atari_folder: bool) -> Option<String> {
+/// The most .bin files an archive can have for their starts to be read. In a 7z each one read can
+/// mean unpacking up to `SEVENZ_HEAD_REACH`, and an archive with more than a few isn't one Genesis game.
+const MOST_BINS_READ: usize = 4;
+
+/// The console of a file inside the archive `p`, when it's a cartridge ROM. `head` is the file's start.
+fn archived_rom(p: &Path, name: &str, head: impl FnOnce() -> Option<Vec<u8>>) -> Option<&'static str> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
-    let is_atari_file = matches!(ext.as_str(), "bin" | "rom") && atari_folder;
-    let is_rom = N64.contains(&ext.as_str()) || cart_ext(&ext) || is_atari_file;
-    is_rom.then_some(ext)
+    if N64.contains(&ext.as_str()) || cart_ext(&ext) {
+        return Some(system_for(&ext));
+    }
+    let folder_cart = cartridge_folder_kind(p, &ext, head);
+    (!folder_cart.is_empty()).then_some(folder_cart)
 }
 
 /// A 7z can't skip to a file: to read a .md's header, what comes before it in its block is
@@ -1383,12 +1412,12 @@ fn is_set_name(stem: &str) -> bool {
 fn identify_archive(p: &Path, ext: &str, size: impl FnOnce() -> Option<u64>) -> Option<RomFile> {
     let entries = archive_entries(p, ext)?;
     let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
-    let atari_folder = cartridge_folder_kind(p) == "atari2600";
-    let roms: Vec<String> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| rom_ext(n, atari_folder)).collect();
+    let bins = names.iter().filter(|n| ext_of(Path::new(n)) == "bin").count();
+    let bin_head = |n: &str| if bins > MOST_BINS_READ { None } else { archive_head(p, ext, n) };
+    let roms: Vec<&str> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| archived_rom(p, n, || bin_head(n))).collect();
     let stem = p.file_stem()?.to_str()?.to_string();
     let system = match roms.as_slice() {
-        [inner] if matches!(inner.as_str(), "bin" | "rom") => "atari2600",
-        [inner] => system_for(inner),
+        [console] => console,
         [] if !names.is_empty() && folder_kind(p) == "arcade" && is_set_name(&stem) => "arcade",
         [] => archived_disc(p, &entries)?,
         _ => return None,
@@ -1842,22 +1871,52 @@ pub fn part_of_file(p: &Path) -> Part {
     if let Some(pkg) = x360_package(p) {
         return Part { kind: pkg.kind, disc: None, of: None };
     }
-    // A PS3 update package's content ID usually says so ("UP0082-BLUS31197_00-DOD3PATCH0000101"),
-    // even when its file is only named by that ID.
-    let is_pkg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg"));
-    let pkg = if is_pkg { ps3_pkg_header(p) } else { None };
-    let pkg_patch = pkg.as_ref().and_then(|h| ps3_pkg_content_id(h)).is_some_and(|id| id.to_ascii_uppercase().contains("PATCH"));
-    if pkg_patch {
+    if ext_of(p) == "pkg" && is_ps3_patch(p) {
         return Part { kind: "update", disc: None, of: None };
     }
     // A .wua named "(DLC)" often packs the game with its DLC and update: it's the game when its
     // title folders include the game's own.
-    let is_wua = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wua"));
-    if is_wua && wua_titles(p).iter().any(|t| t.starts_with("00050000")) {
+    if ext_of(p) == "wua" && wua_titles(p).iter().any(|t| t.starts_with("00050000")) {
         return Part { kind: "game", disc: None, of: None };
     }
     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     part_of(&name)
+}
+
+/// A PS3 update package's content ID usually says so ("UP0082-BLUS31197_00-DOD3PATCH0000101"), even
+/// when its file is only named by that ID.
+fn is_ps3_patch(p: &Path) -> bool {
+    let header = ps3_pkg_header(p);
+    header.as_ref().and_then(|h| ps3_pkg_content_id(h)).is_some_and(|id| id.to_ascii_uppercase().contains("PATCH"))
+}
+
+/// Whether a file is only an update or DLC, told by its IDs and never by a word in its name: a full
+/// copy's name can say which update or DLC it holds. `listed`: the IDs a game names its copy by, or
+/// only their start, so one made from an update's files still takes that update.
+pub fn only_adds(p: &Path, listed: &[String]) -> bool {
+    let wanted = |id: &str| listed.iter().any(|l| id.starts_with(l.as_str()));
+    let adds = |id: Option<String>| id.is_some_and(|id| !id.ends_with("000") && !wanted(&id));
+    match ext_of(p).as_str() {
+        // Its ticket and its name both have to say so: a game with its update merged in can have
+        // only the update's ticket.
+        "nsp" | "nsz" => adds(copy_id(p)) && adds(name_title_id(p)),
+        "pkg" => is_ps3_patch(p),
+        "wua" => {
+            let titles = wua_titles(p);
+            !titles.is_empty() && !titles.iter().any(|t| t.starts_with("00050000"))
+        }
+        _ => false,
+    }
+}
+
+/// Whether nothing about a file says it's an update or DLC, not its name nor a Switch dump's ticket.
+fn seems_the_game(p: &Path) -> bool {
+    part_of_file(p).kind == "game" && !copy_id(p).is_some_and(|id| is_switch_extra(&id))
+}
+
+/// Whether an ID is a Switch update's or DLC's.
+pub fn is_switch_extra(id: &str) -> bool {
+    switch_title_id(id).is_some() && !id.ends_with("000")
 }
 
 /// Every found file that belongs to this catalog entry's game: its discs, updates and extra
@@ -1877,12 +1936,14 @@ pub fn known_dump(app: &Value, p: &Path) -> bool {
     !want.is_empty() && copy_id(p).map(|id| want.iter().any(|w| id.starts_with(w.as_str()))).unwrap_or(false)
 }
 
-/// `takes`: whether the game (its catalog entry) takes that file's type; a name match it doesn't take
-/// is never picked, so another one of the same name still can be (lib.rs CopyTypes).
+/// `takes`: whether the file can be the game's copy (its catalog entry's): of a type it takes, and not
+/// only an update or DLC. A name match it doesn't take is never picked, so another one of the same
+/// name still can be (lib.rs CopyTypes).
 pub fn match_catalog(cat: &Value, roms: &[RomFile], takes: &dyn Fn(&Value, &RomFile) -> bool) -> HashMap<String, RomFile> {
     let mut out = HashMap::new();
     let Some(apps) = cat.get("apps").and_then(Value::as_array) else { return out };
-    // Looked at once, not once per game: an update or DLC is named for its game but can't be played.
+    // Looked at once, not once per game: an Xbox 360 update or DLC is named for its game but can't
+    // be played. Other consoles' depend on what the game lists, so `takes` says.
     let copies: Vec<&RomFile> = roms.iter().filter(|r| !is_extra_package(r)).collect();
     for a in apps {
         let id = a.get("id").and_then(Value::as_str).unwrap_or("");
@@ -1899,9 +1960,10 @@ pub fn match_catalog(cat: &Value, roms: &[RomFile], takes: &dyn Fn(&Value, &RomF
             // Its catalog entry lists the discs or cartridges it's made for: one with another ID isn't it.
             .filter(|r| fits_copy_ids(a, &r.path).is_ok())
             .filter(|r| takes(a, r))
-            // The first disc of a set before the others (they share its ID), then a US dump: most
-            // recomps are built against it.
-            .max_by_key(|r| (disc_number(&r.path).map_or(true, |n| n == 1), r.region == "US"));
+            // The game before a file that seems to be its update or DLC, which has its name too. Then the
+            // first disc of a set before the others (they share its ID), then a US dump: most recomps
+            // are built against it.
+            .max_by_key(|r| (seems_the_game(&r.path), disc_number(&r.path).map_or(true, |n| n == 1), r.region == "US"));
         if let Some(r) = pick {
             out.insert(id.to_string(), r.clone());
         }
@@ -2474,7 +2536,7 @@ pub(crate) mod tests {
     }
 
     /// A tiny .wua: a names table holding these names, then the ZArchive footer pointing at it.
-    fn wua(names: &[&str]) -> Vec<u8> {
+    pub(crate) fn wua(names: &[&str]) -> Vec<u8> {
         let mut table = vec![];
         for n in names {
             table.push(n.len() as u8);
@@ -2883,6 +2945,17 @@ pub(crate) mod tests {
         assert_eq!(fits_copy_ids(&game, &p), Err("0100DCA0064A6800".to_string()));
         assert_eq!(part_of_file(&p).kind, "update");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_merged_nsp_with_only_the_updates_ticket_isnt_only_an_update() {
+        let d = tmp("switch-merged-ticket");
+        let (merged, update) = (d.join("Hopper [0100DCA0064A6000] (1G+1U).nsp"), d.join("Hopper [0100DCA0064A6800].nsp"));
+        fs::write(&merged, pfs0(&[&tik(LM3_UPDATE)])).unwrap();
+        fs::write(&update, pfs0(&[&tik(LM3_UPDATE)])).unwrap();
+        let got = (only_adds(&merged, &[]), only_adds(&update, &[]));
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(got, (false, true));
     }
 
     #[test]
@@ -3741,10 +3814,141 @@ pub(crate) mod tests {
     fn atari_cart_folders_do_not_change_disc_detection() {
         for folder in ["Atari 2600", "atari2600", "VCS", "Atari VCS", "2600"] {
             let path = PathBuf::from(format!("/roms/{folder}/Game.bin"));
-            assert_eq!(cartridge_folder_kind(&path), "atari2600", "{folder}");
+            assert_eq!(cartridge_folder_kind(&path, "bin", || None), "atari2600", "{folder}");
             assert_eq!(folder_kind(&path), "", "{folder}");
             assert_eq!(folder_kind(&path.with_extension("chd")), "", "{folder}");
         }
+    }
+
+    /// What a file saying `console` at 0x100 counts as, kept as `path` (a folder and a file name).
+    /// `name` is the test's own folder, so it can't be a console's name.
+    fn system_of_cart(name: &str, path: &str, console: &[u8]) -> Option<String> {
+        let d = tmp(name);
+        let p = d.join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let mut cart = vec![0u8; 512 * 1024];
+        cart[0x100..0x100 + console.len()].copy_from_slice(console);
+        fs::write(&p, cart).unwrap();
+        let found = identify(&p, 512 * 1024);
+        let _ = fs::remove_dir_all(&d);
+        found.map(|r| r.system)
+    }
+
+    #[test]
+    fn a_bin_in_a_genesis_or_mega_drive_folder_is_a_genesis_copy() {
+        for folder in ["Genesis", "genesis", "Sega - Mega Drive - Genesis", "megadrive", "Mega Drive/USA"] {
+            let path = format!("{folder}/Harbor Racer (USA).bin");
+            assert_eq!(system_of_cart("cart-in-folder", &path, b"SEGA GENESIS    ").as_deref(), Some("genesis"), "{folder}");
+        }
+    }
+
+    #[test]
+    fn a_bin_with_a_genesis_header_outside_its_folder_isnt_a_copy() {
+        for folder in ["Downloads", "psx", "sega32x"] {
+            let path = format!("{folder}/Harbor Racer (USA).bin");
+            assert_eq!(system_of_cart("cart-elsewhere", &path, b"SEGA GENESIS    "), None, "{folder}");
+        }
+    }
+
+    #[test]
+    fn a_bin_in_a_genesis_folder_needs_the_header() {
+        assert_eq!(system_of_cart("cart-no-header", "Genesis/firmware.bin", b""), None);
+        assert_eq!(system_of_cart("cart-rom-type", "Genesis/firmware.rom", b"SEGA GENESIS    "), None);
+    }
+
+    #[test]
+    fn a_32x_bin_in_a_genesis_folder_isnt_a_genesis_copy() {
+        assert_eq!(system_of_cart("cart-32x", "Genesis/Harbor Racer 32X (USA).bin", b"SEGA 32X        "), None);
+    }
+
+    #[test]
+    fn a_sega_cd_track_in_a_genesis_folder_isnt_a_genesis_copy() {
+        let mut track = vec![0u8; 512 * 1024];
+        track[..16].copy_from_slice(b"SEGADISCSYSTEM  ");
+        track[0x100..0x110].copy_from_slice(b"SEGA GENESIS    ");
+        let d = tmp("cart-cd");
+        let p = d.join("Genesis/Harbor Racer (Track 1).bin");
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(&p, &track).unwrap();
+        let found = identify(&p, track.len() as u64);
+        let _ = fs::remove_dir_all(&d);
+        assert!(found.is_none(), "{found:?}");
+    }
+
+    #[test]
+    fn a_zipped_bin_in_a_genesis_folder_is_a_genesis_copy_by_its_header() {
+        use std::io::Write;
+        let d = tmp("cart-zip");
+        let zipped = |path: &str, bin: &[u8]| {
+            let p = d.join(path);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+            z.start_file("Harbor Racer.bin", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(bin).unwrap();
+            z.finish().unwrap();
+            identify(&p, 1).map(|r| r.system)
+        };
+        let in_its_folder = zipped("Genesis/Harbor Racer.zip", &mega_drive_rom());
+        let elsewhere = zipped("Downloads/Harbor Racer.zip", &mega_drive_rom());
+        let no_header = zipped("Genesis/tools.zip", &[0; 8192]);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(in_its_folder.as_deref(), Some("genesis"));
+        assert_eq!((elsewhere, no_header), (None, None));
+    }
+
+    /// What a 7z in a Genesis folder counts as, with `roms` Genesis ROMs and then `others` more .bin
+    /// files in one solid block. `name` is the test's own folder.
+    fn system_of_packed_bins(name: &str, roms: usize, others: usize) -> Option<String> {
+        let d = tmp(name);
+        let names: Vec<String> = (0..roms + others).map(|i| format!("{i}.bin")).collect();
+        for (i, n) in names.iter().enumerate() {
+            let bin = if i < roms { mega_drive_rom() } else { vec![0; 8192] };
+            fs::write(d.join(n), bin).unwrap();
+        }
+        let p = d.join("Genesis/Harbor Racer.7z");
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        write_solid_7z(&p, &d, &names.iter().map(String::as_str).collect::<Vec<_>>());
+        let found = identify(&p, 1).map(|r| r.system);
+        let _ = fs::remove_dir_all(&d);
+        found
+    }
+
+    #[test]
+    fn a_7z_with_one_genesis_bin_among_a_few_is_a_genesis_copy() {
+        assert_eq!(system_of_packed_bins("cart-7z-few", 1, MOST_BINS_READ - 1).as_deref(), Some("genesis"));
+    }
+
+    #[test]
+    fn a_7z_with_two_genesis_bins_isnt_a_copy() {
+        assert_eq!(system_of_packed_bins("cart-7z-two", 2, 0), None);
+    }
+
+    #[test]
+    fn the_bins_of_a_7z_with_many_arent_read() {
+        // The first one is a Genesis ROM, so the archive would count as a copy if it had been read.
+        assert_eq!(system_of_packed_bins("cart-7z-many", 1, MOST_BINS_READ), None);
+    }
+
+    #[test]
+    fn a_zipped_cue_with_many_tracks_in_a_genesis_folder_is_still_a_disc() {
+        let d = tmp("cart-zipped-tracks");
+        let p = d.join("Genesis/Harbor Racer.zip");
+        let tracks: Vec<String> = (0..=MOST_BINS_READ).map(|i| format!("Harbor Racer (Track {i}).bin")).collect();
+        let names: Vec<&str> = ["Harbor Racer.cue"].into_iter().chain(tracks.iter().map(String::as_str)).collect();
+        write_zip(&p, &names);
+        let found = identify(&p, 1).map(|r| r.system);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(found.as_deref(), Some(""), "a disc of a console nothing says");
+    }
+
+    #[test]
+    fn a_zipped_cue_and_track_in_a_genesis_folder_is_still_a_disc() {
+        let d = tmp("cart-zipped-cue");
+        let p = d.join("Genesis/Harbor Racer.zip");
+        write_zip(&p, &["Harbor Racer.cue", "Harbor Racer.bin"]);
+        let found = identify(&p, 1).map(|r| r.system);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(found.as_deref(), Some(""), "a disc of a console nothing says");
     }
 
     #[test]
@@ -4019,7 +4223,7 @@ pub(crate) mod tests {
     }
 
     /// A tiny PS3 package header with this content ID.
-    fn ps3_pkg(content_id: &str) -> Vec<u8> {
+    pub(crate) fn ps3_pkg(content_id: &str) -> Vec<u8> {
         let mut b = vec![0u8; 0x100];
         b[..4].copy_from_slice(b"\x7FPKG");
         b[0x30..0x30 + content_id.len()].copy_from_slice(content_id.as_bytes());

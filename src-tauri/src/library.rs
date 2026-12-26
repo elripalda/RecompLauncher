@@ -913,6 +913,10 @@ pub fn add_library_for_tests(lib: &Path) {
     LIBRARIES.write().unwrap().push(lib.to_path_buf());
 }
 
+/// The folder beside the games in a library that keeps the player's own copies of games: they're moved
+/// there before a game's folder is deleted.
+pub const GAME_COPIES: &str = "Game Copies";
+
 /// A game's folder right inside one of the player's libraries, where the launcher made it.
 pub fn in_library(game: &Path) -> bool {
     let Some(parent) = game.parent() else { return false };
@@ -920,15 +924,16 @@ pub fn in_library(game: &Path) -> bool {
 }
 
 /// A folder that holds more than one thing of the player's: a drive, their home folder, Downloads,
-/// Desktop, Documents and the like, or a library itself. Never taken as one game's folder, so
-/// never moved or deleted as one.
+/// Desktop, Documents and the like, a library itself, or the player's copies of games kept in one.
+/// Never taken as one game's folder, so never moved or deleted as one.
 pub fn shared_folder(p: &Path, libs: &[PathBuf]) -> bool {
     if p.parent().is_none() || p.components().count() <= 2 {
         return true;
     }
     let known = [dirs::home_dir(), dirs::download_dir(), dirs::desktop_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::data_dir(), dirs::config_dir(),
         dirs::picture_dir(), dirs::video_dir(), dirs::audio_dir(), dirs::public_dir()];
-    known.iter().flatten().chain(libs.iter()).any(|k| same_path(k, p))
+    let copies = libs.iter().any(|l| same_path(&l.join(GAME_COPIES), p));
+    copies || known.iter().flatten().chain(libs.iter()).any(|k| same_path(k, p))
 }
 
 impl Library {
@@ -1077,9 +1082,7 @@ impl Library {
             return Err(std::io::Error::other("library.json couldn't be read when the launcher started, so it isn't replaced"));
         }
         std::fs::create_dir_all(dir)?;
-        let tmp = dir.join("library.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, dir.join("library.json"))
+        replace_library_file(dir, &serde_json::to_vec_pretty(self)?)
     }
 
     /// Games whose folder can't be found right now: deleted, or on a drive that isn't connected.
@@ -1089,9 +1092,17 @@ impl Library {
     }
 }
 
+/// library.json as `bytes`, written beside it first: a crash or a full drive partway leaves the old
+/// one whole.
+pub(crate) fn replace_library_file(dir: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = dir.join("library.json.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, dir.join("library.json"))
+}
+
 /// library.json's bytes. A read that fails though the file is there is tried again a few times:
 /// a virus scan or a cloud sync holding it for a moment shouldn't cost the player their list.
-fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
+pub(crate) fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
     let mut read = std::fs::read(p);
     for _ in 0..4 {
         let there_but_unread = read.as_ref().is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);
@@ -1598,6 +1609,15 @@ mod tests {
         l.move_shortcut_records("old", "new");
         assert_eq!(l.take_shortcuts("new").len(), 2);
         assert!(l.shortcuts.is_empty());
+    }
+
+    #[test]
+    fn the_players_copies_in_a_library_are_never_one_games_folder() {
+        let libs = [PathBuf::from("/games/library")];
+        assert!(super::shared_folder(Path::new("/games/library/Game Copies"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/library/cavequest"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/library/Game Copies/cavequest"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/other/Game Copies"), &libs));
     }
 
     #[test]

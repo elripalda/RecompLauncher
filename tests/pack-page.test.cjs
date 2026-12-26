@@ -15,11 +15,11 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     S: { library: installed ? { p: {} } : {}, setup: {}, os: 'linux', setupJobs: {}, jobs: {} },
     status: () => state, esc: same, t: same, tf: same, tn: same,
     canSetUpAgain: () => false, newPrepOpts: () => [], wantTag: () => '', wantCount: () => 0,
-    isPackPage: () => pack, isSaved: () => false, turnkey: () => false, needsSetup: () => false,
+    isPackPage: () => pack, isSaved: () => false, turnkey: () => false,
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => [],
     withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
-    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', WRENCH: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
+    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
     ...more,
   };
   const run = new Function(...Object.keys(env), `${fn('actions')} return actions;`);
@@ -47,7 +47,7 @@ test('a pack that isn\'t installed: Install is its only main button, saved or no
   for (const isSaved of [() => false, () => true]) {
     const html = actionsFor('get', { isSaved })({ id: 'p' });
     assert.deepEqual(main(html), ['install', '[down]Install']);
-    assert.doesNotMatch(html, /pick-game|addlib|setupreq/, 'no Choose a Game or Add to Library beside it');
+    assert.doesNotMatch(html, /pick-game|addlib/, 'no Choose a Game or Add to Library beside it');
     assert.match(html, /data-act="have-it"/, 'Locate Installed stays, as in Big Picture');
   }
 });
@@ -72,14 +72,14 @@ test('on Home\'s banner a pack that isn\'t installed keeps Choose a Game, which 
 test('Big Picture: a pack that isn\'t installed installs from its main button; its games stay in the row below', () => {
   assert.match(tv, /if \(key === 'g-main' && isPackPage\(a\) && st === 'get'\) return btn\(key, 'install', esc\(t\('Install'\)\), \{ cls: 'main', id, g: 'a' \}\);/);
   assert.match(tv, /const inc = a\.parent \? \[\] : gamesOf\(a\.id, a\)/, 'the Includes row doesn\'t ask whether it\'s installed');
-  assert.match(tv, /case 'install': sfx\('select'\); return startInstall\(id\)/);
+  assert.match(tv, /case 'install': sfx\('select'\); return \(S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\)\)/);
   assert.match(app.match(/^async function startInstall\([^]*?^}/m)[0], /if \(!\(await confirmPack\(id, pack\)\)\) return;/, 'it asks first, naming the pack');
 });
 
 test('a pack\'s games on its page carry no Installed label; their other labels, and every other row\'s, stay', () => {
   assert.match(fn('poster'), /: st === 'installed' && !mine && !inPack \? `<span class="badge tl">\$\{esc\(t\('Installed'\)\)\}<\/span>`/);
   assert.match(fn('poster'), /: st === 'update' \? `<span class="badge tr">/, 'Update is checked before it, for every tile');
-  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack, name\)/);
+  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack, name, opts\.inLibrary\)/);
   assert.match(fn('includesBox'), /tile\(x, \{ quick: true, inPack: true \}\)/);
   assert.equal((app.match(/inPack: true/g) || []).length, 1, 'only the pack page\'s Includes');
 });
@@ -95,9 +95,9 @@ function named(a, names = {}, packs = { p: 2 }) {
   const env = {
     S: { settings: { ui: { game_names: true, names } }, library: {}, arts: {} },
     gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
-    gamesOf: (id) => Array(packs[id] || 0).fill({}),
+    gamesOf: (id) => Array(packs[id] || 0).fill({}), artId: (id) => id,
   };
-  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('applyCover')} return applyCover;`);
+  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('ownPics')} ${fn('applyCover')} return applyCover;`);
   return run(...Object.values(env))(Object.assign({}, a), a.id).name;
 }
 

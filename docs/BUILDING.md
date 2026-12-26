@@ -7,10 +7,11 @@ plain HTML, CSS and JavaScript (`ui/`).
 
 You need [Rust](https://rustup.rs) 1.90 or newer, Node.js 20 or newer and
 [CMake](https://cmake.org). CMake builds SDL 3, which reads controllers; it's compiled into the
-launcher, so there is no SDL library to ship or install. On Windows you also need Rust's default
-MSVC toolchain, with the Visual Studio C++ build tools it asks for. The Build Tools come with a
-CMake of their own if you tick "C++ CMake tools for Windows" in the installer. On Linux you also
-need the WebKitGTK libraries (`libwebkit2gtk-4.1-dev`, see the
+launcher, so there is no SDL library to ship or install. Dependabot opens a pull request when a new
+stable SDL is out. On Windows you also need Rust's default MSVC toolchain, with the Visual Studio
+C++ build tools it asks for. The Build Tools come with a CMake of their own if you tick "C++ CMake
+tools for Windows" in the installer. On Linux you also need the WebKitGTK libraries
+(`libwebkit2gtk-4.1-dev`, see the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)) and `libudev-dev`.
 
 On Windows, a checkout in a deep folder can break SDL's build with MSBuild's "could not create
@@ -455,6 +456,8 @@ label, so moving a job to a newer runner does not change them. The workflow alon
 - `src-tauri/src/saves.rs` finds where each game saves and keeps copies; `cloud.rs` signs the PC in to a
   RecompStore account and sends copies to it ([LAUNCHER-API.md](LAUNCHER-API.md) has the website's side).
 - `src-tauri/src/tray.rs` is the icon by the clock.
+- `src-tauri/src/closing.rs` decides whether the launcher closes at once, hides or asks first, and
+  `unfinished.rs` lists what closing would cut short; `ui/closing.js` shows the question.
 - `src-tauri/src/profile.rs` reads a recomp's `recomplauncher.json` (examples are in
   [`docs/examples/`](examples)): how to start it with the player's copy and which settings to show.
 - `src-tauri/src/looks.rs` gets ReShade, writes a game's look, and puts ReShade where the game loads it

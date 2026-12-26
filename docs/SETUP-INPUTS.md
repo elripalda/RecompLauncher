@@ -48,8 +48,8 @@ only, and leaves every check to the project.
 
 The shared types stay closed: `wiiu.common-key` and `nvidia.dlss`. The runtime and JSON schema use
 a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (maintainer's
-decision, 2026-12-02): they're a file input per game. `switch.prod-keys` and `switch.title-keys`
-are still read in older files, as that file input (see below), but new files shouldn't write them.
+decision, 2026-12-02): they're a file input per game. The schema no longer accepts
+`switch.prod-keys` and `switch.title-keys` ([older files](#keys-only-for-xcinsp-never-inferred-from-the-extension)).
 Emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
 shared type, or any other automatic download, requires a separate explicit user/maintainer
 decision; research notes are not authorization to implement their other findings.
@@ -115,9 +115,10 @@ This is an illustrative integration: use arguments that the actual project suppo
   them.
 - An input no format's `requires` names is always shown.
 - File extension rules must not overlap.
-- **Older files:** `{"role": "key", "shared": "switch.prod-keys"}` (or `"switch.title-keys"`) is
-  still read, as exactly this input: a `.keys` file picked for that game, which `requires` can
-  name. Nothing is kept for every game any more. New files write the form above, not `shared`.
+- **Older files:** the schema no longer accepts `{"role": "key", "shared": "switch.prod-keys"}`
+  (or `"switch.title-keys"`). Launchers still read it in files that are out already, as exactly
+  this input: a `.keys` file picked for that game, which `requires` can name. Change it to the
+  form above in your next release.
 
 The NSP container's name/extension does not establish encryption state. `prod.keys` is a keyset,
 not a universal guarantee of successful decryption. Some packages need title rights from a ticket
@@ -309,9 +310,8 @@ options `game` had, so anything `game` did, an input does too:
   data tracks, in disc order: `size` and `crc32` are theirs (Redump's values for a disc with one
   data track, kept as one `.bin` per track). When data and music share one `.bin`, the whole file
   counts, so give such a copy an entry of its own
-  ([`dumps`](DEVELOPERS.md#dumps-known-good-copies)). Launcher Support's Verified Copies counts `dumps`,
-  `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the game input (or the first disc); a
-  `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
+  ([`dumps`](DEVELOPERS.md#dumps-known-good-copies)). A `check.file`, `xdvdfs` or `iso9660` alone
+  only says a file is there, not which game it is, so add the game's ID too. See
   [IDs for each console](DEVELOPERS.md#ids-for-each-console).
 - `into` and `name`: placed in that folder of your release before each start (links, or a copy on
   another drive). `contains` lists what the folder must hold; files the player already put there

@@ -42,6 +42,9 @@ pub struct Game {
     /// first entry of the group, which has none itself. Only from the developer's file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub edition_of: String,
+    /// What Play opens for this game, as `start.opens`. Only from the developer's file.
+    #[serde(default, deserialize_with = "crate::profile::opens_lenient", skip_serializing_if = "Option::is_none")]
+    pub opens: Option<crate::profile::Opens>,
     /// Art from the catalog (never the developer's file): falls back to the recomp's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -196,6 +199,12 @@ pub fn lead(g: &Game) -> &str {
 /// The entries of one game's group, in the list's order: the lead, then its editions.
 pub fn group<'a>(all: &'a [Game], lead_id: &str) -> Vec<&'a Game> {
     all.iter().filter(|g| lead(g) == lead_id).collect()
+}
+
+/// What Play opens for one game: its own line, or every edition's together.
+pub fn opens(all: &[Game], lead_id: &str) -> Option<crate::profile::Opens> {
+    let lines: Vec<_> = group(all, lead_id).iter().map(|g| g.opens).collect();
+    crate::profile::Opens::of_all(&lines)
 }
 
 /// A list that is one game in several editions (every entry in one group): that game's lead. None

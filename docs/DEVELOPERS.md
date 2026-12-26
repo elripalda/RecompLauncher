@@ -29,25 +29,24 @@ runs is completely set up without a `prepare` step.
 | Launch | Drop in a disc, it's checked and set up, Play starts the game directly | `inputs` and `start` |
 | Settings | Your video and gameplay settings on the game's page and in Big Picture mode | `config` and `settings` |
 | Preparation | Your own setup step that runs once before Play | `prepare` |
-| Verification | A "verified" badge when the player's copy matches a known good dump, and Verified Copies in Launcher Support when the check tells which copy it is | `dumps` for the badge; `dumps`, `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the `game` input for Verified Copies ([IDs for each console](#ids-for-each-console)) |
+| Verification | A "verified" badge when the player's copy matches a known good dump, and another game's copy refused | `dumps` for the badge; `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the `game` input for the right copy ([IDs for each console](#ids-for-each-console)) |
 
 The rule: use `start` to pass inputs the game reads when it starts. Add `prepare` only when your
 game has separate work to do before Play, like importing assets or recompiling from the player's
 dump. Verification works with either.
 
-Game pages have a Launcher Support box. Each feature in it is marked as coming from your own
-`recomplauncher.json`, from RecompLauncher, or not there yet. Only the file in your release counts
+Game pages have a Launcher Support box with four rows: Easy Setup (`start` and the player's copy),
+Straight to Game ([`"opens": "game"`](#opens-what-play-opens)), Game Settings (`settings`) and Cloud
+Saves (`saves`). When all four come from your own file, the box says Full Support.
+
+Each row is marked as coming from your own `recomplauncher.json`, from RecompLauncher, or not there
+yet. Only the file in your release counts
 (see [Where the file goes](#where-the-file-goes)): one that is only in your repo doesn't reach
 players, on any host. Only what the launcher can use counts: a file that
-doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
+doesn't fit the format is skipped whole (the box says the launcher can't read it), and Easy Setup
 needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
 isn't a shared type, never one without `start` (the cases are in
-[easy-setup-cases.json](easy-setup-cases.json), which the launcher tests against), and Verified
-Copies needs a check that tells which copy it is on the player's copy (the input `game`, or the
-first disc): `dumps`, `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids`. A `check.file`, an
-`xdvdfs` or `iso9660` path, or a region alone only says a file is there, so it doesn't count.
-When everything you can control comes from
-your own file, the box says Full Support. A free
+[easy-setup-cases.json](easy-setup-cases.json), which the launcher tests against). A free
 [developer account](https://recomplauncher.com/developers?signup=1) puts the verified tick next to
 your name there.
 
@@ -83,6 +82,12 @@ through us, and every release you publish reaches players the next time the laun
   put them in one build or list them as separate recomps. Only on Linux with Proton on, a release
   with a Linux build and a Windows one lets the player choose between those two.
   Android builds are an `.apk` in the same release or one of its own: see [ANDROID.md](ANDROID.md).
+- **A Linux download is a real Linux build.** The game itself is a Linux program. A package that
+  starts the Windows program through Proton or Wine isn't one, even when its setup runs natively on
+  Linux or it brings its own Wine, and the store doesn't list it as a Linux build. Without a Linux
+  build, add no Linux download: on Linux and the Steam Deck, with Proton on, the launcher offers
+  your Windows zip and runs it through Proton. Its [`prepare`](#prepare-your-own-setup-step) step
+  runs through the same Proton, so make sure it works there.
 - **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
   not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
   run it on their own and pick the program it installed. On Windows, ship a `.zip` (or `.7z`) of
@@ -90,6 +95,12 @@ through us, and every release you publish reaches players the next time the laun
   and then runs it, and what players start never changes ([Ship one program](#releases), like
   [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
   Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
+- **Everything is in the release file.** The file players download holds the whole game and what
+  its setup step needs, apart from what the player brings, like their copy of the game, updates, DLC
+  or keys. Don't ship only a small launcher that downloads the game after that: the launcher checks
+  and updates the file in your release, and can't do that for files your program fetches itself. Only
+  files you may not ship yourself, like NVIDIA's DLSS files, can be downloaded when they're needed: see
+  [Vendor SDKs the build needs](#vendor-sdks-the-build-needs).
 - **On Linux, one AppImage.** Build it portably, so it runs on older systems too: in a GitHub
   Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK. The launcher unpacks it and
   plays the game from a plain folder (see [AppImages](#appimages)), so it has to run from wherever
@@ -218,8 +229,8 @@ These workarounds keep coming up. Each one breaks something for players, so a re
   one-time move goes stale.
 - **Needing administrator rights for anything.** A recomp is unzip and play, and the launcher never
   asks for them. See [On the player's PC](#on-the-players-pc).
-- **A self-updater or an update check that runs when `RECOMPLAUNCHER=1`.** The launcher installs
-  every release you publish, and a self-update replaces files under it. See
+- **A self-updater, an update check or a game download that runs when `RECOMPLAUNCHER=1`.** The
+  launcher installs every release you publish, and a self-update replaces files under it. See
   [Where your game writes](#where-your-game-writes).
 - **Asking the launcher for a shared BIOS, firmware or key type.** The shared types are a closed
   list, and the launcher never manages or shares BIOS or firmware. Ask for it with an input your
@@ -247,8 +258,11 @@ The launcher uses the first one it finds:
 3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
    releases and carries it, so players see what your game does before they download it. It's
    used for exactly that release: an older install that shipped without a file never gets a
-   newer release's. With the file in only some systems' downloads (the Windows zip, say), it counts
-   for those builds alone, so put it in every one of them.
+   newer release's. Put it in every one of your downloads: one without a file only
+   sometimes gets the copy from another. A Mac never uses another download's copy when everything in
+   its `start.program` and `prepare.program` ends in `.exe`, `.bat`, `.cmd`, `.msi` or `.AppImage`:
+   the game installs and plays there as one without a file. A copy that names no program still counts
+   on a Mac.
 
 A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never read: ship it in
 your release. Only your release's file is credited to your project ("From the project" in Launcher
@@ -343,8 +357,8 @@ So your AppImage is, for the launcher, a way to ship a folder. It has to run fro
 - A file named like an AppImage that isn't one (a start script you keep under an older name, say)
   stays a plain file: it isn't unpacked, and Play never takes it for the game's AppImage. A
   download that is itself such a file isn't installed: the release's tarball is, when it has one.
-- An AppImage a player already has comes in the same way: Bring Your Recomps unpacks it into their
-  Recomp Library and leaves their file where it is.
+- An AppImage a player already has comes in the same way: Settings > Bring Your Games unpacks it into
+  their Recomp Library and leaves their file where it is.
 
 Use the AppImage's filename in `start.program`, for example:
 
@@ -518,9 +532,10 @@ Which input for which file:
      "formats": [{ "type": "file", "extensions": ["keys"] }] }
    ```
 
-   `"shared": "switch.prod-keys"` / `"switch.title-keys"` in older files still works (read as this
-   input), but new files shouldn't write it. The Wii U common key is still
-   `"shared": "wiiu.common-key"`. See [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
+   The schema no longer accepts the old `"shared": "switch.prod-keys"` / `"switch.title-keys"`.
+   Launchers still read it in files that are out already; change it in your next release. The Wii U
+   common key is still `"shared": "wiiu.common-key"`. See
+   [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
    `exefs` and `romfs`. Never a folder of discs or DLC (see "One file per input" below).
 7. **One other file or folder only your project needs** (a console's firmware folder your setup
@@ -571,12 +586,13 @@ Which input for which file:
 
 #### IDs for each console
 
-`ids`, `nup_build_id` (a Switch build) or `n64_id` (an N64 cartridge) is what earns your game
-Verified Copies in the Launcher Support box, along with `dumps`. Write the ID as the copy has it; dashes, spaces and
+`ids`, `nup_build_id` (a Switch build) or `n64_id` (an N64 cartridge) tells the launcher which game
+a copy is: it finds the player's copy in their game folders and refuses another game's. A
+`check.file`, an `xdvdfs` or `iso9660` path, or a region alone only says a file is there. Write the ID as the copy has it; dashes, spaces and
 case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
 
 For an installed Mac application, use the exact, case-sensitive `check.mac_bundle_ids` option on a
-[folder input](SETUP-INPUTS.md#checking-placing-and-unpacking-a-file). It also counts for Verified Copies.
+[folder input](SETUP-INPUTS.md#checking-placing-and-unpacking-a-file).
 
 | Console | What to write in `ids` | Example | Where to find it on your copy |
 | --- | --- | --- | --- |
@@ -675,7 +691,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 - `into`: the folder inside your release it goes in.
 - `name`: the name it must have there (it's put in under this name, and a file with another name
   is refused).
-- `sha256`: the one known file, checked when it's picked.
+- `sha256`: the one known file, checked when it's picked. Only a file picked for an input with
+  role `update` is checked against it: a folder isn't, and no other role is.
 - `optional`: the game plays without it, so the player can skip it.
 
 ### `start`
@@ -683,12 +700,16 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 - `program`: paths inside your release. Of those in it, the first made for the player's system runs:
   a `.exe`, `.cmd` or `.bat` on Windows, any other (a `.sh`, an AppImage, a Mac app) on Linux and
   Mac. With none for their system, the first one there runs (through Proton on Linux).
-- `args`: always passed. Players can add their own launch options after yours.
+- `args`: always passed. Players can add their own launch options after yours. Your game starts in
+  its program's own folder: for a `program` in a subfolder, write a path to another file of your
+  release as `{install}/...`.
 - `env`: environment variables for your game, written as names and values. Paths fill in like
   everywhere else. Names are letters, digits and `_`; system ones like `PATH` can't be set.
   Players can set their own variables in their launch options (`NAME=value %command%`); theirs
   come after yours, so a player's value wins. They can also start your game through another program
   (`gamemoderun %command%`); it gets your program, arguments and variables unchanged.
+- `opens`: `"game"` or `"launcher"`, what the player sees first after pressing Play. See
+  [`opens`](#opens-what-play-opens) below.
 
 ```json
 "start": {
@@ -726,6 +747,35 @@ when the mode is `bigpicture`, and show the right button glyphs from the first f
 A game with a `recomplauncher.json` also gets `RECOMPLAUNCHER_DATA`: its `{data}` folder, made
 before it starts (see [Where your game writes](#where-your-game-writes)). Through Proton on Linux
 it's given as Windows names it (`Z:\...`).
+
+#### `opens`: what Play opens
+
+Say what a player sees after pressing Play, once Easy Setup is done: the game itself, or your own
+launcher window first.
+
+```json
+"start": {
+  "program": ["MyRecomp.exe"],
+  "args": ["--play", "--iso", "{input:game}"],
+  "opens": "game"
+}
+```
+
+| When the player presses Play | Write |
+| --- | --- |
+| The game opens | `"opens": "game"` |
+| Your launcher starts the game without showing its window | `"opens": "game"` |
+| The game opens on a title screen or its own settings menu | `"opens": "game"` |
+| Your launcher's window opens, and the player presses Play again | `"opens": "launcher"` |
+| A window opens where the player picks one of several games | `"opens": "launcher"`. Better: give each game its own entry in [`games`](#games-several-games-or-one-game-for-several-consoles), and put the line there |
+
+- **To skip your launcher**, start the game with an option like `--play`, or have your program check
+  for `RECOMPLAUNCHER=1`.
+- **Settings that are only in that window** belong in a menu inside the game, or in
+  [`settings`](#settings-what-the-player-can-change).
+- **RecompLauncher doesn't test the line.** Press Play once and see what opens first.
+- **Without the line, a game can't get Full Support.** `"launcher"` doesn't count for it either.
+- **With a `games` list**, write the line on each game there. The one in `start` isn't read then.
 
 ### Paths
 
@@ -920,8 +970,8 @@ game has its own About on its page.
 
 ```json
 "games": [
-  { "id": "gow2", "name": "Gears of War 2", "args": ["--game=gow2"], "title_id": "4D53082D", "inputs": ["disc2"] },
-  { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "title_id": "4D530906", "inputs": ["disc3"] }
+  { "id": "gow2", "name": "Gears of War 2", "args": ["--game=gow2"], "opens": "game", "title_id": "4D53082D", "inputs": ["disc2"] },
+  { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "opens": "game", "title_id": "4D530906", "inputs": ["disc3"] }
 ]
 ```
 
@@ -999,6 +1049,10 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   copies and syncs the saves of every game (only the ones that changed get a new copy), so give
   each game its own `saves`. The session's play time counts for the release, not for the tile
   pressed, and no achievements session is opened.
+- `opens`: what Play opens for this game, `"game"` or `"launcher"`, as
+  [`opens` in `start`](#opens-what-play-opens). A game's page goes by its own line. The release's
+  page says the game opens only when every entry says `"game"`, and that your launcher opens first
+  when one says `"launcher"`. A game's editions answer together the same way.
 - `title_id` (Xbox 360): this game's title id. Only its own unlock file, `<title_id>.toml`, is read.
 - `inputs`: the ids of the setup inputs this game needs. Inputs no game lists are shared by all.
   Easy Setup for a game asks only for its own and the shared ones.
@@ -1433,10 +1487,15 @@ the launcher. For the rest, the player gets a link to the mod's page.
 - `exit_codes`: when your game exits with one of these, the player sees your message instead of
   a crash report. `"ok"` instead of a message: that's how your game closes when it's quit
   normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has the code a
-  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault).
+  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault). A code over 255
+  or below 0 arrives whole only on Windows: Linux and Mac keep its last 8 bits, also for a Windows
+  game played through Proton, so `252968961` comes in as `1` and `-1` as `255`. For codes players
+  should have explained there too, use 1 to 125, and give each its own. Leave out at least 3, 5
+  and 9: a Windows game that crashes can come in as one of them (an access violation,
+  `0xC0000005`, as `5`).
 
 ```json
-"exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
+"exit_codes": { "20": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
 ```
 
 ### `handles_discord_presence`: your own Discord status
@@ -1478,6 +1537,17 @@ picked as in [`start`](#start): the first one made for the player's system.
 
 - The step runs with no window and never asks anything or waits for input: everything it needs
   comes from its arguments and environment.
+- It starts in its program's own folder, not at the top of your release (your game does too). So
+  for a `program` in a subfolder, write a path to another file of your release with `{install}`:
+
+  ```json
+  "prepare": {
+    "program": ["tools/python/python.exe"],
+    "args": ["{install}/tools/setup.py", "--game", "{input:game}"]
+  }
+  ```
+
+  With `"tools/setup.py"`, Python would look in `tools/python/tools` and stop with code 2.
 - Print lines like `progress 0.4 Unpacking menu art` as you go. The number is from 0 to 1 and the
   text after it shows under the step.
 - Print progress lines and errors in UTF-8. The launcher reads what your step prints as UTF-8.
@@ -1861,7 +1931,9 @@ An `.nsz` is a compressed NSP and an `.xcz` a compressed XCI. If your recomp can
 - **Tag every release with a version** (`v1.2.0`) and attach the builds to the GitHub release, not just to the README or Actions.
 - **Ship one program, and keep it the one players start.** Don't ship a builder that makes the game's program. If the game has to be built on the player's PC, the program you ship (`MyRecomp.exe`) builds it and then runs it, and the player never sees the built binary. Don't name it "builder", "compiler" or the like, and never change what the player starts after the build: `start.program`, their shortcut and their Steam entry stay on the program you shipped. [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json) works this way: `LostOdysseyRecomp.exe --prepare-content` is its setup step, and the same `LostOdysseyRecomp.exe` is the game.
 - **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux AppImage that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
-- **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck.
+- **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck. A Linux build is a
+  Linux program, not the Windows one through Proton or Wine (see
+  [Releases that install cleanly](#releases-that-install-cleanly)).
 - **Say what changed** in the release notes, even in one line.
 
 ### On the player's PC

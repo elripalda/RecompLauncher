@@ -105,6 +105,45 @@ pub fn elf_arch(p: &Path) -> Option<&'static str> {
     }
 }
 
+/// Whether a 64-bit ELF file is a program the system starts: the code it starts at is in the file,
+/// and it's built to load at a fixed place or names the loader that starts it
+/// ("/lib64/ld-linux-x86-64.so.2"). A library's header is the same but for the loader, and a file of
+/// debug symbols lists the code and the loader of its program without holding them.
+/// One that loads anywhere and needs no loader isn't told from a library: a game needs the loader
+/// for its graphics driver.
+pub fn elf_starts(p: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    const FIXED: u16 = 2;
+    const ANYWHERE: u16 = 3;
+    const LOADED: [u8; 4] = [1, 0, 0, 0];
+    const LOADER: [u8; 4] = [3, 0, 0, 0];
+    let Ok(mut f) = std::fs::File::open(p) else { return false };
+    let mut h = [0u8; 64];
+    if f.read_exact(&mut h).is_err() || !h.starts_with(b"\x7fELF\x02\x01") {
+        return false;
+    }
+    let number = |bytes: &[u8], at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+    // Its parts, 56 bytes each: what a part is comes first, where it starts in the file at 8, its
+    // address once loaded at 16, and how much of it the file holds at 32.
+    let count = u16::from_le_bytes([h[56], h[57]]).min(256);
+    let mut parts = vec![0u8; count as usize * 56];
+    if f.seek(SeekFrom::Start(number(&h, 32))).and_then(|_| f.read_exact(&mut parts)).is_err() {
+        return false;
+    }
+    let start = number(&h, 24);
+    let holds_start = |part: &[u8]| part.starts_with(&LOADED) && start.checked_sub(number(part, 16)).is_some_and(|at| at < number(part, 32));
+    if !parts.chunks_exact(56).any(holds_start) {
+        return false;
+    }
+    let kind = u16::from_le_bytes([h[16], h[17]]);
+    if kind != ANYWHERE {
+        return kind == FIXED;
+    }
+    let Some(loader) = parts.chunks_exact(56).find(|part| part.starts_with(&LOADER)) else { return false };
+    let mut first = [0u8; 1];
+    f.seek(SeekFrom::Start(number(loader, 8))).and_then(|_| f.read_exact(&mut first)).is_ok() && &first == b"/"
+}
+
 /// The processor a Proton folder's own programs are built for, when that can be read.
 fn built_for(dir: &Path) -> Option<&'static str> {
     ["files/bin/wineserver", "files/bin/wine64", "files/bin/wine", "dist/bin/wineserver", "dist/bin/wine64", "dist/bin/wine"].iter().find_map(|b| elf_arch(&dir.join(b)))
@@ -369,7 +408,7 @@ pub fn command(r: &Runner, data: &Path, exe: &Path) -> tokio::process::Command {
     tokio::process::Command::from(std_command(r, data, exe))
 }
 
-/// The same, as a plain (not async) command: for a game's setup program.
+/// The same, as a plain (not async) command.
 pub fn std_command(r: &Runner, data: &Path, exe: &Path) -> std::process::Command {
     let base = data.join("proton");
     let _ = std::fs::create_dir_all(&base);
@@ -395,6 +434,32 @@ pub fn std_command(r: &Runner, data: &Path, exe: &Path) -> std::process::Command
             c
         }
     }
+}
+
+/// The command that runs a game's own setup step (`prepare`) through `r`, in the same prefix, so
+/// what it prints and its own exit code come back. Started the way a game is, Proton gives it a
+/// console of its own (its umu.exe, steam.exe or start.exe does), and what it prints is lost.
+/// Named the Windows way (Z:\...), under umu-run, Proton's Wine starts it directly instead.
+pub fn setup_command(r: &Runner, data: &Path, exe: &Path) -> std::process::Command {
+    let as_game = std_command(r, data, exe);
+    let mut c = std::process::Command::new(as_game.get_program());
+    for (k, v) in as_game.get_envs() {
+        match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        };
+    }
+    match r {
+        // umu-run can't tell the program's folder from a Windows path, and needs it to let the
+        // program see the drive it's on.
+        Runner::Umu(..) => c.env("STEAM_COMPAT_INSTALL_PATH", exe.parent().unwrap_or(exe)),
+        // GE-Proton on its own does the same when it's told umu-run started it. Valve's Proton
+        // doesn't look at this: the step runs there, and what it prints is still lost.
+        Runner::Proton(..) => c.arg("run").env("UMU_ID", "umu-default"),
+        Runner::Wine(_) => return as_game,
+    };
+    c.arg(crate::profile::wine_path(&exe.to_string_lossy()));
+    c
 }
 
 /// The shared prefix's folder (its drive_c is inside), for the player to look in.
@@ -464,8 +529,36 @@ pub fn needed_for(exe: &Path) -> bool {
     !cfg!(windows) && matches!(ext.as_deref(), Some("exe" | "cmd" | "bat"))
 }
 
+/// The file of a Windows program that Wine runs: Linux only sees Wine's own loader, and the program
+/// is the first word of its command line, as Windows writes it.
+#[cfg(target_os = "linux")]
+pub fn windows_program_file(pid: u32) -> Option<PathBuf> {
+    let line = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let word = String::from_utf8_lossy(line.split(|b| *b == 0).next()?).into_owned();
+    Some(Path::new(&format!("/proc/{pid}/cwd")).join(linux_path(&word)?))
+}
+
+/// A Windows path as Linux has it: Wine's Z: is the whole PC. None on another drive. One without a
+/// drive stays relative.
+#[cfg(any(target_os = "linux", test))]
+fn linux_path(windows: &str) -> Option<String> {
+    let path = windows.replace('\\', "/");
+    match path.split_once(':') {
+        Some(("Z" | "z", rest)) => Some(rest.to_string()),
+        Some(_) => None,
+        None => Some(path),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wine_path_on_z_is_the_pcs_own() {
+        assert_eq!(super::linux_path(r"Z:\home\p\Games\Game.exe").as_deref(), Some("/home/p/Games/Game.exe"));
+        assert_eq!(super::linux_path(r"bin\Game.exe").as_deref(), Some("bin/Game.exe"));
+        assert_eq!(super::linux_path(r"C:\windows\explorer.exe"), None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn umu_version_probe_uses_the_host_environment() {
@@ -568,6 +661,88 @@ printf '%s\n' 'umu-launcher version 1.3.0'
     }
 
     use super::*;
+
+    /// The variables a command sets, by name.
+    #[cfg(unix)]
+    fn vars(c: &std::process::Command) -> std::collections::BTreeMap<String, String> {
+        c.get_envs().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v?.to_str()?.to_string()))).collect()
+    }
+
+    #[cfg(unix)]
+    fn args(c: &std::process::Command) -> Vec<&str> {
+        c.get_args().filter_map(|a| a.to_str()).collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_game_through_umu_run_starts_by_its_linux_path() {
+        let data = std::env::temp_dir().join(format!("rl-game-umu-{}", std::process::id()));
+        let r = Runner::Umu("/usr/bin/umu-run".into(), Some("/p/GE-Proton11-12".into()));
+        let c = std_command(&r, &data, Path::new("/games/My Game/game.exe"));
+        assert_eq!(c.get_program(), "/usr/bin/umu-run");
+        assert_eq!(args(&c), ["/games/My Game/game.exe"]);
+        let names: Vec<String> = vars(&c).into_keys().filter(|k| k != "PROTON_USE_XALIA").collect();
+        assert_eq!(names, ["GAMEID", "PROTONPATH", "WINEPREFIX"]);
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_game_through_proton_starts_with_run() {
+        let data = std::env::temp_dir().join(format!("rl-game-proton-{}", std::process::id()));
+        let r = Runner::Proton("/p/GE-Proton11-12".into(), "/steam".into());
+        let c = std_command(&r, &data, Path::new("/games/My Game/game.exe"));
+        assert_eq!(c.get_program(), "/p/GE-Proton11-12/proton");
+        assert_eq!(args(&c), ["run", "/games/My Game/game.exe"]);
+        let names: Vec<String> = vars(&c).into_keys().filter(|k| k != "PROTON_USE_XALIA").collect();
+        assert_eq!(names, ["STEAM_COMPAT_CLIENT_INSTALL_PATH", "STEAM_COMPAT_DATA_PATH"]);
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    /// umu-run gets the setup program the Windows way, and its folder, which it can't tell from
+    /// that. The rest is what a game gets.
+    #[cfg(unix)]
+    #[test]
+    fn a_setup_step_through_umu_run_is_named_the_windows_way() {
+        let data = std::env::temp_dir().join(format!("rl-setup-umu-{}", std::process::id()));
+        let r = Runner::Umu("/usr/bin/umu-run".into(), Some("/p/GE-Proton11-12".into()));
+        let exe = Path::new("/games/My Game/setup.exe");
+        let c = setup_command(&r, &data, exe);
+        assert_eq!(c.get_program(), "/usr/bin/umu-run");
+        assert_eq!(args(&c), [r"Z:\games\My Game\setup.exe"]);
+        let mut expected = vars(&std_command(&r, &data, exe));
+        expected.insert("STEAM_COMPAT_INSTALL_PATH".into(), "/games/My Game".into());
+        assert_eq!(vars(&c), expected);
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_setup_step_through_wine_starts_like_a_game() {
+        let data = std::env::temp_dir().join(format!("rl-setup-wine-{}", std::process::id()));
+        let r = Runner::Wine("/usr/bin/wine".into());
+        let exe = Path::new("/games/setup.exe");
+        let c = setup_command(&r, &data, exe);
+        assert_eq!(args(&c), ["/games/setup.exe"]);
+        assert_eq!(vars(&c), vars(&std_command(&r, &data, exe)));
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    /// GE-Proton on its own is told umu-run started it, which makes it start the program directly.
+    #[cfg(unix)]
+    #[test]
+    fn a_setup_step_through_proton_is_named_the_windows_way() {
+        let data = std::env::temp_dir().join(format!("rl-setup-proton-{}", std::process::id()));
+        let r = Runner::Proton("/p/GE-Proton11-12".into(), "/steam".into());
+        let exe = Path::new("/games/My Game/setup.exe");
+        let c = setup_command(&r, &data, exe);
+        assert_eq!(c.get_program(), "/p/GE-Proton11-12/proton");
+        assert_eq!(args(&c), ["run", r"Z:\games\My Game\setup.exe"]);
+        let mut expected = vars(&std_command(&r, &data, exe));
+        expected.insert("UMU_ID".into(), "umu-default".into());
+        assert_eq!(vars(&c), expected);
+        std::fs::remove_dir_all(&data).unwrap();
+    }
 
     #[test]
     fn winetricks_works_on_the_shared_prefix() {
