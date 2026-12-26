@@ -7,7 +7,7 @@ const app = read('app.js'), phone = read('phone.js');
 
 // shownRels out of app.js: which releases a Versions list shows.
 function load() {
-  const start = app.indexOf('function shownRels(list, max, have) {');
+  const start = app.indexOf('function shownRels(list, max, have, onlyStable) {');
   const end = app.indexOf('// One release in the Updates tab as a drawer.');
   assert.ok(start >= 0 && end > start);
   const relKey = (tag) => String(tag || '').replace(/^v/i, '').toLowerCase();
@@ -44,6 +44,6 @@ test('drafts never show, and a list of only pre-releases stays the newest ten', 
 });
 
 test('the phone and the desktop use the same list', () => {
-  assert.match(app, /shownRels\(r\.list, 10, inst && inst\.tag\)/);
-  assert.match(phone, /shownRels\(r\.list, 15, lib && lib\.tag\)/);
+  assert.match(app, /shownRels\(r\.list, 10, inst && inst\.tag, on\)/);
+  assert.match(phone, /shownRels\(r\.list, 15, lib && lib\.tag, on\)/);
 });

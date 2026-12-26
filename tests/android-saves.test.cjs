@@ -72,7 +72,9 @@ test('the phone has a Saves tab with restore and a way to allow access', () => {
   assert.match(phone, /saves: N_\('Saves'\)/);
   assert.match(phone, /TABS_FIRST = \[[^\]]*'saves'/);
   assert.match(phone, /saves: viewSaves/);
-  for (const c of ['android_files_access', 'android_ask_files_access', 'saves_backup', 'saves_info', 'saves_restore']) assert.match(phone, new RegExp(`invoke\\('${c}'`), c);
+  for (const c of ['android_files_access', 'android_ask_files_access', 'saves_backup', 'saves_info']) assert.match(phone, new RegExp(`invoke\\('${c}'`), c);
+  // Restore goes through account.js restoreSave, which says a failed restore in a window.
+  assert.match(phone, /await restoreSave\(id, /);
 });
 
 test("a tap in the phone layout doesn't also run the desktop's action of the same name", () => {

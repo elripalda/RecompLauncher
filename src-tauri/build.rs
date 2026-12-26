@@ -1,5 +1,6 @@
 fn main() {
     pack();
+    our_plugins();
     // Cross-building for Windows with MinGW: unrar's C++ is built without a C++ library, so
     // libstdc++ goes in statically (the program needs no MinGW DLLs), with the Windows libraries
     // unrar names in #pragma comment, which MinGW doesn't read.
@@ -120,4 +121,17 @@ fn pack() {
         std::fs::write(out.join(to), z.finish().unwrap()).unwrap();
     }
     println!("cargo:rerun-if-changed=../ui/i18n");
+}
+
+/// RecompLauncher's own plugins, the folders in plugins/ (each named for its plugin's id, which a
+/// repo test checks): built in, so a plugin file can't pose as one of them. A new plugin of ours
+/// is reserved by the next build without anyone keeping a list.
+fn our_plugins() {
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let found = std::fs::read_dir("../plugins").map(|d| d.flatten().collect::<Vec<_>>()).unwrap_or_default();
+    let with_manifest = found.iter().filter(|e| e.path().join("plugin.json").is_file());
+    let mut ids: Vec<String> = with_manifest.map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    ids.sort();
+    std::fs::write(out.join("our-plugins.rs"), format!("&{ids:?}")).unwrap();
+    println!("cargo:rerun-if-changed=../plugins");
 }

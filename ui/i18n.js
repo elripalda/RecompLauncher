@@ -1,11 +1,12 @@
-// The launcher in the player's language: the same 24 as recomplauncher.com, the same way.
+// The launcher in the player's language. Home info boxes show the original text
+// when recomplauncher.com doesn't provide a translation for that language.
 // Every English text in the window goes through t(), tf() or tn(); i18n/<code>.json holds a
 // language's {"English": "translation"}. tools/launcher-i18n.py lists what's left to translate.
 (() => {
   'use strict';
   const LANGS = [['en', 'English (US)'], ['en-GB', 'English (UK)'], ['es', 'Español (España)'], ['es-419', 'Español (Latinoamérica)'],
     ['fr', 'Français (France)'], ['fr-CA', 'Français (Canada)'], ['pt', 'Português (Portugal)'], ['pt-BR', 'Português (Brasil)'],
-    ['it', 'Italiano'], ['de', 'Deutsch'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['tr', 'Türkçe'], ['ru', 'Русский'], ['uk', 'Українська'],
+    ['it', 'Italiano'], ['de', 'Deutsch'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['tr', 'Türkçe'], ['el', 'Ελληνικά'], ['bg', 'Български'], ['ru', 'Русский'], ['uk', 'Українська'],
     ['vi', 'Tiếng Việt'], ['id', 'Bahasa Indonesia'], ['th', 'ไทย'], ['ar', 'العربية'], ['ja', '日本語'], ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'], ['ko', '한국어']];
   const CODES = LANGS.map((l) => l[0]);
   // A regional language shows its base language's text where it has none of its own.

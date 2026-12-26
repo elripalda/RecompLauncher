@@ -18,3 +18,4 @@ packaging/flatpak/.flatpak-builder/
 # nix build output links
 /result
 /result-*
+__pycache__/

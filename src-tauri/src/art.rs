@@ -194,6 +194,38 @@ async fn picture_at(st: &App, at: &str) -> Option<Vec<u8>> {
     crate::media::get(&st.http, &st.dir.join("cache/img"), at).await.filter(|b| !b.is_empty())
 }
 
+/// Big Picture's backdrop from the player's own picture (Settings, Backdrop: Your Picture), copied
+/// into the covers folder (the window may only show pictures from there). Returns where it's kept.
+#[tauri::command]
+pub async fn backdrop_pick(st: State<'_, App>, path: String) -> Res<String> {
+    let p = PathBuf::from(path.trim());
+    let size = std::fs::metadata(&p).map_err(|_| Error::Msg("That picture isn't there any more.".into()))?.len();
+    if size > MOST {
+        return Err(Error::Msg("That picture is too big (30 MB at most).".into()));
+    }
+    let bytes = tokio::fs::read(&p).await?;
+    let kept = keep_backdrop(&covers(&st), &bytes, now())?;
+    Ok(kept.to_string_lossy().into_owned())
+}
+
+/// Keeps a backdrop picture in its own folder under covers, and only the newest one: the picture
+/// before it goes. Only pictures (no SVG, which can run script).
+fn keep_backdrop(covers: &Path, bytes: &[u8], stamp: u64) -> Res<PathBuf> {
+    let mime = mime_of(bytes);
+    if !mime.starts_with("image/") || mime == "image/svg+xml" {
+        return Err(Error::Msg("Pick a picture: PNG, JPG, WebP, GIF or BMP.".into()));
+    }
+    let dir = covers.join("backdrop");
+    std::fs::create_dir_all(&dir)?;
+    let ext = if mime == "image/bmp" { "bmp" } else { ext_for(mime) };
+    let file = dir.join(format!("backdrop-{stamp}.{ext}"));
+    std::fs::write(&file, bytes)?;
+    for old in std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).filter(|q| *q != file) {
+        let _ = std::fs::remove_file(old);
+    }
+    Ok(file)
+}
+
 /// What Customize needs to open a picture the player framed before: { src, data, x, y, zoom }.
 #[tauri::command]
 pub async fn art_open(st: State<'_, App>, id: String, kind: String) -> Res<Value> {
@@ -432,6 +464,33 @@ mod tests {
     #[test]
     fn an_all_clear_picture_is_left_alone() {
         assert!(super::trim_logo(&logo(40, 20, 0, 0, 0, 0)).is_none());
+    }
+
+    #[test]
+    fn a_backdrop_is_kept_and_replaces_the_one_before() {
+        let covers = std::env::temp_dir().join(format!("rl-backdrop-{}", std::process::id())).join("covers");
+        let _ = std::fs::remove_dir_all(&covers);
+        std::fs::create_dir_all(&covers).unwrap();
+        // A game's own picture beside it is never touched.
+        std::fs::write(covers.join("backdrop-cover-1.png"), b"x").unwrap();
+        let first = super::keep_backdrop(&covers, &logo(8, 4, 0, 0, 8, 4), 1).unwrap();
+        assert_eq!(first, covers.join("backdrop").join("backdrop-1.png"));
+        assert!(first.is_file());
+        let second = super::keep_backdrop(&covers, &logo(8, 4, 0, 0, 8, 4), 2).unwrap();
+        assert!(second.is_file());
+        assert!(!first.exists());
+        assert_eq!(std::fs::read_dir(covers.join("backdrop")).unwrap().count(), 1);
+        assert!(covers.join("backdrop-cover-1.png").is_file());
+        let _ = std::fs::remove_dir_all(covers.parent().unwrap());
+    }
+
+    #[test]
+    fn only_a_picture_can_be_a_backdrop() {
+        let covers = std::env::temp_dir().join(format!("rl-backdrop-no-{}", std::process::id()));
+        assert!(super::keep_backdrop(&covers, b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", 1).is_err());
+        assert!(super::keep_backdrop(&covers, b"just text", 1).is_err());
+        assert!(!covers.join("backdrop").exists() || std::fs::read_dir(covers.join("backdrop")).unwrap().count() == 0);
+        let _ = std::fs::remove_dir_all(&covers);
     }
 
     #[test]

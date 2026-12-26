@@ -32,7 +32,13 @@ async function runtimeFetch(id, ns, redraw) {
   if (!r || ns.dlssStarted) return;
   ns.dlssStarted = true; ns.dlss = { done: 0, total: 0 };
   const off = await T.event.listen('dlss', ({ payload: p }) => { if (p && p.total) { ns.dlss = { done: p.done, total: p.total }; redraw(); } });
-  try { await invoke('dlss_fetch'); S.setup[id] = await invoke('game_setup', { id }); ns.dlss = {}; }
+  try {
+    await invoke('dlss_fetch');
+    forgetSetup(id);
+    await loadSetup(id);
+    if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
+    ns.dlss = {};
+  }
   catch (e) { ns.dlss = { failed: true }; }
   finally { off(); redraw(); }
 }
@@ -62,7 +68,9 @@ async function namedInputsAction(id, act, input, ns) {
       // Picked in Easy Setup's window: it waits there until a setup with it works.
       await invoke(row.legacy ? 'set_game_copy' : 'setup_input_set', { id, input, path, pending: true });
     }
-    S.setup[id] = await invoke('game_setup', { id });
+    forgetSetup(id);
+    await loadSetup(id);
+    if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
     await refreshState();
   } catch (e) { ns.error = String(e && e.message ? e.message : e); }
   finally { ns.busy = false; }

@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>Tiếng Việt</b>
+  <a href="README.md">English</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ja.md">日本語</a> · <b>Tiếng Việt</b>
 </p>
 
 > [!NOTE]
@@ -97,7 +97,10 @@ bạn đang có đúng file thật.
 
 Trong **Settings > General > When you close the window**, tùy chọn **Close to tray** kiểm soát việc
 đóng cửa sổ có giữ RecompLauncher trong khay hệ thống hay không. Tắt nó đi để thoát launcher
-và công việc nền của nó khi bạn đóng cửa sổ. **Quit RecompLauncher** thì luôn thoát.
+và công việc nền của nó khi bạn đóng cửa sổ. **Quit RecompLauncher** đóng launcher
+chứ không ẩn nó, kể cả khi **Close to tray** đang bật.
+Khi việc đóng, thoát hoặc cập nhật launcher làm gián đoạn điều gì đó, như thiết lập hay tải xuống,
+hoặc game vẫn đang chạy, launcher sẽ hỏi trước.
 Tùy chọn này cũng có trong chế độ Big Picture. Nó tắt theo mặc định đối với các bản cài đặt mới;
 các lựa chọn đã lưu trước đó được giữ nguyên. Game đang chạy vẫn tiếp tục chơi.
 
