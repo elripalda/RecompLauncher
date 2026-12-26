@@ -328,6 +328,10 @@ pub struct GameCopy {
     /// game's own copy (an input for the game's title update, say).
     #[serde(skip)]
     pub takes_extras: bool,
+    /// The file types the game's input lists in `formats` (`rvz`, `iso`), lower case and without
+    /// the dot. A type listed here is read as it is: never converted or unpacked first.
+    #[serde(skip)]
+    pub extensions: Vec<String>,
 }
 
 fn sha256_file(p: &Path) -> std::io::Result<String> {
@@ -2915,10 +2919,22 @@ pub fn packed(g: &GameCopy, p: &Path) -> Option<String> {
 /// again for each game, on a network drive, waits on the network every time.
 pub fn packed_by_name(g: &GameCopy, p: &Path) -> Option<String> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    (["7z", "zip", "rar"].contains(&ext.as_str()) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!(".{ext}"))).then_some(ext)
+    (["7z", "zip", "rar"].contains(&ext.as_str()) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.lists(&ext)).then_some(ext)
 }
 
 impl GameCopy {
+    /// The game's input lists this file type in its `formats`, so the recomp reads it as it is.
+    pub fn lists(&self, ext: &str) -> bool {
+        self.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext))
+    }
+
+    /// The launcher reads the plain disc itself: it unpacks it, looks for a file on it or checks it
+    /// against known dumps. Those read raw sectors, so a compressed image is made plain first even
+    /// when the recomp lists its type.
+    pub fn reads_plain_disc(&self) -> bool {
+        !self.extract.is_empty() || !self.check.iso9660.is_empty() || !self.check.xdvdfs.is_empty() || !self.dumps.is_empty()
+    }
+
     /// The file the game is given for the player's copy. A .cue, .gdi or .m3u stands for a disc
     /// kept as several files: a game whose label (or `name`) names that kind of file reads it, and
     /// any other one reads single disc images, so it's given the disc's first data track (the
@@ -3067,7 +3083,11 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if PROGRAMS.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a program, not your copy of the game. Pick the game file itself.".into());
     }
-    if ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"].contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
+    // One whose input lists that type in its formats reads it too, whatever its label says, unless
+    // the launcher has to read the plain disc itself.
+    let listed = g.lists(&ext) && !g.reads_plain_disc();
+    let reads_it = listed || g.label.to_lowercase().contains(&format!(".{ext}")) || g.label.to_lowercase().contains(&format!("{ext} "));
+    if ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"].contains(&ext.as_str()) && !reads_it {
         // The launcher can make the plain copy itself (convert.rs): the setup offers to.
         return Err(format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files."));
     }
