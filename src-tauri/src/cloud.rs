@@ -855,7 +855,7 @@ fn named_spots(profile_saves: Vec<String>, from_cat: Vec<String>, g: &Installed)
 
 /// Nobody (the player, the developer or the catalog) has said where the game saves. A fixed text,
 /// so the window can translate it.
-pub(crate) const SAVES_UNKNOWN: &str = "The launcher doesn't know where this game saves. Pick its save folder under Where it saves.";
+pub(crate) const SAVES_UNKNOWN: &str = "The launcher doesn't know where this game saves. Open its Saves tab and press Pick a Folder.";
 
 /// Where this game's copies are (see saves::dir_of). A copy still waiting to go up for a game
 /// that isn't installed anymore is looked for where it was kept before: the player's folder, or
@@ -2426,6 +2426,53 @@ fn share_free(st: &App, id: &str) -> bool {
         && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id)
 }
 
+/// Whether switching completely from `from` to `id` could bring the saves along, asked before the
+/// switch is offered (`id` isn't installed yet): "ok", "old" or "new" (nobody has said where that
+/// one saves), or "cant" (the launcher can't copy between their save places). The same rules as
+/// `switch_saves`, which checks again on `id`'s first start.
+#[tauri::command]
+pub async fn saves_switch_fit(app: AppHandle, id: String, from: String) -> Res<&'static str> {
+    blocking(move || switch_fit(&app.state::<App>(), &id, &from)).await?
+}
+
+fn switch_fit(st: &App, id: &str, from: &str) -> Res<&'static str> {
+    let (new, old) = {
+        let lib = st.lib.lock().unwrap();
+        (lib.installed.get(id).cloned(), lib.installed.get(from).cloned())
+    };
+    let old = old.ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let from_spots = spots_of(st, from, &old);
+    if from_spots.is_empty() {
+        return Ok("old");
+    }
+    let to_spots = match new {
+        Some(g) => spots_of(st, id, &g),
+        // A phone's save door is only known once the app is there: its first start checks.
+        None if cfg!(target_os = "android") => return Ok("ok"),
+        None => listed_spots(st, id),
+    };
+    if to_spots.is_empty() {
+        return Ok("new");
+    }
+    Ok(if switch_pair(&from_spots, &to_spots).is_some() { "ok" } else { "cant" })
+}
+
+/// Where a game that isn't installed yet will save: what its developer's file or the catalog says.
+fn listed_spots(st: &App, id: &str) -> Vec<Spot> {
+    let cat = crate::cached_catalog(st);
+    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
+    let named = crate::profile::find(Path::new(""), "", &entry, crate::os_for(st, &entry, id)).map(|p| p.saves).unwrap_or_default();
+    saves::spots(&named, &catalog_saves(&entry, false), &Installed::default())
+}
+
+/// The one save place of each version, when the launcher can copy between them. Not the launcher's
+/// copy behind a save door: that isn't the game's saves until it's pulled.
+fn switch_pair<'a>(from: &'a [Spot], to: &'a [Spot]) -> Option<(&'a Spot, &'a Spot)> {
+    let ([from], [to]) = (from, to) else { return None };
+    let door = crate::door::is_door(&from.template) || crate::door::is_door(&to.template);
+    (!door && !from.template.contains('*')).then_some((from, to))
+}
+
 /// Switching completely from `from` to `id` (another version of the same game), on `id`'s first
 /// start: `from`'s save goes into `id` when `id` has none yet (saves::switch_save).
 /// `bring`: false when the catalog says this game's saves don't work across its versions; only
@@ -2459,13 +2506,9 @@ fn switch_saves(st: &App, id: &str, from: &str, bring: bool) -> Res<Value> {
     if from_spots.is_empty() || to_spots.is_empty() {
         return Err(Error::Msg(SAVES_UNKNOWN.into()));
     }
-    let ([from_spot], [spot]) = (from_spots.as_slice(), to_spots.as_slice()) else {
+    let Some((from_spot, spot)) = switch_pair(&from_spots, &to_spots) else {
         return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
     };
-    // The launcher's copy behind a save door isn't the game's saves until it's pulled.
-    if crate::door::is_door(&from_spot.template) || crate::door::is_door(&spot.template) {
-        return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
-    }
     let _reserved = {
         let mut starting = crate::STARTING.lock().unwrap();
         // Checked again while held: a game could have started since the check above.
@@ -2549,6 +2592,32 @@ mod switch_tests {
         assert_eq!(r["result"], "copied");
         assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"progress");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // What a switch to `new`, not installed yet and listed with `saves`, is offered.
+    fn fit(name: &str, old_place: Option<&str>, saves: Value) -> &'static str {
+        let d = temp(name);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        {
+            let mut lib = st.lib.lock().unwrap();
+            lib.installed.remove(&new);
+            lib.installed.get_mut(&old).unwrap().save_place = old_place.map(String::from);
+        }
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": new, "name": "New", "saves": saves }] }).to_string()).unwrap();
+        let r = switch_fit(&st, &new, &old).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        r
+    }
+
+    #[test]
+    fn a_switch_is_offered_only_when_both_save_places_are_known() {
+        let mine = Some("{install}/saves");
+        assert_eq!(fit("fit-ok", mine, json!(["{install}/saves"])), "ok");
+        assert_eq!(fit("fit-new", mine, json!([])), "new");
+        assert_eq!(fit("fit-old", None, json!(["{install}/saves"])), "old");
+        assert_eq!(fit("fit-two", mine, json!(["{install}/a", "{install}/b"])), "cant");
+        assert_eq!(fit("fit-some", Some("{install}/*.sav"), json!(["{install}/saves"])), "cant");
     }
 
     #[test]

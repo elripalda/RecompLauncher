@@ -1067,6 +1067,32 @@ function switchFolderText(g, words) {
   if (ownFolder(g)) return tf('{old}\'s folder is deleted once a copy of its saves is kept.', words);
   return tf('{old}\'s folder stays where it is: {path}', Object.assign({ path: g.path }, words));
 }
+// Why the saves can't come along, by what the core says (saves_switch_fit).
+const SWITCH_CANT = {
+  old: N_('Switch Completely isn\'t possible yet: the launcher doesn\'t know where {old} saves, so your saves couldn\'t come along. To switch, open {old}\'s Saves tab, press Pick a Folder, then install {name} again.'),
+  new: N_('Switch Completely isn\'t possible: the launcher doesn\'t know where {name} saves, so your saves couldn\'t come along.'),
+  cant: N_('Switch Completely isn\'t possible: the launcher can\'t copy your saves from {old} to {name}.'),
+};
+// 'ok', or a reason of SWITCH_CANT. Not known (the core couldn't say): offered, as the first start
+// checks again and keeps the old version when its saves can't come along.
+async function switchFit(id, from) {
+  try {
+    const fit = await invoke('saves_switch_fit', { id, from });
+    return SWITCH_CANT[fit] ? fit : 'ok';
+  } catch (e) { return 'ok'; }
+}
+// The saves can't come along, so switching isn't offered: only playing both. false: nothing installs.
+async function askKeepBoth(id, why, words) {
+  const title = tf('Install {name} next to {old}?', words);
+  const lines = [tf(why, words), t('Keep Both: play either one.')];
+  const head = `<h3>${esc(title)}</h3>${lines.map((l) => `<p class="tv-sreq-p">${esc(l)}</p>`).join('')}`;
+  const v = await ask(title, lines.map((l) => `<p>${esc(l)}</p>`).join(''),
+    [{ label: t('Keep both'), sub: tf('{name} installs next to {old}', words), v: 'both', focus: true, main: true },
+      { label: t('Cancel'), v: null, last: true }], false, head);
+  if (v == null) return false;
+  await setSwitch(id, null);
+  return true;
+}
 // false: the player closed the question, so nothing installs. prefer: the version to switch from
 // (the one A Better Version Is Out was on); otherwise the one played last.
 async function askSwitch(id, prefer) {
@@ -1078,6 +1104,10 @@ async function askSwitch(id, prefer) {
   // Two versions of one game: with Show Game Names on, their shown names would read the same.
   const words = { old: recompName(old), name: recompName(a) };
   const noSaves = (verGroup(a) || {}).saves === 'no';
+  if (!noSaves) {
+    const fit = await switchFit(id, old.id);
+    if (fit !== 'ok') return askKeepBoth(id, SWITCH_CANT[fit], words);
+  }
   const how = noSaves ? tf('Switch Completely: the first time you start {name}, the launcher\'s shortcuts for {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}.', words)
     : tf('Switch Completely: the first time you start {name}, your saves from {old} come along, unless {name} already has saves of its own, which are kept. The launcher\'s shortcuts for {old} move to {name}, and {old} is uninstalled.', words);
   const folder = switchFolderText(S.library[old.id], words);
