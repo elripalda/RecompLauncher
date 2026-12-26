@@ -256,10 +256,11 @@ fn in_plain_folder(st: &App, id: &str) -> Res<Installed> {
 
 /// Long work that blocks (a game's one-time unpack, gigabytes) where it may be on one of the async
 /// runtime's workers: Play runs there, and so do the sync commands marked async (setup_copy,
-/// setup_inputs_run). The runtime moves its other tasks to another thread while it waits, so
-/// downloads and the window's calls keep going. Off a multi-threaded runtime (a plain thread, a
-/// test) it just runs, since block_in_place would panic on a single-threaded one.
-#[cfg(target_os = "linux")]
+/// setup_inputs_run, and Android's uninstall, which waits for the player's answer). The runtime
+/// moves its other tasks to another thread while it waits, so downloads and the window's calls
+/// keep going. Off a multi-threaded runtime (a plain thread, a test) it just runs, since
+/// block_in_place would panic on a single-threaded one.
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn block_here<T>(work: impl FnOnce() -> T) -> T {
     use tokio::runtime::{Handle, RuntimeFlavor};
     let multi = Handle::try_current().is_ok_and(|h| h.runtime_flavor() == RuntimeFlavor::MultiThread);
@@ -1950,7 +1951,7 @@ fn uninstall(st: State<'_, App>, id: String, delete_files: bool, keep_saves: Opt
 fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<bool>) -> Res<Value> {
     // Android uninstalls the game's app, after its own question.
     #[cfg(target_os = "android")]
-    return android::uninstall(st, &id);
+    return block_here(|| android::uninstall(st, &id));
     // Marked first, so a second call (test control, another window) can't start on the same folder.
     let Some(_uninstalling) = start_uninstalling(st, &id) else { return Err(Error::Msg(UNINSTALLING.into())) };
     // Asked once it's marked: a mod that takes its turn from now on sees the uninstall
