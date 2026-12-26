@@ -2428,49 +2428,61 @@ fn share_free(st: &App, id: &str) -> bool {
 
 /// Whether switching completely from `from` to `id` could bring the saves along, asked before the
 /// switch is offered (`id` isn't installed yet): "ok", "old" or "new" (nobody has said where that
-/// one saves), or "cant" (the launcher can't copy between their save places). The same rules as
-/// `switch_saves`, which checks again on `id`'s first start.
+/// one saves), or "cant" (the launcher can't copy between their save places). `switch_saves`
+/// checks again on `id`'s first start, so what can't be known yet is "ok".
+/// `tag`: the release the player picked, if not the one Install gets.
 #[tauri::command]
-pub async fn saves_switch_fit(app: AppHandle, id: String, from: String) -> Res<&'static str> {
-    blocking(move || switch_fit(&app.state::<App>(), &id, &from)).await?
+pub async fn saves_switch_fit(app: AppHandle, id: String, from: String, tag: Option<String>) -> Res<&'static str> {
+    blocking(move || switch_fit(&app.state::<App>(), &id, &from, tag.as_deref())).await?
 }
 
-fn switch_fit(st: &App, id: &str, from: &str) -> Res<&'static str> {
-    let (new, old) = {
-        let lib = st.lib.lock().unwrap();
-        (lib.installed.get(id).cloned(), lib.installed.get(from).cloned())
-    };
-    let old = old.ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+fn switch_fit(st: &App, id: &str, from: &str, tag: Option<&str>) -> Res<&'static str> {
+    let old = st.lib.lock().unwrap().installed.get(from).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let from_spots = spots_of(st, from, &old);
     if from_spots.is_empty() {
         return Ok("old");
     }
-    let to_spots = match new {
-        Some(g) => spots_of(st, id, &g),
-        // A phone's save door is only known once the app is there: its first start checks.
-        None if cfg!(target_os = "android") => return Ok("ok"),
-        None => listed_spots(st, id),
-    };
-    if to_spots.is_empty() {
-        return Ok("new");
+    // A phone's save door is only known once the app is there.
+    if cfg!(target_os = "android") {
+        return Ok("ok");
     }
-    Ok(if switch_pair(&from_spots, &to_spots).is_some() { "ok" } else { "cant" })
+    let cat = crate::cached_catalog(st);
+    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
+    let os = crate::os_for(st, &entry, id);
+    // Another release than the listed one can come with its own file, which names its save places.
+    if tag.is_some_and(|t| !crate::catalog_tag_for(&entry, os).is_some_and(|listed| crate::same_tag(t, &listed))) {
+        return Ok("ok");
+    }
+    let fit = |os: &str| {
+        let to_spots = listed_spots(&entry, os);
+        if to_spots.is_empty() {
+            return "new";
+        }
+        match switch_pair(&from_spots, &to_spots) {
+            Some((from, to)) if saves::switch_fits(from, &old, to) => "ok",
+            _ => "cant",
+        }
+    };
+    // On Linux the player may still pick the Windows build, which can save somewhere else.
+    if os == "linux" && crate::runs_here(&entry, "windows") && fit("windows") == "ok" {
+        return Ok("ok");
+    }
+    Ok(fit(os))
 }
 
 /// Where a game that isn't installed yet will save: what its developer's file or the catalog says.
-fn listed_spots(st: &App, id: &str) -> Vec<Spot> {
-    let cat = crate::cached_catalog(st);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let named = crate::profile::find(Path::new(""), "", &entry, crate::os_for(st, &entry, id)).map(|p| p.saves).unwrap_or_default();
-    saves::spots(&named, &catalog_saves(&entry, false), &Installed::default())
+fn listed_spots(entry: &Value, os: &str) -> Vec<Spot> {
+    let named = crate::profile::find(Path::new(""), "", entry, os).map(|p| p.saves).unwrap_or_default();
+    saves::spots(&named, &catalog_saves(entry, false), &Installed::default())
 }
 
-/// The one save place of each version, when the launcher can copy between them. Not the launcher's
-/// copy behind a save door: that isn't the game's saves until it's pulled.
+/// The one save place of each version, when the launcher can copy between them: not some of a
+/// folder's files (`*`), and not the launcher's copy behind a save door, which isn't the game's
+/// saves until it's pulled.
 fn switch_pair<'a>(from: &'a [Spot], to: &'a [Spot]) -> Option<(&'a Spot, &'a Spot)> {
     let ([from], [to]) = (from, to) else { return None };
-    let door = crate::door::is_door(&from.template) || crate::door::is_door(&to.template);
-    (!door && !from.template.contains('*')).then_some((from, to))
+    let copies = |s: &Spot| !crate::door::is_door(&s.template) && !s.template.contains('*');
+    (copies(from) && copies(to)).then_some((from, to))
 }
 
 /// Switching completely from `from` to `id` (another version of the same game), on `id`'s first
@@ -2594,18 +2606,26 @@ mod switch_tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    // What a switch to `new`, not installed yet and listed with `saves`, is offered.
-    fn fit(name: &str, old_place: Option<&str>, saves: Value) -> &'static str {
+    // What a switch to a version that isn't installed yet is offered, with its catalog `entry`. The
+    // old version saves to `old_place` and has `old_files` in its folder.
+    fn fit(name: &str, old_place: Option<&str>, old_files: &[&str], mut entry: Value, tag: Option<&str>) -> &'static str {
         let d = temp(name);
         let (st, new, old) = two_versions(&d, &d.join("old"));
         {
             let mut lib = st.lib.lock().unwrap();
             lib.installed.remove(&new);
-            lib.installed.get_mut(&old).unwrap().save_place = old_place.map(String::from);
+            lib.installed.get_mut(&old).unwrap().save_place = None;
         }
+        for f in old_files {
+            let f = d.join("old").join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, b"progress").unwrap();
+        }
+        entry["id"] = json!(new);
+        let old_entry = json!({ "id": old, "saves": Vec::from_iter(old_place) });
         std::fs::create_dir_all(d.join("cache")).unwrap();
-        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": new, "name": "New", "saves": saves }] }).to_string()).unwrap();
-        let r = switch_fit(&st, &new, &old).unwrap();
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [entry, old_entry] }).to_string()).unwrap();
+        let r = switch_fit(&st, &new, &old, tag).unwrap();
         let _ = std::fs::remove_dir_all(&d);
         r
     }
@@ -2613,11 +2633,27 @@ mod switch_tests {
     #[test]
     fn a_switch_is_offered_only_when_both_save_places_are_known() {
         let mine = Some("{install}/saves");
-        assert_eq!(fit("fit-ok", mine, json!(["{install}/saves"])), "ok");
-        assert_eq!(fit("fit-new", mine, json!([])), "new");
-        assert_eq!(fit("fit-old", None, json!(["{install}/saves"])), "old");
-        assert_eq!(fit("fit-two", mine, json!(["{install}/a", "{install}/b"])), "cant");
-        assert_eq!(fit("fit-some", Some("{install}/*.sav"), json!(["{install}/saves"])), "cant");
+        assert_eq!(fit("fit-ok", mine, &[], json!({ "saves": ["{install}/saves"] }), None), "ok");
+        assert_eq!(fit("fit-new", mine, &[], json!({ "saves": [] }), None), "new");
+        assert_eq!(fit("fit-old", None, &[], json!({ "saves": ["{install}/saves"] }), None), "old");
+    }
+
+    #[test]
+    fn a_switch_is_not_offered_between_save_places_that_cant_be_copied() {
+        let to = |place: &str| json!({ "saves": [place] });
+        assert_eq!(fit("fit-two", Some("{install}/saves"), &[], json!({ "saves": ["{install}/a", "{install}/b"] }), None), "cant");
+        assert_eq!(fit("fit-some", Some("{install}/*.sav"), &[], to("{install}/saves"), None), "cant");
+        assert_eq!(fit("fit-to-some", Some("{install}/slot.sav"), &["slot.sav"], to("{install}/saves/*.sav"), None), "cant");
+        assert_eq!(fit("fit-file-dir", Some("{install}/slot.sav"), &["slot.sav"], to("{install}/saves"), None), "cant");
+        assert_eq!(fit("fit-file-file", Some("{install}/slot.sav"), &["slot.sav"], to("{install}/saves/slot.sav"), None), "ok");
+        assert_eq!(fit("fit-dir-dir", Some("{install}/saves"), &["saves/slot.sav"], to("{install}/data"), None), "ok");
+    }
+
+    #[test]
+    fn a_picked_release_that_isnt_the_listed_one_is_checked_on_its_first_start() {
+        let entry = json!({ "tag": "v2.0", "saves": [] });
+        assert_eq!(fit("fit-listed", Some("{install}/saves"), &[], entry.clone(), Some("2.0")), "new");
+        assert_eq!(fit("fit-picked", Some("{install}/saves"), &[], entry, Some("v1.0")), "ok");
     }
 
     #[test]

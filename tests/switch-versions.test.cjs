@@ -120,6 +120,12 @@ test('a version whose saves do not carry over anyway can still be switched to', 
   assert.deepEqual(c.calls, []);
 });
 
+test('a chosen release is checked as that release', async () => {
+  const c = world({ answers: [null] });
+  await c.startInstall('longshot', undefined, 'v1.0');
+  assert.equal(c.calls.find(([cmd]) => cmd === 'saves_switch_fit')[1].tag, 'v1.0');
+});
+
 test('when the core cannot say, switching is still offered', async () => {
   const c = world({ answers: [null], core: { saves_switch_fit: new Error('no') } });
   await c.askSwitch('longshot');

@@ -1075,9 +1075,9 @@ const SWITCH_CANT = {
 };
 // 'ok', or a reason of SWITCH_CANT. Not known (the core couldn't say): offered, as the first start
 // checks again and keeps the old version when its saves can't come along.
-async function switchFit(id, from) {
+async function switchFit(id, from, tag) {
   try {
-    const fit = await invoke('saves_switch_fit', { id, from });
+    const fit = await invoke('saves_switch_fit', { id, from, tag: tag || null });
     return SWITCH_CANT[fit] ? fit : 'ok';
   } catch (e) { return 'ok'; }
 }
@@ -1094,8 +1094,8 @@ async function askKeepBoth(id, why, words) {
   return true;
 }
 // false: the player closed the question, so nothing installs. prefer: the version to switch from
-// (the one A Better Version Is Out was on); otherwise the one played last.
-async function askSwitch(id, prefer) {
+// (the one A Better Version Is Out was on); otherwise the one played last. tag: a chosen release.
+async function askSwitch(id, prefer, tag) {
   const a = byId(id);
   const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
   const others = a ? otherInstalled(a).sort(lastPlayed) : [];
@@ -1105,7 +1105,7 @@ async function askSwitch(id, prefer) {
   const words = { old: recompName(old), name: recompName(a) };
   const noSaves = (verGroup(a) || {}).saves === 'no';
   if (!noSaves) {
-    const fit = await switchFit(id, old.id);
+    const fit = await switchFit(id, old.id, tag);
     if (fit !== 'ok') return askKeepBoth(id, SWITCH_CANT[fit], words);
   }
   const how = noSaves ? tf('Switch Completely: the first time you start {name}, the launcher\'s shortcuts for {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}.', words)
