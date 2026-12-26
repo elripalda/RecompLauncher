@@ -177,6 +177,25 @@ test('a key held down from just too late to end the scene presses nothing on the
   assert.equal(bp.log.pressed, 0);
 });
 
+test('another key tapped meanwhile lets a key still held from ending the scene press nothing', async () => {
+  const bp = await started(300);
+  bp.key('Enter');
+  await bp.later(1500);
+  bp.key('Shift');
+  bp.key('Enter', true);
+  assert.ok(bp.log.up !== null && bp.log.pressed === 0, `${bp.log.pressed} presses`);
+});
+
+test('an arrow key held on a page goes on moving when another key is tapped', async () => {
+  const bp = await started(0);
+  await bp.pageUp();
+  await bp.later(1000);
+  bp.key('ArrowDown');
+  bp.key('Shift');
+  bp.key('ArrowDown', true);
+  assert.equal(bp.log.moves, 2);
+});
+
 test('a page asked for during the scene opens when a button ends it', async () => {
   const bp = await started(300);
   bp.c.TV.pendingGo = ['game', 'one'];

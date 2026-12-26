@@ -433,7 +433,8 @@
   // one meant to end the start scene can come just too late, and would start the game in focus.
   const starting = () => TV.booting || performance.now() < TV.quiet;
   // Takes a press that belongs to the start: it ends the scene and does nothing else. A direction
-  // still held from it comes again every 0.12 s, and stays left out until it's let go.
+  // held on the controller comes again after 0.4 s, then every 0.12 s: one held since the scene stays
+  // left out until it's let go, one first pressed on the page moves from then on.
   function startTook() {
     if (!starting()) return false;
     TV.quiet = Math.max(TV.quiet || 0, performance.now() + 250);
@@ -5309,11 +5310,13 @@
     e.preventDefault();
     if (TV.on) leave(); else enter();
   }, true);
-  // The key last pressed on a page. One held down since before that (it opened Big Picture, or ended
-  // the start scene) repeats without pressing anything.
-  let keyOn = '';
+  // The keys last pressed on a page. One held down since before that (it opened Big Picture, or ended
+  // the start scene) repeats without pressing anything, whatever else is pressed meanwhile.
+  const pageKeys = new Set();
   document.addEventListener('keydown', (e) => {
-    if (!e.repeat) keyOn = TV.on && !starting() ? e.key : '';
+    const onPage = TV.on && !starting();
+    if (!e.repeat && onPage) pageKeys.add(e.key);
+    if (!e.repeat && !onPage) pageKeys.delete(e.key);
     if (!TV.on) return;
     // The search sheet takes letters, numbers and Backspace from a keyboard.
     const kb = TV.sheet && TV.sheet.kb;
@@ -5328,7 +5331,7 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.repeat && e.key !== keyOn) return;
+    if (e.repeat && !pageKeys.has(e.key)) return;
     if (keyTwin(e, n)) return;
     root.classList.add('mouse-off');
     press(n);
