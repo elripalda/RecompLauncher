@@ -17,6 +17,7 @@ Fixes go into the latest beta. Please update before reporting.
 - RecompLauncher doesn't host any games or game files. Every download comes straight from the developer's own GitHub or GitLab release.
 - New submissions and every new release of a listed game are scanned on VirusTotal. Files too big for VirusTotal are scanned with ClamAV.
 - A release from a developer who isn't verified is held until its scan is done. Anything flagged by several engines stays held until I check it by hand.
+- The launcher's "Safe" label is about one exact file: the one that was scanned. Any other file of the same release says "Not Scanned", which doesn't mean anything is wrong with it.
 - Releases are checked for files that look like game data, and those don't get listed.
 - Players bring their own copy of every game.
 

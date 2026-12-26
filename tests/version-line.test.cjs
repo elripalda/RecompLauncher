@@ -20,12 +20,12 @@ function ctx(ui) {
   const c = vm.createContext({
     S: { settings: { ui }, library: {}, jobs: {}, running: new Set() },
     t: (v) => v, tf: (v) => v, tn: (n, one, many) => (n === 1 ? one : many),
-    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
-    poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', originName: (v) => v, byId: () => ({}),
-    TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '',
+    packWall: () => [], packFour: () => '', media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', consoleHTML: (a) => a.origin, byId: () => ({}), shownName: (a) => a.name,
+    TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', consoleLine: () => '', newConId: () => 'con-1', isPackPage: () => false,
   });
   for (const name of ['esc', 'verText', 'showVer', 'relKey', 'viaPx']) vm.runInContext(constLine(name), c);
-  for (const name of ['tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(name), c);
+  for (const name of ['tileBasedOn', 'tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(name), c);
   const disc = app.slice(app.indexOf('const discTile = '), app.indexOf('\n};', app.indexOf('const discTile = ')) + 3);
   vm.runInContext(disc, c);
   return c;
@@ -65,17 +65,18 @@ test('the Library passes the installed release to its tiles only with the settin
 
 test('a game page before install shows the latest version with its scan right after it', () => {
   const strip = fn('gameStatBoxes');
-  assert.match(strip, /ver = esc\(storeVersion\(a\) \|\| '—'\) \+ \(tag \? scanPill\(\{ id, tag \}\) : ''\)/);
+  assert.match(strip, /ver = esc\(storeVersion\(a\) \|\| '—'\) \+ scanPill\(relFile\(a\)\)/);
 });
 
 test('a game page before install looks up the scan by the release tag, not the version', () => {
-  const strip = fn('gameStatBoxes');
-  assert.match(strip, /const tag = storeTag\(a\) \|\| a\.version;/);
+  const c = vm.createContext({ S: { library: {} }, storeTag: (a) => a.tag || '' });
+  vm.runInContext(['nextFile', 'relFile'].map((n) => app.match(new RegExp(`^const ${n} = .*$`, 'm'))[0]).join('\n'), c);
+  assert.equal(vm.runInContext("relFile({ id: 'g', tag: 'v1.0.1', version: '1.0.1' }).tag", c), 'v1.0.1');
 });
 
 test('with an update ready, the strip shows where it goes and the update\'s own check', () => {
   const strip = fn('gameStatBoxes');
-  assert.match(strip, /scanPill\(\{ id, tag: up, update: true \}\)/);
+  assert.match(strip, /scanPill\(nextFile\(id, up, \{ update: true \}\)\)/);
 });
 
 test('a Library game that is only saved shows its latest version', () => {

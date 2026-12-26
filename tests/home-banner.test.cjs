@@ -11,10 +11,10 @@ function fn(name) {
   return app.slice(start, app.indexOf('\n}', start) + 2);
 }
 
-// Home with one featured recomp and one played game. Everything pageHome leans on is a plain
+// Home with one recomp on its banner and one played game. Everything pageHome leans on is a plain
 // stand-in, so the page is just the banner marker followed by the shelf keys.
 function home(ui) {
-  const a = { id: 'game', name: 'Game', featured: true, hero: '/hero.jpg' };
+  const a = { id: 'game', name: 'Game', hero: '/hero.jpg' };
   const list = () => [a];
   const none = () => [];
   const same = (x) => x;
@@ -46,4 +46,38 @@ test('Home starts at Jump back in when the banner is turned off', () => {
 
 test('Settings → Appearance has the banner switch, on while the banner shows', () => {
   assert.match(fn('pageSettings'), /sw\('hide_hero', !ui\.hide_hero, t\('Featured Banner on Home'\), 'ui-toggle'\)/);
+});
+
+// With no picks from the website, the banner goes by downloads: the recomps with a wide picture first
+// (the desktop keeps plain PC ones out of the banner). The store's old featured field moves none.
+const BANNER = [
+  { id: 'pc', downloads: 900, hero: '/h' },
+  { id: 'small', downloads: 10, hero: '/h', featured: true },
+  { id: 'big', downloads: 500, hero: '/h' },
+  { id: 'bare', downloads: 800 }
+];
+const byId = (id) => BANNER.find((a) => a.id === id);
+const byDl = (a, b) => b.downloads - a.downloads;
+const uniq = (list) => [...new Set(list)];
+
+test('the desktop banner\'s order comes from downloads and pictures', () => {
+  const same = (x) => x;
+  let shown;
+  const c = vm.createContext({
+    S: { settings: { ui: {} }, library: {}, easy: new Set() }, byId, byDl, uniq,
+    visible: () => BANNER, forOS: () => true, bannerApps: () => null, turnkeyFirst: same, oneEach: same,
+    notPC: (a) => a.id !== 'pc', withGames: () => { throw new Error('done'); },
+    wantCounts: () => {}, Math: { min: Math.min, max: Math.max }
+  });
+  const picked = fn('pageHome').replace('S.slide = ', 'shown = feats.map((a) => a.id); S.slide = ');
+  vm.runInContext(picked, c);
+  assert.throws(() => c.pageHome(), /done/);
+  assert.equal(String(c.shown), 'big,small,bare');
+});
+
+test('the phone banner\'s order comes from downloads and pictures', () => {
+  const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8').replace(/\r\n/g, '\n');
+  const c = vm.createContext({ window: {}, pool: () => BANNER, byId, byDl, uniq });
+  vm.runInContext(phone.match(/^ {2}function featured\(\) \{[^]*?^ {2}}/m)[0], c);
+  assert.equal(String(c.featured().map((a) => a.id)), 'pc,big,small,bare');
 });

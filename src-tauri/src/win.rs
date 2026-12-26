@@ -184,14 +184,21 @@ mod imp {
 
     /// A running program's file.
     pub fn process_file(pid: u32) -> Option<PathBuf> {
-        use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_WIN32};
         let h = open_process(pid)?;
-        let mut buf = vec![0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
+        let file = process_file_of(h);
         unsafe {
             let _ = CloseHandle(h);
         }
+        file
+    }
+
+    /// The file of a program the caller holds open (with at least
+    /// PROCESS_QUERY_LIMITED_INFORMATION): held open, its id can't go to another program.
+    pub fn process_file_of(h: HANDLE) -> Option<PathBuf> {
+        use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_WIN32};
+        let mut buf = vec![0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
         ok.then(|| PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
     }
 
@@ -287,6 +294,33 @@ mod imp {
             go().map_err(|e| e.message().to_string())
         })
         .unwrap_or_else(|| Err("Windows couldn't make the shortcut.".into()))
+    }
+
+    /// The program a .lnk shortcut starts, as it's written in it. None: not a shortcut Windows
+    /// can read.
+    pub fn shortcut_target(file: &Path) -> Option<PathBuf> {
+        shortcut_start(file).map(|(target, _)| target)
+    }
+
+    /// The program a .lnk shortcut starts, and its arguments.
+    pub fn shortcut_start(file: &Path) -> Option<(PathBuf, String)> {
+        let file = file.to_path_buf();
+        with_com(move || -> Option<(PathBuf, String)> {
+            use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+            use windows::Win32::UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH};
+            let go = || -> windows::core::Result<(String, String)> {
+                let sl: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)? };
+                let (mut buf, mut args) = ([0u16; 1024], [0u16; 1024]);
+                unsafe {
+                    sl.cast::<IPersistFile>()?.Load(&HSTRING::from(file.as_path()), STGM_READ)?;
+                    sl.GetPath(&mut buf, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
+                    sl.GetArguments(&mut args)?;
+                }
+                Ok((text(&buf), text(&args)))
+            };
+            go().ok().filter(|(target, _)| !target.is_empty()).map(|(target, args)| (PathBuf::from(target), args))
+        })
+        .flatten()
     }
 
     // ---------- folder links ----------

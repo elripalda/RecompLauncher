@@ -82,10 +82,23 @@ A good loop for an agent: `ui_snapshot`, act with `ui_click` or `controller_pres
   control; after an update's restart it's off until you start the launcher with the token again.
 - Turning it off: close the launcher and start it again without the variable.
 
+## The start check on every pull request
+
+`ci.yml` starts the launcher it just built on Windows, Linux and macOS with test control on
+(`.github/scripts/start-check.py`) and checks the window really shows the desktop view: the page is
+told the right system, nothing marks it as Android, the desktop view is laid out, visible and has a
+page drawn in it, and no
+script stopped with an error. Linux runs it a second time as a handheld (`CHASSIS=handset`), where
+WebKitGTK calls itself "like Android" (#708). It starts offline (`RL_API` points at a closed port)
+from a fresh data folder, past first-time setup. On Windows the data folder is the machine's own, so
+the script stops without touching anything if a launcher library is already there: run it on a
+fresh runner or a test machine, not on a PC you play on.
+
 ## How it's put together
 
 `src-tauri/src/test_control/`: `mod.rs` reads the variables and runs the server, `http.rs` reads
 requests and turns away anything without the token or from a web page, `mcp.rs` has the tools,
 `page.rs` sends steps to the window, and `bridge.js` is the window's side, put in the page only
-when test control is on. The HTTP and MCP handling started from the local control API in
+when test control is on. `early.js` goes in before the page's own scripts (also only when test
+control is on) and keeps errors from those first moments, so the console log has them too. The HTTP and MCP handling started from the local control API in
 [#10](https://github.com/elripalda/RecompLauncher/pull/10) by Alex Southwell.

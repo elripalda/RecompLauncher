@@ -29,6 +29,13 @@ pub const COUNTS_FRESH: u64 = 3600;
 /// whatever its age, until the player presses Refresh, a push or the half-hourly look asks again.
 static LIST_ASKED: AtomicBool = AtomicBool::new(false);
 
+/// One download of the list at a time. On a slow connection it takes a minute or more, and
+/// whatever else wants it meanwhile (Refresh, a push, the half-hourly look, the site coming back)
+/// waits for that one, then finds the copy it saved: one that's fresh enough is used as it is, and
+/// asking again is a few bytes when nothing changed. Two downloads side by side would each take
+/// twice as long.
+static LIST_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Release {
     pub tag_name: String,
@@ -107,8 +114,11 @@ fn touch(file: &Path) {
 /// Asks the site for a JSON file. With `file` (the copy on disk), only if it changed: None means
 /// it didn't (304), and the copy on disk is still right.
 /// `token`: the player's sign-in, for a list only some accounts may see.
+/// `wait`: how long the answer has to begin, and how long it may then go without a byte. While it
+/// keeps coming it's read to the end (up to net::MOST): a timeout for the whole request cut the
+/// list off on slow connections, so it never came and the launcher went Offline.
 async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: bool, file: Option<&Path>, token: Option<&str>) -> Result<Option<(Value, reqwest::header::HeaderMap)>, Error> {
-    let mut rb = http.get(url).timeout(wait);
+    let mut rb = http.get(url).timeout(crate::net::MOST);
     if let Some(t) = token {
         rb = rb.bearer_auth(t).header("X-RL-Token", t);
     }
@@ -122,7 +132,7 @@ async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: boo
         }
     }
     let normal: &[u16] = if url.contains(ANDROID_LIST) { &[403] } else { &[] };
-    let r = crate::net::send_allowing(rb, url, player, normal).await?;
+    let r = crate::net::send_starting_within(rb, url, player, normal, wait).await?;
     if r.status() == reqwest::StatusCode::NOT_MODIFIED && file.map(|f| f.is_file()).unwrap_or(false) {
         return Ok(None);
     }
@@ -134,11 +144,18 @@ async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: boo
         return Err(Error::Net(format!("{} answered {}", host_of(url), r.status().as_u16())));
     }
     let headers = r.headers().clone();
-    match r.json::<Value>().await {
+    let body = match crate::net::body(r, wait).await {
+        Ok(b) => b,
+        Err(cut) => {
+            crate::net::bad_answer(url, &cut.why());
+            return Err(cut.error(url));
+        }
+    };
+    match serde_json::from_slice::<Value>(&body) {
         Ok(v) => Ok(Some((v, headers))),
-        Err(e) => {
-            crate::net::bad_answer(url);
-            Err(e.into())
+        Err(_) => {
+            crate::net::bad_answer(url, crate::net::NOT_ASKED);
+            Err(Error::Net(format!("{} sent something unexpected.", host_of(url))))
         }
     }
 }
@@ -196,7 +213,7 @@ async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64,
             Ok(Fetched { archived: None, data: v, offline: false, age: 0 })
         }
         Ok(Some(_)) => {
-            crate::net::bad_answer(url);
+            crate::net::bad_answer(url, crate::net::NOT_ASKED);
             have.map(|h| Fetched { offline: true, ..h }).ok_or_else(|| Error::Net(format!("{} sent something unexpected", host_of(url))))
         }
         Err(e) => match have {
@@ -226,21 +243,38 @@ fn list_url() -> String {
     }
 }
 
-/// The Android list as the launcher reads it: each game's release and version are its Android
-/// app's (`android_tag`, `android_version`), which can differ from its PC release. Installed games
-/// are then up to date or not by the same rules as on PC.
+/// The Android list as the launcher reads it: each game's release, version and size are its Android
+/// app's (`android_tag`, `android_version`, `android_size`), which can differ from its PC release.
+/// Installed games are then up to date or not by the same rules as on PC.
 fn android_view(mut v: Value) -> Value {
     for key in ["apps", "apps_min"] {
         let Some(list) = v.get_mut(key).and_then(Value::as_array_mut) else { continue };
         for e in list.iter_mut().filter_map(Value::as_object_mut) {
-            for (from, to) in [("android_tag", "tag"), ("android_version", "version")] {
+            for (from, to) in [("android_tag", "tag"), ("android_version", "version"), ("android_size", "size")] {
                 if let Some(x) = e.get(from).and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from) {
                     e.insert(to.into(), Value::String(x));
                 }
             }
+            let text = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+            if let Some(x) = release_version(&text("android_tag"), &text("android_version")) {
+                e.insert("version".into(), Value::String(x));
+            }
         }
     }
     v
+}
+
+/// `android_version` is the version name inside the APK, which a developer can forget to bump: one
+/// game's v1.6 release held an APK still named "0.1.0-spike", so its Big Picture page (the installed
+/// release) and its phone page (the APK's name) told two different versions. When the name isn't part
+/// of the release's tag, the release's tag is the version (its number, as the list gives versions).
+fn release_version(tag: &str, ver: &str) -> Option<String> {
+    let key = |s: &str| s.trim().trim_start_matches(['v', 'V']).to_lowercase();
+    let (t, v) = (key(tag), key(ver));
+    if v.is_empty() || !t.chars().any(|c| c.is_ascii_digit()) || t.contains(&v) {
+        return None;
+    }
+    Some(tag.trim().trim_start_matches(['v', 'V']).to_string())
 }
 
 /// The game's APK in its release: the file the list's pattern names.
@@ -258,10 +292,88 @@ pub fn apk_mismatch(read: &Value, pkg: &str, sig: &str) -> Option<String> {
         return Some(format!("the file is {got_pkg}, the list says {pkg}"));
     }
     let sigs: Vec<String> = read.get("sigs").and_then(Value::as_str).unwrap_or("").split(',').map(|x| x.trim().to_ascii_lowercase()).filter(|x| !x.is_empty()).collect();
+    // A file Android named no signer for is never taken as the developer's: it's turned down too,
+    // with a note that says so (the trail of a phone whose Android didn't read it showed "signed by ,").
+    if !sig.is_empty() && sigs.is_empty() {
+        return Some(format!("Android didn't say who signed the file, the list says {sig}"));
+    }
     if !sig.is_empty() && !sigs.iter().any(|x| x == &sig.to_ascii_lowercase()) {
         return Some(format!("signed by {}, the list says {sig}", sigs.join(",")));
     }
     None
+}
+
+/// The Android version a level of Android's API is known by ("11" for 30), as players know it.
+pub fn android_name(sdk: i64) -> String {
+    match sdk {
+        21 => "5.0".into(),
+        22 => "5.1".into(),
+        23 => "6".into(),
+        24 => "7".into(),
+        25 => "7.1".into(),
+        26 => "8".into(),
+        27 => "8.1".into(),
+        28 => "9".into(),
+        29 => "10".into(),
+        30 => "11".into(),
+        31 => "12".into(),
+        32 => "12L".into(),
+        ..=20 => "5".into(),
+        // 33 is Android 13, and each Android since has been one level up.
+        n => (n - 20).to_string(),
+    }
+}
+
+/// Why this phone can't run a game's Android app, or None when it can: the oldest Android the app
+/// says it runs on (`android_min_sdk`, read from its manifest by the website) against the phone's
+/// (`sdk`), and the processor types it has native code for (`android_abis`; none: it has no native
+/// code) against the phone's (`abis`, best first). Android itself won't install it otherwise: an
+/// app made for a newer Android can't even be read, and the phone had downloaded the whole game
+/// before it said "That file isn't an Android app". `{"android": "11"}` or `{"abi": true}`.
+pub fn android_needs(entry: &Value, sdk: i64, abis: &[String]) -> Option<Value> {
+    let min = entry.get("android_min_sdk").and_then(Value::as_i64).unwrap_or(0);
+    if sdk > 0 && min > sdk {
+        return Some(serde_json::json!({ "android": android_name(min) }));
+    }
+    let made_for: Vec<&str> = entry.get("android_abis").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if !abis.is_empty() && !made_for.is_empty() && !made_for.iter().any(|m| abis.iter().any(|a| a == m)) {
+        return Some(serde_json::json!({ "abi": true }));
+    }
+    None
+}
+
+/// The words a player is told when Install is pressed on a game `android_needs` says no to (the
+/// page shows its own, with the version).
+pub const ANDROID_TOO_OLD: &str = "This game needs a newer version of Android than this phone has.";
+pub const ANDROID_WRONG_CHIP: &str = "This game isn't made for this phone's kind of processor.";
+
+/// Each Android game this phone can't run says so (`android_needs`), for the window to show in
+/// place of Install. Only on Android, where the list is the phone's own; the same entries on a PC
+/// are left as they are.
+fn mark_phone_fit(cat: &mut Value) {
+    #[cfg(target_os = "android")]
+    if let Some((sdk, abis)) = crate::android::phone() {
+        mark_fit(cat, sdk, &abis);
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = cat;
+}
+
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn mark_fit(cat: &mut Value, sdk: i64, abis: &[String]) {
+    for key in ["apps", "apps_min"] {
+        let Some(list) = cat.get_mut(key).and_then(Value::as_array_mut) else { continue };
+        for e in list.iter_mut() {
+            match android_needs(e, sdk, abis) {
+                Some(why) => e["android_needs"] = why,
+                None => {
+                    if let Some(o) = e.as_object_mut() {
+                        o.remove("android_needs");
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The sign-in sent with the list: only Android's needs it (testers only while Android is hidden).
@@ -287,9 +399,15 @@ pub async fn catalog(http: &reqwest::Client, dir: &Path, force: bool) -> Result<
     }
     LIST_ASKED.store(true, Ordering::Relaxed);
     let fresh = if force { 0 } else { LIST_FRESH };
-    let mut f = cached_as(http, &list_url(), list_file(dir), fresh, crate::net::LONGER, force, list_ok, list_token(dir).as_deref()).await?;
+    let mut f = ask_list(http, dir, fresh, force).await?;
     f.data = with_mine(dir, f.data);
     Ok(f)
+}
+
+/// The list from the site, or the copy on disk (see `cached`), in its turn (LIST_TURN).
+async fn ask_list(http: &reqwest::Client, dir: &Path, fresh: u64, player: bool) -> Result<Fetched, Error> {
+    let _turn = LIST_TURN.lock().await;
+    cached_as(http, &list_url(), list_file(dir), fresh, crate::net::LONGER, player, list_ok, list_token(dir).as_deref()).await
 }
 
 /// For the window as it opens: the copy on disk straight away (None when there isn't one), and
@@ -310,7 +428,7 @@ pub fn list_on_disk(dir: &Path) -> Option<Value> {
 /// The list asked for again in the background (not the player's doing).
 pub async fn catalog_refresh(http: &reqwest::Client, dir: &Path) -> Result<Fetched, Error> {
     LIST_ASKED.store(true, Ordering::Relaxed);
-    let mut f = cached_as(http, &list_url(), list_file(dir), 0, crate::net::LONGER, false, list_ok, list_token(dir).as_deref()).await?;
+    let mut f = ask_list(http, dir, 0, false).await?;
     f.data = with_mine(dir, f.data);
     Ok(f)
 }
@@ -360,7 +478,7 @@ pub fn save_mine(dir: &Path, list: &[Value]) -> std::io::Result<()> {
 pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
-    crate::boot::from_catalog(&mut cat);
+    mark_phone_fit(&mut cat);
     let list = mine(dir);
     if list.is_empty() {
         return with_known_project_status(dir, cat);
@@ -529,30 +647,86 @@ pub fn name_from_repo(repo: &str) -> String {
         .join(" ")
 }
 
+/// The address of something players' reviews change. `force`: the player's own review just changed,
+/// so the address gets a part Cloudflare hasn't seen and the site itself answers. Cloudflare's copy
+/// can still be from before the review, and saved as new it would hide the change for another hour.
+fn reviews_url(call: &str, force: bool) -> String {
+    let url = format!("{}/api/{call}", base());
+    if !force {
+        return url;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    format!("{url}&fresh={now}")
+}
+
 /// What players say about each recomp, in counts: { id: { runs, issues, broken } }.
 pub async fn report_counts(http: &reqwest::Client, dir: &Path, force: bool) -> Result<Fetched, Error> {
     let fresh = if force { 0 } else { COUNTS_FRESH };
-    cached(http, &format!("{}/api/pc.php?a=counts", base()), dir.join("cache/pc-counts.json"), fresh, crate::net::QUICK, force, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
+    cached(http, &reviews_url("pc.php?a=counts", force), dir.join("cache/pc-counts.json"), fresh, crate::net::QUICK, force, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
 }
 
 /// How each recomp plays, by where it was played (the site's scores): Steam Deck players' score
 /// and how many of them said, for "Great on Deck". Kept an hour, like the counts.
 pub async fn play_scores(http: &reqwest::Client, dir: &Path, force: bool) -> Result<Fetched, Error> {
     let fresh = if force { 0 } else { COUNTS_FRESH };
-    cached(http, &format!("{}/api/play.php?a=scores", base()), dir.join("cache/play-scores.json"), fresh, crate::net::QUICK, force, |v| v.get("pc").is_some_and(|p| p.is_object() || p.as_array().is_some_and(Vec::is_empty))).await
+    cached(http, &reviews_url("play.php?a=scores", force), dir.join("cache/play-scores.json"), fresh, crate::net::QUICK, force, |v| v.get("pc").is_some_and(|p| p.is_object() || p.as_array().is_some_and(Vec::is_empty))).await
 }
 
-/// Of the scores, the release out now: id -> {version, runs, issues, broken}, for "This version".
-pub fn latest_counts(scores: &Value) -> Value {
+/// The one player score each recomp shows, as the site works it out and picks it (newer reports
+/// count more, a few lean toward the middle, and the release out now's own once enough of its
+/// players said). The site says which reports `score` is from in `score_n`, `score_version` and
+/// `score_verdicts`; a site from before those says every report's count and no version. The window
+/// shows this as it is: id -> {score, n, version, verdicts, all, cur, trend, great}, where `version` is ""
+/// for every version's, `all` and `cur` are every version's and the release out now's scores, and
+/// `trend` is the site's own word ("better", "worse") or null, and `great` is whether it Plays great.
+/// A recomp with no score yet isn't in it.
+pub fn shown_scores(scores: &Value) -> Value {
     let mut out = serde_json::Map::new();
     for (id, v) in scores.get("pc").and_then(Value::as_object).into_iter().flatten() {
-        if let Some(c) = v.get("cur").filter(|c| c.is_object()) {
-            let n = |k: &str| c.get("verdicts").and_then(|x| x.get(k)).and_then(Value::as_u64).unwrap_or(0);
-            let version = c.get("version").and_then(Value::as_str).unwrap_or("");
-            out.insert(id.clone(), serde_json::json!({ "version": version, "runs": n("runs"), "issues": n("issues"), "broken": n("broken") }));
+        let n = v.get("score_n").or_else(|| v.get("n"));
+        let verdicts = v.get("score_verdicts").or_else(|| v.get("verdicts"));
+        let version = v.get("score_version").and_then(Value::as_str).unwrap_or("");
+        let mut shown = score_part(v.get("score"), n, verdicts, version);
+        if shown.is_null() {
+            continue;
         }
+        let cur = v.get("cur").filter(|c| c.is_object()).map_or(Value::Null, |c| score_part(c.get("score"), c.get("n"), c.get("verdicts"), c.get("version").and_then(Value::as_str).unwrap_or("")));
+        // Every version's score: the site's `all`, or `score` when `all` is missing or not a number.
+        let all_score = v.get("all").filter(|x| x.is_number()).or_else(|| v.get("score"));
+        let all = score_part(all_score, v.get("n"), v.get("verdicts"), "");
+        let trend = v.get("trend_word").and_then(Value::as_str).filter(|w| *w == "better" || *w == "worse");
+        let great = plays_great(&shown["score"], &shown["n"]);
+        if let Some(o) = shown.as_object_mut() {
+            o.insert("all".into(), all);
+            o.insert("cur".into(), cur);
+            o.insert("trend".into(), trend.map_or(Value::Null, |w| Value::String(w.into())));
+            o.insert("great".into(), Value::Bool(great));
+        }
+        out.insert(id.clone(), shown);
     }
     Value::Object(out)
+}
+
+/// Plays great (the Catalog filter): a shown score of 80/100 or more, from 5 reviews or more.
+const PLAYS_GREAT_SCORE: u64 = 80;
+const PLAYS_GREAT_REVIEWS: u64 = 5;
+
+fn plays_great(score: &Value, n: &Value) -> bool {
+    let score = score.as_u64().unwrap_or(0);
+    let n = n.as_u64().unwrap_or(0);
+    score >= PLAYS_GREAT_SCORE && n >= PLAYS_GREAT_REVIEWS
+}
+
+/// One of the site's scores as {score, n, version, verdicts}; null when it has no score or nobody said.
+fn score_part(score: Option<&Value>, n: Option<&Value>, verdicts: Option<&Value>, version: &str) -> Value {
+    let Some(score) = score.and_then(Value::as_f64) else { return Value::Null };
+    let n = n.and_then(Value::as_u64).unwrap_or(0);
+    if n == 0 {
+        return Value::Null;
+    }
+    let said = |k: &str| verdicts.and_then(|x| x.get(k)).and_then(Value::as_u64).unwrap_or(0);
+    let verdicts = serde_json::json!({ "runs": said("runs"), "issues": said("issues"), "broken": said("broken") });
+    serde_json::json!({ "score": score.round() as u64, "n": n, "version": version, "verdicts": verdicts })
 }
 
 /// Of the scores, the Steam Deck ones: id -> {score, n}.
@@ -741,7 +915,7 @@ pub async fn reports(http: &reqwest::Client, dir: &Path, id: &str, force: bool) 
         return Err(Error::Msg("That isn't a recomp.".into()));
     }
     let fresh = if force { 0 } else { COUNTS_FRESH };
-    cached(http, &format!("{}/api/pc.php?a=feedback&id={id}", base()), dir.join("cache/reports").join(format!("{id}.json")), fresh, crate::net::QUICK, true, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
+    cached(http, &reviews_url(&format!("pc.php?a=feedback&id={id}"), force), dir.join("cache/reports").join(format!("{id}.json")), fresh, crate::net::QUICK, true, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
 }
 
 /// How many people want a recomp: everyone who saved it (Add to Library, signed in) or is waiting for
@@ -1150,15 +1324,7 @@ pub fn own_download(repo: &str, url: &str, project_id: Option<u64>) -> bool {
 pub fn take_newer(cat: &mut Value, version: &str) {
     let Some(o) = cat.as_object_mut() else { return };
     let Some(groups) = o.remove("apps_min") else { return };
-    let mine = crate::boot::ver_key(version);
-    let mut add: Vec<Value> = vec![];
-    for g in groups.as_array().into_iter().flatten() {
-        let Some(min) = g.get("min").and_then(Value::as_str) else { continue };
-        if crate::boot::ver_key(min) > mine {
-            continue;
-        }
-        add.extend(g.get("apps").and_then(Value::as_array).into_iter().flatten().filter(|a| a.get("id").and_then(Value::as_str).is_some()).cloned());
-    }
+    let add: Vec<Value> = newer_apps(&groups, version).cloned().collect();
     if add.is_empty() {
         return;
     }
@@ -1172,6 +1338,25 @@ pub fn take_newer(cat: &mut Value, version: &str) {
             apps.push(a);
         }
     }
+}
+
+/// The entries in the groups of `apps_min` (`groups`) this launcher is new enough for.
+fn newer_apps<'a>(groups: &'a Value, version: &str) -> impl Iterator<Item = &'a Value> {
+    let mine = crate::boot::ver_key(version);
+    let fits = move |g: &&Value| g.get("min").and_then(Value::as_str).is_some_and(|min| crate::boot::ver_key(min) <= mine);
+    let usable = groups.as_array().into_iter().flatten().filter(fits);
+    let apps = usable.flat_map(|g| g.get("apps").and_then(Value::as_array).into_iter().flatten());
+    apps.filter(|a| a.get("id").and_then(Value::as_str).is_some())
+}
+
+/// One app's entry in the list as the site sends it, by id: the one `take_newer` would leave in
+/// the catalog, without changing or copying the list.
+pub fn app_in_list<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
+    if let Some(a) = app(list, id) {
+        return Some(a);
+    }
+    let mut newer = newer_apps(list.get("apps_min")?, env!("CARGO_PKG_VERSION"));
+    newer.find(|a| a.get("id").and_then(Value::as_str) == Some(id))
 }
 
 pub fn mark_hosts(cat: &mut Value) {
@@ -1350,6 +1535,101 @@ pub async fn releases_refresh(http: &reqwest::Client, dir: &Path, repo: &str) ->
     }
     let f = cached(http, &releases_url(repo), releases_file(dir, repo), 0, crate::net::QUICK, false, Value::is_array).await?;
     Ok(with_gitlab(Some(http), dir, repo, f).await)
+}
+
+/// Where a project answers for one release by its tag. None for GitLab and SourceForge: their
+/// releases come only through the site, which has no such question.
+fn release_url(repo: &str, tag: &str, github: &str) -> Option<String> {
+    let (api, owner, name) = match forgejo_parts(repo) {
+        Some((server, owner, name)) => (format!("https://{server}/api/v1"), owner, name),
+        None if site_only(repo) => return None,
+        None => {
+            let (owner, name) = repo.split_once('/')?;
+            (github.to_string(), owner, name)
+        }
+    };
+    let mut url = reqwest::Url::parse(&api).ok()?;
+    // As one part of the address each, so a tag with a "/" or a "#" in it stays the tag.
+    url.path_segments_mut().ok()?.pop_if_empty().extend(["repos", owner, name, "releases", "tags", tag]);
+    Some(url.into())
+}
+
+/// Asks a project for one release. None only when it answered that it isn't there (404): no
+/// connection, a limit or a server error says nothing about the release, so those are errors.
+async fn ask_release(http: &reqwest::Client, url: &str, wait: Duration, player: bool) -> Result<Option<Value>, Error> {
+    let rb = http.get(url).header("Accept", "application/json").timeout(wait);
+    let r = crate::net::send(rb, url, player).await?;
+    if r.status().as_u16() == 404 {
+        return Ok(None);
+    }
+    if !r.status().is_success() {
+        return Err(Error::Net(format!("{} answered {}", host_of(url).replace("api.github.com", "GitHub"), r.status().as_u16())));
+    }
+    let v: Value = r.json().await?;
+    if !v.get("tag_name").is_some_and(Value::is_string) {
+        return Err(Error::Net(format!("{} sent something unexpected", host_of(url))));
+    }
+    Ok(Some(v))
+}
+
+/// Where a release from `its` date belongs in a list that's newest first (`dates`): the update check
+/// reads what is newer from the order. Read as moments, because a server can write its own time zone.
+/// Last when its date can't be read.
+fn place_by_date<'a>(mut dates: impl ExactSizeIterator<Item = Option<&'a str>>, its: Option<&str>) -> usize {
+    let moment = |d: Option<&str>| chrono::DateTime::parse_from_rfc3339(d?).ok();
+    let last = dates.len();
+    let Some(its) = moment(its) else { return last };
+    dates.position(|d| moment(d).is_some_and(|d| d < its)).unwrap_or(last)
+}
+
+fn published(release: &Value) -> Option<&str> {
+    release.get("published_at").and_then(Value::as_str)
+}
+
+/// Puts a release in the project's list on disk too, so everything that reads that list (the Updates tab, the
+/// scan label, an update started by name) finds the release too. The list stays as old as it was.
+fn keep_release(dir: &Path, repo: &str, release: &Value) {
+    let file = releases_file(dir, repo);
+    let saved = std::fs::metadata(&file).and_then(|m| m.modified());
+    let Some(Value::Array(mut list)) = load(&file) else { return };
+    if list.iter().any(|r| r.get("tag_name") == release.get("tag_name")) {
+        return;
+    }
+    let at = place_by_date(list.iter().map(published), published(release));
+    list.insert(at, release.clone());
+    save(&file, &Value::Array(list));
+    if let (Ok(at), Ok(f)) = (saved, std::fs::OpenOptions::new().append(true).open(&file)) {
+        let _ = f.set_modified(at);
+    }
+}
+
+/// Whether the project has the release `tag`, and puts it in `rels` when that list lacks it: a list
+/// is only the newest 30, and the one the store let out can be older. Nothing is asked when it's
+/// there already. False only when the project says it has no such release. `offline`: `rels` is an
+/// old copy, because the site couldn't be reached.
+pub async fn find_release(http: &reqwest::Client, dir: &Path, repo: &str, rels: &mut Vec<Release>, tag: &str, offline: bool, player: bool) -> Result<bool, Error> {
+    find_release_at(http, dir, repo, rels, tag, offline, player, "https://api.github.com").await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn find_release_at(http: &reqwest::Client, dir: &Path, repo: &str, rels: &mut Vec<Release>, tag: &str, offline: bool, player: bool, github: &str) -> Result<bool, Error> {
+    if rels.iter().any(|r| !r.draft && crate::same_tag(&r.tag_name, tag)) {
+        return Ok(true);
+    }
+    let Some(url) = release_url(repo, tag, github) else {
+        // The site's list is all there is to go by, so only one it just gave counts.
+        return if offline { Err(Error::Net("The site couldn't be reached".into())) } else { Ok(false) };
+    };
+    let Some(found) = ask_release(http, &url, crate::net::QUICK, player).await? else { return Ok(false) };
+    let mut readable = Value::Array(vec![found.clone()]);
+    forgejo_assets(repo, &mut readable);
+    // Read before it's kept: one that can't be read would spoil the whole list on disk.
+    for r in serde_json::from_value::<Vec<Release>>(readable)? {
+        let at = place_by_date(rels.iter().map(|r| r.published_at.as_deref()), r.published_at.as_deref());
+        rels.insert(at, r);
+    }
+    keep_release(dir, repo, &found);
+    Ok(true)
 }
 
 /// The newest release to install: not a draft, and not a pre-release unless that's all there is.
@@ -1995,6 +2275,16 @@ mod tests {
         assert_eq!((v["apps"][0]["tag"].as_str(), v["apps"][0]["version"].as_str()), (Some("v1.9-android"), Some("1.9")));
         assert_eq!((v["apps"][1]["tag"].as_str(), v["apps"][1]["version"].as_str()), (Some("v1"), Some("1")));
         assert_eq!(v["apps_min"][0]["tag"], "c1");
+        // The APK's size, and the release's number when the APK's own version name is out of step.
+        let v = android_view(serde_json::json!({ "apps": [
+            { "id": "s", "tag": "v1.6", "version": "1.6", "size": "8 MB", "android_tag": "v1.6", "android_version": "0.1.0-spike", "android_size": "124 MB" },
+            { "id": "r", "tag": "nightly", "version": "2.1", "android_tag": "nightly", "android_version": "2.1" },
+            { "id": "n", "tag": "v3.0", "version": "3.0", "android_tag": "v3.0", "android_version": "" },
+            { "id": "p", "tag": "v3.0", "version": "3.0", "size": "40 MB" } ] }));
+        assert_eq!((v["apps"][0]["version"].as_str(), v["apps"][0]["size"].as_str()), (Some("1.6"), Some("124 MB")));
+        assert_eq!(v["apps"][1]["version"], "2.1");
+        assert_eq!(v["apps"][2]["version"], "3.0");
+        assert_eq!((v["apps"][3]["version"].as_str(), v["apps"][3]["size"].as_str()), (Some("3.0"), Some("40 MB")));
         // The APK the pattern names, never another file.
         let a = |n: &str| Asset { name: n.into(), size: 1, digest: None, browser_download_url: format!("https://x/{n}"), url: None };
         let files = [a("Game-1.9-windows.zip"), a("Game-1.9-arm64.apk"), a("Game-1.9-x86.apk")];
@@ -2007,6 +2297,102 @@ mod tests {
         assert_eq!(apk_mismatch(&read, "", ""), None);
         assert!(apk_mismatch(&read, "com.other", "ab12").is_some());
         assert!(apk_mismatch(&read, "com.dev.game", "ffff").is_some());
+        // No signer read: still turned down, and the note says why.
+        let unread = serde_json::json!({ "pkg": "com.dev.game", "sigs": "" });
+        assert_eq!(apk_mismatch(&unread, "com.dev.game", "ab12").as_deref(), Some("Android didn't say who signed the file, the list says ab12"));
+        assert_eq!(apk_mismatch(&unread, "com.dev.game", ""), None);
+    }
+
+    #[test]
+    fn android_games_this_phone_cant_run() {
+        let abis = vec!["arm64-v8a".to_string(), "armeabi-v7a".to_string()];
+        let game = |min: i64, made: Value| serde_json::json!({ "id": "g", "android_min_sdk": min, "android_abis": made });
+        // An app for Android 11 on an Android 10 phone (the Galaxy S9 report), and on Android 11.
+        assert_eq!(android_needs(&game(30, serde_json::json!(["arm64-v8a"])), 29, &abis), Some(serde_json::json!({ "android": "11" })));
+        assert_eq!(android_needs(&game(30, serde_json::json!(["arm64-v8a"])), 30, &abis), None);
+        // No native code, or code for one of the phone's processor types: fine. Only x86: not.
+        assert_eq!(android_needs(&game(24, serde_json::json!([])), 29, &abis), None);
+        assert_eq!(android_needs(&game(24, serde_json::json!(["armeabi-v7a"])), 29, &abis), None);
+        assert_eq!(android_needs(&game(24, serde_json::json!(["x86_64"])), 29, &abis), Some(serde_json::json!({ "abi": true })));
+        // Not known (an old list, or Android didn't say): nothing is held back.
+        assert_eq!(android_needs(&serde_json::json!({ "id": "g" }), 29, &abis), None);
+        assert_eq!(android_needs(&game(30, serde_json::json!(["x86_64"])), 0, &[]), None);
+        // Names players know.
+        assert_eq!((android_name(29), android_name(32), android_name(33), android_name(36), android_name(21)), ("10".into(), "12L".into(), "13".into(), "16".into(), "5.0".into()));
+        // Marked on the list, and taken off again once the phone can (an Android update).
+        let mut cat = serde_json::json!({ "apps": [game(30, serde_json::json!([])), game(21, serde_json::json!([]))], "apps_min": [game(31, serde_json::json!([]))] });
+        mark_fit(&mut cat, 29, &abis);
+        assert_eq!(cat["apps"][0]["android_needs"]["android"], "11");
+        assert!(cat["apps"][1].get("android_needs").is_none());
+        assert_eq!(cat["apps_min"][0]["android_needs"]["android"], "12");
+        mark_fit(&mut cat, 34, &abis);
+        assert!(cat["apps"][0].get("android_needs").is_none());
+    }
+
+    fn site_scores(game: Value) -> Value {
+        serde_json::json!({ "ok": true, "pc": { "g": game } })
+    }
+
+    #[test]
+    fn shown_score_is_from_the_reports_the_site_says() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 90, "score_n": 21, "score_version": "1.2", "score_verdicts": { "runs": 16, "issues": 5, "broken": 0 }, "all": 93, "n": 170, "verdicts": { "runs": 148, "issues": 21, "broken": 1 }, "cur": { "version": "1.2", "score": 90, "n": 21, "verdicts": { "runs": 16, "issues": 5, "broken": 0 } } })));
+        assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(90), Some(21), Some("1.2")));
+        assert_eq!(s["g"]["verdicts"], serde_json::json!({ "runs": 16, "issues": 5, "broken": 0 }));
+        assert_eq!((s["g"]["all"]["score"].as_u64(), s["g"]["all"]["n"].as_u64()), (Some(93), Some(170)));
+        assert_eq!(s["g"]["cur"]["n"].as_u64(), Some(21));
+    }
+
+    #[test]
+    fn shown_score_is_every_versions_when_the_site_says_so() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 93, "score_n": 6, "score_version": "", "all": 93, "n": 6, "verdicts": { "runs": 6 }, "cur": { "version": "0.0.9", "score": 95, "n": 1, "verdicts": { "runs": 1 } } })));
+        assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(93), Some(6), Some("")));
+        assert_eq!(s["g"]["cur"]["n"].as_u64(), Some(1));
+    }
+
+    #[test]
+    fn shown_score_from_a_site_before_score_n_has_every_report_and_no_version() {
+        // The launcher doesn't pick between every version's and the release's: the site does.
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 90, "all": 93, "n": 170, "verdicts": { "runs": 148, "issues": 21, "broken": 1 }, "cur": { "version": "1.2", "score": 90, "n": 21 } })));
+        assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(90), Some(170), Some("")));
+        assert_eq!(s["g"]["verdicts"], serde_json::json!({ "runs": 148, "issues": 21, "broken": 1 }));
+    }
+
+    #[test]
+    fn plays_great_is_80_or_more_from_5_reviews_or_more() {
+        let great = |score: u64, n: u64| shown_scores(&site_scores(serde_json::json!({ "score": score, "n": n })))["g"]["great"].clone();
+        assert_eq!(great(85, 5), true);
+        assert_eq!(great(80, 50), true);
+        assert_eq!(great(95, 4), false);
+        assert_eq!(great(79, 50), false);
+    }
+
+    #[test]
+    fn plays_great_goes_by_the_reviews_the_score_is_from() {
+        // 170 reviews in all, but the score is from 4 on the release out now.
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 90, "score_n": 4, "score_version": "1.2", "n": 170 })));
+        assert_eq!(s["g"]["great"], false);
+    }
+
+    #[test]
+    fn every_versions_score_is_the_shown_one_when_all_is_missing() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 88, "all": null, "n": 9 })));
+        assert_eq!((s["g"]["all"]["score"].as_u64(), s["g"]["all"]["n"].as_u64()), (Some(88), Some(9)));
+    }
+
+    #[test]
+    fn a_recomp_without_a_score_or_reports_has_none() {
+        let s = shown_scores(&serde_json::json!({ "ok": true, "pc": { "a": { "score": null, "n": 0 }, "b": { "score": 70, "n": 0 }, "c": { "n": 4 } } }));
+        assert_eq!(s, serde_json::json!({}));
+    }
+
+    #[test]
+    fn shown_score_trend_is_the_sites_word_only() {
+        let word = |game: Value| shown_scores(&site_scores(game))["g"]["trend"].clone();
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend_word": "worse", "trend": 5 })), "worse");
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend_word": "better" })), "better");
+        // Before the site sends the word, its number says nothing.
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend": -12 })), Value::Null);
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend_word": "sideways" })), Value::Null);
     }
 
     #[test]
@@ -2055,6 +2441,266 @@ mod tests {
         assert_eq!(latest(&[r("v3", false, true), r("v2", true, false), r("v1", false, false)]).unwrap().tag_name, "v1");
         assert_eq!(latest(&[r("v2", true, false)]).unwrap().tag_name, "v2");
         assert!(latest(&[r("v2", false, true)]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod slow_list_tests {
+    //! The list on a slow connection: read for as long as it keeps coming, given up when it stops.
+    use super::*;
+    use serde_json::json;
+    use std::io::{Read, Write};
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    const CHILD: &str = "RL_TEST_SLOW_LIST";
+
+    /// Runs the test by itself in a new process; true when it ran there and passed. What these tests
+    /// change is the whole process's: the site's rest, the list's turn and RL_API.
+    fn isolated(name: &str) -> bool {
+        if std::env::var(CHILD).as_deref() == Ok(name) {
+            return false;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("catalog::slow_list_tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .output()
+            .unwrap();
+        let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{said}");
+        // A name that matched no test would pass without running anything.
+        assert!(said.contains("1 passed"), "{said}");
+        true
+    }
+
+    /// A list of `n` games, the way the site sends it.
+    fn list(n: usize) -> String {
+        let apps: Vec<Value> = (0..n).map(|i| json!({"id": format!("game-{i}"), "name": format!("Game {i}")})).collect();
+        json!({ "apps": apps }).to_string()
+    }
+
+    /// A site on this PC that sends `body` in `parts` pieces, `gap` apart. With `stop`, it sends only
+    /// that many pieces and then nothing, with the connection held open. Counts what it was asked.
+    fn slow_site(body: String, parts: usize, gap: Duration, stop: Option<usize>) -> (String, Arc<AtomicUsize>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = asked.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten().take(4) {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let body = body.clone();
+                std::thread::spawn(move || answer_slowly(c, &body, parts, gap, stop));
+            }
+        });
+        (site, asked)
+    }
+
+    fn answer_slowly(mut c: std::net::TcpStream, body: &str, parts: usize, gap: Duration, stop: Option<usize>) {
+        let mut request = [0u8; 4096];
+        let _ = c.read(&mut request);
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        if c.write_all(head.as_bytes()).is_err() {
+            return;
+        }
+        let size = body.len().div_ceil(parts);
+        for (i, piece) in body.as_bytes().chunks(size).enumerate() {
+            if stop == Some(i) {
+                std::thread::sleep(Duration::from_secs(10));
+                return;
+            }
+            std::thread::sleep(gap);
+            if c.write_all(piece).is_err() {
+                return;
+            }
+        }
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn client() -> reqwest::Client {
+        reqwest::Client::builder().no_proxy().build().unwrap()
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    #[test]
+    fn a_list_still_coming_is_read_to_the_end() {
+        // Fifteen pieces 200 ms apart: the whole of it takes three times as long as the answer has to
+        // begin, and it never goes quiet for that long, so all of it is read.
+        let (site, _) = slow_site(list(3000), 15, Duration::from_millis(200), None);
+        let dir = temp("slow-list");
+        let url = format!("{site}/pc-catalog.json");
+        let f = runtime().block_on(cached(&client(), &url, dir.join("list.json"), 0, Duration::from_secs(1), true, list_ok)).unwrap();
+        assert!(!f.offline);
+        assert_eq!(f.data["apps"].as_array().map(Vec::len), Some(3000));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_list_that_stops_coming_is_given_up() {
+        if isolated("a_list_that_stops_coming_is_given_up") {
+            return;
+        }
+        // Half of it, then nothing: given up once it's been quiet for as long as it had to begin.
+        let (site, _) = slow_site(list(3000), 10, Duration::from_millis(50), Some(5));
+        let dir = temp("stopped-list");
+        let file = dir.join("list.json");
+        save(&file, &json!({"apps": [{"id": "kept"}]}));
+        let url = format!("{site}/pc-catalog.json");
+        let started = Instant::now();
+        let f = runtime().block_on(cached(&client(), &url, file, 0, Duration::from_secs(1), true, list_ok)).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        // The copy on disk, and the site rests a while, as after any trouble.
+        assert!(f.offline);
+        assert_eq!(f.data["apps"][0]["id"], "kept");
+        assert!(crate::net::wait_left(&url) > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_answer_that_never_begins_is_given_up_in_time() {
+        if isolated("an_answer_that_never_begins_is_given_up_in_time") {
+            return;
+        }
+        // A site that takes the connection and says nothing. The whole answer may take minutes
+        // while it comes, but it has to begin within its wait.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let held: Vec<_> = l.incoming().flatten().take(1).collect();
+            std::thread::sleep(Duration::from_secs(10));
+            drop(held);
+        });
+        let dir = temp("silent-list");
+        let started = Instant::now();
+        let got = runtime().block_on(cached(&client(), &format!("{site}/pc-catalog.json"), dir.join("list.json"), 0, Duration::from_secs(1), true, list_ok));
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        let Err(Error::Net(msg)) = got else { panic!("expected a network error, got {:?}", got.map(|f| f.data)) };
+        assert!(msg.contains("took too long"), "{msg}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A site on this PC that answers every review call, and says which addresses were asked for.
+    fn review_site() -> (String, std::sync::mpsc::Receiver<String>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        let (tell, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut request = [0u8; 4096];
+                let n = c.read(&mut request).unwrap_or(0);
+                let address = String::from_utf8_lossy(&request[..n]).split(' ').nth(1).unwrap_or("").to_string();
+                let _ = tell.send(address);
+                let body = r#"{"counts":{},"pc":{}}"#;
+                let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (site, asked)
+    }
+
+    async fn ask_reviews(dir: &Path, force: bool) {
+        let http = client();
+        report_counts(&http, dir, force).await.unwrap();
+        play_scores(&http, dir, force).await.unwrap();
+        reports(&http, dir, "zelda", force).await.unwrap();
+    }
+
+    const REVIEW_CALLS: [&str; 3] = ["/api/pc.php?a=counts", "/api/play.php?a=scores", "/api/pc.php?a=feedback&id=zelda"];
+
+    #[test]
+    fn a_normal_ask_for_reviews_keeps_the_plain_address() {
+        if isolated("a_normal_ask_for_reviews_keeps_the_plain_address") {
+            return;
+        }
+        let (site, asked) = review_site();
+        std::env::set_var("RL_API", &site);
+        let dir = temp("reviews-plain");
+        runtime().block_on(ask_reviews(&dir, false));
+        assert_eq!(asked.try_iter().collect::<Vec<_>>(), REVIEW_CALLS);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_forced_ask_for_reviews_gets_past_cloudflare() {
+        if isolated("a_forced_ask_for_reviews_gets_past_cloudflare") {
+            return;
+        }
+        let (site, asked) = review_site();
+        std::env::set_var("RL_API", &site);
+        let dir = temp("reviews-forced");
+        runtime().block_on(ask_reviews(&dir, true));
+        let asked: Vec<String> = asked.try_iter().collect();
+        assert_eq!(asked.len(), REVIEW_CALLS.len());
+        for (address, plain) in asked.iter().zip(REVIEW_CALLS) {
+            let fresh = address.strip_prefix(&format!("{plain}&fresh=")).unwrap_or_else(|| panic!("{address}"));
+            assert!(fresh.parse::<u64>().is_ok(), "{address}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn forced_asks_for_reviews_use_the_same_files() {
+        if isolated("forced_asks_for_reviews_use_the_same_files") {
+            return;
+        }
+        let (site, _asked) = review_site();
+        std::env::set_var("RL_API", &site);
+        let dir = temp("reviews-files");
+        runtime().block_on(ask_reviews(&dir, true));
+        runtime().block_on(ask_reviews(&dir, true));
+        assert!(dir.join("cache/pc-counts.json").is_file());
+        assert!(dir.join("cache/play-scores.json").is_file());
+        assert_eq!(std::fs::read_dir(dir.join("cache")).unwrap().count(), 3);
+        assert_eq!(std::fs::read_dir(dir.join("cache/reports")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_forced_ask_that_fails_leaves_the_old_copy_its_age() {
+        if isolated("a_forced_ask_that_fails_leaves_the_old_copy_its_age") {
+            return;
+        }
+        // Nothing listens there any more, so the site can't be reached.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        std::env::set_var("RL_API", format!("http://{}", l.local_addr().unwrap()));
+        drop(l);
+        let dir = temp("reviews-failed");
+        let file = dir.join("cache/play-scores.json");
+        save(&file, &json!({"pc": {"zelda": {"score": 72}}}));
+        let two_hours_ago = SystemTime::now() - Duration::from_secs(7200);
+        std::fs::OpenOptions::new().append(true).open(&file).unwrap().set_modified(two_hours_ago).unwrap();
+        let f = runtime().block_on(play_scores(&client(), &dir, true)).unwrap();
+        assert!(f.offline);
+        assert_eq!(f.data["pc"]["zelda"]["score"], 72);
+        // Still past its hour, so the next normal ask goes to the site.
+        assert!(age_of(&file).unwrap() >= 7200);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_asks_at_once_download_the_list_once() {
+        if isolated("two_asks_at_once_download_the_list_once") {
+            return;
+        }
+        // A new PC with no list yet: the window and something else both want it as it opens.
+        let (site, asked) = slow_site(list(500), 4, Duration::from_millis(100), None);
+        std::env::set_var("RL_API", &site);
+        let dir = temp("list-once");
+        let http = client();
+        let (a, b) = runtime().block_on(async { tokio::join!(catalog(&http, &dir, false), catalog(&http, &dir, false)) });
+        assert_eq!(a.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
+        assert_eq!(b.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -2139,5 +2785,212 @@ mod project_status_tests {
             assert_eq!(serde_json::to_value(f).unwrap()["archived"], want);
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod named_release_tests {
+    //! The release the store let out, asked for by its tag when a project's list lacks it.
+    use super::*;
+    use serde_json::json;
+    use std::io::{Read, Write};
+
+    const CHILD: &str = "RL_TEST_NAMED_RELEASE";
+    const REPO: &str = "owner/game";
+
+    /// Runs the test by itself in a new process; true when it ran there and passed. A server error
+    /// puts this PC's own address to rest for the whole process, the other tests' servers too.
+    fn isolated(name: &str) -> bool {
+        if std::env::var(CHILD).as_deref() == Ok(name) {
+            return false;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("catalog::named_release_tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .output()
+            .unwrap();
+        let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        true
+    }
+
+    /// Answers one request, and gives back its first line.
+    fn answers(status: u16, body: Value) -> (String, std::thread::JoinHandle<String>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let api = format!("http://{}", l.local_addr().unwrap());
+        let asked = std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = c.read(&mut buf).unwrap_or(0);
+            let body = body.to_string();
+            let _ = write!(c, "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string()
+        });
+        (api, asked)
+    }
+
+    /// An address nothing listens on: a request to it can only fail.
+    fn nobody() -> String {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", l.local_addr().unwrap())
+    }
+
+    fn list(tags: &[(&str, &str)]) -> Vec<Release> {
+        tags.iter().map(|(tag, day)| serde_json::from_value(json!({ "tag_name": tag, "published_at": format!("{day}T00:00:00Z") })).unwrap()).collect()
+    }
+
+    async fn find(api: &str, rels: &mut Vec<Release>, tag: &str) -> Result<bool, Error> {
+        find_release_at(&reqwest::Client::new(), Path::new("no-such-folder"), REPO, rels, tag, false, true, api).await
+    }
+
+    #[tokio::test]
+    async fn a_release_in_the_list_is_not_asked_for() {
+        let mut rels = list(&[("v2.2.0", "2026-12-02"), ("v2.1.0", "2026-12-01")]);
+        assert!(find(&nobody(), &mut rels, "v2.1.0").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_tag_that_only_lacks_the_v_is_not_asked_for() {
+        let mut rels = list(&[("v1.0", "2026-12-01")]);
+        assert!(find(&nobody(), &mut rels, "1.0").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_release_older_than_the_list_is_fetched_by_its_tag() {
+        let (api, asked) = answers(200, json!({ "tag_name": "v0.7.6", "published_at": "2026-10-01T00:00:00Z", "assets": [{ "name": "Game.zip", "browser_download_url": "https://github.com/owner/game/x", "size": 1 }] }));
+        let mut rels = list(&[("v0.9", "2026-12-02"), ("v0.8", "2026-12-01")]);
+        assert!(find(&api, &mut rels, "v0.7.6").await.unwrap());
+        assert!(asked.join().unwrap().starts_with("GET /repos/owner/game/releases/tags/v0.7.6 "));
+        let tags: Vec<&str> = rels.iter().map(|r| r.tag_name.as_str()).collect();
+        assert_eq!(tags, ["v0.9", "v0.8", "v0.7.6"]);
+        assert_eq!(rels[2].assets[0].name, "Game.zip");
+    }
+
+    #[tokio::test]
+    async fn a_release_fetched_by_its_tag_stays_in_the_list_on_disk_which_gets_no_younger() {
+        let dir = std::env::temp_dir().join(format!("rl-named-release-{}", std::process::id()));
+        let file = releases_file(&dir, REPO);
+        save(&file, &json!([{ "tag_name": "v0.9", "published_at": "2026-12-02T00:00:00Z" }]));
+        let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+        std::fs::File::options().append(true).open(&file).unwrap().set_modified(hour_ago).unwrap();
+        let (api, asked) = answers(200, json!({ "tag_name": "v0.7.6", "published_at": "2026-10-01T00:00:00Z" }));
+        let mut rels = list(&[("v0.9", "2026-12-02")]);
+        find_release_at(&reqwest::Client::new(), &dir, REPO, &mut rels, "v0.7.6", false, true, &api).await.unwrap();
+        asked.join().unwrap();
+        let kept = releases_on_disk(&dir, REPO).unwrap();
+        assert_eq!(kept.data[1]["tag_name"], "v0.7.6");
+        assert!(kept.age >= 3600, "{}", kept.age);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_release_the_project_answers_404_for_is_gone() {
+        let (api, asked) = answers(404, json!({ "message": "Not Found" }));
+        let mut rels = list(&[("v2.2.0", "2026-12-02")]);
+        assert!(!find(&api, &mut rels, "v2.1.0").await.unwrap());
+        asked.join().unwrap();
+        assert_eq!(rels.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_release_that_cant_be_read_isnt_kept() {
+        let dir = std::env::temp_dir().join(format!("rl-unreadable-release-{}", std::process::id()));
+        save(&releases_file(&dir, REPO), &json!([{ "tag_name": "v0.9" }]));
+        let (api, asked) = answers(200, json!({ "tag_name": "v0.7.6", "assets": null }));
+        let mut rels = list(&[("v0.9", "2026-12-02")]);
+        let found = find_release_at(&reqwest::Client::new(), &dir, REPO, &mut rels, "v0.7.6", false, true, &api).await;
+        asked.join().unwrap();
+        assert!(found.is_err());
+        assert_eq!(rels.len(), 1);
+        assert_eq!(releases_on_disk(&dir, REPO).unwrap().data.as_array().unwrap().len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_release_is_placed_by_its_moment_whatever_its_time_zone() {
+        let list = [Some("2026-11-19T01:00:00Z"), Some("2026-11-18T01:00:00Z")];
+        // 00:18 in UTC: older than the first, newer than the second.
+        assert_eq!(place_by_date(list.into_iter(), Some("2026-11-19T02:18:27+02:00")), 1);
+    }
+
+    #[test]
+    fn a_release_without_a_date_goes_last() {
+        assert_eq!(place_by_date([Some("2026-11-19T01:00:00Z"), None].into_iter(), None), 2);
+    }
+
+    // The website's mark for a project that moved, with nothing of the new one let out.
+    #[tokio::test]
+    async fn a_moved_tag_is_asked_for_like_any_other_and_is_gone() {
+        let (api, asked) = answers(404, json!({ "message": "Not Found" }));
+        let mut rels = list(&[("v0.2.21", "2026-12-02"), ("v0.2.16", "2026-12-01")]);
+        assert!(!find(&api, &mut rels, "moved:v0.2.16").await.unwrap());
+        assert!(asked.join().unwrap().contains("/releases/tags/moved:v0.2.16 "));
+    }
+
+    /// What asking says when the project answers `status`: an error, never "gone".
+    fn an_error_for(name: &str, status: u16) {
+        if isolated(name) {
+            return;
+        }
+        let (api, asked) = answers(status, json!({ "message": "no" }));
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let e = rt.block_on(find(&api, &mut list(&[("v2.2.0", "2026-12-02")]), "v2.1.0")).unwrap_err();
+        asked.join().unwrap();
+        assert!(e.to_string().ends_with(&format!("answered {status}")), "{e}");
+    }
+
+    #[test]
+    fn a_refusal_is_not_gone() {
+        an_error_for("a_refusal_is_not_gone", 403);
+    }
+
+    #[test]
+    fn a_rate_limit_is_not_gone() {
+        an_error_for("a_rate_limit_is_not_gone", 429);
+    }
+
+    #[test]
+    fn a_server_error_is_not_gone() {
+        an_error_for("a_server_error_is_not_gone", 500);
+    }
+
+    #[test]
+    fn no_connection_is_not_gone() {
+        if isolated("no_connection_is_not_gone") {
+            return;
+        }
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let e = rt.block_on(find(&nobody(), &mut list(&[("v2.2.0", "2026-12-02")]), "v2.1.0")).unwrap_err();
+        assert!(matches!(e, Error::Net(_)), "{e}");
+    }
+
+    #[test]
+    fn a_project_that_takes_too_long_is_not_gone() {
+        if isolated("a_project_that_takes_too_long_is_not_gone") {
+            return;
+        }
+        // Takes the connection and never answers.
+        let quiet = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", quiet.local_addr().unwrap());
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let e = rt.block_on(ask_release(&reqwest::Client::new(), &url, Duration::from_millis(300), true)).unwrap_err();
+        assert!(e.to_string().contains("took too long"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn a_project_read_through_the_site_is_not_gone_while_the_site_cant_be_reached() {
+        let http = reqwest::Client::new();
+        let mut rels = list(&[("v2", "2026-12-02")]);
+        assert!(find_release(&http, Path::new("d"), "gitlab:group/game", &mut rels, "v1", true, true).await.is_err());
+        assert!(!find_release(&http, Path::new("d"), "gitlab:group/game", &mut rels, "v1", false, true).await.unwrap());
+    }
+
+    #[test]
+    fn a_release_is_asked_of_its_own_project() {
+        let gh = "https://api.github.com";
+        assert_eq!(release_url(REPO, "v1", gh).unwrap(), "https://api.github.com/repos/owner/game/releases/tags/v1");
+        assert_eq!(release_url("forgejo:git.example.dev/Studio/Hopper", "v1", gh).unwrap(), "https://git.example.dev/api/v1/repos/Studio/Hopper/releases/tags/v1");
+        assert_eq!(release_url(REPO, "pc/v1#2", gh).unwrap(), "https://api.github.com/repos/owner/game/releases/tags/pc%2Fv1%232");
+        assert_eq!(release_url("gitlab:group/game", "v1", gh), None);
     }
 }

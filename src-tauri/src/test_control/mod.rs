@@ -11,7 +11,8 @@
 //!   (see http.rs);
 //! - the window shows a "Test control on" mark, and the trail says it started.
 //!
-//! The window's side is bridge.js, put in the page once it's ready. See docs/TEST-CONTROL.md.
+//! The window's side is bridge.js, put in the page once it's ready, and early.js, put in before the
+//! page's own scripts so errors while they first run are kept too. See docs/TEST-CONTROL.md.
 
 mod http;
 mod mcp;
@@ -105,6 +106,19 @@ fn hand_on(a: &Asked, c: &mut std::process::Command) {
     if let Some(p) = &a.port {
         c.env(ENV_PORT, p);
     }
+}
+
+/// Keeps errors from the page's first moments (early.js), before any of its own scripts run: the
+/// bridge only comes once the page is ready. None when test control is off, so players' windows
+/// get nothing. Added to the builder before the window is made.
+pub fn early_plugin() -> Option<tauri::plugin::TauriPlugin<tauri::Wry>> {
+    on_at_start().then(|| tauri::plugin::Builder::new("test-control-early").js_init_script(include_str!("early.js").to_string()).build())
+}
+
+/// Whether the launcher was started with test control asked for in a way it can use.
+fn on_at_start() -> bool {
+    let a = asked().clone();
+    matches!(wanted(a.token, a.port), Ok(Some(_)))
 }
 
 /// What a request's handling needs.

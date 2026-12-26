@@ -260,8 +260,10 @@ fn capture_window_state(
             let position = window
                 .outer_position()
                 .map_err(|e| format!("Couldn't read the launcher position: {e}"))?;
+            // Capture inner_size rather than outer_size so set_size restores the same client area
+            // instead of growing the window by its frame and title bar after leaving Big Picture.
             let size = window
-                .outer_size()
+                .inner_size()
                 .map_err(|e| format!("Couldn't read the launcher size: {e}"))?;
             (position.x, position.y, size.width, size.height)
         };
