@@ -984,6 +984,14 @@
     if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
     return `<button type="button" class="ph-btn pri" disabled>${esc(noBuildText(a))}</button>`;
   }
+  // Under Install: the project has ended, is on hold or is finished. As in Big Picture: a phone has
+  // no tooltips for a pill to explain itself in either.
+  const STATE_IC = { ended: 'warn', paused: 'soon', complete: 'check' };
+  function stateBox(a) {
+    const ps = projectState(a);
+    if (!ps || ps.kind === 'quiet') return '';
+    return `<div class="ph-panel ph-note ph-state ${ps.kind}" role="note"><span class="ib">${ic(STATE_IC[ps.kind], 's')}</span><span class="ph-col ph-grow"><b>${esc(t(STATE_PILL[ps.kind]))}</b><small dir="auto">${esc(ps.note)}</small></span></div>`;
+  }
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;
     const stats = [
@@ -1006,6 +1014,7 @@
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
+        ${stateBox(a)}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
         ${playBox(a)}
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
@@ -3210,7 +3219,7 @@
     const score = s ? `<span class="ph-bpscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
     return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
       <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
-      ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;
+      ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}${full ? stateBox(a) : ''}</div>`;
   }
   function bpSide(a) {
     const facts = [[t('Console'), consoleWords(a), consoleHTML(a)], [t('Developer'), devName(a)], [t('Version'), a.version ? String(verText(a.version)) : ''], [t('Size'), sizeOf(a)], [t('Players'), Number(a.players) > 0 ? fmtN(Number(a.players)) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Latest Release'), a.released ? date(a.released) : ''], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : '']].filter(([, v]) => v);
