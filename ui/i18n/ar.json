@@ -4315,5 +4315,7 @@
  "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…",
  "Update Plugins Automatically": "تحديث الإضافات تلقائيًا",
  "New versions install on their own. One that asks to do more waits for you.": "تُثبَّت الإصدارات الجديدة من تلقاء نفسها. الإصدار الذي يطلب أن يفعل أكثر ينتظرك.",
- "This version isn't available right now. Try again later.": "هذا الإصدار غير متاح حاليًا. حاول لاحقًا."
+ "This version isn't available right now. Try again later.": "هذا الإصدار غير متاح حاليًا. حاول لاحقًا.",
+ "Size not known": "الحجم غير معروف",
+ "{size} or more": "{size} أو أكثر"
 }
