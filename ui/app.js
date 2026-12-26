@@ -70,6 +70,9 @@ const sharpOf = (u, css) => { const px = Math.ceil((Number(css) || 400) * Math.m
 // is exact on a normal screen and a sixth of the pixels of the 400 one; high-DPI screens keep 400.
 const tileThumb = () => (devicePixelRatio || 1) > 1.1 ? 400 : 160;
 // Pictures come through the launcher's disk cache, so they show at once and work offline.
+// An achievement's own icon (ach-icons.js): a built-in one, or a picture uploaded on the website
+// through the picture cache. '' when it has none, so the caller keeps its star.
+const achIcon = (icon, size, locked) => (icon && window.RLAchIcons && window.RLAchIcons.parse(icon) ? window.RLAchIcons.html(icon, { size, locked, src: (p) => media(p) }) : '');
 const media = (u) => { if (u && String(u).startsWith('local:')) return fileSrc(String(u).slice(6)); const w = webUrl(u); return !w || w.startsWith('data:') || !T.core.convertFileSrc ? w : T.core.convertFileSrc(w, 'rlimg'); };
 // A picture a mod store's plugin named: its address was checked against the plugin's sites
 // (stores.js storeUrl), so the core takes it from there and follows no redirect (?stay, lib.rs).
