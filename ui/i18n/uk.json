@@ -2262,7 +2262,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Гра запустилася без ваших файлів гри. Налаштуйте копію гри один раз, і далі вона їх знаходитиме.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Гра запустилася без ваших файлів гри: їх немає там, звідки вона їх читає. Куди їх покласти, написано в інструкції розробника.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "У цьому ПК дві відеокарти, і гра могла запуститися на повільнішій. Натисніть «Використовувати швидшу відеокарту», і Windows запускатиме її на швидшій; якщо вона все одно не запуститься, оновіть драйвери відеокарт.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Програма показала, як нею користуватися, і закрилася. Зазвичай це один з інструментів гри, а не сама гра. Виберіть програму, яка запускає гру.",
  "Set Up Your Game Copy": "Налаштувати копію гри",
  "Use the Faster Graphics Card": "Використовувати швидшу відеокарту",
  "I Closed It Myself": "Я закрив її сам",

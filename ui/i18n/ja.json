@@ -2262,7 +2262,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "ゲームファイルなしで起動しました。ゲームのコピーを一度セットアップすれば、次からは自動で見つかります。",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "ゲームファイルなしで起動しました。読み込む場所にファイルがありません。置き場所は開発者の説明に書かれています。",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "この PC にはグラフィックカードが 2 枚あり、遅いほうで起動した可能性があります。「速いグラフィックカードを使う」を選ぶと、Windows は速いほうで起動します。それでも起動しない場合は、グラフィックドライバーを更新してください。",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "使い方を表示して終了しました。たいていはゲーム本体ではなく、ゲームのツールのひとつです。ゲームを起動するプログラムを選んでください。",
  "Set Up Your Game Copy": "ゲームのコピーをセットアップ",
  "Use the Faster Graphics Card": "速いグラフィックカードを使う",
  "I Closed It Myself": "自分で閉じました",

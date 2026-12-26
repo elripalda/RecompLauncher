@@ -2262,7 +2262,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Trò chơi đã khởi động mà không có tệp trò chơi của bạn. Thiết lập bản sao trò chơi một lần, sau đó nó sẽ tự tìm thấy.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Trò chơi đã khởi động mà không có tệp trò chơi của bạn: chúng không ở chỗ nó đọc. Hướng dẫn của nhà phát triển cho biết cần đặt ở đâu.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "PC này có hai card đồ họa và trò chơi có thể đã chạy trên card chậm hơn. Chọn Dùng card đồ họa nhanh hơn để Windows chạy nó trên card nhanh hơn; nếu vẫn không chạy, hãy cập nhật driver đồ họa.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Nó hiện cách dùng rồi dừng. Đó thường là một công cụ của trò chơi, không phải trò chơi. Hãy chọn chương trình khởi động trò chơi.",
  "Set Up Your Game Copy": "Thiết lập bản sao trò chơi",
  "Use the Faster Graphics Card": "Dùng card đồ họa nhanh hơn",
  "I Closed It Myself": "Tôi tự đóng",

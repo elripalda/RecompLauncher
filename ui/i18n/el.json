@@ -1220,7 +1220,6 @@
  "It needs to know where your game files are. Pick the folder with your copy of the game and it starts from there next time.": "Πρέπει να ξέρει πού είναι τα αρχεία του παιχνιδιού σου. Διάλεξε τον φάκελο με το αντίγραφο του παιχνιδιού σου και θα ξεκινά από εκεί την επόμενη φορά.",
  "It needs {files}, which it makes itself from your copy of the game. Set up your game copy (or run its setup), then play again.": "Χρειάζεται το {files}, που το φτιάχνει μόνο του από το αντίγραφο του παιχνιδιού σου. Ρύθμισε το αντίγραφο του παιχνιδιού σου (ή τρέξε τη ρύθμισή του) και μετά παίξε ξανά.",
  "It needs {file}, which isn't on this PC. Install it with your system's package manager, then play again.": "Χρειάζεται το {file}, που δεν υπάρχει σε αυτό το PC. Εγκατάστησέ το με τον διαχειριστή πακέτων του συστήματός σου και μετά παίξε ξανά.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Τύπωσε πώς χρησιμοποιείται και σταμάτησε. Αυτό συνήθως είναι ένα από τα εργαλεία του παιχνιδιού, όχι το παιχνίδι. Διάλεξε το πρόγραμμα που ξεκινά το παιχνίδι.",
  "It runs a command that isn't installed on this PC. Its developer's instructions say what to install first.": "Τρέχει μια εντολή που δεν είναι εγκατεστημένη σε αυτό το PC. Οι οδηγίες του developer του λένε τι να εγκαταστήσεις πρώτα.",
  "It says something it needs is missing": "Λέει ότι λείπει κάτι που χρειάζεται",
  "It says your game files aren't the right ones": "Λέει ότι τα αρχεία του παιχνιδιού σου δεν είναι τα σωστά",

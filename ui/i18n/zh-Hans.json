@@ -2262,7 +2262,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "它在没有你的游戏文件的情况下启动了。设置一次你的游戏副本，之后它就能自己找到。",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "它在没有你的游戏文件的情况下启动了：文件不在它读取的位置。开发者的说明里写了文件该放在哪里。",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "这台电脑有两块显卡，它可能是在较慢的那块上启动的。选择“使用更快的显卡”，Windows 就会在更快的显卡上启动它；如果仍无法启动，请更新显卡驱动。",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "它显示了用法后就退出了。这通常是游戏的某个工具，而不是游戏本身。请选择启动游戏的程序。",
  "Set Up Your Game Copy": "设置你的游戏副本",
  "Use the Faster Graphics Card": "使用更快的显卡",
  "I Closed It Myself": "是我自己关的",
