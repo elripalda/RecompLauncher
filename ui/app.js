@@ -135,6 +135,20 @@ const isServer = (a) => !!(a && a.server);
 const isMulti = (a) => !!(a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x))));
 // A game's tags (Widescreen, 60 FPS, Online…), as the site lists them. They stay in English.
 const tagsOf = (a) => (a && Array.isArray(a.tags) ? a.tags.filter((x) => typeof x === 'string' && x.trim()) : []);
+// The store spells some in more than one way (Ray Tracing, Ray tracing). A list that comes in gets
+// each in its most used spelling, so a tag is one tag with all its games on every screen.
+function spellTagsAlike(apps) {
+  const used = new Map(), best = new Map(), shown = new Map();
+  for (const a of apps) for (const tg of tagsOf(a)) used.set(tg, (used.get(tg) || 0) + 1);
+  // The most used first. Of two used as often, the one with capitals.
+  const spellings = [...used.keys()].sort().sort((x, y) => used.get(y) - used.get(x));
+  for (const tg of spellings) {
+    const key = fold(tg).replace(/[\s-]/g, '');
+    if (!best.has(key)) best.set(key, tg);
+    shown.set(tg, best.get(key));
+  }
+  for (const a of apps) if (a.tags) a.tags = uniq(tagsOf(a).map((tg) => shown.get(tg)));
+}
 // Where the facts about the original game came from, for the line under them: LaunchBox's
 // database when the store got them there (src "launchbox"), else IGDB's page for the game.
 // -> { label, url } or null when there's nothing to credit.
@@ -7968,6 +7982,7 @@ async function loadCatalog(force, asked) {
     const r = await (asked || invoke('get_catalog', { force: !!force }));
     const was = S.cat;
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
+    spellTagsAlike(S.cat.apps);
     if (anotherList(was, S.cat)) forgetNoMods();
     S.offline = !!r.offline;
     S.listGate = '';
