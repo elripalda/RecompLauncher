@@ -1764,7 +1764,7 @@
       .filter((a) => !org || onConsole(a, org))
       .filter((a) => !TV.dtag || tagsOf(a).includes(TV.dtag))
       .filter((a) => showOk(a, TV.dshow) && (!TV.dgreat || playsGreat(a)) && (!TV.ddeck || !onHandheld() || greatOnDeck(a)) && runsFits(a, runsNow()))
-      .filter((a) => !q || window.sMatch(`${shownName(a)} ${recompName(a)} ${a.game || ''} ${a.parentName || ''} ${a.author || ''} ${tagsOf(a).join(' ')}`, q))
+      .filter((a) => !q || window.sMatch(searchText(a), q))
       .filter((a) => (ended ? isEnded(a) : !TV.dended || !isEnded(a)));
     const byOrder = (l) => l.sort((x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0) || order(x, y));
     const each = byOrder(chain(false));

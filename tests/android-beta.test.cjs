@@ -99,7 +99,7 @@ test('All games and Big Picture\'s Catalog load as they scroll, not all at once'
 
 test('Search has one Consoles row instead of a wall of console chips', () => {
   const sr = phone.match(/^  function searchResults\(q\) \{[^]*?^  \}/m)[0];
-  const empty = sr.slice(0, sr.indexOf('const hay'));
+  const empty = sr.slice(0, sr.indexOf('const found'));
   assert.match(empty, /data-act="search-cons"/);
   assert.doesNotMatch(empty, /data-con=/);
 });
