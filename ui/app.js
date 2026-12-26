@@ -13038,6 +13038,10 @@ onInstall(({ payload: p }) => {
     p.update = !!(S.dlUpdate || {})[id];
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
+      // How to reach the saves it keeps to itself is only known after a look at what's installed,
+      // and its first Play already needs them for cloud saves. Not while the player is in another
+      // game: that look also ends its session, and coming back looks anyway.
+      if (S.os === 'android' && !document.hidden) androidSync();
       delete S.updates[id]; delete S.mods[id]; forgetSetup(id); loadNews();
       // What the Updates tab knew of each release was for the build installed before (another
       // version, or Change Build to the Linux or Windows one): the tab asks again for this one.
