@@ -1900,6 +1900,7 @@
  "{name} is the newest. You're all set.": "{name} هو الأحدث. كل شيء جاهز.",
  "{name} is installed. Windows recomps play through it now.": "تم تثبيت {name}. تعمل إعادات تجميع Windows عبره الآن.",
  "Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.": "وحدة تحكم Steam. عندما يكون Steam مفتوحًا، ينقل Steam Input أزرارها إلى المشغّل وألعابك.",
+ "If a button does two things at once in a game, Steam's Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.": "إذا كان الزر يفعل شيئين في وقت واحد داخل اللعبة، فإن تخطيط سطح المكتب في Steam يضغط مفاتيح لوحة المفاتيح أيضًا. اضغط مطولًا على Menu داخل اللعبة لإيقافه، أو شغّل اللعبة من Steam.",
  "None connected. Xbox, PlayStation (DualSense and DualShock 4) and Switch Pro controllers work, plugged in or over Bluetooth, and so do 8BitDo pads. A Steam Controller works with Steam open.": "لا شيء متصل. تعمل أذرع تحكم Xbox وPlayStation (DualSense وDualShock 4) وSwitch Pro، بالسلك أو عبر Bluetooth، وكذلك أذرع 8BitDo. ويعمل Steam Controller عندما يكون Steam مفتوحًا.",
  "The Update Didn't Install": "لم يُثبَّت التحديث",
  "RecompLauncher {to} was downloaded, but it didn't install, so this is still {now}. Run its installer the usual way to see what's stopping it, like an antivirus or a folder Windows protects.": "تم تنزيل RecompLauncher {to}، لكنه لم يُثبَّت، لذلك ما زال هذا الإصدار {now}. شغّل برنامج التثبيت الخاص به بالطريقة المعتادة لترى ما الذي يمنعه، مثل برنامج مكافحة فيروسات أو مجلد يحميه Windows.",

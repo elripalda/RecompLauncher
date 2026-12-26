@@ -1900,6 +1900,7 @@
  "{name} is the newest. You're all set.": "{name}이(가) 최신입니다. 준비가 끝났습니다.",
  "{name} is installed. Windows recomps play through it now.": "{name}을(를) 설치했습니다. 이제 Windows용 리컴프는 이것으로 실행됩니다.",
  "Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.": "Steam 컨트롤러. Steam이 열려 있으면 Steam Input이 버튼 입력을 런처와 게임에 전달합니다.",
+ "If a button does two things at once in a game, Steam's Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.": "게임에서 버튼 하나가 두 가지 동작을 동시에 한다면 Steam의 데스크톱 레이아웃이 키보드 키도 함께 누르고 있는 것입니다. 게임에서 Menu를 길게 눌러 끄거나 Steam에서 게임을 시작하세요.",
  "None connected. Xbox, PlayStation (DualSense and DualShock 4) and Switch Pro controllers work, plugged in or over Bluetooth, and so do 8BitDo pads. A Steam Controller works with Steam open.": "연결된 컨트롤러가 없습니다. Xbox, PlayStation(DualSense, DualShock 4), Switch Pro 컨트롤러를 유선이나 Bluetooth로 쓸 수 있고, 8BitDo 컨트롤러도 됩니다. Steam Controller는 Steam이 열려 있으면 쓸 수 있습니다.",
  "The Update Didn't Install": "업데이트가 설치되지 않았습니다",
  "RecompLauncher {to} was downloaded, but it didn't install, so this is still {now}. Run its installer the usual way to see what's stopping it, like an antivirus or a folder Windows protects.": "RecompLauncher {to}을(를) 다운로드했지만 설치되지 않아서 아직 {now} 버전입니다. 평소처럼 설치 프로그램을 실행해서 백신 프로그램이나 Windows가 보호하는 폴더처럼 무엇이 막고 있는지 확인하세요.",

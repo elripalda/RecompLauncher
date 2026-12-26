@@ -1900,6 +1900,7 @@
  "{name} is the newest. You're all set.": "{name} 已是最新版本。一切就緒。",
  "{name} is installed. Windows recomps play through it now.": "{name} 已安裝。現在 Windows 版重新編譯遊戲會透過它執行。",
  "Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.": "Steam 控制器。開啟 Steam 時，Steam Input 會把它的按鍵傳給啟動器和您的遊戲。",
+ "If a button does two things at once in a game, Steam's Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.": "如果在遊戲中按一個按鈕會同時觸發兩個動作，表示 Steam 的桌面配置也在按鍵盤按鍵。在遊戲中按住 Menu 可將其關閉，或者從 Steam 啟動遊戲。",
  "None connected. Xbox, PlayStation (DualSense and DualShock 4) and Switch Pro controllers work, plugged in or over Bluetooth, and so do 8BitDo pads. A Steam Controller works with Steam open.": "沒有連接控制器。Xbox、PlayStation（DualSense 和 DualShock 4）和 Switch Pro 控制器都能用，有線或藍牙皆可，8BitDo 控制器也能用。Steam Controller 在 Steam 開啟時可用。",
  "The Update Didn't Install": "更新沒有安裝成功",
  "RecompLauncher {to} was downloaded, but it didn't install, so this is still {now}. Run its installer the usual way to see what's stopping it, like an antivirus or a folder Windows protects.": "RecompLauncher {to} 已下載，但沒有安裝成功，所以目前仍是 {now}。請照平常的方式執行它的安裝程式，看看是什麼在阻擋它，例如防毒軟體或受 Windows 保護的資料夾。",

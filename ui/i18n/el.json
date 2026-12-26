@@ -2564,6 +2564,7 @@
  "Steam Runtime for umu-run": "Steam Runtime για το umu-run",
  "Steam already has all your installed games.": "Το Steam έχει ήδη όλα τα εγκατεστημένα παιχνίδια σου.",
  "Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.": "Χειριστήριο Steam. Με το Steam ανοιχτό, το Steam Input περνά τα κουμπιά του στον launcher και στα παιχνίδια σου.",
+ "If a button does two things at once in a game, Steam's Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.": "Αν ένα κουμπί κάνει δύο πράγματα μαζί σε ένα παιχνίδι, η διάταξη επιφάνειας εργασίας του Steam πατάει και πλήκτρα. Κράτα πατημένο το Menu μέσα στο παιχνίδι για να την κλείσεις, ή ξεκίνα το παιχνίδι από το Steam.",
  "Steam didn't close. Close it yourself, then try again.": "Το Steam δεν έκλεισε. Κλείσ' το εσύ και δοκίμασε ξανά.",
  "Steam has all {n} of your installed games.": "Το Steam έχει και τα {n} εγκατεστημένα παιχνίδια σου.",
  "Steam has no games from RecompLauncher.": "Το Steam δεν έχει παιχνίδια από το RecompLauncher.",

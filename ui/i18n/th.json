@@ -1900,6 +1900,7 @@
  "{name} is the newest. You're all set.": "{name} เป็นเวอร์ชันล่าสุด พร้อมใช้งานแล้ว",
  "{name} is installed. Windows recomps play through it now.": "ติดตั้ง {name} แล้ว ตอนนี้ Recomp สำหรับ Windows จะเล่นผ่านตัวนี้",
  "Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.": "คอนโทรลเลอร์ Steam เมื่อเปิด Steam อยู่ Steam Input จะส่งปุ่มของคอนโทรลเลอร์ไปยังตัวเปิดเกมและเกมของคุณ",
+ "If a button does two things at once in a game, Steam's Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.": "ถ้าปุ่มเดียวทำสองอย่างพร้อมกันในเกม แสดงว่าเลย์เอาต์เดสก์ท็อปของ Steam กำลังกดแป้นพิมพ์ไปด้วย กด Menu ค้างไว้ในเกมเพื่อปิด หรือเริ่มเกมจาก Steam",
  "None connected. Xbox, PlayStation (DualSense and DualShock 4) and Switch Pro controllers work, plugged in or over Bluetooth, and so do 8BitDo pads. A Steam Controller works with Steam open.": "ยังไม่ได้เชื่อมต่อ ใช้คอนโทรลเลอร์ Xbox, PlayStation (DualSense และ DualShock 4) และ Switch Pro ได้ ทั้งแบบเสียบสายและ Bluetooth รวมถึง 8BitDo ส่วนคอนโทรลเลอร์ Steam ใช้ได้เมื่อเปิด Steam อยู่",
  "The Update Didn't Install": "ติดตั้งอัปเดตไม่สำเร็จ",
  "RecompLauncher {to} was downloaded, but it didn't install, so this is still {now}. Run its installer the usual way to see what's stopping it, like an antivirus or a folder Windows protects.": "ดาวน์โหลด RecompLauncher {to} แล้ว แต่ติดตั้งไม่สำเร็จ ตอนนี้จึงยังเป็น {now} อยู่ เปิดตัวติดตั้งตามปกติเพื่อดูว่าอะไรขวางอยู่ เช่น แอนตี้ไวรัส หรือโฟลเดอร์ที่ Windows ป้องกันไว้",
