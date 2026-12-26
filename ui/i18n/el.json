@@ -1759,6 +1759,7 @@
  "On Discord": "Στο Discord",
  "On Disk": "Στον δίσκο",
  "On GitHub": "Στο GitHub",
+ "This project is no longer on {host}.": "Αυτό το έργο δεν υπάρχει πλέον στο {host}.",
  "On GitLab": "Στο GitLab",
  "On Home": "Στην Αρχική",
  "On Linux, shaders run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Στο Linux, τα shaders τρέχουν μέσω vkBasalt, από τα πακέτα της διανομής σου. Ο launcher το ενεργοποιεί μόνο για το παιχνίδι που ξεκινάς.",

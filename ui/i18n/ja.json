@@ -882,6 +882,7 @@
  "On": "オン",
  "On Discord": "Discord で",
  "On GitHub": "GitHub で",
+ "This project is no longer on {host}.": "このプロジェクトは {host} にはもうありません。",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Linux では、スタイルはディストリビューションのパッケージの vkBasalt で動きます。ランチャーが起動したゲームにだけ有効にします。",
  "On a Steam Deck": "Steam Deck では",
  "On a TV": "テレビで",

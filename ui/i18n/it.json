@@ -882,6 +882,7 @@
  "On": "Attivato",
  "On Discord": "Su Discord",
  "On GitHub": "Su GitHub",
+ "This project is no longer on {host}.": "Questo progetto non è più su {host}.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Su Linux gli stili usano vkBasalt, dai pacchetti della tua distribuzione. Il launcher lo attiva solo per il gioco che avvii.",
  "On a Steam Deck": "Su uno Steam Deck",
  "On a TV": "Sulla TV",

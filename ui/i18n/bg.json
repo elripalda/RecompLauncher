@@ -1800,6 +1800,7 @@
  "On Discord": "В Discord",
  "On Disk": "На диска",
  "On GitHub": "В GitHub",
+ "This project is no longer on {host}.": "Този проект вече не е в {host}.",
  "On GitLab": "В GitLab",
  "On Home": "В „Начало“",
  "On Linux, shaders run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Под Linux шейдърите използват vkBasalt от пакетите на дистрибуцията ти. Стартерът го включва само за играта, която пускаш.",

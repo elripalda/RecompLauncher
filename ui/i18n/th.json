@@ -882,6 +882,7 @@
  "On": "เปิด",
  "On Discord": "บน Discord",
  "On GitHub": "บน GitHub",
+ "This project is no longer on {host}.": "โปรเจกต์นี้ไม่มีบน {host} แล้ว",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "บน Linux สไตล์ภาพทำงานผ่าน vkBasalt จากแพ็กเกจของดิสโทรของคุณ ลันเชอร์จะเปิดใช้เฉพาะเกมที่คุณเริ่มเท่านั้น",
  "On a Steam Deck": "บน Steam Deck",
  "On a TV": "บนทีวี",

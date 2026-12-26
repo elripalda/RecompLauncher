@@ -17,7 +17,7 @@ test('no_reports is what turns reports off, not no_ask', () => {
 });
 
 test("the game's menu has no Report to the Game's Developer for it", () => {
-  const item = new Function('t', 'reportUrl', 'noReports', `${fn('devReportItem')}; return devReportItem;`)((s) => s, () => 'https://x', noReports);
+  const item = new Function('t', 'reportUrl', 'noReports', 'goneLine', `${fn('devReportItem')}; return devReportItem;`)((s) => s, () => 'https://x', noReports, () => '');
   assert.equal(item({ repo: 'a/b', no_reports: true }).length, 0);
   assert.equal(item({ repo: 'a/b' }).length, 1);
 });

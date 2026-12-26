@@ -882,6 +882,7 @@
  "On": "Увімк.",
  "On Discord": "У Discord",
  "On GitHub": "На GitHub",
+ "This project is no longer on {host}.": "Цього проєкту вже немає на {host}.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "У Linux стилі працюють через vkBasalt із пакетів вашого дистрибутива. Лаунчер вмикає його лише для гри, яку ви запускаєте.",
  "On a Steam Deck": "На Steam Deck",
  "On a TV": "На телевізорі",
