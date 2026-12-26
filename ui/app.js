@@ -7478,6 +7478,9 @@ function render(keepScroll) {
   // its pages aren't built, measured or their pictures fetched. The theme is kept, and the phone
   // layout follows whatever changed, as the desktop view would have.
   if (S.os === 'android') { paintTheme(); paintIsland(); if (window.phoneRefresh) window.phoneRefresh(); return; }
+  // The same behind Big Picture, which covers the window with its own pages, and while the launcher
+  // starts into it. The page is drawn on the way out (leave in tv.js).
+  if (S.startingTV || (window.tvIsOn && window.tvIsOn())) { paintTheme(); paintIsland(); return; }
   const main = $('#main'), top = main.scrollTop;
   const v = S.view;
   // Typing in a search: it keeps its text, caret and focus across a redraw.
@@ -13516,7 +13519,7 @@ function pageError(what, e) {
   invoke('ui_note', { text }).catch(() => {});
 }
 
-(async function start() {
+const starting = (async function start() {
   let loaded = true;
   // The list on disk is asked for alongside the state, not after it: the first screen needs both.
   const catAsk = invoke('get_catalog', { force: false });
@@ -13558,6 +13561,9 @@ function pageError(what, e) {
   await loadCatalog(false, catAsk);
   if (droid) await androidSync();
   if (droid) androidRedraw();
+  // Straight into Big Picture: the desktop page behind it isn't drawn from here on (render). Not
+  // sooner: a list that isn't saved yet can take a while to come in, and the window works until then.
+  S.startingTV = !droid && !!S.settings.setup_done && startsInTV();
   // The weekly chart comes in on its own: Discover is drawn without waiting for it.
   loadTrending();
   homeSync();
@@ -13613,3 +13619,9 @@ function pageError(what, e) {
   // The same for a game with new setup options to answer before it plays.
   invoke('take_options_asked').then((id) => { if (id) setTimeout(() => newOptsFromShortcut(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
 })();
+// Big Picture didn't open, or the start stopped before it: the desktop page is drawn after all.
+starting.catch((e) => pageError('Starting', e)).then(() => {
+  if (!S.startingTV) return;
+  S.startingTV = false;
+  startDraw();
+});
