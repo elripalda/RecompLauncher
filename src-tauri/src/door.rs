@@ -73,12 +73,13 @@ fn gone() -> crate::Error {
 #[cfg(target_os = "android")]
 fn run(cmd: &str, d: &Door, g: &Installed) -> Res<()> {
     let dir = crate::saves::resolve_for("{door}", g);
-    std::fs::create_dir_all(&dir)?;
     // What went wrong is said in English, by Android or the game: that's for the log.
-    crate::android::door_call(cmd, &d.pkg, &dir).map_err(|e| {
+    let failed = |e: &dyn std::fmt::Display| {
         crate::trail::note(format!("The saves of {}: {e}", d.pkg));
         gone()
-    })
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| failed(&e))?;
+    crate::android::door_call(cmd, &d.pkg, &dir).map_err(|e| failed(&e))
 }
 
 #[cfg(not(target_os = "android"))]
