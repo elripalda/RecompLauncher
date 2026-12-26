@@ -195,12 +195,12 @@ test('Big Picture\'s Turn off automatic updates reads in Title Case in English',
 });
 
 // The update check, with a library of games that all update by themselves. What it started.
-function updateCheckContext(uninstalling) {
+function updateCheckContext(uninstalling, needs_files = []) {
   const c = settingsContext({ auto_update_all: true });
   c.S.library = { a: { id: 'a' }, b: { id: 'b' } };
   c.S.running = new Set(); c.S.jobs = {}; c.S.uninstalling = new Set(uninstalling);
   c.S.view = 'downloads'; c.updateCheckRevision = 0;
-  c.invoke = async () => ({ a: 'v2', b: 'v2' });
+  c.invoke = async () => ({ updates: { a: 'v2', b: 'v2' }, needs_files });
   c.parentId = (id) => id; c.holdUpdates = () => {}; c.badVersion = () => false; c.byId = () => ({});
   c.renderSide = () => {}; c.checkModUpdates = () => {}; c.render = () => {}; c.toast = () => {};
   c.updatingLine = () => ''; c.readyLine = () => '';
@@ -210,6 +210,26 @@ function updateCheckContext(uninstalling) {
   vm.runInContext(fn(app, 'checkUpdates') + '\n' + fn(app, 'stillChecked') + '\n' + fn(app, 'updateGame'), c);
   return c;
 }
+
+test('a rebuild missing its files waits for a manual update while other games update automatically', async () => {
+  const c = updateCheckContext([], ['a']);
+  await c.checkUpdates();
+  assert.deepEqual(plain(c.started), ['b']);
+  assert.equal(c.S.updates.a, 'v2');
+  await c.updateGame('a');
+  assert.deepEqual(plain(c.started), ['b', 'a']);
+});
+
+test('an older check cannot start an update that a newer check held back', async () => {
+  const c = updateCheckContext([]);
+  c.loadCatalog = async () => {
+    c.invoke = async () => ({ updates: { a: 'v2' }, needs_files: ['a'] });
+    await c.checkUpdates();
+  };
+  c.anotherList = () => false;
+  assert.equal(await c.checkUpdates(true), 'stale');
+  assert.deepEqual(plain(c.started), []);
+});
 
 test('the update check leaves a game that\'s being uninstalled alone', async () => {
   const c = updateCheckContext(['b']);

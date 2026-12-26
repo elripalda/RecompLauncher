@@ -28,7 +28,7 @@ function checking(automatic = true) {
   });
   vm.runInContext(fn('checkUpdates') + '\n' + fn('stillChecked') + '\n' + app.match(/^function dlArgs\(.*$/m)[0], c);
   const done = c.checkUpdates(!automatic);
-  return { S, starts, c, finish: async () => { answer({ chosen: 'v2', other: 'v2' }); await done; } };
+  return { S, starts, c, finish: async () => { answer({ updates: { chosen: 'v2', other: 'v2' }, needs_files: [] }); await done; } };
 }
 
 test('an unchanged update response still starts automatic updates', async () => {
