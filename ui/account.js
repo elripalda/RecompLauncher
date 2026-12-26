@@ -171,8 +171,11 @@ function accountSection(group, row) {
   // itself stays when the website can't be reached, since that's where it says so.
   const card = myCard();
   const line = `<div class="acc-me">${card ? '' : avatar(a.user, 48)}<div>${card ? '' : `<b>${esc(a.user.username)}</b>`}<span>${esc(a.offline ? t('Signed in on this PC. The website can\'t be reached right now.') : t('Signed in on this PC'))}${a.offline && a.why ? `<small class="muted" style="display:block">${esc(a.why)}</small>` : ''}</span></div>${a.offline ? `<button type="button" class="btn sm" data-act="acc-retry">${esc(t('Try again'))}</button>` : ''}</div>`;
-  return group(t('Account'), `${card ? pfCard(card) : ''}${card && !a.offline ? '' : line}
-      <div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`)
+  // The player card is a box of its own, so it isn't put inside the section's box (it read as a box
+  // in a box), and the buttons sit under it, outside. Without a card the line has the box.
+  const boxes = (card ? pfCard(card) : '') + (card && !a.offline ? '' : `<div class="card">${line}</div>`);
+  const acts = `<div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`;
+  return `<section class="set-group"><div class="set-gh"><h3>${esc(t('Account'))}</h3></div>${boxes}${acts}</section>`
     + pfSettings(group, row)
     + group(t('Cloud saves'), `<div class="acc-space"><div class="acc-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
       <p class="set-note" style="margin:12px 0 0">${esc(t('Turn them on or off for one game in its Manage tab. The newest five copies of each game are kept.'))}</p>`
@@ -873,9 +876,22 @@ function noSavesLine(x) {
   if (x.found) return t('Saves found, copied after you play');
   return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
 }
+// The Saves page's heading, the same while its list is read and once it's in.
+const savesHead = () => `<div class="head"><div><h1>${esc(t('Saves'))}</h1><p>${esc(t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}</p></div></div>`;
+// While the list is read: the page in its own shape, with soft pulsing bars where its numbers, folder
+// and games will be, instead of a small line of text. The list then fills in where the bars were.
+function savesWait() {
+  const bar = '<i class="bar"></i>';
+  const card = (cls, icon, title) => `<div class="mc${cls}"><div class="mc-top"><span class="mc-ico">${icon}</span><div><b>${esc(title)}</b>${bar}</div>${bar}</div>${blocks(0)}${bar}</div>`;
+  const row = `<div class="slot"><span class="slot-main"><span class="slot-art"></span><span class="slot-txt">${bar}${bar}</span></span></div>`;
+  return `<div class="page saves-page waiting" aria-busy="true">${savesHead()}
+    <div class="mcs">${card('', CARD_ICON, t('On this PC'))}${card(' cloud', CLOUD_ICON, t('Cloud saves'))}</div>
+    <div class="card"><div class="set-row"><div class="k"><b>${esc(t('Backup Folder'))}</b>${bar}${bar}${bar}</div></div></div>
+    <section class="shelf"><div class="shelf-h">${bar}</div><div class="slots">${row.repeat(6)}</div></section></div>`;
+}
 function pageSaves() {
   const o = S.savesAll;
-  if (!o) { loadSavesAll(); return `<div class="loading">${esc(t('Loading…'))}</div>`; }
+  if (!o) { loadSavesAll(); return savesWait(); }
   const acc = S.account || {};
   const games = (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a);
   const withSaves = games.filter((x) => x.copies).sort((a, b) => (b.newest?.when || 0) - (a.newest?.when || 0));
@@ -892,10 +908,13 @@ function pageSaves() {
       <p>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</p></div>`
     : `<div class="mc cloud off"><div class="mc-top"><span class="mc-ico">${CLOUD_ICON}</span><div><b>${esc(t('Cloud saves'))}</b><span>${esc(t('Sign in to keep your saves on any PC.'))}</span></div></div>
       <div class="acts grid2"><button type="button" class="btn" data-act="acc-create">${esc(t('Create an account'))}</button><button type="button" class="btn main" data-act="acc-signin">${esc(t('Sign in'))}</button></div></div>`;
+  // Covers from the website's small copy, at the size they're shown: full-size ones made a long list
+  // slow to scroll (each was decoded from its full size as it came into view) and held more memory.
+  const cover = (a) => (a.cover ? pic(sharpOf(a.cover, 52)) : '');
   const slot = (x, i) => {
     const a = x.a || { id: x.id, name: x.g.name }, n = x.newest;
     const cloud = x.cloudOn === true ? (x.pending ? `<span class="tag wait">${esc(t('Going up'))}</span>` : `<span class="tag on">${esc(t('In the cloud'))}</span>`) : `<span class="tag">${esc(t('This PC'))}</span>`;
-    return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${a.cover ? pic(a.cover) : ''}</span>
+    return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span>
         <span class="slot-txt"><b>${esc(a.name)}</b><span title="${esc(whenText(n.when))}">${esc(tf('Last saved {when}', { when: ago(n.when) }))}${n.device ? ' · ' + esc(n.device) : ''}</span></span>
         <span class="slot-meta">${cloud}<span class="slot-n">${esc(tn(x.copies, '1 copy', '{n} copies'))}<small>${esc(fmtB(x.size))}</small></span></span></button>
       <button type="button" class="icon-btn" data-act="saves-now" data-id="${esc(x.id)}" title="${esc(t('Back up now'))}" aria-label="${esc(t('Back up now'))} · ${esc(a.name)}"${S.running.has(x.id) || x.known === false ? ' disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/></svg></button></div>`;
@@ -903,12 +922,12 @@ function pageSaves() {
   const empty = !games.length
     ? `<div class="empty">${CARD_ICON.replace('width="20" height="20"', 'width="44" height="44"')}<h2>${esc(t('No games yet'))}</h2><p>${esc(t('Install a game and play it once. Its saves are copied here after every session.'))}</p></div>`
     : '';
-  return `<div class="page saves-page"><div class="head"><div><h1>${esc(t('Saves'))}</h1><p>${esc(t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}</p></div></div>
+  return `<div class="page saves-page">${savesHead()}
     ${o.error ? `<div class="card"><p style="margin:0">${esc(t(o.error))}</p></div>` : ''}
     <div class="mcs">${pcCard}${cloudCard}</div>
     ${rootCard(o)}
     ${withSaves.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('Games'))}</h2></div><div class="slots">${withSaves.map(slot).join('')}</div></section>` : ''}
-    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${a.cover ? pic(a.cover) : ''}</span><span class="slot-txt"><b>${esc(a.name)}</b><span>${esc(noSavesLine(x))}</span></span></button>`; }).join('')}</div></section>` : ''}
+    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span><span class="slot-txt"><b>${esc(a.name)}</b><span>${esc(noSavesLine(x))}</span></span></button>`; }).join('')}</div></section>` : ''}
     ${empty}</div>`;
 }
 window.pageSaves = pageSaves;
@@ -1011,6 +1030,10 @@ async function ask(title, text, buttons, cards, tvHead) {
     const i = await window.tvAsk(title, list.map((b) => ({ label: b.label, sub: b.sub, tag: b.tag, icon: b.icon })), tvHead);
     return i == null || i < 0 ? null : list[i].v;
   }
+  return askDesk(title, text, buttons, cards);
+}
+// The desktop's window for ask, which can lie over Big Picture too.
+function askDesk(title, text, buttons, cards) {
   const card = (b, i) => `<button type="button" class="pick-card pick-btn" data-x="b${i}"><b>${esc(b.label)}${b.tag ? ` <em class="pick-newer">${esc(b.tag)}</em>` : ''}</b>${(b.lines || []).map((l) => `<span>${esc(l)}</span>`).join('')}</button>`;
   const button = (b, i) => `<button type="button" class="btn${b.main ? ' main' : ''}${b.bad ? ' bad' : ''}" data-x="b${i}">${esc(b.label)}</button>`;
   const choices = cards ? `<div class="pick-two">${buttons.map(card).join('')}</div>` : `<div class="acts ${buttons.length === 3 ? 'grid3' : 'grid2'}">${buttons.map(button).join('')}</div>`;
@@ -1026,8 +1049,121 @@ async function ask(title, text, buttons, cards, tvHead) {
     new MutationObserver((m, o) => { if (!box.isConnected) { o.disconnect(); res(picked); } }).observe(document.body, { childList: true });
   });
 }
+// ---------- switching completely to another version ----------
+// Installing a version of a game while another one is installed asks once: switch to it
+// completely, or keep both. Every way in asks the same (Install, a chosen release, A Better
+// Version Is Out), on the desktop and in Big Picture. An update never asks. A switch waits in
+// switch_completely ({new id: old id}) until the new one's first start, so the old one stays until
+// the new one is installed and set up.
+const switchFrom = (id) => ((S.settings.ui || {}).switch_completely || {})[id] || null;
+async function setSwitch(id, from) {
+  const all = Object.assign({}, (S.settings.ui || {}).switch_completely || {});
+  if (from) all[id] = from;
+  else delete all[id];
+  await saveUi({ switch_completely: all }, true);
+}
+// What the question says Switch Completely does to the old version's folder.
+function switchFolderText(g, words) {
+  if (ownFolder(g)) return tf('{old}\'s folder is deleted once a copy of its saves is kept.', words);
+  return tf('{old}\'s folder stays where it is: {path}', Object.assign({ path: g.path }, words));
+}
+// false: the player closed the question, so nothing installs. prefer: the version to switch from
+// (the one A Better Version Is Out was on); otherwise the one played last.
+async function askSwitch(id, prefer) {
+  const a = byId(id);
+  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
+  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const old = others.find((v) => v.id === prefer) || others[0];
+  if (!old) return true;
+  // Two versions of one game: with Show Game Names on, their shown names would read the same.
+  const words = { old: recompName(old), name: recompName(a) };
+  const noSaves = (verGroup(a) || {}).saves === 'no';
+  const how = noSaves ? tf('Switch Completely: the first time you start {name}, the launcher\'s shortcuts for {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}.', words)
+    : tf('Switch Completely: the first time you start {name}, your saves from {old} come along, unless {name} already has saves of its own, which are kept. The launcher\'s shortcuts for {old} move to {name}, and {old} is uninstalled.', words);
+  const folder = switchFolderText(S.library[old.id], words);
+  const both = t('Keep Both: play either one.');
+  const title = tf('Switch from {old} to {name}?', words);
+  const lines = [how, folder, both];
+  const head = `<h3>${esc(title)}</h3>${lines.map((l) => `<p class="tv-sreq-p">${esc(l)}</p>`).join('')}`;
+  const v = await ask(title, lines.map((l) => `<p>${esc(l)}</p>`).join(''),
+    [{ label: t('Keep both'), sub: tf('{name} installs next to {old}', words), v: 'both', focus: true },
+      { label: t('Switch completely'), sub: noSaves ? tf('{old} is uninstalled', words) : tf('Saves come along, then {old} is uninstalled', words), v: 'switch', main: true },
+      { label: t('Cancel'), v: null, last: true }], false, head);
+  if (v == null) return false;
+  await setSwitch(id, v === 'switch' ? old.id : null);
+  return true;
+}
+// The switch can't happen yet: the player waits for it, or plays this one and keeps both.
+// -> whether to start the game.
+async function switchWait(id, title, text, words) {
+  const v = await ask(title, `<p>${esc(text)}</p>`,
+    [{ label: t('Not Now'), sub: tf('{name} doesn\'t start yet', words), v: null, focus: true },
+      { label: t('Keep both'), sub: tf('{name} starts, and {old} stays', words), v: 'both', main: true }]);
+  if (v !== 'both') return false;
+  await setSwitch(id, null);
+  return true;
+}
+// The old version's folder isn't there (an unplugged drive): nothing is switched.
+function switchMissing(id, words) {
+  return switchWait(id, tf('Can\'t Find {name}', { name: words.old }), tf('Switching from {old} to {name} waits until {old}\'s folder is back. Plug in its drive and start {name} again.', words), words);
+}
+// The new version's cloud save couldn't be checked (offline, say): one of it from another PC may
+// be up there, and the old version's save would be put in its place here. Nothing is switched.
+async function switchCloudWait(id) {
+  const from = switchFrom(id);
+  const old = S.library[from];
+  if (!old) { await setSwitch(id, null); return true; }
+  const words = switchWords(id, from, old);
+  return switchWait(id, t('Cloud Save Not Checked'), tf('Switching from {old} to {name} waits until {name}\'s cloud save has been checked, so a save of it from another PC isn\'t missed. Start {name} again once cloud saves can be reached.', words), words);
+}
+// Two versions of one game: with Show Game Names on, their shown names would read the same.
+const switchWords = (id, from, old) => ({ old: recompName(byId(from) || old), name: recompName(byId(id) || S.library[id]) });
+// The first start after switching completely: the saves come along (unless the catalog says they
+// don't work in this version), the shortcuts move, then the old version is uninstalled the way
+// Uninstall does it, and its play time counts for this one. When its saves or shortcuts can't come
+// along, it stays, so nothing is lost with it. false: don't start.
+async function finishSwitch(id) {
+  const from = switchFrom(id);
+  const old = S.library[from];
+  // Uninstalled by the player since: nothing left to switch from.
+  if (!old) { await setSwitch(id, null); return true; }
+  const words = switchWords(id, from, old);
+  if (S.running.has(from)) { toast(tf('{old} is still running, so switching to {name} waits until you start {name} again.', words), true); return true; }
+  const bring = (verGroup(byId(id)) || {}).saves !== 'no';
+  let r;
+  try { r = await invoke('saves_switch', { id, from, bring }); } catch (e) {
+    await setSwitch(id, null);
+    toast(tf('{old} stays installed: its saves couldn\'t come along.', words) + ' ' + errText(e), true);
+    return true;
+  }
+  if (r.result === 'missing') return switchMissing(id, words);
+  if (r.result === 'copied') { savesChanged(id); toast(tf('Your saves from {old} are here now.', words)); }
+  if (r.result === 'kept') toast(tf('{name} already has saves of its own, so they\'re kept. A copy of {old}\'s saves is kept with its backups.', words));
+  // The new shortcuts are made before the old ones go (move_shortcuts): if that fails, both stay.
+  // Old ones that couldn't be deleted keep the switch: the next start tries them again.
+  try { await invoke('move_shortcuts', { from, to: id }); } catch (e) {
+    if (!String(e && e.message ? e.message : e).startsWith('SHORTCUTS_LEFT|')) await setSwitch(id, null);
+    toast(tf('{old} stays installed: its shortcuts couldn\'t move to {name}.', words) + ' ' + errText(e), true);
+    return true;
+  }
+  // Uninstalling it ends the switch (the core drops it as the old version leaves the Library).
+  // Until then it waits: the next start tries again, its saves and shortcuts already here.
+  const done = await uninstallNow(from, ownFolder(old), true);
+  if (!done) { toast(tf('{old} couldn\'t be uninstalled yet, so switching finishes the next time you start {name}.', words), true); return true; }
+  try { await invoke('take_play_time', { from, to: id }); } catch (e) { fail(e); }
+  await refreshState();
+  if (window.tvRefresh) window.tvRefresh();
+  toast(tf('You\'re on {name} now.', words));
+  return true;
+}
+// An error as the player reads it: without its code, in their language.
+const errText = (e) => t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 async function beforePlay(id) {
-  if (!(await beforeCloudPlay(id))) return false;
+  const cloud = await beforeCloudPlay(id);
+  if (!cloud) return false;
+  // Switching completely, as the player said when it was installed. After the cloud check, so a
+  // save of this version that came back from the cloud is there to be kept.
+  if (switchFrom(id)) return cloud === 'unknown' ? switchCloudWait(id) : finishSwitch(id);
   const title = saveShareTitle(id);
   if (!title || !saveShareOn(title)) return true;
   let offer;
@@ -1052,12 +1188,14 @@ async function beforePlay(id) {
 }
 // A newer save from another PC is put in place before the game starts. Nothing is asked here:
 // whether a game's saves go up was picked once for every game (askCloudAll), or in its Manage tab.
+// -> false: don't start; 'unknown': start, but its cloud save wasn't checked or isn't in place.
 async function beforeCloudPlay(id) {
   const g = S.library[id];
   if (!g || !(S.account && S.account.signedIn)) return true;
   if (!cloudOn(g)) return true;
   let r;
   try { r = await invoke('saves_check', { id }); } catch (e) { fail(e); return false; }
+  const unknown = ['offline', 'no-access', 'not-restored'].includes(r.action);
   if (r.action === 'restored') toast(tf('Your newer save from {device} is in place.', { device: r.cloud.device || t('another PC') }));
   else if (r.action === 'offline') toast(t('Cloud saves can\'t be reached right now. Playing with this PC\'s save.'), true);
   else if (r.action === 'no-access') toast(t('Allow All files access for RecompLauncher so it can reach this game\'s saves.'), true);
@@ -1070,7 +1208,14 @@ async function beforeCloudPlay(id) {
     try { if (!(await pickCloudSave(id, r))) return false; } catch (e) { fail(e); return false; }
   }
   savesChanged(id);
-  return true;
+  // A game of a pack may open the release's own menu, where any of its games can be picked: the
+  // core brings down the others' newer cloud saves too, when that needs no question, and tells
+  // each as any save change ("saves"). Not something the player asked for: nothing to show if it
+  // fails, and Play goes on. The copy after the session still won't send a save up over a newer one.
+  if (subOf(id)) {
+    try { await invoke('saves_pull_pack', { id }); } catch { /* nothing to show */ }
+  }
+  return unknown ? 'unknown' : true;
 }
 
 // The cloud's save couldn't be put in place before Play: why (the folder and the system's reason),
@@ -1084,6 +1229,26 @@ async function playWithoutCloud(id, r) {
   if ((await ask(title, text, buttons, false, tvHead)) !== 'play') return false;
   try { await invoke('saves_play_without_cloud', { id, v: r.cloud.v, hash: r.cloud.hash || '', why: r.why }); } catch (e) { fail(e); return false; }
   return true;
+}
+
+// Puts a save copy back, for the Restore buttons on the desktop, in Big Picture and on the phone.
+// A restore that didn't happen (the save there now couldn't be copied first, a folder that can't be
+// written) gets failedWindow, not a toast.
+async function restoreSave(id, name, v) {
+  try { await invoke('saves_restore', { id, name, v }); } catch (e) { return failedWindow(t('Save Not Restored'), e); }
+  toast(t('That save is back in place.'));
+}
+// Something that didn't happen and that the player should read why, said in a window, not a toast:
+// it's rare and matters. The core's error says what happened on its first line and the system's
+// reason on the lines after. OK only closes it; nothing is tried again.
+function failedWindow(title, e) {
+  const message = String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '');
+  const lines = message.split('\n').filter(Boolean).map((l) => t(l));
+  const said = lines[0] || '';
+  const why = lines.slice(1);
+  const text = `<p>${esc(said)}</p>${why.map((l) => `<p class="muted">${esc(l)}</p>`).join('')}`;
+  const tvHead = `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(said)}</p>${why.map((l) => `<p class="tv-sreq-p dim">${esc(l)}</p>`).join('')}`;
+  return ask(title, text, [{ label: t('OK'), icon: 'check', v: 'ok', main: true, focus: true }], false, tvHead);
 }
 
 async function pickCloudSave(id, { local, cloud }) {
@@ -1278,7 +1443,7 @@ window.accountAct = async (act, el) => {
       const v = await ask(t('Restore this save?'), `<p>${esc(t('The game goes back to this save. What\'s there now is kept as a copy first, so you can switch back.'))}</p>`,
         [{ label: t('Cancel'), v: null }, { label: t('Restore'), v: 'yes', main: true }]);
       if (v !== 'yes') return;
-      try { await invoke('saves_restore', { id, name: el.dataset.name || null, v: el.dataset.v || null }); toast(t('That save is back in place.')); } catch (e) { fail(e); }
+      await restoreSave(id, el.dataset.name || null, el.dataset.v || null);
       return loadSaves(id);
     }
   }
@@ -1286,11 +1451,26 @@ window.accountAct = async (act, el) => {
 };
 
 T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); } else loadAccount(true); });
-T.event.listen('saves', ({ payload }) => { if (S.view === 'saves') loadSavesAll(); if (payload && payload.id) { delete S.saves[payload.id]; loadSaveStatus(payload.id); if (S.view === 'game' && S.arg === payload.id && S.tab === 'saves') loadSaves(payload.id); } });
+T.event.listen('saves', ({ payload }) => {
+  if (S.view === 'saves') loadSavesAll();
+  const sid = payload && idOnPage(payload.id);
+  if (!sid) return;
+  delete S.saves[sid];
+  loadSaveStatus(sid);
+  if (S.view === 'game' && S.arg === sid && S.tab === 'saves') loadSaves(sid);
+  // A release's saves are also the saves of its games that keep none of their own, and their pages
+  // keep them under the game's id.
+  for (const k of Object.keys(S.saves)) {
+    const sub = subOf(k);
+    if (!sub || sub.rid !== sid || (sub.game.saves || []).length) continue;
+    delete S.saves[k];
+    if (S.view === 'game' && S.arg === k && S.tab === 'saves') loadSaves(k);
+  }
+});
 // A check, upload or download for a game started or ended: the badge says so, and asks for the
 // outcome once it's over.
 T.event.listen('save-sync', ({ payload }) => {
-  const sid = payload && payload.id;
+  const sid = payload && idOnPage(payload.id);
   if (!sid) return;
   if (payload.phase === 'up') upProgress[sid] = { at: Date.now(), pct: null };
   if (payload.phase !== 'idle') {
@@ -1305,7 +1485,7 @@ T.event.listen('save-sync', ({ payload }) => {
 // How far a save going up has got, a few times a second. Only the status text is redrawn, not the
 // whole Saves tab, so the page doesn't rebuild under the player while it goes up.
 T.event.listen('save-progress', ({ payload }) => {
-  const sid = payload && payload.id;
+  const sid = payload && idOnPage(payload.id);
   const p = sid && upProgress[sid];
   if (!p) return;
   p.pct = payload.pct;

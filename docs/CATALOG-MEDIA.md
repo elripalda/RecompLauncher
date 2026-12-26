@@ -10,6 +10,11 @@ console's own media (`ui/media-art.js`) and puts the game on it as this object s
 optional; a game without `media_design` gets the defaults. (A game's `media` is something else: its
 "Around the web" links.)
 
+A game in a release that carries several can have its own in its `games` entry
+(`games[].media_design`, the same fields). A game without one keeps its release's. An edition's own
+design shows once the player has picked that edition; before that, the release's shows. It changes only
+how the game looks: what Easy Setup asks for never depends on it.
+
 | Field | Meaning |
 |---|---|
 | `kind` | Which media to draw, if not the console's own: `switch`, `switch2`, `vita`, `nes`, `ds`, `3ds`, `gba`, `gb`, `gbc`, `snes`, `n64`, `genesis`, `umd`, `gc`, `bluray`, `dvd`. |

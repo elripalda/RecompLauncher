@@ -3,6 +3,7 @@
 //! CD), and PSP or PS2 CSO and ZSO to .iso. Everything happens here, on any system, with nothing to
 //! download. The player's own file stays as it is; the plain one goes beside it.
 
+use crate::SetupFail;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -68,27 +69,35 @@ pub fn plan(src: &Path) -> Result<(PathBuf, u64), String> {
 /// Make the plain copy. `progress(done, total)` as it goes; `stopped()` ends it, leaving nothing
 /// behind. The finished file is written under another name first and renamed at the end, so a
 /// half-written one is never taken for the real thing. Returns the file to pick (the .cue for a CD).
-pub fn convert(src: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<PathBuf, String> {
-    let (dest, total) = plan(src)?;
-    if dest.exists() {
-        return Err(format!("There's already a {} beside it. Pick that one instead.", dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+pub fn convert(src: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<PathBuf, SetupFail> {
+    let (dest, total) = plan(src).map_err(SetupFail::copy)?;
+    if let Some(there) = in_the_way(&dest) {
+        return Err(format!("There's already a {} beside it. Pick that one instead.", there.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).into());
     }
     if let Some(free) = crate::manage::free_space(dest.parent().unwrap_or(Path::new("."))) {
         if free < total + (256 << 20) {
-            return Err(format!("The plain copy needs about {} free on that drive, and it has {}.", human(total), human(free)));
+            return Err(format!("The plain copy needs about {} free on that drive, and it has {}.", human(total), human(free)).into());
         }
     }
     let result = match kind_of(src) {
         Some(Kind::Nintendo) => nintendo(src, &dest, total, progress, stopped).map(|_| dest.clone()),
         Some(Kind::Chd) => chd_out(src, &dest, progress, stopped),
         Some(Kind::Cso) => cso(src, &dest, progress, stopped).map(|_| dest.clone()),
-        None => Err("That file isn't one the launcher can convert.".into()),
+        None => Err(SetupFail::copy("That file isn't one the launcher can convert.")),
     };
     if result.is_err() {
         let _ = std::fs::remove_file(part(&dest));
         let _ = std::fs::remove_file(part(&dest.with_extension("bin")));
     }
     result
+}
+
+/// A file of the player's the plain copy would write over: the copy itself, or a CD's .bin, which
+/// can be there without its .cue.
+fn in_the_way(dest: &Path) -> Option<PathBuf> {
+    let cd = dest.extension().is_some_and(|e| e == "cue");
+    let bin = cd.then(|| dest.with_extension("bin"));
+    [Some(dest.to_path_buf()), bin].into_iter().flatten().find(|p| p.exists())
 }
 
 fn part(p: &Path) -> PathBuf {
@@ -103,14 +112,14 @@ fn human(b: u64) -> String {
 }
 
 /// Copy from a reader into the file, in big pieces, saying how far it got.
-fn pump(r: &mut dyn Read, w: &mut dyn Write, total: u64, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<u64, String> {
+fn pump(r: &mut dyn Read, w: &mut dyn Write, total: u64, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<u64, SetupFail> {
     let mut buf = vec![0u8; 4 << 20];
     let mut done = 0u64;
     loop {
         if stopped() {
             return Err("Stopped.".into());
         }
-        let n = r.read(&mut buf).map_err(|e| format!("Couldn't read it: {e}"))?;
+        let n = r.read(&mut buf).map_err(|e| SetupFail::copy(format!("Couldn't read it: {e}")))?;
         if n == 0 {
             break;
         }
@@ -121,16 +130,16 @@ fn pump(r: &mut dyn Read, w: &mut dyn Write, total: u64, progress: &dyn Fn(u64, 
     Ok(done)
 }
 
-fn nintendo(src: &Path, dest: &Path, total: u64, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<(), String> {
+fn nintendo(src: &Path, dest: &Path, total: u64, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<(), SetupFail> {
     // Wii images kept without their encryption (RVZ, WIA) get it back, so the result is a real ISO.
     let opts = nod::OpenOptions { rebuild_encryption: true, ..Default::default() };
-    let mut disc = nod::Disc::new_with_options(src, &opts).map_err(|e| format!("Couldn't read it as a GameCube or Wii image: {e}"))?;
+    let mut disc = nod::Disc::new_with_options(src, &opts).map_err(|e| SetupFail::copy(format!("Couldn't read it as a GameCube or Wii image: {e}")))?;
     let tmp = part(dest);
     let mut out = BufWriter::new(File::create(&tmp).map_err(|e| format!("Couldn't write beside it: {e}"))?);
     pump(&mut disc, &mut out, total, progress, stopped)?;
     out.flush().map_err(|e| e.to_string())?;
     drop(out);
-    std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, dest).map_err(|e| e.to_string().into())
 }
 
 // ---------- CHD ----------
@@ -182,11 +191,11 @@ fn cd_tracks<F: Read + Seek>(chd: &mut chd::Chd<F>) -> Vec<Track> {
         .collect()
 }
 
-fn chd_out(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<PathBuf, String> {
-    let mut f = BufReader::new(File::open(src).map_err(|e| e.to_string())?);
-    let mut chd = chd::Chd::open(&mut f, None).map_err(|e| format!("Couldn't read it as a CHD: {e}"))?;
+fn chd_out(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<PathBuf, SetupFail> {
+    let mut f = BufReader::new(File::open(src).map_err(|e| SetupFail::copy(e.to_string()))?);
+    let mut chd = chd::Chd::open(&mut f, None).map_err(|e| SetupFail::copy(format!("Couldn't read it as a CHD: {e}")))?;
     if chd.header().has_parent() {
-        return Err("That CHD needs another CHD it was made from. Use a complete one.".into());
+        return Err(SetupFail::copy("That CHD needs another CHD it was made from. Use a complete one."));
     }
     let tracks = cd_tracks(&mut chd);
     let hunks = chd.header().hunk_count();
@@ -202,7 +211,7 @@ fn chd_out(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn F
             if stopped() {
                 return Err("Stopped.".into());
             }
-            chd.hunk(h).and_then(|mut x| x.read_hunk_in(&mut cmp, &mut hunk_buf)).map_err(|e| format!("Part of it couldn't be read: {e}"))?;
+            chd.hunk(h).and_then(|mut x| x.read_hunk_in(&mut cmp, &mut hunk_buf)).map_err(|e| SetupFail::copy(format!("Part of it couldn't be read: {e}")))?;
             let take = ((total - done) as usize).min(hunk_buf.len());
             out.write_all(&hunk_buf[..take]).map_err(|e| format!("Couldn't write the plain copy: {e}"))?;
             done += take as u64;
@@ -221,7 +230,7 @@ fn chd_out(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn F
     // audio kept with its bytes swapped.
     const FRAME: usize = 2448;
     if let Some(t) = tracks.iter().find(|t| t.layout().is_none()) {
-        return Err(format!("This CHD has a {} track, which the launcher can't make plain yet.", t.kind));
+        return Err(SetupFail::copy(format!("This CHD has a {} track, which the launcher can't make plain yet.", t.kind)));
     }
     let bin = dest.with_extension("bin");
     let tmp = part(&bin);
@@ -250,10 +259,10 @@ fn chd_out(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn F
             }
             let h = (frame_at / per_hunk as u64) as u32;
             if h >= hunks {
-                return Err("The CHD ends before its last track does.".into());
+                return Err(SetupFail::copy("The CHD ends before its last track does."));
             }
             if loaded != Some(h) {
-                chd.hunk(h).and_then(|mut x| x.read_hunk_in(&mut cmp, &mut hunk_buf)).map_err(|e| format!("Part of it couldn't be read: {e}"))?;
+                chd.hunk(h).and_then(|mut x| x.read_hunk_in(&mut cmp, &mut hunk_buf)).map_err(|e| SetupFail::copy(format!("Part of it couldn't be read: {e}")))?;
                 loaded = Some(h);
             }
             let off = (frame_at as usize % per_hunk) * FRAME;
@@ -309,13 +318,13 @@ pub fn cso_header(f: &mut dyn Read) -> Result<CsoHeader, String> {
     Ok(CsoHeader { lz4, total, block, align: h[21] })
 }
 
-fn cso(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<(), String> {
-    let mut f = BufReader::new(File::open(src).map_err(|e| e.to_string())?);
-    let h = cso_header(&mut f)?;
+fn cso(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<(), SetupFail> {
+    let mut f = BufReader::new(File::open(src).map_err(|e| SetupFail::copy(e.to_string()))?);
+    let h = cso_header(&mut f).map_err(SetupFail::copy)?;
     let blocks = h.total.div_ceil(h.block as u64) as usize;
     let mut idx = vec![0u32; blocks + 1];
     let mut raw = vec![0u8; (blocks + 1) * 4];
-    f.read_exact(&mut raw).map_err(|_| "That CSO's block list is cut short.")?;
+    f.read_exact(&mut raw).map_err(|_| SetupFail::copy("That CSO's block list is cut short."))?;
     for (i, c) in raw.chunks_exact(4).enumerate() {
         idx[i] = u32::from_le_bytes(c.try_into().unwrap());
     }
@@ -333,18 +342,18 @@ fn cso(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() 
         let end = ((idx[i + 1] & 0x7FFF_FFFF) as u64) << h.align;
         let want = ((h.total - done) as usize).min(h.block as usize);
         packed.resize(end.saturating_sub(at) as usize, 0);
-        f.seek(SeekFrom::Start(at)).map_err(|e| e.to_string())?;
-        f.read_exact(&mut packed).map_err(|_| "Part of the CSO couldn't be read.")?;
+        f.seek(SeekFrom::Start(at)).map_err(|e| SetupFail::copy(e.to_string()))?;
+        f.read_exact(&mut packed).map_err(|_| SetupFail::copy("Part of the CSO couldn't be read."))?;
         let data: &[u8] = if stored || packed.len() >= h.block as usize {
             &packed[..want.min(packed.len())]
         } else if h.lz4 {
-            let n = lz4_flex::block::decompress_into(&packed, &mut plain).map_err(|e| format!("A block didn't unpack: {e}"))?;
+            let n = lz4_flex::block::decompress_into(&packed, &mut plain).map_err(|e| SetupFail::copy(format!("A block didn't unpack: {e}")))?;
             &plain[..n.min(want)]
         } else {
             let mut d = flate2::read::DeflateDecoder::new(&packed[..]);
             let mut n = 0;
             while n < want {
-                let k = d.read(&mut plain[n..want]).map_err(|e| format!("A block didn't unpack: {e}"))?;
+                let k = d.read(&mut plain[n..want]).map_err(|e| SetupFail::copy(format!("A block didn't unpack: {e}")))?;
                 if k == 0 {
                     break;
                 }
@@ -358,7 +367,7 @@ fn cso(src: &Path, dest: &Path, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() 
     }
     out.flush().map_err(|e| e.to_string())?;
     drop(out);
-    std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, dest).map_err(|e| e.to_string().into())
 }
 
 #[cfg(test)]
@@ -384,6 +393,17 @@ mod tests {
         assert_eq!(parse_track("TRACK:1 TYPE:MODE1 FRAMES:10").unwrap().layout(), Some((2048, "MODE1/2048")));
         assert_eq!(parse_track("TRACK:1 TYPE:MODE2_FORM2 FRAMES:10").unwrap().layout(), None);
         assert!(parse_track("nonsense").is_none());
+    }
+
+    #[test]
+    fn a_bin_without_its_cue_is_never_written_over() {
+        let d = std::env::temp_dir().join(format!("rl-convert-bin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Hopper.bin"), b"the player's").unwrap();
+        assert_eq!(in_the_way(&d.join("Hopper.cue")), Some(d.join("Hopper.bin")));
+        assert_eq!(in_the_way(&d.join("Hopper.iso")), None);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
@@ -422,7 +442,55 @@ mod tests {
         assert_eq!(out, d.join("Hopper.iso"));
         assert_eq!(std::fs::read(&out).unwrap(), plain);
         // A second go finds it there and says so, instead of writing over it.
-        assert!(convert(&src, &|_, _| {}, &|| false).unwrap_err().contains("already"));
+        assert!(convert(&src, &|_, _| {}, &|| false).unwrap_err().message.contains("already"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A folder with one CSO in it, `blocks` long by its header and holding none of them.
+    fn empty_cso(name: &str, blocks: u32) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("rl-convert-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut f = b"CISO".to_vec();
+        f.extend(24u32.to_le_bytes());
+        f.extend((blocks as u64 * 2048).to_le_bytes());
+        f.extend(2048u32.to_le_bytes());
+        f.extend([1u8, 0, 0, 0]);
+        let end = 24 + (blocks + 1) * 4;
+        for at in 0..=blocks {
+            f.extend(((end + at * 2048) | 0x8000_0000).to_le_bytes());
+        }
+        let src = d.join("Hopper.cso");
+        std::fs::write(&src, &f).unwrap();
+        (d, src)
+    }
+
+    #[test]
+    fn a_damaged_file_is_the_copys_fault() {
+        let (d, src) = empty_cso("damaged", 2);
+        let e = convert(&src, &|_, _| {}, &|| false).unwrap_err();
+        assert_eq!(e, SetupFail::copy("Part of the CSO couldn't be read."));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_it_cant_write_to_isnt() {
+        let (d, src) = empty_cso("no-folder", 2);
+        // A folder where the plain copy is written.
+        std::fs::create_dir_all(d.join("Hopper.iso.part")).unwrap();
+        let e = convert(&src, &|_, _| {}, &|| false).unwrap_err();
+        assert!(e.message.starts_with("Couldn't write beside it: "), "{}", e.message);
+        assert!(!e.bad_copy);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plain_copy_already_beside_it_isnt() {
+        let (d, src) = empty_cso("already-there", 2);
+        std::fs::write(d.join("Hopper.iso"), b"").unwrap();
+        let e = convert(&src, &|_, _| {}, &|| false).unwrap_err();
+        assert!(e.message.starts_with("There's already a Hopper.iso beside it."), "{}", e.message);
+        assert!(!e.bad_copy);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

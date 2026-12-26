@@ -33,6 +33,11 @@ pub fn window_stays_off() -> bool {
     false
 }
 
+/// Nothing but the window reads controllers here.
+pub fn core_reads() -> bool {
+    false
+}
+
 /// A game just started.
 pub fn game_started() {
     CAME_BACK.store(false, Ordering::Relaxed);

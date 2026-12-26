@@ -38,7 +38,7 @@ test('an update installs the version on offer by name', () => {
 
 test('automatic updates, Update All and the Update buttons all go through updateGame', () => {
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
-  assert.match(app, /for \(const x of ids\) updateGame\(x\);/);
+  assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
   assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\);/);
   assert.match(tv, /run: \(\) => updateGame\(id\)/);
 });
@@ -101,7 +101,28 @@ test('Go to the newest can go to a newer pre-release for a game on one', () => {
   assert.match(c.pinnedCard('bb', { tag: 'linux-beta.1' }, list, 'windows-v1.9.8.6'), /data-tag="linux-beta\.2"/);
 });
 
-// pickBuild's own install, through Big Picture's picker (which calls back with the file).
+// The same card for a game the store names a release for (`checked`): never another release.
+function storeCard(info, list, store) {
+  const c = context();
+  c.S.updInfo = { bb: Object.assign({ checked: 'v2.1.0' }, info) };
+  vm.runInContext(fn('pinnedCard') + '\n' + fn('newestForBuild'), c);
+  return c.pinnedCard('bb', { tag: 'v2.0.0' }, list, store);
+}
+
+test('Go to the newest never goes past a store version with no build here', () => {
+  const list = [{ tag_name: 'v2.2.0' }, { tag_name: 'v2.1.0' }, { tag_name: 'v2.0.0' }];
+  assert.equal(storeCard({ builds: ['v2.2.0', 'v2.0.0'], no_build: true }, list, 'v2.1.0'), '');
+});
+
+test('Go to the newest names no other version when the store\'s is gone', () => {
+  const list = [{ tag_name: 'v2.2.0' }, { tag_name: 'v2.0.0' }];
+  const card = storeCard({ builds: ['v2.2.0', 'v2.0.0'], no_build: false }, list, '');
+  // With no version named the core looks the store's up, and says when it isn't available.
+  assert.match(card, /data-act="install"/);
+  assert.doesNotMatch(card, /v2\.2\.0/);
+});
+
+// pickBuild's own install, through Big Picture's picker (which calls back with the system).
 function pickedInstall(setup) {
   const sent = [];
   const c = context({
@@ -110,10 +131,12 @@ function pickedInstall(setup) {
     invoke: (cmd, args) => { sent.push([cmd, args]); return Promise.resolve(); },
     byId: () => null,
   });
-  c.window.tvPickBuild = (id, builds, current, go) => { go('Longshot.AppImage'); return true; };
+  c.buildPill = () => '';
+  c.window.tvPickBuild = (title, say, choices, go) => { go('windows'); return true; };
   setup(c.S);
   vm.runInContext(fn('pickBuild'), c);
-  c.pickBuild('longshot', [{ name: 'Longshot.AppImage' }], '');
+  c.pickBuild('longshot', { linux: 'Longshot.AppImage', windows: 'Longshot.zip' });
+  assert.deepEqual(c.S.dlArgs.longshot, sent[0][1], 'Resume carries on with the same build');
   return sent[0][1];
 }
 
@@ -121,10 +144,27 @@ test('changing the build keeps the version installed', () => {
   const args = pickedInstall((S) => { S.library.longshot = { tag: 'nightly-680' }; });
   assert.equal(args.tag, 'nightly-680');
   assert.equal(args.dir, null);
+  assert.equal(args.system, 'windows');
 });
 
 test('picking the build of a first install keeps its version and folder', () => {
   const args = pickedInstall((S) => { S.dlArgs.longshot = { id: 'longshot', dir: 'D:/Games', tag: 'nightly-681' }; });
   assert.equal(args.tag, 'nightly-681');
   assert.equal(args.dir, 'D:/Games');
+});
+
+test('the question about a crashing update names its game above the text, also with a note of the store', async () => {
+  const asked = [];
+  const c = context({
+    subOf: () => '', gamesOf: () => [], hasGames: () => false, byId: () => null, libApp: (g) => g,
+    badVersion: () => ({ note: 'It stops at the title screen.' }),
+    ask: async (title, text, buttons, cards, tvHead) => { asked.push(text, tvHead); return null; },
+  });
+  c.S.library.longshot = { id: 'longshot', name: 'Longshot' };
+  c.S.updates.longshot = 'v2';
+  c.S.running = new Set();
+  vm.runInContext(fn('startInstall'), c);
+  await c.startInstall('longshot', undefined, 'v2');
+  assert.equal(asked.length, 2);
+  for (const text of asked) assert.match(text, /<b>Longshot<\/b><\/p><p[^>]*>It stops at the title screen\.</);
 });

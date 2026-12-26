@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.vi.md">Tiếng Việt</a>
+  <b>English</b> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ja.md">日本語</a> · <a href="README.vi.md">Tiếng Việt</a>
 </p>
 
 ---
@@ -92,7 +92,10 @@ have the real one.
 
 In **Settings > General > When you close the window**, **Close to tray** controls whether
 closing the window keeps RecompLauncher in the system tray. Turn it off to exit the launcher
-and its background work when you close the window. **Quit RecompLauncher** always exits.
+and its background work when you close the window. **Quit RecompLauncher** closes the
+launcher and doesn't hide it, also with **Close to tray** on.
+When closing, quitting or updating the launcher would cut something short, like a setup or a
+download, or a game is still running, it asks first.
 The setting is also available in Big Picture mode. It is off by default for new installations;
 existing saved choices are kept. Games already running keep playing.
 
@@ -120,8 +123,10 @@ If a game crashes, send the log from the crash screen. Every one helps.
 Add a `recomplauncher.json` to your release and players get one-click setup, your settings inside
 the launcher, and Big Picture mode support. The guide is in [docs/DEVELOPERS.md](docs/DEVELOPERS.md),
 with examples in [docs/examples](docs/examples). [docs/ADD-SUPPORT.md](docs/ADD-SUPPORT.md) is the
-checklist for adding support to a recomp.
-Shipping an Android build? See [docs/ANDROID.md](docs/ANDROID.md).
+checklist for adding support to a recomp. The file isn't only for us:
+[any launcher can use it](docs/DEVELOPERS.md#any-launcher-can-use-this-file).
+Shipping an Android build? See [docs/ANDROID.md](docs/ANDROID.md). Only projects with public code are
+listed: [docs/OPEN-SOURCE.md](docs/OPEN-SOURCE.md) says why.
 
 ## Source code
 

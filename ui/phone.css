@@ -143,6 +143,10 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-gsub{display:block;margin-top:2px;font:500 10.5px/1.3 var(--ff);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-dot{width:6px;height:6px;border-radius:99px;flex:none;display:inline-block;background:var(--c,var(--mut))}
 .ph-dot.b{width:10px;height:10px}
+/* A pack's dots, at the size of the one dot beside them in a list. */
+#phone .con-dot{width:6px;height:6px}
+#phone .con-dots{vertical-align:middle}
+#phone .con-dots .con-dot+.con-dot{margin-left:-2px;box-shadow:0 0 0 1px var(--bg)}
 .ph-tag{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font:700 11px var(--ff);background:var(--p3);color:var(--fg);white-space:nowrap}
 .ph-tag.dark{background:rgba(11,18,32,.72);color:#F4F8FC}
 .ph-chip{height:34px;border-radius:999px;padding:0 14px;display:inline-flex;align-items:center;gap:7px;font:600 13px var(--ff);color:var(--fg);background:var(--p2);border:1px solid var(--edge2);white-space:nowrap;flex:none}
@@ -191,6 +195,10 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-hhd small{display:block;font-size:12.5px;font-weight:600;opacity:.8}
 .ph-hhd b{display:block;font-size:19px;font-weight:800}
 .ph-hhd .ph-wm{height:18px;width:auto;margin-left:-2px;filter:drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
+/* Beta beside the logo on a pre-release, like the desktop's Beta tags. */
+.ph-betatag{display:inline-block;flex:none;margin-left:-4px;padding:2px 7px;border-radius:99px;font-size:10.5px;line-height:1.35;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--cyan,#34f2e8);background:rgba(52,242,232,.14);box-shadow:inset 0 0 0 1px rgba(52,242,232,.28);text-shadow:none}
+.ph-vt .ph-betatag{margin-left:8px;vertical-align:4px}
+#phone[data-theme="light"] .ph-betatag{color:#0b6f7a;background:rgba(11,111,122,.1);box-shadow:inset 0 0 0 1px rgba(11,111,122,.25)}
 /* The logo follows the theme: the standard one in Dark, all white in OLED, all black in Light. */
 #phone[data-theme="oled"] svg[aria-label="RecompLauncher"]{filter:brightness(0) invert(1)}
 #phone[data-theme="oled"] .ph-hhd .ph-wm{filter:brightness(0) invert(1) drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
@@ -296,6 +304,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* A long grid's covers out of view aren't drawn until they scroll in. */
 .ph-grid.long .ph-gcard{content-visibility:auto;contain-intrinsic-size:auto 200px}
 .ph-gridmore{display:flex;justify-content:center;padding:6px 0 26px}
+.ph-gridmore:not(.near) .ph-spin{animation-play-state:paused}
 
 /* ---------- Library ---------- */
 .ph-lpw{overflow:hidden}
@@ -332,6 +341,11 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-srow .ph-pick .ph-sg button{padding:0 8px}
 .ph-srow .thumb{width:30px;height:45px;border-radius:6px;overflow:hidden;background:var(--p3);flex:none}
 .ph-srow .thumb img{width:100%;height:100%;object-fit:cover}
+.ph-setgo{min-height:62px;text-align:left}
+.ph-settile{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff;background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,0) 60%),var(--c);box-shadow:0 4px 12px -4px var(--c)}
+.ph-settile .ph-ic{width:19px;height:19px}
+#phone.ph-lite .ph-settile{box-shadow:none;background:var(--c)}
+.ph-setgroups>.ph-set{padding:2px 14px}
 .ph-stor{display:flex;height:12px;border-radius:99px;overflow:hidden;gap:2px;margin:10px 0 6px}
 .ph-stor i{display:block;height:100%;border-radius:3px;background:var(--c);animation:ph-grow 700ms var(--ease) both;transform-origin:0 50%}
 @keyframes ph-grow{from{transform:scaleX(0)}to{transform:none}}
@@ -366,6 +380,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* No wide picture: the cover, blurred, stands in. */
 .ph-gph img.blur{filter:blur(22px) saturate(1.3);transform:scale(1.3)}
 .ph-gph img.blur.ld{opacity:.8}
+/* A pack's covers behind its page: twice as wide as the screen, so they reach the bottom of the art. */
+:is(.ph-gph,.ph-hero,.ph-bpbg) .gp-wall{right:auto;width:200%}
+.ph-land :is(.ph-gph,.ph-hero) .gp-wall,.ph-bpbg .gp-wall{width:auto;right:-4px}
 .ph-gph .tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(var(--bgc),.3) 0%,rgba(var(--bgc),0) 30%)}
 .ph-land .ph-gph{height:300px}
 .ph-land .ph-gph::after{background:linear-gradient(180deg,rgba(var(--bgc),0) 28%,var(--bg) 94%),linear-gradient(90deg,var(--bg) 4%,rgba(var(--bgc),.7) 30%,rgba(var(--bgc),0) 58%)}
@@ -460,6 +477,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-facts span{font-size:11.5px;color:var(--mut)}
 /* Long values (a developer's full name) wrap rather than being cut off with no way to read them. */
 .ph-facts b{font-size:14px;overflow-wrap:anywhere}
+/* The Safety label keeps its own size and colours beside the plain facts. */
+.ph-safety .scan-pill{align-self:flex-start}
 .ph-more{margin:0 calc(-1 * var(--or)) 0 calc(-1 * var(--ol))}
 .ph-more .ph-sech{margin:0 var(--or) 12px var(--ol)}
 .ph-more .ph-hs{padding:0 var(--or) 6px var(--ol);scroll-padding-left:var(--ol)}
@@ -690,6 +709,7 @@ body.phone-on .signin-qr{display:none}
 /* Web engines from before 2021 don't know aspect-ratio: the same shapes, the older way. */
 @supports not (aspect-ratio:1){
   .ph-cover{height:0;padding-top:150%}
+  .ph-cover.wide{padding-top:46.74%}
   .ph-con img{height:87px}
   .ph-cons.list .ph-con img{height:93px}
   .ph-wall .c img{height:177px}
@@ -739,6 +759,7 @@ body.phone-on .signin-qr{display:none}
 .ph-revs>b.good{color:#3ddc97}.ph-revs>b.mid{color:#f5b53d}.ph-revs>b.low{color:#ff6b6f}
 .ph-revs span{font:600 13.5px var(--ff)}
 .ph-revs small{font-size:12px;color:var(--mut)}
+.ph-revhow{margin:8px 0 0;font-size:12.5px}
 .ph-revbar{display:flex;height:6px;border-radius:99px;overflow:hidden;gap:2px;background:var(--p3)}
 .ph-revbar i,.ph-rv i{background:#3ddc97}
 .ph-revbar .v-issues,.ph-rv.v-issues i{background:#f5b53d}
@@ -789,7 +810,7 @@ body.phone-on .signin-qr{display:none}
 
 /* ---------- Big Picture mode (phone.js): sideways, full screen, for a controller and fingers ---------- */
 /* Always dark, whatever the phone layout's theme. Drawn over the phone layout, under the start-up screen. */
-.ph-bp,#phone.ph-bpon .ph-sheet,#phone.ph-bpon .ph-scrim{--bg:#0B1220;--bgc:11,18,32;--p1:#0f1829;--p2:#141f33;--p3:#1b2942;--fg:#F4F8FC;--mut:#a7b3c4;--dim:#7d8aa0;--acc:#34F2E8;--edge:rgba(244,248,252,.09);--edge2:rgba(244,248,252,.17);--glass:rgba(22,33,54,.58);--glass2:rgba(18,27,45,.94);--shadow:rgba(0,0,0,.6);
+.ph-bp,#phone.ph-bpon .ph-sheet,#phone.ph-bpon .ph-scrim{--bg:#0B1220;--bgc:11,18,32;--p1:#0f1829;--p2:#141f33;--p3:#1b2942;--fg:#F4F8FC;--mut:#a7b3c4;--dim:#7d8aa0;--acc:#34F2E8;--accg:rgba(52,242,232,.6);--edge:rgba(244,248,252,.09);--edge2:rgba(244,248,252,.17);--glass:rgba(22,33,54,.58);--glass2:rgba(18,27,45,.94);--shadow:rgba(0,0,0,.6);
   --accbg:rgba(52,242,232,.15)}
 .ph-bp{position:absolute;inset:0;z-index:80;background:var(--bg);color:var(--fg);overflow:hidden;touch-action:pan-y;container:ph-bp/size;animation:ph-bpfade 200ms ease-out both}
 #phone.ph-hc .ph-bp{--mut:#dbe3ee;--dim:#b4c0d2;--edge:rgba(244,248,252,.24);--edge2:rgba(244,248,252,.4)}
@@ -857,7 +878,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpinfo .ph-bpchips{gap:6px;flex-wrap:wrap}
 .ph-bpinfo .ph-chip{height:28px;font-size:12px;background:var(--glass2)}
 .ph-bp .ph-btn.sec,.ph-bp .ph-ibtn.solid,.ph-bp .ph-rbtn,.ph-bp .ph-dl{background:rgba(20,31,51,.92)}
-.ph-bpinfo .ph-tag.acc,.ph-bp .ph-tag.acc{background:rgba(52,242,232,.18);color:#34F2E8}
+.ph-bpinfo .ph-tag.acc,.ph-bp .ph-tag.acc{background:rgba(52,242,232,.18);color:var(--acc)}
 .ph-bpscore{font:700 12.5px var(--ff);color:#3ddc97;text-shadow:0 1px 8px rgba(0,0,0,.6)}
 .ph-bpscore.mid{color:#f5b53d}.ph-bpscore.low{color:#ff8a8d}
 /* Home: the first screen is the focused game over the shelf; the rows are a press of down away. */
@@ -878,7 +899,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpshelf::-webkit-scrollbar{display:none}
 .ph-bpshelf button{flex:none;width:72px;border-radius:8px;transition:width 460ms var(--soft),box-shadow 300ms}
 .ph-bpshelf button .ph-cover{border-radius:8px}
-.ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
+.ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px var(--acc),0 18px 40px -10px var(--accg)}
 .ph-bphero .ph-bpinfo{bottom:calc(var(--sb) + 172px)}
 /* A taller screen (a big phone): the design's own, bigger shelf. */
 @container ph-bp (min-height:500px){
@@ -887,6 +908,26 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
   .ph-bpshelf button{width:84px}
   .ph-bpshelf button.f{width:108px}
   .ph-bpline .ph-bpc{width:110px}
+}
+/* Grid art: a game's wide picture (920x430, its title in it), in Home's rows, the Library and Big
+   Picture's shelf, rows and Library. A game without one: its background with its name along the foot. */
+.ph-cover.wide{aspect-ratio:920/430;border-radius:12px}
+.ph-cover.wide .cap{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:20px 10px 8px;font:700 12.5px/1.2 var(--ff);color:#F4F8FC;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.78));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-gcard.wide{width:208px}
+.ph-grid.wide{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px}
+.ph-grid.wide .ph-gcard.wide{width:auto}
+.ph-libv{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--p3)}
+.ph-libv .ph-ibtn{width:36px;height:32px;color:var(--mut);transition:background 260ms,color 260ms}
+.ph-libv .ph-ibtn.on{background:var(--fg);color:var(--bg)}
+.ph-bpline .ph-bpc.wide{width:180px}
+.ph-bpshelf.wide button{width:148px}
+.ph-bpshelf.wide button.f{width:190px}
+.ph-bpshelf.wide button .ph-cover{border-radius:10px}
+.ph-bpgrid.wide{grid-template-columns:repeat(auto-fill,minmax(188px,1fr))}
+@container ph-bp (min-height:500px){
+  .ph-bpline .ph-bpc.wide{width:212px}
+  .ph-bpshelf.wide button{width:176px}
+  .ph-bpshelf.wide button.f{width:224px}
 }
 /* A game's page: the game and its facts on the first screen, then what players say, what it is,
    its README, notes and updates, its achievements and more like it. */
@@ -949,13 +990,16 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
    controller's ring: a bigger Big Picture size, or a short screen, makes it smaller, never cut off. */
 .ph-bpflow{display:flex;flex-direction:column;overflow:hidden !important}
 .ph-bpflow .ph-bphead{flex:none}
-.ph-flow{position:relative;flex:1;min-height:0;container-type:size;perspective:900px;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
-.ph-flowrow{--fw:calc(min(50vh, 340px, 100cqh - 20px) / 1.5);position:relative;width:var(--fw);height:calc(var(--fw) * 1.5);transform-style:preserve-3d}
-.ph-fc{position:absolute;inset:0;padding:0;border:0;background:none;border-radius:12px;transition:transform .42s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.ph-flow{position:relative;flex:1;min-height:0;container-type:size;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
+/* The row's depth matches the full Big Picture's for the cover's size (1200 px for its 346 px case,
+   1500 for Flat and Arc). Each cover's place comes from flowPose; the row moves frame by frame. */
+.ph-flowrow{--fw:calc(min(50vh, 340px, 100cqh - 20px) / 1.5);position:relative;width:var(--fw);height:calc(var(--fw) * 1.5);transform-style:preserve-3d;perspective:calc(var(--fw) * 3.47);perspective-origin:50% 56%}
+.ph-flow.lay-flat .ph-flowrow,.ph-flow.lay-arc .ph-flowrow{perspective:calc(var(--fw) * 4.34)}
+.ph-fc{position:absolute;inset:0;padding:0;border:0;background:none;border-radius:12px;will-change:transform;opacity:var(--al,1)}
 .ph-fc .ph-cover{border-radius:12px;box-shadow:0 22px 36px -18px rgba(0,0,0,.85),0 0 0 1px var(--edge)}
-.ph-fc:not(.f) .ph-cover img{filter:brightness(.72)}
+.ph-fc .ph-cover img{filter:brightness(calc(1 - var(--dim,0)))}
 .ph-bp.pad .ph-fc.ph-bpon{outline:0;box-shadow:none}
-.ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8,0 22px 40px -14px rgba(52,242,232,.5)}
+.ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px var(--acc),0 22px 40px -14px var(--accg)}
 .ph-flowcap{flex:none;text-align:center;padding:6px 16px 12px;min-height:46px}
 .ph-flowcap b{display:block;font:700 17px var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-flowcap small{display:block;margin-top:2px;font-size:12.5px;color:var(--mut)}
@@ -1004,14 +1048,14 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpmenu .rows::-webkit-scrollbar{display:none}
 /* The controller's highlight: only while a controller (or keyboard) is in use. */
 .ph-bp.pad .ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.55)}
-.ph-bp.pad .ph-bpshelf .ph-bpon{outline:0;box-shadow:0 0 0 3px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
+.ph-bp.pad .ph-bpshelf .ph-bpon{outline:0;box-shadow:0 0 0 3px var(--acc),0 18px 40px -10px var(--accg)}
 .ph-bp.pad .ph-bptabs .in .ph-bpon{outline-offset:-1px}
 .ph-bp.pad .ph-bprow.set:has(.ph-bpon){outline:3px solid #F4F8FC;outline-offset:2px}
 .ph-bp.pad .ph-bprow.set .ph-bpon{outline:0;box-shadow:none}
 .ph-bp.pad .ph-bprow.ph-bpon{background:#F4F8FC;color:#0B1220;outline:0}
 .ph-bp.pad .ph-bprow.ph-bpon .ph-ic,.ph-bp.pad .ph-bprow.ph-bpon small{color:#0B1220}
 .ph-bp.pad .ph-bpgrid .ph-bpon,.ph-bp.pad .ph-bpline .ph-bpon{outline:0;box-shadow:none}
-.ph-bp.pad .ph-bpline .ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8}
+.ph-bp.pad .ph-bpline .ph-bpon .ph-cover{box-shadow:0 0 0 3px var(--acc)}
 .ph-bp.pad .ph-bpline .ph-bpon{transform:scale(1.05)}
 .ph-bp.pad [data-f].ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.4)}
 .ph-bp.pad .ph-bptabs .in button.ph-bpon{outline-offset:-1px}
@@ -1020,12 +1064,12 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 #phone.ph-bpon .ph-scrim{z-index:86}
 #phone.ph-bpon .ph-sheet{z-index:87;left:0;right:0;margin:0 auto;max-width:600px;max-height:92%;background:var(--p1);color:var(--fg)}
 #phone.ph-bppad .ph-sheet .ph-bpon{outline:3px solid #F4F8FC;outline-offset:2px;box-shadow:0 0 0 6px rgba(52,242,232,.45)}
-.ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8}
+.ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{box-shadow:0 0 0 3px var(--acc)}
 .ph-bp.pad .ph-bpgrid .ph-bpon{transform:scale(1.04);transition:transform 260ms var(--soft)}
 .ph-bp button:focus-visible{outline:0}
 #phone.ph-lite .ph-bp .ph-bpbg img.blur{filter:none;transform:none}
 /* Performance mode has no shadows: the rings are outlines instead. */
-#phone.ph-lite .ph-bpshelf button.f,#phone.ph-lite .ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{outline:3px solid #34F2E8;outline-offset:2px}
+#phone.ph-lite .ph-bpshelf button.f,#phone.ph-lite .ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{outline:3px solid var(--acc);outline-offset:2px}
 #phone.ph-lite .ph-bp.dim .ph-bpbg{opacity:.14}
 
 /* ---------- Accessibility (Settings) ---------- */
@@ -1173,3 +1217,134 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-rk .num{margin-right:7px;min-width:0;letter-spacing:-.02em}
 /* The phone's Big Picture: the same 12px on its panels */
 .ph-bpside,.ph-bpgbody .ph-about,.ph-bpempty,.ph-bpnote,.ph-bprow{border-radius:12px}
+
+/* ---------- Side by side: an open Fold, a TriFold, a tablet ---------- */
+/* Two pages (an open Fold, a tablet): the tabs and the menu on the left, the game that was tapped
+   on the right. Three (a TriFold opened all the way): the player's corner first.
+   Nothing slides over anything: the page beside the list is always there. --pw is one page's width. */
+#phone.ph-two{--pw:50%;--pl:0%}
+#phone.ph-three{--pw:33.333%;--pl:33.333%}
+#phone.ph-panes .ph-base{left:var(--pl);right:auto;width:var(--pw)}
+#phone.ph-panes .ph-deep .ph-base,#phone.ph-panes .ph-side .ph-base{transform:none;opacity:1}
+#phone.ph-panes .ph-pager.covered .ph-view{content-visibility:visible}
+#phone.ph-panes .ph-gp{display:block;left:calc(var(--pl) + var(--pw));right:0;width:auto;border-left:1px solid var(--edge)}
+#phone.ph-panes .ph-sp,#phone.ph-panes .ph-so{left:var(--pl);right:auto;width:var(--pw)}
+#phone.ph-panes .ph-nav,#phone.ph-panes .ph-deep .ph-nav{left:calc(var(--pl) + var(--pw) / 2);transform:translateX(-50%);opacity:1;pointer-events:auto}
+#phone.ph-panes .ph-side .ph-nav{transform:translateX(-50%) translateY(170%);opacity:0;pointer-events:none}
+#phone.ph-panes .ph-mini{left:calc(var(--pl) + var(--pw) / 2)}
+#phone.ph-panes .ph-deep .ph-mini.on{transform:none;opacity:1;pointer-events:auto;visibility:visible}
+/* The game that's open beside the list, marked where it is in the list. */
+#phone.ph-panes [data-open].on-pick .ph-cover,#phone.ph-panes .ph-wide.on-pick{box-shadow:0 0 0 3px var(--acc),0 0 24px rgba(52,242,232,.45)}
+/* Its Back button has nothing to go back to there. */
+#phone.ph-panes .ph-gp [data-act="back"]{visibility:hidden}
+
+/* ---------- The player's corner ---------- */
+.ph-hub{display:none;position:absolute;left:0;top:0;bottom:0;width:33.333%;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;background:var(--bg);border-right:1px solid var(--edge);padding:calc(var(--pt) + 14px) 0 calc(var(--sb) + 20px);z-index:2}
+#phone.ph-hubon .ph-hub{display:block}
+.ph-hubtop{display:grid;gap:10px;margin:0 var(--or) 14px var(--ol)}
+.ph-hubpf,.ph-hub-c .ph-pf{display:block;width:100%;padding:0;text-align:left}
+.ph-hubme{display:flex;align-items:center;gap:12px;padding:14px;width:100%;text-align:left}
+.ph-hubme b{font-size:16px}
+.ph-hubst{display:grid;grid-template-columns:repeat(4,1fr);border-radius:14px;background:var(--p1);border:1px solid var(--edge);overflow:hidden}
+.ph-hubst div{padding:9px 4px;text-align:center;display:grid;gap:1px;min-width:0}
+.ph-hubst div+div{border-left:1px solid var(--edge)}
+.ph-hubst b{font:800 15px/18px Archivo,var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-hubst span{font-size:10.5px;color:var(--mut)}
+.ph-hubdl{display:grid;gap:8px;margin:0 var(--or) 0 var(--ol)}
+.ph-hubdl>button{display:flex;align-items:center;gap:12px;padding:10px 12px;text-align:left}
+.ph-hubdl img{width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none}
+.ph-hubdl small{font-size:11.5px;color:var(--mut)}
+.ph-hubdl .ph-bar{margin-top:6px}
+/* On a small cover screen, the top of Home. */
+.ph-hub-c{margin:calc(var(--pt) + 10px) var(--or) 6px var(--ol)}
+.ph-hub-c .pf-meta,.ph-hub-c .pf-prog-t{display:none}
+.ph-hub-c .pf-hero-in{padding:10px 12px !important}
+#phone.ph-short .ph-sec .ph-wide{width:min(330px,calc(100vw / var(--z) - 52px))}
+
+/* ---------- Stood half-open (Flex mode) ---------- */
+/* Above the fold, the tabs; below it, the player's corner and the menu, in reach of a thumb. */
+#phone.ph-flex .ph-base{bottom:auto;height:var(--fold)}
+#phone.ph-flex .ph-hub{top:auto;left:0;width:auto;right:0;height:var(--foldb);border-right:0;border-top:1px solid var(--edge);box-shadow:0 -14px 28px -12px var(--shadow);padding-top:12px;padding-bottom:calc(var(--pb) - 20px)}
+#phone.ph-flex .ph-view{padding-bottom:20px}
+#phone.ph-flex .ph-gp,#phone.ph-flex .ph-sp,#phone.ph-flex .ph-so{bottom:auto;height:var(--fold)}
+/* On a TriFold the corner is tall: the games they play run down it instead of across. */
+#phone.ph-three .ph-hub .ph-hs{flex-direction:column;overflow:visible;padding:4px var(--or) 6px var(--ol)}
+#phone.ph-three .ph-hub .ph-wide{width:100%;height:140px}
+/* Big Picture's Library as a List: a row per game with its Grid picture, and beside the rows the
+   game in focus (its art and logo, when it was played, what it's based on, version, time, size). */
+.ph-bplv{display:flex;gap:16px;align-items:flex-start;padding-bottom:12px}
+.ph-bplv .rows{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ph-bplr{position:relative;display:flex;align-items:center;gap:12px;padding:6px 12px 6px 6px;border-radius:14px;background:rgba(255,255,255,.06);box-shadow:0 0 0 1px rgba(255,255,255,.07);text-align:left;color:inherit;transition:background 200ms,box-shadow 200ms}
+.ph-bplr .ph-cover.wide{flex:none;width:96px;border-radius:9px}
+.ph-bplr .ph-cover.wide .cap{display:none}
+.ph-bplr .ph-gname{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-bplr .ph-gsub{font-size:11.5px}
+.ph-bplr .ph-ringp{position:static;flex:none}
+.ph-bp.pad .ph-bplr.ph-bpon{outline:0;background:rgba(255,255,255,.12);box-shadow:0 0 0 3px var(--acc)}
+.ph-bplvp{flex:0 0 42%;position:sticky;top:0;border-radius:16px;overflow:hidden;background:rgba(9,14,26,.72);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.ph-bplvp .art{position:relative;aspect-ratio:16/8;overflow:hidden;background:var(--p3)}
+.ph-bplvp .art img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ph-bplvp .art img.blur{filter:blur(14px) brightness(.7);transform:scale(1.2)}
+.ph-bplvp .art .ph-shade{position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,0) 40%,rgba(6,10,18,.85))}
+.ph-bplvp .tt{position:absolute;left:14px;right:14px;bottom:10px}
+.ph-bplvp .tt img.logo{display:block;max-width:70%;max-height:58px;object-fit:contain;object-position:left bottom}
+.ph-bplvp .tt .nm{font:800 18px/1.15 var(--ff);color:#F4F8FC}
+.ph-bplvp .in{padding:10px 14px 14px}
+.ph-bplvp .eye{display:block;font:700 10.5px var(--ff);letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}
+.ph-bplvp p{margin:4px 0 0;font-size:12px;color:var(--mut)}
+.ph-bplvp .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.ph-bplvp .facts div{padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.06);min-width:0}
+.ph-bplvp .facts span{display:block;font:700 9.5px var(--ff);letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.ph-bplvp .facts b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container ph-bp (min-height:500px){
+  .ph-bplr .ph-cover.wide{width:118px}
+  .ph-bplr .ph-gname{font-size:15px}
+}
+#phone.ph-lite .ph-bp.pad .ph-bplr.ph-bpon{outline:3px solid var(--acc);outline-offset:2px}
+/* Cover Flow Details: the facts under the cover in front, each after its icon; Pill holds them in
+   one soft strip. */
+.ph-flowdet{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:4px;font-size:12.5px;color:var(--mut)}
+.ph-flowdet span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ph-flowdet svg{width:15px;height:15px;flex:none;color:var(--acc,#34F2E8)}
+.ph-flowdet.pill{display:inline-flex;gap:0;padding:5px 14px;border-radius:999px;background:rgba(8,12,20,.42);box-shadow:inset 0 0 0 1px rgba(244,248,252,.14)}
+.ph-flowdet.pill i{flex:none;width:1px;height:13px;margin:0 11px;background:rgba(244,248,252,.22)}
+.ph-flowdet.pill svg{color:inherit;opacity:.8}
+/* Accent Color in Big Picture (bpTone): a colour other than the launcher's own teal also fills the
+   main button and the section pill's count. */
+.ph-bp.tone .ph-btn.pri{background:var(--acc);color:#08101C;box-shadow:0 10px 26px -12px var(--accg)}
+.ph-bp.tone .ph-bptabs .in button em{background:var(--acc);color:#08101C}
+/* Home Rows: each row with arrows to move it and a switch to show it; a hidden one faded. */
+.ph-rowsub{margin:4px 0 6px;font-size:13px;color:var(--mut)}
+.ph-rowpick{gap:6px;border-bottom:1px solid var(--edge)}
+.ph-rowpick b{display:block;font-size:15px}
+.ph-rowpick small{display:block;margin-top:1px;font-size:12px;color:var(--mut)}
+.ph-rowpick.off b{color:var(--mut)}
+.ph-rowpick .ph-ibtn{width:38px;height:38px;color:var(--fg)}
+.ph-rowpick .ph-ibtn:disabled{opacity:.25}
+.ph-rowpick .ph-sw{margin-left:6px}
+/* The phone's Big Picture screensaver (Settings, Screensaver): a game's 4K art full screen, drifting
+   slowly, its logo, when it was last played and the time. The drift loops (each picture goes before it
+   ends), so the launcher's idle rest, which pauses loops and ends the rest, leaves it running. Still,
+   and changing without fades, in Optimization Mode or where motion is reduced. */
+.ph-saver{position:absolute;inset:0;z-index:200;overflow:hidden;background:#000;color:#F4F8FC;transition:opacity .5s ease}
+.ph-saver.in{opacity:0}
+.ps-pics{position:absolute;inset:0}
+.ps-pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;pointer-events:none}
+.ps-pic.drift{animation:ps-drift 21.5s linear infinite;will-change:transform,opacity}
+.ps-pic.drift.r{animation-name:ps-drift-r}
+body.idle .ph-saver .ps-pic.drift,body.unfocused .ph-saver .ps-pic.drift{animation-play-state:running!important}
+@keyframes ps-drift{0%{opacity:0;transform:scale(1.08) translateX(2.5%)}6%{opacity:1}100%{opacity:1;transform:scale(1.08) translateX(-2.5%)}}
+@keyframes ps-drift-r{0%{opacity:0;transform:scale(1.08) translateX(-2.5%)}6%{opacity:1}100%{opacity:1;transform:scale(1.08) translateX(2.5%)}}
+.ps-shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.74) 0%,rgba(0,0,0,.28) 34%,rgba(0,0,0,0) 56%),linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,0) 22%)}
+.ps-clock{position:absolute;top:calc(var(--pt,0px) + 14px);right:calc(var(--or,26px) + 4px);font:600 20px/1 Figtree,system-ui,sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.ps-info{position:absolute;left:calc(var(--ol,26px) + 4px);bottom:30px;max-width:46cqw;transition:opacity .4s ease,transform .4s ease}
+.ps-info.swap{opacity:0;transform:translateY(6px)}
+.ps-logo{display:block;width:auto;height:min(92px,24cqh);max-width:34cqw;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 2px 10px rgba(0,0,0,.55))}
+.ps-info .nm{display:block;font:700 30px/1.05 Archivo,sans-serif;text-shadow:0 2px 10px rgba(0,0,0,.55)}
+.ps-info p{margin:8px 0 0;font-size:14px;color:#dbe5ee;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.ps-wake{position:absolute;right:calc(var(--or,26px) + 4px);bottom:30px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:rgba(244,248,252,.8);text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.ps-wake .glyph{width:22px;height:22px}
+.ps-dots{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:5px}
+.ps-dots i{width:5px;height:5px;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
+.ps-dots i.on{width:16px;background:#F4F8FC}
+#phone.ph-lite .ph-saver,#phone.ph-lite .ph-saver *{transition:none!important}

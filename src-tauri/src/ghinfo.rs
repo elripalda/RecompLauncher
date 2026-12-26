@@ -6,23 +6,27 @@ use serde_json::{json, Value};
 /// Consoles by the words people use for them: (id, name, words).
 pub const CONSOLES: &[(&str, &str, &[&str])] = &[
     ("n64", "Nintendo 64", &["nintendo 64", "n64"]),
+    ("atari2600", "Atari 2600", &["atari 2600", "atari2600", "atari vcs", "atari vcs 2600", "vcs", "2600"]),
     ("x360", "Xbox 360", &["xbox 360", "xbox360", "x360"]),
     // Before Xbox: at the same spot, the first in this list wins ("Xbox Series X" isn't the original Xbox).
     ("xseries", "Xbox Series X|S", &["xbox series x|s", "xbox series x/s", "xbox series x", "xbox series s", "xbox series", "series x|s"]),
     ("xone", "Xbox One", &["xbox one"]),
     ("xbox", "Xbox", &["original xbox", "xbox"]),
+    // Every other PlayStation before the first one, whose name theirs start with.
+    ("ps5", "PlayStation 5", &["playstation 5", "ps5"]),
+    ("ps4", "PlayStation 4", &["playstation 4", "ps4"]),
     ("ps3", "PlayStation 3", &["playstation 3", "ps3"]),
     ("ps2", "PlayStation 2", &["playstation 2", "ps2"]),
     ("vita", "PS Vita", &["playstation vita", "ps vita", "psvita"]),
-    ("ps1", "PlayStation", &["playstation 1", "playstation one", "psx", "ps1", "playstation"]),
     ("psp", "PSP", &["playstation portable", "psp"]),
+    ("ps1", "PlayStation", &["playstation 1", "playstation one", "psx", "ps1", "playstation"]),
     ("wiiu", "Wii U", &["wii u", "wiiu"]),
     ("wii", "Wii", &["wii"]),
     ("gc", "GameCube", &["gamecube", "game cube", "ngc"]),
     ("switch2", "Nintendo Switch 2", &["nintendo switch 2", "switch 2", "switch2"]),
     ("switch", "Nintendo Switch", &["nintendo switch", "switch"]),
     ("3ds", "Nintendo 3DS", &["nintendo 3ds", "3ds"]),
-    ("nds", "Nintendo DS", &["nintendo ds", "nds"]),
+    ("ds", "Nintendo DS", &["nintendo ds", "nds"]),
     ("gba", "Game Boy Advance", &["game boy advance", "gameboy advance", "gba"]),
     ("gb", "Game Boy", &["game boy color", "gameboy color", "game boy", "gameboy", "gbc"]),
     ("snes", "Super Nintendo", &["super nintendo", "super nes", "snes", "super famicom"]),
@@ -55,20 +59,40 @@ fn has_word(text: &str, word: &str) -> bool {
 
 /// The console a repo's words point at: topics first, then its description, then its README.
 pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<&'static str> {
-    let topics = topics.iter().map(|t| t.replace('-', " ")).collect::<Vec<_>>().join(" , ").to_lowercase();
+    let topic_list = topics.iter().map(|t| t.replace('-', " ").to_lowercase()).collect::<Vec<_>>();
+    let topics = topic_list.join(" , ");
     let readme_top: String = readme.chars().take(3000).collect();
     // Words that mean other things in a sentence count only as topics.
     let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis", "pc engine", "ios version", "android version"];
+    // A number (a Ryzen 5 2600) and an abbreviation (a version control system) count only as a
+    // whole topic: "gta-vcs" is a GTA game and "ryzen-2600" a processor.
+    let whole_topic_only = ["vcs", "2600"];
+    // A README names these for the controllers it takes, so there only their long names count.
+    let controllers = ["ps4", "ps5"];
+    // Where a whole topic equal to `w` starts in the joined topics.
+    let whole_topic_at = |w: &str| {
+        let mut at = 0;
+        for t in &topic_list {
+            if t == w {
+                return Some(at);
+            }
+            at += t.len() + " , ".len();
+        }
+        None
+    };
     for (n, text) in [topics, description.to_lowercase(), readme_top.to_lowercase()].into_iter().enumerate() {
         // The earliest mention wins ("a PS2 game, also on GameCube" is a PS2 recomp).
         let mut best: Option<(usize, &str)> = None;
         for (id, _, words) in CONSOLES {
             for w in *words {
-                if n > 0 && unsure.contains(w) {
-                    continue;
-                }
-                if has_word(&text, w) {
-                    let at = text.find(w).unwrap_or(usize::MAX);
+                let found = if whole_topic_only.contains(w) {
+                    if n == 0 { whole_topic_at(w) } else { None }
+                } else if n > 0 && unsure.contains(w) || n == 2 && controllers.contains(w) {
+                    None
+                } else {
+                    has_word(&text, w).then(|| text.find(w).unwrap_or(usize::MAX))
+                };
+                if let Some(at) = found {
                     if best.map(|(b, _)| at < b).unwrap_or(true) {
                         best = Some((at, id));
                     }
@@ -385,6 +409,62 @@ mod tests {
         assert_eq!(console_of(&[], "A PC port of Doom. iOS version planned", ""), None);
         assert_eq!(console_of(&["ios-version".into()], "", ""), Some("mobile"));
         assert_eq!(console_of(&[], "a snes game", ""), Some("snes"));
+        assert_eq!(console_of(&[], "Atari 2600 recomp", ""), Some("atari2600"));
+        assert_eq!(console_of(&["atari-2600".into()], "", ""), Some("atari2600"));
+        assert_eq!(console_of(&[], "Atari VCS homebrew", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_later_playstation_is_not_the_first_one() {
+        assert_eq!(console_of(&[], "A PlayStation 4 recomp", ""), Some("ps4"));
+        assert_eq!(console_of(&[], "A PlayStation 5 recomp", ""), Some("ps5"));
+        assert_eq!(console_of(&[], "A PlayStation Portable recomp", ""), Some("psp"));
+        assert_eq!(console_of(&["playstation-4".into()], "", ""), Some("ps4"));
+        assert_eq!(console_of(&["playstation-portable".into()], "", ""), Some("psp"));
+        assert_eq!(console_of(&[], "Harbor Racer, from its PS4 version", ""), Some("ps4"));
+    }
+
+    #[test]
+    fn the_first_playstation_is_still_itself() {
+        assert_eq!(console_of(&["playstation".into()], "", ""), Some("ps1"));
+        assert_eq!(console_of(&[], "A PlayStation 1 recomp", ""), Some("ps1"));
+    }
+
+    #[test]
+    fn a_readme_about_ps4_and_ps5_controllers_is_no_ps4_or_ps5_recomp() {
+        assert_eq!(console_of(&[], "", "Works with PS4 and PS5 controllers"), None);
+        assert_eq!(console_of(&[], "", "Built from the PlayStation 4 version"), Some("ps4"));
+    }
+
+    #[test]
+    fn a_nintendo_ds_recomp_gets_the_id_its_roms_have() {
+        assert_eq!(console_of(&["nds".into()], "", ""), Some("ds"));
+        assert_eq!(console_of(&[], "A Nintendo DS recomp", ""), Some("ds"));
+    }
+
+    #[test]
+    fn a_number_or_vcs_in_a_sentence_is_not_an_atari_2600() {
+        assert_eq!(console_of(&[], "A PC port. Tested on a Ryzen 5 2600", ""), None);
+        assert_eq!(console_of(&[], "", "Clone it with your VCS of choice"), None);
+    }
+
+    #[test]
+    fn a_2600_or_vcs_topic_is_an_atari_2600() {
+        assert_eq!(console_of(&["2600".into()], "", ""), Some("atari2600"));
+        assert_eq!(console_of(&["vcs".into()], "", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_2600_or_vcs_inside_a_longer_topic_is_not_an_atari_2600() {
+        let gta = ["gta-vcs".into(), "playstation-2".into(), "ps2".into()];
+        assert_eq!(console_of(&gta, "", ""), Some("ps2"));
+        assert_eq!(console_of(&["ryzen-2600".into()], "", ""), None);
+    }
+
+    #[test]
+    fn other_unsure_words_still_count_inside_a_longer_topic() {
+        assert_eq!(console_of(&["switch-homebrew".into()], "", ""), Some("switch"));
+        assert_eq!(console_of(&["sega-genesis".into()], "", ""), Some("genesis"));
     }
 
     #[test]

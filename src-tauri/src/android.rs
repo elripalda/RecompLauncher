@@ -57,10 +57,33 @@ pub fn insets() -> Res<Value> {
 }
 
 /// What kind of screen the launcher is on: `{sw, pad}`, the screen's smaller side in the page's
-/// pixels (600 and up is a tablet) and whether it has a controller built in (a handheld).
+/// pixels (600 and up is a tablet) and whether it has a controller built in (a handheld), with the
+/// phone's Android (`sdk`) and processor types (`abis`, comma-separated, best first).
 pub fn device() -> Res<Value> {
     let h = SCREEN.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
     h.run_mobile_plugin::<Value>("device", json!({})).map_err(|e| Error::Msg(e.to_string()))
+}
+
+/// This phone's Android (its API level) and the processor types it runs apps for, best first, from
+/// `device`. Neither changes while the launcher runs, so Android is asked once. None until the
+/// window is ready, or when Android didn't say.
+pub fn phone() -> Option<(i64, Vec<String>)> {
+    static PHONE: OnceLock<(i64, Vec<String>)> = OnceLock::new();
+    if let Some(p) = PHONE.get() {
+        return Some(p.clone());
+    }
+    let d = device().ok()?;
+    let sdk = d.get("sdk").and_then(Value::as_i64).filter(|n| *n > 0)?;
+    let abis = d.get("abis").and_then(Value::as_str).unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
+    Some(PHONE.get_or_init(|| (sdk, abis)).clone())
+}
+
+/// The page for a handheld's second, smaller screen: the page itself (once), what it shows now, or
+/// `off` to take it down. `{screen, shown}`. It's asked for every moment or so, so the wait for
+/// Android's answer holds none of the launcher's threads.
+pub async fn second(html: Option<String>, body: Option<String>, off: bool) -> Res<Value> {
+    let h = SCREEN.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
+    h.run_mobile_plugin_async::<Value>("second", json!({ "html": html, "body": body, "off": off })).await.map_err(|e| Error::Msg(e.to_string()))
 }
 
 /// A light tick under the finger.
@@ -178,10 +201,24 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     if pattern.is_empty() {
         return Err(Error::Msg("This game has no Android version yet.".into()));
     }
+    // One this phone can't run is never downloaded: Android would turn it down after the whole
+    // game came down (an app for a newer Android can't even be read).
+    if let Some((sdk, abis)) = phone() {
+        if let Some(why) = catalog::android_needs(&entry, sdk, &abis) {
+            crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
+            return Err(Error::Msg(if why.get("android").is_some() { catalog::ANDROID_TOO_OLD } else { catalog::ANDROID_WRONG_CHIP }.into()));
+        }
+    }
     crate::trail::note(format!("Install {id} (Android): {repo} {tag}"));
-    let rels: Vec<Release> = serde_json::from_value(crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?.data)?;
-    let rel = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)).ok_or_else(|| Error::Msg(format!("Its release ({tag}) isn't on its project anymore.")))?;
-    let asset = catalog::android_asset(&rel.assets, &pattern).ok_or_else(|| Error::Msg(format!("Its release ({tag}) has no Android app in it anymore.")))?.clone();
+    let f = crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?;
+    let offline = f.offline;
+    let mut rels: Vec<Release> = serde_json::from_value(f.data)?;
+    // The store's release can be older than the list, which is the newest 30 only.
+    if !picked {
+        crate::getting_ready(catalog::find_release(&st.http, &st.dir, &repo, &mut rels, &tag, offline, true), &cancel).await?;
+    }
+    let rel = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)).ok_or_else(|| Error::Msg(crate::NOT_AVAILABLE.into()))?;
+    let asset = catalog::android_asset(&rel.assets, &pattern).ok_or_else(|| Error::Msg(crate::NO_BUILD_HERE.into()))?.clone();
     // Allowed to install apps before anything is downloaded (Android's settings open when not).
     let ok: Value = call_async("canInstall", json!({})).await?;
     if !ok.get("ok").and_then(Value::as_bool).unwrap_or(false) {
@@ -355,9 +392,13 @@ pub async fn copies(st: &App, look: bool) -> Res<Value> {
         return Ok(json!({ "access": access, "looked": files.is_some(), "files": files.unwrap_or_else(|| json!([])) }));
     };
     let cat = list_on_disk(st);
+    let (installed, proton) = {
+        let l = st.lib.lock().unwrap();
+        (crate::by_id(&l), l.settings.proton)
+    };
     let files = tokio::task::spawn_blocking(move || {
         let found = crate::phone_copies::look(&root);
-        crate::phone_copies::copies(&cat, &found, &root)
+        crate::phone_copies::copies(&cat, &found, &root, &crate::CopyTypes::new(&installed, proton))
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;
