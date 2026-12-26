@@ -57,6 +57,8 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     web = webView
+    // TEST BUILD: the emulator check presses the page's own buttons through this (full.sh).
+    WebView.setWebContentsDebuggingEnabled(true)
     webView.isFocusableInTouchMode = true
     // Once it's in the window: a view that isn't there yet can't take focus.
     webView.post { webView.requestFocus() }
