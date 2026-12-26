@@ -44,6 +44,8 @@ pub mod ingame;
 pub mod install;
 pub mod launch_options;
 pub mod launchbox;
+#[cfg(target_os = "linux")]
+mod layer_shell;
 pub mod library;
 pub mod pc_like;
 pub mod library_convert;

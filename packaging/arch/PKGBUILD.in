@@ -6,10 +6,11 @@ pkgdesc='Recompiled and decompiled PC games'
 arch=('x86_64')
 url='https://recomplauncher.com'
 license=('GPL-3.0-or-later')
-# The tray library and libudev are loaded at runtime, so ELF dependency scans do not see them.
+# The tray library, libudev and gtk-layer-shell are loaded at runtime, so ELF dependency scans do
+# not see them.
 depends=('glibc' 'libgcc' 'libstdc++' 'bzip2' 'cairo' 'dbus' 'gdk-pixbuf2' 'glib2'
          'gtk3' 'libsoup3' 'webkit2gtk-4.1' 'libappindicator' 'systemd-libs'
-         'hicolor-icon-theme')
+         'gtk-layer-shell' 'hicolor-icon-theme')
 makedepends=('cargo' 'cmake' 'pkgconf')
 checkdepends=('desktop-file-utils')
 options=('!lto' '!debug')
