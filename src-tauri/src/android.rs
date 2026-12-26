@@ -257,8 +257,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     }
     crate::trail::note(format!("Install {id} (Android): asking Android to install {}", asset.name));
     // Android's question, then Android writing the app: it can take a while for a big game.
-    report(Progress::new(id, "installing", 0, 0));
-    let r: Res<Value> = call_async("install", json!({ "path": path })).await;
+    let r = ask_to_install(id, &path, &cancel, &report).await;
     if let Err(Error::Cancelled) = r {
         keep_download(&cache, id, &asset.name, &tag, &got);
         crate::trail::note(format!("Install {id} (Android): cancelled at Android's question, the download is kept"));
@@ -304,6 +303,20 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     p.msg = Some("Installed by Android".into());
     report(p);
     Ok(())
+}
+
+/// Android's "Install this app?", one game at a time (`ask_turn`).
+async fn ask_to_install(id: &str, path: &str, cancel: &AtomicBool, report: &(dyn Fn(Progress) + Send + Sync)) -> Res<Value> {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let waiting = || report(Progress { step: Some("turn"), ..Progress::new(id, "installing", 0, 0) });
+    let ask = || {
+        report(Progress::new(id, "installing", 0, 0));
+        call_async("install", json!({ "path": path }))
+    };
+    let call_off = || async {
+        let _ = call_async::<Value>("cancelInstall", json!({})).await;
+    };
+    crate::ask_turn::ask(&TURN, cancel, waiting, ask, call_off).await
 }
 
 /// Opens the installed game. A game with save places in shared storage gets a session, finished

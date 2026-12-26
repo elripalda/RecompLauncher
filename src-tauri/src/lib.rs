@@ -95,6 +95,7 @@ pub mod roms;
 pub mod phone_copies;
 pub mod saves;
 mod scans;
+mod ask_turn;
 #[cfg(target_os = "linux")]
 mod setup_stop;
 pub mod setup_temp;

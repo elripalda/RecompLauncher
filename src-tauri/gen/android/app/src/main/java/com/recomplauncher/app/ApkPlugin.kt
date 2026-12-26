@@ -21,6 +21,8 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
 import app.tauri.annotation.Command
@@ -273,7 +275,41 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   fun install(invoke: Invoke) {
     val args = invoke.parseArgs(ApkFileArgs::class.java)
     // Copying a big game into the installer takes a while: never on the screen's thread.
-    Thread { installFile(invoke, File(args.path)) }.start()
+    Thread {
+      dropLeftovers()
+      installFile(invoke, File(args.path))
+    }.start()
+  }
+
+  // What the launcher gave Android and never got an answer for (it was closed meanwhile). There's
+  // one install at a time (ask_turn.rs), so any that's still there is an old one: its question goes,
+  // and so does its copy of the game. Android leaves alone one it's already installing.
+  private fun dropLeftovers() {
+    try {
+      val installer = pm.packageInstaller
+      for (s in installer.mySessions) {
+        try { installer.abandonSession(s.sessionId) } catch (e: Exception) { /* already gone */ }
+      }
+    } catch (e: Exception) { /* nothing to let go of */ }
+  }
+
+  // The install Android is asking about: its session, and how to end it without Android's answer.
+  private class Asking(val session: Int, val end: () -> Unit)
+  @Volatile private var asking: Asking? = null
+
+  // Calls off the question Android has open (or lost). Android answers that it was cancelled; when
+  // it says nothing and has let go of the install, it's over all the same.
+  @Command
+  fun cancelInstall(invoke: Invoke) {
+    val a = asking
+    if (a != null) {
+      val installer = pm.packageInstaller
+      try { installer.abandonSession(a.session) } catch (e: Exception) { /* already gone */ }
+      Handler(Looper.getMainLooper()).postDelayed({
+        if (installer.getSessionInfo(a.session) == null) a.end()
+      }, 2000)
+    }
+    invoke.resolve()
   }
 
   private fun installFile(invoke: Invoke, file: File) {
@@ -299,8 +335,10 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
           if (over) return
           over = true
           try { app.unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* already let go */ }
+          asking = null
           end()
         }
+        fun calledOff() = finish { invoke.reject("CANCELLED") }
         override fun onReceive(ctx: Context, intent: Intent) {
           // Whatever goes wrong here is a message on the game's page, never the launcher closing.
           try {
@@ -340,6 +378,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         @Suppress("UnspecifiedRegisterReceiverFlag")
         app.registerReceiver(receiver, filter)
       }
+      asking = Asking(id) { receiver.calledOff() }
       val pending = PendingIntent.getBroadcast(
         activity, id, Intent(action).setPackage(activity.packageName),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE

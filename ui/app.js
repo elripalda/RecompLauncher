@@ -1609,6 +1609,8 @@ function progLabel(j) {
   if (j.phase === 'verify') return [t('Checking the download'), ''];
   if (j.phase === 'unpack') return [unpackStep(j.step), ''];
   // Android only: Android's installer has the game now.
+  // Android asks about one game at a time.
+  if (j.phase === 'installing' && j.step === 'turn') return [t('Waiting for the install before it'), ''];
   if (j.phase === 'installing') return [t('Installing…'), ''];
   if (j.phase === 'clone') return [t('Getting its project files'), ''];
   return [tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }), j.speed ? tf('{speed}/s', { speed: fmtB(j.speed) }) : ''];
