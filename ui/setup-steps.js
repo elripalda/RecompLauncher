@@ -346,6 +346,13 @@ async function stepsRun(id, ns, saving) {
   if ((su.inputs || []).length) return { inputs: true };
   return m.kept ? { kept: true } : null;
 }
+// Whether a setup that runs with `copy` builds from what the game kept: it has no copy, and the game
+// asks for no other files. There's nothing to read or check then, so its window leaves those steps out.
+// Not while what it asks for isn't read yet (the page was loaded again during the setup).
+function stepsFromKept(id, copy) {
+  const su = S.setup[id];
+  return !copy && !!su && su !== 'loading' && !(su.inputs || []).length;
+}
 
 // The copy in the box (picked here, dropped, or found in the folders) tells the core which files
 // its format asks for (a format's `requires`: keys, a firmware folder) before Set Up keeps it, so
