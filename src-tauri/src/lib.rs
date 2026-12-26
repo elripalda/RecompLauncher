@@ -10751,12 +10751,59 @@ async fn releases_in_background(app: &AppHandle, repo: String, data: Value, age:
     }
 }
 
+#[derive(Serialize)]
+struct UpdateCheck {
+    updates: HashMap<String, String>,
+    /// Still offered, but installing these automatically could leave a playable game at Easy Setup.
+    needs_files: Vec<String>,
+}
+
+/// Before downloading we only have the installed release's setup rules. Ask Play what would
+/// happen if the release changed but those rules stayed the same. Don't hold back a fix for a
+/// game that already needs setup, or a release that can build again from what it kept.
+fn update_needs_files(st: &App, g: &Installed, tag: &str) -> bool {
+    let Some(p) = profile_of(st, &g.id, g) else { return false };
+    if !setup_state::needs_run(&p) || own_road(st, &g.id, g).is_some() {
+        return false;
+    }
+    let mut next = g.clone();
+    next.set_up = setup_state::set_up_after_update(g, Some(&p));
+    next.tag = tag.into();
+    let blocked = |profile: &profile::Profile, sub: Option<&str>| {
+        game_status(st, g, profile, sub).ready && matches!(game_status(st, &next, profile, sub).reason, "copy" | "files")
+    };
+    let all = games_of(st, &g.id, g);
+    if all.is_empty() {
+        return blocked(&p, None);
+    }
+    // One download replaces every game in the pack. Check each with its own files and setup mark.
+    all.iter().any(|game| {
+        let mut scoped = p.clone();
+        games::scope(&mut scoped, game, &all);
+        blocked(&scoped, Some(&game.id))
+    })
+}
+
+/// Check the player's files after the network requests, in case a drive came or went meanwhile.
+fn updates_needing_files(st: &App, updates: &HashMap<String, String>) -> Vec<String> {
+    let mut held = Vec::new();
+    for (id, tag) in updates {
+        let game = st.lib.lock().unwrap().installed.get(id).cloned();
+        if game.is_some_and(|g| update_needs_files(st, &g, tag)) {
+            held.push(id.clone());
+        }
+    }
+    held
+}
+
 /// Installed games with a newer release than the one installed: id -> the new tag.
 /// Release info comes from disk while it's younger than six hours, so this only asks the site
 /// for games whose info is older (one at a time). `force`: the player pressed Check for Updates.
 #[tauri::command]
-async fn check_updates(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<HashMap<String, String>> {
-    check_updates_for(&st, Some(&app), force.unwrap_or(false)).await
+async fn check_updates(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<UpdateCheck> {
+    let updates = check_updates_for(&st, Some(&app), force.unwrap_or(false)).await?;
+    let needs_files = updates_needing_files(&st, &updates);
+    Ok(UpdateCheck { updates, needs_files })
 }
 
 /// `app`: the window to tell when a game's release list was asked for again ("releases-fresh"), so

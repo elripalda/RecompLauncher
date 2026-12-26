@@ -8,6 +8,82 @@ use std::time::Duration;
 const CHILD: &str = "RL_TEST_UPDATE_CATALOG";
 const REPO: &str = "sourceforge:approval-probe";
 
+// A standalone build made from a source folder on a drive that can go away.
+fn built_game(name: &str, keeps_copy: bool) -> (PathBuf, App) {
+    let dir = std::env::temp_dir().join(format!("rl-auto-update-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("game");
+    std::fs::create_dir_all(path.join("build")).unwrap();
+    std::fs::write(path.join("build/game"), b"built").unwrap();
+    let file = json!({
+        "format": 1,
+        "inputs": [{ "id": "base", "role": "game", "label": "Copy", "formats": [{ "type": "folder" }] }],
+        "prepare": { "program": ["builder"], "args": ["--base={input:base}"], "keeps_copy": keeps_copy, "done": ["{install}/build/game"] },
+        "folders": { "game": [{ "path": "{install}/build" }] },
+        "start": { "program": ["build/game"] }
+    });
+    std::fs::write(path.join("recomplauncher.json"), file.to_string()).unwrap();
+    let mut g = Installed { id: "game".into(), path, tag: "v1".into(), set_up: "v1".into(), ..Default::default() };
+    g.setup_inputs.insert("base".into(), dir.join("source"));
+    let mut lib = Library::default();
+    lib.installed.insert("game".into(), g);
+    let app = tests::app_in(&dir, lib);
+    (dir, app)
+}
+
+#[test]
+fn only_hold_the_automatic_update_while_the_source_is_offline() {
+    let (dir, st) = built_game("offline", false);
+    let updates = HashMap::from([("game".into(), "v2".into())]);
+    assert_eq!(updates_needing_files(&st, &updates), ["game"]);
+    assert_eq!(st.lib.lock().unwrap().installed["game"].tag, "v1");
+    std::fs::create_dir(dir.join("source")).unwrap();
+    assert!(updates_needing_files(&st, &updates).is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_game_that_can_build_from_what_it_kept_still_updates() {
+    let (dir, st) = built_game("kept", true);
+    let g = st.lib.lock().unwrap().installed["game"].clone();
+    let p = profile_of(&st, "game", &g).unwrap();
+    assert!(game_status(&st, &g, &p, None).ready);
+    assert!(!update_needs_files(&st, &g, "v2"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_game_already_missing_its_build_can_still_get_a_fix() {
+    let (dir, st) = built_game("missing", false);
+    std::fs::remove_file(dir.join("game/build/game")).unwrap();
+    let updates = HashMap::from([("game".into(), "v2".into())]);
+    assert!(updates_needing_files(&st, &updates).is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_pack_waits_for_the_files_of_a_playable_game_only() {
+    let (dir, st) = built_game("pack", false);
+    let path = dir.join("game/recomplauncher.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    file["inputs"] = json!([
+        { "id": "base", "role": "game", "label": "First", "formats": [{ "type": "folder" }] },
+        { "id": "other", "role": "game", "label": "Second", "formats": [{ "type": "folder" }] }
+    ]);
+    file["games"] = json!([
+        { "id": "first", "name": "First", "inputs": ["base"] },
+        { "id": "second", "name": "Second", "inputs": ["other"] }
+    ]);
+    std::fs::write(path, file.to_string()).unwrap();
+    let mut g = st.lib.lock().unwrap().installed["game"].clone();
+    g.set_up.clear();
+    g.games.entry("first".into()).or_default().set_up = "v1".into();
+    assert!(update_needs_files(&st, &g, "v2"));
+    std::fs::create_dir(dir.join("source")).unwrap();
+    assert!(!update_needs_files(&st, &g, "v2"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 fn isolated(name: &str) -> bool {
     if std::env::var(CHILD).as_deref() == Ok(name) {
         return false;

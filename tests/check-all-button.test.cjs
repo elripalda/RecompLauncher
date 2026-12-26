@@ -102,7 +102,7 @@ function gameCheck(answer) {
   const S = { library: { a: { repo: 'S/A', path: 'C:/A', tag: 'v1' } }, settings: { ui: {} }, running: new Set(), jobs: {}, paused: {}, dlArgs: {}, uninstalling: new Set(), view: 'downloads' };
   const c = vm.createContext({
     S, updateCheckRevision: 0, window: {}, Date,
-    invoke: async () => (answer instanceof Error ? Promise.reject(answer) : answer),
+    invoke: async () => (answer instanceof Error ? Promise.reject(answer) : { updates: answer, needs_files: [] }),
     document: { body: { classList: { contains: () => false } } },
     holdUpdates() {}, renderSide() {}, checkModUpdates() {}, render() {}, toast: (m) => toasts.push(m), async loadCatalog() {}, anotherList: () => false, async loadEasy() {},
     updatingLine: () => 'updating', readyLine: () => 'ready', badVersion: () => false,

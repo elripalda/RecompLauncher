@@ -8349,12 +8349,14 @@ function stillChecked(id, was) {
 // Answers true when it checked, 'stale' when a newer check took over, false when it failed.
 async function checkUpdates(loud, byButton) {
   const revision = updateCheckRevision;
+  let needsFiles;
   // A release chosen while this check waits takes priority, even before its library refresh arrives.
   const checked = Object.fromEntries(Object.entries(S.library).map(([id, g]) => [id, { ...g, download: (S.dlArgs || {})[id] }]));
   try {
-    const updates = await invoke('check_updates', { force: !!loud });
+    const { updates, needs_files } = await invoke('check_updates', { force: !!loud });
     // Overtaken by a newer check (a release picked while it waited): not a failure, the newer one answers.
     if (revision !== updateCheckRevision) return 'stale';
+    needsFiles = new Set(needs_files);
     // A version the player chose to skip (its download kept failing) stays out until a newer one.
     const skip = (S.settings.ui || {}).skip_ver || {};
     S.updates = Object.fromEntries(Object.entries(updates).filter(([id, tag]) => skip[id] !== tag && stillChecked(id, checked[id])));
@@ -8370,6 +8372,8 @@ async function checkUpdates(loud, byButton) {
     const was = S.cat;
     await loadCatalog(false);
     if (anotherList(was, S.cat)) await loadEasy(true);
+    // Another check may have replaced the updates while we waited. Its file checks go with them.
+    if (S.updBasis !== checked) return 'stale';
   }
   renderSide();
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
@@ -8377,7 +8381,7 @@ async function checkUpdates(loud, byButton) {
   // Never on its own to a version the site found crashing for a lot of players, nor into a game
   // that's being uninstalled or set up (the core turns that down: the next check updates it).
   const settingUp = (id) => !!(S.setupJobs || {})[id];
-  const auto = Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
+  const auto = Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !needsFiles.has(id) && !badVersion(byId(id), S.updates[id]));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
