@@ -21,6 +21,8 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
 import androidx.activity.result.ActivityResult
@@ -35,6 +37,7 @@ import app.tauri.plugin.Plugin
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 
 @InvokeArg
 class ApkFileArgs {
@@ -277,7 +280,60 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   fun install(invoke: Invoke) {
     val args = invoke.parseArgs(ApkFileArgs::class.java)
     // Copying a big game into the installer takes a while: never on the screen's thread.
-    Thread { installFile(invoke, File(args.path)) }.start()
+    Thread {
+      dropLeftovers()
+      installFile(invoke, File(args.path))
+    }.start()
+  }
+
+  // What the launcher gave Android and never got an answer for (it was closed meanwhile). There's
+  // one install at a time (ask_turn.rs), so any that's still there is an old one: its question goes,
+  // and so does its copy of the game. One the player said yes to is left to finish.
+  private fun dropLeftovers() {
+    try {
+      val installer = pm.packageInstaller
+      if (installer.mySessions.isEmpty()) return
+      Thread.sleep(YES_SHOWS)
+      for (s in installer.mySessions) {
+        if (!saidYes(s)) try { installer.abandonSession(s.sessionId) } catch (e: Exception) { /* already gone */ }
+      }
+    } catch (e: Exception) { /* nothing to let go of */ }
+  }
+
+  // Whether the player said yes and Android is installing it. Android counts 80% when it has the
+  // whole file, stays there while it asks, and only goes on after the yes (the same from Android 8
+  // to 16). Letting go of one then would undo a yes: newer Androids stop even while they check it.
+  private fun saidYes(s: PackageInstaller.SessionInfo) = s.progress > 0.82f
+
+  // Android notes the yes a moment before it goes on. Whoever lets go of an install waits this long
+  // first, so a yes given just before shows.
+  private val YES_SHOWS = 1500L
+
+  // The install Android is asking about: its session, and how to end it without Android's answer.
+  private class Asking(val session: Int, val end: () -> Unit)
+  private val asking = AtomicReference<Asking?>(null)
+
+  // Calls off the question Android has open (or lost). Android answers that it was cancelled; when
+  // it says nothing and has let go of the install, it's over all the same. One the player said yes
+  // to is left to finish, and its answer is waited for.
+  @Command
+  fun cancelInstall(invoke: Invoke) {
+    val a = asking.get()
+    if (a != null) {
+      val installer = pm.packageInstaller
+      val screen = Handler(Looper.getMainLooper())
+      screen.postDelayed({
+        val now = installer.getSessionInfo(a.session)
+        if (now == null || !saidYes(now)) {
+          try { installer.abandonSession(a.session) } catch (e: Exception) { /* already gone */ }
+        }
+        // An answer can still be on its way when the install is gone: it gets its time to arrive first.
+        screen.postDelayed({
+          if (installer.getSessionInfo(a.session) == null) screen.postDelayed({ a.end() }, 2000)
+        }, 2000)
+      }, YES_SHOWS)
+    }
+    invoke.resolve()
   }
 
   private fun installFile(invoke: Invoke, file: File) {
@@ -307,8 +363,11 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
           if (over) return
           over = true
           try { app.unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* already let go */ }
+          // An old one that ends late leaves the next install's question alone.
+          asking.updateAndGet { if (it?.session == id) null else it }
           end()
         }
+        fun calledOff() = finish { invoke.reject("CANCELLED") }
         override fun onReceive(ctx: Context, intent: Intent) {
           // Whatever goes wrong here is a message on the game's page, never the launcher closing.
           try {
@@ -348,6 +407,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         @Suppress("UnspecifiedRegisterReceiverFlag")
         app.registerReceiver(receiver, filter)
       }
+      asking.set(Asking(id) { receiver.calledOff() })
       val pending = PendingIntent.getBroadcast(
         activity, id, Intent(action).setPackage(activity.packageName),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
