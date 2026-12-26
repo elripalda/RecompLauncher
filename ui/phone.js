@@ -674,7 +674,12 @@
   // Check My Copy: the file found, against the versions the game's developer lists for it
   // (android_check_copy). Offered when something is listed that tells one file from another. A disc
   // image is read whole, so it's only done when asked, and kept until the next look.
-  const copyInputs = (a) => { const l = (a && a.launcher) || {}; return (Array.isArray(l.inputs) ? l.inputs : []).filter((i) => i && ['game', 'disc'].includes(i.role || 'game')).concat(l.game || []); };
+  // The copies the project asks for, as the core reads them (Profile::lift_game): the older `game`
+  // block comes first, unless an input with the id "game" stands in for it.
+  const copyInputs = (a) => {
+    const l = (a && a.launcher) || {}, own = (Array.isArray(l.inputs) ? l.inputs : []).filter(Boolean);
+    return (l.game && !own.some((i) => i.id === 'game') ? [l.game] : []).concat(own.filter((i) => !i.shared && ['game', 'disc'].includes(i.role || 'game')));
+  };
   const CHECKS = ['ids', 'iso9660', 'xdvdfs', 'nup_build_id', 'n64_id', 'n64_region', 'n64_rev'];
   const canCheck = (a) => copyInputs(a).some((i) => (i.dumps || []).length || CHECKS.some((k) => { const v = (i.check || {})[k]; return Array.isArray(v) ? v.length : v != null && v !== ''; }));
   async function cpCheck(id) {
@@ -684,10 +689,13 @@
     of[id] = 'busy';
     soon();
     let got = null;
-    try { got = await invoke('android_check_copy', { id }); } catch (e) { toast(cleanMsg(e), true); }
+    let failed = false;
+    try { got = await invoke('android_check_copy', { id }); } catch (e) { failed = true; toast(cleanMsg(e), true); }
     // Looked again meanwhile: this was about the file as it was before.
     if (got) of[id] = got; else delete of[id];
     soon();
+    // The file was moved, deleted or can't be read: the phone is looked through again.
+    if (failed && of === CP.checks) cpLoad(true);
   }
   // What the check says: how it's shown, its title and the line under it.
   function copyVerdict(a, r) {

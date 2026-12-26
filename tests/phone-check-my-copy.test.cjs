@@ -11,9 +11,9 @@ const android = read('src-tauri/src/android.rs');
 
 // copyBox and the check, out of phone.js.
 function page(CP, invoke) {
-  const src = js.slice(js.indexOf('  const copiesOf = '), js.indexOf('  const copiesLine = '));
-  const f = new Function('CP', 'invoke', 'esc', 't', 'tf', 'ic', 'soon', 'toast', 'cleanMsg', `${src}\nreturn { copyBox, canCheck, cpCheck };`);
-  return f(CP, invoke, String, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (k) => `[${k}]`, () => {}, () => {}, String);
+  const src = js.slice(js.indexOf('  async function cpLoad(look) {'), js.indexOf('  const copiesLine = '));
+  const f = new Function('CP', 'S', 'invoke', 'esc', 't', 'tf', 'ic', 'soon', 'toast', 'cleanMsg', `${src}\nreturn { copyBox, canCheck, cpCheck, cpLoad };`);
+  return f(CP, { os: 'android' }, invoke, String, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (k) => `[${k}]`, () => {}, () => {}, String);
 }
 const file = { path: '/s/mm.z64', name: 'mm.z64', folder: '', games: ['mm'] };
 const state = (checks) => ({ files: [file], access: true, looked: true, busy: false, checks: checks || {} });
@@ -29,6 +29,10 @@ test("it's offered only when the developer lists something to check", () => {
     assert.equal(canCheck(a), false);
     assert.doesNotMatch(copyBox(a), /Check My Copy/);
   }
+  // An input with the id "game" stands in for the older block, as in the core: its dumps don't count.
+  const old = { label: 'Old', dumps: [{ crc32: '00' }] };
+  assert.equal(canCheck({ id: 'mm', launcher: { game: old, inputs: [{ id: 'game', label: 'New' }] } }), false);
+  assert.equal(canCheck({ id: 'mm', launcher: { game: old, inputs: [{ id: 'two', label: 'New' }] } }), true);
   assert.match(copyBox(listed), /data-act="copy-check" data-id="mm"[^>]*>Check My Copy/);
 });
 
@@ -57,11 +61,32 @@ test('the check is asked for by game, and a look meanwhile drops it', async () =
   const going = p.cpCheck('mm');
   p.cpCheck('mm');
   assert.deepEqual(calls, [['android_check_copy', { id: 'mm' }]]);
-  CP.checks = {};
-  answer({ state: 'right', name: 'USA' });
+  const checked = answer;
+  const looking = p.cpLoad(true);
+  answer({ access: true, looked: true, files: [file] });
+  await looking;
+  checked({ state: 'right', name: 'USA' });
   await going;
   assert.deepEqual(CP.checks, {});
-  assert.match(js, /if \(look\) CP\.checks = \{\};/);
+  assert.doesNotMatch(p.copyBox(listed), /Right Version/);
+});
+
+test("it's for the file found for that game, never another game's", async () => {
+  const CP = state(), calls = [];
+  const p = page(CP, async (cmd, args) => { calls.push(args); return { state: 'unsure' }; });
+  await p.cpCheck('banjo');
+  assert.deepEqual([calls, CP.checks], [[], {}]);
+  await p.cpCheck('mm');
+  assert.deepEqual([calls, CP.checks], [[{ id: 'mm' }], { mm: { state: 'unsure' } }]);
+});
+
+test('a file that is gone has the phone looked through again', async () => {
+  const CP = state(), calls = [];
+  const p = page(CP, async (cmd) => { calls.push(cmd); if (cmd === 'android_check_copy') throw 'gone'; return { access: true, looked: true, files: [] }; });
+  await p.cpCheck('mm');
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, ['android_check_copy', 'android_copies']);
+  assert.deepEqual([CP.files, CP.checks, CP.busy], [[], {}, false]);
 });
 
 test("the core only opens a file its own look found, off the launcher's threads", () => {

@@ -113,14 +113,19 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
     let mut names: Vec<String> = vec![];
     // Read once, however many boxes (a recomp of several games) list dumps.
     let mut sums: Option<(u64, Vec<String>)> = None;
-    let (mut game, mut packed, mut other) = (false, false, false);
+    let (mut game, mut packed, mut other, mut doubt) = (false, false, false, false);
+    // Only a part of the disc is there, or its bytes aren't the disc's: that it's none of the
+    // versions listed then says nothing about it.
+    let (short, squeezed) = (roms::tracks_missing(p), profile::squeezed(p));
     for need in &boxes {
         if profile::packed(need, p).is_some() {
             packed = true;
             continue;
         }
-        let refused = profile::check_copy(need, p).is_err();
-        if !need.dumps.is_empty() {
+        let refused = profile::check_copy(need, p).err();
+        if short && (refused.is_some() || !need.dumps.is_empty()) {
+            doubt = true;
+        } else if !need.dumps.is_empty() {
             let (size, crcs) = match &sums {
                 Some(s) => s,
                 None => sums.insert(read_sums(p)?),
@@ -128,10 +133,19 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
             if let Some(d) = need.dumps.iter().find(|d| (d.size == 0 || d.size == *size) && crcs.iter().any(|c| c.eq_ignore_ascii_case(&d.crc32))) {
                 return Ok(Checked::Right { name: d.name.clone() });
             }
+            if squeezed {
+                doubt = true;
+                continue;
+            }
             names.extend(need.dumps.iter().map(|d| d.name.clone()).filter(|n| !n.is_empty() && !names.contains(n)).collect::<Vec<_>>());
             other = true;
-        } else if refused {
-            other = true;
+        } else if let Some(why) = refused {
+            // A compressed image this one doesn't read isn't the wrong game.
+            if why.starts_with("CONVERT|") {
+                doubt = true;
+            } else {
+                other = true;
+            }
         } else if says_its_the_game(need, p) {
             game = true;
         }
@@ -140,7 +154,7 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
         Checked::Game
     } else if packed {
         Checked::Packed
-    } else if other {
+    } else if other && !doubt {
         Checked::Other { names }
     } else {
         Checked::Unsure
@@ -317,6 +331,42 @@ mod tests {
         assert_eq!(check(&serde_json::json!({ "id": "g" }), &d.join("a.z64")).unwrap(), Checked::Unsure);
         let dumps = app(serde_json::json!({ "id": "game", "label": "Your ROM (.z64)", "dumps": [{ "name": "USA", "crc32": "00000000" }] }));
         assert_eq!(check(&dumps, &d.join("a.zip")).unwrap(), Checked::Packed);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_compressed_or_incomplete_disc_is_never_called_the_wrong_version() {
+        let d = tmp("disc");
+        let input = |more: Value| {
+            let mut i = serde_json::json!({ "id": "game", "label": "Your disc (.iso or .cue)", "role": "game" });
+            i.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            app(i)
+        };
+        let dumps = |b: &[u8]| input(serde_json::json!({ "dumps": [{ "name": "USA", "crc32": crc(b) }] }));
+        let ids = input(serde_json::json!({ "check": { "ids": ["GZLE01"] } }));
+        fs::write(d.join("a.chd"), b"MComprHD").unwrap();
+        for a in [&dumps(b"disc"), &ids] {
+            assert_eq!(check(a, &d.join("a.chd")).unwrap(), Checked::Unsure);
+        }
+        // A version listed as a compressed file is still told.
+        assert_eq!(check(&dumps(b"MComprHD"), &d.join("a.chd")).unwrap(), Checked::Right { name: "USA".into() });
+        // Two data tracks, one of them gone: unsure. A gone music track isn't part of the check.
+        fs::write(d.join("1.bin"), b"one").unwrap();
+        let cue = |second: &str| format!("FILE \"1.bin\" BINARY\n  TRACK 01 MODE1/2352\nFILE \"2.bin\" BINARY\n  TRACK 02 {second}\n");
+        fs::write(d.join("data.cue"), cue("MODE1/2352")).unwrap();
+        fs::write(d.join("music.cue"), cue("AUDIO")).unwrap();
+        assert_eq!(check(&dumps(b"onetwo"), &d.join("data.cue")).unwrap(), Checked::Unsure);
+        assert_eq!(check(&dumps(b"one"), &d.join("music.cue")).unwrap(), Checked::Right { name: "USA".into() });
+        fs::write(d.join("2.bin"), b"two").unwrap();
+        assert_eq!(check(&dumps(b"onetwo"), &d.join("data.cue")).unwrap(), Checked::Right { name: "USA".into() });
+        assert_eq!(check(&dumps(b"other"), &d.join("data.cue")).unwrap(), Checked::Other { names: vec!["USA".into()] });
+        // None of its tracks there, and a .gdi and an .m3u with one gone.
+        fs::write(d.join("none.cue"), "FILE \"x.bin\" BINARY\n  TRACK 01 MODE1/2352\n").unwrap();
+        fs::write(d.join("a.gdi"), "2\n1 0 4 2352 1.bin 0\n2 100 4 2352 x.bin 0\n").unwrap();
+        fs::write(d.join("a.m3u"), "data.cue\nnone.cue\n").unwrap();
+        for f in ["none.cue", "a.gdi", "a.m3u"] {
+            assert_eq!(check(&dumps(b"onetwo"), &d.join(f)).unwrap(), Checked::Unsure, "{f}");
+        }
         let _ = fs::remove_dir_all(&d);
     }
 
