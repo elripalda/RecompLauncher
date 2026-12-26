@@ -9522,7 +9522,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
   }
   // Another version of this game is installed: switch to this one completely, or keep both. Asked
   // once, before where it goes, for a chosen release too. An update (it's installed) never asks.
-  if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id))) return;
+  if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id, null, tag))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
   const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
   // An update of a recomp with several games: all of them get it.
