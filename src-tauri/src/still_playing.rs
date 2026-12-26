@@ -61,6 +61,23 @@ pub struct Playing {
     pub timing: Timing,
 }
 
+/// The game's own program, to know it by when it starts itself again.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Own {
+    /// Real paths (`real_file`).
+    files: Vec<PathBuf>,
+    /// The processes these files were noted from. When one still runs once the game has closed, its
+    /// file isn't the game's but a tool's its start script opened beside it.
+    noted: Vec<u32>,
+}
+
+impl Own {
+    fn started_again(&self) -> Vec<u32> {
+        let running = self.files.iter().map(|f| crate::programs_of(std::slice::from_ref(f)));
+        running.filter(|pids| !pids.iter().any(|pid| self.noted.contains(pid))).flatten().collect()
+    }
+}
+
 /// What a look found running.
 #[derive(Clone, Copy, PartialEq)]
 enum Found {
@@ -72,7 +89,7 @@ impl Playing {
     /// Waits until the game is closed, by itself or by the player (`close`).
     pub async fn until_closed(self, mut game: Game, mut close: Receiver<()>) -> Ended {
         let started = Instant::now();
-        let own = Mutex::new(vec![real_file(&self.program)]);
+        let own = Mutex::new(Own { files: vec![real_file(&self.program)], noted: vec![] });
         let first = tokio::select! {
             code = game.wait() => Some(code),
             _ = &mut close => None,
@@ -119,18 +136,21 @@ impl Playing {
 
     /// Some games run as another file than the one Play starts: a start script, or an AppImage's
     /// AppRun, runs the real program. Which one is noted while it plays, from what the game itself
-    /// started, since it's too late once it has closed.
-    async fn keep_noting_own(&self, own: &Mutex<Vec<PathBuf>>) -> Infallible {
+    /// started, since it's too late once it has closed. Noted again and again: a script can open its
+    /// own menu first and the game much later.
+    async fn keep_noting_own(&self, own: &Mutex<Own>) -> Infallible {
         loop {
             tokio::time::sleep(self.timing.hand_off).await;
-            let (dir, tree) = (self.dir.clone(), self.tree.clone());
-            let known = own.lock().unwrap().clone();
-            let look = move || (!crate::programs_of(&known).is_empty(), programs_started_in(&dir, &tree));
-            let (known_runs, running) = blocking(look).await.unwrap_or_default();
-            if known_runs {
+            let (picked, dir, tree) = (real_file(&self.program), self.dir.clone(), self.tree.clone());
+            let look = move || (!crate::programs_of(&[picked]).is_empty(), programs_started_in(&dir, &tree));
+            let (picked_runs, running) = blocking(look).await.unwrap_or_default();
+            if picked_runs {
                 break;
             }
-            if !running.is_empty() {
+            // Only once the game has played on a moment: a look just as it starts itself again would
+            // note the new one as there already.
+            tokio::time::sleep(self.timing.gap).await;
+            if !running.files.is_empty() {
                 *own.lock().unwrap() = running;
             }
         }
@@ -138,19 +158,19 @@ impl Playing {
     }
 
     /// What of the game runs now, or starts within the gap.
-    async fn runs_on(&self, own: &[PathBuf], any_program: bool) -> Option<Found> {
+    async fn runs_on(&self, own: &Own, any_program: bool) -> Option<Found> {
         // Under Proton its own services stay a moment after every game, so they'd make each quit
         // wait out the gap. And there's nothing to wait for where programs can't be looked for.
         let no_wait = crate::proton::needed_for(&self.program) || !SEES_PROGRAMS;
         let wait = if no_wait { Duration::ZERO } else { self.timing.gap };
         let since = Instant::now();
         loop {
-            let (dir, tree, files) = (self.dir.clone(), self.tree.clone(), own.to_vec());
+            let (dir, tree, own) = (self.dir.clone(), self.tree.clone(), own.clone());
             let look = move || {
                 // Asked before the look: what started the game and closed in between is then still
                 // counted, and the game is found.
                 let left = tree.any_left();
-                (find(&files, &dir, any_program, left), left)
+                (find(&own, &dir, any_program, left), left)
             };
             let (found, left) = blocking(look).await?;
             if found.is_some() || !left || since.elapsed() >= wait {
@@ -164,22 +184,22 @@ impl Playing {
     /// the one the launcher started (the game a small launcher of its own or a start script opened,
     /// the game Proton runs). Once the first one has closed (`after`), also what kept it showing as
     /// playing: its own program, and in a hand-off whatever runs from its folder.
-    async fn end_programs(&self, after: Option<(&[PathBuf], bool)>) {
+    async fn end_programs(&self, after: Option<(&Own, bool)>) {
         let (dir, tree) = (self.dir.clone(), self.tree.clone());
-        let after = after.map(|(own, any_program)| (own.to_vec(), any_program));
+        let after = after.map(|(own, any_program)| (own.clone(), any_program));
         let end = move || {
             let started = tree.end();
             let Some((own, any_program)) = after else { return (started, 0) };
             let from_folder = if any_program { game_tree::end_programs_in(&dir) } else { 0 };
-            (started, from_folder + game_tree::end_programs_of(&own))
+            (started, from_folder + game_tree::end_programs_of(own.started_again(), &own.files))
         };
         let (started, others) = blocking(end).await.unwrap_or_default();
         trail::note(format!("{}: Close Game: {started} of the programs it started ended, and {others} running from its folder", self.id));
     }
 }
 
-fn find(own: &[PathBuf], dir: &Path, any_program: bool, tree_left: bool) -> Option<Found> {
-    if !crate::programs_of(own).is_empty() {
+fn find(own: &Own, dir: &Path, any_program: bool, tree_left: bool) -> Option<Found> {
+    if !own.started_again().is_empty() {
         return Some(Found::OwnProgram);
     }
     // Where programs can't be looked for, the game's own group says it runs on.
@@ -187,11 +207,13 @@ fn find(own: &[PathBuf], dir: &Path, any_program: bool, tree_left: bool) -> Opti
     another.then_some(Found::Another)
 }
 
-/// The files of the programs the game started that run from its folder.
-fn programs_started_in(dir: &Path, tree: &Tree) -> Vec<PathBuf> {
+/// The programs the game started that run from its folder.
+fn programs_started_in(dir: &Path, tree: &Tree) -> Own {
     let dir = if cfg!(windows) { dir.to_path_buf() } else { real_file(dir) };
     let started = crate::programs_running_in(&dir).into_iter().filter(|(pid, _)| tree.holds(*pid));
-    started.filter_map(|(pid, _)| crate::program_file(pid)).map(|f| real_file(&f)).collect()
+    let with_file = started.filter_map(|(pid, _)| crate::program_file(pid).map(|f| (real_file(&f), pid)));
+    let (files, noted) = with_file.unzip();
+    Own { files, noted }
 }
 
 /// A file by its one real path, so links to it (an AppImage's AppRun, a home folder that is a link)
@@ -214,6 +236,8 @@ mod tests {
     const PLAN: &str = "RL_TEST_GAME_PLAN";
     const FOREVER: &str = "600000,0";
     const QUICK: Timing = Timing { hand_off: Duration::from_millis(400), look_every: Duration::from_millis(100), gap: Duration::from_millis(200) };
+    /// For a game run by a start script, which plays three seconds: noted well before it closes.
+    const NOTED: Timing = Timing { gap: Duration::from_secs(1), ..QUICK };
     /// For a game that starts again a second after closing. It then plays longer than this wait, so
     /// the wait alone never looks like following it.
     const PATIENT: Timing = Timing { gap: Duration::from_secs(3), ..QUICK };
@@ -269,15 +293,20 @@ mod tests {
     }
 
     /// A game's folder with stand-in programs in it, all closed and deleted with it.
-    struct Folder(PathBuf);
+    struct Folder(PathBuf, tokio::sync::SemaphorePermit<'static>);
+
+    /// Two of these tests at a time: every stand-in is this whole test program started again, so all
+    /// at once they would slow down the tests that time something.
+    static TURNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
     impl Folder {
-        fn new(test: &str) -> Folder {
+        async fn new(test: &str) -> Folder {
+            let turn = TURNS.acquire().await.unwrap();
             // Next to the test program, so it can be linked there instead of copied (one drive).
             let me = std::env::current_exe().unwrap();
             let dir = me.parent().unwrap().join(format!("rl-still-playing-{}", std::process::id())).join(test);
             std::fs::create_dir_all(&dir).unwrap();
-            Folder(dir)
+            Folder(dir, turn)
         }
 
         fn add(&self, name: &str) -> PathBuf {
@@ -294,7 +323,9 @@ mod tests {
 
     impl Drop for Folder {
         fn drop(&mut self) {
-            game_tree::end_programs_in(&self.0);
+            // By file, so one named like a helper goes too.
+            let files: Vec<PathBuf> = std::fs::read_dir(&self.0).unwrap().flatten().map(|e| real_file(&e.path())).collect();
+            game_tree::end_programs_of(crate::programs_of(&files), &files);
             let _ = std::fs::remove_dir_all(&self.0);
             // The folder they all share, once the last test is done with it.
             let _ = std::fs::remove_dir(self.0.parent().unwrap());
@@ -328,6 +359,31 @@ mod tests {
         cmd
     }
 
+    /// A start script's lines: the tool opened beside the game, then the game with its own plan.
+    fn tool_beside(tool: &Path, game: &Path, plan: &str) -> String {
+        let (tool, game, args) = (tool.display(), game.display(), ARGS.join(" "));
+        if cfg!(windows) {
+            return format!("@set \"{PLAN}={FOREVER}\"\n@start /b \"\" \"{tool}\" {args}\n@set \"{PLAN}={plan}\"\n@\"{game}\" {args}\n");
+        }
+        format!("{PLAN}='{FOREVER}' \"{tool}\" {args} &\n{PLAN}='{plan}' \"{game}\" {args}\n")
+    }
+
+    /// Plays the game from a start script that opens a tool beside it, until it's closed with the
+    /// tool still open: after how long.
+    async fn played_beside_a_tool(test: &str, plan: &str) -> Duration {
+        let folder = Folder::new(test).await;
+        let (program, tool) = (folder.add("game"), folder.add("mod-tool"));
+        let started = Instant::now();
+        let game = start(run_script(&folder, &tool_beside(&tool, &program, plan), FOREVER));
+        let (_close, closed) = tokio::sync::oneshot::channel();
+        let playing = folder.playing(&folder.0.join(SCRIPT), &game, NOTED).until_closed(game, closed);
+        tokio::time::timeout(Duration::from_secs(20), playing).await.expect("the tool kept the game playing");
+        let lasted = started.elapsed();
+        assert!(runs(&tool), "the tool is still open");
+        assert!(!runs(&program));
+        lasted
+    }
+
     fn runs(program: &Path) -> bool {
         !crate::programs_of(&[real_file(program)]).is_empty()
     }
@@ -347,7 +403,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_game_that_starts_itself_again_after_the_limit_is_followed_each_time() {
-        let folder = Folder::new("again");
+        let folder = Folder::new("again").await;
         let game = folder.add("game");
         let (ended, lasted) = played(&folder, &game, "1000,3,again|1000,3,again|1000,0", QUICK).await;
         assert!(lasted >= Duration::from_secs(3), "it was followed to the end: {lasted:?}");
@@ -357,7 +413,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_game_that_starts_again_a_moment_after_closing_is_followed() {
-        let folder = Folder::new("again-later");
+        let folder = Folder::new("again-later").await;
         let game = folder.add("game");
         let (_, lasted) = played(&folder, &game, "1000,0,again-later|4000,0", PATIENT).await;
         assert!(lasted >= Duration::from_secs(5), "it was followed to the end: {lasted:?}");
@@ -365,7 +421,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_helper_left_open_after_the_limit_does_not_keep_the_game_playing() {
-        let folder = Folder::new("helper");
+        let folder = Folder::new("helper").await;
         let (game, tool) = (folder.add("game"), folder.add("mod-tool"));
         let (ended, _) = played(&folder, &game, "1000,0,opens mod-tool", QUICK).await;
         assert_eq!(ended.code, Some(0));
@@ -374,7 +430,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_normal_quit_is_closed_at_once() {
-        let folder = Folder::new("quit");
+        let folder = Folder::new("quit").await;
         let game = folder.add("game");
         let slow = Timing { look_every: Duration::from_secs(60), gap: Duration::from_secs(60), ..QUICK };
         let (ended, lasted) = played(&folder, &game, "1000,0", slow).await;
@@ -384,7 +440,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_crash_keeps_its_code() {
-        let folder = Folder::new("crash");
+        let folder = Folder::new("crash").await;
         let game = folder.add("game");
         let (ended, _) = played(&folder, &game, "1000,3", QUICK).await;
         assert_eq!(ended.code, Some(3));
@@ -392,7 +448,7 @@ mod tests {
 
     #[tokio::test]
     async fn close_game_ends_the_program_that_started_again_and_leaves_another_game_in_the_folder() {
-        let folder = Folder::new("close");
+        let folder = Folder::new("close").await;
         let (program, other) = (folder.add("game"), folder.add("other-game"));
         let other_game = play(&other, FOREVER).spawn().unwrap();
         let game = start(play(&program, "1000,3,again|600000,0"));
@@ -413,7 +469,7 @@ mod tests {
 
     #[tokio::test]
     async fn another_game_in_the_folder_does_not_keep_this_one_playing() {
-        let folder = Folder::new("pack");
+        let folder = Folder::new("pack").await;
         let (program, other) = (folder.add("game"), folder.add("other-game"));
         let other_game = play(&other, FOREVER).spawn().unwrap();
         let (ended, lasted) = played(&folder, &program, "1000,0", QUICK).await;
@@ -424,7 +480,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_game_a_small_launcher_opened_is_followed_when_it_starts_again_later() {
-        let folder = Folder::new("hand-off");
+        let folder = Folder::new("hand-off").await;
         let (launcher, _game) = (folder.add("launcher"), folder.add("game"));
         // The launcher has to close before the limit, however slowly it starts.
         let timing = Timing { hand_off: Duration::from_secs(10), ..PATIENT };
@@ -434,20 +490,31 @@ mod tests {
 
     #[tokio::test]
     async fn a_game_its_start_script_runs_is_followed_when_it_starts_again() {
-        let folder = Folder::new("script");
+        let folder = Folder::new("script").await;
         let game = folder.add("game");
         let started = Instant::now();
-        let running = start(run_script(&folder, &format!("\"{}\" {}\n", game.display(), ARGS.join(" ")), "1500,0,again|1500,0"));
+        let running = start(run_script(&folder, &format!("\"{}\" {}\n", game.display(), ARGS.join(" ")), "3000,0,again|3000,0"));
         let (_close, closed) = tokio::sync::oneshot::channel();
-        folder.playing(&folder.0.join(SCRIPT), &running, QUICK).until_closed(running, closed).await;
-        assert!(started.elapsed() >= Duration::from_secs(3), "it was followed to the end: {:?}", started.elapsed());
+        folder.playing(&folder.0.join(SCRIPT), &running, NOTED).until_closed(running, closed).await;
+        assert!(started.elapsed() >= Duration::from_secs(6), "it was followed to the end: {:?}", started.elapsed());
+    }
+
+    #[tokio::test]
+    async fn a_tool_its_start_script_opened_does_not_keep_the_game_playing() {
+        played_beside_a_tool("script-tool", "3000,0").await;
+    }
+
+    #[tokio::test]
+    async fn a_game_that_starts_again_beside_a_tool_is_followed_until_it_closes() {
+        let lasted = played_beside_a_tool("script-tool-again", "3000,3,again|3000,0").await;
+        assert!(lasted >= Duration::from_secs(6), "it was followed to the end: {lasted:?}");
     }
 
     /// As the copy Steam started starts it: not the launcher's own child.
     #[cfg(windows)]
     #[tokio::test]
     async fn a_game_steam_started_is_followed_when_it_starts_again() {
-        let folder = Folder::new("steam");
+        let folder = Folder::new("steam").await;
         let program = folder.add("game");
         let started = Instant::now();
         let child = play(&program, "1000,3,again|1000,0").spawn().unwrap();
@@ -461,7 +528,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_game_behind_a_wrapper_is_followed_when_it_starts_again() {
-        let folder = Folder::new("wrapper");
+        let folder = Folder::new("wrapper").await;
         let program = folder.add("game");
         let mut cmd = Command::new("sh");
         cmd.args(["-c", "\"$0\" \"$@\"; exit $?"]).arg(&program).args(ARGS).env(PLAN, "1000,3,again|1000,0").stdout(Stdio::null());
@@ -476,23 +543,22 @@ mod tests {
     /// opened a tool beside it.
     #[tokio::test]
     async fn a_game_named_like_a_helper_is_still_the_one_followed() {
-        let folder = Folder::new("named-crash");
+        let folder = Folder::new("named-crash").await;
         let (program, tool) = (folder.add("crash-game"), folder.add("mod-tool"));
-        let (tool_line, game_line) = (format!("\"{}\" {}", tool.display(), ARGS.join(" ")), format!("\"{}\" {}", program.display(), ARGS.join(" ")));
-        let both = if cfg!(windows) { format!("start /b \"\" {tool_line}\n{game_line}\n") } else { format!("{tool_line} &\n{game_line}\n") };
-        let game = start(run_script(&folder, &both, FOREVER));
+        let game = start(run_script(&folder, &tool_beside(&tool, &program, FOREVER), FOREVER));
         until("both to be running", || runs(&program) && runs(&tool)).await;
         let tree = Arc::new(Tree::of(&game, true));
-        let own = Mutex::new(vec![real_file(&program)]);
+        let picked = Own { files: vec![real_file(&program)], noted: vec![] };
+        let own = Mutex::new(picked.clone());
         let playing = Playing { tree, ..folder.playing(&program, &game, QUICK) };
-        let _ = tokio::time::timeout(Duration::from_secs(1), playing.keep_noting_own(&own)).await;
-        assert_eq!(own.into_inner().unwrap(), [real_file(&program)]);
+        let _ = tokio::time::timeout(Duration::from_secs(2), playing.keep_noting_own(&own)).await;
+        assert_eq!(own.into_inner().unwrap(), picked);
     }
 
     #[cfg(unix)]
     #[tokio::test]
     async fn an_apprun_that_is_a_link_to_the_game_is_followed_when_it_starts_again() {
-        let folder = Folder::new("apprun");
+        let folder = Folder::new("apprun").await;
         let game = folder.add("game");
         let apprun = folder.0.join("AppRun");
         std::os::unix::fs::symlink(&game, &apprun).unwrap();

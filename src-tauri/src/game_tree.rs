@@ -195,11 +195,11 @@ pub fn end_programs_in(dir: &Path) -> usize {
     crate::programs_running_in(dir).into_iter().filter(|(pid, _)| end_program_if(*pid, |f| crate::runs_from(f, dir))).count()
 }
 
-/// The game's own program after it started itself again, by its file (see `programs_of`): another
-/// game or a tool open in the same folder stays. How many were ended.
-pub fn end_programs_of(files: &[PathBuf]) -> usize {
+/// The game's own program after it started itself again, by its processes and their files (see
+/// `programs_of`): another game or a tool open in the same folder stays. How many were ended.
+pub fn end_programs_of(pids: Vec<u32>, files: &[PathBuf]) -> usize {
     let own = |f: &Path| files.contains(&crate::still_playing::real_file(f));
-    crate::programs_of(files).into_iter().filter(|pid| end_program_if(*pid, own)).count()
+    pids.into_iter().filter(|pid| end_program_if(*pid, own)).count()
 }
 
 /// Ends a program found running, once its file says it still is that one (`is_it`): Windows and
