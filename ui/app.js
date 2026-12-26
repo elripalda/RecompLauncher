@@ -70,6 +70,9 @@ const sharpOf = (u, css) => { const px = Math.ceil((Number(css) || 400) * Math.m
 // is exact on a normal screen and a sixth of the pixels of the 400 one; high-DPI screens keep 400.
 const tileThumb = () => (devicePixelRatio || 1) > 1.1 ? 400 : 160;
 // Pictures come through the launcher's disk cache, so they show at once and work offline.
+// An achievement's own icon (ach-icons.js): a built-in one, or a picture uploaded on the website
+// through the picture cache. '' when it has none, so the caller keeps its star.
+const achIcon = (icon, size, locked) => (icon && window.RLAchIcons && window.RLAchIcons.parse(icon) ? window.RLAchIcons.html(icon, { size, locked, src: (p) => media(p) }) : '');
 const media = (u) => { if (u && String(u).startsWith('local:')) return fileSrc(String(u).slice(6)); const w = webUrl(u); return !w || w.startsWith('data:') || !T.core.convertFileSrc ? w : T.core.convertFileSrc(w, 'rlimg'); };
 // A picture a mod store's plugin named: its address was checked against the plugin's sites
 // (stores.js storeUrl), so the core takes it from there and follows no redirect (?stay, lib.rs).
@@ -306,6 +309,12 @@ const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5];
 // TEXT_SIZE_DEFAULT in lib.rs). A size someone picked, 100% too, is kept.
 const uiScaleDefault = () => (S.os === 'android' || S.os === 'ios' ? 1 : 1.1);
 const uiScale = () => { const v = Number(((S.settings && S.settings.ui) || {}).ui_scale); return UI_SCALES.includes(v) ? v : uiScaleDefault(); };
+// A Mac draws its window buttons itself, at one size whatever Text Size is: the page is told the zoom
+// it's shown at, so what sits beside them stays lined up (app.css, body.mac). 0.93 is TEXT_SIZE_BASE
+// in lib.rs.
+function paintMacZoom() {
+  if (S.os === 'macos') document.body.style.setProperty('--zoom', uiScale() * 0.93);
+}
 async function setUiScale(v) {
   if (!UI_SCALES.includes(v)) return;
   try { await invoke('set_ui_scale', { scale: v }); } catch (e) { return fail(e); }
@@ -591,8 +600,8 @@ async function consoleFolderNames() {
   // else; the core's when it isn't loaded (offline, or before it comes).
   const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c) !== c ? originName(c) : names[c] || c);
   const rows = [...byConsole].map(([c, names]) => `<li><b>${esc(label(c))}</b> <span class="muted">${esc(names.join(', '))}</span></li>`).join('');
-  const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2) and for arcade sets. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
-  const carts = t('Cartridge games are known by their file type, so their folders can have any name.');
+  const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2), for arcade sets, and for an Atari 2600 .bin or .rom and a Genesis / Mega Drive .bin. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
+  const carts = t('Other cartridge games are known by their file type, so their folders can have any name.');
   await ask(t('Console Folder Names'), `<p>${esc(how)}</p><ul class="lacks">${rows}</ul><p class="muted">${esc(carts)}</p>`, [{ label: t('Close'), v: null, main: true }]);
 }
 // Brought in from a folder where it already plays, or played a while already (one session of two
@@ -1080,7 +1089,7 @@ function applyCover(a, id) {
 }
 const byId = (id) => applyCover(index().ids.get(id), id);
 // A game in the Library the catalog doesn't have (added by the player, a local build).
-const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '' };
+const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '', grid: g.grid_file ? 'local:' + g.grid_file : '' };
 // The developer behind a recomp, when they have an account: { slug, name, verified, avatar }.
 const devOf = (a) => (a && a.dev ? index().devs.get(a.dev) || null : null);
 // The signed-in account's developer page, when it's a verified developer. The website can say so
@@ -1606,6 +1615,8 @@ function progLabel(j) {
   if (j.phase === 'verify') return [t('Checking the download'), ''];
   if (j.phase === 'unpack') return [unpackStep(j.step), ''];
   // Android only: Android's installer has the game now.
+  // Android asks about one game at a time.
+  if (j.phase === 'installing' && j.step === 'turn') return [t('Waiting for the install before it'), ''];
   if (j.phase === 'installing') return [t('Installing…'), ''];
   if (j.phase === 'clone') return [t('Getting its project files'), ''];
   return [tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }), j.speed ? tf('{speed}/s', { speed: fmtB(j.speed) }) : ''];
@@ -1797,7 +1808,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
 // The part of recomplauncher.json that adds each feature, for the issue a player sends.
 const SUP_KEYS = {
   easy_setup: '`game` and `start`',
-  opens: '`"opens": "game"` next to `program` in `start`, or on each entry of `games` if you have that list. It says what players see after pressing Play, and `"game"` is only right when Play goes straight into the game, without your launcher\'s window opening first',
+  opens: '`"opens": "game"` next to `program` in `start`, or on each entry of `games` if you have that list. It says what players see after pressing Play, and `"game"` is only right when the game then starts without another press (a window that only shows progress first is fine)',
   settings: '`config` and `settings`',
   saves: '`saves`',
 };
@@ -2420,6 +2431,8 @@ function offlineNote() {
 }
 
 function pageHome() {
+  // What players say about each recomp (at most once an hour), for Top Rated by Players.
+  wantCounts();
   const apps = visible();
   if (!apps.length) return S.cat ? `<div class="page">${offlineNote()}<div class="empty"><h2>${esc(t('Nothing in the Catalog right now'))}</h2></div></div>` : `<div class="loading">${esc(t('Loading…'))}</div>`;
   const mine = apps.filter(forOS);
@@ -2445,6 +2458,7 @@ function pageHome() {
       follow: () => (follows().length ? shelf('follow', t('From developers you follow'), oneEach(games.filter((a) => a.dev && follows().includes(a.dev)).sort(byNew), true), { see: true, sub: (a) => esc((devOf(a) || {}).name || a.author || '') }) : ''),
       found: () => (found.length ? foundSection(found) : (S.settings.rom_dirs || []).length ? '' : foundCallout()),
       trend: () => trendShelf(pool),
+      rated: () => { const top = topRated(pool); return top.length >= 4 ? shelf('rated', t('Top Rated by Players'), top) : ''; },
       new: () => shelf('new', t('Just added'), oneEach([...games].sort(byNew), true), { see: true, turnkey: true }),
       easy: () => (easy.length >= 2 ? shelf('easy', t('Drop in Your Copy'), easy, { see: true, note: t('Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.') }) : ''),
       news: () => newsSection(),
@@ -2455,7 +2469,7 @@ function pageHome() {
 // ---------- Home's order, from the website (admin: Launcher > Home page) ----------
 // The rows in their built-in order. '@app_home' is where the App Home Banner sat before the website
 // could move it; it's used only when the website's list hasn't come (yet, or ever).
-const HOME_ROWS = ['played', 'favs', 'ready', '@app_home', 'updated', 'follow', 'found', 'trend', 'new', 'easy', 'news'];
+const HOME_ROWS = ['played', 'favs', 'ready', '@app_home', 'updated', 'follow', 'found', 'trend', 'rated', 'new', 'easy', 'news'];
 // The website's list ({v: 1, items, hide}): undefined until asked, null when there isn't one, and then
 // Home keeps its built-in order. It's asked for at start, every 10 minutes, and when Home opens
 // (at most once a minute), so a change in the admin shows the next time a player opens Home.
@@ -2572,6 +2586,13 @@ async function loadTrending() {
   try { const c = await invoke('trending'); S.trend = c && Array.isArray(c.entries) ? c : null; } catch (e) { S.trend = null; }
   if (S.view === 'home') render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
+}
+// ---------- Top Rated by Players (the website's row, from what players say) ----------
+// The core's top_rated, best first, of the recomps this Home shows: one for each game, the version
+// players rate best. Home and Big Picture show it with 4 or more, like the website.
+function topRated(pool) {
+  const at = new Map((S.topRated || []).map((x, i) => [x.id, i]));
+  return oneEach(pool.filter((a) => at.has(a.id)).sort((x, y) => at.get(x.id) - at.get(y.id)), true);
 }
 // The chart's games this player can see, each version on its own, with the chart's own ranks.
 function trendList(pool) {
@@ -3123,6 +3144,38 @@ const libConsoles = () => [...new Set(libRecs().flatMap((g) => filterConsoles(li
 function savedItems() {
   return Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
 }
+// The room the installed games take (S.disk, as on a game's page), for the Library sorted by it.
+// Measuring looks at every file of every game, so it waits until the player sorts this way, and runs
+// again only once the core's list was read again (a game installed, updated, set up, played or moved).
+const MEASURE = { of: null, busy: false };
+async function measureGames() {
+  const of = S.library;
+  if (MEASURE.of === of) return;
+  Object.assign(MEASURE, { of, busy: true });
+  const { sizes } = await invoke('game_sizes').catch(() => ({ sizes: {} }));
+  // The list was read again meanwhile: the look that started then has the sizes.
+  if (MEASURE.of !== of) return;
+  S.disk = sizes;
+  MEASURE.busy = false;
+  if (S.view === 'library') updateLibrary();
+}
+// The most room first: a tile's versions together, a folder they share once. Those that can't be
+// measured (their drive isn't connected) and the ones not installed go last.
+function sortBySize(out, list) {
+  measureGames();
+  for (const x of out) {
+    const mine = list.filter((y) => !y.saved && (y.g === x.g || (x.n && y.a.title === x.a.title)));
+    const folders = new Map(mine.map((y) => [y.g.path, (S.disk || {})[parentId(y.g.id)]]));
+    const known = [...folders.values()].filter(Boolean);
+    x.size = known.reduce((sum, n) => sum + n, 0);
+    x.part = known.length < folders.size;
+  }
+  return out.sort((x, y) => y.size - x.size || x.a.name.localeCompare(y.a.name));
+}
+function sizeLine(x) {
+  if (!x.size) return MEASURE.busy ? t('Loading…') : t('Size not known');
+  return x.part ? tf('{size} or more', { size: fmtB(x.size) }) : fmtB(x.size);
+}
 // By the console each tile names (a game with none known goes last), then by name.
 function sortByConsole(list) {
   const cons = new Map(list.map((x) => [x, originName(consolesOf(x.a)[0])]));
@@ -3159,6 +3212,7 @@ function libList() {
     const item = Object.assign({}, lead, { n: 1 });
     seen.set(k, item); out.push(item);
   }
+  if (S.lib.sort === 'size') return sortBySize(out, list);
   // Only now: the versions behind one tile can be for different consoles, and the tile names one.
   return S.lib.sort === 'console' ? sortByConsole(out) : out;
 }
@@ -3186,7 +3240,7 @@ function pageLibrary() {
       <div class="dctl"><label class="smallsearch"><span class="sr">${esc(t('Search your games'))}</span>${SEARCH.replace('width="20" height="20"', 'width="16" height="16"')}<input id="lq" type="search" placeholder="${esc(t('Search your games'))}" value="${esc(S.lq)}" autocomplete="off" spellcheck="false"></label>
       <button type="button" class="btn" data-act="gh-add">${BRANCH_S}${esc(t('Add a Recomp'))}</button>
       ${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}
-      ${consoleSel}<label class="pill-sel">${esc(t('Sort'))}<select class="sel" data-act="libsort"><option value="played"${S.lib.sort === 'played' ? ' selected' : ''}>${esc(t('Recently played'))}</option><option value="time"${S.lib.sort === 'time' ? ' selected' : ''}>${esc(t('Most played'))}</option><option value="az"${S.lib.sort === 'az' ? ' selected' : ''}>${esc(t('A to Z'))}</option><option value="game"${S.lib.sort === 'game' ? ' selected' : ''}>${esc(t('Game A to Z'))}</option><option value="console"${S.lib.sort === 'console' ? ' selected' : ''}>${esc(t('Console'))}</option></select></label></div></div>
+      ${consoleSel}<label class="pill-sel">${esc(t('Sort'))}<select class="sel" data-act="libsort"><option value="played"${S.lib.sort === 'played' ? ' selected' : ''}>${esc(t('Recently played'))}</option><option value="time"${S.lib.sort === 'time' ? ' selected' : ''}>${esc(t('Most played'))}</option><option value="az"${S.lib.sort === 'az' ? ' selected' : ''}>${esc(t('A to Z'))}</option><option value="game"${S.lib.sort === 'game' ? ' selected' : ''}>${esc(t('Game A to Z'))}</option><option value="console"${S.lib.sort === 'console' ? ' selected' : ''}>${esc(t('Console'))}</option><option value="size"${S.lib.sort === 'size' ? ' selected' : ''}>${esc(t('Size'))}</option></select></label></div></div>
     <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${ready ? `<button type="button" class="chip${S.lib.filter === 'ready' ? ' on' : ''}" data-act="libf" data-f="ready">${esc(t('Ready to play'))} <b>${fmtNum(ready)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${n > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n }))}</button>` : ''}</div>
     <div id="llist" class="${libWide() ? 'wide' : ''}" style="--tile:${libTile()}">${libraryGrid()}</div>
   </div>`;
@@ -3221,7 +3275,7 @@ function libraryGrid() {
   // copies are 160, 400 and 640 wide: the one that covers the tile's real size on this screen.
   const px = libTile() * (devicePixelRatio || 1);
   const w = px > 420 ? 640 : px > 190 ? 400 : 0;
-  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
+  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.size != null && !S.running.has(x.g.id) ? esc(sizeLine(x)) : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
 }
 
 
@@ -3474,14 +3528,17 @@ function wantCounts() {
   setTimeout(() => loadCounts(), 0);
 }
 async function loadCounts(force) {
-  const before = JSON.stringify([S.runCounts || {}, S.deckScores || {}, S.scores || {}]);
+  const before = JSON.stringify([S.runCounts || {}, S.deckScores || {}, S.scores || {}, S.topRated || []]);
   const [rc, ds, sc] = await Promise.all([invoke('report_counts', { force: !!force }).catch(() => null), invoke('deck_scores', { force: !!force }).catch(() => null), invoke('shown_scores', { force: !!force }).catch(() => null)]);
+  // Asked after the others have brought the site's scores to disk, so it reads them from there.
+  const tr = await invoke('top_rated').catch(() => null);
   S.runCounts = rc || S.runCounts || {};
   S.deckScores = ds || S.deckScores || {};
   S.scores = sc || S.scores || {};
+  S.topRated = Array.isArray(tr) ? tr : S.topRated || [];
   keepGoneCounts();
   // Nothing new: the page stays as it is (no second draw of a long list).
-  if (JSON.stringify([S.runCounts, S.deckScores, S.scores]) === before) return;
+  if (JSON.stringify([S.runCounts, S.deckScores, S.scores, S.topRated]) === before) return;
   if (S.view === 'game') refreshGame();
   else if (S.view === 'discover' && $('#dlist')) morphList($('#dlist'), discoverGrid());
   else if (S.view === 'home') render(true);
@@ -4211,9 +4268,10 @@ function relDrawer(id, inst, list, x, n, latest) {
     <div class="rel-body"${open ? '' : ' inert'}><div class="rel-in"><div class="md">${notes}</div></div></div></div>`;
 }
 // The Updates tab's Update: the page's own Update button, scrolled to, lit for a moment and focused,
-// so Enter or a click there starts it.
+// so Enter or a click there starts it. While that button is away, the one in its place says why: Resume
+// for a paused download, or the setup that's running.
 function toPageUpdate() {
-  const button = $('.gp-acts [data-act="install"]');
+  const button = $('.gp-acts [data-act="install"]') || $('.gp-acts button');
   if (!button) return;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   button.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
@@ -4706,9 +4764,8 @@ async function closeSetup(quiet) {
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
     if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
     suDrive.stop(); suTickStop();
-    invoke('setup_cancel', { id }).catch(() => {});
+    cancelSetup(id);
     setupClosed(id);
-    if (S.setupJobs) delete S.setupJobs[id];
     SU.el.remove(); SU.el = null; SU.upd = false;
     forgetSetup(id);
     loadSetup(id);
@@ -5095,6 +5152,21 @@ async function afterUpdate(id, name) {
 function nextInLine() {
   pumpBuilds();
   pumpUpdates();
+}
+// The player cancelled a setup. The core sends nothing about it any more, so its last progress goes
+// here, and what waited for it goes on.
+async function cancelSetup(id) {
+  if (S.setupJobs) delete S.setupJobs[id];
+  if (S.building === id) S.building = null;
+  await invoke('setup_cancel', { id }).catch(() => {});
+  // A line on its way when it was pressed put the setup back, and no other would take it away.
+  if (S.setupJobs && S.setupJobs[id]) {
+    delete S.setupJobs[id];
+    buildsChanged();
+    render(true);
+    if (S.view === 'game') refreshGame();
+  }
+  nextInLine();
 }
 async function toggleRebuildAfterUpdate(id) {
   const on = !(S.library[id] || {}).rebuild_after_update;
@@ -6878,7 +6950,8 @@ async function devAdd() {
   if (!p) return;
   try {
     const g = await invoke('dev_add', { path: typeof p === 'string' ? p : p.path });
-    S.library[g.id] = g;
+    // A new list, so the Library measures this one's folder too (measureGames).
+    S.library = { ...S.library, [g.id]: g };
     await renewSupport();
     toast(tf('Added {name} as a local build.', { name: g.name }));
     S.nextTab = 'dev';
@@ -7514,6 +7587,7 @@ function renderSide() {
   { const pill = $('#upd-pill'); if (pill) pill.hidden = !S.launcherUpd; }
   if (window.achSide) window.achSide();
   paintTheme();
+  paintMacZoom();
   document.body.classList.toggle('nonames', !!ui.hide_names);
   document.body.classList.toggle('no-tv-btn', !!ui.hide_tv_btn);
   { const wm = $('#brand .wm'); const want = ui.theme === 'light' ? 'img/wordmark-dark.svg' : 'img/wordmark.svg'; if (wm && wm.getAttribute('src') !== want) wm.setAttribute('src', want); }
@@ -11025,9 +11099,6 @@ async function crashModal(p) {
   if (p.secs > 20 && /destruct ResourceManager|shutting down|shutdown complete|clean exit|exiting\.\.\./i.test(tail)) return;
   const meaning = codeMeaning(p.code, p.secs);
   const codeShown = meaning ? `${p.code}: ${meaning}` : String(p.code);
-  // 0xC000001D: the processor lacks an instruction it needs. Its meaning goes with the code, so the
-  // window doesn't also blame missing game files for a start that stopped at once.
-  const noInstruction = [-1073741795, 3221225501].includes(Number(p.code));
   // What's sent on (the details, the reports, Send) is in English, which the developers read.
   const meaningSent = codeMeaning(p.code, p.secs, true);
   let codeSent = meaningSent ? `${p.code}: ${meaningSent}` : String(p.code);
@@ -11120,7 +11191,10 @@ async function crashModal(p) {
   // A limit it sets for one at the start ("GPU hang limit 15.0 s … ends the run as a GPU hang") isn't one.
   const hangLimit = /\bGPU hang (?:limit|timeout|watch)/i;
   const saidNoHelp = said.split('\n').filter((l) => !hangLimit.test(l) && !(printedUsage && helpLine.test(l))).join('\n');
-  const gpuReset = !gpu && /887A0005|887A0006|\bvk: [^\n]{0,80}\bfailed \(-4\b|\bhr(?:esult)?\b[^\n\d-]{0,20}(?:2289696773|2289696774|-2005270523|-2005270522)\b|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b(?:(?!\bfailed\b)[^\n]){0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b|\bthe logical or physical device has been lost\b|\bGPU hang\b(?: detected)?\s*(?:[(:,!.\n]|$)|\bthe GPU hung\b/i.test(saidNoHelp);
+  const gpuReset = !gpu && /887A0005|887A0006|\bvk: [^\n]{0,80}\bfailed \(-4\b|\bhr(?:esult)?\b[^\n\d-]{0,20}(?:2289696773|2289696774|-2005270523|-2005270522)\b|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b(?:(?!\bfailed\b)[^\n]){0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b|\bthe logical or physical device has been lost\b|\bGPU hang\b(?: detected)?\s*(?:[(:,!.\n]|$)|\bthe GPU hung\b|\bdevice lost during submit\b/i.test(saidNoHelp);
+  // It crashed in the driver's own file ("access violation … at host … (nvoglv64.dll+0x121b5df)"). In a
+  // list of what called what it says nothing: every game calls the driver.
+  const inDriver = /\b(?:access violation|exception|crashed)\b[^\n]{0,120}\b(?:nvoglv64|amdvlk64|atio6axx)\.dll/i.test(said);
   // .NET it needs isn't on this PC (the .NET host says which, with a link).
   const net = /(?:To install missing framework, download|Download the \.NET runtime):\s*(https:\/\/\S+)/i.exec(said);
   const dotnet = !!net || [-2147450730, -2147450749].includes(Number(p.code)) || /You must install(?: or update)? \.NET|Failed to resolve hostfxr|hostfxr\.dll \[not found\]|\.NET location: Not found|app-launch-failed/i.test(said);
@@ -11237,7 +11311,7 @@ async function crashModal(p) {
   // "This disc is not the version this port is built for", "The game files next to game.exe are not
   // version 1.4.0": a dot counts only inside a name, so both halves are in one sentence.
   const OTHER_VERSION = /\b(?:disc|rom|iso|dump|copy|game files?)\b(?:[^\n.:,;]|\.(?=\w)){0,80} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
-  const wrongCopy = !armProton && (OTHER_VERSION.test(said) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
+  const wrongCopy = !armProton && (OTHER_VERSION.test(said) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|(?:hash|sha-?256) mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}(?:another release|rejected)|another release of (?:the|this) game/i.test(said) || copyValidation);
   // A file of the player's copy it couldn't open or find: named right after the words (a path or
   // "the disc image" before it is fine), or right before "missing"/"not found". Not a name elsewhere
   // on a line that's about something else ("the patch was not found in this eboot.bin").
@@ -11245,19 +11319,21 @@ async function crashModal(p) {
   const COPY_PATH = '(?:[\'"](?:[^\\n\'"]{0,400}[\\\\/ ])?|(?:[a-z]:|~|\\.{1,2})?[\\\\/](?:[^\\n\'"]{0,400}[\\\\/])?|(?:[^\\s\'":]{0,400}[\\\\/])?)';
   const lostBefore = new RegExp(`(?:(?:cannot|can't|couldn't|failed to) (?:open|read)|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
   const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
+  // "No eboot.bin in ../game".
+  const lostIn = new RegExp(`^No (${COPY_FILE}) in `, 'im');
   // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
   // shader_cache.bin, starting fresh") don't say why it stopped.
   const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
   const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l)).join('\n');
   const logLines = stopLines(log && log[1]);
-  const miss = logLines.match(lostBefore) || logLines.match(lostAfter);
+  const miss = logLines.match(lostBefore) || logLines.match(lostAfter) || logLines.match(lostIn);
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
   // A game that isn't set up yet says so in other words too: not built yet, no built game, its
   // files, folder or a disc not found, no ROM given. About the game itself, not its gamepad or a
   // pipeline.
-  const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
+  const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|(?:game files (?:were|are)|\brom) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
   // Or it asks for the copy: "Put your decrypted game dump in the games folder". Not "Put your music
   // next to the ROM", a crash dump or a ROM hack.
   const ASKS_COPY = /\b(?:put|place|copy) your (?:(?!(?:next|to|in|into|crash|memory|core)\b)[\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\b(?! hack)/i;
@@ -11304,7 +11380,7 @@ async function crashModal(p) {
   // very last line, when that says something went wrong ("Cannot open disc: …"). Not one that says
   // nothing about why it stopped: what Proton and Wine print on every start, "The game crashed", a
   // warning, a count of none, or an error the game carried on after (in that line or the next).
-  const MARKED = /(?:^|[\s[<|(])(?:ERROR|CRITICAL|STOP)(?=[\]>|):\s])|\[(?:error|critical)\]|<(?:Error|Critical)>|(?:^|[\s:])[Ee]rror: |\[crash\] [A-Z]|\bpanicked at\b/;
+  const MARKED = /(?:^|[\s[<|(])(?:ERROR|CRITICAL|STOP)(?=[\]>|):\s])|\[(?:error|critical)\]|<(?:Error|Critical)>|(?:^|[\s:])[Ee]rror: |\[crash\] [A-Z]|\bpanicked at\b|\.\w*Exception: /;
   const WENT_WRONG = /\b(?:cannot|can't|couldn't|could not|failed|unable to|not found|missing|unsupported|not supported|invalid|refused|required|overflowed)\b|\bno [\w' -]{1,40} (?:given|provided|specified|selected)\b/i;
   // Runtimes write a line's level in many ways: "[warning]", "[WARN ]", "<Warning>", "WARN game: ",
   // "game: warning: ". Words in a sentence ("more info: …") aren't one.
@@ -11317,34 +11393,35 @@ async function crashModal(p) {
   // Nothing but a time, a level or a name with a colon goes before it: "Audio device lost; game
   // crashed" says why.
   const ONLY_CRASHED = /\[crash\] [^,;]{0,60}\b(?:crashed|because of an error)$|(?:^|[\]>)] ?|\d |\b(?:error|critical|fatal|warn|info) )(?:\S{1,100}: +){0,3}(?:(?:the|your|this) )?(?:game|program|app|application|process) (?:has )?(?:crashed|stopped|closed|quit|exited)(?: unexpectedly| because of an error)?[.!]?$/i;
-  const lastLines = String((log && log[1]) || '').split('\n').map((l) => l.trim().slice(0, 2000)).filter((l) => /[a-z]/i.test(l) && !PROTON_LINE.test(l) && !ONLY_CRASHED.test(l)).slice(-8);
+  // The calls a .NET exception came through ("at Game.Main.Run()") are part of it, not lines after it.
+  const lastLines = String((log && log[1]) || '').split('\n').map((l) => l.trim().slice(0, 2000)).filter((l) => /[a-z]/i.test(l) && !l.startsWith('at ') && !PROTON_LINE.test(l) && !ONLY_CRASHED.test(l)).slice(-8);
   const wentOn = (l) => CARRIES_ON.test(l) || CARRIED_ON.test(l);
   const isError = (l, i) => !hasLevel(WARNING, l) && !COUNT_OF_NONE.test(l) && !wentOn(l) && !wentOn(lastLines[i + 1] || '');
   const markedLine = lastLines.filter((l, i) => MARKED.test(l) && isError(l, i)).pop();
   const lastLine = lastLines[lastLines.length - 1] || '';
   const saysWrong = WENT_WRONG.test(lastLine) && !hasLevel(JUST_INFO, lastLine) && isError(lastLine, lastLines.length - 1);
   const ownError = markedLine || (saysWrong ? lastLine : '');
+  // A memory crash, or another one in the game's own words. "Non-fatal error" isn't one.
+  const crashWords = memoryCrash || /unhandled exception|panicked at|(?:^|[^-\w])fatal error|assertion failed/im.test(said);
+  // Or in a runtime's, which are written like this ("[recomp FATAL] …", "[crash] The game stopped").
+  const crashLine = /(?:^|[^-\w])FATAL:|\[(?:\w+ )?FATAL\]|\bCRASH:|\[crash\][^\n]{0,200}\b(?:crashed|stopped)\b/m.test(said);
+  // The log shows a crash: the graphics card or its driver gave out, memory ran out, or it says so.
+  const crashShown = gpuReset || gpu || vkLoader || gl || vram || oom || crashWords || crashLine;
   // Nothing found that explains it. The guess about missing files is only for a game that stopped at
-  // once and said nothing itself.
-  const saidNothing = !ownError && !fatalLines.length;
-  const stoppedText = esc(p.secs < 5 && !noInstruction && saidNothing ? tf('It stopped with code {code} right after it started. That usually means it couldn\'t find your game files or something it needs on this PC.', { code: codeShown }) : tf('It stopped with code {code}.', { code: codeShown }));
+  // once, when neither its code nor its log says more.
+  const saidNothing = !meaning && !crashShown && !ownError && !fatalLines.length;
+  const stoppedText = esc(p.secs < 5 && saidNothing ? tf('It stopped with code {code} right after it started. That usually means it couldn\'t find your game files or something it needs on this PC.', { code: codeShown }) : tf('It stopped with code {code}.', { code: codeShown }));
   // The one thing the window says about it: the first of these that applies.
-  const message = modName ? esc(tf('It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.', { mod: modName })) : sac ? esc(unsignedText('CRASH')) : badOpts ? esc(tf('It didn\'t understand its Launch options ({options}). Clear them and play again.', { options: String(g.args).trim() })) : rootFlag && gone ? esc(tf('It\'s looking for your game files in {folder}, which isn\'t there anymore. Pick the folder with your copy of the game and it starts from there next time.', { folder: gone[1].trim() })) : rootFlag && miss ? esc(tf('It couldn\'t find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.', { file: miss[1] })) : rootFlag ? esc(t('It needs to know where your game files are. Pick the folder with your copy of the game and it starts from there next time.')) : noFiles ? esc(easy ? t('It started without your game files. Set up your copy of the game once, and it finds them from then on.') : t('It started without your game files: they aren\'t where it reads them. Its developer\'s instructions say where they go.')) : eboot ? esc(t('It needs the decrypted EBOOT.elf from the game\'s update, in the update\'s USRDIR folder. A decrypted one starts with the letters ELF; the normal EBOOT.BIN renamed won\'t work. It\'s made from your own update, for example with RPCS3.')) : needTU ? esc(t('It needs the game\'s title update (the last patch for the game) along with your disc. Its developer\'s instructions say which one and where it goes.')) : dotnet ? esc(t('It needs Microsoft .NET, and the version it needs isn\'t on this PC. Install it, then play again.')) : noWrite ? esc(t('It can\'t write to its own folder, which is somewhere Windows protects (like Program Files). Move it to your Recomp Library in its Manage tab, then play again.')) : blocked ? esc(t('It couldn\'t make a folder inside its own folder. Windows Security may be blocking it: in Virus & threat protection, Ransomware protection, turn off Controlled folder access or allow this game through it, then play again.')) : noRom ? esc(t('It asks for your ROM in its own window the first time it starts, and none was picked. Play again and choose your ROM when it asks.')) : gpuReset ? esc(t('Your graphics driver stopped responding while the game was drawing. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, try another graphics option in its Game settings.')) : lookOn && p.secs < 30 ? esc(t('It closed soon after starting with a shader on. Some games don\'t get along with ReShade: try it without the shader.')) : inPage ? esc(t('Windows couldn\'t read part of the game from its drive while it ran. That happens when a network folder or a USB drive drops out for a moment. Move it to a drive inside this PC (Move to another drive, in its menu), then play again.')) : gl ? esc(glSetting ? tf('Your graphics driver couldn\'t start OpenGL for it. Switch {setting} in its Game settings, or update your graphics driver, then play again.', { setting: glSetting.label }) : t('Your graphics driver couldn\'t start OpenGL for it. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : vram ? esc(t('Your graphics card ran out of memory for it. Close other games and apps using it, lower its resolution in Game settings, then play again.')) : armProton ? esc(pfxGone ? t('The Proton it ran through is missing the files it sets up a game with, so it can\'t start anything. Press Install GE-Proton to get a complete one, then play again.') : t('The Proton it ran through is built for a different kind of processor, so it can\'t run here. Press Install GE-Proton in Settings → General to get the right one, then play again.')) : umuRt ? esc(t('umu-launcher\'s Steam Linux Runtime didn\'t finish downloading, so it can\'t start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.')) : glibc ? esc(t('This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game\'s page, or update your system.')) : protonGap ? esc(t('The Proton it ran through is missing a part of Windows this game needs. Press Install GE-Proton in Settings → General and play again: the launcher uses the newest Proton it finds.')) : noLib ? esc(tf('It needs {file}, which isn\'t on this PC. Install it with your system\'s package manager, then play again.', { file: noLib[1] })) : oom ? esc(t('Your PC ran out of memory for it. Close other games and apps, check that Windows\' page file is on (it\'s under Advanced system settings → Performance → Virtual memory), then play again.')) : python ? esc(t('It needs Python 3, which isn\'t on this PC. Install it from python.org (tick Add python.exe to PATH in its installer), then play again.')) : noCmd ? esc(t('It runs a command that isn\'t installed on this PC. Its developer\'s instructions say what to install first.')) : vkLoader && !twoGpu ? esc(t('Vulkan couldn\'t use your graphics card. Update your graphics driver from NVIDIA, AMD or Intel, and close overlays and recorders (like RivaTuner, OBS or Overwolf), then play again.')) : (gpu || vkLoader) && twoGpu ? esc(t('This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won\'t start, update your graphics drivers.')) : gpu ? esc(t('Your graphics card or its driver can\'t run it: it needs DirectX 12 or Vulkan. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : oldCopies ? esc(tf('It came with older copies of {files} than Windows has, and uses those instead. Move them aside and it uses Windows\' newer ones.', { files: oldCopies.join(', ') })) : oldVulkan ? esc(tf('Your graphics driver is out of date (its Vulkan is {version}; recomps need 1.3 or newer). Update it from NVIDIA, AMD or Intel, then play again.', { version: dllf.vulkan_old })) : madeOnly ? esc(tf('It needs {files}, which it makes itself from your copy of the game. Set up your game copy (or run its setup), then play again.', { files: made.join(', ') })) : dllVC ? esc(t('Windows couldn\'t load a file it needs: a DLL that\'s missing or too old. Install the latest Microsoft Visual C++ Redistributable (x64), keep Windows up to date, then play again.')) : dllDX ? esc(tf('It needs the older DirectX runtime (June 2010), which Windows doesn\'t come with. Missing: {files}', { files: lacking.join(', ') })) : dllOwn ? esc(tf('It needs files that aren\'t on this PC: {files}. They should come with the game. Reinstall it; if they\'re still missing, its developer needs to know.', { files: lacking.join(', ') })) : printedUsage ? usageText : wrongDisc ? esc(t('The disc image it was given isn\'t this game\'s, or it\'s missing the game\'s files. Pick your own disc image of the game this recomp is made for.')) : otherBuild ? esc(t('This recomp comes with a program for each version of the game, and the one it started isn\'t for your copy. Choose the program that matches your copy and play again.')) : wrongCopy ? esc(t('Your copy of the game isn\'t the version this recomp is made for. Its developer\'s instructions say which one to use (region and revision).')) : p.said ? esc(p.said) : miss ? missText : stoppedText;
+  const message = modName ? esc(tf('It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.', { mod: modName })) : sac ? esc(unsignedText('CRASH')) : badOpts ? esc(tf('It didn\'t understand its Launch options ({options}). Clear them and play again.', { options: String(g.args).trim() })) : rootFlag && gone ? esc(tf('It\'s looking for your game files in {folder}, which isn\'t there anymore. Pick the folder with your copy of the game and it starts from there next time.', { folder: gone[1].trim() })) : rootFlag && miss ? esc(tf('It couldn\'t find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.', { file: miss[1] })) : rootFlag ? esc(t('It needs to know where your game files are. Pick the folder with your copy of the game and it starts from there next time.')) : noFiles ? esc(easy ? t('It started without your game files. Set up your copy of the game once, and it finds them from then on.') : t('It started without your game files: they aren\'t where it reads them. Its developer\'s instructions say where they go.')) : eboot ? esc(t('It needs the decrypted EBOOT.elf from the game\'s update, in the update\'s USRDIR folder. A decrypted one starts with the letters ELF; the normal EBOOT.BIN renamed won\'t work. It\'s made from your own update, for example with RPCS3.')) : needTU ? esc(t('It needs the game\'s title update (the last patch for the game) along with your disc. Its developer\'s instructions say which one and where it goes.')) : dotnet ? esc(t('It needs Microsoft .NET, and the version it needs isn\'t on this PC. Install it, then play again.')) : noWrite ? esc(t('It can\'t write to its own folder, which is somewhere Windows protects (like Program Files). Move it to your Recomp Library in its Manage tab, then play again.')) : blocked ? esc(t('It couldn\'t make a folder inside its own folder. Windows Security may be blocking it: in Virus & threat protection, Ransomware protection, turn off Controlled folder access or allow this game through it, then play again.')) : noRom ? esc(t('It asks for your ROM in its own window the first time it starts, and none was picked. Play again and choose your ROM when it asks.')) : gpuReset ? esc(t('Your graphics driver stopped responding while the game was drawing. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, try another graphics option in its Game settings.')) : lookOn && p.secs < 30 ? esc(t('It closed soon after starting with a shader on. Some games don\'t get along with ReShade: try it without the shader.')) : inPage ? esc(t('Windows couldn\'t read part of the game from its drive while it ran. That happens when a network folder or a USB drive drops out for a moment. Move it to a drive inside this PC (Move to another drive, in its menu), then play again.')) : gl ? esc(glSetting ? tf('Your graphics driver couldn\'t start OpenGL for it. Switch {setting} in its Game settings, or update your graphics driver, then play again.', { setting: glSetting.label }) : t('Your graphics driver couldn\'t start OpenGL for it. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : vram ? esc(t('Your graphics card ran out of memory for it. Close other games and apps using it, lower its resolution in Game settings, then play again.')) : armProton ? esc(pfxGone ? t('The Proton it ran through is missing the files it sets up a game with, so it can\'t start anything. Press Install GE-Proton to get a complete one, then play again.') : t('The Proton it ran through is built for a different kind of processor, so it can\'t run here. Press Install GE-Proton in Settings → General to get the right one, then play again.')) : umuRt ? esc(t('umu-launcher\'s Steam Linux Runtime didn\'t finish downloading, so it can\'t start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.')) : glibc ? esc(t('This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game\'s page, or update your system.')) : protonGap ? esc(t('The Proton it ran through is missing a part of Windows this game needs. Press Install GE-Proton in Settings → General and play again: the launcher uses the newest Proton it finds.')) : noLib ? esc(tf('It needs {file}, which isn\'t on this PC. Install it with your system\'s package manager, then play again.', { file: noLib[1] })) : oom ? esc(t('Your PC ran out of memory for it. Close other games and apps, check that Windows\' page file is on (it\'s under Advanced system settings → Performance → Virtual memory), then play again.')) : python ? esc(t('It needs Python 3, which isn\'t on this PC. Install it from python.org (tick Add python.exe to PATH in its installer), then play again.')) : noCmd ? esc(t('It runs a command that isn\'t installed on this PC. Its developer\'s instructions say what to install first.')) : vkLoader && !twoGpu ? esc(t('Vulkan couldn\'t use your graphics card. Update your graphics driver from NVIDIA, AMD or Intel, and close overlays and recorders (like RivaTuner, OBS or Overwolf), then play again.')) : (gpu || vkLoader) && twoGpu ? esc(t('This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won\'t start, update your graphics drivers.')) : gpu ? esc(t('Your graphics card or its driver can\'t run it: it needs DirectX 12 or Vulkan. Update your graphics driver from NVIDIA, AMD or Intel, then play again.')) : inDriver ? esc(t('It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.')) : oldCopies ? esc(tf('It came with older copies of {files} than Windows has, and uses those instead. Move them aside and it uses Windows\' newer ones.', { files: oldCopies.join(', ') })) : oldVulkan ? esc(tf('Your graphics driver is out of date (its Vulkan is {version}; recomps need 1.3 or newer). Update it from NVIDIA, AMD or Intel, then play again.', { version: dllf.vulkan_old })) : madeOnly ? esc(tf('It needs {files}, which it makes itself from your copy of the game. Set up your game copy (or run its setup), then play again.', { files: made.join(', ') })) : dllVC ? esc(t('Windows couldn\'t load a file it needs: a DLL that\'s missing or too old. Install the latest Microsoft Visual C++ Redistributable (x64), keep Windows up to date, then play again.')) : dllDX ? esc(tf('It needs the older DirectX runtime (June 2010), which Windows doesn\'t come with. Missing: {files}', { files: lacking.join(', ') })) : dllOwn ? esc(tf('It needs files that aren\'t on this PC: {files}. They should come with the game. Reinstall it; if they\'re still missing, its developer needs to know.', { files: lacking.join(', ') })) : printedUsage ? usageText : wrongDisc ? esc(t('The disc image it was given isn\'t this game\'s, or it\'s missing the game\'s files. Pick your own disc image of the game this recomp is made for.')) : otherBuild ? esc(t('This recomp comes with a program for each version of the game, and the one it started isn\'t for your copy. Choose the program that matches your copy and play again.')) : wrongCopy ? esc(t('Your copy of the game isn\'t the version this recomp is made for. Its developer\'s instructions say which one to use (region and revision).')) : p.said ? esc(p.said) : miss ? missText : stoppedText;
   // Easy Setup sets the game up: it's the fix for files not set up, and for a file of the copy it
   // couldn't find, when that's what the message says.
   const copySetup = easy && (noFiles || (logCounts && !!miss && message === missText));
   const usage = message === usageText;
   // A fix it can offer: that's the main button, and sending the report comes second.
   const fix = armProton || sac || otherBuild || badOpts || rootFlag || dotnet || noWrite || lookOn || glSetting || (dllVC && !oldVulkan) || dllDX || python || usage || copySetup || twoGpu || oldCopies || (madeOnly && easy);
-  // That, or another crash in the game's own words. "Non-fatal error" isn't one.
-  const crashWords = memoryCrash || /unhandled exception|panicked at|(?:^|[^-\w])fatal error|assertion failed/im.test(said);
-  // Or in a runtime's, which are written like this ("[recomp FATAL] …", "[crash] The game stopped").
-  const crashLine = /(?:^|[^-\w])FATAL:|\[(?:\w+ )?FATAL\]|\bCRASH:|\[crash\][^\n]{0,200}\b(?:crashed|stopped)\b/m.test(said);
-  // The log shows a crash: the graphics card or its driver gave out, memory ran out, or it says so.
-  const crashShown = gpuReset || gpu || vkLoader || gl || vram || oom || crashWords || crashLine;
   // A plain exit code after a real run (30 seconds or more), on Windows (on Linux every code looks
   // plain, crashes too), with nothing found wrong: it may be how this game always closes.
-  const plainExit = S.os === 'windows' && p.secs >= 30 && Math.abs(Number(p.code)) < 256 && !fix && !crashShown;
+  const plainExit = S.os === 'windows' && p.secs >= 30 && Math.abs(Number(p.code)) < 256 && !fix && !crashShown && message === stoppedText;
   // Send It to Ripalda is for crashes the launcher had a hand in: something it can fix, a game it set
   // up (Easy Setup) or a shader it puts in. A crash in the game itself is its developer's, not ours.
   const ours = !!(fix || easy || g.look);
@@ -12115,8 +12192,7 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
-      invoke('setup_cancel', { id }).catch(() => {});
-      if (S.setupJobs) delete S.setupJobs[id];
+      cancelSetup(id);
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
       forgetSetup(id);
       loadSetup(id);
@@ -12240,12 +12316,10 @@ async function act(el, e) {
     case 'dl-pause': return invoke('pause', { id });
     case 'dl-pause-all': return pauseAll();
     // A build on Downloads: stopped (after an update, or started from its page), or taken out of
-    // the queue. A cancelled setup sends no event of its own, so its last progress is cleared here.
+    // the queue.
     case 'build-cancel': {
       S.buildQ = S.buildQ.filter((x) => x !== id);
-      const running = S.building === id || !!(S.setupJobs || {})[id];
-      if (S.building === id) S.building = null;
-      if (running) { delete S.setupJobs[id]; invoke('setup_cancel', { id }).catch(() => {}); setTimeout(pumpBuilds, 0); }
+      if (S.building === id || (S.setupJobs || {})[id]) cancelSetup(id);
       renderSide();
       return render(true);
     }
@@ -12947,7 +13021,7 @@ document.addEventListener('mousemove', (e) => {
 // A game or another app took over: coming back, a lit Play that A ignores would look broken.
 window.addEventListener('blur', padRest);
 
-// The window has no system title bar, so these are its buttons.
+// The window has no system title bar, so these are its buttons. A Mac has its own (app.css hides these).
 const W = T.window.getCurrentWindow();
 $('#w-min').addEventListener('click', () => W.minimize());
 $('#w-max').addEventListener('click', () => W.toggleMaximize());
@@ -13037,6 +13111,10 @@ onInstall(({ payload: p }) => {
     p.update = !!(S.dlUpdate || {})[id];
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
+      // How to reach the saves it keeps to itself is only known after a look at what's installed,
+      // and its first Play already needs them for cloud saves. Not while the player is in another
+      // game: that look also ends its session, and coming back looks anyway.
+      if (S.os === 'android' && !document.hidden) androidSync();
       delete S.updates[id]; delete S.mods[id]; forgetSetup(id); loadNews();
       // What the Updates tab knew of each release was for the build installed before (another
       // version, or Change Build to the Linux or Windows one): the tab asks again for this one.
@@ -13459,7 +13537,7 @@ function pageError(what, e) {
   if ((S.settings.ui || {}).start_page === 'library' && Object.keys(S.library).length) S.view = 'library';
   else if ((S.settings.ui || {}).start_page === 'discover') S.view = 'discover';
   // The Library's sort, as the player left it.
-  if (['played', 'time', 'az', 'game', 'console'].includes((S.settings.ui || {}).lib_sort)) S.lib.sort = S.settings.ui.lib_sort;
+  if (['played', 'time', 'az', 'game', 'console', 'size'].includes((S.settings.ui || {}).lib_sort)) S.lib.sort = S.settings.ui.lib_sort;
   startDraw();
   // Android opens Big Picture mode or the phone layout straight away, without first-time setup
   // (folders, the PC's own options), and fills in as the list comes.

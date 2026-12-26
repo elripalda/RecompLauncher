@@ -40,6 +40,7 @@ for (const line of [
   'Run HarborSetup.exe to finish building this PC copy first.',
   '     The game\'s data comes from your own disc image; run the setup (harbor-setup) to unpack it.',
   'Open Harbor Hub (the installer) to set the game up again.',
+  'Harbor: ROM not found. Put your harbor.zip next to the executable, in roms/, or pass it as an argument.',
 ]) {
   test(`asks for the copy it has none of: ${line.trim().slice(0, 50)}`, async () => {
     const html = await crashWindow([line]);
@@ -67,6 +68,12 @@ test('a file of the copy it couldn\'t read is named', async () => {
   assert.ok(html.includes(SET_UP));
 });
 
+test('a file of the copy that isn\'t in the folder it looked in is named', async () => {
+  const html = await crashWindow(['Online: offline mode', 'No eboot.bin in ../HARBOR01 (set HARBOR_GAME_DIR).'], 1, 0);
+  assert.ok(html.includes('It couldn\'t find eboot.bin, part of your copy of the game.'));
+  assert.ok(html.includes(SET_UP));
+});
+
 for (const line of [
   'ERROR: This is not a GameCube disc image (.iso).',
   'harbor_pc: error: D:\\Harbor (USA) (DVD).iso is not a disc image this port plays.',
@@ -83,11 +90,17 @@ test('a file it goes on with as something else isn\'t the wrong disc', async () 
 for (const line of [
   'game data: This disc is not the version this port is built for.',
   'The game files in the data folder next to harbor.exe are not version 1.4.0 of Harbor.',
+  'harbor-app: the build failed: unsupported harbor.exe (SHA-256 mismatch); it needs a supported build',
+  '[    0.101] Game: default.xbe in C:\\Games\\harbor\\assets, sha1 3458a4142e76f59d4be448d2d0d81606f5472b65, rejected',
 ]) {
   test(`another version of the copy: ${line.slice(0, 50)}`, async () => {
     assert.ok((await crashWindow([line])).includes(WRONG_COPY));
   });
 }
+
+test('a shader it rejected isn\'t another version of the copy', async () => {
+  assert.ok(!(await crashWindow(['[host] vk: rejected compute 3de6d86ec7e6720e (control 0x7ffd96b390)'])).includes(WRONG_COPY));
+});
 
 for (const [log, said] of [
   [['Invalid ROM.', 'Place your US ROM in the games folder.'], WRONG_COPY],
