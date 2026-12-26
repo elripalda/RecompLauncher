@@ -14,10 +14,46 @@
   let lang = 'en';
   let dict = {};
   const has = (s) => Object.prototype.hasOwnProperty.call(dict, s) && dict[s];
+  // The core's messages with a name, a number or a size in them. They come here filled in ("Choose
+  // Disc 2 before continuing."), so refill() finds the text again by the words around the {…}, and
+  // fills in its translation. The first that fits counts. tools/launcher-i18n.py checks that the
+  // core still says each of them; one that isn't here shows in English.
+  const FILLED_IN = [
+    'Choose {name} before continuing.',
+    'This is Disc {disc}. This box needs Disc {box}.',
+    'The download of {file} stopped. Try again.',
+    'The download of {file} stopped. Press Install again; it carries on from where it got to.',
+    'The download of {file} didn\'t start. Try again.',
+    '{site} took too long to answer. Try again in a minute.',
+    'Couldn\'t reach {site}. Check your connection, or try again in a minute.',
+    'Couldn\'t open a secure connection to {site}. Something on your network or PC may be blocking it: a router\'s security filter, an antivirus or a VPN.',
+    'Can\'t reach {site} right now. Using what\'s saved on this PC.',
+    'This recomp has no {system} version yet.',
+    'The latest release ({version}) has no {system} version.',
+    'The drive your library is on ({drive}) isn\'t connected. Connect it, or pick another library folder in Settings → Games and folders.',
+    'There isn\'t enough space on that drive ({free} free).',
+    'Windows ran out of memory to start {program}. Close other games and apps, and check that the page file is on (Advanced system settings → Performance → Virtual memory), then press Play again.',
+    'Windows didn\'t let {program} start. Your antivirus may be blocking it: allow the game\'s folder in it (or restore the file if it was quarantined), then press Play again.',
+    'That\'s a compressed file (.{ext}). Unpack it first with 7-Zip or Windows, then pick the game file inside it.',
+    'That folder doesn\'t have {file}. Pick the folder {name} is in.',
+    'That folder doesn\'t have {file}.',
+    'That folder is a different game (its ID is {id}).',
+    'That\'s a different game\'s disc image (its ID is {id}).',
+    'The update couldn\'t move {file}: it\'s in use, or the launcher isn\'t allowed to change it. Close the game if it\'s running and check that your antivirus isn\'t holding its folder, then try again.',
+    'The update couldn\'t move {file}: the drive is full.',
+  ];
+  const filledIn = FILLED_IN.map((en) => [en, new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, '(?<$1>.+?)')}$`)]);
+  function refill(s) {
+    for (const [en, filled] of filledIn) {
+      const found = has(en) && filled.exec(s);
+      if (found) return tf(en, found.groups);
+    }
+    return s;
+  }
   // A launcher text with what a program printed under it, on lines of its own: the text is
   // translated, and the program's words stay as it printed them.
   const firstLine = (s) => { const nl = s.indexOf('\n'); return nl > 0 && has(s.slice(0, nl)) ? dict[s.slice(0, nl)] + s.slice(nl) : s; };
-  const t = (s) => (s == null ? '' : has(s) ? dict[s] : typeof s === 'string' ? firstLine(s) : s);
+  const t = (s) => (s == null ? '' : has(s) ? dict[s] : typeof s === 'string' ? refill(firstLine(s)) : s);
   // English in a table that t() is given later.
   const N_ = (s) => s;
   const locale = () => (lang === 'ar' ? 'ar-u-nu-latn' : lang);
