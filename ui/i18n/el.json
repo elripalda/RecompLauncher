@@ -118,6 +118,8 @@
  "A shader (ReShade) and your own launch options are on. If it won't start, try once without them.": "Ένα shader (ReShade) και οι δικές σου επιλογές εκκίνησης είναι ενεργά. Αν δεν ξεκινά, δοκίμασε μία φορά χωρίς αυτά.",
  "A shader (ReShade) is on. If it won't start, try once without it.": "Ένα shader (ReShade) είναι ενεργό. Αν δεν ξεκινά, δοκίμασε μία φορά χωρίς αυτό.",
  "A short chime with each toast over the game.": "Ένας σύντομος ήχος με κάθε ειδοποίηση πάνω από το παιχνίδι.",
+ "Unlock Pop-Ups": "Ειδοποιήσεις ξεκλειδώματος",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Εμφάνιση των ξεκλειδωμάτων αυτού του παιχνιδιού πάνω του όσο παίζεις. Αν το κλείσεις, μετράνε κανονικά και εμφανίζεται μόνο νέο επίπεδο, ανταμοιβή ή event.",
  "A shortcut that starts it": "Μια συντόμευση που το ξεκινά",
  "A site took too long to answer. Try again in a minute.": "Ένας ιστότοπος άργησε πολύ να απαντήσει. Δοκίμασε ξανά σε ένα λεπτό.",
  "A small card the first time a new version opens. Off: the notes stay in Settings → Changelog.": "Μια μικρή κάρτα την πρώτη φορά που ανοίγει μια νέα έκδοση. Ανενεργό: οι σημειώσεις μένουν στις Ρυθμίσεις → Αλλαγές.",

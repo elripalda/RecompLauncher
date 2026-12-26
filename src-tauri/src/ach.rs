@@ -249,6 +249,10 @@ struct Store {
     mine: BTreeMap<String, Value>,
     #[serde(default)]
     sound: Option<bool>,
+    /// Games whose pop-ups the player turned off, by the id their achievements go by. Their unlocks
+    /// are kept, sent and listed like any other's.
+    #[serde(default)]
+    popups_off: std::collections::BTreeSet<String>,
     /// The game's own achievements as its runtime named them (native_list): id, title,
     /// description, gamerscore.
     #[serde(default)]
@@ -1349,7 +1353,8 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
         }
         if reason == "save_loaded" {
             // A save's old unlocks come in a rush: one toast for all of them.
-            let first = live(|m| m.get_mut(game).map(|l| { l.burst.push(card.clone()); l.burst.len() == 1 })).unwrap_or(false);
+            let shown = with_store(&dir, |d| (popups_on(d, game), false));
+            let first = live(|m| m.get_mut(game).map(|l| hold_card(&mut l.burst, card, shown))).unwrap_or(false);
             if first {
                 let (a, g) = (app.clone(), game.to_string());
                 tauri::async_runtime::spawn(async move {
@@ -1357,20 +1362,20 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
                     let cards = live(|m| m.get_mut(&g).map(|l| std::mem::take(&mut l.burst))).unwrap_or_default();
                     match cards.len() {
                         0 => {}
-                        1 => toast(&a, cards[0].clone()),
-                        n => toast(&a, json!({"title": format!("{n} achievements from your save"), "points": cards.iter().filter_map(|c| c.get("points").and_then(Value::as_u64)).sum::<u64>(), "game": cards[0].get("game"), "casual": true, "many": n})),
+                        1 => game_toast(&a, &g, cards[0].clone()),
+                        n => game_toast(&a, &g, json!({"title": format!("{n} achievements from your save"), "points": cards.iter().filter_map(|c| c.get("points").and_then(Value::as_u64)).sum::<u64>(), "game": cards[0].get("game"), "casual": true, "many": n})),
                     }
                 });
             }
         } else {
-            toast(app, card);
+            game_toast(app, game, card);
         }
         if all_done {
             // A draft test shows the toast, but the game isn't Mastered for real.
             if !test {
                 with_store(&dir, |d| { d.mastered_seen.insert(game.into(), true); ((), true) });
             }
-            toast(app, json!({"title": name, "mastered": true, "points": list.as_ref().map(entries).unwrap_or_default().iter().map(points_of).sum::<u64>()}));
+            game_toast(app, game, json!({"title": name, "mastered": true, "points": list.as_ref().map(entries).unwrap_or_default().iter().map(points_of).sum::<u64>()}));
         }
     }
     let a = app.clone();
@@ -1663,10 +1668,10 @@ fn completion_toasts(app: &AppHandle, game: &str, v: &Value) {
     let name = game_name(app, game);
     if show_m {
         let total: u64 = effective(&dir, game, list_for(&dir, game)).as_ref().map(entries).unwrap_or_default().iter().filter(|a| !a.get("bonus").and_then(Value::as_bool).unwrap_or(false)).map(points_of).sum();
-        toast(app, json!({"title": name, "mastered": true, "points": total}));
+        game_toast(app, game, json!({"title": name, "mastered": true, "points": total}));
     }
     if show_b {
-        toast(app, json!({"title": name, "beaten": true}));
+        game_toast(app, game, json!({"title": name, "beaten": true}));
     }
     for e in v.get("events").and_then(Value::as_array).cloned().unwrap_or_default() {
         let title = e.get("title").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1786,7 +1791,7 @@ async fn sync_lboards(app: &AppHandle) {
                     let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
                     if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
                         let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(&v, "rank")).flatten();
-                        toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
+                        game_toast(app, &e.game, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
                     } else {
                         notice(app, "not_best");
                     }
@@ -2594,6 +2599,59 @@ fn show_toast_window(w: &tauri::WebviewWindow) {
     let _ = w.set_ignore_cursor_events(true);
 }
 
+/// Whether a game's pop-ups show: they do until the player turns them off for it.
+fn popups_on(d: &Store, game: &str) -> bool {
+    !d.popups_off.contains(game)
+}
+
+/// The player's switch for one game's pop-ups. A copy the player added goes by its listing's id, as
+/// its unlocks do. Returns the id it went by.
+fn set_popups(d: &mut Store, id: &str, on: bool) -> String {
+    let game = d.alias.get(id).cloned().unwrap_or_else(|| id.to_string());
+    if on {
+        d.popups_off.remove(&game);
+    } else {
+        d.popups_off.insert(game.clone());
+    }
+    game
+}
+
+/// Takes a game's cards off the ones waiting for their turn, when its pop-ups are turned off: turned
+/// on again a moment later, they'd still show. Pure, for tests.
+fn drop_waiting(waiting: &mut Vec<Value>, game: &str) {
+    waiting.retain(|c| c.get("game_id").and_then(Value::as_str) != Some(game));
+}
+
+/// Keeps a loaded save's card for the one toast they all share, and says whether it's the first: the
+/// wait starts with that one. A card that comes in with the game's pop-ups off isn't kept, so turning
+/// them on again during the wait doesn't bring it back. Pure, for tests.
+fn hold_card(burst: &mut Vec<Value>, card: Value, shown: bool) -> bool {
+    if !shown {
+        return false;
+    }
+    burst.push(card);
+    burst.len() == 1
+}
+
+/// A toast about one game: an unlock, Beaten, Mastered or a new best. None shows, and no chime
+/// plays, once the player turned that game's pop-ups off. What's about the account (a level, a
+/// reward, an event) goes to `toast` itself and always shows.
+fn game_toast(app: &AppHandle, game: &str, mut card: Value) {
+    let dir = app.state::<App>().dir.clone();
+    if with_store(&dir, |d| (popups_on(d, game), false)) {
+        card["game_id"] = json!(game);
+        toast(app, card);
+    }
+}
+
+/// The card to show next, off the ones waiting for their turn. One that was on its way while its
+/// game's pop-ups were turned off can still have joined them after drop_waiting: it goes here. Pure,
+/// for tests.
+fn next_card(waiting: &mut Vec<Value>, d: &Store) -> Option<Value> {
+    waiting.retain(|c| c.get("game_id").and_then(Value::as_str).is_none_or(|game| popups_on(d, game)));
+    (!waiting.is_empty()).then(|| waiting.remove(0))
+}
+
 fn build_toast(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     let w = tauri::WebviewWindowBuilder::new(app, "toast", tauri::WebviewUrl::App("toast.html".into()))
         .title("RecompLauncher achievements")
@@ -2631,9 +2689,12 @@ fn place_toast(app: &AppHandle, w: &tauri::WebviewWindow) {
     let _ = w.set_position(tauri::PhysicalPosition::new(p.x + s.width as i32 - ww, p.y));
 }
 
+/// The toast window asks before each card, and gets one: the rest wait here, where turning a game's
+/// pop-ups off still reaches them.
 #[tauri::command]
-pub fn ach_toast_take() -> Vec<Value> {
-    std::mem::take(&mut *TOASTS.lock().unwrap())
+pub fn ach_toast_take(app: AppHandle) -> Vec<Value> {
+    let card = with_store(&app.state::<App>().dir, |d| (next_card(&mut TOASTS.lock().unwrap(), d), false));
+    card.into_iter().collect()
 }
 
 #[tauri::command]
@@ -2883,6 +2944,7 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         // Unlocks saved on this PC that the profile doesn't have yet, and how many of them the
         // website turned down for now (it doesn't know the game): the tab says so.
         "waiting": waiting_of(&dir, &id),
+        "popups": with_store(&dir, |d| (popups_on(d, &id), false)),
     }))
 }
 
@@ -2922,13 +2984,20 @@ pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
 /// A game the player added themselves that's a copy of a listing: its achievements (session,
 /// list, unlocks) go by the listing's id from now on.
 pub fn set_alias(dir: &Path, custom: &str, listing: &str) {
-    with_store(dir, |d| {
-        let c = d.alias.get(custom).map(String::as_str) != Some(listing);
-        if c {
-            d.alias.insert(custom.into(), listing.into());
-        }
-        ((), c)
-    });
+    with_store(dir, |d| ((), keep_alias(d, custom, listing)));
+}
+
+/// Keeps a copy's listing, and says whether it's new. Pure, for tests.
+fn keep_alias(d: &mut Store, custom: &str, listing: &str) -> bool {
+    if d.alias.get(custom).map(String::as_str) == Some(listing) {
+        return false;
+    }
+    // The listing is only known from the copy's first start: pop-ups turned off before it stay off.
+    if d.popups_off.remove(custom) {
+        d.popups_off.insert(listing.into());
+    }
+    d.alias.insert(custom.into(), listing.into());
+    true
 }
 
 /// The unlock files in a folder the player showed: the folder itself, its achievements folder,
@@ -3012,6 +3081,16 @@ pub async fn ach_set_disc(app: AppHandle, id: String, path: String) -> Res<Value
 #[tauri::command]
 pub fn ach_sound(app: AppHandle, on: bool) {
     with_store(&app.state::<App>().dir, |d| { d.sound = Some(on); ((), true) });
+}
+
+/// One game's pop-ups, on or off.
+#[tauri::command]
+pub fn ach_popups(app: AppHandle, id: String, on: bool) {
+    let game = with_store(&app.state::<App>().dir, |d| (set_popups(d, &id, on), true));
+    if !on {
+        drop_waiting(&mut TOASTS.lock().unwrap(), &game);
+        live(|m| m.get_mut(&game).map(|l| l.burst.clear()));
+    }
 }
 
 // ---------- dev tools ----------
@@ -3652,6 +3731,94 @@ mod tests {
         assert_eq!(kept.len(), 1);
         assert!(std::fs::read_to_string(d.join(&kept[0])).unwrap().contains("\"id\":3"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_games_popups_show_until_the_player_turns_them_off() {
+        let mut d = Store::default();
+        assert!(popups_on(&d, "g"));
+        set_popups(&mut d, "g", false);
+        assert!(!popups_on(&d, "g"));
+        assert!(popups_on(&d, "other"));
+        set_popups(&mut d, "g", true);
+        assert!(popups_on(&d, "g"));
+    }
+
+    #[test]
+    fn one_game_of_several_has_its_own_popups_switch() {
+        let mut d = Store::default();
+        set_popups(&mut d, "pack--one", false);
+        assert!(!popups_on(&d, "pack--one"));
+        assert!(popups_on(&d, "pack--two"));
+        assert!(popups_on(&d, "pack"));
+    }
+
+    #[test]
+    fn popups_turned_off_are_still_off_after_a_restart() {
+        // A store from before the switch has every game's on.
+        let mut d: Store = serde_json::from_str("{}").unwrap();
+        assert!(popups_on(&d, "g"));
+        set_popups(&mut d, "g", false);
+        let read: Store = serde_json::from_slice(&serde_json::to_vec(&d).unwrap()).unwrap();
+        assert!(!popups_on(&read, "g"));
+    }
+
+    #[test]
+    fn a_copys_popups_go_by_its_listing() {
+        let mut d = Store::default();
+        assert!(keep_alias(&mut d, "my-copy", "listed"));
+        assert!(!keep_alias(&mut d, "my-copy", "listed"));
+        assert!(popups_on(&d, "listed"));
+        set_popups(&mut d, "my-copy", false);
+        assert!(!popups_on(&d, "listed"));
+        set_popups(&mut d, "my-copy", true);
+        assert!(popups_on(&d, "listed"));
+    }
+
+    #[test]
+    fn popups_turned_off_before_a_copys_first_start_stay_off() {
+        let mut d = Store::default();
+        set_popups(&mut d, "my-copy", false);
+        keep_alias(&mut d, "my-copy", "listed");
+        assert!(!popups_on(&d, "listed"));
+    }
+
+    #[test]
+    fn a_saves_unlock_that_came_in_with_popups_off_never_pops_up() {
+        let mut d = Store::default();
+        let mut burst = vec![];
+        set_popups(&mut d, "g", false);
+        assert!(!hold_card(&mut burst, json!({"title": "missed"}), popups_on(&d, "g")));
+        set_popups(&mut d, "g", true);
+        assert!(hold_card(&mut burst, json!({"title": "first"}), popups_on(&d, "g")));
+        assert!(!hold_card(&mut burst, json!({"title": "second"}), popups_on(&d, "g")));
+        assert_eq!(burst, [json!({"title": "first"}), json!({"title": "second"})]);
+    }
+
+    #[test]
+    fn cards_still_waiting_go_when_the_games_popups_are_turned_off() {
+        let mut d = Store::default();
+        let card = |game: &str, title: &str| json!({"game_id": game, "title": title});
+        let mut waiting = vec![card("g", "one"), card("g", "two"), card("other", "theirs"), json!({"event": true}), card("g", "three")];
+        assert_eq!(next_card(&mut waiting, &d), Some(card("g", "one")));
+        set_popups(&mut d, "g", false);
+        assert_eq!(next_card(&mut waiting, &d), Some(card("other", "theirs")));
+        assert_eq!(next_card(&mut waiting, &d), Some(json!({"event": true})));
+        assert_eq!(next_card(&mut waiting, &d), None);
+    }
+
+    #[test]
+    fn popups_turned_on_again_dont_bring_back_the_cards_that_were_waiting() {
+        let mut d = Store::default();
+        let theirs = json!({"game_id": "other", "title": "theirs"});
+        let level = json!({"event": true});
+        let mut waiting = vec![json!({"game_id": "g", "title": "missed"}), theirs.clone(), level.clone()];
+        let game = set_popups(&mut d, "g", false);
+        drop_waiting(&mut waiting, &game);
+        set_popups(&mut d, "g", true);
+        assert_eq!(next_card(&mut waiting, &d), Some(theirs));
+        assert_eq!(next_card(&mut waiting, &d), Some(level));
+        assert_eq!(next_card(&mut waiting, &d), None);
     }
 
     #[test]

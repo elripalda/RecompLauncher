@@ -2587,6 +2587,8 @@
  "{n} of {total} points": "Punkty: {n} z {total}",
  "Unlock Sound": "Dźwięk odblokowania",
  "A short chime with each toast over the game.": "Krótki dźwięk przy każdym powiadomieniu nad grą.",
+ "Unlock Pop-Ups": "Powiadomienia o odblokowaniu",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Pokazuj odblokowania z tej gry nad nią podczas grania. Po wyłączeniu nadal się liczą, a pojawia się tylko nowy poziom, nagroda lub wydarzenie.",
  "No achievements for this game yet.": "Ta gra nie ma jeszcze osiągnięć.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "Lista pojawi się tutaj, gdy tylko powstanie. Do testów umieść ją w folderze achievements\\dev-lists jako <game id>.json.",
  "That address isn't a hex number.": "Ten adres nie jest liczbą szesnastkową.",

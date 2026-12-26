@@ -11,6 +11,8 @@ function achConsole(c) {
   const A = (S.ach = S.ach || { allowed: false, games: {}, log: {}, mem: {}, rule: {}, devOpen: false });
   A.discMsg = A.discMsg || {};
   A.folderMsg = A.folderMsg || {};
+  // The last press of each game's Unlock Pop-Ups.
+  A.popups = A.popups || {};
   const STAR = (on) => `<svg class="ach-star${on ? ' on' : ''}" viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><path d="M32 5.5l7.9 16.1 17.7 2.6-12.8 12.5 3 17.6L32 46l-15.8 8.3 3-17.6L6.4 24.2l17.7-2.6z"/></svg>`;
   const onTab = (id) => S.view === 'game' && S.arg === id && S.tab === 'ach';
   const REASONS = {
@@ -30,7 +32,10 @@ function achConsole(c) {
     if (S.view === 'game') refreshGame();
   }
   async function load(id, fresh) {
+    const pressed = A.popups[id];
     try { A.games[id] = await invoke('ach_game', { id, fresh: !!fresh }); } catch (e) { A.games[id] = { allowed: false }; }
+    // Pressed while the core was answering: the answer can still have the switch as it was before.
+    if (A.popups[id] !== pressed) A.games[id].popups = A.popups[id].on;
     if (A.games[id] && A.games[id].allowed === false) A.allowed = false;
     if (onTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
@@ -207,6 +212,10 @@ function achConsole(c) {
     </div>`;
   }
 
+  // This game's own pop-ups (the sound above is one switch for every game): off, its unlocks still
+  // count and show here.
+  const popupsRow = (id, d) => `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Pop-Ups'))}</b><span>${esc(t('Show this game\'s unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.popups}" aria-label="${esc(t('Unlock Pop-Ups'))}" data-ach="popups" data-id="${esc(id)}"></button></div>`;
+
   // Start Over: a player takes a game's achievements off their profile to earn them again (the core
   // does the work, ach_reset_game). Only once there's something to reset, and not while a maker
   // tests a draft (those unlocks clear by themselves).
@@ -268,7 +277,7 @@ function achConsole(c) {
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
       ${waitingRow(id, d)}
       ${got ? `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Hide Unlocked'))}</b><span>${esc(t('Show only the achievements you still need.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${hideGot}" aria-label="${esc(t('Hide Unlocked'))}" data-ach="hide-got" data-id="${esc(id)}"></button></div>` : ''}
-      <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div>${resetRow(id, d)}</div>`;
+      <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div>${popupsRow(id, d)}${resetRow(id, d)}</div>`;
     let body = shown.length
       ? (need.length || !main.length ? `<div class="card ach-list">${need.map((x) => row(x, d)).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p></div>`)
       : `<div class="card"><p style="margin:0">${esc(t('No achievements for this game yet.'))}</p><p class="muted" style="margin:6px 0 0">${esc(t('A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.'))}</p></div>`;
@@ -353,6 +362,12 @@ function achConsole(c) {
       b.setAttribute('aria-checked', String(on));
       if (A.games[id]) A.games[id].sound = on;
       invoke('ach_sound', { on }).catch(() => {});
+    } else if (k === 'popups') {
+      const on = b.getAttribute('aria-checked') !== 'true';
+      b.setAttribute('aria-checked', String(on));
+      A.popups[id] = { on };
+      if (A.games[id]) A.games[id].popups = on;
+      invoke('ach_popups', { id, on }).catch(() => {});
     } else if (k === 'peek') {
       const addrText = ($('#ach-addr') || {}).value || '0';
       const size = Number(($('#ach-size') || {}).value || 64);
