@@ -4211,9 +4211,10 @@ function relDrawer(id, inst, list, x, n, latest) {
     <div class="rel-body"${open ? '' : ' inert'}><div class="rel-in"><div class="md">${notes}</div></div></div></div>`;
 }
 // The Updates tab's Update: the page's own Update button, scrolled to, lit for a moment and focused,
-// so Enter or a click there starts it.
+// so Enter or a click there starts it. While that button is away, the one in its place says why: Resume
+// for a paused download, or the setup that's running.
 function toPageUpdate() {
-  const button = $('.gp-acts [data-act="install"]');
+  const button = $('.gp-acts [data-act="install"]') || $('.gp-acts button');
   if (!button) return;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   button.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });

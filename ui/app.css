@@ -511,9 +511,9 @@ body.light .slide:has(>.gp-wall){--card3:#1b2842;background:#0f1829}
 @keyframes inc-flash{0%{box-shadow:0 0 0 0 var(--cyan);border-radius:14px}30%{box-shadow:0 0 0 6px color-mix(in srgb,var(--cyan) 45%,transparent);border-radius:14px}100%{box-shadow:0 0 0 14px transparent;border-radius:14px}}
 @media (prefers-reduced-motion:reduce){.gp-includes.inc-flash .inc-grid{animation:none}}
 /* The Updates tab's Update took the player to the page's own Update button: it lights up once. */
-.gp-acts .btn.upd-flash{animation:upd-flash 1.2s ease-out}
+.gp-acts .upd-flash{animation:upd-flash 1.2s ease-out}
 @keyframes upd-flash{0%{box-shadow:0 0 0 0 var(--cyan)}30%{box-shadow:0 0 0 6px color-mix(in srgb,var(--cyan) 45%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
-@media (prefers-reduced-motion:reduce){.gp-acts .btn.upd-flash{animation:none}}
+@media (prefers-reduced-motion:reduce){.gp-acts .upd-flash{animation:none}}
 .inc-grid{grid-template-columns:repeat(var(--inc-cols,4),minmax(0,200px));justify-content:start}
 @media (max-width:1060px){.gp-includes{padding:0 28px}}
 .tile .s .tl-setup{color:var(--cyan);font-weight:700}
