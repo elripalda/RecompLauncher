@@ -13,10 +13,10 @@ const { scanCode } = require('./scan-context.cjs');
 const { tvDownloadsCode, tvDownloadsParts } = require('./tv-downloads-context.cjs');
 const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 
-function downloadsContext(launcherUpd) {
+function downloadsContext(launcherUpd, updatesItself = true) {
   const c = vm.createContext({
     ...tvDownloadsParts, parentId: (id) => id.split('--')[0],
-    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, updatesItself, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
     TV: {},
@@ -41,6 +41,15 @@ test('Big Picture Downloads lists the launcher update the badge counts', () => {
   assert.match(html, /data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img\/mark.svg"/);
   assert.match(html, /RecompLauncher 0.90.0-beta.40 is ready<small>You have 0.90.0-beta.39\./);
   assert.doesNotMatch(html, /Nothing downloading\./);
+});
+
+test('Big Picture Downloads offers the download where the launcher can\'t update itself', () => {
+  const c = downloadsContext({ version: '0.90.0-beta.40' }, false);
+  const html = c.pageDownloads();
+  assert.match(html, /<small>You're on 0\.90\.0-beta\.39\.<\/small>/);
+  assert.match(html, /Download It<\/span>/);
+  assert.doesNotMatch(html, /opens again by itself/);
+  assert.deepEqual([...c.dlHints({ dataset: { tvact: 'selfupdate' } })[0]], ['A', 'Download It']);
 });
 
 test('Big Picture Downloads has no launcher row without a launcher update', () => {

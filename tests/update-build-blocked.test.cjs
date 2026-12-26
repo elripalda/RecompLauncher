@@ -13,7 +13,7 @@ const line = (name) => app.match(new RegExp(`^(?:const|let) ${name} = .*$`, 'm')
 const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const APP = [
   ...['SU', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed'].map(line), UNSIGNED,
-  ...['setupBlocked', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
+  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
     'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'closeSetup'].map(fn),
 ].join('\n');
 

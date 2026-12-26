@@ -62,8 +62,12 @@ For raw copies, put the file name after
      prod.keys and title.keys are two inputs of `"role": "key"` with
      `"formats": [{"type": "file", "extensions": ["keys"]}]`, named in `requires` on the XCI/NSP
      format only, so a .nup never asks for them. The player picks them per game. Don't write
-     `"shared": "switch.prod-keys"` / `"switch.title-keys"` in a new file: older files that have
-     it still work, read as this input. In SETUP-INPUTS.md: "Keys, only for XCI/NSP".
+     `"shared": "switch.prod-keys"` / `"switch.title-keys"`: the schema no longer accepts it.
+     Launchers still read it in files that are out already; change it in the next release. In
+     SETUP-INPUTS.md: "Keys, only for XCI/NSP".
+   - **Play goes straight into the game.** Have the support skip the project's own launcher window,
+     and set `opens` in `start` (or on each entry of `games`) to what a player sees after pressing
+     Play: `"game"` or `"launcher"`. In DEVELOPERS.md: "`opens`: what Play opens".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
    - Setup step and verification (`prepare`, and `dumps` on the copy's input): a windowless setup step with
@@ -179,8 +183,8 @@ For raw copies, put the file name after
 - **Never add game files**: no ROMs, disc images, extracted assets or keys.
 - **None of the workarounds in [Not allowed](DEVELOPERS.md#not-allowed)**: installers, writing
   outside `{install}` and `{data}`, old data places kept listed, administrator rights, a
-  self-update under the launcher, a shared BIOS or firmware type, per-game data on the website,
-  and steps for one system only. Each one there has the way to do it instead.
+  self-update or a game download under the launcher, a shared BIOS or firmware type, per-game data
+  on the website, and steps for one system only. Each one there has the way to do it instead.
 - **Fix the recomp, not the launcher.** If the release doesn't fit the guide (wrong folder layout, a
   broken AppImage entry point, odd file names), change the recomp's own release or packaging so it
   does. RecompLauncher doesn't add special code for one recomp.

@@ -416,7 +416,7 @@ test('in the versions menu, a version from a recomp of several says which and ho
   assert.equal(vm.runInContext("packLine(byId('cogbox--gow2'))", c), 'Part of COGBox · 4 games');
   assert.equal(vm.runInContext("packLine(byId('solo'))", c), '');
   assert.match(fn(app, 'verRow'), /packTag\(v\)/);
-  assert.match(tv, /packLine\(v\), S\.library\[v\.id\]/);
+  assert.match(tv, /sub: \[.*packLine\(v\)/);
 });
 
 test('installing a recomp of several games doesn\'t put all of them in Jump back in', () => {

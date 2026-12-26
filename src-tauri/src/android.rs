@@ -5,12 +5,12 @@
 
 use crate::catalog::{self, Release};
 use crate::install::{self, Progress};
-use crate::library::{self, Installed};
+use crate::library::{self, Installed, ANDROID_OWN as OWN};
 use crate::{str_of, App, Error, Res};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::AppHandle;
 
 type Handle = tauri::plugin::PluginHandle<tauri::Wry>;
@@ -147,6 +147,10 @@ fn package_of(st: &App, id: &str) -> Res<String> {
 /// Said when the player said no (or went back) at Android's "Install this app?".
 const INSTALL_CANCELLED: &str = "The install was cancelled. Press Get again to finish installing: the download is kept.";
 
+/// Said when Android can't read a downloaded app. It gives no reason, and what a release other than
+/// the listed one needs isn't known, so both likely ones are named.
+const UNREAD: &str = "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.";
+
 /// What's kept of a download whose install was cancelled: which file, from which release.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Kept {
@@ -195,16 +199,16 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let repo = str_of(&entry, "repo").to_string();
     let listed = str_of(&entry, "tag").to_string();
     let tag = want.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| listed.clone());
-    // One the player went back to stays until they pick another: no update is offered over it.
+    // Another release than the list's, picked in Updates.
     let picked = !crate::same_tag(&tag, &listed);
     let pattern = entry.get("assets").and_then(|a| a.get("android")).and_then(Value::as_str).unwrap_or("").to_string();
     if pattern.is_empty() {
         return Err(Error::Msg("This game has no Android version yet.".into()));
     }
-    // One this phone can't run is never downloaded: Android would turn it down after the whole
-    // game came down (an app for a newer Android can't even be read).
+    // A listed release this phone can't run is never downloaded: Android would turn it down after
+    // the whole game came down (an app for a newer Android can't even be read).
     if let Some((sdk, abis)) = phone() {
-        if let Some(why) = catalog::android_needs(&entry, sdk, &abis) {
+        if let Some(why) = catalog::android_needs_of(&entry, &tag, sdk, &abis) {
             crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
             return Err(Error::Msg(if why.get("android").is_some() { catalog::ANDROID_TOO_OLD } else { catalog::ANDROID_WRONG_CHIP }.into()));
         }
@@ -242,7 +246,10 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     // What the file is, against what the list says: the same app, signed by the same developer.
     report(Progress::new(id, "verify", 0, 0));
     let path = got.file.to_string_lossy().to_string();
-    let read: Value = call_async("read", json!({ "path": path })).await.map_err(cleanup)?;
+    let read: Value = call_async("read", json!({ "path": path })).await.map_err(|e| {
+        crate::trail::note(format!("Install {id} (Android): {e}"));
+        cleanup(Error::Msg(UNREAD.into()))
+    })?;
     let (want_pkg, want_sig) = (str_of(&entry, "android_package"), str_of(&entry, "android_sig"));
     if let Some(why) = catalog::apk_mismatch(&read, want_pkg, want_sig) {
         crate::trail::note(format!("Install {id} (Android): {why}"));
@@ -267,13 +274,15 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let folder = lib_dir.join(library::folder_name(id));
     let _ = std::fs::create_dir_all(&folder);
     let now = library::now();
+    // One the player picked stays until they pick another: no update is offered over it.
+    let pinned = crate::picked_on_android(&tag, &listed, prev.as_ref());
     let rec = Installed {
         id: id.into(),
         name: str_of(&entry, "name").into(),
         repo,
         version: if picked { tag.trim_start_matches(['v', 'V']).to_string() } else { str_of(&entry, "version").into() },
         tag,
-        pinned: picked,
+        pinned,
         path: folder,
         asset: asset.name.clone(),
         size: asset.size,
@@ -281,11 +290,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         verified: got.verified,
         installed_at: prev.as_ref().map(|p| p.installed_at).unwrap_or(now),
         updated_at: now,
-        played_secs: prev.as_ref().map(|p| p.played_secs).unwrap_or(0),
-        last_played: prev.as_ref().map(|p| p.last_played).unwrap_or(0),
-        sessions: prev.as_ref().map(|p| p.sessions.clone()).unwrap_or_default(),
         setup_checked: true,
-        ..Default::default()
+        ..prev.as_ref().map(Installed::choices).unwrap_or_default()
     };
     {
         let mut l = st.lib.lock().unwrap();
@@ -418,13 +424,19 @@ pub fn ask_files_access() -> Res<Value> {
     call("askFilesAccess", json!({}))
 }
 
-/// Android's own Uninstall question. The game leaves the Library now; if the player said no, the
-/// next look at what's installed (`sync`) puts it back.
+/// Said when a game is still there after Android's Uninstall question: the player said no.
+const STILL_INSTALLED: &str = "It's still installed, so nothing changed.";
+
+/// Android's own Uninstall question. The game leaves the Library once it's gone: taken out before
+/// the answer, a no gave it back without the player's choices for it.
 pub fn uninstall(st: &App, id: &str) -> Res<Value> {
     // An app the player added themselves only leaves the Library: it was on the phone before.
     if !id.starts_with(OWN) {
         let pkg = package_of(st, id)?;
-        call::<Value>("uninstall", json!({ "pkg": pkg }))?;
+        call::<Value>("uninstall", json!({ "pkg": pkg })).map_err(|e| match e {
+            Error::Cancelled => Error::Msg(STILL_INSTALLED.into()),
+            e => e,
+        })?;
     }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
         remove_folder(&g.path);
@@ -433,14 +445,22 @@ pub fn uninstall(st: &App, id: &str) -> Res<Value> {
     Ok(json!({ "left": 0, "android": true }))
 }
 
+static SYNC_TURN: Mutex<()> = Mutex::new(());
+
 /// The Library as Android has it: a game installed from its list (by this launcher or not) is in
 /// it, one uninstalled outside the launcher isn't. True when the Library changed.
 pub fn sync(st: &App) -> bool {
+    // One check at a time (the page can ask for two at once). A check only takes out games that were
+    // in the Library when it started, so it has to see what the check before it put there: that one
+    // may have put a game back that Android was still uninstalling.
+    let _turn = SYNC_TURN.lock().unwrap_or_else(|e| e.into_inner());
     let cat = list_on_disk(st);
     let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
     let by_pkg: HashMap<String, &Value> = apps.iter().filter_map(|e| Some((str_of(e, "android_package").to_string(), *e)).filter(|(p, _)| !p.is_empty())).collect();
+    // Looked up before Android is asked: only one of these can be gone when Android doesn't name it.
+    let asked = st.lib.lock().unwrap().android_games(by_pkg.iter().map(|(pkg, e)| (pkg.as_str(), str_of(e, "id"))));
     // Apps the player added themselves (Bring Your Own Recomps) leave the Library when they're gone too.
-    let own: Vec<String> = st.lib.lock().unwrap().installed.keys().filter_map(|k| k.strip_prefix(OWN).map(str::to_string)).collect();
+    let own: Vec<String> = asked.iter().filter(|g| g.id.starts_with(OWN)).map(|g| g.pkg.clone()).collect();
     let mut pkgs: Vec<String> = by_pkg.keys().cloned().collect();
     pkgs.extend(own.iter().cloned());
     if pkgs.is_empty() {
@@ -453,15 +473,19 @@ pub fn sync(st: &App) -> bool {
         return false;
     };
     find_doors(&by_pkg, &own, &on_device);
-    let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
     let mut l = st.lib.lock().unwrap();
+    let gone = l.forget_uninstalled(&asked, &on_device, |id| st.jobs.lock().unwrap().contains_key(id));
+    for g in &gone {
+        remove_folder(&g.path);
+    }
+    let mut changed = !gone.is_empty();
     for (pkg, e) in &by_pkg {
         let id = str_of(e, "id");
         let here = on_device.contains_key(pkg);
         let listed = l.installed.contains_key(id);
         if here && !listed {
-            // Installed outside the launcher (or an uninstall the player said no to).
+            // Installed outside the launcher.
             let folder = lib_dir.join(library::folder_name(id));
             let _ = std::fs::create_dir_all(&folder);
             let current = on_device.get(pkg).copied().unwrap_or(0) >= e.get("android_version_code").and_then(Value::as_i64).unwrap_or(i64::MAX);
@@ -478,19 +502,6 @@ pub fn sync(st: &App) -> bool {
                 setup_checked: true,
                 ..Default::default()
             });
-            changed = true;
-        } else if !here && listed && !st.jobs.lock().unwrap().contains_key(id) {
-            if let Some(g) = l.forget(id) {
-                remove_folder(&g.path);
-            }
-            changed = true;
-        }
-    }
-    for pkg in &own {
-        if !on_device.contains_key(pkg) {
-            if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
-                remove_folder(&g.path);
-            }
             changed = true;
         }
     }
@@ -528,10 +539,6 @@ fn remove_folder(path: &std::path::Path) {
 pub fn door_call(cmd: &str, pkg: &str, dir: &std::path::Path) -> Res<()> {
     call::<Value>(cmd, json!({ "pkg": pkg, "dir": dir.to_string_lossy() })).map(|_| ())
 }
-
-/// The start of the id an app the player added from the phone's own apps has in the Library
-/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
-pub const OWN: &str = "android:";
 
 /// Bring Your Own Recomps: every app with an icon on the phone's home screen, as
 /// `[{pkg, name, icon}]` (the icon a small PNG in base64).

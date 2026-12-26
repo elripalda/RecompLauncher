@@ -52,12 +52,10 @@
           },
           "shared": {
             "enum": [
-              "switch.prod-keys",
-              "switch.title-keys",
               "wiiu.common-key",
               "nvidia.dlss"
             ],
-            "description": "Shared across games, kept once by the launcher: wiiu.common-key and nvidia.dlss. switch.prod-keys and switch.title-keys are still read in older files, as a .keys file the player picks for that game (nothing kept for every game); new files write a role key input with formats instead. nvidia.dlss is downloaded from NVIDIA on Windows and Linux PCs with an NVIDIA RTX card (first in RecompLauncher 0.90 Beta 37); launchers from then on skip optional inputs with a shared type or role they don't know."
+            "description": "Shared across games, kept once by the launcher: wiiu.common-key and nvidia.dlss. Switch prod.keys and title.keys aren't shared: each is a role key input with formats. nvidia.dlss is downloaded from NVIDIA on Windows and Linux PCs with an NVIDIA RTX card (first in RecompLauncher 0.90 Beta 37); launchers from then on skip optional inputs with a shared type or role they don't know."
           },
           "destination": {
             "type": "string",
@@ -130,7 +128,7 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{64}$",
-            "description": "The one known file (a title update): any other file is refused when it's picked."
+            "description": "With role update: the one known file, any other file is refused when it's picked (a folder isn't checked). With another role nothing checks it: for a copy of a game, dumps says whether it's a known one."
           }
         },
         "allOf": [
@@ -169,8 +167,6 @@
               "properties": {
                 "shared": {
                   "enum": [
-                    "switch.prod-keys",
-                    "switch.title-keys",
                     "wiiu.common-key"
                   ]
                 }
@@ -357,13 +353,21 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "opens": {
+          "type": "string",
+          "examples": [
+            "game",
+            "launcher"
+          ],
+          "description": "What a player sees after pressing Play, once Easy Setup is done. \"game\": the game itself, also when your launcher runs without showing its window. \"launcher\": your own launcher window opens first. Shown as Straight to Game in the Launcher Support box; without it, a game can't get Full Support. With a `games` list, write it on each entry there: this one isn't read then."
         }
       },
       "additionalProperties": false
     },
     "prepare": {
       "type": "object",
-      "description": "Your own setup step, run without a window after the copy is checked. Print progress <0-1> <text> lines as you go, and exit with 0 when it worked. On a failure the player sees the last 10 lines you printed, so print the reason last. A file the player picked that's wrong: print wrong-input <id> <reason> and exit with a code other than 0, and Easy Setup reopens that row.",
+      "description": "Your own setup step, run without a window after the copy is checked. It starts in its program's own folder: with a program in a subfolder, write a path to another file of your release as {install}/... Print progress <0-1> <text> lines as you go, and exit with 0 when it worked. On a failure the player sees the last 10 lines you printed, so print the reason last. A file the player picked that's wrong: print wrong-input <id> <reason> and exit with a code other than 0, and Easy Setup reopens that row.",
       "required": [
         "program"
       ],
@@ -530,7 +534,7 @@
     },
     "exit_codes": {
       "type": "object",
-      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault).",
+      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault). A code over 255 or below 0 arrives whole only on Windows: Linux and Mac keep its last 8 bits, also for a Windows game played through Proton (252968961 comes in as 1).",
       "additionalProperties": {
         "type": "string"
       }
@@ -815,6 +819,14 @@
             "pattern": "^[a-z0-9]{1,16}$",
             "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own."
           },
+          "opens": {
+            "type": "string",
+            "examples": [
+              "game",
+              "launcher"
+            ],
+            "description": "What a player sees after pressing Play on this game, once Easy Setup is done, as `opens` in `start`. \"game\": the game itself. \"launcher\": your own launcher window opens first. The release's own page says the game opens only when every entry says \"game\"; a game's editions answer together the same way."
+          },
           "saves": {
             "type": "array",
             "items": {
@@ -1039,11 +1051,11 @@
   "definitions": {
     "inputCheck": {
       "type": "object",
-      "description": "How to tell it's the right game, checked when the player picks it and never again on Play. A wrong copy is refused with a plain reason. Verified Copies counts only dumps, ids, nup_build_id, n64_id or mac_bundle_ids on the game input or the first disc.",
+      "description": "How to tell it's the right game, checked when the player picks it and never again on Play. A wrong copy is refused with a plain reason.",
       "properties": {
         "file": {
           "type": "string",
-          "description": "A file in the folder, like eboot.bin. It only says a file is there, so it doesn't count for Verified Copies: add ids too, which an Xbox 360 or PS4 game needs, as every disc or game of those has the same file."
+          "description": "A file in the folder, like eboot.bin. It only says a file is there, not which game it is: add ids too, which an Xbox 360 or PS4 game needs, as every disc or game of those has the same file."
         },
         "xdvdfs": {
           "type": "string",
@@ -1061,12 +1073,12 @@
         "n64_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9]{2}$",
-          "description": "The 2-letter cartridge ID of an N64 ROM (SM), from its header. Another game's ROM is refused. Counts for Verified Copies, like ids."
+          "description": "The 2-letter cartridge ID of an N64 ROM (SM), from its header. Another game's ROM is refused."
         },
         "mac_bundle_ids": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$" },
-          "description": "Accepted CFBundleIdentifier values from an installed .app's Contents/Info.plist. Exact, case-sensitive matches. Use on a game input with only a folder format. Counts for Verified Copies."
+          "description": "Accepted CFBundleIdentifier values from an installed .app's Contents/Info.plist. Exact, case-sensitive matches. Use on a game input with only a folder format."
         },
         "ids": {
           "type": "array",

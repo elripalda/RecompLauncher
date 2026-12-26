@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { assertOpensQuickly } = require('./crash-speed.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
@@ -155,10 +156,6 @@ test('a game of a pack with no files of its own opens the pack\'s setup', async 
   assert.deepEqual(pack.setUp, ['g']);
 });
 
-// The window reads the log before it opens, so a long line may not hold it up.
-// Measured as processor time, in microseconds: a busy machine stretches the clock.
 test('long lines of "game/" don\'t hold up the window', async () => {
-  const start = process.cpuUsage();
-  await crashWindow(1, 1, Array(10).fill('game/'.repeat(12000)));
-  assert.ok(process.cpuUsage(start).user < 1.5e6);
+  await assertOpensQuickly(() => crashWindow(1, 1, Array(10).fill('game/'.repeat(12000))));
 });

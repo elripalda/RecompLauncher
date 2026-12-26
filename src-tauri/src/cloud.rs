@@ -274,11 +274,38 @@ fn copy_went_up(id: &str, name: &str) {
     }
 }
 
-async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
+/// The site answered, but with something that can't be read: the same as no connection, so nothing
+/// is decided from it, the site rests (net.rs) and what was asked is tried again after that.
+/// `why`: for the log.
+fn unreadable(asked: &str, why: &str) -> Error {
+    crate::net::bad_answer(asked, why);
+    Error::Net("The website didn't answer properly. Try again in a moment.".into())
+}
+
+/// `asked`: the address the request was gated by (net.rs).
+async fn answer(app: &AppHandle, r: reqwest::Response, asked: &str) -> Res<Value> {
+    let signed_out = r.status().as_u16() == 401;
+    let said = read_answer(r, asked).await;
+    if signed_out {
+        forget(app);
+    }
+    said
+}
+
+/// What the site said, or why it's no use. A success that isn't a JSON object, or was cut off, is
+/// no answer: a sign-in page of the network, a web filter's notice, a server's warning in front
+/// of the answer. Read as nothing said, it looked like an account without saves or saved games, or
+/// like a save that had arrived.
+async fn read_answer(r: reqwest::Response, asked: &str) -> Res<Value> {
     let code = r.status().as_u16();
     let action = r.url().query_pairs().find(|(k, _)| k == "a").map(|(_, v)| v.to_string()).unwrap_or_default();
     let cloud = matches!(action.as_str(), "saves" | "save-get" | "save-put" | "save-start" | "save-done" | "save-delete");
-    let v: Value = r.json().await.unwrap_or(Value::Null);
+    let read = match r.json::<Value>().await {
+        Ok(v) if v.is_object() => Ok(v),
+        Ok(_) => Err(crate::net::NOT_ASKED.to_string()),
+        Err(e) => Err(crate::net::why_failed(&e)),
+    };
+    let v = read.as_ref().unwrap_or(&Value::Null);
     let said = v.get("error").and_then(Value::as_str).map(str::trim).filter(|w| !w.is_empty() && w.len() <= 300).map(String::from);
     if code == 423 {
         PAUSED.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -290,7 +317,6 @@ async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
         return Err(Error::Msg(said.unwrap_or_else(|| "Cloud saves aren't available right now. Your saves on this PC are safe.".into())));
     }
     if code == 401 {
-        forget(app);
         return Err(Error::Msg("You were signed out. Sign in again to use cloud saves.".into()));
     }
     // The site having trouble (blocked, busy, down): the same as no connection, so it's quiet.
@@ -306,7 +332,7 @@ async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
         let why = v.get("error").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("The website didn't answer properly ({code}). Try again in a moment."));
         return Err(Error::Msg(why));
     }
-    Ok(v)
+    read.map_err(|why| unreadable(asked, &why))
 }
 
 fn net(e: reqwest::Error) -> Error {
@@ -318,7 +344,7 @@ async fn get(app: &AppHandle, q: &[(&str, &str)]) -> Res<Value> {
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let url = api();
     let r = crate::net::send(st.http.get(&url).query(q).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(crate::net::QUICK), &url, true).await?;
-    answer(app, r).await
+    answer(app, r, &url).await
 }
 
 /// The address a call to the launcher API is gated by: with its action, so net.rs rests cloud saves,
@@ -335,7 +361,8 @@ async fn post(app: &AppHandle, a_: &str, body: Value, token: bool) -> Res<Value>
         let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
         req = req.bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
     }
-    answer(app, crate::net::send(req, &post_gate(a_), true).await?).await
+    let gate = post_gate(a_);
+    answer(app, crate::net::send(req, &gate, true).await?, &gate).await
 }
 
 // ---------- the saved list, kept with the account ----------
@@ -939,10 +966,18 @@ pub struct CloudCopy {
     pub played: u64,
 }
 
+/// The copies in the site's answer about a game's saves, none when it names none. None when they
+/// can't be read, even if it's only one of them: without it an older copy would look like the newest.
+fn copies_in(v: &Value) -> Option<Vec<CloudCopy>> {
+    match v.get("versions") {
+        None | Some(Value::Null) => Some(vec![]),
+        Some(said) => serde_json::from_value(said.clone()).ok(),
+    }
+}
+
 async fn cloud_list(app: &AppHandle, id: &str) -> Res<(Vec<CloudCopy>, Value)> {
     let v = get(app, &[("a", "saves"), ("game", &cloud_id(&app.state::<App>(), id))]).await?;
-    let list: Vec<CloudCopy> = serde_json::from_value(v.get("versions").cloned().unwrap_or(json!([]))).unwrap_or_default();
-    let mut list = list;
+    let mut list = copies_in(&v).ok_or_else(|| unreadable(&api(), crate::net::NOT_ASKED))?;
     list.sort_by(|a, b| b.made.cmp(&a.made));
     if let (Some(used), Some(quota)) = (v.get("used").and_then(Value::as_u64), v.get("quota").and_then(Value::as_u64)) {
         room_now(used, quota);
@@ -1208,7 +1243,7 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
         }
     };
     let code = r.status().as_u16();
-    if let Err(e) = answer(app, r).await {
+    if let Err(e) = answer(app, r, &save_url("save-put")).await {
         if code == 413 || is_full(&e) {
             set_full(size);
             crate::trail::note(format!("Cloud saves: upload of {id} failed (cloud saves full), no uploads until there's room"));
@@ -1331,7 +1366,7 @@ async fn upload_direct(app: &AppHandle, id: &str, name: &str, man: &saves::Manif
         }
     };
     let code = r.status().as_u16();
-    match answer(app, r).await {
+    match answer(app, r, &save_url("save-done")).await {
         Ok(_) => Direct::Done,
         Err(e) => {
             if code == 413 || is_full(&e) {
@@ -1623,7 +1658,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     let fetch = async {
         let r = crate::net::send(req, &save_url("save-get"), true).await?;
         if r.status().as_u16() != 200 {
-            answer(app, r).await?;
+            answer(app, r, &save_url("save-get")).await?;
             return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
         }
         r.bytes().await.map_err(net)
@@ -2087,8 +2122,9 @@ pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
                 cloud = serde_json::to_value(l).unwrap_or(Value::Null);
                 space = sp;
             }
-            Err(Error::Net(_)) => offline = true,
-            Err(_) => {}
+            // Refused is said too, not only unreachable: without a word the cloud looks empty. After
+            // a sign-out from the website the tab asks to sign in instead.
+            Err(_) => offline = signed_in(&st.dir),
         }
     }
     let waiting = waiting_copies(&local, &state);
@@ -2238,13 +2274,15 @@ fn upload_candidate(dir: &Path, id: &str, g: &Installed, running: bool) -> Res<O
 
 /// The newest copy, if it's the current save and the cloud doesn't have it. After a restore the
 /// newest archive can be the save the player replaced: sending it would make it the cloud's newest.
+/// It can also be what a restore found in a folder the game doesn't use anymore. While the note names
+/// no current save, no copy is known to be it.
 fn newest_unsent(dir: &Path, id: &str, g: &Installed) -> Option<saves::Copy> {
     let s = saves::state(dir, id);
     let latest = saves::list(dir, id, g).into_iter().next()?;
     if latest.hash == s.synced_hash {
         return None;
     }
-    if !s.last_hash.is_empty() && latest.hash != s.last_hash {
+    if latest.hash != s.last_hash {
         return None;
     }
     Some(latest)
@@ -2907,6 +2945,85 @@ mod account_tests {
         assert!(full_now());
         room_now(100 * MB, 150 * MB);
         assert!(!full_now());
+    }
+
+    /// What the launcher makes of `body`, sent as the site's answer with `status`, and the address it
+    /// was asked at. `cut`: the connection ends before the last byte.
+    fn read_from_site(name: &str, status: &str, body: &'static str, cut: bool) -> (Res<Value>, String) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let here = format!("http://{}", l.local_addr().unwrap());
+        let length = body.len() + usize::from(cut);
+        let head = format!("HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+        std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let _ = c.read(&mut [0u8; 4096]);
+            let _ = c.write_all(head.as_bytes());
+            let _ = c.write_all(body.as_bytes());
+        });
+        // Its own site in net.rs's notes, so no other test sees it rest.
+        let asked = format!("https://{name}.example/api/launcher.php");
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let said = rt.block_on(async {
+            let http = reqwest::Client::builder().no_proxy().build().unwrap();
+            let r = http.get(&here).send().await.unwrap();
+            read_answer(r, &asked).await
+        });
+        (said, asked)
+    }
+
+    #[test]
+    fn a_page_instead_of_the_answer_is_no_answer() {
+        let (said, asked) = read_from_site("page-for-answer", "200 OK", "<html>Sign in to the network</html>", false);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+        assert!(crate::net::resting(&asked, false), "asked again after a rest, like after any trouble");
+    }
+
+    #[test]
+    fn an_answer_that_was_cut_off_is_no_answer() {
+        let (said, _) = read_from_site("cut-answer", "200 OK", r#"{"ok":true,"versions":[]"#, true);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+    }
+
+    #[test]
+    fn a_warning_in_front_of_the_answer_is_no_answer() {
+        let (said, _) = read_from_site("warned-answer", "200 OK", r#"Warning: low memory {"ok":true}"#, false);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+    }
+
+    #[test]
+    fn json_that_isnt_an_object_is_no_answer() {
+        let (said, _) = read_from_site("null-answer", "200 OK", "null", false);
+        assert!(matches!(said, Err(Error::Net(_))), "{said:?}");
+    }
+
+    #[test]
+    fn an_answer_that_leaves_things_out_is_still_an_answer() {
+        let (said, asked) = read_from_site("short-answer", "200 OK", "{}", false);
+        assert_eq!(said.unwrap(), json!({}));
+        assert!(!crate::net::resting(&asked, false));
+    }
+
+    #[test]
+    fn a_refusal_keeps_the_sites_own_words() {
+        let (said, asked) = read_from_site("refused-answer", "400 Bad Request", r#"{"ok":false,"error":"Unknown request."}"#, false);
+        assert!(matches!(&said, Err(Error::Msg(why)) if why == "Unknown request."), "{said:?}");
+        assert!(!crate::net::resting(&asked, false), "it answered");
+    }
+
+    #[test]
+    fn a_game_without_cloud_saves_has_an_empty_list() {
+        assert!(copies_in(&json!({"ok": true, "versions": []})).unwrap().is_empty());
+        assert!(copies_in(&json!({"ok": true})).unwrap().is_empty());
+        assert!(copies_in(&json!({"ok": true, "versions": null})).unwrap().is_empty());
+    }
+
+    #[test]
+    fn one_cloud_save_that_cant_be_read_is_not_no_cloud_saves() {
+        assert!(copies_in(&json!({"versions": [{"v": "1", "made": 100}, {"v": "2", "made": "today"}]})).is_none());
+        assert!(copies_in(&json!({"versions": "none"})).is_none());
+        // What an older site leaves out of a copy doesn't make it unreadable.
+        assert_eq!(copies_in(&json!({"versions": [{"v": "1"}]})).unwrap().len(), 1);
     }
 
     struct AccountDir(PathBuf);
@@ -4112,6 +4229,23 @@ mod put_back_tests {
         assert_eq!(pc.save(), "played here since", "the copy went into the folder it was made from");
         assert_eq!(pc.at_play(&newest), Play::Asks);
         assert!(!pc.next_save_goes_over(&newest));
+    }
+
+    /// A PC that hasn't copied this game's save yet takes one from the cloud into the folder it was
+    /// made from, and that fails after what the folder held was copied.
+    #[test]
+    fn a_former_folders_save_is_never_sent_as_this_pcs() {
+        let dir = Folder::new("former-not-sent");
+        let cloud = Pc::new(&dir, "deck").sends("1", "from the deck");
+        let mut pc = Pc::new(&dir, "desk");
+        std::fs::create_dir_all(pc.slot().with_extension("rl-part")).unwrap();
+        std::fs::write(pc.slot(), "in the former folder").unwrap();
+        pc.saves_in(&["{install}/new", "{install}/more"]);
+
+        assert!(saves::restore(&pc.app, "g", &cloud.archive, &pc.spots, &pc.game).is_err());
+
+        assert_eq!(saves::list(&pc.app, "g", &pc.game).len(), 1);
+        assert!(newest_unsent(&pc.app, "g", &pc.game).is_none());
     }
 
     #[test]

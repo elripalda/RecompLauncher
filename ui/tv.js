@@ -326,6 +326,7 @@
     // back, and the dark lifts once it has settled.
     if (android()) {
       if (!touchHere() || root.classList.contains('out')) return;
+      tsLeft();
       // Full on a phone is for while it's up: once out of it, a controller brings the phone's own Big
       // Picture back rather than Full again (the pick goes back to the device's own, droidPhone).
       if ((S.settings.ui || {}).bp_style === 'full' && droidPhoneSized()) saveUi({ bp_style: null }, true).catch(() => {});
@@ -347,6 +348,7 @@
       root.style.opacity = '';
       return;
     }
+    tsLeft();
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
     sheetGone();
@@ -550,11 +552,11 @@
 
   // The main button: Play, Install, Update, a download's progress, or Back to the game.
   // Where a new game goes (app.js locationModal), as a sheet: each library, the default first.
-  window.tvLocation = (id) => {
+  window.tvLocation = (id, tag) => {
     if (!TV.on) return false;
     const a = byId(id) || { name: id };
     const libs = (S.libs && S.libs.length ? S.libs : [{ path: S.settings.library_dir, default: true }]).slice().sort((x, y) => (y.default ? 1 : 0) - (x.default ? 1 : 0));
-    const go = async (dir) => { await saveSettings({ asked_location: true }); await startInstall(id, dir || S.settings.library_dir); draw(true); };
+    const go = async (dir) => { await saveSettings({ asked_location: true }); await startInstall(id, dir || S.settings.library_dir, tag); draw(true); };
     const items = libs.map((l) => ({ label: l.path, sub: [l.free != null ? tf('{free} free', { free: fmtB(l.free) }) : '', l.default ? t('default') : ''].filter(Boolean).join(' · '), icon: 'folder', run: () => go(l.path) }));
     items.push({ label: t('Cancel'), icon: 'chevL', gap: true, run: () => {} });
     const title = tf('Where should {name} go?', { name: a.name });
@@ -972,7 +974,7 @@
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
   // The line over a game's title: what's going on with it for you.
-  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || (a.featured ? t('Featured') : t('Most played')));
+  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || t('Most played'));
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a);
@@ -1659,7 +1661,7 @@
       : `<p class="tv-empty" data-f data-key="ach-none">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`);
     const recent = (p.recent || []).slice(0, 6);
     const recHtml = sec(t('Recent Unlocks'), recent.length
-      ? `<div class="tv-list">${recent.map((r, i) => `<button type="button" class="tv-item tv-ach-un" data-f data-key="ach-r:${i}" data-tvact="page" data-id="${esc(r.game)}"><span class="tv-ach-star">${ACH_STAR}</span><span class="k">${esc(r.title || tf('Achievement {n}', { n: r.id }))}<small>${esc([r.name || nameOf({ id: r.game }), r.rarity != null && AT ? AT.rarityText(r.rarity) : '', r.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · '))}</small></span><span class="tv-pill">${esc(tf('{n} pts', { n: fmtN(r.points || 0) }))}</span></button>`).join('')}</div>`
+      ? `<div class="tv-list">${recent.map((r, i) => `<button type="button" class="tv-item tv-ach-un" data-f data-key="ach-r:${i}" data-tvact="page" data-id="${esc(r.game)}">${achIcon(r.icon, 56) || `<span class="tv-ach-star">${ACH_STAR}</span>`}<span class="k">${esc(r.title || tf('Achievement {n}', { n: r.id }))}<small>${esc([r.name || nameOf({ id: r.game }), r.rarity != null && AT ? AT.rarityText(r.rarity) : '', r.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · '))}</small></span><span class="tv-pill">${esc(tf('{n} pts', { n: fmtN(r.points || 0) }))}</span></button>`).join('')}</div>`
       : `<p class="tv-empty" data-f data-key="ach-nr">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`);
     const rows = (pg.board || []).slice(0, 10);
     const me = u.username;
@@ -1729,7 +1731,7 @@
     const item = (x) => {
       const on = have.has(Number(x.id)), ty = String(x.type || '').toLowerCase();
       const rare = mine.rarity ? AT.rarityText(((mine.rarity[x.id] || mine.rarity[Number(x.id)] || {}).rate) || 0) : '';
-      return `<div class="tv-ach-row${on ? ' got' : ''}" data-f data-key="ach-a:${esc(x.id)}"><span class="tv-ach-star${on ? ' on' : ''}">${ACH_STAR}</span><span class="k"><b>${esc(x.title || tf('Achievement {n}', { n: x.id }))}${TYPE[ty] ? `<em class="ty ${ty}">${esc(TYPE[ty])}</em>` : ''}</b><small>${esc(x.description || '')}</small>${ty === 'missable' && !on ? `<small class="miss">${esc(t('Can be missed. Read the description before playing on.'))}</small>` : ''}${rare ? `<small class="rare">${esc(rare)}</small>` : ''}</span><span class="pts">${Number(x.points) ? esc(tf('{n} pts', { n: x.points })) : ''}</span></div>`;
+      return `<div class="tv-ach-row${on ? ' got' : ''}" data-f data-key="ach-a:${esc(x.id)}">${achIcon(x.icon, 56, !on) || `<span class="tv-ach-star${on ? ' on' : ''}">${ACH_STAR}</span>`}<span class="k"><b>${esc(x.title || tf('Achievement {n}', { n: x.id }))}${TYPE[ty] ? `<em class="ty ${ty}">${esc(TYPE[ty])}</em>` : ''}</b><small>${esc(x.description || '')}</small>${ty === 'missable' && !on ? `<small class="miss">${esc(t('Can be missed. Read the description before playing on.'))}</small>` : ''}${rare ? `<small class="rare">${esc(rare)}</small>` : ''}</span><span class="pts">${Number(x.points) ? esc(tf('{n} pts', { n: x.points })) : ''}</span></div>`;
     };
     const banner = mastered || beaten ? `<div class="tv-ach-banner ${mastered ? 'gold' : 'silver'}">${ACH_STAR}<b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b></div>` : '';
     const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
@@ -1823,18 +1825,21 @@
     const queued = waiting.map((id) => dlRow(id, 'b:' + id, { sub: esc(t('Waiting to build')) }));
     return dlPart(dlTitle(builds, waiting), downloads.concat(building, queued));
   }
+  // What A does for the launcher's own update: where it can't update itself, the browser downloads it.
+  const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
     const ups = upsReady(), lu = S.launcherUpd;
-    const go = `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(t('Update'))}</span></span>`;
+    const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
       const scan = scanTag(nextFile(id, S.updates[id], { update: true }));
-      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go, more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
+      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
     });
     // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
     // badge points at a page with nothing to press. Same words and same selfUpdate() as the desktop.
-    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }))}</small></span>${go}</button>`);
+    const selfSub = S.updatesItself ? tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }) : tf('You\'re on {version}.', { version: verName(S.version) });
+    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${go(selfGo())}</button>`);
     // Games only: the launcher's own update closes it, so that one is always pressed by itself.
     const forAll = updatesForAll().length;
     const all = forAll > 1 ? `<button type="button" class="tv-chip tool" data-f data-key="u:@all" data-tvact="dl-update-all">${svg('down', 22)}${esc(tf('Update All {n} Games', { n: forAll }))}</button>` : '';
@@ -1870,7 +1875,7 @@
   }
   // What the buttons do for the row in focus: A updates one, opens another.
   function dlHints(el) {
-    const does = { 'dl-update': t('Update'), selfupdate: t('Update'), 'dl-update-all': t('Update All') };
+    const does = { 'dl-update': t('Update'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
     const a = (el && does[el.dataset.tvact]) || t('Open');
     const x = el && el.dataset.goGame ? [['X', t('Options')]] : [];
     return [['A', a], ...x, ['Y', t('Check for Updates')], ['B', t('Back')], ['LB+RB', t('Sections')]];
@@ -2891,8 +2896,8 @@
     const items = g.list.map((v) => ({
       // The project's name, not the game's: the list is there to tell the versions apart.
       label: recompName(v),
-      // Why the site recommends it, on the Recommended line.
-      sub: [v.id === g.pick ? (why ? `${t('Recommended')}: ${why}` : t('Recommended')) : '', packLine(v), S.library[v.id] ? t('Installed') : '', v.author, v.adds, v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : ''].filter(Boolean).join(' · '),
+      // The line is cut after two rows: the short facts come first and the long texts last.
+      sub: [v.id === g.pick ? t('Recommended') : '', S.library[v.id] ? t('Installed') : '', v.author, updatedSay(v), v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : '', packLine(v), v.id === g.pick ? why : '', v.blurb].filter(Boolean).join(' · '),
       icon: v.id === id ? 'check' : 'layers',
       run: () => {
         if (v.id === TV.arg) return;
@@ -3155,6 +3160,8 @@
         id,
         upd: false,
         stage: 'run',
+        // As on the desktop: the copy it runs with, not what the last setup here had.
+        named: { at: 0, copy: activeJob.copy || '' },
         step: activeJob.step || 'read',
         steps: jobSteps(activeJob),
         q: [],
@@ -3312,15 +3319,26 @@
         <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Play'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Settings'))}</span></button></div>`;
     } else if (TS.stage === 'wrong') {
       const w = TS.wrong || {};
-      items = [{ run: () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { copy: '', busy: false }); setTimeout(tsDraw, 0); } }, { run: () => tsBegin(TS.path, true) }];
+      items = [{ run: tsAgain }, { run: () => tsBegin(TS.path, true) }];
       body = `${med('ghost')}<div class="tt"><h2>${esc(t('This Looks Like Another Copy'))}</h2><p>${esc(tf('Your copy reads as {found}. This recomp is made for {want}.', { found: w.found || '', want: (w.want || []).join(', ') }))} ${esc(t('Another region or version of the game may not work with it.'))}</p></div>
         <div class="two"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Try another copy'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Use It Anyway'))}</span></button></div>`;
+    } else if (TS.stage === 'convert') {
+      const { pct, far } = tsConvLine();
+      items = [{ run: () => invoke('convert_cancel').catch(() => {}) }];
+      body = `${med('is-busy')}<div class="tt"><h2>${esc(t('Making a Plain Copy'))}</h2><p>${esc(baseName(TS.conv.dest))}</p></div>
+        <div class="track" style="grid-template-columns:minmax(0,1fr)"><div class="tk now"><i><u style="width:${pct}%"></u></i><b>${esc(far)}</b><span>${esc(t('Your own file stays as it is. Setup goes on with the plain copy when it\'s done.'))}</span></div></div>
+        <div class="two" style="grid-template-columns:1fr;width:520px"><button type="button" class="tv-btn" data-f data-key="ts:0" data-sheet="0"><span>${esc(t('Stop'))}</span></button></div>`;
+    } else if (/^CONVERT\|/.test(TS.err || '')) {
+      items = [{ run: tsConvert }, { run: tsAgain }];
+      body = `${med('ghost')}<div class="tt"><h2>${esc(t('Make a Plain Copy?'))}</h2><p>${esc(stepsSaid(TS.err))} ${esc(t('The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.'))}</p></div>
+        <div class="two" style="width:1240px"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Make a Plain Copy'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Try another copy'))}</span></button></div>`;
     } else {
-      // Windows blocked its setup program: every copy would fail the same, so Close instead of
-      // Try Another Copy, as on the desktop.
+      // As on the desktop: Try Another Copy takes the copy that didn't work out of its box, Try
+      // Again keeps it, and Close when Windows blocked its setup program.
       const retry = setupFailRetry(TS.err);
-      const back = () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { copy: '', busy: false }); setTimeout(tsDraw, 0); };
-      items = [{ run: retry ? back : closeSheet }];
+      const label = !retry ? t('Close') : TS.badCopy ? t('Try another copy') : t('Try Again');
+      const same = () => { TS.stage = 'steps'; TS.named = Object.assign({}, TS.named, { busy: false }); setTimeout(tsDraw, 0); };
+      items = [{ run: !retry ? closeSheet : TS.badCopy ? tsAgain : same }];
       // Copy and Open Full Log: items like the rest, so A presses them.
       const runs = {
         copy: () => setupFailAct('copy', id, TS.err),
@@ -3332,7 +3350,7 @@
         return `<button type="button" class="tv-btn" data-f data-key="ts:fail-${act}" data-sheet="${at}"><span>${esc(label)}</span></button>`;
       };
       const failHtml = setupFailHtml(TS.err, { p: 'err', row: 'tv-logb', tail: 'tv-tail', button });
-      body = `${med('ghost')}<div class="tt"><h2>${esc(setupFailTitle(TS.err))}</h2>${failHtml}</div><div class="two" style="grid-template-columns:1fr;width:520px"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(retry ? t('Try another copy') : t('Close'))}</span></button></div>`;
+      body = `${med('ghost')}<div class="tt"><h2>${esc(setupFailTitle(TS.err, TS.badCopy))}</h2>${failHtml}</div><div class="two" style="grid-template-columns:1fr;width:520px"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(label)}</span></button></div>`;
     }
     el.dataset.stage = TS.stage;
     el.innerHTML = `${cov ? `<div class="glow" style="background-image:url('${cssUrl(cov)}')"></div>` : ''}${body}`;
@@ -3385,6 +3403,7 @@
         if (TS.stage === 'run') {
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         }
+        if (TS.stage === 'convert') invoke('convert_cancel').catch(() => {});
         if (TS.stage === 'ready') { forgetSetup(id); loadSetup(id); }
         setupClosed(id);
         TS.id = null;
@@ -3395,7 +3414,7 @@
     // The same control again after a redraw; on a new step, its main button (Next or Set Up).
     const same = TS.stage === 'steps' && prevKey ? $$('[data-sheet]', el).find((x) => x.dataset.key === prevKey) : null;
     const main = TS.stage === 'steps' ? $('.ss-foot .btn.main[data-sheet]', el) : null;
-    // A failed setup: Try Another Copy, not the log's Copy above it.
+    // A failed setup: its main button, not the log's Copy above it.
     const retry = TS.stage === 'error' ? $('[data-key="ts:0"]', el) : null;
     const f = same || main || retry || $('[data-sheet]', el);
     if (f) focus(f, true);
@@ -3440,7 +3459,7 @@
     if (go.copy) return tsBegin(go.copy);
     Object.assign(TS, { stage: 'run', step: 'read', steps: {}, q: [], at: Date.now(), path: '', kept: false });
     tsDraw();
-    try { await invoke('setup_inputs_run', { id }); } catch (e) { TS.stage = 'error'; TS.err = String(e && e.message ? e.message : e); tsDraw(); }
+    try { await invoke('setup_inputs_run', { id }); } catch (e) { setupFailed(TS, e); tsDraw(); }
   }
   async function tsBegin(path, anyway) {
     if (prepBlocked(S.setup[TS.id])) { toast(prepReq()); TS.stage = 'steps'; return tsDraw(); }
@@ -3457,8 +3476,63 @@
     Object.assign(TS, { stage: 'run', path, kept: !path && !named, step: 'read', steps: {}, q: [], at: Date.now(), extras: false });
     tsDraw();
     const run = named ? invoke('setup_inputs_run', { id: TS.id, copy: path || null }) : invoke('setup_copy', { id: TS.id, path });
-    try { await run; } catch (e) { TS.stage = 'error'; TS.err = String(e && e.message ? e.message : e); tsDraw(); }
+    try { await run; } catch (e) { setupFailed(TS, e); tsDraw(); }
   }
+  // Back to the steps, with the copy that didn't work taken out of its box.
+  function tsAgain() {
+    TS.stage = 'steps';
+    TS.err = '';
+    TS.named = Object.assign({}, TS.named, { copy: '', busy: false });
+    setTimeout(tsDraw, 0);
+  }
+  // A compressed image for a recomp that reads plain files, as on the desktop (suConvert): the
+  // launcher makes the plain copy beside it, then sets the game up with that.
+  async function tsConvert() {
+    // Pressed twice: the first press is still working out where the copy goes.
+    if (TS.stage !== 'error') return;
+    const id = TS.id, src = TS.path, job = {};
+    TS.job = job;
+    // False once the player left the screen, chose something else on it or started another meanwhile.
+    const at = (stage) => TS.job === job && TS.id === id && TS.stage === stage;
+    TS.stage = 'plan';
+    const plan = await invoke('convert_plan', { path: src }).catch((e) => ({ failed: e }));
+    if (!at('plan')) return;
+    if (plan.failed) { setupFailed(TS, plan.failed); return tsDraw(); }
+    // Made before: used as it is.
+    if (plan.exists) return tsBegin(plan.dest);
+    Object.assign(TS, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
+    tsDraw();
+    try {
+      const out = await invoke('convert_copy', { path: src });
+      if (!at('convert')) return;
+      toast(t('The plain copy is ready. Setting the game up with it.'));
+      return tsBegin(out);
+    } catch (e) {
+      if (!at('convert')) return;
+      setupFailed(TS, e);
+      if (/^Stopped\.?$/.test(TS.err)) Object.assign(TS, { stage: 'steps', err: '' });
+      tsDraw();
+    }
+  }
+  // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
+  // stops, or it would start the setup later. A setup that's running goes on.
+  function tsLeft() {
+    if (TS.id && ['plan', 'convert'].includes(TS.stage)) closeSheet();
+  }
+  // How far the plain copy is, for its bar and the line under it.
+  function tsConvLine() {
+    const { done, total } = TS.conv;
+    return { pct: total ? Math.min(100, Math.round((done / total) * 100)) : 0, far: tf('{done} of {total}', { done: fmtB(done), total: fmtB(total) }) };
+  }
+  T.event.listen('convert', ({ payload: p }) => {
+    if (!TV.on || !TS.id || TS.stage !== 'convert') return;
+    TS.conv.done = p.done; TS.conv.total = p.total || TS.conv.total;
+    const el = $('.tv-setup:not(.out)', stage() || document);
+    if (!el) return;
+    const { pct, far } = tsConvLine();
+    $('.tk u', el).style.width = pct + '%';
+    $('.tk b', el).textContent = far;
+  });
   const TS_ORDER = ['read', 'verify', 'extras', 'setup', 'done'];
   function tsPump() {
     clearTimeout(TS.timer);
@@ -3469,7 +3543,7 @@
         sfx('back');
         // Its step said one of the files is wrong: back to that row, to choose another.
         if (TS.named && stepsMarkWrong(TS.id, TS.named, ev.text)) { TS.stage = 'steps'; TS.err = ''; return tsDraw(); }
-        TS.stage = 'error'; TS.err = ev.text;
+        setupFailed(TS, ev);
         return tsDraw();
       }
       if (TS_ORDER.indexOf(ev.step) > TS_ORDER.indexOf(TS.step)) {

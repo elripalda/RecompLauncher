@@ -51,9 +51,9 @@ test('notes with no bullets have no changes to count', () => {
 });
 
 // startUpdateDue with the launcher open on the desktop, set up, nothing else on screen.
-function dueContext(ui) {
+function dueContext(ui, updatesItself = true) {
   const c = vm.createContext({
-    S: { settings: { setup_done: true, ui }, running: new Set(), flatpak: false },
+    S: { settings: { setup_done: true, ui }, running: new Set(), updatesItself },
     document: { body: { classList: { contains: () => false } } },
     $: () => null,
   });
@@ -77,16 +77,55 @@ test('a launcher a shortcut started with no window doesn\'t update itself before
   assert.equal(c.startUpdateDue({ version: '0.90.0-beta.67' }), false);
 });
 
-test('a Flatpak never updates itself, whatever the setting says', () => {
-  const c = dueContext({ self_auto_update: true });
-  c.S.flatpak = true;
-  assert.equal(c.selfAuto(), false);
+// A Flatpak, a .deb, a Mac app in a folder this account can't change: the core says so.
+test('an install that can\'t update itself never does, whatever the setting says', () => {
+  assert.equal(dueContext({ self_auto_update: true }, false).selfAuto(), false);
+});
+
+test('there, a version put off with Later stays put off with automatic updates on', () => {
+  const c = dueContext({ upd_later: '0.90.0-beta.67', self_auto_update: true }, false);
+  assert.equal(c.startUpdateDue({ version: '0.90.0-beta.67' }), false);
+});
+
+test('there, the next version is still announced', () => {
+  const c = dueContext({ upd_later: '0.90.0-beta.67', self_auto_update: true }, false);
+  assert.equal(c.startUpdateDue({ version: '0.90.0-beta.68' }), true);
+});
+
+// The update window as it opens.
+function windowHtml(updatesItself) {
+  let html = '';
+  const el = { setAttribute() {}, addEventListener() {}, classList: { contains: () => false }, set innerHTML(x) { html = x; } };
+  const c = vm.createContext({
+    S: { version: '0.90.0-beta.66', settings: { ui: {} }, updatesItself }, $: () => null,
+    document: { createElement: () => el, body: { appendChild() {} }, addEventListener() {} }, setTimeout() {},
+    t: (s) => s, esc: String, tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]), tn: String,
+    verName: (v) => v, fmtB: (n) => (n ? `${n} B` : ''), md: String, ARROW_R: '', DOWN: '',
+  });
+  const labels = ['selfAuto', 'updGoLabel', 'updAfter'].map((n) => (app.includes(`const ${n} = `) ? constLine(n) : ''));
+  vm.runInContext([...labels, fn(app, 'noteItems'), fn(app, 'updateStart')].join('\n'), c);
+  c.updateStart({ version: '0.90.0-beta.67', size: 5 });
+  return html;
+}
+
+test('the update window says what an install that updates itself does', () => {
+  const html = windowHtml(true);
+  assert.match(html, /<span data-l>Update Now<\/span>/);
+  assert.match(html, /5 B · RecompLauncher opens again by itself/);
+  assert.match(html, /Update automatically from now on/);
+});
+
+test('the update window offers the download to one that can\'t', () => {
+  const html = windowHtml(false);
+  assert.match(html, /<span data-l>Download It<\/span>/);
+  assert.doesNotMatch(html, /opens again by itself/);
+  assert.doesNotMatch(html, /Update automatically from now on/);
 });
 
 // selfUpdatesGroup with the settings page's own row, switch and group markup.
-function groupContext(launcherUpd) {
+function groupContext(launcherUpd, updatesItself = true) {
   const c = vm.createContext({
-    S: { version: '0.90.0-beta.66', launcherUpd, flatpak: false },
+    S: { version: '0.90.0-beta.66', launcherUpd, updatesItself },
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     verName: (v) => v,
@@ -119,6 +158,12 @@ test('What\'s New after an update is on until the player turns it off', () => {
 
 test('updating the launcher by itself starts off', () => {
   assert.match(groupContext(null)({}), /<sw self_auto_update=false>/);
+});
+
+test('an install that can\'t update itself has no switch for it', () => {
+  const html = groupContext(null, false)({});
+  assert.doesNotMatch(html, /self_auto_update/);
+  assert.match(html, /<sw whats_new_off=true>/);
 });
 
 // The Changelog page with the launcher's releases already loaded.

@@ -82,7 +82,7 @@ Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher
 
 It only needs the internet for the game list, updates, accounts and cloud saves. Installed games still play offline. It goes back online by itself once it can reach recomplauncher.com again.
 
-If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
+If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. An antivirus's web protection can cut the connection too: allow RecompLauncher in it. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
 
 If it keeps going Offline, send your logs (**Settings > About > Export Logs**): each time it stops asking the site, the log says what it asked for and why that failed.
 
@@ -99,3 +99,5 @@ Make sure you're signed in and cloud saves are on for that game in its **Saves**
 ## Reinstalling
 
 Uninstall from Windows Settings (or remove the app on Linux or Mac) and install the latest version from [Releases](https://github.com/elripalda/RecompLauncher/releases). Your data folder and games stay unless you delete them yourself.
+
+If the data folder is gone too (a new Windows, say) but your Recomp Library is still there, pick that folder in **Settings > Games and folders** and press **Look for My Games** in **Settings > Bring Your Games**, then **Add Them** under **Ready to Add**. The games in it come back where they are. **Pick a Folder** there takes the library folder too, and also shows the ones it can't name by itself.

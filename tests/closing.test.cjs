@@ -276,7 +276,7 @@ function bigPicture() {
   const nothing = () => {};
   let timers = [];
   const c = vm.createContext({
-    TV: { on: true, view: 'home', back: [], sheet: null }, GAMEVIEWS: [], window: {}, console, drawn: [],
+    TV: { on: true, view: 'home', back: [], sheet: null }, TS: { id: null }, GAMEVIEWS: [], window: {}, console, drawn: [],
     root: { classList: { add: nothing, remove: nothing }, style: {}, innerHTML: '' },
     document: { body: { classList: { remove: nothing } } },
     W: { setFullscreen: async () => {} }, invoke: async () => {}, wait: async () => {}, still: () => true, android: () => false,
@@ -286,7 +286,7 @@ function bigPicture() {
     tick: () => { const due = timers; timers = []; for (const f of due) f(); },
   });
   const tvAsk = tv.match(/^ {2}window\.tvAsk = [^]*?^ {2}\}\);/m)[0];
-  vm.runInContext([tvAsk, line('tvShutSheet'), ...['sheetGone', 'closeSheet', 'go', 'leave'].map(inTv)].join('\n'), c);
+  vm.runInContext([tvAsk, line('tvShutSheet'), ...['sheetGone', 'closeSheet', 'tsLeft', 'go', 'leave'].map(inTv)].join('\n'), c);
   c.asks = (title) => c.window.tvAsk(title, [{ label: 'Cancel' }], '<h3></h3>');
   return c;
 }
