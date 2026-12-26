@@ -11052,16 +11052,31 @@ pub(crate) fn programs_running_in(dir: &Path) -> Vec<(u32, String)> {
     programs_from(dir).collect()
 }
 
+/// A game's folder as Linux lists the programs running from it: by its real path, also when a link
+/// leads there (/home on Fedora Atomic, a game's folder kept on another drive). None when it's too
+/// broad to tell anything: near the top, the home folder or one above it, or a link to a drive.
+/// Windows can list a program by the path it was started with (short names), so the folder stays as
+/// it's written there.
+pub(crate) fn programs_dir(dir: &Path) -> Option<PathBuf> {
+    let real = if cfg!(windows) { dir.to_path_buf() } else { still_playing::real_file(dir) };
+    let near_top = [dir, &real].iter().any(|d| d.components().count() < 3);
+    let holds_home = dirs::home_dir().is_some_and(|h| still_playing::real_file(&h).starts_with(&real));
+    #[cfg(windows)]
+    let whole_drive = false;
+    // Only through a link: a drive can also be mounted right at a game's own folder.
+    #[cfg(not(windows))]
+    let whole_drive = dir.components().as_path().is_symlink() && manage::mount_point(&real).as_ref() == Some(&real);
+    (!near_top && !holds_home && !whole_drive).then_some(real)
+}
+
 /// The programs running from this folder (or deeper), other than RecompLauncher itself and the
 /// helpers a game leaves behind (`leftover_helper`), looked at one by one as they're asked for.
-fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)> + '_> {
-    if dir.components().count() < 3 {
-        return Box::new(std::iter::empty());
-    }
+fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)>> {
+    let Some(dir) = programs_dir(dir) else { return Box::new(std::iter::empty()) };
     let me = std::process::id();
     #[cfg(windows)]
     {
-        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| runs_from(&f, dir));
+        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| runs_from(&f, &dir));
         return Box::new(win::processes().into_iter().filter(move |(pid, name)| *pid != me && *pid != 0 && !leftover_helper(name) && inside(*pid)));
     }
     #[cfg(target_os = "linux")]
@@ -11069,12 +11084,12 @@ fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)> + '_> {
         let Ok(rd) = std::fs::read_dir("/proc") else { return Box::new(std::iter::empty()) };
         let pids = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(move |&p| p != me);
         let exes = pids.filter_map(|p| std::fs::read_link(format!("/proc/{p}/exe")).ok().map(|exe| (p, exe)));
-        let named = exes.filter(move |(_, exe)| runs_from(exe, dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+        let named = exes.filter(move |(_, exe)| runs_from(exe, &dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
         return Box::new(named.filter(|(_, name)| !leftover_helper(name)));
     }
     #[allow(unreachable_code)]
     {
-        let _ = me;
+        let _ = (me, dir);
         Box::new(std::iter::empty())
     }
 }
@@ -16483,6 +16498,36 @@ mod tests {
         assert!(!picked_by_player("v3.0.0", "nightly-681", false, Some("v3.0.0"), ("nightly-681", true)));
         assert!(!picked_by_player("v3.1.0", "v3.1.0", false, None, ("v3.0.0", false)));
         assert!(!picked_by_player("v2.9.0", "v3.0.0", true, None, ("", false)));
+    }
+
+    #[cfg(unix)]
+    fn programs_dir_of_a_link_to(target: &Path, name: &str) -> Option<PathBuf> {
+        let base = std::env::temp_dir().join(format!("rl-programs-dir-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let link = base.join("game");
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        let dir = programs_dir(&link);
+        let _ = std::fs::remove_dir_all(&base);
+        dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_folder_near_the_top_is_no_games_folder() {
+        assert_eq!(programs_dir_of_a_link_to(Path::new("/usr"), "top"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_home_folder_is_no_games_folder() {
+        assert_eq!(programs_dir_of_a_link_to(&dirs::home_dir().unwrap(), "home"), None);
+    }
+
+    /// /dev/shm is a drive of its own on every Linux.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_link_to_a_whole_drive_is_no_games_folder() {
+        assert_eq!(programs_dir_of_a_link_to(Path::new("/dev/shm"), "drive"), None);
     }
 
     #[test]

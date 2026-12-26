@@ -192,7 +192,8 @@ pub fn lead_own_group(cmd: &mut tokio::process::Command) {
 /// After a hand-off: what runs from the game's folder is what kept it showing as playing (see
 /// `still_running_in`), so Close Game ends that too. How many were ended.
 pub fn end_programs_in(dir: &Path) -> usize {
-    crate::programs_running_in(dir).into_iter().filter(|(pid, _)| end_program_if(*pid, |f| crate::runs_from(f, dir))).count()
+    let Some(dir) = crate::programs_dir(dir) else { return 0 };
+    crate::programs_running_in(&dir).into_iter().filter(|(pid, _)| end_program_if(*pid, |f| crate::runs_from(f, &dir))).count()
 }
 
 /// The game's own program after it started itself again, by its processes and their files (see
@@ -717,6 +718,56 @@ mod tests {
     /// Set for the copy of this test program that stands in for a game running from its folder.
     #[cfg(any(windows, target_os = "linux"))]
     const STAND_IN: &str = "RL_TEST_STAND_IN_GAME";
+
+    /// A folder with "game" and "game-2" in it, a stand-in program in each, and a link to "game".
+    /// The programs run until they're ended.
+    #[cfg(target_os = "linux")]
+    fn linked_folder(test: &str) -> (PathBuf, PathBuf, [std::process::Child; 2]) {
+        let base = std::env::temp_dir().join(format!("rl-linked-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let run = |folder: &str| {
+            let dir = base.join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::copy("/bin/sleep", dir.join("stand-in")).unwrap();
+            std::process::Command::new(dir.join("stand-in")).arg("600").spawn().unwrap()
+        };
+        let programs = [run("game"), run("game-2")];
+        let link = base.join("link");
+        std::os::unix::fs::symlink(base.join("game"), &link).unwrap();
+        (base, link, programs)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn clean_up(base: &Path, programs: [std::process::Child; 2]) {
+        for mut program in programs {
+            let _ = program.kill();
+            let _ = program.wait();
+        }
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_the_program_from_a_folder_reached_through_a_link_is_found() {
+        let (base, link, programs) = linked_folder("found");
+        let found: Vec<u32> = crate::programs_running_in(&link).into_iter().map(|(pid, _)| pid).collect();
+        let game = programs[0].id();
+        clean_up(&base, programs);
+        assert_eq!(found, [game]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_the_program_from_a_folder_reached_through_a_link_is_ended() {
+        let (base, link, mut programs) = linked_folder("ended");
+        let ended = end_programs_in(&link);
+        let neighbour_runs = programs[1].try_wait().unwrap().is_none();
+        // Before it's waited for: one that wasn't ended would run for ten minutes.
+        let closed = (ended == 1).then(|| programs[0].wait().unwrap());
+        clean_up(&base, programs);
+        assert!(closed.is_some_and(|c| !c.success()), "ended: {ended}");
+        assert!(neighbour_runs);
+    }
 
     #[cfg(any(windows, target_os = "linux"))]
     #[test]
