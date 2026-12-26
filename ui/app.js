@@ -1808,7 +1808,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
 // The part of recomplauncher.json that adds each feature, for the issue a player sends.
 const SUP_KEYS = {
   easy_setup: '`game` and `start`',
-  opens: '`"opens": "game"` next to `program` in `start`, or on each entry of `games` if you have that list. It says what players see after pressing Play, and `"game"` is only right when Play goes straight into the game, without your launcher\'s window opening first',
+  opens: '`"opens": "game"` next to `program` in `start`, or on each entry of `games` if you have that list. It says what players see after pressing Play, and `"game"` is only right when the game then starts without another press (a window that only shows progress first is fine)',
   settings: '`config` and `settings`',
   saves: '`saves`',
 };
