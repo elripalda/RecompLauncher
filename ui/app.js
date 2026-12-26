@@ -3117,8 +3117,8 @@ function libFilterOk() {
   if (!any) S.lib.filter = 'all';
   if (S.lib.origin && !libConsoles().includes(S.lib.origin)) S.lib.origin = '';
 }
-// The consoles the Library's filter offers: every one it finds an installed game under.
-const libConsoles = () => [...new Set(libRecs().flatMap((g) => filterConsoles(libApp(g))))];
+// The consoles the Library's filter offers: every one it finds a game under, installed or not.
+const libConsoles = () => [...new Set([...libRecs().map(libApp), ...savedItems().map((x) => x.a)].flatMap(filterConsoles))];
 // Added but not installed yet: in the Library like the rest, with Install on their page.
 function savedItems() {
   return Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
