@@ -247,8 +247,12 @@ pub struct Installed {
     /// window while it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_file: Option<PathBuf>,
+    /// The player's own Grid picture (wide, 920x430, the game's title in it), in the covers folder:
+    /// for wide tiles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_file: Option<PathBuf>,
     /// How the player framed each of their pictures, so Customize can open it again as it was:
-    /// "cover" / "hero" / "logo" / "icon" -> { src: the picture as it came, x, y, zoom }.
+    /// "cover" / "hero" / "logo" / "icon" / "grid" -> { src: the picture as it came, x, y, zoom }.
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub art_edit: serde_json::Map<String, serde_json::Value>,
     /// The launcher has looked at its program (repick.rs). Named for the setup programs it once
@@ -312,6 +316,41 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
+    /// What the player chose for this game and their time in it, with nothing of the release it's on:
+    /// a game's update on Android starts from this. (On a PC, do_install in lib.rs keeps the same,
+    /// and what only a PC has: the files picked, the setup done.)
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn choices(&self) -> Installed {
+        Installed {
+            played_secs: self.played_secs,
+            last_played: self.last_played,
+            sessions: self.sessions.clone(),
+            games: self.games.clone(),
+            editions: self.editions.clone(),
+            mode: self.mode,
+            picks: self.picks.clone(),
+            screen_fit: self.screen_fit.clone(),
+            screen_size: self.screen_size.clone(),
+            slider_vals: self.slider_vals.clone(),
+            args: self.args.clone(),
+            auto_update: self.auto_update,
+            rebuild_after_update: self.rebuild_after_update,
+            mods_auto: self.mods_auto,
+            look: self.look.clone(),
+            look_amount: self.look_amount,
+            cloud: self.cloud,
+            save_place: self.save_place.clone(),
+            save_override: self.save_override.clone(),
+            more_save_places: self.more_save_places.clone(),
+            cover_file: self.cover_file.clone(),
+            hero_file: self.hero_file.clone(),
+            logo_file: self.logo_file.clone(),
+            icon_file: self.icon_file.clone(),
+            grid_file: self.grid_file.clone(),
+            art_edit: self.art_edit.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 fn half() -> u8 {
@@ -774,17 +813,19 @@ pub struct ArtSet {
     pub logo_file: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_file: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_file: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub art_edit: serde_json::Map<String, serde_json::Value>,
 }
 
 impl ArtSet {
     pub fn is_empty(&self) -> bool {
-        self.cover_file.is_none() && self.hero_file.is_none() && self.logo_file.is_none() && self.icon_file.is_none() && self.art_edit.is_empty()
+        self.cover_file.is_none() && self.hero_file.is_none() && self.logo_file.is_none() && self.icon_file.is_none() && self.grid_file.is_none() && self.art_edit.is_empty()
     }
     /// A game's pictures, to keep when it leaves the Library.
     pub fn of(g: &Installed) -> ArtSet {
-        ArtSet { cover_file: g.cover_file.clone(), hero_file: g.hero_file.clone(), logo_file: g.logo_file.clone(), icon_file: g.icon_file.clone(), art_edit: g.art_edit.clone() }
+        ArtSet { cover_file: g.cover_file.clone(), hero_file: g.hero_file.clone(), logo_file: g.logo_file.clone(), icon_file: g.icon_file.clone(), grid_file: g.grid_file.clone(), art_edit: g.art_edit.clone() }
     }
     /// Put on a game being installed, where it has none of its own.
     pub fn onto(self, g: &mut Installed) {
@@ -792,6 +833,7 @@ impl ArtSet {
         g.hero_file = g.hero_file.take().or(self.hero_file);
         g.logo_file = g.logo_file.take().or(self.logo_file);
         g.icon_file = g.icon_file.take().or(self.icon_file);
+        g.grid_file = g.grid_file.take().or(self.grid_file);
         for (k, v) in self.art_edit {
             g.art_edit.entry(k).or_insert(v);
         }
@@ -807,6 +849,52 @@ fn add_play_history(g: &mut Installed, history: PlayHistory) {
     g.sessions = recomp.sessions;
     for (sub, played) in history.games {
         g.games.entry(sub).or_default().absorb(played);
+    }
+}
+
+/// The start of the id an app the player added from the phone's own apps has in the Library
+/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
+#[cfg(any(target_os = "android", test))]
+pub const ANDROID_OWN: &str = "android:";
+
+/// A game of the Library that's an Android app, and which install of it: when (`updated_at`) and from
+/// which file (`asset`) its record says. The time alone counts in seconds, and a game only found on
+/// the device can be installed by the launcher in that same second: it has no file until then.
+#[cfg(any(target_os = "android", test))]
+#[derive(Debug, Clone, PartialEq)]
+pub struct AndroidGame {
+    pub id: String,
+    pub pkg: String,
+    updated_at: u64,
+    asset: String,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl Library {
+    /// The Library's Android games: those on the website's list (`listed`: package and id of each
+    /// one there), and the apps the player added themselves.
+    pub fn android_games<'a>(&self, listed: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<AndroidGame> {
+        let own = self.installed.keys().filter_map(|id| Some((id.strip_prefix(ANDROID_OWN)?, id.as_str())));
+        let game = |(pkg, id): (&str, &str)| self.installed.get(id).map(|g| AndroidGame { id: id.into(), pkg: pkg.into(), updated_at: g.updated_at, asset: g.asset.clone() });
+        listed.filter_map(game).chain(own.filter_map(game)).collect()
+    }
+
+    /// Takes the games that were uninstalled outside the launcher out of the Library, and gives them
+    /// back. `asked`: its Android games from before Android was asked what's installed (`on_device`).
+    /// That answer is old by now, since finding the games' save doors comes after it: a game that
+    /// finished installing in between, for the first time or again, is missing from it but not gone
+    /// (#1366). So one only goes when it's still the install that was asked about, and stays while
+    /// it's `installing`.
+    pub fn forget_uninstalled(&mut self, asked: &[AndroidGame], on_device: &std::collections::HashMap<String, i64>, installing: impl Fn(&str) -> bool) -> Vec<Installed> {
+        let mut gone = vec![];
+        for a in asked {
+            let same = self.installed.get(&a.id).is_some_and(|g| g.updated_at == a.updated_at && g.asset == a.asset);
+            if !same || on_device.contains_key(&a.pkg) || installing(&a.id) {
+                continue;
+            }
+            gone.extend(self.forget(&a.id));
+        }
+        gone
     }
 }
 
@@ -1384,6 +1472,91 @@ mod tests {
         assert!(!l.arts.contains_key("y"));
     }
 
+    /// A phone's Library: one game from the website's list, and one app the player added.
+    fn on_a_phone() -> Library {
+        let mut l = Library::default();
+        for id in ["listed", "android:com.added"] {
+            l.put(id, Installed { id: id.into(), updated_at: 100, ..Default::default() });
+        }
+        l
+    }
+
+    /// Its Android games, looked up as `android::sync` does before it asks Android.
+    fn asked_about(l: &Library) -> Vec<super::AndroidGame> {
+        l.android_games([("com.listed", "listed"), ("com.new", "new")].into_iter())
+    }
+
+    /// The ids that leave the Library when the device has only `here`, with no install running.
+    fn gone(l: &mut Library, asked: &[super::AndroidGame], here: &[&str]) -> Vec<String> {
+        let on_device = here.iter().map(|pkg| (pkg.to_string(), 1)).collect();
+        l.forget_uninstalled(asked, &on_device, |_| false).into_iter().map(|g| g.id).collect()
+    }
+
+    #[test]
+    fn a_listed_android_game_uninstalled_outside_the_launcher_leaves_the_library() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        assert_eq!(gone(&mut l, &asked, &["com.added"]), ["listed"]);
+        assert!(!l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_app_the_player_added_leaves_the_library_once_uninstalled() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        assert_eq!(gone(&mut l, &asked, &["com.listed"]), ["android:com.added"]);
+        assert!(!l.installed.contains_key("android:com.added"));
+    }
+
+    #[test]
+    fn an_android_game_that_finished_installing_after_android_was_asked_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("new", Installed { id: "new".into(), updated_at: 200, ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.listed", "com.added"]).is_empty());
+        assert!(l.installed.contains_key("new"));
+    }
+
+    #[test]
+    fn an_android_game_installed_again_after_android_was_asked_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("listed", Installed { id: "listed".into(), updated_at: 200, ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_android_game_installed_in_the_second_it_was_found_on_the_device_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("listed", Installed { id: "listed".into(), updated_at: 100, asset: "game.apk".into(), ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_android_game_stays_while_it_installs() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        let on_device = [("com.added".to_string(), 1)].into();
+        assert!(l.forget_uninstalled(&asked, &on_device, |id| id == "listed").is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn a_games_own_grid_picture_stays_when_it_leaves_and_comes_back_with_it() {
+        let mut l = Library::default();
+        let g = Installed { id: "x".into(), grid_file: Some(PathBuf::from("/c/x-grid.jpg")), ..Default::default() };
+        l.installed.insert("x".into(), g);
+        assert!(l.forget("x").is_some());
+        assert_eq!(l.arts["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
+        assert!(!l.arts["x"].is_empty());
+        l.put("x", Installed { id: "x".into(), ..Default::default() });
+        assert_eq!(l.installed["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
+        assert!(l.arts.is_empty());
+    }
+
     #[test]
     fn an_uninstalled_game_leaves_the_list_of_games_whose_mods_wait() {
         let mut l = Library::default();
@@ -1443,6 +1616,42 @@ mod tests {
         assert_eq!(l.mods["x"].len(), 2);
         // Written back as it was, for the launcher that does know it.
         assert_eq!(serde_json::to_value(&l).unwrap()["mods"]["x"][0]["loader"]["names"][0], "cars");
+    }
+
+    /// A game updated the way Android's install does it: the new release, on top of the choices.
+    fn updated(had: &Installed) -> Installed {
+        Installed { id: had.id.clone(), tag: "v2".into(), ..had.choices() }
+    }
+
+    #[test]
+    fn a_game_with_cloud_saves_off_keeps_them_off_through_an_update() {
+        let every_game_on = serde_json::json!({ "cloud_all": true });
+        let off = Installed { id: "x".into(), tag: "v1".into(), cloud: Some(false), ..Default::default() };
+        assert!(!updated(&off).cloud_on(&every_game_on));
+        let not_asked = Installed { cloud: None, ..off };
+        assert!(updated(&not_asked).cloud_on(&every_game_on), "still goes by Settings");
+    }
+
+    #[test]
+    fn an_update_keeps_the_players_time_pictures_and_switches() {
+        let had = Installed {
+            id: "x".into(), tag: "v1".into(), played_secs: 60, last_played: 100, sessions: vec![[40, 60]], auto_update: true,
+            cover_file: Some("covers/x.png".into()), grid_file: Some("covers/x-grid.png".into()), save_place: Some("/saves/x".into()), more_save_places: vec!["/saves/y".into()], ..Default::default()
+        };
+        let g = updated(&had);
+        assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (60, 100, &[[40, 60]][..]));
+        assert_eq!((g.cover_file, g.auto_update), (had.cover_file, true));
+        assert_eq!(g.grid_file, had.grid_file);
+        assert_eq!((g.save_place, g.more_save_places), (had.save_place, had.more_save_places));
+    }
+
+    #[test]
+    fn nothing_of_the_old_release_is_a_choice() {
+        let had = Installed {
+            tag: "v1".into(), version: "1".into(), sha256: "aa".into(), verified: true, pinned: true, prev_tag: "v0".into(), files: vec!["game".into()],
+            exe: Some("game".into()), set_up: "v1".into(), release_file: Some(serde_json::json!({ "format": 1 })), ..Default::default()
+        };
+        assert_eq!(serde_json::to_value(had.choices()).unwrap(), serde_json::to_value(Installed::default()).unwrap());
     }
 
     #[test]
