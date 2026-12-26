@@ -765,15 +765,20 @@ launcher window first.
 | --- | --- |
 | The game opens | `"opens": "game"` |
 | Your launcher starts the game without showing its window | `"opens": "game"` |
+| A window only shows progress, such as preparing shaders, and the game then starts by itself | `"opens": "game"` |
 | The game opens on a title screen or its own settings menu | `"opens": "game"` |
 | Your launcher's window opens, and the player presses Play again | `"opens": "launcher"` |
 | A window opens where the player picks one of several games | `"opens": "launcher"`. Better: give each game its own entry in [`games`](#games-several-games-or-one-game-for-several-consoles), and put the line there |
 
 - **To skip your launcher**, start the game with an option like `--play`, or have your program check
   for `RECOMPLAUNCHER=1`.
+- **Preparing shaders or other files first?** Best is to show the progress in the game's own window,
+  fullscreen if the player plays that way, as current games do before their menu. A separate launcher
+  window that only shows progress is accepted too, as long as the player doesn't have to press
+  anything.
 - **Settings that are only in that window** belong in a menu inside the game, or in
   [`settings`](#settings-what-the-player-can-change).
-- **RecompLauncher doesn't test the line.** Press Play once and see what opens first.
+- **RecompLauncher doesn't test the line.** Press Play once and see if the game starts without another press.
 - **Without the line, a game can't get Full Support.** `"launcher"` doesn't count for it either.
 - **With a `games` list**, write the line on each game there. The one in `start` isn't read then.
 

@@ -748,8 +748,7 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
 
 /// Where its developer, the catalog or the player's own picks say it saves, without the override.
 fn named_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
-    let cat = crate::cached_catalog(st);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
+    let entry = crate::cached_entry(&st.dir, id);
     let profile_saves = crate::profile::find_for(&g, &entry).map(|p| p.saves).unwrap_or_default();
     named_spots(profile_saves, catalog_saves(&entry, false), g)
 }
