@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "Nieuwe versies worden vanzelf geïnstalleerd. Een versie die meer wil doen, wacht op jou.",
  "This version isn't available right now. Try again later.": "Deze versie is nu niet beschikbaar. Probeer het later opnieuw.",
  "Size not known": "Grootte onbekend",
- "{size} or more": "{size} of meer"
+ "{size} or more": "{size} of meer",
+ "Only testers can report achievements for now.": "Voorlopig kunnen alleen testers prestaties melden.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher is vanuit Steam geopend, dus als Steam sluit, sluit het mee. Open RecompLauncher via je bureaublad of app-menu en druk dan op Toevoegen aan Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Log in op je RecompLauncher-account om een melding te versturen. Je naam wordt er niet bij getoond.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam kan niet herstarten in de Gamemodus. Schakel over naar de Bureaubladmodus, open RecompLauncher vanaf het bureaublad en druk dan op Toevoegen aan Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Dat is een schijfkopie. Installeer het programma eruit en kies dan het programma.",
+ "The report couldn't be sent right now.": "De melding kon nu niet worden verstuurd.",
+ "The website didn't take the request. Try again later.": "De website nam het verzoek niet aan. Probeer het later opnieuw.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan kon niet starten met wat deze game nodig heeft. Werk je grafische driver van NVIDIA, AMD of Intel bij; zorg er op een laptop voor dat hij de snellere videokaart gebruikt.",
+ "Your graphics driver can't run it": "Je grafische driver kan het niet draaien"
 }

@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "Нові версії встановлюються самі. Версія, яка хоче робити більше, чекає на вас.",
  "This version isn't available right now. Try again later.": "Ця версія зараз недоступна. Спробуй пізніше.",
  "Size not known": "Розмір невідомий",
- "{size} or more": "{size} або більше"
+ "{size} or more": "{size} або більше",
+ "Only testers can report achievements for now.": "Поки що повідомляти про досягнення можуть лише тестувальники.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher відкрито зі Steam, тож разом зі Steam закриється і він. Відкрий RecompLauncher з робочого столу або меню застосунків і натисни «Додати в Steam».",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Увійдіть в обліковий запис RecompLauncher, щоб надіслати звіт. Ваше ім’я біля нього не показується.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam не може перезапуститися в ігровому режимі. Перейди в режим робочого столу, відкрий RecompLauncher звідти й натисни «Додати в Steam».",
+ "That's a disk image. Install the application from it, then choose the application.": "Це образ диска. Встанови з нього застосунок, а потім вибери цей застосунок.",
+ "The report couldn't be sent right now.": "Зараз не вдалося надіслати звіт.",
+ "The website didn't take the request. Try again later.": "Сайт не прийняв запит. Спробуй ще раз пізніше.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan не зміг запуститися з тим, що потрібно цій грі. Онови відеодрайвер NVIDIA, AMD чи Intel; на ноутбуці перевір, що використовується швидша відеокарта.",
+ "Your graphics driver can't run it": "Твій відеодрайвер не може запустити гру"
 }

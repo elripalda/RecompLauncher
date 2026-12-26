@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "새 버전이 자동으로 설치됩니다. 더 많은 일을 하려는 버전은 사용자의 확인을 기다립니다.",
  "This version isn't available right now. Try again later.": "이 버전은 지금 사용할 수 없습니다. 나중에 다시 시도하세요.",
  "Size not known": "크기 알 수 없음",
- "{size} or more": "{size} 이상"
+ "{size} or more": "{size} 이상",
+ "Only testers can report achievements for now.": "지금은 테스터만 업적 문제를 신고할 수 있습니다.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher가 Steam에서 열려 있어 Steam을 닫으면 함께 닫힙니다. 바탕 화면이나 앱 메뉴에서 RecompLauncher를 연 다음 Steam에 추가를 누르세요.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "신고를 보내려면 RecompLauncher 계정에 로그인하세요. 이름은 함께 표시되지 않습니다.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "게임 모드에서는 Steam을 다시 시작할 수 없습니다. 데스크톱 모드로 전환하고 바탕 화면에서 RecompLauncher를 연 다음 Steam에 추가를 누르세요.",
+ "That's a disk image. Install the application from it, then choose the application.": "그건 디스크 이미지입니다. 안에 있는 앱을 설치한 다음 그 앱을 고르세요.",
+ "The report couldn't be sent right now.": "지금은 신고를 보내지 못했습니다.",
+ "The website didn't take the request. Try again later.": "웹사이트가 요청을 받아들이지 않았습니다. 나중에 다시 시도하세요.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "이 게임에 필요한 기능으로 Vulkan을 시작하지 못했습니다. NVIDIA, AMD, Intel 그래픽 드라이버를 업데이트하세요. 노트북이라면 더 빠른 그래픽 카드를 사용하는지 확인하세요.",
+ "Your graphics driver can't run it": "그래픽 드라이버가 실행할 수 없습니다"
 }

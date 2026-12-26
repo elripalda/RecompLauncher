@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "Neue Versionen werden von selbst installiert. Eine, die mehr darf als bisher, wartet auf dich.",
  "This version isn't available right now. Try again later.": "Diese Version ist gerade nicht verfügbar. Versuch es später noch mal.",
  "Size not known": "Größe unbekannt",
- "{size} or more": "{size} oder mehr"
+ "{size} or more": "{size} oder mehr",
+ "Only testers can report achievements for now.": "Im Moment können nur Tester Probleme mit Erfolgen melden.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher wurde über Steam geöffnet. Würde Steam geschlossen, ginge er mit zu. Öffne RecompLauncher stattdessen über den Desktop oder das App-Menü und drück dann auf „Zu Steam hinzufügen“.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Melde dich bei deinem RecompLauncher-Konto an, um eine Meldung zu senden. Dein Name wird dabei nicht angezeigt.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam kann im Spielemodus nicht neu starten. Wechsle in den Desktopmodus, öffne RecompLauncher vom Desktop aus und drück dann auf „Zu Steam hinzufügen“.",
+ "That's a disk image. Install the application from it, then choose the application.": "Das ist ein Disk-Image. Installier das Programm daraus und wähl dann das Programm aus.",
+ "The report couldn't be sent right now.": "Die Meldung konnte gerade nicht gesendet werden.",
+ "The website didn't take the request. Try again later.": "Die Website hat die Anfrage nicht angenommen. Versuch es später noch mal.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan konnte mit dem, was dieses Spiel braucht, nicht starten. Aktualisiere deinen Grafiktreiber von NVIDIA, AMD oder Intel. Achte bei einem Laptop darauf, dass er seine schnellere Grafikkarte nutzt.",
+ "Your graphics driver can't run it": "Dein Grafiktreiber kann es nicht ausführen"
 }

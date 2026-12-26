@@ -4334,5 +4334,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "Las nuevas versiones se instalan solas. Una que pide hacer más te espera.",
  "This version isn't available right now. Try again later.": "Esta versión no está disponible en este momento. Vuelve a intentarlo más tarde.",
  "Size not known": "Tamaño desconocido",
- "{size} or more": "{size} o más"
+ "{size} or more": "{size} o más",
+ "Only testers can report achievements for now.": "Por ahora, solo los testers pueden informar sobre logros.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher se abrió desde Steam, así que al cerrar Steam también se cerraría. Abre RecompLauncher desde el escritorio o el menú de aplicaciones y presiona Agregar a Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Inicia sesión en tu cuenta de RecompLauncher para enviar un informe. Tu nombre no se muestra con él.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam no se puede reiniciar en el Modo de juego. Cambia al Modo escritorio, abre RecompLauncher desde el escritorio y presiona Agregar a Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Eso es una imagen de disco. Instala la aplicación que contiene y luego elige la aplicación.",
+ "The report couldn't be sent right now.": "No se pudo enviar el informe en este momento.",
+ "The website didn't take the request. Try again later.": "El sitio web no aceptó la solicitud. Vuelve a intentarlo más tarde.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan no pudo iniciarse con lo que necesita este juego. Actualiza el controlador gráfico de NVIDIA, AMD o Intel; en una laptop, comprueba que use su tarjeta gráfica más rápida.",
+ "Your graphics driver can't run it": "Tu controlador gráfico no puede ejecutarlo"
 }

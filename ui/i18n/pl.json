@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "Nowe wersje instalują się same. Wersja, która chce robić więcej, czeka na ciebie.",
  "This version isn't available right now. Try again later.": "Ta wersja jest teraz niedostępna. Spróbuj ponownie później.",
  "Size not known": "Rozmiar nieznany",
- "{size} or more": "{size} lub więcej"
+ "{size} or more": "{size} lub więcej",
+ "Only testers can report achievements for now.": "Na razie tylko testerzy mogą zgłaszać osiągnięcia.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher został otwarty ze Steam, więc zamknięcie Steam zamknęłoby też jego. Otwórz RecompLauncher z pulpitu lub menu aplikacji, a potem naciśnij „Dodaj do Steam”.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Zaloguj się na konto RecompLauncher, aby wysłać zgłoszenie. Twoja nazwa nie jest przy nim pokazywana.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam nie może uruchomić się ponownie w Trybie gry. Przejdź do Trybu pulpitu, otwórz RecompLauncher z pulpitu, a potem naciśnij „Dodaj do Steam”.",
+ "That's a disk image. Install the application from it, then choose the application.": "To obraz dysku. Zainstaluj z niego aplikację, a potem wybierz tę aplikację.",
+ "The report couldn't be sent right now.": "Nie udało się teraz wysłać zgłoszenia.",
+ "The website didn't take the request. Try again later.": "Strona nie przyjęła prośby. Spróbuj ponownie później.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan nie mógł się uruchomić z tym, czego potrzebuje ta gra. Zaktualizuj sterownik graficzny NVIDIA, AMD lub Intel; na laptopie sprawdź, czy używa szybszej karty graficznej.",
+ "Your graphics driver can't run it": "Twój sterownik graficzny nie może jej uruchomić"
 }

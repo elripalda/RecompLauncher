@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "تُثبَّت الإصدارات الجديدة من تلقاء نفسها. الإصدار الذي يطلب أن يفعل أكثر ينتظرك.",
  "This version isn't available right now. Try again later.": "هذا الإصدار غير متاح حاليًا. حاول لاحقًا.",
  "Size not known": "الحجم غير معروف",
- "{size} or more": "{size} أو أكثر"
+ "{size} or more": "{size} أو أكثر",
+ "Only testers can report achievements for now.": "في الوقت الحالي يمكن للمختبِرين فقط الإبلاغ عن الإنجازات.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "فُتح RecompLauncher من Steam، لذا فإن إغلاق Steam سيغلقه أيضًا. افتح RecompLauncher من سطح المكتب أو قائمة التطبيقات، ثم اضغط «إضافة إلى Steam».",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "سجّل الدخول إلى حساب RecompLauncher لإرسال بلاغ. لا يظهر اسمك معه.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "لا يمكن إعادة تشغيل Steam في وضع الألعاب. انتقل إلى وضع سطح المكتب، وافتح RecompLauncher من سطح المكتب، ثم اضغط «إضافة إلى Steam».",
+ "That's a disk image. Install the application from it, then choose the application.": "هذه صورة قرص. ثبّت التطبيق الموجود فيها، ثم اختر التطبيق.",
+ "The report couldn't be sent right now.": "تعذّر إرسال البلاغ الآن.",
+ "The website didn't take the request. Try again later.": "لم يقبل الموقع الطلب. حاول مرة أخرى لاحقًا.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "تعذّر بدء Vulkan بما تحتاج إليه هذه اللعبة. حدّث برنامج تشغيل الرسومات من NVIDIA أو AMD أو Intel؛ وعلى الحاسوب المحمول، تأكد من أنه يستخدم بطاقة الرسومات الأسرع.",
+ "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها"
 }

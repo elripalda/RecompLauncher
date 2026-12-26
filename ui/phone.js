@@ -1874,9 +1874,9 @@
     } catch (e) {
       r.busy = false;
       const need = window.needSignIn(e);
-      if (need != null) { closeSheet(); return phoneSignInAsk(need || t('Sign in to your RecompLauncher account to write a review. Your name isn\'t shown with it.')); }
+      if (need != null) { closeSheet(); return phoneSignInAsk(t(need) || t('Sign in to your RecompLauncher account to write a review. Your name isn\'t shown with it.')); }
       const err = $('.ph-rverr', box);
-      err.textContent = String(e && e.message ? e.message : e);
+      err.textContent = t(String(e && e.message ? e.message : e));
       err.hidden = false;
       rvCheck();
     }

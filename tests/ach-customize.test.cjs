@@ -12,13 +12,14 @@ const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&':
 const from = ach.indexOf('  const CZ_KINDS = ');
 const to = ach.indexOf('  async function loadCz(');
 assert.ok(from > 0 && to > from);
-const CZ = new Function('esc', 't', 'tf', 'fmtNum', 'date', 'same', 'pfHero', 'pfAvatar', 'pfPic', 'cov', 'nameOf',
+const kit = (t) => new Function('esc', 't', 'tf', 'fmtNum', 'date', 'same', 'pfHero', 'pfAvatar', 'pfPic', 'cov', 'nameOf',
   `${read('badge.js')}\n${ach.slice(from, to)}\nreturn { czWas, czCalls, czToggle, czHtml };`)(
-  esc, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (n) => Number(n).toLocaleString('en-US'), () => 'Jan 3, 2027',
+  esc, t, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (n) => Number(n).toLocaleString('en-US'), () => 'Jan 3, 2027',
   (a, b) => JSON.stringify(a) === JSON.stringify(b),
   (c) => `<hero ${esc(c.user.username)} av=${esc(c.user.avatar || '')} card=${c.card ? esc(c.card.name) : '-'} ring=${esc(c.ring.style)} title=${c.title ? esc(c.title.name) : '-'}>`,
   (u, ring, lv, size) => `<av ${esc(u.avatar || '')} ${esc(ring.style)} ${size}>`, (u) => (/^\/media\//.test(String(u || '')) ? 'rlimg://' + u : ''),
   (g) => `<cov ${esc(g.id)}>`, (g) => g.name || g.id);
+const CZ = kit((s) => s);
 
 const LOCKER = () => ({
   level: { level: 40, pct: 17 },
@@ -115,6 +116,13 @@ test('a pick shows on the card at once and wakes Save', () => {
   // What the website refused is said on the page.
   cz.busy = false; cz.err = 'That one isn\'t yours yet.';
   assert.match(CZ.czHtml(cz, ME, PLACES), /role="alert">That one isn&#39;t yours yet\./);
+});
+
+test('why it wasn\'t saved is said in the player\'s language', () => {
+  const german = kit((s) => (s === 'Not signed in.' ? 'Nicht angemeldet.' : s));
+  const cz = open();
+  cz.err = 'Not signed in.';
+  assert.match(german.czHtml(cz, ME, PLACES), /role="alert">Nicht angemeldet\.</);
 });
 
 test('nothing the website or a player wrote reaches the page as it came', () => {

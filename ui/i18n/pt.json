@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "As novas versões instalam-se sozinhas. Uma que pede para fazer mais espera por ti.",
  "This version isn't available right now. Try again later.": "Esta versão não está disponível neste momento. Tenta de novo mais tarde.",
  "Size not known": "Tamanho desconhecido",
- "{size} or more": "{size} ou mais"
+ "{size} or more": "{size} ou mais",
+ "Only testers can report achievements for now.": "Por agora, só os testers podem comunicar problemas com conquistas.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "O RecompLauncher foi aberto a partir do Steam, por isso fechar o Steam também o fecharia. Abre o RecompLauncher a partir do ambiente de trabalho ou do menu de aplicações e carrega em Adicionar ao Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Inicia sessão na tua conta RecompLauncher para enviar um relatório. O teu nome não aparece com ele.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "O Steam não pode reiniciar no Modo de jogo. Muda para o Modo de ambiente de trabalho, abre o RecompLauncher a partir daí e carrega em Adicionar ao Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Isso é uma imagem de disco. Instala a aplicação que está lá dentro e depois escolhe a aplicação.",
+ "The report couldn't be sent right now.": "Não foi possível enviar o relatório agora.",
+ "The website didn't take the request. Try again later.": "O site não aceitou o pedido. Tenta novamente mais tarde.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "O Vulkan não conseguiu iniciar com aquilo de que este jogo precisa. Atualiza o controlador gráfico da NVIDIA, AMD ou Intel; num portátil, confirma que usa a placa gráfica mais rápida.",
+ "Your graphics driver can't run it": "O teu controlador gráfico não o consegue correr"
 }

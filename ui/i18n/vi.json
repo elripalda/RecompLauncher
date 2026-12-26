@@ -4371,5 +4371,14 @@
  "New versions install on their own. One that asks to do more waits for you.": "Phiên bản mới tự cài đặt. Phiên bản muốn làm nhiều hơn sẽ chờ bạn.",
  "This version isn't available right now. Try again later.": "Phiên bản này hiện không khả dụng. Hãy thử lại sau.",
  "Size not known": "Không rõ kích thước",
- "{size} or more": "{size} trở lên"
+ "{size} or more": "{size} trở lên",
+ "Only testers can report achievements for now.": "Hiện chỉ người thử nghiệm mới báo cáo được thành tựu.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher được mở từ Steam nên đóng Steam cũng sẽ đóng nó. Hãy mở RecompLauncher từ màn hình nền hoặc menu ứng dụng, rồi nhấn Thêm vào Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Đăng nhập tài khoản RecompLauncher để gửi báo cáo. Tên bạn không hiển thị cùng báo cáo.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam không thể khởi động lại trong Gaming Mode. Hãy chuyển sang Desktop Mode, mở RecompLauncher từ màn hình nền, rồi nhấn Thêm vào Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Đó là ảnh đĩa. Hãy cài ứng dụng trong đó, rồi chọn ứng dụng.",
+ "The report couldn't be sent right now.": "Chưa gửi được báo cáo lúc này.",
+ "The website didn't take the request. Try again later.": "Trang web không chấp nhận yêu cầu. Hãy thử lại sau.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan không khởi động được với những gì trò chơi này cần. Hãy cập nhật driver đồ họa NVIDIA, AMD hoặc Intel; trên laptop, hãy chắc chắn máy dùng card đồ họa nhanh hơn.",
+ "Your graphics driver can't run it": "Driver đồ họa của bạn không chạy được trò chơi"
 }
