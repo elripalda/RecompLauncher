@@ -68,3 +68,11 @@ test('a .NET exception above its list of calls is the last error', async () => {
   ]);
   assert.equal(line, 'System.InvalidOperationException: unmapped call: 0x800E2E04');
 });
+
+// What a bare `throw new Exception("…")` gives, as the program's own line and as .NET prints it.
+test('a plain System.Exception is the last error too', async () => {
+  for (const said of ['System.Exception: stopped here', 'Unhandled exception. System.Exception: stopped here']) {
+    const line = await lastError(-532462766, 3030, [said, '   at Harbor.Main.Load()', '   at Harbor.Main.Run()']);
+    assert.equal(line, said);
+  }
+});

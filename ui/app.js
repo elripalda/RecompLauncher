@@ -11306,7 +11306,7 @@ async function crashModal(p) {
   // very last line, when that says something went wrong ("Cannot open disc: …"). Not one that says
   // nothing about why it stopped: what Proton and Wine print on every start, "The game crashed", a
   // warning, a count of none, or an error the game carried on after (in that line or the next).
-  const MARKED = /(?:^|[\s[<|(])(?:ERROR|CRITICAL|STOP)(?=[\]>|):\s])|\[(?:error|critical)\]|<(?:Error|Critical)>|(?:^|[\s:])[Ee]rror: |\[crash\] [A-Z]|\bpanicked at\b|\.\w+Exception: /;
+  const MARKED = /(?:^|[\s[<|(])(?:ERROR|CRITICAL|STOP)(?=[\]>|):\s])|\[(?:error|critical)\]|<(?:Error|Critical)>|(?:^|[\s:])[Ee]rror: |\[crash\] [A-Z]|\bpanicked at\b|\.\w*Exception: /;
   const WENT_WRONG = /\b(?:cannot|can't|couldn't|could not|failed|unable to|not found|missing|unsupported|not supported|invalid|refused|required|overflowed)\b|\bno [\w' -]{1,40} (?:given|provided|specified|selected)\b/i;
   // Runtimes write a line's level in many ways: "[warning]", "[WARN ]", "<Warning>", "WARN game: ",
   // "game: warning: ". Words in a sentence ("more info: …") aren't one.
