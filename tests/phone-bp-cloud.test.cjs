@@ -11,8 +11,8 @@ const bpCloud = phone.match(/^ {2}function bpCloud\(\) \{[\s\S]*?^ {2}\}$/m)[0];
 
 test('signed in, Saves lists the cloud in the phone layout\'s order', () => {
   assert.match(bpSaves, /const inCloud = acc\.signedIn \? bpCloud\(\) : '';/);
-  assert.match(bpSaves, /\$\{list\}\$\{known\.length \? inCloud \+ later : none \+ inCloud\}/);
-  const phoneOrder = phone.match(/^ {2}function viewSaves\(/m) && /list \+ \(known\.length \? cloud \+ later : none \+ cloud\)/.test(phone);
+  assert.match(bpSaves, /\$\{list\}\$\{links\}\$\{known\.length \? inCloud \+ later : none \+ inCloud\}/);
+  const phoneOrder = phone.match(/^ {2}function viewSaves\(/m) && /list \+ linkSec \+ \(known\.length \? cloud \+ later : \(canLink\.length \? '' : none\) \+ cloud\)/.test(phone);
   assert.ok(phoneOrder);
 });
 
