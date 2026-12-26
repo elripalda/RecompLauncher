@@ -7446,7 +7446,7 @@ pub(crate) fn cached_catalog(st: &App) -> Value {
     catalog::with_mine(&st.dir, catalog_on_disk(&st.dir.join("cache/pc-catalog.json")))
 }
 
-/// How many copies of the whole list this thread made, for the tests.
+// How many copies of the whole list this thread made, for the tests.
 #[cfg(test)]
 thread_local!(static LIST_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 
