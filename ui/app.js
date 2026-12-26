@@ -5299,7 +5299,8 @@ function suPump() {
     }
     const cur = SU_ORDER.indexOf(SU.step), next = SU_ORDER.indexOf(ev.step);
     if (next > cur) {
-      const wait = 700 - (Date.now() - SU.at);
+      // Not after an update: that window only starts the game, which would wait for every step.
+      const wait = SU.upd ? 0 : 700 - (Date.now() - SU.at);
       if (wait > 0) { SU.timer = setTimeout(suPump, wait); return; }
       // `over`, not `done`: a read's events carry `done`, the bytes read so far, which isn't "finished".
       SU.steps[SU.step] = Object.assign({}, SU.steps[SU.step], { over: true });
