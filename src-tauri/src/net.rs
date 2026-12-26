@@ -635,6 +635,7 @@ mod tests {
         let b = base();
         // The path and its action only: nothing else of the address goes in the log.
         assert_eq!(asked(&format!("{b}/api/launcher.php?game=x&a=me&v=2")), "/api/launcher.php?a=me");
+        assert_eq!(asked(&format!("{b}/api/play.php?a=scores&fresh=1766400000001")), "/api/play.php?a=scores");
         assert_eq!(asked(&format!("{b}/pc-catalog.json")), "/pc-catalog.json");
         assert_eq!(asked(&format!("{b}/api/gh.php?repo=a/b")), "/api/gh.php");
         let why = described(&format!("{b}/pc-catalog.json"), "it took too long", Duration::from_millis(20_040));
@@ -771,7 +772,7 @@ mod tests {
         assert_eq!(key(&format!("{b}/api/launcher-ping.php")), "recomplauncher.com/stats");
         assert_eq!(key(&format!("{b}/api/logs.php")), "recomplauncher.com/stats");
         // The account, the saves list and the list of games are the site itself.
-        for u in [format!("{b}/api/launcher.php?a=me"), format!("{b}/api/launcher.php?a=saves&game=x"), format!("{b}/api/launcher.php"), format!("{b}/pc-catalog.json")] {
+        for u in [format!("{b}/api/launcher.php?a=me"), format!("{b}/api/launcher.php?a=saves&game=x"), format!("{b}/api/launcher.php"), format!("{b}/api/play.php?a=scores&fresh=1766400000001"), format!("{b}/pc-catalog.json")] {
             assert_eq!(key(&u), "recomplauncher.com", "{u}");
         }
     }
@@ -1052,13 +1053,15 @@ pub fn proxy_for(target: &reqwest::Url) -> Option<reqwest::Url> {
     }
 }
 
-/// The proxy in use, without its password, for messages ("Couldn't reach the proxy 1.2.3.4:7890").
+/// The proxy in use, without its password, for Settings. Asked for GitHub, where most requests go.
 pub fn proxy_shown() -> Option<String> {
-    let u = match PROXY.read().unwrap().clone().unwrap_or_default() {
-        Proxy::Off => return None,
-        Proxy::System => system_proxy(&reqwest::Url::parse("https://github.com").ok()?)?,
-        Proxy::Custom(u) => u,
-    };
+    proxy_shown_for(&reqwest::Url::parse("https://github.com").ok()?)
+}
+
+/// The proxy a request to `target` goes through, without its password, for messages ("Couldn't
+/// reach the proxy 1.2.3.4:7890").
+pub fn proxy_shown_for(target: &reqwest::Url) -> Option<String> {
+    let u = proxy_for(target)?;
     Some(format!("{}:{}", u.host_str()?, u.port_or_known_default().unwrap_or(0)))
 }
 
@@ -1093,8 +1096,9 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 
 // ---------- which server a failed download couldn't connect to, and why ----------
 
-/// A client that never follows redirects, so each step of a download link can be asked on its own.
-fn hop_client() -> &'static reqwest::Client {
+/// A client that never follows redirects, so each step of a download link can be asked on its own,
+/// and a mod store's picture comes from the address that was checked or not at all.
+pub(crate) fn hop_client() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         let b = with_proxy(reqwest::Client::builder()).user_agent(concat!("RecompLauncher/", env!("CARGO_PKG_VERSION")));
@@ -1154,6 +1158,14 @@ pub fn handshake_cut(e: &reqwest::Error) -> bool {
     use std::io::ErrorKind::{ConnectionAborted, ConnectionReset, UnexpectedEof};
     let ios = causes(e).into_iter().filter_map(|s| s.downcast_ref::<std::io::Error>());
     ios.flat_map(io_kinds).any(|k| matches!(k, ConnectionReset | ConnectionAborted | UnexpectedEof))
+}
+
+/// Something between the player and the site stopped the connection, without answering in its place
+/// (tls_failed): a filter that cut it in the handshake, or a program on this PC that doesn't let
+/// the launcher connect (Windows' error 10013, "forbidden by its access permissions").
+pub fn stopped_on_the_way(e: &reqwest::Error) -> bool {
+    let ios = causes(e).into_iter().filter_map(|s| s.downcast_ref::<std::io::Error>());
+    handshake_cut(e) || ios.flat_map(io_kinds).any(|k| k == std::io::ErrorKind::PermissionDenied)
 }
 
 /// An io error's kind and the kinds of the io errors it wraps. reqwest wraps rustls's InvalidData
@@ -1239,23 +1251,45 @@ mod connection_failure_tests {
         let e = get_error(&format!("https://127.0.0.1:{}/", closed_port()));
         assert!(e.is_connect());
         assert!(!tls_failed(&e));
-        assert!(!handshake_cut(&e));
+        assert!(!stopped_on_the_way(&e));
     }
 
-    #[test]
-    fn a_connection_closed_in_the_handshake_is_cut() {
+    /// A server that reads the greeting and closes the connection without a word, as a filter does.
+    fn cutting_server() -> u16 {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for s in l.incoming().flatten() {
                 let mut s = s;
-                // The greeting is read, then the connection closed without a word, as a filter does.
                 let _ = s.read(&mut [0u8; 1024]);
             }
         });
-        let e = get_error(&format!("https://127.0.0.1:{port}/"));
+        port
+    }
+
+    #[test]
+    fn a_connection_closed_in_the_handshake_is_cut() {
+        let e = get_error(&format!("https://127.0.0.1:{}/", cutting_server()));
         assert!(e.is_connect());
         assert!(handshake_cut(&e), "{}", cause(&e));
+    }
+
+    #[test]
+    fn a_connection_cut_in_the_handshake_names_what_may_block_it() {
+        let e = get_error(&format!("https://127.0.0.1:{}/", cutting_server()));
+        let msg = crate::Error::from(e).to_string();
+        assert!(msg.starts_with("Couldn't open a secure connection to 127.0.0.1."), "{msg}");
+    }
+
+    #[test]
+    fn a_cut_connection_that_went_past_the_proxy_does_not_blame_it() {
+        let _turn = super::proxy_tests::SETTING.lock().unwrap_or_else(|p| p.into_inner());
+        // A proxy is set, but an address on this PC never goes through it.
+        set_proxy("custom", &format!("http://127.0.0.1:{}", closed_port()), "", "").unwrap();
+        let e = get_error(&format!("https://127.0.0.1:{}/", cutting_server()));
+        let msg = crate::Error::from(e).to_string();
+        set_proxy("system", "", "", "").unwrap();
+        assert!(msg.starts_with("Couldn't open a secure connection to 127.0.0.1."), "{msg}");
     }
 
     #[test]
@@ -1294,6 +1328,9 @@ mod connection_failure_tests {
 mod proxy_tests {
     use super::*;
 
+    /// The proxy is one setting for the whole program: tests that change it take turns.
+    pub(super) static SETTING: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_proxy_setting_reads_and_rejects_clearly() {
         assert_eq!(parse_proxy("off", "", "", ""), Ok(Proxy::Off));
@@ -1309,6 +1346,7 @@ mod proxy_tests {
 
     #[test]
     fn a_dead_proxy_fails_fast_with_its_address() {
+        let _turn = SETTING.lock().unwrap_or_else(|p| p.into_inner());
         // Nothing listens on this port: the request through it fails at once (not a hang), and
         // the error names the proxy.
         let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

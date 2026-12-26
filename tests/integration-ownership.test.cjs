@@ -30,13 +30,18 @@ function render(entry, core = null, dev = null, installed = false) {
   vm.runInContext(block, ctx);
   return vm.runInContext('supportCard(a)', ctx);
 }
-const rowOf = (html, name) => html.match(new RegExp(`<b>${name}</b>[^]*?</span></div>`))[0];
+const rowsOf = (html) => html.split('<div class="sup-row').slice(1).map((r) => r.split('</div>')[0]);
+const rowOf = (html, name) => rowsOf(html).find((r) => r.includes(`>${name}</b>`));
+const nameOf = (row) => row.match(/<b class="sup-k">([^<]*)<\/b>/)[1];
+// The lines of a row's tooltip.
+const tipOf = (row) => [...row.match(/class="sup-tip"[^>]*>([^]*)$/)[1].matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]);
+const askOf = (html) => html.match(/<div class="sup-ask sup-want"><p>([^<]*)<\/p>/)[1];
 const issueOf = (html) => decodeURIComponent(html.match(/body=([^"&]*)/)[1]);
 // The core's answer for a project's own file that sets up everything a project can.
-const ALL_P = { from: 'release', easy: true, tag: true, ours: [], easy_setup: 'p', settings: 'p', prepare: 'p', verified: 'p', saves: 'p' };
+const ALL_P = { from: 'release', easy: true, tag: true, ours: [], easy_setup: 'p', opens: 'p', settings: 'p', saves: 'p' };
 const FOLDER = { ...ALL_P, from: 'folder' };
 // The catalog's labels for a release whose file has every section, as the store counts them.
-const ALL_DEV = { sdk: 'release', easy_setup: 'dev', settings: 'dev', prepare: 'dev', verified: 'dev', saves: 'dev' };
+const ALL_DEV = { sdk: 'release', easy_setup: 'dev', settings: 'dev', saves: 'dev' };
 
 test('the box no longer says who maintains the setup', () => {
   const html = render({ support: { sdk: 'release', easy_setup: 'dev' } });
@@ -72,7 +77,7 @@ test('a release file the catalog has no copy of is not Full Support before insta
 
 test('a release file the catalog has no copy of ticks none of its features before install', () => {
   const html = render({ support: ALL_DEV }, null, { name: 'Dev', verified: true });
-  for (const name of ['Easy Setup', 'Game Settings', 'Full Setup Step', 'Verified Copies', 'Cloud Saves']) assert.match(rowOf(html, name), /sup-no/, name);
+  for (const name of ['Easy Setup', 'Straight to Game', 'Game Settings', 'Cloud Saves']) assert.match(rowOf(html, name), /sup-no/, name);
 });
 
 test('a release file the catalog has no copy of is read once installed, and nobody is asked anything', () => {
@@ -119,20 +124,75 @@ test('Easy Setup is ticked only when the core says Install sets the copy up', ()
   assert.doesNotMatch(html, /Full Support<\/span>/);
 });
 
-test("the store's Verified Copies label doesn't count when the core finds no known dumps", () => {
-  const html = render({ support: ALL_DEV }, { ...ALL_P, verified: '' }, { name: 'Dev', verified: true });
-  assert.match(rowOf(html, 'Verified Copies'), /sup-no/);
-  assert.doesNotMatch(html, /Full Support<\/span>/);
+test('the box has its four rows in this order', () => {
+  const names = rowsOf(render({}, FOLDER, null, true)).map(nameOf);
+  assert.deepEqual(names, ['Easy Setup', 'Straight to Game', 'Game Settings', 'Cloud Saves']);
 });
 
-test("a setup step the project's own file leaves out is not shown", () => {
+test('the count is out of the four rows', () => {
   const html = render({}, { from: 'folder', easy: true, tag: true, easy_setup: 'p', settings: 'p' }, null, true);
-  assert.doesNotMatch(html, /Full Setup Step/);
-  assert.match(html, /2 of 5/);
+  assert.match(html, /2 of 4/);
 });
 
-test('without a file of the project, a missing setup step is shown as not yet', () => {
-  assert.match(rowOf(render({ support: { sdk: 'none' } }), 'Full Setup Step'), /sup-no/);
+test("the project's line that Play opens the game gets its check mark", () => {
+  const row = rowOf(render({}, FOLDER, null, true), 'Straight to Game');
+  assert.match(row, /sup-p/);
+  assert.deepEqual(tipOf(row), ["Press Play and you're in the game. No other launcher opens first.", 'Set up by the developer.']);
+});
+
+test("our profile's line that Play opens the game gets the launcher's logo", () => {
+  const row = rowOf(render({}, { from: 'ours', easy: true, easy_setup: 'l', opens: 'l' }), 'Straight to Game');
+  assert.match(row, /img\/mark\.svg/);
+  assert.equal(tipOf(row)[1], 'Set up by RecompLauncher.');
+});
+
+test("Play opening the project's launcher first shows the exclamation mark and says so", () => {
+  const row = rowOf(render({}, { ...FOLDER, opens: 'launcher' }, null, true), 'Straight to Game');
+  assert.match(row, /<svg class="sup-m sup-w"[^>]*><circle [^>]*fill="currentColor"\/><path /);
+  assert.deepEqual(tipOf(row), ["Play opens the project's own launcher first. You start the game from there."]);
+});
+
+test('without the line, Straight to Game is not there yet', () => {
+  const row = rowOf(render({}, { ...FOLDER, opens: '' }, null, true), 'Straight to Game');
+  assert.match(row, /sup-no/);
+  assert.equal(tipOf(row)[1], "This game doesn't have it yet.");
+});
+
+test("the project's launcher opening first and no line both count as missing", () => {
+  for (const opens of ['launcher', '']) {
+    const html = render({}, { ...FOLDER, opens }, { name: 'Dev', verified: true }, true);
+    assert.doesNotMatch(html, /sup-full/, opens);
+    assert.match(html, /3 of 4/, opens);
+    assert.match(issueOf(html), /Straight to Game: /, opens);
+  }
+});
+
+test('a game of a pack goes by its own line, not the one for the whole release', () => {
+  const core = { ...FOLDER, opens: 'launcher', opens_games: { one: 'p', two: 'launcher' } };
+  const page = (sub) => rowOf(render({ id: 'game--' + sub, parent: 'game', sub }, core, null, true), 'Straight to Game');
+  assert.match(page('one'), /sup-p/);
+  assert.match(page('two'), /sup-w/);
+  assert.match(page('unlisted'), /sup-no/);
+});
+
+test("a pack's own page goes by the core's answer for all of its games", () => {
+  const core = { ...FOLDER, opens: '', opens_games: { one: 'p', two: '' } };
+  assert.match(rowOf(render({}, core, null, true), 'Straight to Game'), /sup-no/);
+});
+
+test('a game of a release whose file lists no games goes by the line in start', () => {
+  const html = render({ id: 'game--one', parent: 'game', sub: 'one' }, FOLDER, null, true);
+  assert.match(rowOf(html, 'Straight to Game'), /sup-p/);
+});
+
+test('every row can be focused and reads its name and its tooltip', () => {
+  const rows = rowsOf(render({}, FOLDER, null, true));
+  for (const row of rows) assert.match(row, /tabindex="0"/);
+  assert.match(rows[0], /aria-label="Easy Setup: Pick your copy of the game and RecompLauncher sets it up for you\. Set up by the developer\."/);
+});
+
+test('Full Support says what it means', () => {
+  assert.match(render({}, FOLDER, null, true), /class="tag sup-full"[^>]*data-tip="Works fully with RecompLauncher, set up by the developer\."/);
 });
 
 test("our profile's features show the launcher's logo", () => {
@@ -171,7 +231,7 @@ test('a part our profile fills in for the project\'s own file is ours; the rest 
 test('a file only in the repo says so and asks for it in the next release', () => {
   const html = render({ support: { sdk: 'repo', easy_setup: 'dev' } });
   assert.match(html, /In the repo, not in a release yet/);
-  assert.match(html, /add it to their next release/);
+  assert.equal(askOf(html), 'The developer has this ready, but not in a release yet.');
   assert.match(rowOf(html, 'Easy Setup'), /sup-no/);
 });
 
@@ -195,23 +255,24 @@ test('a verified developer with Full Support gets no Ask box', () => {
 test('an unverified developer with Full Support is asked to verify', () => {
   const html = render({}, FOLDER, null, true);
   assert.match(html, /Ask to Verify/);
-  assert.match(html, /studio ships their own setup file/);
+  assert.equal(askOf(html), "studio isn't verified yet. Signing up gives their name the tick.");
 });
 
-// The project's file without known dumps.
-const NO_DUMPS = { ...FOLDER, verified: '' };
+test('a game with no support is asked for all of it, verified or not', () => {
+  const text = 'Want RecompLauncher to set this game up for you?';
+  assert.equal(askOf(render({ support: { sdk: 'none' } })), text);
+  assert.equal(askOf(render({ support: { sdk: 'none' } }, null, { name: 'Dev', verified: true })), text);
+});
 
-test('features we fill in are named in the Ask box', () => {
+test('a file with a feature missing is asked for the rest', () => {
+  assert.equal(askOf(render({}, { ...FOLDER, settings: '' }, null, true)), 'Want the missing features too?');
+});
+
+test('a part we fill in is said in the Ask box', () => {
   const html = render({ saves: ['{install}/save'] }, { ...FOLDER, saves: '' }, { name: 'Dev', verified: true }, true);
   assert.match(rowOf(html, 'Cloud Saves'), /img\/mark\.svg/);
-  assert.match(html, /RecompLauncher fills in Cloud Saves for this game/);
+  assert.equal(askOf(html), 'RecompLauncher filled in a part. The developer can add it for Full Support.');
   assert.doesNotMatch(html, /Full Support<\/span>/);
-});
-
-test("the catalog's copy IDs don't count as Verified Copies", () => {
-  const html = render({ copy_ids: ['SLUS-20000'] }, NO_DUMPS, { name: 'Dev', verified: true }, true);
-  assert.doesNotMatch(rowOf(html, 'Verified Copies'), /img\/mark\.svg/);
-  assert.doesNotMatch(html, /RecompLauncher fills in Verified Copies/);
 });
 
 test("the verified developer's name gets the tick", () => {
@@ -225,8 +286,16 @@ test('the issue links the AI agent file and the guide', () => {
 });
 
 test("the issue names each missing feature's part of the file", () => {
-  const issue = issueOf(render({}, NO_DUMPS, { name: 'Dev', verified: true }, true));
-  assert.match(issue, /Verified Copies: `dumps`, `check\.ids` or `check\.nup_build_id` on the `game` input \(or the first disc\)/);
+  const issue = issueOf(render({}, { ...FOLDER, settings: '' }, { name: 'Dev', verified: true }, true));
+  assert.match(issue, /Game Settings: `config` and `settings`/);
+  assert.doesNotMatch(issue, /Cloud Saves/);
+});
+
+test('the issue says what the opens line is, where it goes and when "game" is right', () => {
+  const issue = issueOf(render({}, { ...FOLDER, opens: 'launcher' }, { name: 'Dev', verified: true }, true));
+  assert.match(issue, /`"opens": "game"` next to `program` in `start`, or on each entry of `games`/);
+  assert.match(issue, /what players see after pressing Play/);
+  assert.match(issue, /only right when Play goes straight into the game/);
 });
 
 test('the issue asks an unverified developer to sign up', () => {
@@ -240,13 +309,13 @@ test('the issue leaves sign-up out for a verified developer', () => {
 // Cloud Saves: backups need someone to say where the game saves; nothing is guessed.
 test('cloud saves are not ticked when nobody says where the game saves', () => {
   const row = rowOf(render({}), 'Cloud Saves');
-  assert.match(row, /isn't known yet/);
+  assert.match(row, /doesn't know where this game saves yet/);
   assert.match(row, /sup-no/);
 });
 
 test('cloud saves come from the launcher when our profile names the save folder', () => {
   const row = rowOf(render({}, { from: 'ours', easy: false, saves: 'l' }), 'Cloud Saves');
-  assert.match(row, /RecompLauncher knows where it saves/);
+  assert.match(row, /Your saves follow you/);
   assert.match(row, /img\/mark\.svg/);
 });
 
@@ -257,7 +326,7 @@ test("cloud saves come from the launcher when the catalog names the save folder"
 
 test('cloud saves come from the project when its installed file names the save folder', () => {
   const row = rowOf(render({}, { from: 'folder', saves: 'p' }, null, true), 'Cloud Saves');
-  assert.match(row, /exactly where it saves/);
+  assert.match(row, /Your saves follow you/);
   assert.match(row, /sup-p/);
 });
 
@@ -287,4 +356,52 @@ test('a recomp with no_ask still shows a file problem, without Tell the Develope
 
 test('no_reports alone leaves the Ask box as it is (they are separate switches)', () => {
   assert.match(render({ no_reports: true, support: { sdk: 'none' } }), /Ask the Developer/);
+});
+
+// The shine on Full Support, over a stand-in for the page (`page`) and its badge.
+function shine({ still = false } = {}) {
+  const ran = [];
+  const ctx = vm.createContext({ S: { arg: 'game' }, page: {}, matchMedia: () => ({ matches: still }) });
+  ctx.badge = { animate: () => ran.push(ctx.S.arg) };
+  ctx.$ = (s) => (s === '.gp' ? ctx.page : ctx.badge);
+  vm.runInContext(source.match(/^function shineSupport\([^]*?^}/m)[0], ctx);
+  return { ctx, ran, draw: () => vm.runInContext('shineSupport()', ctx) };
+}
+
+test('the shine runs once on a page, however often it is redrawn', () => {
+  const { ran, draw } = shine();
+  draw(); draw(); draw();
+  assert.equal(ran.length, 1);
+});
+
+test('the shine stays once when a redraw replaces the badge', () => {
+  const { ctx, ran, draw } = shine();
+  draw();
+  ctx.badge = { animate: () => ran.push('again') };
+  draw();
+  assert.deepEqual(ran, ['game']);
+});
+
+test('the shine waits for a badge that comes in after the page', () => {
+  const { ctx, ran, draw } = shine();
+  const badge = ctx.badge;
+  ctx.badge = null;
+  draw();
+  ctx.badge = badge;
+  draw();
+  assert.equal(ran.length, 1);
+});
+
+test('the shine runs again when a page is opened anew', () => {
+  const { ctx, ran, draw } = shine();
+  draw();
+  ctx.page = {};
+  draw();
+  assert.equal(ran.length, 2);
+});
+
+test('nothing shines with reduced motion', () => {
+  const { ran, draw } = shine({ still: true });
+  draw();
+  assert.equal(ran.length, 0);
 });

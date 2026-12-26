@@ -42,6 +42,9 @@ pub struct Game {
     /// first entry of the group, which has none itself. Only from the developer's file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub edition_of: String,
+    /// What Play opens for this game, as `start.opens`. Only from the developer's file.
+    #[serde(default, deserialize_with = "crate::profile::opens_lenient", skip_serializing_if = "Option::is_none")]
+    pub opens: Option<crate::profile::Opens>,
     /// Art from the catalog (never the developer's file): falls back to the recomp's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -198,11 +201,22 @@ pub fn group<'a>(all: &'a [Game], lead_id: &str) -> Vec<&'a Game> {
     all.iter().filter(|g| lead(g) == lead_id).collect()
 }
 
+/// What Play opens for one game: its own line, or every edition's together.
+pub fn opens(all: &[Game], lead_id: &str) -> Option<crate::profile::Opens> {
+    let lines: Vec<_> = group(all, lead_id).iter().map(|g| g.opens).collect();
+    crate::profile::Opens::of_all(&lines)
+}
+
 /// A list that is one game in several editions (every entry in one group): that game's lead. None
 /// for a pack, and for a list of one game or none.
 pub fn one_game(all: &[Game]) -> Option<&str> {
     let first = lead(all.first()?);
     (all.len() > 1 && all.iter().all(|g| lead(g) == first)).then_some(first)
+}
+
+/// Whether a list is a pack: different games, not one game's editions.
+pub fn is_pack(all: &[Game]) -> bool {
+    all.len() > 1 && one_game(all).is_none()
 }
 
 /// Whether a game is one of several editions (its group has more than one entry).
@@ -789,9 +803,11 @@ mod tests {
         assert_eq!(one_game(&list(json!([{ "id": "a", "name": "A" }]))), None);
         let pack = list(json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }]));
         assert_eq!(one_game(&pack), None);
+        assert!(is_pack(&pack));
         assert!(!is_edition(&pack, "a"));
         let eds = list(two_editions());
         assert_eq!(one_game(&eds), Some("switch"));
+        assert!(!is_pack(&eds) && !is_pack(&[]));
         let mixed = list(json!([
             { "id": "one", "name": "One", "console": "switch" },
             { "id": "oneps4", "name": "One (PS4)", "console": "ps4", "edition_of": "one" },

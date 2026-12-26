@@ -31,7 +31,7 @@ function updateSheet(name, newer) {
     focused: () => null, document: { createElement: () => drawn }, stage: () => ({ append() {} }),
     svg: () => '', focus() {}, $: () => null, sfx() {},
   };
-  const code = [line(tv, 'modHead', '  '), fn(tv, 'sheet', '  '), fn(tv, 'tvInstalledMod', '  ')].join('\n');
+  const code = [line(tv, 'modHead', '  '), line(tv, 'sheetHTML', '  '), fn(tv, 'sheet', '  '), fn(tv, 'tvInstalledMod', '  ')].join('\n');
   new Function(...Object.keys(stubs), `${code}; tvInstalledMod('g', 'gb:7');`)(...Object.values(stubs));
   return drawn.innerHTML;
 }

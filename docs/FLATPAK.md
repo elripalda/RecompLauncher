@@ -48,7 +48,7 @@ Graphics drivers come from the runtime's GL extension. Controllers and other dev
 ## Other differences
 
 - **`.flatpak` releases** need the PC's own Flatpak, which the sandbox can't reach unless the player
-  allows it. Players get a message with the command to allow it. Prefer an AppImage or a tarball.
+  allows it. Players get a message with the command to allow it. Ship an AppImage instead.
 - **Telling where you run:** `FLATPAK_ID` is set to `com.recomplauncher.RecompLauncher` (and
   `/.flatpak-info` exists). The usual `RECOMPLAUNCHER`, `RECOMPLAUNCHER_VERSION`,
   `RECOMPLAUNCHER_MODE` and `RECOMPLAUNCHER_PAD` variables are set as on every build.

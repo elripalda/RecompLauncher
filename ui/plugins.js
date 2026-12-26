@@ -6,9 +6,7 @@
 'use strict';
 
 S.plugins = { all_off: false, plugins: [] };
-// The owner's words say "mod stores, pages and tools": mod stores come back into it once a plugin
-// can add one.
-const PLUG_NOTE = N_('Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.');
+const PLUG_NOTE = N_('Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.');
 const PERM_WORDS = {
   'library.read': N_('See the games in your Library'),
   'library.add': N_('Add folders to your Library (asks you each time)'),
@@ -27,6 +25,8 @@ const plugIcon = (m, file) => (file ? `<img class="plug-ic" src="${esc(plugUrl(m
 
 async function loadPlugins() {
   try { S.plugins = await invoke('plugin_list'); } catch (e) { S.plugins = { all_off: false, plugins: [] }; }
+  // A mod store's hidden page goes with its plugin, or for its new version.
+  storeSweep();
   // The list kept on disk, so Installed knows which updates are out.
   try { S.plugCat = await invoke('plugin_catalog'); } catch (e) { /* the one read before stays */ }
   syncPluginNav();
@@ -82,6 +82,22 @@ const plugPending = {};
 function plugSend(id, msg) {
   for (const f of $$('iframe.plug-frame').filter((x) => x.dataset.id === id)) if (f.contentWindow) f.contentWindow.postMessage(Object.assign({ rl: 1 }, msg), '*');
 }
+// The plugins with a page open now, a mod store's hidden one too: an automatic update waits for them
+// (plugin_pages_open). Pages come and go with every redraw, so what's in the window is watched.
+const plugFrames = document.getElementsByClassName('plug-frame');
+let plugOpenTold = null;
+// One after the other: two sent at once could reach the core in the wrong order, and a closed page
+// would count as open.
+let plugTelling = Promise.resolve();
+function plugTellOpen() {
+  const ids = [...new Set([...plugFrames].map((f) => f.dataset.id))].sort();
+  const now = ids.join(' ');
+  if (now === plugOpenTold) return;
+  plugOpenTold = now;
+  plugTelling = plugTelling.then(() => invoke('plugin_pages_open', { ids })).catch(() => {});
+}
+new MutationObserver(plugTellOpen).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-id'] });
+plugTellOpen();
 // A plugin's tab on a game's page: its page for that game (it reads the game from #game=…).
 window.pluginTabs = (gameId) => (S.library[gameId] ? plugOn().map((p) => p.manifest).filter((m) => m.game_tab && plugCan(m, 'library.read')).map((m) => ['plug-' + m.id, m.game_tab.title || m.name]) : []);
 window.pluginTabBody = (tab, gameId) => {
@@ -180,9 +196,12 @@ async function withSites(m, cmd, args) {
   }
   throw new Error('Not allowed.');
 }
+const plugFetchArgs = (m, a) => ({ id: m.id, url: String(a.url || ''), method: a.method || null, headers: a.headers || null, body: a.body == null ? null : String(a.body), binary: !!a.binary });
 function plugFetch(m, a) {
-  return withSites(m, 'plugin_fetch', { id: m.id, url: String(a.url || ''), method: a.method || null, headers: a.headers || null, body: a.body == null ? null : String(a.body), binary: !!a.binary });
+  return withSites(m, 'plugin_fetch', plugFetchArgs(m, a));
 }
+// A site as a plugin lists it covers `host`: "*.example.com" covers example.com and its subdomains.
+const plugSiteMatches = (listed, host) => (listed.startsWith('*.') ? host === listed.slice(2) || host.endsWith(listed.slice(1)) : host === listed);
 
 let plugToastAt = 0;
 const PLUG_CALLS = {
@@ -267,7 +286,7 @@ const PLUG_CALLS = {
     let u;
     try { u = new URL(String(a.url || '')); } catch (e) { throw new Error(t('That isn\'t an address.')); }
     if (!/^https?:$/.test(u.protocol)) throw new Error(t('That isn\'t an address.'));
-    const listed = (m.sites || []).some((s) => (s.startsWith('*.') ? u.hostname === s.slice(2) || u.hostname.endsWith(s.slice(1)) : u.hostname === s));
+    const listed = (m.sites || []).some((s) => plugSiteMatches(s, u.hostname));
     if (!listed) {
       const ans = await plugAsk(() => ({ html: `${plugHead(m)}<h2>${esc(tf('Open {site} in your browser?', { site: u.hostname }))}</h2><p class="path">${esc(u.href)}</p>`, buttons: [['no', t('Cancel')], ['yes', t('Open'), true]] }));
       if (ans !== 'yes') throw new Error(t('You said no.'));
@@ -306,9 +325,15 @@ addEventListener('message', async (e) => {
   const m = plugOn().map((p) => p.manifest).find((x) => x.id === f.dataset.id);
   const reply = (ok, v) => { try { e.source.postMessage({ rl: 1, n: d.n, ok, [ok ? 'value' : 'error']: v }, '*'); } catch (err) { /* gone */ } };
   if (!m) return reply(false, 'This plugin is off.');
+  const args = d.args && typeof d.args === 'object' ? d.args : {};
+  // A mod store's hidden page asks only what it may from out of sight (stores.js).
+  if (f.classList.contains('plug-store')) {
+    try { reply(true, await storePageCall(f, m, String(d.call), args)); } catch (err) { reply(false, String(err && err.message ? err.message : err)); }
+    return;
+  }
   const fn = Object.prototype.hasOwnProperty.call(PLUG_CALLS, d.call) ? PLUG_CALLS[d.call] : null;
   if (!fn) return reply(false, 'Unknown request: ' + String(d.call).slice(0, 40));
-  try { reply(true, await fn(m, d.args && typeof d.args === 'object' ? d.args : {})); } catch (err) { reply(false, String(err && err.message ? err.message : err)); }
+  try { reply(true, await fn(m, args)); } catch (err) { reply(false, String(err && err.message ? err.message : err)); }
 });
 
 // ---------- Settings → Plugins ----------
@@ -450,6 +475,7 @@ function installedView(group, row, sw) {
   const fromFile = `<button type="button" class="btn sm" data-act="plug-add">${esc(t('Install From File…'))}</button>`;
   const guide = `<button type="button" class="btn sm" data-url="https://github.com/elripalda/RecompLauncher/blob/main/docs/PLUGINS.md">${esc(t('Read the Guide'))}</button>`;
   return group(t('Plugins'), `<p class="set-note">${esc(t(PLUG_NOTE))}</p>` + (cards || `<p class="set-foot">${esc(t('No plugins yet. Find one in Get Plugins.'))}</p>`))
+    + group(t('Updates'), row(t('Update Plugins Automatically'), t('New versions install on their own. One that asks to do more waits for you.'), sw('plugins_auto', !!S.settings.plugins_auto, t('Update Plugins Automatically'))))
     + group(t('Safety'), row(t('Turn Off Every Plugin'), t('Stops all plugins at once, without uninstalling them.'), sw('all_off', S.plugins.all_off, t('Turn Off Every Plugin'), 'plug-alloff')))
     + group(t('For Developers'), row(t('Install From File'), t('For a plugin you got somewhere else. It isn\'t checked by RecompLauncher: only install ones you trust.'), fromFile)
       + row(t('Making a Plugin'), t('The developer guide shows how plugins are made and what they can ask for.'), guide));
@@ -581,6 +607,12 @@ window.plugListedLines = listedLines;
 window.plugMoreLines = moreLines;
 window.plugBusyText = (id) => plugBusy[id] || '';
 window.plugLoadCatalog = loadPlugList;
+// Settings > Plugins from a Mods page: Get Plugins, or Installed when the store's plugin is there but off.
+window.plugOpen = (tab) => {
+  plugTab = tab;
+  setSection('plugins');
+  if (tab === 'get') loadPlugList(true);
+};
 
 // Opens or shuts one plugin's "What It Can Do" where it is, with no redraw.
 function plugCanToggle(el, id) {
@@ -665,7 +697,7 @@ document.addEventListener('click', async (e) => {
   } catch (err) { fail(err); }
 }, true);
 
-// The launcher turned a pulled version off, or added a default plugin, on its own.
+// The launcher turned a pulled version off, added a default plugin or updated one, on its own.
 T.event.listen('plugins-changed', () => loadPlugins());
 
 loadPlugins();

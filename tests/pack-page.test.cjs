@@ -15,11 +15,11 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     S: { library: installed ? { p: {} } : {}, setup: {}, os: 'linux', setupJobs: {}, jobs: {} },
     status: () => state, esc: same, t: same, tf: same, tn: same,
     canSetUpAgain: () => false, newPrepOpts: () => [], wantTag: () => '', wantCount: () => 0,
-    isPackPage: () => pack, isSaved: () => false, turnkey: () => false, needsSetup: () => false,
+    isPackPage: () => pack, isSaved: () => false, turnkey: () => false,
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => [],
     withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
-    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', WRENCH: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
+    MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
     ...more,
   };
   const run = new Function(...Object.keys(env), `${fn('actions')} return actions;`);
@@ -47,7 +47,7 @@ test('a pack that isn\'t installed: Install is its only main button, saved or no
   for (const isSaved of [() => false, () => true]) {
     const html = actionsFor('get', { isSaved })({ id: 'p' });
     assert.deepEqual(main(html), ['install', '[down]Install']);
-    assert.doesNotMatch(html, /pick-game|addlib|setupreq/, 'no Choose a Game or Add to Library beside it');
+    assert.doesNotMatch(html, /pick-game|addlib/, 'no Choose a Game or Add to Library beside it');
     assert.match(html, /data-act="have-it"/, 'Locate Installed stays, as in Big Picture');
   }
 });
@@ -72,14 +72,14 @@ test('on Home\'s banner a pack that isn\'t installed keeps Choose a Game, which 
 test('Big Picture: a pack that isn\'t installed installs from its main button; its games stay in the row below', () => {
   assert.match(tv, /if \(key === 'g-main' && isPackPage\(a\) && st === 'get'\) return btn\(key, 'install', esc\(t\('Install'\)\), \{ cls: 'main', id, g: 'a' \}\);/);
   assert.match(tv, /const inc = a\.parent \? \[\] : gamesOf\(a\.id, a\)/, 'the Includes row doesn\'t ask whether it\'s installed');
-  assert.match(tv, /case 'install': sfx\('select'\); return startInstall\(id\)/);
+  assert.match(tv, /case 'install': sfx\('select'\); return \(S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\)\)/);
   assert.match(app.match(/^async function startInstall\([^]*?^}/m)[0], /if \(!\(await confirmPack\(id, pack\)\)\) return;/, 'it asks first, naming the pack');
 });
 
 test('a pack\'s games on its page carry no Installed label; their other labels, and every other row\'s, stay', () => {
   assert.match(fn('poster'), /: st === 'installed' && !mine && !inPack \? `<span class="badge tl">\$\{esc\(t\('Installed'\)\)\}<\/span>`/);
   assert.match(fn('poster'), /: st === 'update' \? `<span class="badge tr">/, 'Update is checked before it, for every tile');
-  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack, name\)/);
+  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack, name, opts\.inLibrary\)/);
   assert.match(fn('includesBox'), /tile\(x, \{ quick: true, inPack: true \}\)/);
   assert.equal((app.match(/inPack: true/g) || []).length, 1, 'only the pack page\'s Includes');
 });
@@ -90,22 +90,14 @@ test('Big Picture: the same button text, and no Installed label in the pack\'s I
   assert.match(tv, /poster\(x, 'inc:' \+ x\.id\)/, 'the Includes row\'s keys start with inc:');
 });
 
-test('Big Picture names a pack in text, never with a logo; its games and single games keep their logos', () => {
-  const src = tv.match(/^ {2}const titleOf = .*$/m)[0];
-  const titleOf = new Function('isPackPage', 'esc', 'media', `${src.trim()} return titleOf;`)((a) => !!a.pack, same, same);
-  assert.equal(titleOf({ name: 'COGBox', logo: 'gow2.png', pack: true }), '<h1 class="tv-h1">COGBox</h1>');
-  assert.match(titleOf({ name: 'Gears of War', logo: 'gow1.png' }), /^<img class="tv-logo" src="gow1\.png"/);
-  assert.equal(titleOf({ name: 'COGBox', pack: true }, 'tv-hero-t'), '<h1 class="tv-hero-t">COGBox</h1>');
-});
-
 // The real applyCover() and isPackPage(), Show Game Names on, with `names` the player's own.
 function named(a, names = {}, packs = { p: 2 }) {
   const env = {
     S: { settings: { ui: { game_names: true, names } }, library: {}, arts: {} },
     gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
-    gamesOf: (id) => Array(packs[id] || 0).fill({}),
+    gamesOf: (id) => Array(packs[id] || 0).fill({}), artId: (id) => id,
   };
-  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('applyCover')} return applyCover;`);
+  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('ownPics')} ${fn('applyCover')} return applyCover;`);
   return run(...Object.values(env))(Object.assign({}, a), a.id).name;
 }
 
@@ -124,46 +116,6 @@ test('Show Game Names still names each of a pack\'s games, and a single game, af
 test('a name the player gave wins, on a pack and on its games', () => {
   assert.equal(named({ id: 'p', name: 'COGBox', game: 'Gears of War collection' }, { p: 'My Gears' }), 'My Gears');
   assert.equal(named({ id: 'p--g1', parent: 'p', name: 'Gears of War', game: 'Gears of War' }, { 'p--g1': 'Gears 1' }), 'Gears 1');
-});
-
-// The real packWall(), on packs whose games (n of them) have covers c0, c1, … (`covers`).
-function wallOf(a, n = 4, covers = (i) => `c${i}.jpg`) {
-  const games = Array.from({ length: n }, (_, i) => ({ id: 'g' + i }));
-  const env = {
-    gamesOf: (id) => (id === a.id && n >= 2 ? games : []),
-    byId: (id) => { const i = Number(id.split('--g')[1]); return { id, cover: covers(i) }; },
-    GAME_SEP: '--',
-  };
-  const src = `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${app.match(/^const WALL_MAX = .*$/m)[0]} ${fn('packWall')} return packWall;`;
-  return new Function(...Object.keys(env), src)(...Object.values(env))(a);
-}
-
-test('a pack with no picture of its own shows its games\' covers, each once, at most eight', () => {
-  assert.deepEqual(wallOf({ id: 'p' }), ['c0.jpg', 'c1.jpg', 'c2.jpg', 'c3.jpg']);
-  assert.deepEqual(wallOf({ id: 'p' }, 11), ['c0.jpg', 'c1.jpg', 'c2.jpg', 'c3.jpg', 'c4.jpg', 'c5.jpg', 'c6.jpg', 'c7.jpg'], 'eleven games: eight covers loaded');
-  assert.deepEqual(wallOf({ id: 'p' }, 4, (i) => (i < 2 ? 'same.jpg' : `c${i}.jpg`)), ['same.jpg', 'c2.jpg', 'c3.jpg']);
-  assert.deepEqual(wallOf({ id: 'p' }, 3, (i) => (i ? '' : 'c0.jpg')), [], 'fewer than two covers: no wall');
-});
-
-test('a pack\'s own picture beats the wall: its cover or hero, one the player set, or its project art', () => {
-  for (const own of [{ cover: 'x.jpg' }, { hero: 'x.jpg' }, { cover: 'local:mine.png' }, { project_cover: 'x.jpg' }, { project_hero: 'x.jpg' }]) {
-    assert.deepEqual(wallOf(Object.assign({ id: 'p' }, own)), [], JSON.stringify(own));
-  }
-});
-
-test('only a pack gets a wall: not a game in editions, a single game or one of a pack\'s games', () => {
-  assert.deepEqual(wallOf({ id: 'p' }, 0), [], 'a game in editions has no games list of its own (gamesOf gives none)');
-  assert.deepEqual(wallOf({ id: 'p', parent: 'q' }), []);
-  assert.deepEqual(wallOf({ id: 'p', soon: true }), []);
-});
-
-test('the wall is drawn from small copies and hidden from screen readers, on the desktop and in Big Picture', () => {
-  assert.match(app, /^const wallTiles = \(covers, n, w\) => Array\.from\(\{ length: n \}, \(_, i\) => `<i style="background-image:url\('\$\{cssUrl\(media\(thumbOf\(covers\[i % covers\.length\], w\)\)\)\}'\)"><\/i>`\)\.join\(''\);$/m);
-  const page = fn('pageGame');
-  assert.match(page, /<div class="gp-wall" aria-hidden="true">\$\{wallTiles\(wall, 32, 160\)\}<\/div>/);
-  assert.match(page, /<div class="gp-four" aria-hidden="true">\$\{wallTiles\(wall, 4, tileThumb\(\)\)\}<\/div>/);
-  assert.match(tv, /const w = a && cls === 'game' \? packWall\(a\) : \[\]; return w\.length \? `<div class="tv-wall" aria-hidden="true">\$\{wallTiles\(w, 40, 160\)\}<\/div>` : '';/);
-  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8').match(/^\.tv-wall\{.*$/m)[0], /filter|transition|animation/, 'nothing on it to redraw while the focus moves');
 });
 
 test('the new button text is one fixed text, in every language file', () => {

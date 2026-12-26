@@ -28,8 +28,8 @@ function load(ui) {
   const shown = { sheet: null };
   const ctx = vm.createContext({
     S: { settings: { ui }, arts: {}, library: {}, running: new Set() }, TV: { sheet: {} },
-    index: () => ({ ids: new Map([[a.id, a], [b.id, b]]) }), verGroup: () => g, isPackPage: () => false,
-    recompPlaytime: () => null, devOf: () => null, packTag: none, packLine: none, runScore: none, OS_SHORT: () => [], OS_NAME: {},
+    index: () => ({ ids: new Map([[a.id, a], [b.id, b]]) }), verGroup: () => g, isPackPage: () => false, artId: (id) => id,
+    recompPlaytime: () => null, devOf: () => null, updatedSay: none, packTag: none, packLine: none, runScore: none, OS_SHORT: () => [], OS_NAME: {},
     osIcon: none, verIcon: none, pic: none, fmtN: String, playedFor: none, TICK: none, t: (x) => x, tf: (x) => x,
     esc: (x) => String(x ?? ''), sheet: (title, items) => { shown.sheet = items; }, $: () => null, root: null,
   });

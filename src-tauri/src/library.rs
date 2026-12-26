@@ -5,28 +5,48 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// A copy read whole, with no errors: which file, as it was then, and its checksum.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
-pub struct CopyCheck {
+/// One file read whole, as it was then.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckFile {
     pub path: PathBuf,
     pub size: u64,
     /// Its modified time, in seconds.
     pub modified: i64,
+}
+
+impl CheckFile {
+    /// The file as it is now: None when it can't be read.
+    pub fn stamp(path: &Path) -> Option<Self> {
+        let m = std::fs::metadata(path).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+        Some(CheckFile { path: path.to_path_buf(), size: m.len(), modified: t })
+    }
+
+    /// Whether `path` is this file, unchanged since.
+    fn is(&self, path: &Path) -> bool {
+        self.path == path && Self::stamp(path).is_some_and(|now| now.size == self.size && now.modified == self.modified)
+    }
+}
+
+/// A copy read whole, with no errors: the files it was read from, as they were then, and the
+/// CRC32 of their bytes, in order. A sheet is read through its data tracks, so those are the
+/// files; any other copy is its one file.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct CopyCheck {
+    /// Empty for a record from before they were kept: that copy is read once more.
+    #[serde(default)]
+    pub files: Vec<CheckFile>,
     pub crc32: String,
 }
 
 impl CopyCheck {
-    /// The file as it is now: None when it can't be read.
-    pub fn stamp(path: &Path) -> Option<(u64, i64)> {
-        let m = std::fs::metadata(path).ok()?;
-        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
-        Some((m.len(), t))
-    }
-
-    /// Its checksum, when `path` is the file it read and it hasn't changed since.
-    pub fn still(&self, path: &Path) -> Option<&str> {
-        let (size, modified) = Self::stamp(path)?;
-        (self.path == path && self.size == size && self.modified == modified).then_some(self.crc32.as_str())
+    /// Its checksum, when `files` (what the copy is read from, in order: a sheet's data tracks, or
+    /// the file itself) are the files it read and none has changed since.
+    pub fn still(&self, files: &[PathBuf]) -> Option<&str> {
+        if files.is_empty() || files.len() != self.files.len() {
+            return None;
+        }
+        self.files.iter().zip(files).all(|(was, now)| was.is(now)).then_some(self.crc32.as_str())
     }
 }
 
@@ -292,6 +312,40 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
+    /// What the player chose for this game and their time in it, with nothing of the release it's on:
+    /// a game's update on Android starts from this. (On a PC, do_install in lib.rs keeps the same,
+    /// and what only a PC has: the files picked, the setup done.)
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn choices(&self) -> Installed {
+        Installed {
+            played_secs: self.played_secs,
+            last_played: self.last_played,
+            sessions: self.sessions.clone(),
+            games: self.games.clone(),
+            editions: self.editions.clone(),
+            mode: self.mode,
+            picks: self.picks.clone(),
+            screen_fit: self.screen_fit.clone(),
+            screen_size: self.screen_size.clone(),
+            slider_vals: self.slider_vals.clone(),
+            args: self.args.clone(),
+            auto_update: self.auto_update,
+            rebuild_after_update: self.rebuild_after_update,
+            mods_auto: self.mods_auto,
+            look: self.look.clone(),
+            look_amount: self.look_amount,
+            cloud: self.cloud,
+            save_place: self.save_place.clone(),
+            save_override: self.save_override.clone(),
+            more_save_places: self.more_save_places.clone(),
+            cover_file: self.cover_file.clone(),
+            hero_file: self.hero_file.clone(),
+            logo_file: self.logo_file.clone(),
+            icon_file: self.icon_file.clone(),
+            art_edit: self.art_edit.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 fn half() -> u8 {
@@ -441,6 +495,10 @@ pub struct Settings {
     /// there while this is on is on the window's list `ui.mods_auto_skip`. Off by default.
     #[serde(default)]
     pub mods_auto_all: bool,
+    /// Settings → Plugins → Update Plugins Automatically: a plugin takes a new version from the signed
+    /// list on its own, unless it asks to do more (get_plugins.rs). Off by default.
+    #[serde(default)]
+    pub plugins_auto: bool,
 }
 
 fn yes() -> bool {
@@ -503,6 +561,7 @@ impl Default for Settings {
             auto_install: true,
             auto_update_all: false,
             mods_auto_all: false,
+            plugins_auto: false,
         }
     }
 }
@@ -785,6 +844,52 @@ fn add_play_history(g: &mut Installed, history: PlayHistory) {
     }
 }
 
+/// The start of the id an app the player added from the phone's own apps has in the Library
+/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
+#[cfg(any(target_os = "android", test))]
+pub const ANDROID_OWN: &str = "android:";
+
+/// A game of the Library that's an Android app, and which install of it: when (`updated_at`) and from
+/// which file (`asset`) its record says. The time alone counts in seconds, and a game only found on
+/// the device can be installed by the launcher in that same second: it has no file until then.
+#[cfg(any(target_os = "android", test))]
+#[derive(Debug, Clone, PartialEq)]
+pub struct AndroidGame {
+    pub id: String,
+    pub pkg: String,
+    updated_at: u64,
+    asset: String,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl Library {
+    /// The Library's Android games: those on the website's list (`listed`: package and id of each
+    /// one there), and the apps the player added themselves.
+    pub fn android_games<'a>(&self, listed: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<AndroidGame> {
+        let own = self.installed.keys().filter_map(|id| Some((id.strip_prefix(ANDROID_OWN)?, id.as_str())));
+        let game = |(pkg, id): (&str, &str)| self.installed.get(id).map(|g| AndroidGame { id: id.into(), pkg: pkg.into(), updated_at: g.updated_at, asset: g.asset.clone() });
+        listed.filter_map(game).chain(own.filter_map(game)).collect()
+    }
+
+    /// Takes the games that were uninstalled outside the launcher out of the Library, and gives them
+    /// back. `asked`: its Android games from before Android was asked what's installed (`on_device`).
+    /// That answer is old by now, since finding the games' save doors comes after it: a game that
+    /// finished installing in between, for the first time or again, is missing from it but not gone
+    /// (#1366). So one only goes when it's still the install that was asked about, and stays while
+    /// it's `installing`.
+    pub fn forget_uninstalled(&mut self, asked: &[AndroidGame], on_device: &std::collections::HashMap<String, i64>, installing: impl Fn(&str) -> bool) -> Vec<Installed> {
+        let mut gone = vec![];
+        for a in asked {
+            let same = self.installed.get(&a.id).is_some_and(|g| g.updated_at == a.updated_at && g.asset == a.asset);
+            if !same || on_device.contains_key(&a.pkg) || installing(&a.id) {
+                continue;
+            }
+            gone.extend(self.forget(&a.id));
+        }
+        gone
+    }
+}
+
 impl Library {
     pub fn resolve_project_id(&self, id: &str) -> String {
         if self.installed.contains_key(id) { return id.to_string(); }
@@ -888,6 +993,10 @@ pub fn add_library_for_tests(lib: &Path) {
     LIBRARIES.write().unwrap().push(lib.to_path_buf());
 }
 
+/// The folder beside the games in a library that keeps the player's own copies of games: they're moved
+/// there before a game's folder is deleted.
+pub const GAME_COPIES: &str = "Game Copies";
+
 /// A game's folder right inside one of the player's libraries, where the launcher made it.
 pub fn in_library(game: &Path) -> bool {
     let Some(parent) = game.parent() else { return false };
@@ -895,15 +1004,16 @@ pub fn in_library(game: &Path) -> bool {
 }
 
 /// A folder that holds more than one thing of the player's: a drive, their home folder, Downloads,
-/// Desktop, Documents and the like, or a library itself. Never taken as one game's folder, so
-/// never moved or deleted as one.
+/// Desktop, Documents and the like, a library itself, or the player's copies of games kept in one.
+/// Never taken as one game's folder, so never moved or deleted as one.
 pub fn shared_folder(p: &Path, libs: &[PathBuf]) -> bool {
     if p.parent().is_none() || p.components().count() <= 2 {
         return true;
     }
     let known = [dirs::home_dir(), dirs::download_dir(), dirs::desktop_dir(), dirs::document_dir(), dirs::data_local_dir(), dirs::data_dir(), dirs::config_dir(),
         dirs::picture_dir(), dirs::video_dir(), dirs::audio_dir(), dirs::public_dir()];
-    known.iter().flatten().chain(libs.iter()).any(|k| same_path(k, p))
+    let copies = libs.iter().any(|l| same_path(&l.join(GAME_COPIES), p));
+    copies || known.iter().flatten().chain(libs.iter()).any(|k| same_path(k, p))
 }
 
 impl Library {
@@ -1052,9 +1162,7 @@ impl Library {
             return Err(std::io::Error::other("library.json couldn't be read when the launcher started, so it isn't replaced"));
         }
         std::fs::create_dir_all(dir)?;
-        let tmp = dir.join("library.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, dir.join("library.json"))
+        replace_library_file(dir, &serde_json::to_vec_pretty(self)?)
     }
 
     /// Games whose folder can't be found right now: deleted, or on a drive that isn't connected.
@@ -1064,9 +1172,17 @@ impl Library {
     }
 }
 
+/// library.json as `bytes`, written beside it first: a crash or a full drive partway leaves the old
+/// one whole.
+pub(crate) fn replace_library_file(dir: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = dir.join("library.json.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, dir.join("library.json"))
+}
+
 /// library.json's bytes. A read that fails though the file is there is tried again a few times:
 /// a virus scan or a cloud sync holding it for a moment shouldn't cost the player their list.
-fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
+pub(crate) fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
     let mut read = std::fs::read(p);
     for _ in 0..4 {
         let there_but_unread = read.as_ref().is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);
@@ -1269,6 +1385,13 @@ mod tests {
     }
 
     #[test]
+    fn update_plugins_automatically_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().plugins_auto);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(!settings.plugins_auto);
+    }
+
+    #[test]
     fn a_games_own_mods_switch_turned_on_stays_on() {
         let g = Installed { id: "x".into(), mods_auto: true, ..Default::default() };
         let restored: Installed = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
@@ -1341,6 +1464,78 @@ mod tests {
         assert!(!l.arts.contains_key("y"));
     }
 
+    /// A phone's Library: one game from the website's list, and one app the player added.
+    fn on_a_phone() -> Library {
+        let mut l = Library::default();
+        for id in ["listed", "android:com.added"] {
+            l.put(id, Installed { id: id.into(), updated_at: 100, ..Default::default() });
+        }
+        l
+    }
+
+    /// Its Android games, looked up as `android::sync` does before it asks Android.
+    fn asked_about(l: &Library) -> Vec<super::AndroidGame> {
+        l.android_games([("com.listed", "listed"), ("com.new", "new")].into_iter())
+    }
+
+    /// The ids that leave the Library when the device has only `here`, with no install running.
+    fn gone(l: &mut Library, asked: &[super::AndroidGame], here: &[&str]) -> Vec<String> {
+        let on_device = here.iter().map(|pkg| (pkg.to_string(), 1)).collect();
+        l.forget_uninstalled(asked, &on_device, |_| false).into_iter().map(|g| g.id).collect()
+    }
+
+    #[test]
+    fn a_listed_android_game_uninstalled_outside_the_launcher_leaves_the_library() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        assert_eq!(gone(&mut l, &asked, &["com.added"]), ["listed"]);
+        assert!(!l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_app_the_player_added_leaves_the_library_once_uninstalled() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        assert_eq!(gone(&mut l, &asked, &["com.listed"]), ["android:com.added"]);
+        assert!(!l.installed.contains_key("android:com.added"));
+    }
+
+    #[test]
+    fn an_android_game_that_finished_installing_after_android_was_asked_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("new", Installed { id: "new".into(), updated_at: 200, ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.listed", "com.added"]).is_empty());
+        assert!(l.installed.contains_key("new"));
+    }
+
+    #[test]
+    fn an_android_game_installed_again_after_android_was_asked_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("listed", Installed { id: "listed".into(), updated_at: 200, ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_android_game_installed_in_the_second_it_was_found_on_the_device_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("listed", Installed { id: "listed".into(), updated_at: 100, asset: "game.apk".into(), ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_android_game_stays_while_it_installs() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        let on_device = [("com.added".to_string(), 1)].into();
+        assert!(l.forget_uninstalled(&asked, &on_device, |id| id == "listed").is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
     #[test]
     fn an_uninstalled_game_leaves_the_list_of_games_whose_mods_wait() {
         let mut l = Library::default();
@@ -1400,6 +1595,41 @@ mod tests {
         assert_eq!(l.mods["x"].len(), 2);
         // Written back as it was, for the launcher that does know it.
         assert_eq!(serde_json::to_value(&l).unwrap()["mods"]["x"][0]["loader"]["names"][0], "cars");
+    }
+
+    /// A game updated the way Android's install does it: the new release, on top of the choices.
+    fn updated(had: &Installed) -> Installed {
+        Installed { id: had.id.clone(), tag: "v2".into(), ..had.choices() }
+    }
+
+    #[test]
+    fn a_game_with_cloud_saves_off_keeps_them_off_through_an_update() {
+        let every_game_on = serde_json::json!({ "cloud_all": true });
+        let off = Installed { id: "x".into(), tag: "v1".into(), cloud: Some(false), ..Default::default() };
+        assert!(!updated(&off).cloud_on(&every_game_on));
+        let not_asked = Installed { cloud: None, ..off };
+        assert!(updated(&not_asked).cloud_on(&every_game_on), "still goes by Settings");
+    }
+
+    #[test]
+    fn an_update_keeps_the_players_time_pictures_and_switches() {
+        let had = Installed {
+            id: "x".into(), tag: "v1".into(), played_secs: 60, last_played: 100, sessions: vec![[40, 60]], auto_update: true,
+            cover_file: Some("covers/x.png".into()), save_place: Some("/saves/x".into()), more_save_places: vec!["/saves/y".into()], ..Default::default()
+        };
+        let g = updated(&had);
+        assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (60, 100, &[[40, 60]][..]));
+        assert_eq!((g.cover_file, g.auto_update), (had.cover_file, true));
+        assert_eq!((g.save_place, g.more_save_places), (had.save_place, had.more_save_places));
+    }
+
+    #[test]
+    fn nothing_of_the_old_release_is_a_choice() {
+        let had = Installed {
+            tag: "v1".into(), version: "1".into(), sha256: "aa".into(), verified: true, pinned: true, prev_tag: "v0".into(), files: vec!["game".into()],
+            exe: Some("game".into()), set_up: "v1".into(), release_file: Some(serde_json::json!({ "format": 1 })), ..Default::default()
+        };
+        assert_eq!(serde_json::to_value(had.choices()).unwrap(), serde_json::to_value(Installed::default()).unwrap());
     }
 
     #[test]
@@ -1489,7 +1719,7 @@ mod tests {
     }
 
     fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
-        crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false }
+        crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false, game: None }
     }
 
     #[test]
@@ -1566,6 +1796,15 @@ mod tests {
         l.move_shortcut_records("old", "new");
         assert_eq!(l.take_shortcuts("new").len(), 2);
         assert!(l.shortcuts.is_empty());
+    }
+
+    #[test]
+    fn the_players_copies_in_a_library_are_never_one_games_folder() {
+        let libs = [PathBuf::from("/games/library")];
+        assert!(super::shared_folder(Path::new("/games/library/Game Copies"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/library/cavequest"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/library/Game Copies/cavequest"), &libs));
+        assert!(!super::shared_folder(Path::new("/games/other/Game Copies"), &libs));
     }
 
     #[test]
@@ -1700,6 +1939,28 @@ mod tests {
         std::fs::write(d.join("library.json"), b"{broken").unwrap();
         assert!(Library::load(&d).installed.is_empty());
         assert!(d.join("library.broken.json").is_file());
+    }
+
+    #[test]
+    fn a_copy_check_without_its_files_loads_and_counts_as_not_read() {
+        let d = std::env::temp_dir().join(format!("rl-lib-old-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let copy = d.join("game.iso");
+        std::fs::write(&copy, b"disc bytes").unwrap();
+        let read = CheckFile::stamp(&copy).unwrap();
+        let saved = serde_json::json!({ "format": crate::library_convert::FORMAT, "installed": { "z": {
+            "id": "z", "name": "Z", "tag": "v1", "path": d.join("Z"), "played_secs": 40,
+            "input_checks": { "game": { "path": read.path, "size": read.size, "modified": read.modified, "crc32": "0011aabb" } }
+        } }, "settings": { "library_dir": d, "setup_done": true } });
+        std::fs::write(d.join("library.json"), saved.to_string()).unwrap();
+
+        let l = Library::load(&d);
+        assert!(!d.join("library.broken.json").exists());
+        let z = &l.installed["z"];
+        assert_eq!((z.name.as_str(), z.tag.as_str(), z.played_secs), ("Z", "v1", 40));
+        assert_eq!(z.input_checks["game"].still(&[copy]), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A data folder with a library of one game, "z", saved the usual way.
@@ -1939,19 +2200,42 @@ mod copy_check_tests {
         std::fs::create_dir_all(&d).unwrap();
         let nup = d.join("game.nup");
         std::fs::write(&nup, b"package").unwrap();
-        let (size, modified) = CopyCheck::stamp(&nup).unwrap();
-        let check = CopyCheck { path: nup.clone(), size, modified, crc32: "e0f3ccfa".into() };
-        assert_eq!(check.still(&nup), Some("e0f3ccfa"));
+        let check = CopyCheck { files: vec![CheckFile::stamp(&nup).unwrap()], crc32: "e0f3ccfa".into() };
+        assert_eq!(check.still(&[nup.clone()]), Some("e0f3ccfa"));
         // Another file, even with the same size and time.
         let other = d.join("other.nup");
         std::fs::write(&other, b"package").unwrap();
-        assert_eq!(check.still(&other), None);
+        assert_eq!(check.still(&[other]), None);
         // The same file, changed: read again.
         std::fs::write(&nup, b"a longer package").unwrap();
-        assert_eq!(check.still(&nup), None);
+        assert_eq!(check.still(&[nup.clone()]), None);
         // Gone: nothing to go by.
         std::fs::remove_file(&nup).unwrap();
-        assert_eq!(check.still(&nup), None);
+        assert_eq!(check.still(&[nup]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_sheet_is_counted_by_its_data_tracks_not_by_the_cue() {
+        // A .cue is checked through its data tracks: those are the files it remembers, so an
+        // identical .cue in another folder doesn't bring its different track along.
+        let d = std::env::temp_dir().join(format!("rl-copy-check-sheet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let cue = d.join("game.cue");
+        let track = d.join("game (Track 1).bin");
+        std::fs::write(&cue, "FILE \"game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n").unwrap();
+        std::fs::write(&track, b"disc bytes").unwrap();
+        let check = CopyCheck { files: vec![CheckFile::stamp(&track).unwrap()], crc32: "1234abcd".into() };
+        assert_eq!(check.still(&[track.clone()]), Some("1234abcd"));
+        // The .cue alone wasn't read.
+        assert_eq!(check.still(&[cue.clone()]), None);
+        // Not the files it read: one more, or none.
+        assert_eq!(check.still(&[track.clone(), cue]), None);
+        assert_eq!(check.still(&[]), None);
+        // The track changed: read again.
+        std::fs::write(&track, b"disc bytes, damaged").unwrap();
+        assert_eq!(check.still(&[track]), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

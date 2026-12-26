@@ -7,6 +7,7 @@
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub fn launcher_exe() -> PathBuf {
@@ -36,6 +37,10 @@ pub struct Made {
     /// while the game's files are there, even once the game has left the Library.
     #[serde(default)]
     pub direct: bool,
+    /// The game it starts through the launcher (its `--play`): the launcher's shortcuts all have
+    /// the same program. None: a direct one, or one recorded before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
 }
 
 /// A shortcut on the desktop that plays the game. `icon` is the game's program, for its icon.
@@ -57,6 +62,7 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
         Some((exe, a)) => (exe.to_path_buf(), a.iter().map(|x| quote_arg(x)).collect::<Vec<_>>().join(" ")),
         None => (launcher.clone(), with_start_args(&pre, &format!("--play {id}"))),
     };
+    let game = direct.is_none().then(|| id.to_string());
     #[cfg(windows)]
     {
         let _ = std::fs::create_dir_all(&desk);
@@ -65,7 +71,7 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
         let description = if direct.is_some() { format!("Play {name}") } else { format!("Play {name} with RecompLauncher") };
         crate::win::make_shortcut(crate::win::Shortcut { file: lnk.clone(), target: target.clone(), args, dir, icon: icon.map(Path::to_path_buf), description })
             .map_err(|e| Error::Msg(format!("Windows couldn't make the shortcut: {e}")))?;
-        Ok(vec![lnk_made(lnk, menu, target, direct.is_some())])
+        Ok(vec![lnk_made(lnk, menu, target, game)])
     }
     #[cfg(not(windows))]
     {
@@ -103,13 +109,13 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
         if let Some(apps) = &apps {
             let entry = apps.join(&file_name);
             if fs::create_dir_all(apps).is_ok() && fs::write(&entry, &body).is_ok() {
-                in_menu = Some(Made { file: entry, menu: true, target: target.clone(), direct: direct.is_some() });
+                in_menu = Some(Made { file: entry, menu: true, target: target.clone(), direct: direct.is_some(), game: game.clone() });
             }
         }
         if menu {
             return in_menu.map(|m| vec![m]).ok_or_else(|| Error::Msg("Couldn't add it to your app menu.".into()));
         }
-        let on_desktop = Made { file, menu: false, target, direct: direct.is_some() };
+        let on_desktop = Made { file, menu: false, target, direct: direct.is_some(), game };
         Ok([Some(on_desktop), in_menu].into_iter().flatten().collect())
     }
 }
@@ -143,9 +149,10 @@ pub fn remove_made(made: &[Made], files_stay: bool) -> usize {
 /// new ones are made, and found on disk, before any old one goes, so a failure leaves the player
 /// the shortcuts they had: an old one a new one was written over (the same name) is put back as
 /// it was, and the new ones go. Once all are made, an old one a new one was written over stays as
-/// the new one.
-pub fn move_made(old: &[Made], mut make: impl FnMut(bool) -> Result<Vec<Made>, Error>) -> Result<Moved, Error> {
-    let old: Vec<&Made> = old.iter().filter(|m| still_ours(m)).collect();
+/// the new one. `to`: the version they move to. A move cut short before it was recorded left its
+/// shortcut at an old one's place: that one is made again, so it gets its record.
+pub fn move_made(old: &[Made], to: &str, mut make: impl FnMut(bool) -> Result<Vec<Made>, Error>) -> Result<Moved, Error> {
+    let old: Vec<&Made> = old.iter().filter(|m| still_ours(m) || already_moved(m, to)).collect();
     let mut places: Vec<bool> = old.iter().map(|m| m.menu).collect();
     places.sort();
     places.dedup();
@@ -201,30 +208,47 @@ fn undo_made(new: &[Made], before: &[(PathBuf, Vec<u8>)]) {
     }
 }
 
-/// The shortcut at `m.file` still starts the program the launcher put in it.
+/// The shortcut at `m.file` still starts what the launcher put in it: the program, and through the
+/// launcher the same game. Two versions of a game can share a file name, and both start the launcher.
 fn still_ours(m: &Made) -> bool {
-    #[cfg(windows)]
-    {
-        crate::win::shortcut_target(&m.file).is_some_and(|t| crate::library::same_path(&t, &m.target))
-    }
-    #[cfg(not(windows))]
-    {
-        let Ok(body) = fs::read_to_string(&m.file) else { return false };
-        let exec = exec_start(&m.target);
-        // Only the main group's command: an action group ([Desktop Action ...]) can keep the old
-        // one after the entry itself was changed to start something else.
-        let mut main_group = body.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
-        main_group.any(|l| l.starts_with(&exec))
-    }
+    let Some(args) = args_of(m) else { return false };
+    m.game.is_none() || played_game(&args) == m.game.as_deref()
+}
+
+/// The shortcut at `m.file` goes through the launcher to `to` already.
+fn already_moved(m: &Made, to: &str) -> bool {
+    args_of(m).is_some_and(|args| played_game(&args) == Some(to))
+}
+
+/// The arguments the shortcut at `m.file` starts `m.target` with. None: it starts something else.
+#[cfg(windows)]
+fn args_of(m: &Made) -> Option<String> {
+    let (target, args) = crate::win::shortcut_start(&m.file)?;
+    crate::library::same_path(&target, &m.target).then_some(args)
+}
+
+#[cfg(not(windows))]
+fn args_of(m: &Made) -> Option<String> {
+    let body = fs::read_to_string(&m.file).ok()?;
+    let exec = exec_start(&m.target);
+    // Only the main group's command: an action group ([Desktop Action ...]) can keep the old
+    // one after the entry itself was changed to start something else.
+    let mut main_group = body.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
+    main_group.find_map(|l| l.strip_prefix(&exec)).map(str::to_string)
+}
+
+/// The game a shortcut's arguments ask the launcher for.
+fn played_game(args: &str) -> Option<&str> {
+    args.split_whitespace().skip_while(|a| *a != "--play").nth(1)
 }
 
 /// What's kept of a .lnk the launcher just made. Its target as Windows wrote it in, read back:
 /// a path with a short 8.3 name in it (C:\Users\RUNNER~1) is written long, and reading it back
 /// at uninstall has to match.
 #[cfg(windows)]
-fn lnk_made(file: PathBuf, menu: bool, target: PathBuf, direct: bool) -> Made {
+fn lnk_made(file: PathBuf, menu: bool, target: PathBuf, game: Option<String>) -> Made {
     let target = crate::win::shortcut_target(&file).unwrap_or(target);
-    Made { file, menu, target, direct }
+    Made { file, menu, target, direct: game.is_none(), game }
 }
 
 /// The same shortcut file: on Windows, `Game.lnk` and `game.lnk` are one file.
@@ -454,7 +478,17 @@ pub fn steam_users(steam: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests say themselves whether Steam is open: it may really be, on the PC they run on.
+    pub static STEAM_OPEN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 pub fn steam_running() -> bool {
+    #[cfg(test)]
+    if let Some(open) = STEAM_OPEN.with(|c| c.get()) {
+        return open;
+    }
     #[cfg(windows)]
     {
         crate::win::is_running("steam.exe")
@@ -523,8 +557,7 @@ fn steam_exe(steam: &Path) -> PathBuf {
 pub fn cant_restart_steam() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
-        let gaming_mode = std::env::var("XDG_CURRENT_DESKTOP").map(|d| d.eq_ignore_ascii_case("gamescope")).unwrap_or(false) || std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some() && std::env::var_os("SteamDeck").is_some();
-        if gaming_mode {
+        if crate::sysenv::gaming_mode() {
             return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.");
         }
         if started_by_steam() {
@@ -676,7 +709,9 @@ pub async fn close_steam(steam: &Path) -> Result<(), Error> {
     Err(Error::Msg("Steam didn't close. Close it yourself, then try again.".into()))
 }
 
-pub fn start_steam(steam: &Path) {
+/// Starts Steam, and waits until it counts as open: whoever waits for a turn at its files looks at that
+/// next (steam_sync::Busy), and in the Flatpak it takes Steam some seconds.
+pub async fn start_steam(steam: &Path) {
     #[cfg(windows)]
     {
         let mut c = std::process::Command::new(steam_exe(steam));
@@ -689,6 +724,17 @@ pub fn start_steam(steam: &Path) {
     }
     #[cfg(not(windows))]
     spawn_steam(steam, &[], "steam://open/main");
+    until_steam_is_open().await;
+}
+
+/// Not for good: Steam may not start at all.
+pub async fn until_steam_is_open() {
+    for _ in 0..60 {
+        if steam_running() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
 }
 
 /// The AppImage a game's launch script starts, when Steam starts games through one.
@@ -903,6 +949,40 @@ pub fn is_handheld(cpu: &str) -> bool {
     is_steam_deck() || c.contains("custom apu 0405") || c.contains("custom apu 0932") || c.contains(" z1") || c.contains(" z2")
 }
 
+/// A file of Steam's: None when this account has none yet. One that's there but can't be read (another
+/// program holds it, its drive stopped answering) is an error, never "none": written then, it would
+/// hold only what the launcher adds, and everything the player had in it would be gone.
+pub fn steam_file(file: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match fs::read(file) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Write a file of Steam's through a temporary copy beside it, on the disk before it takes the file's
+/// place: Steam never finds half of one, and the old one stays when the writing breaks off. One
+/// writer at a time (steam_sync::Busy): two would write into the same copy.
+pub fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = file.with_extension("recomplauncher-tmp");
+    // Who may read it stays as it was.
+    let allowed = fs::metadata(file).ok().map(|m| m.permissions());
+    let made = write_new(&tmp, bytes, allowed).and_then(|_| fs::rename(&tmp, file));
+    if made.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    made
+}
+
+fn write_new(file: &Path, bytes: &[u8], allowed: Option<fs::Permissions>) -> std::io::Result<()> {
+    let mut out = fs::File::create(file)?;
+    out.write_all(bytes)?;
+    if let Some(p) = allowed {
+        out.set_permissions(p)?;
+    }
+    out.sync_all()
+}
+
 fn write_entry(steam: &Path, name: &str, launch: &str, icon: &str, art: &[(&str, Vec<u8>, &str)]) -> Result<usize, Error> {
     write_entry_with(steam, name, start_command(), launch, icon, art)
 }
@@ -922,17 +1002,17 @@ fn write_entry_with(steam: &Path, name: &str, start: (PathBuf, Vec<String>), lau
         let cfg = u.join("config");
         fs::create_dir_all(&cfg)?;
         let file = cfg.join("shortcuts.vdf");
-        let old = fs::read(&file).ok();
+        // One that can't be read, or with something in it the launcher can't: leave the player's
+        // shortcuts alone rather than write a file with only this game in it.
+        let Ok(old) = steam_file(&file) else { continue };
         if let Some(o) = &old {
-            // Something in it the launcher can't read: leave the player's shortcuts alone rather
-            // than write a file with only this game in it.
             if !o.is_empty() && parse_vdf(o).is_none() {
                 continue;
             }
             keep_backup(&cfg, o);
         }
         let (bytes, app_id) = add_shortcut(old.as_deref(), name, &exe_s, &dir, launch, icon);
-        fs::write(&file, bytes)?;
+        write_whole(&file, &bytes)?;
         save_art(&cfg, app_id, art)?;
         done += 1;
     }
@@ -946,7 +1026,7 @@ fn write_entry_with(steam: &Path, name: &str, start: (PathBuf, Vec<String>), lau
 pub fn keep_backup(cfg: &Path, old: &[u8]) {
     let backup = cfg.join("shortcuts.vdf.recomplauncher-backup");
     if !backup.exists() {
-        let _ = fs::write(backup, old);
+        let _ = write_whole(&backup, old);
     }
 }
 
@@ -984,23 +1064,141 @@ pub fn remove_art(cfg: &Path, app_id: u32) {
 /// `desktop_shortcut` writes one, for tests.
 #[cfg(test)]
 pub(crate) fn write_for_test(stem: &Path, target: &Path, direct: bool) -> Made {
+    write_game_for_test(stem, target, (!direct).then_some("test"))
+}
+
+/// The same, through the launcher to `game`. None: a direct one.
+#[cfg(test)]
+fn write_game_for_test(stem: &Path, target: &Path, game: Option<&str>) -> Made {
+    let args = game.map(|g| format!("--play {g}")).unwrap_or_default();
+    let game = game.map(str::to_string);
     #[cfg(windows)]
     {
         let file = stem.with_extension("lnk");
-        let s = crate::win::Shortcut { file: file.clone(), target: target.to_path_buf(), args: String::new(), dir: PathBuf::new(), icon: None, description: "Test".into() };
+        let s = crate::win::Shortcut { file: file.clone(), target: target.to_path_buf(), args, dir: PathBuf::new(), icon: None, description: "Test".into() };
         crate::win::make_shortcut(s).unwrap();
-        lnk_made(file, false, target.to_path_buf(), direct)
+        lnk_made(file, false, target.to_path_buf(), game)
     }
     #[cfg(not(windows))]
     {
         let file = stem.with_extension("desktop");
-        fs::write(&file, format!("[Desktop Entry]\nType=Application\n{} --play test\n", exec_start(target))).unwrap();
-        Made { file, menu: false, target: target.to_path_buf(), direct }
+        fs::write(&file, format!("[Desktop Entry]\nType=Application\n{} {args}\n", exec_start(target))).unwrap();
+        Made { file, menu: false, target: target.to_path_buf(), direct: game.is_none(), game }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Steam folder where these accounts have signed in, with nothing in their lists.
+    fn steam_with(name: &str, accounts: &[&str]) -> PathBuf {
+        let d = shortcut_dir(name);
+        for a in accounts {
+            fs::create_dir_all(d.join("userdata").join(a).join("config")).unwrap();
+        }
+        d
+    }
+
+    fn list_of(steam: &Path, account: &str) -> PathBuf {
+        steam.join("userdata").join(account).join("config/shortcuts.vdf")
+    }
+
+    fn add_hopper(steam: &Path) -> Result<usize, Error> {
+        write_entry_with(steam, "Hopper", (PathBuf::from("/opt/recomplauncher"), vec![]), "--play hopper", "", &[])
+    }
+
+    fn names_in(file: &Path) -> Vec<String> {
+        let text = String::from_utf8_lossy(&fs::read(file).unwrap()).to_string();
+        ["Skyracer", "Hopper"].iter().filter(|n| text.contains(**n)).map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn a_steam_list_that_cant_be_read_is_not_taken_for_an_empty_one() {
+        let d = steam_with("unreadable", &["11"]);
+        // A folder where the list should be: reading it fails, and it's there.
+        fs::create_dir_all(list_of(&d, "11")).unwrap();
+        assert!(steam_file(&list_of(&d, "11")).is_err());
+        let said = add_hopper(&d).unwrap_err().to_string();
+        assert!(said.starts_with("Steam's list of non-Steam games has something in it the launcher can't read"), "{said}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_steam_list_the_launcher_may_not_read_keeps_the_players_games() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = steam_with("not-allowed", &["11", "22"]);
+        let file = list_of(&d, "11");
+        let had = add_shortcut(None, "Skyracer", "/opt/skyracer", "/opt", "", "").0;
+        fs::write(&file, &had).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o200)).unwrap();
+        // The administrator reads every file, so there is nothing to see there.
+        if fs::read(&file).is_err() {
+            assert_eq!(add_hopper(&d).unwrap(), 1, "the other account still gets it");
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(fs::read(&file).unwrap(), had);
+            assert_eq!(names_in(&list_of(&d, "22")), ["Hopper"]);
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_account_with_no_steam_list_yet_gets_one() {
+        let d = steam_with("first", &["11"]);
+        assert_eq!(add_hopper(&d).unwrap(), 1);
+        assert_eq!(names_in(&list_of(&d, "11")), ["Hopper"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_added_to_steam_goes_beside_the_ones_there() {
+        let d = steam_with("beside", &["11"]);
+        let file = list_of(&d, "11");
+        fs::write(&file, add_shortcut(None, "Skyracer", "/opt/skyracer", "/opt", "", "").0).unwrap();
+        add_hopper(&d).unwrap();
+        assert_eq!(names_in(&file), ["Skyracer", "Hopper"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn steams_list_is_swapped_whole_never_written_in_place() {
+        let d = steam_with("whole", &["11"]);
+        let file = list_of(&d, "11");
+        let had = add_shortcut(None, "Skyracer", "/opt/skyracer", "/opt", "", "").0;
+        fs::write(&file, &had).unwrap();
+        // A second name for the same file: written in place, it would change under this one too.
+        let same = d.join("same.vdf");
+        fs::hard_link(&file, &same).unwrap();
+        add_hopper(&d).unwrap();
+        assert_eq!(fs::read(&same).unwrap(), had);
+        let left = fs::read_dir(file.parent().unwrap()).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "recomplauncher-tmp")).count();
+        assert_eq!(left, 0);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_write_that_breaks_off_leaves_the_file_and_nothing_beside_it() {
+        let d = shortcut_dir("breaks-off");
+        // A folder with something in it can't be replaced by a file.
+        fs::create_dir_all(d.join("list.vdf/kept")).unwrap();
+        assert!(write_whole(&d.join("list.vdf"), b"new").is_err());
+        assert!(d.join("list.vdf/kept").is_dir());
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_written_whole_stays_as_private_as_it_was() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = shortcut_dir("private");
+        let file = d.join("list.vdf");
+        fs::write(&file, b"old").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        write_whole(&file, b"new").unwrap();
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     fn shortcut_dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rl-shortcuts-{name}-{}", std::process::id()));
@@ -1024,7 +1222,7 @@ mod tests {
     #[test]
     fn a_shortcut_already_gone_is_no_trouble() {
         let d = shortcut_dir("gone");
-        let missing = Made { file: d.join("Nothing.desktop"), menu: false, target: d.join("recomplauncher"), direct: false };
+        let missing = Made { file: d.join("Nothing.desktop"), menu: false, target: d.join("recomplauncher"), direct: false, game: None };
         assert_eq!(remove_made(&[missing], false), 0);
         let _ = fs::remove_dir_all(&d);
     }
@@ -1037,6 +1235,49 @@ mod tests {
         write_for_test(&d.join("Hookshot"), &d.join("Other/other"), false);
         assert_eq!(remove_made(std::slice::from_ref(&ours), false), 0);
         assert!(ours.file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_one_version_keeps_the_others_shortcut_of_the_same_name() {
+        // Switch Completely wrote the new version's over the old one's and was cut short before it
+        // recorded it.
+        let d = shortcut_dir("same-name");
+        let old = write_game_for_test(&d.join("Zelda"), &d.join("recomplauncher"), Some("hookshot"));
+        write_game_for_test(&d.join("Zelda"), &d.join("recomplauncher"), Some("longshot"));
+        assert_eq!(remove_made(std::slice::from_ref(&old), false), 0);
+        assert!(old.file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_move_leaves_another_games_shortcut_of_the_same_name() {
+        let d = shortcut_dir("move-other");
+        let old = write_game_for_test(&d.join("Zelda"), &d.join("recomplauncher"), Some("hookshot"));
+        write_game_for_test(&d.join("Zelda"), &d.join("recomplauncher"), Some("other"));
+        let moved = move_made(&[old], "longshot", |_| panic!("made one")).unwrap();
+        assert!(moved.new.is_empty());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_move_cut_short_is_finished_the_next_time() {
+        let d = shortcut_dir("move-again");
+        let old = write_game_for_test(&d.join("Zelda"), &d.join("recomplauncher"), Some("hookshot"));
+        let make = |_| Ok(vec![write_game_for_test(&d.join("Zelda"), &d.join("recomplauncher"), Some("longshot"))]);
+        make(false).unwrap();
+        let moved = move_made(&[old], "longshot", make).unwrap();
+        assert_eq!(moved.new[0].game.as_deref(), Some("longshot"));
+        assert!(moved.new[0].file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_shortcut_recorded_without_its_game_is_known_by_its_program() {
+        let d = shortcut_dir("old-record");
+        let mut ours = write_for_test(&d.join("Hookshot"), &d.join("recomplauncher"), false);
+        ours.game = None;
+        assert_eq!(remove_made(std::slice::from_ref(&ours), false), 1);
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -1091,7 +1332,7 @@ mod tests {
         let d = shortcut_dir("move");
         let old = vec![ours_at(&d, "Hookshot", false), ours_at(&d, "Hookshot menu", true)];
         let mut asked = vec![];
-        let new = move_made(&old, |menu| {
+        let new = move_made(&old, "new", |menu| {
             // Both old ones are still there while each new one is made.
             assert!(old.iter().all(|m| m.file.is_file()));
             asked.push(menu);
@@ -1110,7 +1351,7 @@ mod tests {
     fn moving_shortcuts_keeps_the_old_ones_when_a_new_one_cant_be_made() {
         let d = shortcut_dir("move-fails");
         let old = vec![ours_at(&d, "Hookshot", false)];
-        let r = move_made(&old, |_| Err(Error::Msg("Couldn't find your desktop folder.".into())));
+        let r = move_made(&old, "new", |_| Err(Error::Msg("Couldn't find your desktop folder.".into())));
         assert!(r.is_err());
         assert!(old[0].file.is_file());
         let _ = fs::remove_dir_all(&d);
@@ -1120,8 +1361,8 @@ mod tests {
     fn moving_shortcuts_keeps_the_old_ones_when_a_new_one_isnt_on_disk() {
         let d = shortcut_dir("move-missing");
         let old = vec![ours_at(&d, "Hookshot", false)];
-        let ghost = Made { file: d.join("Longshot.desktop"), menu: false, target: d.join("recomplauncher"), direct: false };
-        let r = move_made(&old, |_| Ok(vec![ghost.clone()]));
+        let ghost = Made { file: d.join("Longshot.desktop"), menu: false, target: d.join("recomplauncher"), direct: false, game: None };
+        let r = move_made(&old, "new", |_| Ok(vec![ghost.clone()]));
         assert!(r.is_err());
         assert!(old[0].file.is_file());
         let _ = fs::remove_dir_all(&d);
@@ -1133,7 +1374,7 @@ mod tests {
         let d = shortcut_dir("move-undo");
         let old = vec![ours_at(&d, "Ocarina of Time", false), ours_at(&d, "Ocarina of Time menu", true)];
         let was = fs::read(&old[0].file).unwrap();
-        let r = move_made(&old, |menu| {
+        let r = move_made(&old, "new", |menu| {
             if menu {
                 return Err(Error::Msg("Couldn't add it to your app menu.".into()));
             }
@@ -1150,7 +1391,7 @@ mod tests {
         let d = shortcut_dir("move-undo-new");
         let old = vec![ours_at(&d, "Hookshot", false), ours_at(&d, "Hookshot menu", true)];
         let first = d.join("Longshot");
-        let r = move_made(&old, |menu| {
+        let r = move_made(&old, "new", |menu| {
             if menu {
                 return Err(Error::Msg("Couldn't add it to your app menu.".into()));
             }
@@ -1169,7 +1410,7 @@ mod tests {
         fs::create_dir_all(&held).unwrap();
         let old = vec![ours_at(&held, "Hookshot", false)];
         let lock = Held::on(&old[0].file);
-        let r = move_made(&old, |_| Ok(vec![ours_at(&d, "Longshot", false)]));
+        let r = move_made(&old, "new", |_| Ok(vec![ours_at(&d, "Longshot", false)]));
         drop(lock);
         let moved = r.unwrap();
         assert_eq!(moved.new.len(), 1);
@@ -1218,7 +1459,7 @@ mod tests {
         // Show Game Names on: both versions' shortcuts are called after the game.
         let d = shortcut_dir("move-same");
         let old = vec![ours_at(&d, "Ocarina of Time", false)];
-        let new = move_made(&old, |_| Ok(vec![ours_at(&d, "Ocarina of Time", false)])).unwrap().new;
+        let new = move_made(&old, "new", |_| Ok(vec![ours_at(&d, "Ocarina of Time", false)])).unwrap().new;
         assert_eq!(new.len(), 1);
         assert!(new[0].file.is_file());
         let _ = fs::remove_dir_all(&d);
@@ -1229,12 +1470,12 @@ mod tests {
         let d = shortcut_dir("move-not-ours");
         let ours = ours_at(&d, "Hookshot", false);
         // The player deleted the menu one, and someone else wrote over the place of another.
-        let deleted = Made { file: d.join("Hookshot menu.desktop"), menu: true, target: d.join("recomplauncher"), direct: false };
+        let deleted = Made { file: d.join("Hookshot menu.desktop"), menu: true, target: d.join("recomplauncher"), direct: false, game: None };
         let mut replaced = ours_at(&d, "Hookshot copy", false);
         write_for_test(&d.join("Hookshot copy"), &d.join("Other/other"), false);
         replaced.menu = true;
         let mut asked = vec![];
-        move_made(&[ours, deleted, replaced.clone()], |menu| {
+        move_made(&[ours, deleted, replaced.clone()], "new", |menu| {
             asked.push(menu);
             Ok(vec![ours_at(&d, "Longshot", menu)])
         })

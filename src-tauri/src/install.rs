@@ -336,7 +336,7 @@ async fn connect_failure(name: &str, src: &str, e: reqwest::Error) -> Error {
     let hop = crate::net::failed_hop(src).await.filter(|h| h.is_connect() || h.is_timeout());
     let e = hop.unwrap_or(e);
     let host = e.url().and_then(|u| u.host_str()).unwrap_or("its server").to_string();
-    let what = if crate::net::tls_failed(&e) { "no secure connection to" } else { "couldn't connect to" };
+    let what = if crate::net::tls_failed(&e) || crate::net::handshake_cut(&e) { "no secure connection to" } else { "couldn't connect to" };
     crate::trail::note(format!("{name}: {what} {host} ({})", crate::net::cause(&e)));
     e.into()
 }
@@ -785,15 +785,19 @@ fn merge_into(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A release file's name as names are compared: case doesn't tell files apart on Windows and Mac, so
+/// a file only renamed in case is still the same one.
+fn fold(p: &Path) -> String {
+    p.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
 /// For an update: the files the previous release put in the game's folder that this release no
 /// longer has, for the update to take away with the rest of the old release (see `swap`). Left
 /// behind, a source file or library an old version had can break a build or load in place of the
 /// new one (DKB Recomp 0.2.0's runtime/gfx_present.c broke 0.3.0's link with duplicate symbols). A
 /// file changed since that install (settings the game rewrote, a file the player edited) and
-/// `keep` (the program the player starts) stay.
+/// `keep` (the program the player picked) stay.
 pub fn dropped(target: &Path, old: &[PathBuf], new: &[PathBuf], installed_at: u64, keep: Option<&Path>) -> Vec<PathBuf> {
-    // Case doesn't tell files apart on Windows and Mac: a file only renamed in case is still there.
-    let fold = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
     let still_shipped: std::collections::HashSet<String> = new.iter().map(|p| fold(p)).collect();
     let kept = keep.map(fold);
     let mut gone = vec![];
@@ -823,7 +827,9 @@ pub fn dropped(target: &Path, old: &[PathBuf], new: &[PathBuf], installed_at: u6
 /// in: one the update takes away is gone. `picked`: the player chose it, so it stays while it's there.
 pub fn kept_exe(exe: Option<PathBuf>, game: &Path, os: &str, dropped: &[PathBuf], picked: bool, names: &[&str]) -> Option<PathBuf> {
     let exe = exe?;
-    if !game.join(&exe).is_file() || dropped.contains(&exe) {
+    // Without case, as `dropped` compares: the saved name can be game.exe where the release says Game.exe.
+    let taken_away = dropped.iter().any(|d| fold(d) == fold(&exe));
+    if taken_away || !game.join(&exe).is_file() {
         return None;
     }
     if picked {
@@ -1062,6 +1068,10 @@ fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Er
     if matches!(k, "7z" | "rar") {
         mark_mac_programs(staging);
     }
+    #[cfg(target_os = "linux")]
+    if matches!(k, "zip" | "7z" | "rar") {
+        mark_linux_programs(staging);
+    }
     let from = if strip_top { root(staging) } else { staging.to_path_buf() };
     #[cfg(target_os = "macos")]
     let from = if strip_top { unwrap_mac_zip(from, staging)? } else { from };
@@ -1254,6 +1264,41 @@ fn mark_mac_programs(dir: &Path) {
     }
 }
 
+/// Mark the Linux programs and start scripts under `dir` as runnable when nothing there is: a zip
+/// made on Windows, a .7z and a .rar don't say which files are, and a program that isn't is never
+/// found. An archive that says it for any file is taken at its word.
+#[cfg(all(unix, any(test, target_os = "linux")))]
+fn mark_linux_programs(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut files = vec![];
+    list(dir, dir, &mut files);
+    let files: Vec<PathBuf> = files.iter().map(|f| dir.join(f)).filter(|p| !p.is_symlink()).collect();
+    let runnable = |p: &PathBuf| fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+    if files.iter().any(runnable) {
+        return;
+    }
+    for p in files.iter().filter(|p| starts_on_linux(p)) {
+        let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
+    }
+}
+
+/// Whether what's in a file says Linux can start it: a program for this PC's processor, or a script
+/// that names what runs it. A library reads like a program, and goes by its name.
+#[cfg(all(unix, any(test, target_os = "linux")))]
+fn starts_on_linux(p: &Path) -> bool {
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+    if name.ends_with(".so") || name.contains(".so.") {
+        return false;
+    }
+    let here = if crate::assets::arch_now() == "arm64" { "arm64" } else { "x64" };
+    if let Some(built_for) = crate::proton::elf_arch(p) {
+        return built_for == here;
+    }
+    let mut head = [0u8; 2];
+    let read = fs::File::open(p).and_then(|mut f| io::Read::read_exact(&mut f, &mut head));
+    read.is_ok() && &head == b"#!"
+}
+
 /// A Mac download that is really a ZIP of the game: the one ZIP in the folder, with no application
 /// or program beside it (a readme or a ROM may be). Unpacked in place, up to three layers deep.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -1349,15 +1394,19 @@ const QUICK_WORDS: [&str; 3] = ["play", "quick", "direct"];
 
 /// The version of find_exe's rules. Raise it when they pick better, and installs picked by older
 /// rules get looked at again on their next Play (repick::look_again).
-pub const EXE_RULES: u8 = 22;
+pub const EXE_RULES: u8 = 23;
+/// Rules newer than these only find programs these missed (23: a Linux one with a dot in its name).
+/// A game these found a program for keeps it, so one that works is never traded for a new find.
+/// Raise it too when newer rules choose better between the programs that were already found.
+pub const RULES_THAT_CHOOSE: u8 = 22;
 
 /// Words in the name of a program that comes with a game but is one of its tools: a translator,
 /// shader builder, compiler, patcher or dedicated server (xcx_xlate, ultrs-shaders, xbe_recomp,
 /// build_deps.sh, ttt2-server). A release's files are told apart by them too (assets::tool_build).
-pub(crate) const TOOL_WORDS: [&str; 29] = ["config", "configure", "settings", "setting", "options", "xlate", "translate", "translator", "shader", "shaders", "compiler", "compile", "deps", "patcher", "patch", "extractor", "extract", "converter", "convert", "dumper", "packer", "unpacker", "server", "dedicated", "benchmark", "configurator", "devtool", "bktr", "keygen"];
+pub(crate) const TOOL_WORDS: [&str; 30] = ["config", "configure", "settings", "setting", "options", "xlate", "translate", "translator", "shader", "shaders", "compiler", "compile", "deps", "patcher", "patch", "extractor", "extract", "converter", "convert", "dumper", "packer", "unpacker", "server", "dedicated", "relay", "benchmark", "configurator", "devtool", "bktr", "keygen"];
 /// Programs that build or unpack things, by their whole name: a release that builds the game on
 /// the player's PC brings these along (bin/ninja.exe), and none of them is ever the game.
-const BUILD_TOOLS: [&str; 66] = [
+const BUILD_TOOLS: [&str; 67] = [
     "ninja", "cmake", "ctest", "cpack", "make", "mingw32-make", "nmake", "msbuild", "meson", "clang", "clang-cl", "clang++", "gcc", "g++", "cc", "c++",
     "tcc", "zig", "sccache", "ccache", "goalc",
     "ld", "lld", "lld-link", "ld.lld", "llvm-ar", "llvm-objcopy", "ar", "as", "nasm", "yasm", "rustc", "cargo", "python", "python3", "pythonw", "py",
@@ -1366,6 +1415,8 @@ const BUILD_TOOLS: [&str; 66] = [
     "chd2gdi", "gdi2chd", "chdman", "maxcso", "extract-xiso", "xdvdfs", "hactool", "nsz",
     // Recompilers a release brings to build the game from the player's copy.
     "nxlift", "xbe_recomp", "xenonrecomp", "xenonanalyse", "n64recomp", "ps2recomp", "ffmpeg", "ffprobe", "ffplay",
+    // Beside every .NET game that brings its own runtime: it writes the file about a crash.
+    "createdump",
 ];
 /// Folders a release keeps its tools, or leftovers from building, in.
 /// "Tools" in other languages too: ferramentas (Portuguese), herramientas (Spanish), outils
@@ -1404,13 +1455,22 @@ pub fn tool_word(t: &str) -> bool {
     TOOL_WORDS.contains(&t) || t == "tool" || t == "tools" || t.ends_with("bktr") || (t.len() > 4 && (t.ends_with("tool") || t.ends_with("tools")))
 }
 
+/// A program's name without the ending that says it's a program. A Linux or Mac one needs none, so
+/// what comes after a dot there is part of its name: Harbor.Updater is an updater, not Harbor.
+fn program_name(p: &Path) -> &str {
+    const ENDINGS: [&str; 12] = ["exe", "msi", "bat", "cmd", "ps1", "sh", "bash", "command", "bin", "appimage", "x86_64", "app"];
+    let ending = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let name = if ENDINGS.contains(&ending.as_str()) { p.file_stem() } else { p.file_name() };
+    name.and_then(|n| n.to_str()).unwrap_or("")
+}
+
 pub fn looks_like_tool(rel: &Path, names: &[&str]) -> bool {
-    let low = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+    let stem = program_name(rel);
+    let low = stem.to_lowercase();
     if RUNTIME_INSTALLERS.iter().any(|r| low.starts_with(r)) || downloaded_copy(&low) {
         return true;
     }
     let want: Vec<String> = names.iter().flat_map(|n| tokens(n)).collect();
-    let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("");
     // A build tool by its whole name (ninja.exe, cmake, python3.exe).
     let whole = rel.file_name().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
     let whole = whole.strip_suffix(".exe").unwrap_or(&whole);
@@ -1491,6 +1551,34 @@ pub fn is_script(p: &Path) -> bool {
     n.ends_with(".bat") || n.ends_with(".cmd")
 }
 
+/// Whether a name's words say it's something else of the game's: an uninstaller, an updater, a crash
+/// handler. `want`: the words of the game's own names, which don't count: Crash Team Racing isn't a
+/// crash handler.
+fn not_the_game(t: &[String], want: &[String]) -> bool {
+    t.iter().any(|x| !want.contains(x) && NOT_THE_GAME.iter().any(|n| x == n || (n.len() >= 5 && x.starts_with(n))))
+}
+
+/// Whether a script's name says it starts the game ("Play", "run"), and not a debug run or a build.
+/// `own`: words of the game's own names, which don't say that: "Play Test Drive" isn't a test run.
+fn named_to_start(t: &[String], own: &[String]) -> bool {
+    let not_a_launch = t.iter().any(|x| !own.contains(x) && NOT_A_LAUNCH.contains(&x.as_str()));
+    t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str())) && !not_a_launch
+}
+
+/// Words of a script that cleans something up ("run_cleanup.bat"). Not among TOOL_WORDS: those also
+/// tell a release's files apart, where a word like this can be a branch's name.
+const CLEANS_UP: [&str; 2] = ["cleanup", "cleaner"];
+
+/// A Windows script the player can start the game with ("PLAY.bat"), for the lists they pick a
+/// program from: named to start it, by find_exe's own words, so the ones that install, build or
+/// update something stay out. `rel`: from the game's folder.
+pub fn is_start_script(rel: &Path, name: &str) -> bool {
+    let t = tokens(rel.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+    let want = tokens(name);
+    let cleans_up = t.iter().any(|x| CLEANS_UP.contains(&x.as_str()) && !want.contains(x));
+    is_script(rel) && !mac_metadata(rel) && named_to_start(&t, &want) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, &[name])
+}
+
 /// A Linux start script ("run.sh", "launcher.sh", "Play.sh"): the release's own way in, which sets
 /// what the program needs before starting it (DOTNET_ROOT for a .NET app, LD_LIBRARY_PATH, ...).
 fn is_linux_script(p: &Path) -> bool {
@@ -1539,7 +1627,7 @@ pub fn find_installer(dir: &Path) -> Option<PathBuf> {
 
 /// An installer's file: a Windows Installer package, or a program (a Windows one too, on Linux)
 /// named like a setup that isn't a runtime's installer or an uninstaller.
-fn is_installer_file(p: &Path) -> bool {
+pub fn is_installer_file(p: &Path) -> bool {
     if mac_metadata(p) {
         return false;
     }
@@ -1547,7 +1635,7 @@ fn is_installer_file(p: &Path) -> bool {
         return true;
     }
     let program = is_program(p, "windows") || is_program(p, crate::assets::os_now());
-    let t = tokens(p.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+    let t = tokens(program_name(p));
     let named_setup = t.iter().any(|x| SETUP_WORDS.contains(&x.as_str()));
     let not_ours = t.iter().any(|x| NOT_A_SETUP.iter().any(|n| x == n || x.starts_with("unins")));
     program && named_setup && !not_ours
@@ -1559,7 +1647,7 @@ pub fn looks_like_setup(p: &Path) -> bool {
     if is_msi(p) {
         return true;
     }
-    let t = tokens(p.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+    let t = tokens(program_name(p));
     t.iter().any(|x| SETUP_WORDS.contains(&x.as_str()))
 }
 
@@ -1567,6 +1655,20 @@ pub fn looks_like_setup(p: &Path) -> bool {
 /// for Windows, or into an archive it packs. It's never a program, whatever its name ends in.
 pub fn mac_metadata(p: &Path) -> bool {
     p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("._"))
+}
+
+/// Endings a Linux program's name with a dot in it never has: a library, its debug symbols, a
+/// console's program, or an old copy of the game kept beside the new one (Harbor.bak).
+#[cfg(unix)]
+const NOT_A_LINUX_PROGRAM: [&str; 8] = [".so", ".debug", ".dbg", ".elf", ".bak", ".old", ".orig", ".backup"];
+
+/// Whether a file's name has a dot in it that isn't the one before a Linux program's usual ending.
+/// It's as often a library or data as a program (Harbor.Desktop, harbor-1.2.3), so the file itself
+/// has to say what it is.
+fn dotted_linux_name(p: &Path) -> bool {
+    const USUAL: [&str; 4] = [".sh", ".bin", ".appimage", ".x86_64"];
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+    name.contains('.') && !USUAL.iter().any(|e| name.ends_with(e))
 }
 
 pub fn is_program(p: &Path, os: &str) -> bool {
@@ -1583,7 +1685,8 @@ pub fn is_program(p: &Path, os: &str) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if os != "macos" && n.contains('.') && !n.ends_with(".sh") && !n.ends_with(".bin") {
+        let dotted = os != "macos" && dotted_linux_name(p);
+        if dotted && (n.contains(".so.") || NOT_A_LINUX_PROGRAM.iter().any(|e| n.ends_with(e))) {
             return false;
         }
         if !fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false) {
@@ -1601,7 +1704,9 @@ pub fn is_program(p: &Path, os: &str) -> bool {
                 return true;
             }
         } else if let Some(a) = crate::proton::elf_arch(p) {
-            return a == here;
+            return a == here && (!dotted || crate::proton::elf_starts(p));
+        } else if dotted {
+            return false;
         }
         let mut head = [0u8; 2];
         return fs::File::open(p).and_then(|mut f| io::Read::read_exact(&mut f, &mut head)).map(|_| &head == b"#!").unwrap_or(false);
@@ -1615,7 +1720,7 @@ pub fn is_program(p: &Path, os: &str) -> bool {
 /// x86_64-w64-mingw32-clang++.exe). A word that's in the game's own names doesn't count.
 pub fn never_the_game(rel: &Path, names: &[&str]) -> bool {
     let want: Vec<String> = names.iter().flat_map(|n| tokens(n)).collect();
-    let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let stem = program_name(rel);
     looks_like_setup(rel)
         || looks_like_tool(rel, names)
         || tokens(stem).iter().any(|x| !want.contains(x) && NOT_THE_GAME.iter().any(|n| x == n || (n.len() >= 5 && x.starts_with(n))))
@@ -1722,15 +1827,13 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
                 }
                 continue;
             }
-            let windows_script = os == "windows" && is_script(&p);
+            let windows_script = os == "windows" && is_script(&p) && !mac_metadata(&p);
             if !windows_script && !is_program(&p, os) {
                 continue;
             }
-            let stem = bundle_name.as_deref().unwrap_or_else(|| p.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+            let stem = bundle_name.as_deref().unwrap_or_else(|| program_name(&p));
             let t = tokens(stem);
-            // A word that's in the game's own name doesn't count: Crash Team Racing isn't a crash
-            // handler.
-            if t.iter().any(|x| !want.contains(x) && NOT_THE_GAME.iter().any(|n| x == n || (n.len() >= 5 && x.starts_with(n)))) {
+            if not_the_game(&t, &want) {
                 continue;
             }
             // Words of the game's names in this one's name, also run together (BotWLauncher).
@@ -1744,7 +1847,7 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
             if script {
                 // A script the release starts the game with, named for it ("Launch Madden NFL
                 // 08.bat"): it passes the options the game needs, so it goes ahead of the program.
-                if !launch || t.iter().any(|x| NOT_A_LAUNCH.contains(&x.as_str())) {
+                if !named_to_start(&t, &[]) {
                     continue;
                 }
                 // A Windows launch script has to be named for the game; a Linux one doesn't:
@@ -1767,6 +1870,10 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
                 // quick-play program ("Play inFAMOUS Second Son.exe" skips the launcher it needs).
                 if named > 0 && t.iter().any(|x| x == "launcher" || x == "launch") {
                     s += 40;
+                }
+                // Of two alike, the plain name is the game: Harbor, not Harbor.Desktop.
+                if os == "linux" && dotted_linux_name(&p) {
+                    s -= 1;
                 }
                 // The old version kept beside the new one.
                 if t.iter().any(|x| OLD_WORDS.contains(&x.as_str())) {
@@ -1867,6 +1974,128 @@ mod tests {
         fs::create_dir_all(d.join("server")).unwrap();
         program(&d.join("server/start.sh"), b"#!/bin/sh\nexec ./game-server\n");
         assert_eq!(find_exe(&d, "linux", &["Game"]).unwrap(), PathBuf::from("Game"));
+    }
+
+    /// Where a made-up Linux program says how much of its code is in the file.
+    #[cfg(unix)]
+    const CODE_SIZE: usize = 96;
+
+    /// A 64-bit Linux program or library: its kind (2: loads at a fixed place, 3: anywhere) and
+    /// the loader it names, padded to `size`.
+    #[cfg(unix)]
+    fn elf(kind: u8, loader: Option<&str>, size: usize) -> Vec<u8> {
+        let mut b = vec![0u8; 176];
+        b[..6].copy_from_slice(b"\x7fELF\x02\x01");
+        b[16] = kind;
+        b[18] = if crate::assets::arch_now() == "arm64" { 0xb7 } else { 0x3e };
+        b[32] = 64;
+        b[56] = 2;
+        // Its two parts: the code (1) it starts at, with its size in the file, and the loader's
+        // name (3), right after the table.
+        b[64] = 1;
+        b[CODE_SIZE] = 176;
+        b[120] = if loader.is_some() { 3 } else { 0 };
+        b[128] = 176;
+        b.extend_from_slice(loader.unwrap_or("").as_bytes());
+        b.resize(size.max(b.len()), 0);
+        b
+    }
+
+    #[cfg(unix)]
+    const LOADER: Option<&str> = Some("/lib64/ld-linux-x86-64.so.2");
+
+    #[cfg(unix)]
+    fn runnable(p: &Path, bytes: &[u8]) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::write(p, bytes).unwrap();
+        fs::set_permissions(p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linux_program_with_a_dot_in_its_name_is_found() {
+        for name in ["Harbor.Desktop", "harbor-1.2.3", "harbor.us.rev1"] {
+            let d = tmp("linux-dot");
+            runnable(&d.join(name), &elf(3, LOADER, 200));
+            assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from(name)));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linux_program_at_a_fixed_place_can_have_a_dot_in_its_name() {
+        let d = tmp("linux-dot-fixed");
+        runnable(&d.join("harbor.x64"), &elf(2, None, 200));
+        assert!(is_program(&d.join("harbor.x64"), "linux"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn libraries_debug_files_and_data_are_not_linux_programs() {
+        let d = tmp("linux-dot-not");
+        let program = elf(3, LOADER, 200);
+        let mut other_pc = program.clone();
+        other_pc[18] = if crate::assets::arch_now() == "arm64" { 0x3e } else { 0xb7 };
+        let not = [
+            // The C library names a loader too, and a copy kept of the old program is a whole one.
+            ("libharbor.so", program.clone()), ("libc.so.6", program.clone()), ("Harbor.debug", program.clone()), ("Harbor.bak", program.clone()),
+            ("harbor.node", elf(3, None, 200)), ("harbor.syms", elf(3, Some("\0"), 200)), ("harbor.part", program[..60].to_vec()),
+            ("harbor.arm", other_pc), ("harbor.pak", vec![7u8; 200]), ("harbor.py", b"#!/usr/bin/env python3\n".to_vec()),
+        ];
+        for (name, bytes) in not {
+            runnable(&d.join(name), &bytes);
+            assert!(!is_program(&d.join(name), "linux"), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn debug_symbols_named_like_the_game_never_go_ahead_of_its_program() {
+        let d = tmp("linux-dot-symbols");
+        let mut symbols = elf(2, None, 200);
+        symbols[CODE_SIZE] = 0;
+        runnable(&d.join("Harbor.syms"), &symbols);
+        runnable(&d.join("Engine"), &elf(2, None, 200));
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Engine")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_with_a_dot_still_needs_its_run_permission() {
+        let d = tmp("linux-dot-mode");
+        fs::write(d.join("Harbor.Desktop"), elf(3, LOADER, 200)).unwrap();
+        assert!(!is_program(&d.join("Harbor.Desktop"), "linux"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_comes_after_the_dot_says_what_a_linux_program_is() {
+        let d = tmp("linux-dot-tools");
+        runnable(&d.join("Harbor.Desktop"), &elf(3, LOADER, 200));
+        for tool in ["Harbor.Updater", "Harbor.Server", "Harbor.Patcher"] {
+            runnable(&d.join(tool), &elf(3, LOADER, 90_000));
+        }
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Harbor.Desktop")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_net_runtimes_crash_helper_is_never_the_game() {
+        let d = tmp("linux-createdump");
+        runnable(&d.join("createdump"), &elf(3, LOADER, 90_000));
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), None);
+        runnable(&d.join("Lighthouse.Desktop"), &elf(3, LOADER, 200));
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Lighthouse.Desktop")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_plain_name_goes_ahead_of_one_with_a_dot() {
+        let d = tmp("linux-dot-plain");
+        for name in ["Harbor.Alpha", "Harbor", "Harbor.Desktop"] {
+            runnable(&d.join(name), &elf(3, LOADER, 200));
+        }
+        assert_eq!(find_game_exe(&d, "linux", &["Harbor"]), Some(PathBuf::from("Harbor")));
     }
 
     #[test]
@@ -2058,6 +2287,25 @@ mod tests {
     }
 
     #[test]
+    fn a_program_the_update_takes_away_is_found_again_whatever_its_case() {
+        let d = tmp("dropped-exe-case");
+        fs::write(d.join("game.exe"), b"exe").unwrap();
+        let exe = Some(PathBuf::from("game.exe"));
+        let gone = paths(&["Game.exe"]);
+        assert_eq!(kept_exe(exe, &d, "windows", &gone, false, &["Game"]), None);
+    }
+
+    #[test]
+    fn a_picked_program_the_update_takes_away_under_the_disks_spelling_is_not_kept() {
+        let d = tmp("dropped-exe-disk-case");
+        fs::create_dir_all(d.join("Contents/MacOS")).unwrap();
+        fs::write(d.join("Contents/MacOS/Engine"), b"exe").unwrap();
+        let exe = Some(PathBuf::from("Contents/MacOS/Engine"));
+        let gone = paths(&["Contents/MacOS/engine"]);
+        assert_eq!(kept_exe(exe, &d, "macos", &gone, true, &["Game"]), None);
+    }
+
+    #[test]
     fn an_update_keeps_a_file_only_renamed_in_case() {
         let d = tmp("dropped-case");
         fs::write(d.join("Engine.dll"), b"dll").unwrap();
@@ -2151,6 +2399,16 @@ mod tests {
         put(&d.join("Game-setup.exe"), 1_000_000);
         mac_metadata_beside(&d.join("Game-setup.exe"));
         assert_eq!(find_installer(&d), Some(PathBuf::from("Game-setup.exe")));
+    }
+
+    #[test]
+    fn a_macs_metadata_file_is_never_the_start_script() {
+        let d = tmp("appledouble-script");
+        put(&d.join("Play Hopper.bat"), 200);
+        mac_metadata_beside(&d.join("Play Hopper.bat"));
+        let Programs::Weighed(found) = programs(&d, "windows", &["Hopper"]) else { panic!("no programs weighed") };
+        let found: Vec<PathBuf> = found.into_iter().map(|c| c.rel).collect();
+        assert_eq!(found, [PathBuf::from("Play Hopper.bat")]);
     }
 
     #[test]
@@ -2284,6 +2542,82 @@ mod tests {
         put(&target.join(crate::swap::FOLDER).join("old/SkyRacer.exe"), 4096);
         put(&target.join("Readme.txt"), 10);
         assert_eq!(find_exe(&target, "windows", &["SkyRacer"]), None);
+    }
+
+    /// The start of a Linux program built for `machine`, a processor's number in its header.
+    #[cfg(unix)]
+    fn elf_for(machine: u8) -> Vec<u8> {
+        let mut b = vec![0u8; 64];
+        b[..4].copy_from_slice(b"\x7fELF");
+        b[18] = machine;
+        b
+    }
+
+    /// A Linux game's zip as Windows makes it: no file in it says it can run.
+    #[cfg(unix)]
+    fn linux_zip_from_windows() -> Vec<u8> {
+        let (here, other) = if crate::assets::arch_now() == "arm64" { (0xb7, 0x3e) } else { (0x3e, 0xb7) };
+        let mut z = zip_of(&[
+            ("Harbor", &elf_for(here)), ("bin/server", &elf_for(here)), ("libharbor.so.1", &elf_for(here)), ("Harbor-other-pc", &elf_for(other)),
+            ("play", b"#!/bin/sh\n./Harbor\n"), ("README", b"Harbor\n"), ("data.pak", &[7u8; 64]),
+        ]);
+        // Each file's entry in the zip's list names the system that made it: 0 is Windows.
+        for i in 0..z.len() - 5 {
+            if z[i..].starts_with(b"PK\x01\x02") {
+                z[i + 5] = 0;
+            }
+        }
+        z
+    }
+
+    /// The files under `dir` that can run.
+    #[cfg(unix)]
+    fn that_can_run(dir: &Path) -> Vec<String> {
+        use std::os::unix::fs::PermissionsExt;
+        let mut files = vec![];
+        list(dir, dir, &mut files);
+        files.retain(|f| fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111 != 0);
+        let mut names: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_programs_from_a_zip_made_on_windows_can_run() {
+        let d = tmp("linux-zip-modes");
+        fs::write(d.join("Harbor.zip"), linux_zip_from_windows()).unwrap();
+        unzip(&d.join("Harbor.zip"), &d.join("out")).unwrap();
+        mark_linux_programs(&d.join("out"));
+        assert_eq!(that_can_run(&d.join("out")), ["Harbor", "bin/server", "play"]);
+        assert_eq!(find_exe(&d.join("out"), "linux", &["Harbor"]), Some(PathBuf::from("Harbor")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_archive_that_says_which_files_run_is_taken_at_its_word() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp("linux-zip-says");
+        fs::write(d.join("Harbor"), b"#!/bin/sh\n").unwrap();
+        fs::write(d.join("example"), b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(d.join("Harbor"), fs::Permissions::from_mode(0o755)).unwrap();
+        mark_linux_programs(&d);
+        assert_eq!(that_can_run(&d), ["Harbor"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_game_installs_with_its_program_from_a_zip_or_a_7z() {
+        let d = tmp("linux-install-modes");
+        fs::write(d.join("Harbor.zip"), linux_zip_from_windows()).unwrap();
+        unzip(&d.join("Harbor.zip"), &d.join("src")).unwrap();
+        sevenz_rust::compress_to_path(d.join("src"), d.join("Harbor.7z")).unwrap();
+        for file in ["Harbor.zip", "Harbor.7z"] {
+            let game = d.join(file).with_extension("game");
+            unpack(&d.join(file), &game, &d.join("st")).unwrap();
+            assert_eq!(find_exe(&game, "linux", &["Harbor"]), Some(PathBuf::from("Harbor")), "{file}");
+            fs::remove_dir_all(&game).unwrap();
+        }
     }
 
     #[test]
@@ -2744,7 +3078,6 @@ mod tests {
         assert!(looks_like_setup(Path::new("OpenGOAL-Launcher_2.11.2_x64_en-US.msi")));
         assert!(find_game_exe(&d, "windows", &["OpenGOAL Launcher"]).is_none());
         assert_eq!(crate::assets::kind("OpenGOAL-Launcher_2.11.2_x64_en-US.msi"), Some("msi"));
-        assert_eq!(crate::assets::describe("OpenGOAL-Launcher_2.11.2_x64_en-US.msi", "windows"), "Installer");
         // The compiler that comes with it is never the game.
         sparse(&d.join("goalc.exe"), 9_000_000);
         assert!(find_game_exe(&d, "windows", &["OpenGOAL Launcher"]).is_none());

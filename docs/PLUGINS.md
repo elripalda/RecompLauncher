@@ -107,6 +107,29 @@ rl.on('progress', ({ name, phase, done, total, speed }) => { /* your rl.install.
 
 When the player says no, or something fails, the promise rejects with an `Error` whose message says why.
 
+## A mod store
+
+A plugin with a `mod-store` in `provides` gives a game's Mods tab its list (store API 1). For now the Mods tab shows only the `gamebanana` and `thunderstore` stores, which only RecompLauncher's own plugins can add; another store name installs, but no game shows it yet. The launcher opens the store's `entry` page out of sight the first time a Mods page needs it, one page per plugin for the desktop and Big Picture both. The page goes after two minutes with no question, and when the plugin is turned off, removed or updated. The page answers through `rl.store.serve`:
+
+```js
+rl.store.serve({
+  list: async ({ game, sort, page, q }) => ({ mods: [row], total }), // one page; sort is 'popular', 'new' or 'liked'
+  all: async ({ game }) => ({ mods: [row] }),                        // every mod of the game, for All Stores
+  detail: async ({ game, id }) => ({ id, name, author, text, images, icon, page, likes, downloads, files: [file], deps }),
+  updates: async ({ game, mods }) => ({ found: { [id]: { version, file } }, failed: [id] }),
+});
+// row:  { id, name, author, desc, image, page, category, categories, version, likes, downloads, updated }
+// file: { id, name, version, size, desc, added, downloads, ok, why, url }
+```
+
+- `game` is what the game's `recomplauncher.json` names for your store in `mods.stores`. `updated` and `added` are seconds since 1970.
+- `updates` gets up to 50 mods at a time, each `{ id, version }` or `{ id, added }` as the launcher recorded it. List a mod in `failed` when you couldn't tell; the launcher asks again later. A mod in neither has no update.
+- `list` and `detail` have 20 seconds to answer, `all` and `updates` 60. The first question after your page opens gets at least 60, whatever it is, the page's start included. The launcher asks one question of each kind at a time.
+- The page may only use `rl.net.fetch`, `rl.storage` and `rl.info`. Nobody sees it, so anything that asks the player or opens something fails.
+- Addresses (`image`, `icon`, `page`, `images`, a file's `url`) are kept only when they're `https` on your `sites`. Give a picture's final address: the launcher doesn't follow a redirect for one. A file installs only with `ok: true` and such a `url`. The launcher downloads, unpacks and installs it itself; Thunderstore's `deps` are installed with it. A Thunderstore id (and each one in `deps`) is `Owner-Name`, letters, numbers and underscores only; one install takes up to 100 packages, each zip up to 1 GiB. A GameBanana file may be up to 8 GiB.
+- To fail, throw an `Error` with a `code`: `http` (with a `status`), `gone`, `bad-game`, `bad-id` or `too-big` (from `all`, when there are too many mods for All Stores). Only the code, the status and a site go back to the launcher, which tells the player in its own words. The message stays in your page's log.
+- When `rl.net.fetch` fails because the player hasn't been asked about a site yet, let that error through: the launcher asks the player on the Mods page and asks your page again.
+
 ## The rules a plugin page runs under
 
 - It runs in a sandboxed frame with an origin of its own. It can't reach the launcher's page, its settings, the player's sign-in or their files.
@@ -132,7 +155,8 @@ A plugin can be up to 64 MB unpacked.
 
 Settings → Plugins → Get Plugins lists RecompLauncher's own plugins, the ones in [`plugins/`](../plugins) on the main branch. recomplauncher.com builds each into a zip when its version goes up, Ruben signs the zips and the list, and the launcher installs only what a signed list names, after checking each zip's size, SHA-256 and signature. A plugin in `plugins/` or in the signed list can't be installed from a file (so a file can't pose as one with a higher version that hides the real one's updates), and the sites it lists are allowed when it's installed (Get Plugins showed them first). A plugin installed from Get Plugins starts on, and so does one from a file once the player confirms it, unless every plugin is turned off. An update keeps it on or off, and allows only the sites it adds, so a site the player took back stays taken back.
 
-- **Pulled versions.** `plugins/pulled.json` takes a version back with a reason. A launcher that has it turns it off once and shows the reason; the player can turn it on again.
+- **Pulled versions.** `plugins/pulled.json` takes a version back with a reason. A launcher that has it turns it off once and shows the reason; the player can turn it on again. The update that replaces it turns the plugin back on when it was on before the pull and the player hasn't used its switch since.
+- **Automatic updates.** Update Plugins Automatically in Settings → Plugins, off at first. With it on, a new version in the signed list goes in on its own, through the same checks as the Update button, and the plugin stays on or off as it was. One that asks for a permission or a site the installed version doesn't have waits for the player to press Update. A plugin in use (its page is open, its mod store is answering, or it's downloading something) is updated once its page is closed, or the next time the list is read. A plugin the signed list doesn't name never updates on its own.
 - **Default plugins.** `plugins/default.json` lists plugins every launcher installs and turns on once, the first time a signed list marks them. A player who turns one off or removes it keeps it that way. Default is only for RecompLauncher's own plugins, never outside ones, and the list is empty until one of ours needs it. Once plugins from outside the team are listed, the list will mark which are the team's (from where they come from in the repository, never from a `plugin.json` author), and `default` will count only on those.
 - **Expiry.** A list is good for 30 days, and a new one is signed before then. If a list runs out anyway, installed plugins keep working, and a version it pulled still turns off; only Get Plugins and updates wait for a new one.
 

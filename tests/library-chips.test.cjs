@@ -19,8 +19,8 @@ function library(updates = {}) {
     library: { game }, updates, settings: { ui: {} } };
   const c = vm.createContext({ S,
     libFilterOk() {}, savedItems: () => [], libRecs: () => [game], libApp: (g) => g,
-    gameCount: (list) => list.length, needsCopySetup: () => false, favs: () => [],
-    byId: () => null, originName: (o) => o, devOn: () => false, libraryGrid: () => '',
+    gameCount: (list) => list.length, needsCopySetup: () => false, readyGames: () => [], favs: () => [],
+    byId: () => null, libConsoles: () => [], originName: (o) => o, devOn: () => false, libraryGrid: () => '',
     libWide: () => false, libTile: () => 168, fmtNum: String, SEARCH: '', BRANCH_S: '', STAR: '',
     esc: String, t: (s) => s, tn: (n, one, many) => (n === 1 ? one : many), tf: (s, v) => s.replace('{n}', v.n) });
   vm.runInContext(fn('pageLibrary'), c);

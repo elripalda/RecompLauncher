@@ -11,6 +11,8 @@ const ui = (f) => readFileSync(join(__dirname, '../ui', f), 'utf8');
 const app = ui('app.js');
 const tv = ui('tv.js');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
+// What Smart App Control blocking a program is said as, in every place it can happen.
+const unsignedSrc = between(app, '// Smart App Control stopped a program', '// The program the player starts the game through');
 const helpersSrc = between(app, '// A setup that stopped', '// Steps that finish quickly still show');
 // How a failure that names a wrong file is read: setup-steps.js's, as the page has it.
 const wrongSrc = between(ui('setup-steps.js'), '// A setup that failed because', '// Back to the steps');
@@ -29,7 +31,7 @@ function helpers({ library = {}, calls = [] } = {}) {
     invoke: async (cmd, args) => { calls.push([cmd, args]); },
     navigator: { clipboard: { writeText: async (s) => { calls.push(['clip', s]); } } },
   };
-  return runInNewContext(`${wrongSrc}\n${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailRetry, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
+  return runInNewContext(`${unsignedSrc}\n${wrongSrc}\n${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailRetry, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
 }
 
 const DEBIAN = [
@@ -46,7 +48,6 @@ const opts = { p: 'err', row: 'row', tail: 'tail', button };
 test('the launcher line of a failed setup step is read with its code', () => {
   const f = helpers().setupFail(DEBIAN);
   assert.equal(f.head, 'Its setup step stopped with code 1.');
-  assert.equal(f.step, true);
 });
 
 test('the lines the step printed are kept apart from the launcher line', () => {
@@ -85,16 +86,19 @@ test('a build from what was kept keeps its sentence after the code', () => {
   assert.equal(f.head, 'Its setup step stopped with code 3. You can also choose your copy of the game to build it from that.');
 });
 
-test('a failed setup step is not blamed on the copy', () => {
-  assert.equal(helpers().setupFailTitle(DEBIAN), 'Setup Didn\'t Finish');
-  assert.equal(helpers().setupFailTitle('That file is not a disc image.'), 'That copy didn\'t work');
+test('the copy is blamed only when the core says it is the reason', () => {
+  assert.equal(helpers().setupFailTitle(DEBIAN, false), 'Setup Didn\'t Finish');
+  assert.equal(helpers().setupFailTitle('Couldn\'t write its settings.', false), 'Setup Didn\'t Finish');
+  assert.equal(helpers().setupFailTitle('That file is not a disc image.', true), 'That copy didn\'t work');
 });
 
 // The codes setup_spawn_error in lib.rs sends, and the sentence the first one stands for.
 const UNSIGNED = 'SETUP_UNSIGNED|prepare.exe';
 const DEFENDER = 'SETUP_BLOCKED';
-const UNSIGNED_KEY = 'Smart App Control blocked {program}, this game\'s setup program, because it isn\'t signed. Windows can\'t allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.';
-const UNSIGNED_SAID = UNSIGNED_KEY.replace('{program}', 'prepare.exe');
+const UNSIGNED_KEY = 'Smart App Control blocked {file}, this game\'s setup program, because it isn\'t signed.';
+const UNSIGNED_SIGN = 'Ask the game\'s developer to sign it.';
+const UNSIGNED_OFF = 'Or turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings, since Windows can\'t allow just one program. On a work or school PC, ask whoever manages it.';
+const UNSIGNED_SAID = `${UNSIGNED_KEY.replace('{file}', 'prepare.exe')} ${UNSIGNED_SIGN} ${UNSIGNED_OFF}`;
 
 test('a setup program Smart App Control blocked is titled as Windows blocking it', () => {
   assert.equal(helpers().setupFailTitle(UNSIGNED), 'Windows Blocked Its Setup Program');
@@ -127,11 +131,6 @@ test('a setup program Windows Security blocked offers no other copy', () => {
 
 test('a copy that did not work still offers another copy', () => {
   assert.equal(helpers().setupFailRetry('That file is not a disc image.'), true);
-});
-
-test('both screens leave out Try Another Copy when Windows blocked the setup program', () => {
-  assert.match(app, /setupFailRetry\(SU\.err\) \? again : close/);
-  assert.match(tv, /const retry = setupFailRetry\(TS\.err\);/);
 });
 
 test('the toast for a build in the background has the reason and the last line', () => {
@@ -167,8 +166,8 @@ test('Open Full Log asks the core to open the game\'s setup log', async () => {
 test('desktop and Big Picture draw the error with the same helpers', () => {
   assert.match(app, /setupFailHtml\(SU\.err, SU_FAIL\)/);
   assert.match(tv, /setupFailHtml\(TS\.err, \{ p: 'err', row: 'tv-logb', tail: 'tv-tail', button \}\)/);
-  assert.match(app, /setupFailTitle\(SU\.err\)/);
-  assert.match(tv, /setupFailTitle\(TS\.err\)/);
+  assert.match(app, /setupFailTitle\(SU\.err, SU\.badCopy\)/);
+  assert.match(tv, /setupFailTitle\(TS\.err, TS\.badCopy\)/);
 });
 
 test('the desktop buttons go through Easy Setup\'s own actions', () => {
@@ -177,7 +176,7 @@ test('the desktop buttons go through Easy Setup\'s own actions', () => {
   for (const act of ['fail-copy', 'fail-open']) assert.ok(app.includes(`case '${act}':`), act);
 });
 
-test('a failed setup starts on Try Another Copy, not on Copy', () => {
+test('a failed setup starts on its main button, not on Copy', () => {
   assert.match(app, /const retry = SU\.stage === 'error' \? \$\('\.su-r \.btn\.main', box\) : null;/);
   assert.match(tv, /const retry = TS\.stage === 'error' \? \$\('\[data-key="ts:0"\]', el\) : null;/);
 });
@@ -189,13 +188,14 @@ test('the new texts are translated', () => {
 });
 
 test('the Windows block texts are translated, the program kept in each', () => {
-  const key = UNSIGNED_KEY;
   // en-GB and fr-CA read what they don't have from English and French.
   const own = readdirSync(join(__dirname, '../ui/i18n')).filter((f) => !['en-GB.json', 'fr-CA.json'].includes(f));
   for (const f of own) {
     const words = JSON.parse(ui(`i18n/${f}`));
     assert.ok(words['Windows Blocked Its Setup Program'], f);
     assert.ok(words['Windows Security stopped its setup program.'], f);
-    assert.ok(words[key].includes('{program}'), f);
+    assert.ok(words[UNSIGNED_KEY].includes('{file}'), f);
+    assert.ok(words[UNSIGNED_SIGN], f);
+    assert.ok(words[UNSIGNED_OFF], f);
   }
 });

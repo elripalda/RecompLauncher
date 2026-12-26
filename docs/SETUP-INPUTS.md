@@ -48,8 +48,8 @@ only, and leaves every check to the project.
 
 The shared types stay closed: `wiiu.common-key` and `nvidia.dlss`. The runtime and JSON schema use
 a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (maintainer's
-decision, 2026-12-02): they're a file input per game. `switch.prod-keys` and `switch.title-keys`
-are still read in older files, as that file input (see below), but new files shouldn't write them.
+decision, 2026-12-02): they're a file input per game. The schema no longer accepts
+`switch.prod-keys` and `switch.title-keys` ([older files](#keys-only-for-xcinsp-never-inferred-from-the-extension)).
 Emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
 shared type, or any other automatic download, requires a separate explicit user/maintainer
 decision; research notes are not authorization to implement their other findings.
@@ -110,11 +110,15 @@ This is an illustrative integration: use arguments that the actual project suppo
 - A key is a file the player picks for this game, kept in that game's `setup_inputs` like any
   other pick. Another game that needs keys asks for them again: nothing is kept or reused across
   games. If the file is moved or deleted, it's asked for again.
+- If your recomp can read `.nsz` and `.xcz` (compressed NSP and XCI), add them to the same format:
+  `"extensions": ["xci", "nsp", "xcz", "nsz"]`. A game that lists only `xci` and `nsp` isn't offered
+  them.
 - An input no format's `requires` names is always shown.
 - File extension rules must not overlap.
-- **Older files:** `{"role": "key", "shared": "switch.prod-keys"}` (or `"switch.title-keys"`) is
-  still read, as exactly this input: a `.keys` file picked for that game, which `requires` can
-  name. Nothing is kept for every game any more. New files write the form above, not `shared`.
+- **Older files:** the schema no longer accepts `{"role": "key", "shared": "switch.prod-keys"}`
+  (or `"switch.title-keys"`). Launchers still read it in files that are out already, as exactly
+  this input: a `.keys` file picked for that game, which `requires` can name. Change it to the
+  form above in your next release.
 
 The NSP container's name/extension does not establish encryption state. `prod.keys` is a keyset,
 not a universal guarantee of successful decryption. Some packages need title rights from a ticket
@@ -175,10 +179,11 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
   "inputs": [
     {
       "id": "game",
-      "label": "Your game (.xci, .nsp or .nup)",
+      "label": "Your game (.nup, or .xci/.nsp with keys)",
       "formats": [
+        {"type": "file", "extensions": ["nup"]},
         {"type": "file", "extensions": ["xci"], "requires": ["keys"]},
-        {"type": "file", "extensions": ["nsp", "nup"], "requires": ["keys", "firmware"]}
+        {"type": "file", "extensions": ["nsp"], "requires": ["keys", "firmware"]}
       ]
     },
     {"id": "keys", "label": "prod.keys from your own Nintendo Switch", "role": "key",
@@ -186,7 +191,7 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
     {
       "id": "firmware",
       "label": "Your Switch's firmware folder",
-      "help": "The folder of .nca files you dumped from your own console. An XCI doesn't need it.",
+      "help": "The folder of .nca files you dumped from your own console. Only an NSP needs it.",
       "role": "other",
       "formats": [{"type": "folder"}]
     }
@@ -206,8 +211,9 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
   own formats can name `requires`, like any input's. It isn't a shared type: it's kept for this
   game only.
 - **Shown only when needed:** a format's [`requires`](#requires-an-input-shown-only-for-some-files)
-  can name it. Above, the firmware row shows only while an NSP or a NUP is picked (in the box too,
-  before Set Up); with an XCI it isn't asked for and `--firmware=...` is left out. Launchers from
+  can name it. Above, the firmware row shows only while an NSP is picked (in the box too,
+  before Set Up); with an XCI or a `.nup` it isn't asked for and `--firmware=...` is left out. A
+  `.nup` needs no keys either, so it asks for nothing more. Launchers from
   before role `other` refuse a file with a required one, and one that names an optional one in
   `requires`.
 - A required one holds Set Up until it's chosen; an optional one (`"optional": true`) sits in
@@ -300,9 +306,12 @@ options `game` had, so anything `game` did, an input does too:
 - `check` (`file`, `iso9660`, `xdvdfs`, `nup_build_id`, `ids`): checked when the player picks it;
   another game's copy is refused with a plain reason. Never again on Play.
 - `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup; any other
-  is checked by its shape and `check` only. Launcher Support's Verified Copies counts `dumps`,
-  `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the game input (or the first disc); a
-  `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
+  is checked by its shape and `check` only. A `.cue`, `.gdi` or `.m3u` copy is read through its
+  data tracks, in disc order: `size` and `crc32` are theirs (Redump's values for a disc with one
+  data track, kept as one `.bin` per track). When data and music share one `.bin`, the whole file
+  counts, so give such a copy an entry of its own
+  ([`dumps`](DEVELOPERS.md#dumps-known-good-copies)). A `check.file`, `xdvdfs` or `iso9660` alone
+  only says a file is there, not which game it is, so add the game's ID too. See
   [IDs for each console](DEVELOPERS.md#ids-for-each-console).
 - `into` and `name`: placed in that folder of your release before each start (links, or a copy on
   another drive). `contains` lists what the folder must hold; files the player already put there

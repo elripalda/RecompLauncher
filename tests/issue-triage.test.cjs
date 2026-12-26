@@ -15,13 +15,13 @@ const CRASH = {
 // A stand-in for the GitHub client: repos.get answers with `repoAnswer` (data, or an error to throw)
 // and everything the bot does to the issue is written down.
 function fakeGitHub(repoAnswer) {
-  const done = { comments: [], closed: false, repoCalls: 0 };
+  const done = { comments: [], labels: [], closed: false, repoCalls: 0 };
   const github = {
     rest: {
       issues: {
         getLabel: async () => ({}),
         createLabel: async () => ({}),
-        addLabels: async () => ({}),
+        addLabels: async ({ labels }) => { done.labels.push(...labels); },
         createComment: async ({ body }) => { done.comments.push(body); },
         update: async ({ state }) => { done.closed = state === 'closed'; },
       },
@@ -44,12 +44,12 @@ function httpError(status) {
   return e;
 }
 
-async function run(github, apps = [AKIBOT]) {
+async function run(github, apps = [AKIBOT], issue = CRASH) {
   const saved = global.fetch;
   global.fetch = async () => ({ ok: true, json: async () => ({ apps }) });
   const warnings = [];
   const core = { info() {}, warning: (w) => warnings.push(w) };
-  const context = { repo: { owner: 'elripalda', repo: 'RecompLauncher' }, eventName: 'issues', payload: { action: 'opened', issue: CRASH } };
+  const context = { repo: { owner: 'elripalda', repo: 'RecompLauncher' }, eventName: 'issues', payload: { action: 'opened', issue } };
   try {
     await triage({ github, context, core });
   } finally {
@@ -156,4 +156,50 @@ test('issues being off is still said for a report_url that goes to Issues', asyn
   const { github, done } = fakeGitHub({ full_name: 'Razoc/Akibot', archived: false, has_issues: false });
   await run(github, [{ ...AKIBOT, report_url: 'https://github.com/Razoc/Akibot/issues/new' }]);
   assert.match(done.comments[0], /turned off reports on its GitHub page/);
+});
+
+// A "Something broke" form filed as a game's problem, with this under "What happened?".
+const form = (what) => ({
+  number: 600,
+  state: 'open',
+  title: 'Something is wrong with AkiBot',
+  body: ["What's it about?", 'A game crashes or runs badly', 'Which game?', 'AkiBot', 'What happened?', what, 'Your PC', 'Windows 11, installed on D:'].map((x, i) => (i % 2 ? x : `### ${x}`)).join('\n\n'),
+  labels: [],
+  author_association: 'NONE',
+});
+async function file(what) {
+  const { github, done } = fakeGitHub({ archived: false, has_issues: true });
+  await run(github, [AKIBOT], form(what));
+  return done;
+}
+const LOOK = { comments: [], labels: ['needs a look'], closed: false, repoCalls: 0 };
+
+test('a report that points at the launcher after its first line is kept open for someone to read', async () => {
+  assert.deepEqual(await file('System: Android\n\nSteps:\n1. Open its page.\n2. Tap Install and wait for it.\n3. The button says Install again.'), LOOK);
+});
+
+test('a report with headings of its own is read to its end', async () => {
+  assert.deepEqual(await file('### Summary\n\nIt closes.\n\n### Steps\n\nRun Easy Setup, then Play.'), LOOK);
+});
+
+test('a game\'s problem told in several lines goes to its developer', async () => {
+  const done = await file('It closes in the second level.\n\nEvery time, right after the bridge.');
+  assert.match(done.comments[0], /Report it to them here\]/);
+  assert.deepEqual(done.labels, ['not a launcher bug']);
+  assert.equal(done.closed, true);
+});
+
+test('a pasted log that names the launcher does not keep a game\'s problem open', async () => {
+  const done = await file('It closes in the second level.\n\n```\nloading C:/RecompLauncher/AkiBot/data.bin\ninstall ok\n```');
+  assert.equal(done.closed, true);
+});
+
+test('a log pasted a few spaces in does not keep a game\'s problem open', async () => {
+  const done = await file('It closes in the second level.\n\n  ```\n  loading C:/RecompLauncher/AkiBot/data.bin\n  ```');
+  assert.equal(done.closed, true);
+});
+
+test('the launcher\'s exported logs attached do not keep a game\'s problem open', async () => {
+  const done = await file('It closes in the second level.\n\n[RecompLauncher-logs.zip](https://github.com/user-attachments/files/1/RecompLauncher-logs.zip)');
+  assert.equal(done.closed, true);
 });

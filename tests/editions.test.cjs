@@ -31,6 +31,7 @@ function ctx() {
   });
   vm.runInContext(`${app.match(/^const ART_KINDS = .*$/m)[0]}\n${fn(app, 'gameArt')}`, c);
   vm.runInContext('const htmlFill = (s, v) => s.replace(/\\{(\\w+)\\}/g, (m, k) => v[k]);', c);
+  vm.runInContext(fn(app, 'isPackPage'), c);
   vm.runInContext(games, c);
   return c;
 }
