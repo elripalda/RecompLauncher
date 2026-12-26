@@ -708,17 +708,31 @@
     if (a) paint(box, copyBox(a));
   }
   const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
-  // Settings > Your Game Copies: every copy found, and the games it's for.
+  // Settings > Your Game Copies: every copy found, and the games it's for. Tapping one opens its
+  // game's page, or the list of them when it's for more than one (copyGamesSheet).
+  const copyGames = (c) => (c.games || []).map(appOf).filter(Boolean);
   function copiesHTML() {
     const list = CP.files || [];
     const how = `<div class="ph-panel ph-note ph-copyhow"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('How It Works'))}</b><small>${esc(t('Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker\'s menu.'))}</small></span></div>`;
     const row = (c) => {
-      const games = (c.games || []).map(appOf).filter(Boolean), a = games[0];
-      return `<div class="ph-srow" data-key="cp:${esc(c.path)}"><span class="thumb">${a ? img(coverUrl(a, 60)) : ''}</span><div class="t"><b dir="auto">${esc(c.name)}</b><span>${esc([c.folder || t('On this phone'), c.size ? fmtB(c.size) : ''].filter(Boolean).join(' · '))}</span>${games.length ? `<span>${esc(tf('For {games}', { games: games.map((g) => g.name).join(', ') }))}</span>` : ''}</div></div>`;
+      const games = copyGames(c), a = games[0];
+      const where = [c.folder || t('On this phone'), c.size ? fmtB(c.size) : ''].filter(Boolean).join(' · ');
+      const inside = `<span class="thumb">${a ? img(coverUrl(a, 60)) : ''}</span><div class="t"><b dir="auto">${esc(c.name)}</b><span>${esc(where)}</span>${a ? `<span>${esc(tf('For {games}', { games: games.map((g) => g.name).join(', ') }))}</span>` : ''}</div>`;
+      const key = `data-key="cp:${esc(c.path)}"`;
+      if (!a) return `<div class="ph-srow" ${key}>${inside}</div>`;
+      const opens = games.length === 1 ? `data-open="${esc(a.id)}"` : `data-act="copy-games" data-k="${esc(c.path)}"`;
+      return `<button type="button" class="ph-srow ph-press" ${opens} ${key}>${inside}<span class="ph-mut">${ic('chev', 's')}</span></button>`;
     };
     const empty = CP.access === false ? t('Allow access to your files and the launcher looks for your copies on this phone.')
       : CP.looked ? t('No copies of the Catalog\'s games on this phone yet.') : t('Press Look Again to look for your copies on this phone.');
     return subHead(t('Your Game Copies'), copiesLine()) + `<div class="ph-in" style="padding-bottom:40px"><div class="ph-padx">${how}<div class="ph-row ph-copyacts" data-key="cpacts">${copyBtn()}</div>${list.length ? '' : `<p class="ph-mut ph-copyempty" data-key="cpnone">${esc(empty)}</p>`}</div>${list.length ? `<div class="ph-panel ph-set" data-key="cplist">${list.map(row).join('')}</div>` : ''}</div>`;
+  }
+
+  function copyGamesSheet(path) {
+    const c = (CP.files || []).find((x) => x.path === path);
+    if (!c) return;
+    const row = (a) => `<button type="button" class="ph-lmain ph-press ph-verrow" data-close="1" data-open="${esc(a.id)}">${coverBox(a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${consoleHTML(a)}</span></span>${ic('chev', 's')}</button>`;
+    sheet(`<p class="ph-eyebrow">${esc(t('Your Game Copies'))}</p><h2 class="ph-disp" dir="auto">${esc(c.name)}</h2><div class="ph-verlist">${copyGames(c).map(row).join('')}</div>`);
   }
 
   // ---------- Saves: the copies kept after each game, and cloud saves ----------
@@ -2671,6 +2685,7 @@
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
       case 'copy-look': CP.asked = true; return cpLoad(true);
+      case 'copy-games': return copyGamesSheet(b.dataset.k);
       case 'byo-all': P.byoAll = true; buzz(); if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML()); return;
       case 'byo-add': return byoAdd(b);
       case 'my-revs': return myRevsSheet();
