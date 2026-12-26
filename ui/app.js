@@ -11242,7 +11242,7 @@ async function crashModal(p) {
   // "This disc is not the version this port is built for", "The game files next to game.exe are not
   // version 1.4.0": a dot counts only inside a name, so both halves are in one sentence.
   const OTHER_VERSION = /\b(?:disc|rom|iso|dump|copy|game files?)\b(?:[^\n.:,;]|\.(?=\w)){0,80} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
-  const wrongCopy = !armProton && (OTHER_VERSION.test(said) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
+  const wrongCopy = !armProton && (OTHER_VERSION.test(said) || /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|(?:hash|sha-?256) mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}(?:another release|rejected)|another release of (?:the|this) game/i.test(said) || copyValidation);
   // A file of the player's copy it couldn't open or find: named right after the words (a path or
   // "the disc image" before it is fine), or right before "missing"/"not found". Not a name elsewhere
   // on a line that's about something else ("the patch was not found in this eboot.bin").
@@ -11250,19 +11250,21 @@ async function crashModal(p) {
   const COPY_PATH = '(?:[\'"](?:[^\\n\'"]{0,400}[\\\\/ ])?|(?:[a-z]:|~|\\.{1,2})?[\\\\/](?:[^\\n\'"]{0,400}[\\\\/])?|(?:[^\\s\'":]{0,400}[\\\\/])?)';
   const lostBefore = new RegExp(`(?:(?:cannot|can't|couldn't|failed to) (?:open|read)|not found|no such file(?: or directory)?|missing)[ \\t:]+(?:(?:the|your)[ \\t]+)?(?:(?:(?:disc[ \\t]+)?image|file|rom|game[ \\t]+file)[ \\t:]+)?${COPY_PATH}(${COPY_FILE})`, 'i');
   const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
+  // "No eboot.bin in ../game".
+  const lostIn = new RegExp(`^No (${COPY_FILE}) in `, 'im');
   // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
   // shader_cache.bin, starting fresh") don't say why it stopped.
   const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
   const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l)).join('\n');
   const logLines = stopLines(log && log[1]);
-  const miss = logLines.match(lostBefore) || logLines.match(lostAfter);
+  const miss = logLines.match(lostBefore) || logLines.match(lostAfter) || logLines.match(lostIn);
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
   // A game that isn't set up yet says so in other words too: not built yet, no built game, its
   // files, folder or a disc not found, no ROM given. About the game itself, not its gamepad or a
   // pipeline.
-  const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
+  const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|(?:game files (?:were|are)|\brom) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
   // Or it asks for the copy: "Put your decrypted game dump in the games folder". Not "Put your music
   // next to the ROM", a crash dump or a ROM hack.
   const ASKS_COPY = /\b(?:put|place|copy) your (?:(?!(?:next|to|in|into|crash|memory|core)\b)[\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\b(?! hack)/i;
