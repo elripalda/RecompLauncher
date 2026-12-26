@@ -4763,9 +4763,8 @@ async function closeSetup(quiet) {
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
     if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
     suDrive.stop(); suTickStop();
-    invoke('setup_cancel', { id }).catch(() => {});
+    cancelSetup(id);
     setupClosed(id);
-    if (S.setupJobs) delete S.setupJobs[id];
     SU.el.remove(); SU.el = null; SU.upd = false;
     forgetSetup(id);
     loadSetup(id);
@@ -5152,6 +5151,21 @@ async function afterUpdate(id, name) {
 function nextInLine() {
   pumpBuilds();
   pumpUpdates();
+}
+// The player cancelled a setup. The core sends nothing about it any more, so its last progress goes
+// here, and what waited for it goes on.
+async function cancelSetup(id) {
+  if (S.setupJobs) delete S.setupJobs[id];
+  if (S.building === id) S.building = null;
+  await invoke('setup_cancel', { id }).catch(() => {});
+  // A line on its way when it was pressed put the setup back, and no other would take it away.
+  if (S.setupJobs && S.setupJobs[id]) {
+    delete S.setupJobs[id];
+    buildsChanged();
+    render(true);
+    if (S.view === 'game') refreshGame();
+  }
+  nextInLine();
 }
 async function toggleRebuildAfterUpdate(id) {
   const on = !(S.library[id] || {}).rebuild_after_update;
@@ -12176,8 +12190,7 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
-      invoke('setup_cancel', { id }).catch(() => {});
-      if (S.setupJobs) delete S.setupJobs[id];
+      cancelSetup(id);
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
       forgetSetup(id);
       loadSetup(id);
@@ -12301,12 +12314,10 @@ async function act(el, e) {
     case 'dl-pause': return invoke('pause', { id });
     case 'dl-pause-all': return pauseAll();
     // A build on Downloads: stopped (after an update, or started from its page), or taken out of
-    // the queue. A cancelled setup sends no event of its own, so its last progress is cleared here.
+    // the queue.
     case 'build-cancel': {
       S.buildQ = S.buildQ.filter((x) => x !== id);
-      const running = S.building === id || !!(S.setupJobs || {})[id];
-      if (S.building === id) S.building = null;
-      if (running) { delete S.setupJobs[id]; invoke('setup_cancel', { id }).catch(() => {}); setTimeout(pumpBuilds, 0); }
+      if (S.building === id || (S.setupJobs || {})[id]) cancelSetup(id);
       renderSide();
       return render(true);
     }

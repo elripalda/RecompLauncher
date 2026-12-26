@@ -3474,8 +3474,7 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         } },
         { run: () => {
-          invoke('setup_cancel', { id }).catch(() => {});
-          if (S.setupJobs) delete S.setupJobs[id];
+          cancelSetup(id);
           TS.stage = 'cancelled';
           closeSheet();
           toast(tf('Setup for {name} was cancelled.', { name: a.name }));
