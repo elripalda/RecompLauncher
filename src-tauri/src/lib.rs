@@ -1777,12 +1777,12 @@ async fn android_copies(st: State<'_, App>, look: bool) -> Res<Value> {
 /// Android, Check My Copy: whether the copy found for a game is a version its developer lists
 /// (`android::check_copy`). Never on a PC, whose Easy Setup checks the copy itself.
 #[tauri::command]
-async fn android_check_copy(st: State<'_, App>, id: String) -> Res<Value> {
+async fn android_check_copy(st: State<'_, App>, id: String, path: String) -> Res<Value> {
     #[cfg(target_os = "android")]
-    return android::check_copy(&st, &id).await;
+    return android::check_copy(&st, &id, &path).await;
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (st, id);
+        let _ = (st, id, path);
         Ok(Value::Null)
     }
 }

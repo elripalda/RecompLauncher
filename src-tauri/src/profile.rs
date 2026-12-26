@@ -3155,8 +3155,10 @@ fn image_kind(p: &Path) -> String {
 }
 
 /// Whether a file is a compressed disc image, so its bytes can't be held against a plain one's.
+/// `check_copy` lets a .ciso through; its bytes aren't the disc's either.
 pub(crate) fn squeezed(p: &Path) -> bool {
-    SQUEEZED.contains(&image_kind(p).as_str())
+    let kind = image_kind(p);
+    kind == "ciso" || SQUEEZED.contains(&kind.as_str())
 }
 
 /// An NKit image under a plain .iso name: NKit writes "NKIT" at 0x200 of the GameCube and Wii

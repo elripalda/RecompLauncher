@@ -420,10 +420,11 @@ pub async fn copies(st: &App, look: bool) -> Res<Value> {
 }
 
 /// Check My Copy: the copy found for this game against the versions its developer lists
-/// (`phone_copies::check`). Only a file the last look found: the page names the game, never a path.
-pub async fn check_copy(st: &App, id: &str) -> Res<Value> {
+/// (`phone_copies::check`). `path`: the file the page shows, so the answer is never about another
+/// one. Only a file the last look found for that game is read.
+pub async fn check_copy(st: &App, id: &str, path: &str) -> Res<Value> {
     let last: Value = std::fs::read(st.dir.join("cache/phone-copies.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let has = |c: &&Value| c.get("games").and_then(Value::as_array).is_some_and(|g| g.iter().any(|x| x.as_str() == Some(id)));
+    let has = |c: &&Value| str_of(c, "path") == path && c.get("games").and_then(Value::as_array).is_some_and(|g| g.iter().any(|x| x.as_str() == Some(id)));
     let gone = || Error::Msg("Your copy of the game isn't there anymore".into());
     let path = last.get("files").and_then(Value::as_array).into_iter().flatten().find(has).map(|c| str_of(c, "path").to_string()).ok_or_else(gone)?;
     let cat = list_on_disk(st);

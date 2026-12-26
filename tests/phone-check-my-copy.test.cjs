@@ -60,7 +60,7 @@ test('the check is asked for by game, and a look meanwhile drops it', async () =
   const p = page(CP, (cmd, args) => { calls.push([cmd, args]); return new Promise((ok) => { answer = ok; }); });
   const going = p.cpCheck('mm');
   p.cpCheck('mm');
-  assert.deepEqual(calls, [['android_check_copy', { id: 'mm' }]]);
+  assert.deepEqual(calls, [['android_check_copy', { id: 'mm', path: '/s/mm.z64' }]]);
   const checked = answer;
   const looking = p.cpLoad(true);
   answer({ access: true, looked: true, files: [file] });
@@ -77,7 +77,7 @@ test("it's for the file found for that game, never another game's", async () => 
   await p.cpCheck('banjo');
   assert.deepEqual([calls, CP.checks], [[], {}]);
   await p.cpCheck('mm');
-  assert.deepEqual([calls, CP.checks], [[{ id: 'mm' }], { mm: { state: 'unsure' } }]);
+  assert.deepEqual([calls, CP.checks], [[{ id: 'mm', path: '/s/mm.z64' }], { mm: { state: 'unsure' } }]);
 });
 
 test('a file that is gone has the phone looked through again', async () => {
@@ -92,6 +92,8 @@ test('a file that is gone has the phone looked through again', async () => {
 test("the core only opens a file its own look found, off the launcher's threads", () => {
   const fn = android.match(/pub async fn check_copy\([^]*?\n}\n/)[0];
   assert.match(fn, /phone-copies\.json/);
+  // The file the page shows, and only one the look found for that game.
+  assert.match(fn, /str_of\(c, "path"\) == path && c\.get\("games"\)/);
   assert.match(fn, /spawn_blocking\(move \|\| crate::phone_copies::check/);
-  assert.match(read('src-tauri/src/lib.rs'), /async fn android_check_copy\(st: State<'_, App>, id: String\)/);
+  assert.match(read('src-tauri/src/lib.rs'), /async fn android_check_copy\(st: State<'_, App>, id: String, path: String\)/);
 });

@@ -1042,9 +1042,9 @@ pub fn data_files(p: &Path) -> Vec<PathBuf> {
 }
 
 /// Whether a sheet names a data track (or a disc) that isn't beside it, so only a part of the copy
-/// can be read. Never for any other file.
+/// can be read. So it is for a sheet that can't be read itself. Never for any other file.
 pub fn tracks_missing(p: &Path) -> bool {
-    folded(p).is_some_and(|set| set.short)
+    is_sheet(p) && folded(p).is_none_or(|set| set.short)
 }
 
 /// Said when a sheet's data tracks aren't beside it: there's nothing of the disc to read.

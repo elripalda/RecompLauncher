@@ -690,7 +690,7 @@
     soon();
     let got = null;
     let failed = false;
-    try { got = await invoke('android_check_copy', { id }); } catch (e) { failed = true; toast(cleanMsg(e), true); }
+    try { got = await invoke('android_check_copy', { id, path: c.path }); } catch (e) { failed = true; toast(cleanMsg(e), true); }
     // Looked again meanwhile: this was about the file as it was before.
     if (got) of[id] = got; else delete of[id];
     soon();

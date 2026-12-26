@@ -116,7 +116,7 @@ pub fn check(app: &Value, p: &Path) -> std::io::Result<Checked> {
     let (mut game, mut packed, mut other, mut doubt) = (false, false, false, false);
     // Only a part of the disc is there, or its bytes aren't the disc's: that it's none of the
     // versions listed then says nothing about it.
-    let (short, squeezed) = (roms::tracks_missing(p), profile::squeezed(p));
+    let (short, squeezed) = (roms::tracks_missing(p), roms::data_files(p).iter().any(|f| profile::squeezed(f)));
     for need in &boxes {
         if profile::packed(need, p).is_some() {
             packed = true;
@@ -348,6 +348,12 @@ mod tests {
         for a in [&dumps(b"disc"), &ids] {
             assert_eq!(check(a, &d.join("a.chd")).unwrap(), Checked::Unsure);
         }
+        // So is one an .m3u names, and a .ciso.
+        fs::write(d.join("chd.m3u"), "a.chd\n").unwrap();
+        fs::write(d.join("a.ciso"), b"CISO").unwrap();
+        for f in ["chd.m3u", "a.ciso"] {
+            assert_eq!(check(&dumps(b"disc"), &d.join(f)).unwrap(), Checked::Unsure, "{f}");
+        }
         // A version listed as a compressed file is still told.
         assert_eq!(check(&dumps(b"MComprHD"), &d.join("a.chd")).unwrap(), Checked::Right { name: "USA".into() });
         // Two data tracks, one of them gone: unsure. A gone music track isn't part of the check.
@@ -364,7 +370,9 @@ mod tests {
         fs::write(d.join("none.cue"), "FILE \"x.bin\" BINARY\n  TRACK 01 MODE1/2352\n").unwrap();
         fs::write(d.join("a.gdi"), "2\n1 0 4 2352 1.bin 0\n2 100 4 2352 x.bin 0\n").unwrap();
         fs::write(d.join("a.m3u"), "data.cue\nnone.cue\n").unwrap();
-        for f in ["none.cue", "a.gdi", "a.m3u"] {
+        // One too big to be a sheet isn't read as the disc.
+        fs::write(d.join("big.cue"), vec![b' '; 2 << 20]).unwrap();
+        for f in ["none.cue", "a.gdi", "a.m3u", "big.cue"] {
             assert_eq!(check(&dumps(b"onetwo"), &d.join(f)).unwrap(), Checked::Unsure, "{f}");
         }
         let _ = fs::remove_dir_all(&d);
