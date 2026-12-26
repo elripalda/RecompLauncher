@@ -3452,7 +3452,7 @@
     if (r === 'skip') { closeSheet(); return skipEasyHere(id); }
     if (r !== 'run') return tsDraw();
     const go = await stepsRun(id, ns, TS.optsSaving);
-    if (TS.id !== id) return;
+    if (TS.id !== id || TS.stage !== 'steps') return;
     if (!go) { sfx('back'); return tsDraw(); }
     if (go.ready) { TS.stage = 'ready'; TS.result = { text: go.ready }; sfx('select'); return tsDraw(); }
     if (go.kept) return tsBegin('', true);
@@ -3463,13 +3463,18 @@
   }
   async function tsBegin(path, anyway) {
     if (prepBlocked(S.setup[TS.id])) { toast(prepReq()); TS.stage = 'steps'; return tsDraw(); }
+    // As on the desktop (suBegin): pressed twice, or the screen closed while it looks at the copy.
+    const ns = TS.named;
+    if (ns.busy) return;
+    ns.busy = true;
     await TS.optsSaving;
+    let w = null;
     if (!anyway) {
-      let w = null;
       try { w = await invoke('copy_check', { id: TS.id, path }); } catch (e) { /* can't tell: go ahead */ }
-      if (!TS.id) return;
-      if (w) { Object.assign(TS, { stage: 'wrong', path, wrong: w }); return tsDraw(); }
     }
+    ns.busy = false;
+    if (!TS.id || TS.named !== ns) return;
+    if (w) { Object.assign(TS, { stage: 'wrong', path, wrong: w }); return tsDraw(); }
     // setup_copy turns away a game with named inputs too: those set up with the copy instead.
     const named = ((S.setup[TS.id] || {}).inputs || []).length > 0;
     // No path: built again from what it kept, so there's no copy to read or check.

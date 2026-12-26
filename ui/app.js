@@ -4679,7 +4679,7 @@ async function ssAct(b) {
   if (r === 'skip') { await closeSetup(true); return skipEasyHere(id); }
   if (r !== 'run') return ssDraw();
   const go = await stepsRun(id, ns, SU.optsSaving);
-  if (!SU.el || SU.id !== id) return;
+  if (!SU.el || SU.id !== id || SU.stage !== 'steps') return;
   if (!go) return ssDraw();
   if (go.ready) { SU.stage = 'ready'; SU.result = { text: go.ready }; return suDraw(); }
   if (go.kept) return suBegin('', true);
@@ -4935,14 +4935,20 @@ async function suBegin(path, anyway) {
   // A copy dropped or found while a required option is unticked waits on the pick screen.
   // Its hint above the buttons already says why.
   if (prepBlocked(S.setup[SU.id])) { SU.stage = 'steps'; return suDraw(); }
+  // Pressed twice: the first press is still looking at the copy, and starts it.
+  const ns = SU.named;
+  if (ns.busy) return;
+  ns.busy = true;
   await SU.optsSaving;
   // The catalog lists the discs or cartridges it's made for, and this one reads as another.
+  let w = null;
   if (!anyway) {
-    let w = null;
     try { w = await invoke('copy_check', { id: SU.id, path }); } catch (e) { /* can't tell: go ahead */ }
-    if (!SU.id) return;
-    if (w) { Object.assign(SU, { stage: 'wrong', path, wrong: w }); return suDraw(); }
   }
+  ns.busy = false;
+  // Closed meanwhile, or another game's window opened: nothing starts.
+  if (!SU.el || SU.named !== ns) return;
+  if (w) { Object.assign(SU, { stage: 'wrong', path, wrong: w }); return suDraw(); }
   // setup_copy turns away a game with named inputs too: those set up with the copy instead.
   const named = ((S.setup[SU.id] || {}).inputs || []).length > 0;
   // No path: built again from what it kept, so there's no copy to read or check.
