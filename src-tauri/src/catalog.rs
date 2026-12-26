@@ -342,6 +342,18 @@ pub fn android_needs(entry: &Value, sdk: i64, abis: &[String]) -> Option<Value> 
     None
 }
 
+/// `android_needs` for the release about to be installed (`tag`). The list describes its own release
+/// only: what another one the player picked in Updates runs on isn't known, so Android decides. (An
+/// older one often runs on an older Android, and going back to it has uninstalled the game already.)
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub fn android_needs_of(entry: &Value, tag: &str, sdk: i64, abis: &[String]) -> Option<Value> {
+    let listed = entry.get("tag").and_then(Value::as_str).unwrap_or("");
+    if !crate::same_tag(tag, listed) {
+        return None;
+    }
+    android_needs(entry, sdk, abis)
+}
+
 /// The words a player is told when Install is pressed on a game `android_needs` says no to (the
 /// page shows its own, with the version).
 pub const ANDROID_TOO_OLD: &str = "This game needs a newer version of Android than this phone has.";
@@ -2373,6 +2385,18 @@ mod tests {
         // Before the site sends the word, its number says nothing.
         assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend": -12 })), Value::Null);
         assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend_word": "sideways" })), Value::Null);
+    }
+
+    #[test]
+    fn an_older_android_release_isnt_held_to_what_the_listed_one_needs() {
+        let abis = vec!["arm64-v8a".to_string()];
+        let game = serde_json::json!({ "id": "g", "tag": "v2.0", "android_min_sdk": 30, "android_abis": ["arm64-v8a"] });
+        let too_old = Some(serde_json::json!({ "android": "11" }));
+        assert_eq!(android_needs_of(&game, "v2.0", 29, &abis), too_old);
+        assert_eq!(android_needs_of(&game, "2.0", 29, &abis), too_old, "the same release, without its v");
+        assert_eq!(android_needs_of(&game, "v1.0", 29, &abis), None);
+        let other_chip = serde_json::json!({ "id": "g", "tag": "v2.0", "android_abis": ["x86_64"] });
+        assert_eq!(android_needs_of(&other_chip, "v1.0", 29, &abis), None);
     }
 
     #[test]
