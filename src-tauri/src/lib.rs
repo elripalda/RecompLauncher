@@ -1783,31 +1783,6 @@ async fn android_copies(st: State<'_, App>, look: bool) -> Res<Value> {
     }
 }
 
-/// Android, Saves: the player links a game's folder in Android's folder picker, for a game that
-/// keeps its saves in its own folder (`door.rs`). Never on a PC, which reaches every folder.
-#[tauri::command]
-async fn android_link_saves(id: String) -> Res<()> {
-    #[cfg(target_os = "android")]
-    return android::link_saves(&id).await;
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = id;
-        Err(Error::Msg("Only on Android.".into()))
-    }
-}
-
-/// Android, Saves: a linked folder unlinked. The copies already made stay.
-#[tauri::command]
-async fn android_unlink_saves(st: State<'_, App>, id: String) -> Res<()> {
-    #[cfg(target_os = "android")]
-    return android::unlink_saves(&st, &id).await;
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = (st, id);
-        Err(Error::Msg("Only on Android.".into()))
-    }
-}
-
 /// Android, the Saves tab: what the account keeps in cloud saves, a PC's copies too, which the
 /// phone only shows (`cloud::account_saves`). Never on a PC, whose Saves page is its own.
 #[tauri::command]
@@ -14597,7 +14572,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_wait::starting_info, start_wait::starting_cancel, take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_link_saves, android_unlink_saves, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            start_wait::starting_info, start_wait::starting_cancel, take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
@@ -14649,10 +14624,10 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
-            reset_settings, tray::tray_words, tray::quit_launcher,
+            reset_settings, top_rated, tray::tray_words, tray::quit_launcher,
             #[cfg(desktop)] closing::closing_shown, #[cfg(desktop)] closing::closing_close, #[cfg(desktop)] closing::closing_tray, unfinished::closing_work,
             ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
-            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_cloud_delete_older, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, top_rated, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
+            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_cloud_delete_older, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_install
         ])
         .build(tauri::generate_context!())

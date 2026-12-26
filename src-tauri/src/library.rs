@@ -1545,15 +1545,6 @@ mod tests {
     }
 
     #[test]
-    fn an_uninstalled_game_leaves_the_list_of_games_whose_mods_wait() {
-        let mut l = Library::default();
-        l.settings.ui = serde_json::json!({ "mods_auto_skip": ["x", "y"] });
-        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
-        l.forget("x");
-        assert_eq!(l.settings.ui["mods_auto_skip"], serde_json::json!(["y"]));
-    }
-
-    #[test]
     fn a_games_own_grid_picture_stays_when_it_leaves_and_comes_back_with_it() {
         let mut l = Library::default();
         let g = Installed { id: "x".into(), grid_file: Some(PathBuf::from("/c/x-grid.jpg")), ..Default::default() };
@@ -1564,6 +1555,15 @@ mod tests {
         l.put("x", Installed { id: "x".into(), ..Default::default() });
         assert_eq!(l.installed["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
         assert!(l.arts.is_empty());
+    }
+
+    #[test]
+    fn an_uninstalled_game_leaves_the_list_of_games_whose_mods_wait() {
+        let mut l = Library::default();
+        l.settings.ui = serde_json::json!({ "mods_auto_skip": ["x", "y"] });
+        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
+        l.forget("x");
+        assert_eq!(l.settings.ui["mods_auto_skip"], serde_json::json!(["y"]));
     }
 
     use super::*;
@@ -1636,11 +1636,12 @@ mod tests {
     fn an_update_keeps_the_players_time_pictures_and_switches() {
         let had = Installed {
             id: "x".into(), tag: "v1".into(), played_secs: 60, last_played: 100, sessions: vec![[40, 60]], auto_update: true,
-            cover_file: Some("covers/x.png".into()), save_place: Some("/saves/x".into()), more_save_places: vec!["/saves/y".into()], ..Default::default()
+            cover_file: Some("covers/x.png".into()), grid_file: Some("covers/x-grid.png".into()), save_place: Some("/saves/x".into()), more_save_places: vec!["/saves/y".into()], ..Default::default()
         };
         let g = updated(&had);
         assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (60, 100, &[[40, 60]][..]));
         assert_eq!((g.cover_file, g.auto_update), (had.cover_file, true));
+        assert_eq!(g.grid_file, had.grid_file);
         assert_eq!((g.save_place, g.more_save_places), (had.save_place, had.more_save_places));
     }
 

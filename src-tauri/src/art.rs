@@ -160,38 +160,6 @@ pub async fn art_source(st: State<'_, App>, id: String, kind: String, path: Opti
     Ok(json!({ "src": src, "data": data_url(&bytes) }))
 }
 
-/// Big Picture's backdrop from the player's own picture (Settings, Backdrop: Your Picture), copied
-/// into the covers folder (the window may only show pictures from there). Returns where it's kept.
-#[tauri::command]
-pub async fn backdrop_pick(st: State<'_, App>, path: String) -> Res<String> {
-    let p = PathBuf::from(path.trim());
-    let size = std::fs::metadata(&p).map_err(|_| Error::Msg("That picture isn't there any more.".into()))?.len();
-    if size > MOST {
-        return Err(Error::Msg("That picture is too big (30 MB at most).".into()));
-    }
-    let bytes = tokio::fs::read(&p).await?;
-    let kept = keep_backdrop(&covers(&st), &bytes, now())?;
-    Ok(kept.to_string_lossy().into_owned())
-}
-
-/// Keeps a backdrop picture in its own folder under covers, and only the newest one: the picture
-/// before it goes. Only pictures (no SVG, which can run script).
-fn keep_backdrop(covers: &Path, bytes: &[u8], stamp: u64) -> Res<PathBuf> {
-    let mime = mime_of(bytes);
-    if !mime.starts_with("image/") || mime == "image/svg+xml" {
-        return Err(Error::Msg("Pick a picture: PNG, JPG, WebP, GIF or BMP.".into()));
-    }
-    let dir = covers.join("backdrop");
-    std::fs::create_dir_all(&dir)?;
-    let ext = if mime == "image/bmp" { "bmp" } else { ext_for(mime) };
-    let file = dir.join(format!("backdrop-{stamp}.{ext}"));
-    std::fs::write(&file, bytes)?;
-    for old in std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).filter(|q| *q != file) {
-        let _ = std::fs::remove_file(old);
-    }
-    Ok(file)
-}
-
 /// A Grid picture made from the game's own background and logo, for a game with none yet: the
 /// background filled to 920x430 with the logo in the middle, as Steam's wide picture is made. Each
 /// comes as the window shows it: a web address, a `local:` file of the player's own, or a `data:`
@@ -224,6 +192,38 @@ async fn picture_at(st: &App, at: &str) -> Option<Vec<u8>> {
         return base64::engine::general_purpose::STANDARD.decode(body.trim()).ok().filter(|b| !b.is_empty() && b.len() as u64 <= MOST);
     }
     crate::media::get(&st.http, &st.dir.join("cache/img"), at).await.filter(|b| !b.is_empty())
+}
+
+/// Big Picture's backdrop from the player's own picture (Settings, Backdrop: Your Picture), copied
+/// into the covers folder (the window may only show pictures from there). Returns where it's kept.
+#[tauri::command]
+pub async fn backdrop_pick(st: State<'_, App>, path: String) -> Res<String> {
+    let p = PathBuf::from(path.trim());
+    let size = std::fs::metadata(&p).map_err(|_| Error::Msg("That picture isn't there any more.".into()))?.len();
+    if size > MOST {
+        return Err(Error::Msg("That picture is too big (30 MB at most).".into()));
+    }
+    let bytes = tokio::fs::read(&p).await?;
+    let kept = keep_backdrop(&covers(&st), &bytes, now())?;
+    Ok(kept.to_string_lossy().into_owned())
+}
+
+/// Keeps a backdrop picture in its own folder under covers, and only the newest one: the picture
+/// before it goes. Only pictures (no SVG, which can run script).
+fn keep_backdrop(covers: &Path, bytes: &[u8], stamp: u64) -> Res<PathBuf> {
+    let mime = mime_of(bytes);
+    if !mime.starts_with("image/") || mime == "image/svg+xml" {
+        return Err(Error::Msg("Pick a picture: PNG, JPG, WebP, GIF or BMP.".into()));
+    }
+    let dir = covers.join("backdrop");
+    std::fs::create_dir_all(&dir)?;
+    let ext = if mime == "image/bmp" { "bmp" } else { ext_for(mime) };
+    let file = dir.join(format!("backdrop-{stamp}.{ext}"));
+    std::fs::write(&file, bytes)?;
+    for old in std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).filter(|q| *q != file) {
+        let _ = std::fs::remove_file(old);
+    }
+    Ok(file)
 }
 
 /// What Customize needs to open a picture the player framed before: { src, data, x, y, zoom }.

@@ -791,9 +791,7 @@ fn android_side(entry: &Value) -> &Value {
 /// restore puts each of the copy's save folders in this device's folder at the same place in the list.
 fn cloud_id(st: &App, id: &str) -> String {
     let android = cfg!(target_os = "android");
-    // A door only, never a linked folder: the player picked that folder, so it can't be known to
-    // hold the same files, in the same place, as the PC build's.
-    let has_door = crate::door::has_door(id);
+    let has_door = !crate::door::templates(id).is_empty();
     let shared = android && catalog::app(&crate::cached_catalog(st), id).is_some_and(|e| shares_saves(e, has_door));
     cloud_id_for(id, android && !shared)
 }
@@ -2398,9 +2396,6 @@ fn overview(app: &AppHandle) -> Value {
             "cloudOn": g.cloud, "synced": state.synced_hash, "pending": state.pending.is_some(), "found": found,
             // False: nobody has said where it saves, so nothing of it is backed up.
             "known": !spots.is_empty(),
-            // Android: the player linked the game's folder, or can link it (door.rs). Never on a PC.
-            "linked": crate::door::linked(&id),
-            "linkable": crate::door::linkable(&id),
             "state": state.sync_state(g.cloud == Some(true), signed),
         }));
     }
@@ -2691,16 +2686,6 @@ fn deletable(list: &[CloudCopy], v: &str) -> bool {
     list.iter().skip(1).any(|c| c.v == v)
 }
 
-/// A save folder the player picks isn't the home folder, one all apps share or Steam's
-/// (saves::shared_refused): the file browser lists ~/.config and the like, so it can be picked.
-fn not_shared(dir: &Path) -> Res<()> {
-    let steam = crate::shortcuts::steam_dir();
-    match saves::shared_refused(dir, dirs::home_dir().as_deref(), steam.as_deref()) {
-        Some(why) => Err(Error::Msg(why.into())),
-        None => Ok(()),
-    }
-}
-
 /// Deletes every cloud save of a game but its newest (the Save History's Delete Older Cloud Saves),
 /// for the same reason saves_cloud_delete keeps that one. -> how many went
 #[tauri::command]
@@ -2722,6 +2707,16 @@ pub async fn saves_cloud_delete_older(app: AppHandle, id: String) -> Res<u32> {
 /// The copies Delete Older Cloud Saves removes: all of the list (newest first) but its newest.
 fn older_copies(list: &[CloudCopy]) -> Vec<String> {
     list.iter().skip(1).map(|c| c.v.clone()).filter(|v| !v.is_empty()).collect()
+}
+
+/// A save folder the player picks isn't the home folder, one all apps share or Steam's
+/// (saves::shared_refused): the file browser lists ~/.config and the like, so it can be picked.
+fn not_shared(dir: &Path) -> Res<()> {
+    let steam = crate::shortcuts::steam_dir();
+    match saves::shared_refused(dir, dirs::home_dir().as_deref(), steam.as_deref()) {
+        Some(why) => Err(Error::Msg(why.into())),
+        None => Ok(()),
+    }
 }
 
 /// The player's own answer to where the game saves (a folder they picked), or None to forget it.
