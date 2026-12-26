@@ -2701,25 +2701,48 @@ fn cache_file(dir: &Path, name: &str) -> PathBuf {
     dir.join("achievements").join(format!("{name}.json"))
 }
 
+/// What a public list's request got: None without a successful answer, Null when it can't be read.
+async fn success_of(sent: reqwest::Result<reqwest::Response>) -> Option<Value> {
+    let r = sent.ok().filter(|r| r.status().is_success())?;
+    Some(r.json().await.unwrap_or(Value::Null))
+}
+
+/// What the website said, kept for when it can't be reached, or else what was kept before. `said` is
+/// None when it wasn't reached or what came back isn't its answer (a network's sign-in page, one that
+/// was cut off): that never replaces what was kept. The second value: whether it's the website's word.
+fn said_or_kept(dir: &Path, cache: &str, said: Option<Value>) -> (Value, bool) {
+    let file = cache_file(dir, cache);
+    if let Some(v) = said {
+        let _ = std::fs::create_dir_all(dir.join("achievements"));
+        let _ = std::fs::write(&file, v.to_string());
+        return (v, true);
+    }
+    let kept = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    (kept.unwrap_or(Value::Null), false)
+}
+
+/// The list under `key` in an answer, or the one kept before when it has none. `answer`: None when
+/// the website wasn't reached, Null when its answer couldn't be read.
+fn list_or_kept(dir: &Path, cache: &str, key: &str, answer: Option<Value>) -> Value {
+    let said = answer.and_then(|v| v.get(key).cloned());
+    match said_or_kept(dir, cache, said) {
+        (v, true) => json!({key: v}),
+        (v, false) => json!({key: v, "offline": true}),
+    }
+}
+
 /// A tester-only GET, cached for offline use. A 403 means not a tester (handled in `call`).
 async fn tester_get(app: &AppHandle, a: &str, query: &[(&str, &str)], key: &str, cache: &str) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
     if !allowed() {
         return Ok(json!({"tester": false}));
     }
-    match call(app, "GET", a, query, None).await {
-        Ok((200, v)) => {
-            let got = v.get(key).cloned().unwrap_or(Value::Null);
-            let _ = std::fs::create_dir_all(dir.join("achievements"));
-            let _ = std::fs::write(cache_file(&dir, cache), got.to_string());
-            Ok(json!({key: got}))
-        }
-        Ok((403, _)) => Ok(json!({"tester": false})),
-        _ => {
-            let old = std::fs::read(cache_file(&dir, cache)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
-            Ok(json!({key: old, "offline": true}))
-        }
-    }
+    let answer = match call(app, "GET", a, query, None).await {
+        Ok((200, v)) => Some(v),
+        Ok((403, _)) => return Ok(json!({"tester": false})),
+        _ => None,
+    };
+    Ok(list_or_kept(&dir, cache, key, answer))
 }
 
 /// The player's achievements profile (a=profile): points, rank, games, Mastered, recent unlocks.
@@ -2741,17 +2764,8 @@ pub async fn ach_games(app: AppHandle) -> Res<Value> {
     if let Some(t) = crate::cloud::token(&st.dir) {
         req = req.header("X-RL-Token", t);
     }
-    let file = cache_file(&st.dir, "games");
-    match crate::ech::send(req).await {
-        Ok(r) if r.status().is_success() => {
-            let v: Value = r.json().await.unwrap_or(Value::Null);
-            let games = v.get("games").cloned().unwrap_or(Value::Null);
-            let _ = std::fs::create_dir_all(st.dir.join("achievements"));
-            let _ = std::fs::write(&file, games.to_string());
-            Ok(json!({"games": games}))
-        }
-        _ => Ok(json!({"games": std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null), "offline": true})),
-    }
+    let answer = success_of(crate::ech::send(req).await).await;
+    Ok(list_or_kept(&st.dir, "games", "games", answer))
 }
 
 /// The leaderboard (a=board), overall or for one game.
@@ -2779,16 +2793,8 @@ pub async fn ach_game_web(app: AppHandle, game: String) -> Res<Value> {
     if let Some(t) = crate::cloud::token(&st.dir) {
         req = req.header("X-RL-Token", t);
     }
-    let file = cache_file(&st.dir, &format!("game-{safe}"));
-    match crate::ech::send(req).await {
-        Ok(r) if r.status().is_success() => {
-            let v: Value = r.json().await.unwrap_or(Value::Null);
-            let _ = std::fs::create_dir_all(st.dir.join("achievements"));
-            let _ = std::fs::write(&file, v.to_string());
-            Ok(v)
-        }
-        _ => Ok(std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null)),
-    }
+    let said = success_of(crate::ech::send(req).await).await.filter(Value::is_object);
+    Ok(said_or_kept(&st.dir, &format!("game-{safe}"), said).0)
 }
 
 /// A problem with one achievement (a=report): kind is didnt_unlock, too_early, wrong_text or other.
@@ -3557,6 +3563,34 @@ mod tests {
     }
 
     use super::*;
+
+    /// A launcher folder with this list kept from before.
+    fn kept_games(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-ach-kept-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        list_or_kept(&d, "games", "games", Some(json!({"games": [{"game": "hopper"}]})));
+        d
+    }
+
+    #[test]
+    fn an_answer_that_cant_be_read_leaves_the_kept_list() {
+        let d = kept_games("unread");
+        let shown = list_or_kept(&d, "games", "games", Some(Value::Null));
+        let later = list_or_kept(&d, "games", "games", None);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(shown, json!({"games": [{"game": "hopper"}], "offline": true}));
+        assert_eq!(later, shown);
+    }
+
+    #[test]
+    fn a_new_answer_replaces_the_kept_list_even_an_empty_one() {
+        let d = kept_games("new");
+        let shown = list_or_kept(&d, "games", "games", Some(json!({"games": []})));
+        let later = list_or_kept(&d, "games", "games", None);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(shown, json!({"games": []}));
+        assert_eq!(later, json!({"games": [], "offline": true}));
+    }
 
     fn sess(id: &str, ended: Option<u64>, server: Option<&str>) -> Session {
         Session { id: id.into(), game: "g".into(), started: 100, checkins: vec![100, 280], ended, server: server.map(str::to_string), ..Default::default() }
