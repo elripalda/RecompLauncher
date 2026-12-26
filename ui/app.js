@@ -3128,6 +3128,18 @@ function sortByConsole(list) {
   const cons = new Map(list.map((x) => [x, originName(consolesOf(x.a)[0])]));
   return list.sort((x, y) => !cons.get(x) - !cons.get(y) || cons.get(x).localeCompare(cons.get(y)) || x.a.name.localeCompare(y.a.name));
 }
+// The Library in the order the player picked for it (Sort), on the desktop and in Big Picture.
+function sortLib(list, by = S.lib.sort) {
+  if (by === 'console') return sortByConsole(list);
+  if (by === 'az') return list.sort((x, y) => x.a.name.localeCompare(y.a.name));
+  // By the game each recomp is of (a recomp with its own name sorts under its game), then by the recomp's own name.
+  if (by === 'game') return list.sort((x, y) => (x.a.game || x.a.name).localeCompare(y.a.game || y.a.name) || x.a.name.localeCompare(y.a.name));
+  if (by === 'time') {
+    const seconds = new Map(list.map(({ a }) => [a.id, gamePlaytime(a)?.played_secs || 0]));
+    return list.sort((x, y) => seconds.get(y.a.id) - seconds.get(x.a.id));
+  }
+  return list.sort((x, y) => (y.g.last_played || 0) - (x.g.last_played || 0) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
+}
 function libList() {
   libFilterOk();
   const q = S.lq.trim();
@@ -3141,14 +3153,8 @@ function libList() {
   if (S.lib.filter === 'fav') list = list.filter((x) => favs().includes(x.g.id));
   if (S.lib.origin) list = list.filter((x) => onConsole(x.a, S.lib.origin));
   if (q) list = list.filter((x) => sMatch([x.a.name, x.a.game].join(' '), q));
-  if (S.lib.sort === 'az') list.sort((x, y) => x.a.name.localeCompare(y.a.name));
-  // By the game each recomp is of (a recomp with its own name sorts under its game), then by the recomp's own name.
-  else if (S.lib.sort === 'game') list.sort((x, y) => (x.a.game || x.a.name).localeCompare(y.a.game || y.a.name) || x.a.name.localeCompare(y.a.name));
-  else if (S.lib.sort === 'time') {
-    const seconds = new Map(list.map(({ a }) => [a.id, gamePlaytime(a)?.played_secs || 0]));
-    list.sort((x, y) => seconds.get(y.a.id) - seconds.get(x.a.id));
-  }
-  else list.sort((x, y) => (y.g.last_played || 0) - (x.g.last_played || 0) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
+  const byConsole = S.lib.sort === 'console';
+  sortLib(list, byConsole ? 'played' : S.lib.sort);
   // More than one version of a game installed: one tile, the one played last, with how many.
   const T = index().titles, seen = new Map(), out = [];
   for (const x of list) {
@@ -3160,7 +3166,7 @@ function libList() {
     seen.set(k, item); out.push(item);
   }
   // Only now: the versions behind one tile can be for different consoles, and the tile names one.
-  return S.lib.sort === 'console' ? sortByConsole(out) : out;
+  return byConsole ? sortLib(out) : out;
 }
 
 function pageLibrary() {

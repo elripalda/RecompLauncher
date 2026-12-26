@@ -26,7 +26,7 @@ function library(games = GAMES, { sort = 'console', titles = new Map(), played =
   c.window = c;
   vm.runInContext(line('originName'), c);
   vm.runInContext(read('games.js'), c);
-  vm.runInContext([line('libConsoles'), fn('libFilterOk'), fn('sortByConsole'), fn('libList')].join('\n'), c);
+  vm.runInContext([line('libConsoles'), fn('libFilterOk'), fn('sortByConsole'), fn('sortLib'), fn('libList')].join('\n'), c);
   return [...c.libList().map((x) => x.a.id)];
 }
 
