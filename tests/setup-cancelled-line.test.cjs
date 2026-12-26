@@ -13,10 +13,11 @@ const cancelSetup = app.match(/^(?:async )?function cancelSetup\([^]*?^}/m)[0];
 // Game g is being set up. line(): a progress line of it. answer(): the core has cancelled it.
 function page() {
   const c = vm.createContext({
-    S: { setupJobs: { g: { id: 'g', step: 'setup' } }, building: null, view: 'library' }, SU: {}, drawn: 0, waiting: [],
-    idOnPage: (id) => id, paintSetupProgress() {}, paintBuildRow() {}, buildsChanged() {}, setTimeout,
+    S: { setupJobs: { g: { id: 'g', step: 'setup' } }, building: null, view: 'library' }, SU: {}, drawn: 0, lists: [], waiting: [],
+    idOnPage: (id) => id, paintSetupProgress() {}, paintBuildRow() {}, setTimeout,
   });
   c.render = () => { c.drawn++; };
+  c.buildsChanged = () => c.lists.push(Object.keys(c.S.setupJobs).length);
   c.nextInLine = () => c.waiting.push(Object.keys(c.S.setupJobs).length);
   c.invoke = () => new Promise((done) => { c.answered = done; });
   c.T = { event: { listen: (name, f) => { c.line = () => f({ payload: { id: 'g', step: 'setup', pct: 0.5 } }); } } };
@@ -32,6 +33,15 @@ test('a line on its way doesn\'t bring a cancelled setup back', async () => {
   await c.answer();
   assert.deepEqual(Object.keys(c.S.setupJobs), []);
   assert.equal(c.drawn, 1);
+});
+
+// The line put it on Downloads and in the sidebar's count, in Big Picture too.
+test('the lists of builds are drawn without the cancelled setup', async () => {
+  const c = page();
+  c.cancelSetup('g');
+  c.line();
+  await c.answer();
+  assert.deepEqual(c.lists, [1, 0]);
 });
 
 test('what waited behind a cancelled setup goes on once no setup is left', async () => {

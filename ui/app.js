@@ -5104,6 +5104,7 @@ async function cancelSetup(id) {
   // A line on its way when it was pressed put the setup back, and no other would take it away.
   if (S.setupJobs && S.setupJobs[id]) {
     delete S.setupJobs[id];
+    buildsChanged();
     render(true);
     if (S.view === 'game') refreshGame();
   }
