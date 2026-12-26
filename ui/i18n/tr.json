@@ -2253,7 +2253,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Oyun dosyaların olmadan başladı. Oyun kopyanı bir kez kur, bundan sonra dosyaları kendisi bulur.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Oyun dosyaların olmadan başladı: okuduğu yerde değiller. Nereye konacakları geliştiricinin talimatlarında yazıyor.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "Bu bilgisayarda iki ekran kartı var ve oyun yavaş olanda başlamış olabilir. Daha hızlı ekran kartını kullan dersen Windows onu hızlı olanda başlatır; yine de başlamazsa ekran kartı sürücülerini güncelle.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Nasıl kullanıldığını gösterip kapandı. Bu genelde oyunun kendisi değil, araçlarından biridir. Oyunu başlatan programı seç.",
  "Set Up Your Game Copy": "Oyun kopyanı kur",
  "Use the Faster Graphics Card": "Daha hızlı ekran kartını kullan",
  "I Closed It Myself": "Kendim kapattım",

@@ -1242,7 +1242,6 @@
  "It needs to know where your game files are. Pick the folder with your copy of the game and it starts from there next time.": "Трябва да знае къде са файловете на играта ти. Избери папката с копието си и следващия път играта ще се стартира оттам.",
  "It needs {files}, which it makes itself from your copy of the game. Set up your game copy (or run its setup), then play again.": "Необходими са {files}, които играта създава от твоето копие. Настрой копието на играта (или стартирай настройката му) и опитай отново.",
  "It needs {file}, which isn't on this PC. Install it with your system's package manager, then play again.": "Необходим е {file}, който липсва на този компютър. Инсталирай го чрез мениджъра на пакети на системата и опитай отново.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Показал е как се използва и е спрял. Обикновено това е инструмент на играта, а не самата игра. Избери програмата, която стартира играта.",
  "It runs a command that isn't installed on this PC. Its developer's instructions say what to install first.": "Изпълнява команда, която не е инсталирана на този компютър. Инструкциите на разработчика посочват какво да инсталираш първо.",
  "It says something it needs is missing": "Съобщава, че липсва нещо необходимо",
  "It says your game files aren't the right ones": "Съобщава, че файловете на играта ти не са правилните",

@@ -2253,7 +2253,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Si è avviato senza i file del tuo gioco. Configura la tua copia del gioco una volta e da allora li troverà.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Si è avviato senza i file del tuo gioco: non sono dove li legge. Le istruzioni dello sviluppatore dicono dove vanno.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "Questo PC ha due schede grafiche e potrebbe essersi avviato su quella più lenta. Con «Usa la scheda grafica più veloce» Windows lo avvia su quella più veloce; se ancora non parte, aggiorna i driver grafici.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Ha mostrato come si usa e si è chiuso. Di solito è uno degli strumenti del gioco, non il gioco. Scegli il programma che avvia il gioco.",
  "Set Up Your Game Copy": "Configura la tua copia del gioco",
  "Use the Faster Graphics Card": "Usa la scheda grafica più veloce",
  "I Closed It Myself": "L’ho chiuso io",

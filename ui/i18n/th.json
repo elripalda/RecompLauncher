@@ -2253,7 +2253,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "เกมเริ่มโดยไม่มีไฟล์เกมของคุณ ตั้งค่าสำเนาเกมของคุณครั้งเดียว แล้วหลังจากนั้นเกมจะหาไฟล์เจอเอง",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "เกมเริ่มโดยไม่มีไฟล์เกมของคุณ: ไฟล์ไม่ได้อยู่ในที่ที่เกมอ่าน คำแนะนำของผู้พัฒนาบอกว่าต้องวางไว้ที่ไหน",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "พีซีเครื่องนี้มีการ์ดจอสองตัว และเกมอาจเริ่มบนตัวที่ช้ากว่า กด ใช้การ์ดจอที่เร็วกว่า แล้ว Windows จะเริ่มเกมบนตัวที่เร็วกว่า หากยังเริ่มไม่ได้ ให้อัปเดตไดรเวอร์การ์ดจอ",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "โปรแกรมแสดงวิธีใช้แล้วปิดไป ส่วนใหญ่เป็นเครื่องมือของเกม ไม่ใช่ตัวเกม เลือกโปรแกรมที่เริ่มเกม",
  "Set Up Your Game Copy": "ตั้งค่าสำเนาเกมของคุณ",
  "Use the Faster Graphics Card": "ใช้การ์ดจอที่เร็วกว่า",
  "I Closed It Myself": "ฉันปิดเอง",
