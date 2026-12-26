@@ -8430,7 +8430,7 @@ function saveSettings(patch, quiet) {
 // pickFile({title, directory, filters, defaultPath}) resolves to a path, or null when cancelled.
 // TV mode draws its own (tv.js); the system's picker is still one click away.
 function systemPicker(opts) {
-  const { program, ...options } = opts;
+  const { program, keys, ...options } = opts;
   if (T.dialog && T.dialog.open) return T.dialog.open(options);
   return invoke('plugin:dialog|open', { options });
 }
@@ -8479,14 +8479,21 @@ function fbProgramBundle(opts, e) {
 // Where a picker starts: what it was given, else where this kind of picker was last, else the
 // first game folder, else Downloads.
 const FB_LAST = {};
+// Keys files have a last folder of their own: a game's copy and its keys are picked one after the
+// other, and mostly from two folders. Only the folder is remembered, the file is picked for each game.
+const fbKind = (opts) => (opts.keys ? 'keys' : opts.directory ? 'dir' : 'file');
+function fbLast(opts) {
+  const kind = fbKind(opts);
+  let last = FB_LAST[kind];
+  try { last = last || localStorage.getItem('fb-' + kind); } catch (e) { /* fine */ }
+  // The first keys file: where the last file was, often the copy it goes with.
+  return last || (opts.keys ? fbLast({}) : '');
+}
 function fbStart(opts, places) {
-  const key = opts.directory ? 'dir' : 'file';
-  let last = FB_LAST[key];
-  try { last = last || localStorage.getItem('fb-' + key); } catch (e) { /* fine */ }
-  return opts.defaultPath || last || (places.games[0] || {}).path || (places.quick.find((q) => q.kind === 'downloads') || places.quick[0] || places.drives[0] || {}).path || '';
+  return opts.defaultPath || fbLast(opts) || (places.games[0] || {}).path || (places.quick.find((q) => q.kind === 'downloads') || places.quick[0] || places.drives[0] || {}).path || '';
 }
 function fbRemember(opts, dir) {
-  const key = opts.directory ? 'dir' : 'file';
+  const key = fbKind(opts);
   FB_LAST[key] = dir;
   try { localStorage.setItem('fb-' + key, dir); } catch (e) { /* fine */ }
 }
@@ -8573,7 +8580,8 @@ async function pickFile(opts) {
   // opens at once, reaches every folder and takes a pasted path.
   if (!(S.settings.ui || {}).own_picker && S.os === 'windows' && !opts.launcherPicker) {
     try {
-      const last = FB_LAST[opts.directory ? 'dir' : 'file'];
+      // Windows itself remembers one folder for every file picked, so a file starts in the launcher's.
+      const last = opts.directory ? FB_LAST.dir : fbLast(opts);
       const p = await systemPicker(Object.assign({}, opts, { defaultPath: opts.defaultPath || last || undefined }));
       if (p) fbRemember(opts, opts.directory ? (typeof p === 'string' ? p : p.path) : String(typeof p === 'string' ? p : p.path).replace(/[\\/][^\\/]*$/, ''));
       return p;
