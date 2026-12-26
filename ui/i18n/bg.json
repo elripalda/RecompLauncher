@@ -3015,6 +3015,10 @@
  "The plain copy is ready. Setting the game up with it.": "Обикновеното копие е готово. Играта се настройва с него.",
  "The player may have changed their name or hidden their profile.": "Играчът може да е променил името си или да е скрил профила си.",
  "The plugin list changed. Look at it again.": "Списъкът с приставки е променен. Прегледай го отново.",
+ "Made From Its Background": "Направена от Фона ѝ",
+ "It has no background to make one from.": "Няма фон, от който да се направи.",
+ "Its background couldn't be read.": "Фонът ѝ не можа да бъде прочетен.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показва се на широките плочки. Избери картина с името на играта или направи такава от фона и логото ѝ.",
  "The plugin list couldn't be loaded. Check your connection.": "Списъкът с приставки не се зареди. Провери връзката си.",
  "The plugin list hasn't come yet. Check your connection and try again.": "Списъкът с приставки още не е получен. Провери връзката си и опитай отново.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Списъкът с приставки е остарял. Инсталирането и обновяването от него са спрени до публикуването на нов списък.",
@@ -3112,6 +3116,7 @@
  "This game isn't listed anymore.": "Играта вече не е в списъка.",
  "This game isn't made for this phone's kind of processor.": "Играта не е предназначена за процесора на този телефон.",
  "This game needs a newer version of Android than this phone has.": "Играта изисква по-нова версия на Android от тази на телефона.",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android не може да прочете това приложение. Може да му трябва по-нова версия на Android от тази на телефона или файлът му да е повреден.",
  "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "За тази игра ти трябва собствено копие на {game}. Ако разрешиш достъп до файловете си, стартерът ще го потърси на този телефон.",
  "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "За тази игра ти трябва собствено копие на {game}. Постави го на телефона и натисни „Потърси отново“.",
  "This game still needs your files, so they stay.": "Файловете ти още са нужни на играта, затова остават.",
@@ -4019,9 +4024,5 @@
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} спря с код {code} преди стартирането на играта. Провери опциите за стартиране или премахни програмата оттам, за да играеш без нея.",
  "Update Plugins Automatically": "Обновявай приставките автоматично",
  "New versions install on their own. One that asks to do more waits for you.": "Новите версии се инсталират сами. Версия, която иска допълнителни разрешения, те изчаква.",
- "This version isn't available right now. Try again later.": "Тази версия не е достъпна в момента. Опитай отново по-късно.",
- "It has no background to make one from.": "Няма фон, от който да се направи.",
- "Its background couldn't be read.": "Фонът ѝ не можа да бъде прочетен.",
- "Made From Its Background": "Направена от Фона ѝ",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показва се на широките плочки. Избери картина с името на играта или направи такава от фона и логото ѝ."
+ "This version isn't available right now. Try again later.": "Тази версия не е достъпна в момента. Опитай отново по-късно."
 }

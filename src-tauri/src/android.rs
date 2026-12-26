@@ -147,6 +147,10 @@ fn package_of(st: &App, id: &str) -> Res<String> {
 /// Said when the player said no (or went back) at Android's "Install this app?".
 const INSTALL_CANCELLED: &str = "The install was cancelled. Press Get again to finish installing: the download is kept.";
 
+/// Said when Android can't read a downloaded app. It gives no reason, and what a release other than
+/// the listed one needs isn't known, so both likely ones are named.
+const UNREAD: &str = "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.";
+
 /// What's kept of a download whose install was cancelled: which file, from which release.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Kept {
@@ -195,16 +199,16 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let repo = str_of(&entry, "repo").to_string();
     let listed = str_of(&entry, "tag").to_string();
     let tag = want.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| listed.clone());
-    // One the player went back to stays until they pick another: no update is offered over it.
+    // Another release than the list's, picked in Updates.
     let picked = !crate::same_tag(&tag, &listed);
     let pattern = entry.get("assets").and_then(|a| a.get("android")).and_then(Value::as_str).unwrap_or("").to_string();
     if pattern.is_empty() {
         return Err(Error::Msg("This game has no Android version yet.".into()));
     }
-    // One this phone can't run is never downloaded: Android would turn it down after the whole
-    // game came down (an app for a newer Android can't even be read).
+    // A listed release this phone can't run is never downloaded: Android would turn it down after
+    // the whole game came down (an app for a newer Android can't even be read).
     if let Some((sdk, abis)) = phone() {
-        if let Some(why) = catalog::android_needs(&entry, sdk, &abis) {
+        if let Some(why) = catalog::android_needs_of(&entry, &tag, sdk, &abis) {
             crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
             return Err(Error::Msg(if why.get("android").is_some() { catalog::ANDROID_TOO_OLD } else { catalog::ANDROID_WRONG_CHIP }.into()));
         }
@@ -242,7 +246,10 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     // What the file is, against what the list says: the same app, signed by the same developer.
     report(Progress::new(id, "verify", 0, 0));
     let path = got.file.to_string_lossy().to_string();
-    let read: Value = call_async("read", json!({ "path": path })).await.map_err(cleanup)?;
+    let read: Value = call_async("read", json!({ "path": path })).await.map_err(|e| {
+        crate::trail::note(format!("Install {id} (Android): {e}"));
+        cleanup(Error::Msg(UNREAD.into()))
+    })?;
     let (want_pkg, want_sig) = (str_of(&entry, "android_package"), str_of(&entry, "android_sig"));
     if let Some(why) = catalog::apk_mismatch(&read, want_pkg, want_sig) {
         crate::trail::note(format!("Install {id} (Android): {why}"));
@@ -267,13 +274,15 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let folder = lib_dir.join(library::folder_name(id));
     let _ = std::fs::create_dir_all(&folder);
     let now = library::now();
+    // One the player picked stays until they pick another: no update is offered over it.
+    let pinned = crate::picked_on_android(&tag, &listed, prev.as_ref());
     let rec = Installed {
         id: id.into(),
         name: str_of(&entry, "name").into(),
         repo,
         version: if picked { tag.trim_start_matches(['v', 'V']).to_string() } else { str_of(&entry, "version").into() },
         tag,
-        pinned: picked,
+        pinned,
         path: folder,
         asset: asset.name.clone(),
         size: asset.size,
@@ -281,11 +290,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         verified: got.verified,
         installed_at: prev.as_ref().map(|p| p.installed_at).unwrap_or(now),
         updated_at: now,
-        played_secs: prev.as_ref().map(|p| p.played_secs).unwrap_or(0),
-        last_played: prev.as_ref().map(|p| p.last_played).unwrap_or(0),
-        sessions: prev.as_ref().map(|p| p.sessions.clone()).unwrap_or_default(),
         setup_checked: true,
-        ..Default::default()
+        ..prev.as_ref().map(Installed::choices).unwrap_or_default()
     };
     {
         let mut l = st.lib.lock().unwrap();

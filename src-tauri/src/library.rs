@@ -316,6 +316,41 @@ impl Installed {
         self.mode == SetupMode::Own
     }
 
+    /// What the player chose for this game and their time in it, with nothing of the release it's on:
+    /// a game's update on Android starts from this. (On a PC, do_install in lib.rs keeps the same,
+    /// and what only a PC has: the files picked, the setup done.)
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn choices(&self) -> Installed {
+        Installed {
+            played_secs: self.played_secs,
+            last_played: self.last_played,
+            sessions: self.sessions.clone(),
+            games: self.games.clone(),
+            editions: self.editions.clone(),
+            mode: self.mode,
+            picks: self.picks.clone(),
+            screen_fit: self.screen_fit.clone(),
+            screen_size: self.screen_size.clone(),
+            slider_vals: self.slider_vals.clone(),
+            args: self.args.clone(),
+            auto_update: self.auto_update,
+            rebuild_after_update: self.rebuild_after_update,
+            mods_auto: self.mods_auto,
+            look: self.look.clone(),
+            look_amount: self.look_amount,
+            cloud: self.cloud,
+            save_place: self.save_place.clone(),
+            save_override: self.save_override.clone(),
+            more_save_places: self.more_save_places.clone(),
+            cover_file: self.cover_file.clone(),
+            hero_file: self.hero_file.clone(),
+            logo_file: self.logo_file.clone(),
+            icon_file: self.icon_file.clone(),
+            grid_file: self.grid_file.clone(),
+            art_edit: self.art_edit.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 fn half() -> u8 {
@@ -1463,6 +1498,42 @@ mod tests {
         assert_eq!(l.mods["x"].len(), 2);
         // Written back as it was, for the launcher that does know it.
         assert_eq!(serde_json::to_value(&l).unwrap()["mods"]["x"][0]["loader"]["names"][0], "cars");
+    }
+
+    /// A game updated the way Android's install does it: the new release, on top of the choices.
+    fn updated(had: &Installed) -> Installed {
+        Installed { id: had.id.clone(), tag: "v2".into(), ..had.choices() }
+    }
+
+    #[test]
+    fn a_game_with_cloud_saves_off_keeps_them_off_through_an_update() {
+        let every_game_on = serde_json::json!({ "cloud_all": true });
+        let off = Installed { id: "x".into(), tag: "v1".into(), cloud: Some(false), ..Default::default() };
+        assert!(!updated(&off).cloud_on(&every_game_on));
+        let not_asked = Installed { cloud: None, ..off };
+        assert!(updated(&not_asked).cloud_on(&every_game_on), "still goes by Settings");
+    }
+
+    #[test]
+    fn an_update_keeps_the_players_time_pictures_and_switches() {
+        let had = Installed {
+            id: "x".into(), tag: "v1".into(), played_secs: 60, last_played: 100, sessions: vec![[40, 60]], auto_update: true,
+            cover_file: Some("covers/x.png".into()), grid_file: Some("covers/x-grid.png".into()), save_place: Some("/saves/x".into()), more_save_places: vec!["/saves/y".into()], ..Default::default()
+        };
+        let g = updated(&had);
+        assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (60, 100, &[[40, 60]][..]));
+        assert_eq!((g.cover_file, g.auto_update), (had.cover_file, true));
+        assert_eq!(g.grid_file, had.grid_file);
+        assert_eq!((g.save_place, g.more_save_places), (had.save_place, had.more_save_places));
+    }
+
+    #[test]
+    fn nothing_of_the_old_release_is_a_choice() {
+        let had = Installed {
+            tag: "v1".into(), version: "1".into(), sha256: "aa".into(), verified: true, pinned: true, prev_tag: "v0".into(), files: vec!["game".into()],
+            exe: Some("game".into()), set_up: "v1".into(), release_file: Some(serde_json::json!({ "format": 1 })), ..Default::default()
+        };
+        assert_eq!(serde_json::to_value(had.choices()).unwrap(), serde_json::to_value(Installed::default()).unwrap());
     }
 
     #[test]
