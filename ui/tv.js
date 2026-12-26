@@ -321,6 +321,8 @@
     try { boot(); } catch (e) { pageError('Opening Big Picture', e); return leave(); }
     readCut();
   }
+  // It can be left before its start scene is over, or because that failed. It isn't starting anymore
+  // then either: a game's shortcut waits for that (newOptsFromShortcut).
   async function leave() {
     saverClose();
     // Android has no desktop view: out of Big Picture is the phone layout (phone.js), on a touch screen.
@@ -336,6 +338,7 @@
       await wait(still() ? 0 : 220);
       sheetGone();
       TV.on = false;
+      TV.booting = false;
       unwatchNav();
       root.innerHTML = '';
       document.body.classList.remove('tv-on');
@@ -355,6 +358,7 @@
     await wait(still() ? 0 : 220);
     sheetGone();
     TV.on = false;
+    TV.booting = false;
     unwatchNav();
     root.innerHTML = '';
     document.body.classList.remove('tv-on');

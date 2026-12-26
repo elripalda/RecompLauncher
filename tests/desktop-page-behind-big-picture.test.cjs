@@ -27,7 +27,7 @@ const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', '
 // list of games is in, 'Home' after it. What isn't replaced through `parts` does nothing.
 function launcher(parts = {}) {
   const main = { dataset: {}, scrollTop: 0, innerHTML: '' };
-  const el = { classList: { add() {}, remove() {}, toggle() {} }, style: {} };
+  const el = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: {} };
   const c = {
     pages: [], themes: 0, TV: { on: false },
     S: { os: 'linux', view: 'home', settings: { setup_done: true, start_in_tv: true }, library: {}, lib: {} },
@@ -96,5 +96,23 @@ test('Big Picture that can\'t start goes back to the desktop page', async () => 
   const c = launcher({ boot: () => { throw new Error('no scene'); } });
   await c.window.enterTV();
   assert.equal(c.TV.on, false);
+  assert.equal(c.window.tvWhere().starting, false);
   assert.deepEqual(c.pages, ['Loading']);
+});
+
+test('Big Picture left during its start scene isn\'t starting anymore', async () => {
+  const c = launcher();
+  await c.window.enterTV();
+  assert.equal(c.window.tvWhere().starting, true);
+  await c.window.leaveTV();
+  assert.equal(c.window.tvWhere().starting, false);
+});
+
+test('the same on Android, where the phone layout comes back', async () => {
+  const c = launcher({ touchHere: () => true });
+  c.android = () => true;
+  await c.window.enterTV();
+  assert.equal(c.window.tvWhere().starting, true);
+  await c.window.leaveTV();
+  assert.equal(c.window.tvWhere().starting, false);
 });
