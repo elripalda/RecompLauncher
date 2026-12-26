@@ -10062,6 +10062,8 @@ async function steamSync(restart) {
     const v = await (window.ask || ask)(t('Restart Steam?'), `<p>${esc(t('Steam only picks up games when it starts. The launcher closes Steam, brings it in line with your Library, and opens Steam again. Or leave it open: the changes go in the next time Steam is closed.'))}</p>`,
       [{ label: t('Later'), v: null }, { label: t('Restart Steam'), v: 'yes', main: true }]);
     if (v === 'yes') { toast(t('Bringing Steam in line…')); return steamSync(true); }
+  } else if (r === 'busy') {
+    toast(t('Steam is being synced right now. Try again in a moment.'));
   } else if (r === 'in_sync') {
     toast(t('Steam already has all your installed games.'));
   } else if (String(r).startsWith('synced:')) {
