@@ -335,7 +335,8 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
           if (over) return
           over = true
           try { app.unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* already let go */ }
-          asking = null
+          // An old one that ends late leaves the next install's question alone.
+          if (asking?.session == id) asking = null
           end()
         }
         fun calledOff() = finish { invoke.reject("CANCELLED") }

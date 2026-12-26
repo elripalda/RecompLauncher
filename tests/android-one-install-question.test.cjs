@@ -33,6 +33,10 @@ test("cancelling calls Android's question off, and ends it when Android says not
   assert.match(kt, /fun calledOff\(\) = finish \{ invoke\.reject\("CANCELLED"\) \}/);
 });
 
+test("an install that ends late leaves the next one's cancel alone", () => {
+  assert.match(kt, /if \(asking\?\.session == id\) asking = null/);
+});
+
 test('what an earlier launcher left with Android is let go of before a new install', () => {
   const at = kt.indexOf('dropLeftovers()\n');
   assert.ok(at > 0 && at < kt.indexOf('installFile(invoke, File(args.path))'));
