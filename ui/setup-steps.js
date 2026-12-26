@@ -378,15 +378,11 @@ function stepsWrong(text) {
   return m ? { id: m[1], reason: m[2].trim(), rest: m[3] || '' } : null;
 }
 
-// What the core said about a pick, in the player's language. A disc picked for another disc's box
-// comes with both numbers in it (inputs.rs, takes_disc), so they're filled in after translating.
-// CONVERT| starts the answer about a compressed disc image (check_copy in profile.rs): it's what
-// the setup screens offer the plain copy by, never something to read.
+// What the core said about a pick, in the player's language. CONVERT| starts the answer about a
+// compressed disc image (check_copy in profile.rs): it's what the setup screens offer the plain
+// copy by, never something to read.
 function stepsSaid(text) {
-  if (/^CONVERT\|/.test(text || '')) return t(text.replace('CONVERT|', ''));
-  const disc = /^This is Disc (\d+)\. This box needs Disc (\d+)\.$/.exec(String(text || ''));
-  if (disc) return tf('This is Disc {disc}. This box needs Disc {box}.', { disc: Number(disc[1]), box: Number(disc[2]) });
-  return t(text);
+  return t(String(text || '').replace(/^CONVERT\|/, ''));
 }
 
 // Back to the steps, on the step with that file's row, marked wrong with the step's reason. Every

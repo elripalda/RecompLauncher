@@ -35,16 +35,11 @@ test('a disc the player picked stays in its box over a found one', () => {
   assert.notEqual(row.how, 'found');
 });
 
-test('a disc picked for another disc\'s box is refused with both numbers, translated', () => {
-  const said = [];
-  const tf = (s, v) => { said.push([s, v]); return s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)); };
-  const c = context({}, { tf });
+// The numbers are filled in again by t() itself (i18n-filled-in.test.cjs).
+test('a disc picked for another disc\'s box is refused in the player\'s language', () => {
+  const c = context({}, { t: (s) => (s === 'This is Disc 4. This box needs Disc 1.' ? 'Das ist Disc 4.' : s) });
   const html = c.stepsView('lv', fourDiscs(), { error: 'This is Disc 4. This box needs Disc 1.' }, game);
-  assert.match(html, /<p class="su-err" role="alert">This is Disc 4\. This box needs Disc 1\.<\/p>/);
-  const [key, values] = said.find(([s]) => s.startsWith('This is Disc'));
-  assert.equal(key, 'This is Disc {disc}. This box needs Disc {box}.');
-  assert.equal(values.disc, 4);
-  assert.equal(values.box, 1);
+  assert.match(html, /<p class="su-err" role="alert">Das ist Disc 4\.<\/p>/);
 });
 
 test('any other message is translated as it is', () => {
