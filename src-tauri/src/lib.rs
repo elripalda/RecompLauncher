@@ -1774,6 +1774,19 @@ async fn android_copies(st: State<'_, App>, look: bool) -> Res<Value> {
     }
 }
 
+/// Android, Check My Copy: whether the copy found for a game is a version its developer lists
+/// (`android::check_copy`). Never on a PC, whose Easy Setup checks the copy itself.
+#[tauri::command]
+async fn android_check_copy(st: State<'_, App>, id: String) -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return android::check_copy(&st, &id).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (st, id);
+        Ok(Value::Null)
+    }
+}
+
 /// Android, the Saves tab: what the account keeps in cloud saves, a PC's copies too, which the
 /// phone only shows (`cloud::account_saves`). Never on a PC, whose Saves page is its own.
 #[tauri::command]
@@ -14569,6 +14582,7 @@ pub fn run() {
             console_folders_make,
             console_folders_targets,
             console_folder_names,
+            android_check_copy,
             android_copies,
             android_cloud_saves,
             android_log,

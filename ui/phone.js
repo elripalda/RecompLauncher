@@ -650,7 +650,7 @@
   // launcher can't set up from the inside, so a game that needs its file asks for it there and the
   // copy is a tap away. A game whose project sets up the player's copy on a PC (the website's
   // support.easy_setup) needs one, and its page says so until a copy is found.
-  const CP = { files: null, access: null, looked: false, busy: false, asked: false };
+  const CP = { files: null, access: null, looked: false, busy: false, asked: false, checks: {} };
   async function cpLoad(look) {
     if (CP.busy || S.os !== 'android') return;
     CP.busy = !!look;
@@ -658,6 +658,7 @@
     try {
       const r = await invoke('android_copies', { look: !!look });
       Object.assign(CP, { files: Array.isArray(r && r.files) ? r.files : [], access: !!(r && r.access), looked: !!(r && r.looked) });
+      if (look) CP.checks = {};
     } catch (e) { if (look) toast(String(e), true); }
     CP.busy = false;
     soon();
@@ -670,13 +671,44 @@
   const copyBtn = () => CP.access === false
     ? `<button type="button" class="ph-btn sec sm ph-press" data-act="files" data-key="cpb">${esc(t('Allow Access'))}</button>`
     : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-look" data-key="cpb"${CP.busy ? ' disabled' : ''}>${CP.busy ? `<span class="ph-spin"></span>${esc(t('Looking…'))}` : esc(t('Look Again'))}</button>`;
+  // Check My Copy: the file found, against the versions the game's developer lists for it
+  // (android_check_copy). Offered when something is listed that tells one file from another. A disc
+  // image is read whole, so it's only done when asked, and kept until the next look.
+  const copyInputs = (a) => { const l = (a && a.launcher) || {}; return (Array.isArray(l.inputs) ? l.inputs : []).filter((i) => i && ['game', 'disc'].includes(i.role || 'game')).concat(l.game || []); };
+  const CHECKS = ['ids', 'iso9660', 'xdvdfs', 'nup_build_id', 'n64_id', 'n64_region', 'n64_rev'];
+  const canCheck = (a) => copyInputs(a).some((i) => (i.dumps || []).length || CHECKS.some((k) => { const v = (i.check || {})[k]; return Array.isArray(v) ? v.length : v != null && v !== ''; }));
+  async function cpCheck(id) {
+    const c = copiesOf(id)[0];
+    if (!c || CP.checks[id] === 'busy') return;
+    const of = CP.checks;
+    of[id] = 'busy';
+    soon();
+    let got = null;
+    try { got = await invoke('android_check_copy', { id }); } catch (e) { toast(cleanMsg(e), true); }
+    // Looked again meanwhile: this was about the file as it was before.
+    if (got) of[id] = got; else delete of[id];
+    soon();
+  }
+  // What the check says: how it's shown, its title and the line under it.
+  function copyVerdict(a, r) {
+    const what = copyWhat(a);
+    if (r.state === 'right') return ['ok', t('This Is the Right Version'), r.name ? tf('It matches {name}, a version the developer lists.', { name: r.name }) : ''];
+    if (r.state === 'game') return ['ok', t('This Is the Right Game'), t('The developer doesn\'t list exact versions to check it against.')];
+    if (r.state === 'other') return ['bad', t('This May Be the Wrong Version'), (r.names || []).length ? tf('The developer lists: {names}', { names: r.names.slice(0, 8).join(', ') }) : what];
+    if (r.state === 'packed') return ['bad', t('This File Is Compressed'), t('Unpack it first, then press Look Again.')];
+    return ['ok', t('Your Copy Is Ready'), t('This copy can\'t be checked for this game.')];
+  }
   // On a game's page: the copy that's ready for it, or what it needs.
   function copyBox(a) {
     if (!a || a.pc_only || a.local || a.soon) return '';
     const mine = copiesOf(a.id), id = esc(a.id);
     if (mine.length) {
-      const c = mine[0];
-      return `<div class="ph-panel ph-note ph-copy ok" data-key="copy:${id}"><span class="ib">${ic('check', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy Is Ready'))}</b><small dir="auto">${esc([c.name, c.folder || t('On this phone')].join(' · '))}</small><small>${esc(t('When the game asks for its file, open the menu in the file picker and choose RecompLauncher.'))}</small></span></div>`;
+      const c = mine[0], r = CP.checks[a.id], busy = r === 'busy';
+      const [cls, title, said] = r && !busy ? copyVerdict(a, r) : ['ok', t('Your Copy Is Ready'), ''];
+      const btn = cls === 'bad' ? copyBtn()
+        : (r && !busy) || !canCheck(a) ? ''
+          : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-check" data-id="${id}" data-key="cpc"${busy ? ' disabled' : ''}>${busy ? `<span class="ph-spin"></span>${esc(t('Checking…'))}` : esc(t('Check My Copy'))}</button>`;
+      return `<div class="ph-panel ph-note ph-copy ${cls}" data-key="copy:${id}"><span class="ib">${ic(cls === 'bad' ? 'file' : 'check', 's')}</span><span class="ph-col ph-grow"><b>${esc(title)}</b><small dir="auto">${esc([c.name, c.folder || t('On this phone')].join(' · '))}</small>${said ? `<small class="ph-copywhat" dir="auto">${esc(said)}</small>` : ''}${cls === 'bad' ? '' : `<small>${esc(t('When the game asks for its file, open the menu in the file picker and choose RecompLauncher.'))}</small>`}${btn ? `<span class="ph-row">${btn}</span>` : ''}</span></div>`;
     }
     if (!needsCopy(a)) return '';
     const game = a.game || a.name;
@@ -689,7 +721,7 @@
   // Which file it wants, as its profile asks for it ("Your Twilight Princess GameCube or Wii disc
   // image (.iso or .rvz)…").
   function copyWhat(a) {
-    const said = ((a.launcher || {}).game || {}).label || '';
+    const said = (copyInputs(a)[0] || {}).label || '';
     return said && !/no game data/i.test(said) ? String(said) : '';
   }
   // Easy Setup on a phone: right after a game that needs the player's own copy is installed (not
@@ -2670,6 +2702,7 @@
       case 'fts-done': return ftsDone();
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
+      case 'copy-check': return cpCheck(id);
       case 'copy-look': CP.asked = true; return cpLoad(true);
       case 'byo-all': P.byoAll = true; buzz(); if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML()); return;
       case 'byo-add': return byoAdd(b);

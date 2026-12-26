@@ -3166,7 +3166,7 @@ pub fn odd_snes_size(p: &Path) -> bool {
 
 /// The byte order an N64 ROM is in: 0 for .z64 (as the console reads it), 2 for .v64 (every two
 /// bytes swapped), 4 for .n64 (every four bytes reversed). None: not an N64 ROM.
-fn n64_order(first: &[u8]) -> Option<u8> {
+pub(crate) fn n64_order(first: &[u8]) -> Option<u8> {
     match first.get(..4)? {
         [0x80, 0x37, 0x12, 0x40] => Some(0),
         [0x37, 0x80, 0x40, 0x12] => Some(2),
