@@ -989,7 +989,8 @@
   function failBox(a) {
     const st = stateOf(a), again = { get: 'install', update: 'update' }[st];
     if (!again && st !== 'installed') return '';
-    const f = S.recent.find((r) => r.id === a.id && r.phase === 'error' && r.msg);
+    // A game inside a recomp installs as the whole recomp.
+    const f = S.recent.find((r) => r.id === parentId(a.id) && r.phase === 'error' && r.msg);
     if (!f) return '';
     const btn = again ? `<span class="ph-row"><button type="button" class="ph-btn sec sm ph-press" data-act="${again}" data-id="${esc(a.id)}">${esc(t('Try Again'))}</button></span>` : '';
     return `<div class="ph-panel ph-note ph-copy failed" data-key="fail:${esc(a.id)}" role="alert"><span class="ib">${ic('x', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Didn\'t finish'))}</b><small dir="auto">${esc(f.msg)}</small>${btn}</span></div>`;

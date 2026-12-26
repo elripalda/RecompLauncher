@@ -9,10 +9,11 @@ const vm = require('node:vm');
 const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8');
 const src = phone.match(/^ {2}function failBox\([^]*?^ {2}}/m)[0];
 
-function box(st, recent) {
+const parentId = (id) => String(id).split('/')[0];
+function box(st, recent, id = 'game') {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const c = vm.createContext({ S: { recent }, stateOf: () => st, t: (s) => s, esc, ic: () => '' });
-  return vm.runInContext(`${src}\nfailBox({ id: 'game' })`, c);
+  const c = vm.createContext({ S: { recent }, stateOf: () => st, t: (s) => s, esc, ic: () => '', parentId });
+  return vm.runInContext(`${src}\nfailBox({ id: '${id}' })`, c);
 }
 const failed = [{ id: 'game', phase: 'error', msg: "There isn't enough space on this device." }];
 
@@ -31,6 +32,10 @@ test('it goes once the game is tried again, and is never another game\'s', () =>
   assert.equal(box('get', []), '');
 });
 
+test('a game inside a recomp says why its recomp did not install, and tries its own page again', () => {
+  assert.match(box('update', failed, 'game/two'), /enough space[^]*data-act="update" data-id="game\/two">Try Again/);
+});
+
 test("a message is text, whatever is in it", () => {
   assert.match(box('get', [{ id: 'game', phase: 'error', msg: '<b>x' }]), /&lt;b>x/);
 });
@@ -38,5 +43,14 @@ test("a message is text, whatever is in it", () => {
 test('both phone pages have it, and it follows the install', () => {
   assert.match(phone, /data-failed="\$\{id\}">\$\{failBox\(a\)\}/);
   assert.match(phone, /\$\{full \? failBox\(a\) : ''\}/);
-  assert.match(phone, /querySelectorAll\('\[data-failed\]'\)/);
+  // The page's own refresh, on a page that has the game's box.
+  const line = phone.match(/^ {4}for \(const box of root\.querySelectorAll\('\[data-failed\]'\)\).*$/m)[0];
+  const shown = (st, recent) => {
+    const b = { dataset: { failed: 'game' }, html: '' };
+    const c = vm.createContext({ S: { recent }, stateOf: () => st, t: (s) => s, esc: String, ic: () => '', parentId, appOf: (id) => ({ id }), paint: (el, h) => { el.html = h; }, root: { querySelectorAll: () => [b] } });
+    vm.runInContext(`${src}\n${line}`, c);
+    return b.html;
+  };
+  assert.match(shown('get', failed), /enough space/);
+  assert.equal(shown('busy', failed), '');
 });
