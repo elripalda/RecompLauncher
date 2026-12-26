@@ -50,7 +50,7 @@ The Windows installer is code-signed. `recomplauncher.exe`, the program it insta
 
 - Make sure you downloaded it from [Releases](https://github.com/elripalda/RecompLauncher/releases) or recomplauncher.com.
 - Tell me on Discord which antivirus it was and what it said. A screenshot helps. I report false positives to the antivirus company.
-- If **Smart App Control** blocks the launcher or a game, it's because that program isn't signed. Windows can't allow just one program, so the only way past it is to turn Smart App Control off, in **Windows Security > App & browser control > Smart App Control settings**. On a work or school PC, ask whoever manages it.
+- If **Smart App Control** blocks the launcher or a game, read what Windows says first. If it calls the program harmful, leave Smart App Control on and don't run the program. Usually it's only that the program isn't signed. For a game, ask its developer to sign it. Windows can't allow just one program, so the other way is to turn Smart App Control off, in **Windows Security > App & browser control > Smart App Control settings**. Your PC then does without that protection for every program, and on some PCs you can only turn it on again by resetting or reinstalling Windows. On a work or school PC, ask whoever manages it.
 
 ## The launcher won't open on Windows
 
