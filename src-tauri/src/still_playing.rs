@@ -66,8 +66,8 @@ pub struct Playing {
 struct Own {
     /// Real paths (`real_file`).
     files: Vec<PathBuf>,
-    /// The processes these files were noted from. When one still runs once the game has closed, its
-    /// file isn't the game's but a tool's its start script opened beside it.
+    /// The processes these files were noted from. When one still runs once the game has closed, it's
+    /// something else: a tool its start script opened beside it, or a copy the player opened before.
     noted: Vec<u32>,
 }
 
@@ -89,7 +89,7 @@ impl Playing {
     /// Waits until the game is closed, by itself or by the player (`close`).
     pub async fn until_closed(self, mut game: Game, mut close: Receiver<()>) -> Ended {
         let started = Instant::now();
-        let own = Mutex::new(Own { files: vec![real_file(&self.program)], noted: vec![] });
+        let own = Mutex::new(self.picked().await);
         let first = tokio::select! {
             code = game.wait() => Some(code),
             _ = &mut close => None,
@@ -134,6 +134,17 @@ impl Playing {
         Ended { code: code.filter(|_| !restarted), wrapper_failed: wrapper_failed && looks == 0 }
     }
 
+    /// The program Play picked, with any copy of it that was open already.
+    async fn picked(&self) -> Own {
+        let (program, tree) = (self.program.clone(), self.tree.clone());
+        let look = move || {
+            let files = vec![real_file(&program)];
+            let noted = crate::programs_of(&files).into_iter().filter(|pid| !tree.holds(*pid)).collect();
+            Own { files, noted }
+        };
+        blocking(look).await.unwrap_or_default()
+    }
+
     /// Some games run as another file than the one Play starts: a start script, or an AppImage's
     /// AppRun, runs the real program. Which one is noted while it plays, from what the game itself
     /// started, since it's too late once it has closed. Noted again and again: a script can open its
@@ -141,8 +152,8 @@ impl Playing {
     async fn keep_noting_own(&self, own: &Mutex<Own>) -> Infallible {
         loop {
             tokio::time::sleep(self.timing.hand_off).await;
-            let (picked, dir, tree) = (real_file(&self.program), self.dir.clone(), self.tree.clone());
-            let look = move || (!crate::programs_of(&[picked]).is_empty(), programs_started_in(&dir, &tree));
+            let (program, dir, tree) = (self.program.clone(), self.dir.clone(), self.tree.clone());
+            let look = move || (!crate::programs_of(&[real_file(&program)]).is_empty(), programs_started_in(&dir, &tree));
             let (picked_runs, running) = blocking(look).await.unwrap_or_default();
             if picked_runs {
                 break;
@@ -476,6 +487,18 @@ mod tests {
         end(other_game);
         assert_eq!(ended.code, Some(0));
         assert!(lasted < Duration::from_secs(10), "{lasted:?}");
+    }
+
+    #[tokio::test]
+    async fn a_copy_the_player_opened_before_does_not_keep_the_game_playing() {
+        let folder = Folder::new("copy").await;
+        let program = folder.add("game");
+        let mut copy = play(&program, FOREVER).spawn().unwrap();
+        let playing = played(&folder, &program, "1000,0", QUICK);
+        let (ended, _) = tokio::time::timeout(Duration::from_secs(20), playing).await.expect("the copy kept the game playing");
+        assert_eq!(ended.code, Some(0));
+        assert!(copy.try_wait().unwrap().is_none(), "the player's copy is still open");
+        end(copy);
     }
 
     #[tokio::test]
