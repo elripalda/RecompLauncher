@@ -2560,13 +2560,16 @@ pub fn rex_state(game: &str) -> Option<bool> {
 
 static TOASTS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
-fn sound_on(dir: &Path) -> bool {
-    with_store(dir, |d| (d.sound.unwrap_or(true), false))
+/// Whether the toast plays its chime: when the player wants it, and only where the web view can play
+/// a sound. On Linux without GStreamer's appsink plugin a sound stops the web view (no_sound in
+/// lib.rs), and the toast would stop with it, as the main window's sounds already know.
+fn sound_on(dir: &Path, can_play: bool) -> bool {
+    can_play && with_store(dir, |d| (d.sound.unwrap_or(true), false))
 }
 
 /// Shows a toast in the corner over the game (queued in the toast's own window).
 pub fn toast(app: &AppHandle, mut card: Value) {
-    card["sound"] = json!(sound_on(&app.state::<App>().dir));
+    card["sound"] = json!(sound_on(&app.state::<App>().dir, !crate::no_sound()));
     TOASTS.lock().unwrap().push(card);
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -3548,6 +3551,12 @@ mod tests {
         assert!(!same_key(b"0123456789abcdef", key));
         assert!(!same_key(br#"{"t":"hello"}"#, key));
         assert!(!same_key(b"", key));
+    }
+
+    #[test]
+    fn the_toast_plays_no_chime_where_the_web_view_cant_play_a_sound() {
+        let dir = std::env::temp_dir().join(format!("rl-toast-sound-{}", std::process::id()));
+        assert!(!sound_on(&dir, false));
     }
 
     #[test]
