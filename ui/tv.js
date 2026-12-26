@@ -1518,7 +1518,7 @@
   }
   function pageLibrary() {
     // Installed games first, then the ones added to the Library but not installed yet.
-    const list = installed().map((x) => x.a).concat(Object.keys(saved()).filter((id) => !S.library[id] && byId(id)).map((id) => byId(id)));
+    const list = [...sortLib(installed()), ...sortLib(savedItems())].map((x) => x.a);
     const flow = (S.settings.ui || {}).tv_view === 'flow';
     return `${backdrop(null, flow ? 'flowbg' : '')}${bar()}
       ${region(list.length ? libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}

@@ -121,7 +121,7 @@ test('every console the Library offers keeps when picked, and finds a game', () 
   const c = load([DUO, GHC, SOLO], { gameSets: EDITIONS, library });
   Object.assign(c, { savedItems: () => [], needsCopySetup: () => false, favs: () => [] });
   c.expandLib();
-  vm.runInContext(['libFilterOk', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
+  vm.runInContext(['libFilterOk', 'sortLib', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
   const offered = [...vm.runInContext('libConsoles()', c)].sort();
   assert.deepEqual(offered, ['n64', 'ps2', 'ps4', 'switch', 'x360']);
   for (const o of offered) {
