@@ -249,6 +249,6 @@ test('both screens set a game with named inputs up with setup_inputs_run and the
     const run = `const run = named ? invoke('setup_inputs_run', { id: ${who}.id, copy: path || null }) : invoke('setup_copy', { id: ${who}.id, path });`;
     assert.ok(src.includes(named), `${who}: knows the game has named inputs`);
     assert.ok(src.includes(run), `${who}: starts setup_inputs_run with the copy`);
-    assert.match(src, /kept: !path && !named/);
+    assert.ok(src.includes(`kept: stepsFromKept(${who}.id, path)`));
   }
 });

@@ -3167,6 +3167,7 @@
         q: [],
         at: Date.now(),
         path: activeJob.copy || '',
+        kept: stepsFromKept(id, activeJob.copy),
         extras: !!activeJob.extras,
         result: null,
         err: '',
@@ -3472,8 +3473,7 @@
     }
     // setup_copy turns away a game with named inputs too: those set up with the copy instead.
     const named = ((S.setup[TS.id] || {}).inputs || []).length > 0;
-    // No path: built again from what it kept, so there's no copy to read or check.
-    Object.assign(TS, { stage: 'run', path, kept: !path && !named, step: 'read', steps: {}, q: [], at: Date.now(), extras: false });
+    Object.assign(TS, { stage: 'run', path, kept: stepsFromKept(TS.id, path), step: 'read', steps: {}, q: [], at: Date.now(), extras: false });
     tsDraw();
     const run = named ? invoke('setup_inputs_run', { id: TS.id, copy: path || null }) : invoke('setup_copy', { id: TS.id, path });
     try { await run; } catch (e) { setupFailed(TS, e); tsDraw(); }

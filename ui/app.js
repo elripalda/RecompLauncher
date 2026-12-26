@@ -4586,6 +4586,7 @@ async function setupModal(id) {
       q: [],
       at: Date.now(),
       path: activeJob.copy || '',
+      kept: stepsFromKept(id, activeJob.copy),
       extras: !!activeJob.extras,
       result: null,
       err: '',
@@ -4945,8 +4946,7 @@ async function suBegin(path, anyway) {
   }
   // setup_copy turns away a game with named inputs too: those set up with the copy instead.
   const named = ((S.setup[SU.id] || {}).inputs || []).length > 0;
-  // No path: built again from what it kept, so there's no copy to read or check.
-  Object.assign(SU, { stage: 'run', path, kept: !path && !named, step: 'read', steps: {}, ev: {}, q: [], at: Date.now(), result: null, err: '' });
+  Object.assign(SU, { stage: 'run', path, kept: stepsFromKept(SU.id, path), step: 'read', steps: {}, ev: {}, q: [], at: Date.now(), result: null, err: '' });
   suDraw();
   const run = named ? invoke('setup_inputs_run', { id: SU.id, copy: path || null }) : invoke('setup_copy', { id: SU.id, path });
   try { await run; } catch (e) { setupFailed(SU, e); suDraw(); }
