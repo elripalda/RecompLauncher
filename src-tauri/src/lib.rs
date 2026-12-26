@@ -87,6 +87,7 @@ mod play_program_tests;
 pub mod sysenv;
 mod play_host;
 mod game_tree;
+mod still_playing;
 pub mod sysneeds;
 mod test_control;
 mod emus;
@@ -4916,7 +4917,7 @@ fn start_game_with_monitor_context(
             looks::finish(&st.dir, id, p);
         }
     }
-    let mut child = spawned.map_err(|e| {
+    let child = spawned.map_err(|e| {
         // A missing working folder gives "not found" too, and that isn't the wrapper's fault.
         if !player.wrapper.is_empty() && cwd.is_dir() {
             wrapper_error(&e, cmd.as_std())
@@ -5070,49 +5071,8 @@ fn start_game_with_monitor_context(
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         let start = Instant::now();
-        let mut stopped = false;
-        let mut rx = rx;
-        let mut code = tokio::select! {
-            c = child.wait() => c,
-            _ = &mut rx => {
-                stopped = true;
-                end_game_programs(&id, &tree, None).await;
-                // Its first program too, when it couldn't be followed (and it's waited for).
-                child.kill().await;
-                None
-            }
-        };
-        // The launch options' wrapper ended before the game ever ran: its code is the wrapper's, so
-        // it's said as that, and isn't the game's crash.
-        let mut wrapper_failed = game_seen.as_ref().is_some_and(|w| w.wrapper_failed(code));
-        // Some games start through a small program that opens the game and closes (a launcher, an
-        // updater): it's still being played while a program from its folder runs. Play time, and
-        // the game showing as running, last until the last one closes. Only when what was started
-        // closed within a few minutes: that's a hand-off, not a game that was played and quit.
-        let mut waited = false;
-        if !stopped && start.elapsed().as_secs() < 180 {
-            let dir = handoff_dir.clone();
-            // macOS can't look in the folder, so there the game's own group says it runs on.
-            let runs_on = |d: PathBuf, t: Arc<game_tree::Tree>| move || still_running_in(&d) || t.runs_on();
-            while start.elapsed().as_secs() < 24 * 3600 && tokio::task::spawn_blocking(runs_on(dir.clone(), tree.clone())).await.unwrap_or(false) {
-                if !waited {
-                    waited = true;
-                    trail::note(format!("{id}: its program closed, but the game runs on from its folder"));
-                }
-                // Close Game reaches it here too: the program it started has closed, so what it
-                // handed off to is ended. Closed by the player, so its code isn't a crash's.
-                tokio::select! {
-                    _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
-                    _ = &mut rx => {
-                        code = None;
-                        end_game_programs(&id, &tree, Some(dir.clone())).await;
-                        break;
-                    }
-                }
-            }
-        }
-        // A program from the game's folder ran on after the wrapper ended: the game did run.
-        wrapper_failed &= !waited;
+        let playing = still_playing::Playing { id: id.clone(), program: exe, dir: handoff_dir, tree, seen: game_seen, timing: still_playing::NORMAL };
+        let still_playing::Ended { code, wrapper_failed } = playing.until_closed(child, rx).await;
         if wrapper_failed {
             trail::note(format!("{id}: its wrapper {wrapper} stopped with code {} before the game started", code.unwrap_or_default()));
         }
@@ -9117,20 +9077,6 @@ fn stop_game(st: &App, id: &str) {
     }
 }
 
-/// Close Game, from any of its buttons (#842): every program the game started is ended, not only
-/// the one the launcher started (the game a small launcher of its own or a start script opened, the
-/// game Proton runs). After a hand-off, also what still runs from its folder, which is what kept it
-/// showing as playing.
-async fn end_game_programs(id: &str, tree: &Arc<game_tree::Tree>, handed_off_to: Option<PathBuf>) {
-    let t = tree.clone();
-    let ended = tokio::task::spawn_blocking(move || t.end()).await.unwrap_or(0);
-    let from_folder = match handed_off_to {
-        Some(dir) => tokio::task::spawn_blocking(move || game_tree::end_programs_in(&dir)).await.unwrap_or(0),
-        None => 0,
-    };
-    trail::note(format!("{id}: Close Game: {ended} of the programs it started ended, and {from_folder} running from its folder"));
-}
-
 /// What the launcher started for a game last time, for reports: the program, its options and how the
 /// game was set up. Kept on disk, so a report sent later still has it. The player's home folder is
 /// written as %USERPROFILE%.
@@ -11130,6 +11076,45 @@ fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)> + '_> {
     {
         let _ = me;
         Box::new(std::iter::empty())
+    }
+}
+
+/// The programs running from one of these files (real paths, see `still_playing::real_file`),
+/// whatever they're called: their process ids.
+pub(crate) fn programs_of(files: &[PathBuf]) -> Vec<u32> {
+    let me = std::process::id();
+    let runs_one = |pid: &u32| *pid != me && program_file(*pid).is_some_and(|f| files.contains(&still_playing::real_file(&f)));
+    #[cfg(windows)]
+    {
+        let named = |name: &str| files.iter().filter_map(|f| f.file_name()).any(|n| n.to_string_lossy().eq_ignore_ascii_case(name));
+        return win::processes().into_iter().filter(|(_, name)| named(name)).map(|(pid, _)| pid).filter(runs_one).collect();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(rd) = std::fs::read_dir("/proc") else { return vec![] };
+        return rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(runs_one).collect();
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = runs_one;
+        vec![]
+    }
+}
+
+/// A running program's file. For a Windows game under Proton or Wine, the game's own file.
+pub(crate) fn program_file(pid: u32) -> Option<PathBuf> {
+    #[cfg(windows)]
+    return win::process_file(pid);
+    #[cfg(target_os = "linux")]
+    {
+        let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+        let wine = exe.file_name().is_some_and(|n| n.to_string_lossy().starts_with("wine"));
+        return if wine { proton::windows_program_file(pid) } else { Some(exe) };
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = pid;
+        None
     }
 }
 

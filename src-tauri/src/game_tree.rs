@@ -15,7 +15,7 @@
 //! through their parents.
 
 use crate::play_host::Game;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The programs a game started, from its first one on.
@@ -43,6 +43,16 @@ impl Tree {
     pub fn end(&self) -> usize {
         self.job.as_ref().map_or(0, job::end)
     }
+
+    /// Whether a program the game started still runs.
+    pub fn any_left(&self) -> bool {
+        self.job.as_ref().is_some_and(|j| job::running(j) > 0)
+    }
+
+    /// Whether this running program is one the game started.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.job.as_ref().is_some_and(|j| job::holds(j, pid))
+    }
 }
 
 #[cfg(unix)]
@@ -64,22 +74,20 @@ impl Tree {
     pub fn end(&self) -> usize {
         self.group.map_or(0, group::end)
     }
-}
 
-/// For the wait after a hand-off: whether a program the game started still runs. macOS only, where
-/// the programs running from a folder can't be looked for (`programs_from`), so the game's group is
-/// how it sees what the game handed off to; without it the game showed as stopped while it ran on,
-/// and Close Game had nothing left to end. Windows and Linux go by the game's folder, as before.
-#[cfg(all(unix, not(target_os = "linux")))]
-impl Tree {
-    pub fn runs_on(&self) -> bool {
+    /// Whether a program the game started still runs.
+    pub fn any_left(&self) -> bool {
         self.group.is_some_and(group::any_left)
     }
-}
 
-#[cfg(not(all(unix, not(target_os = "linux"))))]
-impl Tree {
-    pub fn runs_on(&self) -> bool {
+    /// Whether this running program is one the game started. macOS can't list them.
+    #[cfg(target_os = "linux")]
+    pub fn holds(&self, pid: u32) -> bool {
+        self.group.is_some_and(|g| linux::members(g).iter().any(|p| u32::try_from(*p) == Ok(pid)))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn holds(&self, _pid: u32) -> bool {
         false
     }
 }
@@ -184,19 +192,26 @@ pub fn lead_own_group(cmd: &mut tokio::process::Command) {
 /// After a hand-off: what runs from the game's folder is what kept it showing as playing (see
 /// `still_running_in`), so Close Game ends that too. How many were ended.
 pub fn end_programs_in(dir: &Path) -> usize {
-    crate::programs_running_in(dir).into_iter().filter(|(pid, _)| end_program_in(*pid, dir)).count()
+    crate::programs_running_in(dir).into_iter().filter(|(pid, _)| end_program_if(*pid, |f| crate::runs_from(f, dir))).count()
 }
 
-/// Ends a program found running from the folder, once it's sure it still is that one: Windows and
+/// The game's own program after it started itself again, by its processes and their files (see
+/// `programs_of`): another game or a tool open in the same folder stays. How many were ended.
+pub fn end_programs_of(pids: Vec<u32>, files: &[PathBuf]) -> usize {
+    let own = |f: &Path| files.contains(&crate::still_playing::real_file(f));
+    pids.into_iter().filter(|pid| end_program_if(*pid, own)).count()
+}
+
+/// Ends a program found running, once its file says it still is that one (`is_it`): Windows and
 /// Linux give a closed program's id to the next program that starts.
 #[cfg(windows)]
-fn end_program_in(pid: u32, dir: &Path) -> bool {
+fn end_program_if(pid: u32, is_it: impl Fn(&Path) -> bool) -> bool {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
     let Ok(process) = (unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else { return false };
     // Open, the process keeps its id: the file checked is the one that's ended.
-    let inside = crate::win::process_file_of(process).is_some_and(|f| crate::runs_from(&f, dir));
-    let ended = inside && unsafe { TerminateProcess(process, 1) }.is_ok();
+    let still = crate::win::process_file_of(process).is_some_and(|f| is_it(&f));
+    let ended = still && unsafe { TerminateProcess(process, 1) }.is_ok();
     unsafe {
         let _ = CloseHandle(process);
     }
@@ -210,23 +225,23 @@ pub fn end_program(pid: i32) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-fn end_program_in(pid: u32, dir: &Path) -> bool {
-    let still = std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| crate::runs_from(&exe, dir));
+fn end_program_if(pid: u32, is_it: impl Fn(&Path) -> bool) -> bool {
+    let still = crate::program_file(pid).is_some_and(|f| is_it(&f));
     let Ok(pid) = i32::try_from(pid) else { return false };
     still && end_program(pid)
 }
 
 /// Programs from the folder aren't looked for here (see `programs_running_in`).
 #[cfg(all(unix, not(target_os = "linux")))]
-fn end_program_in(_pid: u32, _dir: &Path) -> bool {
+fn end_program_if(_pid: u32, _is_it: impl Fn(&Path) -> bool) -> bool {
     false
 }
 
 #[cfg(windows)]
 mod job {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_BREAKAWAY_OK};
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+    use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_BREAKAWAY_OK};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
 
     pub struct Job(HANDLE);
 
@@ -268,6 +283,17 @@ mod job {
         let size = std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32;
         let asked = unsafe { QueryInformationJobObject(Some(job.0), JobObjectBasicAccountingInformation, &mut info as *mut _ as *mut std::ffi::c_void, size, None) };
         asked.map_or(0, |_| info.ActiveProcesses)
+    }
+
+    /// Whether this running program is in it.
+    pub fn holds(job: &Job, pid: u32) -> bool {
+        let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else { return false };
+        let mut inside = windows::core::BOOL(0);
+        let asked = unsafe { IsProcessInJob(process, Some(job.0), &mut inside) };
+        unsafe {
+            let _ = CloseHandle(process);
+        }
+        asked.is_ok() && inside.as_bool()
     }
 
     /// Ends every program in it, those whose parent has already closed too. How many were running.
@@ -324,6 +350,12 @@ mod group {
     #[cfg(not(target_os = "linux"))]
     fn running(group: i32) -> usize {
         usize::from(any_left(group))
+    }
+
+    /// Whether any program of the group still runs.
+    #[cfg(target_os = "linux")]
+    pub fn any_left(group: i32) -> bool {
+        !super::linux::members(group).is_empty()
     }
 
     /// Whether any program of the group still runs (never the launcher's own group).
@@ -495,9 +527,9 @@ mod tests {
     async fn on_macos_the_game_runs_on_while_its_group_does() {
         let (mut game, tree) = start("sleep 600 & exit 0");
         game.wait().await;
-        assert!(tree.runs_on(), "what it handed off to still runs");
+        assert!(tree.any_left(), "what it handed off to still runs");
         tree.end();
-        until("the sleep ended", || !tree.runs_on()).await;
+        until("the sleep ended", || !tree.any_left()).await;
     }
 
     /// The launch options' wrapper in the name tests.
