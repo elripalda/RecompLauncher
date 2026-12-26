@@ -810,6 +810,52 @@ fn add_play_history(g: &mut Installed, history: PlayHistory) {
     }
 }
 
+/// The start of the id an app the player added from the phone's own apps has in the Library
+/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
+#[cfg(any(target_os = "android", test))]
+pub const ANDROID_OWN: &str = "android:";
+
+/// A game of the Library that's an Android app, and which install of it: when (`updated_at`) and from
+/// which file (`asset`) its record says. The time alone counts in seconds, and a game only found on
+/// the device can be installed by the launcher in that same second: it has no file until then.
+#[cfg(any(target_os = "android", test))]
+#[derive(Debug, Clone, PartialEq)]
+pub struct AndroidGame {
+    pub id: String,
+    pub pkg: String,
+    updated_at: u64,
+    asset: String,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl Library {
+    /// The Library's Android games: those on the website's list (`listed`: package and id of each
+    /// one there), and the apps the player added themselves.
+    pub fn android_games<'a>(&self, listed: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<AndroidGame> {
+        let own = self.installed.keys().filter_map(|id| Some((id.strip_prefix(ANDROID_OWN)?, id.as_str())));
+        let game = |(pkg, id): (&str, &str)| self.installed.get(id).map(|g| AndroidGame { id: id.into(), pkg: pkg.into(), updated_at: g.updated_at, asset: g.asset.clone() });
+        listed.filter_map(game).chain(own.filter_map(game)).collect()
+    }
+
+    /// Takes the games that were uninstalled outside the launcher out of the Library, and gives them
+    /// back. `asked`: its Android games from before Android was asked what's installed (`on_device`).
+    /// That answer is old by now, since finding the games' save doors comes after it: a game that
+    /// finished installing in between, for the first time or again, is missing from it but not gone
+    /// (#1366). So one only goes when it's still the install that was asked about, and stays while
+    /// it's `installing`.
+    pub fn forget_uninstalled(&mut self, asked: &[AndroidGame], on_device: &std::collections::HashMap<String, i64>, installing: impl Fn(&str) -> bool) -> Vec<Installed> {
+        let mut gone = vec![];
+        for a in asked {
+            let same = self.installed.get(&a.id).is_some_and(|g| g.updated_at == a.updated_at && g.asset == a.asset);
+            if !same || on_device.contains_key(&a.pkg) || installing(&a.id) {
+                continue;
+            }
+            gone.extend(self.forget(&a.id));
+        }
+        gone
+    }
+}
+
 impl Library {
     pub fn resolve_project_id(&self, id: &str) -> String {
         if self.installed.contains_key(id) { return id.to_string(); }
@@ -1382,6 +1428,78 @@ mod tests {
         l.installed.insert("y".into(), Installed { id: "y".into(), ..Default::default() });
         l.forget("y");
         assert!(!l.arts.contains_key("y"));
+    }
+
+    /// A phone's Library: one game from the website's list, and one app the player added.
+    fn on_a_phone() -> Library {
+        let mut l = Library::default();
+        for id in ["listed", "android:com.added"] {
+            l.put(id, Installed { id: id.into(), updated_at: 100, ..Default::default() });
+        }
+        l
+    }
+
+    /// Its Android games, looked up as `android::sync` does before it asks Android.
+    fn asked_about(l: &Library) -> Vec<super::AndroidGame> {
+        l.android_games([("com.listed", "listed"), ("com.new", "new")].into_iter())
+    }
+
+    /// The ids that leave the Library when the device has only `here`, with no install running.
+    fn gone(l: &mut Library, asked: &[super::AndroidGame], here: &[&str]) -> Vec<String> {
+        let on_device = here.iter().map(|pkg| (pkg.to_string(), 1)).collect();
+        l.forget_uninstalled(asked, &on_device, |_| false).into_iter().map(|g| g.id).collect()
+    }
+
+    #[test]
+    fn a_listed_android_game_uninstalled_outside_the_launcher_leaves_the_library() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        assert_eq!(gone(&mut l, &asked, &["com.added"]), ["listed"]);
+        assert!(!l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_app_the_player_added_leaves_the_library_once_uninstalled() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        assert_eq!(gone(&mut l, &asked, &["com.listed"]), ["android:com.added"]);
+        assert!(!l.installed.contains_key("android:com.added"));
+    }
+
+    #[test]
+    fn an_android_game_that_finished_installing_after_android_was_asked_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("new", Installed { id: "new".into(), updated_at: 200, ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.listed", "com.added"]).is_empty());
+        assert!(l.installed.contains_key("new"));
+    }
+
+    #[test]
+    fn an_android_game_installed_again_after_android_was_asked_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("listed", Installed { id: "listed".into(), updated_at: 200, ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_android_game_installed_in_the_second_it_was_found_on_the_device_stays() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        l.put("listed", Installed { id: "listed".into(), updated_at: 100, asset: "game.apk".into(), ..Default::default() });
+        assert!(gone(&mut l, &asked, &["com.added"]).is_empty());
+        assert!(l.installed.contains_key("listed"));
+    }
+
+    #[test]
+    fn an_android_game_stays_while_it_installs() {
+        let mut l = on_a_phone();
+        let asked = asked_about(&l);
+        let on_device = [("com.added".to_string(), 1)].into();
+        assert!(l.forget_uninstalled(&asked, &on_device, |id| id == "listed").is_empty());
+        assert!(l.installed.contains_key("listed"));
     }
 
     #[test]
