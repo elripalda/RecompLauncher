@@ -89,6 +89,52 @@ test('the folders are looked through again only once the list of games was read 
   assert.equal(lib.asked.length, 2);
 });
 
+// The Library without Reef Racer, which comes in later.
+async function withoutReef() {
+  const lib = library(GAMES), { 'Reef Racer': reef, ...rest } = lib.S.library;
+  lib.S.library = rest;
+  await lib.done();
+  return { lib, reef };
+}
+
+test('a look still running when the list was read again doesn\'t put its older sizes over the newer ones', async () => {
+  const { lib, reef } = await withoutReef();
+  const answers = [];
+  lib.c.invoke = () => new Promise((answer) => answers.push(answer));
+  for (const added of [{}, { 'Reef Racer': reef }]) { lib.S.library = { ...lib.S.library, ...added }; lib.c.updateLibrary(); }
+  const [older, newer] = answers;
+  newer({ sizes: { 'Reef Racer': 9 * GB } });
+  await lib.done();
+  older({ sizes: {} });
+  await lib.done();
+  assert.equal(lib.drawn.at(-1)[0], 'Reef Racer: 9 GB');
+});
+
+test('while the newer look runs, the end of the older one doesn\'t say a size isn\'t known', async () => {
+  const lib = library(GAMES);
+  const answers = [];
+  lib.c.invoke = () => new Promise((answer) => answers.push(answer));
+  for (let i = 0; i < 2; i++) { lib.S.library = { ...lib.S.library }; lib.c.updateLibrary(); }
+  answers[0]({ sizes: {} });
+  await lib.done();
+  assert.match(lib.drawn.at(-1).join(), /Loading…/);
+  assert.doesNotMatch(lib.drawn.at(-1).join(), /Size not known/);
+});
+
+test('a local build that was just added is measured too', async () => {
+  const { lib, reef } = await withoutReef();
+  lib.c.updateLibrary();
+  await lib.done();
+  const before = lib.asked.length, invoke = lib.c.invoke;
+  lib.c.invoke = async (cmd) => (cmd === 'dev_add' ? reef : invoke(cmd));
+  Object.assign(lib.c, { pickFile: async () => reef.path, renewSupport: async () => {}, toast: () => {}, go: () => {}, fail: (e) => { throw e; } });
+  vm.runInContext(fn('devAdd'), lib.c);
+  await lib.c.devAdd();
+  lib.c.updateLibrary();
+  assert.equal(lib.S.library['Reef Racer'], reef);
+  assert.equal(lib.asked.length, before + 1);
+});
+
 test('sorted any other way nothing is measured and the tiles stay as they were', async () => {
   const lib = library(GAMES, 'az');
   await lib.done();

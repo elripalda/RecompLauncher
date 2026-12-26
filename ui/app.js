@@ -3128,9 +3128,13 @@ function savedItems() {
 // again only once the core's list was read again (a game installed, updated, set up, played or moved).
 const MEASURE = { of: null, busy: false };
 async function measureGames() {
-  if (MEASURE.of === S.library) return;
-  Object.assign(MEASURE, { of: S.library, busy: true });
-  S.disk = (await invoke('game_sizes').catch(() => ({ sizes: {} }))).sizes;
+  const of = S.library;
+  if (MEASURE.of === of) return;
+  Object.assign(MEASURE, { of, busy: true });
+  const { sizes } = await invoke('game_sizes').catch(() => ({ sizes: {} }));
+  // The list was read again meanwhile: the look that started then has the sizes.
+  if (MEASURE.of !== of) return;
+  S.disk = sizes;
   MEASURE.busy = false;
   if (S.view === 'library') updateLibrary();
 }
@@ -6907,7 +6911,8 @@ async function devAdd() {
   if (!p) return;
   try {
     const g = await invoke('dev_add', { path: typeof p === 'string' ? p : p.path });
-    S.library[g.id] = g;
+    // A new list, so the Library measures this one's folder too (measureGames).
+    S.library = { ...S.library, [g.id]: g };
     await renewSupport();
     toast(tf('Added {name} as a local build.', { name: g.name }));
     S.nextTab = 'dev';
