@@ -413,7 +413,7 @@ Your username, points, unlocks and Mastered games show on the leaderboards and t
 Play fair. Unlocks that look copied or cheated count as Casual, and players who abuse the system can be removed.
 You can stop at any time. Ask us on Discord and we'll clear your achievement data.
 Your account's Terms and Privacy still apply.`;
-  Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', bgame: '', by: 'points', form: null, onPage: false,
+  Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', gameQuery: '', bgame: '', by: 'points', form: null, onPage: false,
     // The players' leaderboard from their gamer profiles: where it's for, each answer by its key
     // (pkey), the website's regions and countries, and how many rows are showing.
     region: '', country: '', pboards: {}, places: null, prows: 50 });
@@ -631,7 +631,13 @@ Your account's Terms and Privacy still apply.`;
   const askCard = () => `<section class="card achp-ask"><div><strong>${esc(t('Don\'t See a Game You Want?'))}</strong><span>${esc(t('Ask its developer to add Recomp Achievements. It\'s free, and most developers are happy to hear a game is wanted.'))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${WEB}">${esc(t('How Developers Add It'))}</button></section>`;
 
   function paneGames() {
-    const all = games();
+    return `<div class="achp-pane"><p class="muted achp-sec-p">${esc(t('Every Xbox 360 game is open: the first time someone plays one, its achievements are added for everyone.'))}</p><input type="search" class="field" id="ach-game-search" placeholder="${esc(t('Search games'))}" aria-label="${esc(t('Search games'))}" value="${esc(A.gameQuery)}">
+      <div class="achp-pane" id="ach-game-results">${gameResults()}</div></div>`;
+  }
+  function gameResults() {
+    const query = A.gameQuery.trim();
+    const entries = games();
+    const all = query ? entries.filter((g) => sMatch(nameOf(g), query)) : entries;
     const bset = beatenIds();
     const f = { all: () => true, playing: isPlaying, beaten: (g) => isBeaten(g, bset), mastered: (g) => !!g.mastered, none: (g) => !g.unlocked };
     const counts = Object.fromEntries(Object.keys(f).map((k) => [k, all.filter(f[k]).length]));
@@ -643,8 +649,8 @@ Your account's Terms and Privacy still apply.`;
       const info = g.mastered ? tf('{n} of {total} · {kind}', { n: fmtN(g.unlocked), total: fmtN(g.achievements), kind: g.mastered === 'ranked' ? t('Ranked') : t('Casual') }) : g.achievements ? tf('{n} of {total} · {pts} pts', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements), pts: fmtN(g.points || 0) }) : tf('{n} pts', { n: fmtN(g.points || 0) });
       return `<div class="achp-gcard" data-ach="open-game" data-id="${esc(g.id)}" role="button" tabindex="0"><div class="achp-cwrap">${cov(g)}${inst ? `<span class="achp-pill c achp-tagm">${esc(t('Installed'))}</span>` : ''}${g.mastered ? badge('m') : isBeaten(g, bset) ? badge('b') : ''}</div><strong>${esc(nameOf(g))}</strong>${bar(g.unlocked, g.achievements, g.mastered)}<div class="achp-row"><span>${esc(info)}</span>${btn}</div></div>`;
     };
-    return `<div class="achp-pane"><p class="muted achp-sec-p">${esc(t('Every Xbox 360 game is open: the first time someone plays one, its achievements are added for everyone.'))}</p><div class="achp-top"><div class="chips">${Object.keys(f).map((k) => `<button type="button" class="chip${A.gfilter === k ? ' on' : ''}" data-ach="gfilter" data-k="${k}">${esc(labels[k])} ${fmtN(counts[k])}</button>`).join('')}</div></div>
-      ${list.length ? `<div class="achp-games" style="--c:${evenCols(list.length, 5)};--cn:${evenCols(list.length, 4)}">${list.map(card).join('')}</div>` : `<div class="card achp-empty">${STARP}<div><strong>${esc(t('Nothing Here'))}</strong><span>${esc(all.length ? t('No games match this filter yet.') : t('Xbox 360 games appear here as players play them.'))}</span></div></div>`}</div>`;
+    return `<div class="achp-top"><div class="chips">${Object.keys(f).map((k) => `<button type="button" class="chip${A.gfilter === k ? ' on' : ''}" data-ach="gfilter" data-k="${k}">${esc(labels[k])} ${fmtN(counts[k])}</button>`).join('')}</div></div>
+      ${list.length ? `<div class="achp-games" style="--c:${evenCols(list.length, 5)};--cn:${evenCols(list.length, 4)}">${list.map(card).join('')}</div>` : `<div class="card achp-empty">${STARP}<div><strong>${esc(t('Nothing Here'))}</strong><span>${esc(entries.length ? t('No games match this filter yet.') : t('Xbox 360 games appear here as players play them.'))}</span></div></div>`}`;
   }
 
   // The controls both leaderboards share: Points or Score, and which game.
@@ -1029,6 +1035,12 @@ Your account's Terms and Privacy still apply.`;
     const f = A.form;
     return [...f.picks, ...String(f.other || '').split(',').map((x) => x.trim()).filter(Boolean)].join(', ').slice(0, 300);
   }
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'ach-game-search') return;
+    A.gameQuery = e.target.value;
+    document.getElementById('ach-game-results').innerHTML = gameResults();
+  });
+
   document.addEventListener('input', (e) => {
     const k = e.target && e.target.dataset && e.target.dataset.af;
     if (!k || !A.form) return;
