@@ -5567,11 +5567,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     let (set_up, was_cut) = marks_of(&g, sub.as_deref(), edition);
     let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, set_up);
     let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-    let run_p = match main.as_ref().filter(|_| from_kept) {
-        Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir)?, &m.id),
-        None => p.clone(),
-    };
-    inputs::resolve(&run_p, &g, &st.dir)?;
+    let run_p = setup_run_profile(&p, &g, &st.dir, from_kept)?;
     if let Some(pr) = &p.prepare {
         required_ticked(&st.dir, pr, &g)?;
         settle_prepare_opts(st, &rid, pr);
@@ -8088,6 +8084,17 @@ fn without_freed(p: &profile::Profile, rows: &[inputs::Row]) -> profile::Profile
 fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
     let has = |id: &str| rows.iter().any(|r| r.id == id && r.path.is_some());
     p.inputs.iter().filter(|i| i.picked() && !i.optional && !has(&i.id)).map(|i| i.id.clone()).collect()
+}
+
+/// Check the same inputs before an automatic update and when setup runs. Leaving out the
+/// original copy can change which other files are required, so resolve the remaining inputs last.
+fn setup_run_profile(p: &profile::Profile, g: &Installed, dir: &Path, from_kept: bool) -> Result<profile::Profile, String> {
+    let run = match p.main_input().filter(|_| from_kept) {
+        Some(m) => from_kept_run(p, g, &inputs::rows(p, g, dir)?, &m.id),
+        None => p.clone(),
+    };
+    inputs::resolve(&run, g, dir)?;
+    Ok(run)
 }
 
 /// The setup step run again from what it kept (prepare.keeps_copy): without the copy, and without
@@ -10770,7 +10777,15 @@ fn update_needs_files(st: &App, g: &Installed, tag: &str) -> bool {
     next.set_up = setup_state::set_up_after_update(g, Some(&p));
     next.tag = tag.into();
     let blocked = |profile: &profile::Profile, sub: Option<&str>| {
-        game_status(st, g, profile, sub).ready && matches!(game_status(st, &next, profile, sub).reason, "copy" | "files")
+        if !game_status(st, g, profile, sub).ready {
+            return false;
+        }
+        let status = game_status(st, &next, profile, sub);
+        match status.reason {
+            "copy" | "files" => true,
+            "rebuild" => setup_run_profile(profile, &next, &st.dir, status.detail == "kept").is_err(),
+            _ => false,
+        }
     };
     let all = games_of(st, &g.id, g);
     if all.is_empty() {
@@ -10802,8 +10817,11 @@ fn updates_needing_files(st: &App, updates: &HashMap<String, String>) -> Vec<Str
 #[tauri::command]
 async fn check_updates(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<UpdateCheck> {
     let updates = check_updates_for(&st, Some(&app), force.unwrap_or(false)).await?;
-    let needs_files = updates_needing_files(&st, &updates);
-    Ok(UpdateCheck { updates, needs_files })
+    // A copy on a sleeping drive or network share can take a while to answer.
+    tokio::task::spawn_blocking(move || {
+        let needs_files = updates_needing_files(&app.state::<App>(), &updates);
+        UpdateCheck { updates, needs_files }
+    }).await.map_err(|e| Error::Msg(e.to_string()))
 }
 
 /// `app`: the window to tell when a game's release list was asked for again ("releases-fresh"), so

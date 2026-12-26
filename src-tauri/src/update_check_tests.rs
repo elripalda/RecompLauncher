@@ -53,6 +53,26 @@ fn a_game_that_can_build_from_what_it_kept_still_updates() {
 }
 
 #[test]
+fn a_retained_build_still_needs_a_required_file_never_picked() {
+    let (dir, st) = built_game("kept-extra", true);
+    let path = dir.join("game/recomplauncher.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    file["inputs"].as_array_mut().unwrap().push(json!({
+        "id": "extra", "role": "other", "label": "Extra files", "formats": [{ "type": "folder" }]
+    }));
+    std::fs::write(path, file.to_string()).unwrap();
+    let mut g = st.lib.lock().unwrap().installed["game"].clone();
+    let p = profile_of(&st, "game", &g).unwrap();
+    assert!(game_status(&st, &g, &p, None).ready);
+    assert!(update_needs_files(&st, &g, "v2"));
+
+    // Setup can reuse a file it was given before, even after the source drive goes away.
+    g.setup_inputs.insert("extra".into(), dir.join("extra"));
+    assert!(!update_needs_files(&st, &g, "v2"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_game_already_missing_its_build_can_still_get_a_fix() {
     let (dir, st) = built_game("missing", false);
     std::fs::remove_file(dir.join("game/build/game")).unwrap();
