@@ -589,6 +589,15 @@ fn picked_by_player(tag: &str, newest: &str, fell_back: bool, store: Option<&str
     store != Some(tag)
 }
 
+/// `picked_by_player` for a game on Android (`prev`: as it was installed), where updates only ever
+/// go to the release the list names (`listed`).
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn picked_on_android(tag: &str, listed: &str, prev: Option<&Installed>) -> bool {
+    let usual = same_tag(tag, listed);
+    let have = prev.map_or(("", false), |p| (p.tag.as_str(), p.pinned));
+    picked_by_player(tag, listed, usual, Some(listed), have)
+}
+
 /// Said when the release the store let out, or the version the player picked, is gone.
 pub(crate) const NOT_AVAILABLE: &str = "This version isn't available right now. Try again later.";
 
@@ -16502,6 +16511,33 @@ mod tests {
         assert!(!picked_by_player("v3.0.0", "nightly-681", false, Some("v3.0.0"), ("nightly-681", true)));
         assert!(!picked_by_player("v3.1.0", "v3.1.0", false, None, ("v3.0.0", false)));
         assert!(!picked_by_player("v2.9.0", "v3.0.0", true, None, ("", false)));
+    }
+
+    /// A game on a phone, on `tag`, and whether the player picked that version.
+    fn on_a_phone(tag: &str, pinned: bool) -> Installed {
+        Installed { id: "x".into(), tag: tag.into(), pinned, ..Default::default() }
+    }
+
+    #[test]
+    fn android_keeps_a_picked_version_picked_when_the_list_has_caught_up_with_it() {
+        assert!(picked_on_android("v3", "v3", Some(&on_a_phone("v3", true))));
+    }
+
+    #[test]
+    fn android_doesnt_pick_the_installed_version_again_when_the_list_moved_on() {
+        assert!(!picked_on_android("v2", "v3", Some(&on_a_phone("v2", false))));
+    }
+
+    #[test]
+    fn going_to_another_version_than_the_lists_picks_it_on_android() {
+        assert!(picked_on_android("v1", "v3", None));
+        assert!(picked_on_android("v4", "v3", Some(&on_a_phone("v3", false))));
+    }
+
+    #[test]
+    fn going_to_the_lists_version_picks_nothing_on_android() {
+        assert!(!picked_on_android("3.0", "v3.0", Some(&on_a_phone("v2", true))));
+        assert!(!picked_on_android("v3", "v3", None));
     }
 
     #[test]
