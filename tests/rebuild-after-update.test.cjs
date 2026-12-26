@@ -126,6 +126,24 @@ test('Cancel takes an update waiting its turn out of line', async () => {
   assert.deepEqual(log.downloads, ['a']);
 });
 
+test('an update waiting its turn waits for its own game\'s setup too', async () => {
+  const lib = { a: { rebuild_after_update: true }, b: { rebuild_after_update: true } };
+  const { api, log, S } = harness(lib, { a: copy('/g/a'), b: copy('/g/b') }, new Set(['a']));
+  api.updateGame('a');
+  api.updateGame('b');
+  await settle();
+  await api.landed('a');
+  await settle();
+  // The player opens B's setup and runs it while A builds.
+  S.setupJobs.b = { step: 'queued' };
+  api.built('a');
+  await settle();
+  assert.deepEqual(log.downloads, ['a']);
+  api.built('b');
+  await settle();
+  assert.deepEqual(log.downloads, ['a', 'b']);
+});
+
 test('a queued build waits while another setup runs', async () => {
   const { api, log, S } = harness({ a: {} }, { a: copy('/g/a') }, new Set(['a']));
   S.setupJobs.other = { step: 'extras' };

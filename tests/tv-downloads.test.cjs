@@ -191,6 +191,13 @@ test('Update All leaves out a game that is being uninstalled', () => {
   assert.deepEqual([...c.updatesForAll()], ['zelda']);
 });
 
+test('Update All leaves out a recomp while one of its games is being set up', () => {
+  const c = twoReady();
+  c.parentId = (id) => id.split('--')[0];
+  c.S.setupJobs = { 'prime--one': { step: 'extras' } };
+  assert.deepEqual([...c.updatesForAll()], ['zelda']);
+});
+
 test('with only one game that can start, there is no Update All', () => {
   const c = twoReady();
   c.S.running.add('prime');
