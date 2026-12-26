@@ -176,3 +176,16 @@ for (const { what, job, inputs = [], was, steps } of builds) {
     assert.equal(c.tsLines().order.join(), steps);
   });
 }
+
+// The page was loaded again meanwhile: the running setup is known at once, what the game asks for
+// only later. Its named files may be what the first steps read and check, so none is left out.
+for (const known of [undefined, 'loading']) {
+  test(`opened again before the game's files are known (${known}): every step is there`, async () => {
+    const job = { id: 'poko-game', step: 'read', extras: true }, desktop = reopen(job), tv = reopenTv(job);
+    for (const c of [desktop, tv]) c.S.setup['poko-game'] = known;
+    await desktop.setupModal('poko-game');
+    await tv.tvSetup('poko-game');
+    assert.equal(desktop.suLines().order.join(), 'read,verify,extras,setup');
+    assert.equal(tv.tsLines().order.join(), 'read,verify,extras,setup');
+  });
+}
