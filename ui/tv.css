@@ -640,11 +640,12 @@ body.light .tv-kick, body.light .tv-stage .kick{color:#077570}
 body.light .tv-poster{box-shadow:0 16px 30px -16px rgba(14,22,38,.35),0 0 0 1px rgba(14,22,38,.06)}
 
 /* ---------- Big Picture, Beta 17 ---------- */
-/* Each game's own colours, from its cover: an accent and a deep shade. They glide from one game to
-   the next. */
+/* Each game's own colours, from its cover: an accent and a deep shade. They change to the next
+   game's in six steps: the whole page inherits them, so each step works out its style again and
+   paints the full-screen shade again, too much to do on every frame. */
 @property --acc{syntax:'<color>';inherits:true;initial-value:#34F2E8}
 @property --accd{syntax:'<color>';inherits:true;initial-value:#0B1220}
-#tv{--acc:#34F2E8;--accd:#0B1220;--accink:#08101C;transition:--acc .8s ease,--accd .8s ease}
+#tv{--acc:#34F2E8;--accd:#0B1220;--accink:#08101C;transition:--acc .8s steps(6,start),--accd .8s steps(6,start)}
 body.light #tv{--acc:#077570;--accd:#E6EBF1;--accink:#F7F8FA}
 body.oled #tv{background:#000;--accd:#000}
 body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,16,20;--tvcard:#0d1016}
