@@ -389,6 +389,12 @@
   window.tvWhere = () => ({ view: TV.view, arg: TV.arg == null ? null : TV.arg, starting: !!TV.booting });
   window.leaveTV = leave;
 
+  // The logo, the name and the loading bar of the start scene are all in after 1.9 s (.tv-boot in
+  // tv.css). It stands a moment longer, so nothing is cut off as it comes in.
+  const BOOT_MIN = 2300;
+  // With the game list still not in by then (a slow phone or TV box), the first page opens all the
+  // same and fills in as the list comes.
+  const BOOT_MAX = 3100;
   function boot() {
     sfx('boot');
     root.innerHTML = `<div class="tv-stage"><div class="tv-boot"><div class="aurora"><i></i><i></i><i></i></div>
@@ -397,13 +403,42 @@
       <div class="load"><div>${esc(t('Loading your library'))}<span><i></i><i></i><i></i></span></div><div class="bar"><i></i></div></div>
     </div></div>`;
     fit();
-    if (!S.news) loadNews();
-    setTimeout(() => {
-      const b = $('.tv-boot', root);
-      if (!b || !TV.on) return;
-      b.classList.add('out');
-      setTimeout(() => { if (!TV.on) return; fit(); TV.booting = false; TV.view = (S.settings.ui || {}).start_page === 'library' && Object.keys(S.library).length ? 'library' : (S.settings.ui || {}).start_page === 'discover' ? 'discover' : 'home'; TV.back = []; TV.enter = 'boot'; draw(); if (TV.pendingGo) { const [v, a] = TV.pendingGo; TV.pendingGo = null; window.tvGoto(v, a); } if (!S.settings.data_asked && S.settings.setup_done) setTimeout(() => window.tvAskData(), 700); }, 420);
-    }, 3100);
+    if (!S.news) loadNews().then(soon); // the first page can be up before the news is in
+    TV.bootSkip = false;
+    const scene = $('.tv-boot', root), since = performance.now();
+    const look = () => {
+      if (!scene.isConnected) return; // left again meanwhile
+      const age = performance.now() - since;
+      const seen = age >= BOOT_MIN || TV.bootSkip || still();
+      if (age < BOOT_MAX && !(seen && S.cat)) return void setTimeout(look, 50);
+      if (still()) return firstPage();
+      scene.classList.add('out');
+      setTimeout(() => { if (scene.isConnected) firstPage(); }, 420);
+    };
+    look();
+  }
+  function firstPage() {
+    fit();
+    TV.booting = false;
+    const page = (S.settings.ui || {}).start_page;
+    TV.view = page === 'library' && Object.keys(S.library).length ? 'library' : page === 'discover' ? 'discover' : 'home';
+    TV.back = [];
+    TV.enter = 'boot';
+    draw();
+    TV.quiet = performance.now() + 400;
+    if (TV.pendingGo) { const [v, a] = TV.pendingGo; TV.pendingGo = null; window.tvGoto(v, a); }
+    if (!S.settings.data_asked && S.settings.setup_done) setTimeout(() => window.tvAskData(), 700);
+  }
+  // Presses now belong to the start, not to a page. The first page takes none for a moment either:
+  // one meant to end the start scene can come just too late, and would start the game in focus.
+  const starting = () => TV.booting || performance.now() < TV.quiet;
+  // Takes a press that belongs to the start: it ends the scene and does nothing else. A direction
+  // still held from it comes again every 0.12 s, and stays left out until it's let go.
+  function startTook() {
+    if (!starting()) return false;
+    TV.quiet = Math.max(TV.quiet || 0, performance.now() + 250);
+    TV.bootSkip = true;
+    return true;
   }
 
   // ---------- pieces ----------
@@ -4864,7 +4899,7 @@
       dialogPad(dlg, name);
       return true;
     }
-    if ($('.tv-boot', root)) return true;
+    if (startTook()) return true;
     if (TV.shot != null && $('.tv-viewer', root)) { shotAct(name); return true; }
     // Just after picking from a sheet, the page under it is changing: a press then is the same
     // press bouncing, not a new one.
@@ -5274,7 +5309,11 @@
     e.preventDefault();
     if (TV.on) leave(); else enter();
   }, true);
+  // The key last pressed on a page. One held down since before that (it opened Big Picture, or ended
+  // the start scene) repeats without pressing anything.
+  let keyOn = '';
   document.addEventListener('keydown', (e) => {
+    if (!e.repeat) keyOn = TV.on && !starting() ? e.key : '';
     if (!TV.on) return;
     // The search sheet takes letters, numbers and Backspace from a keyboard.
     const kb = TV.sheet && TV.sheet.kb;
@@ -5289,6 +5328,7 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.repeat && e.key !== keyOn) return;
     if (keyTwin(e, n)) return;
     root.classList.add('mouse-off');
     press(n);
@@ -5428,6 +5468,13 @@
   // The click a browser sends at the end of a drag is dropped.
   root.addEventListener('click', (e) => {
     if (performance.now() - touch.dragEnd > 350) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+
+  // A click or tap while Big Picture starts ends the start scene, as a button does.
+  root.addEventListener('click', (e) => {
+    if (!startTook()) return;
     e.stopPropagation();
     e.preventDefault();
   }, true);

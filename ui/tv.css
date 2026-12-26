@@ -389,12 +389,12 @@ html.droid .tv-stage.tvx-game>.tv-region{animation:tv-rise .3s cubic-bezier(.2,.
 .tv-boot path:nth-child(1){animation-delay:.15s}.tv-boot path:nth-child(2){animation-delay:.4s}.tv-boot path:nth-child(3){animation-delay:.65s}
 .tv-boot .word{height:58px;width:auto;opacity:0;animation:rl-fade .9s ease 1s forwards}
 .tv-boot .word span{background:linear-gradient(180deg,#34F2E8,#377BB6);-webkit-background-clip:text;background-clip:text;color:transparent}
-.tv-boot .load{position:absolute;left:0;right:0;top:77.4%;z-index:1;display:flex;flex-direction:column;align-items:center;gap:22px;opacity:0;animation:rl-fade .5s ease 1.5s forwards}
+.tv-boot .load{position:absolute;left:0;right:0;top:77.4%;z-index:1;display:flex;flex-direction:column;align-items:center;gap:22px;opacity:0;animation:rl-fade .5s ease 1.1s forwards}
 .tv-boot .load div:first-child{display:flex;align-items:center;gap:14px;font-size:22px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tvsoft,#a9c1d4)}
 .tv-boot .load i{display:inline-block;width:7px;height:7px;border-radius:4px;background:#34F2E8;margin-left:8px;animation:rl-dot 1.2s ease-in-out infinite}
 .tv-boot .load i:nth-child(2){animation-delay:.15s}.tv-boot .load i:nth-child(3){animation-delay:.3s}
 .tv-boot .bar{width:280px;height:4px;border-radius:4px;background:rgba(var(--tvinkrgb,244,248,252),.1);overflow:hidden}
-.tv-boot .bar i{display:block;width:100%;height:100%;margin:0;background:linear-gradient(90deg,#34F2E8,#377BB6);transform-origin:0 50%;animation:rl-bar 1.1s cubic-bezier(.65,0,.35,1) 1.6s both!important;border-radius:0}
+.tv-boot .bar i{display:block;width:100%;height:100%;margin:0;background:linear-gradient(90deg,#34F2E8,#377BB6);transform-origin:0 50%;animation:rl-bar .7s cubic-bezier(.65,0,.35,1) 1.2s both!important;border-radius:0}
 body.still .tv-boot *{animation-duration:.01s!important;animation-delay:0s!important}
 .tv-boot .aurora{position:absolute;inset:0;overflow:hidden;opacity:0;animation:rl-fade 1.6s ease .1s forwards}
 .tv-boot .aurora i{position:absolute;width:62%;height:70%;border-radius:50%;filter:blur(90px);opacity:.55;mix-blend-mode:screen}
