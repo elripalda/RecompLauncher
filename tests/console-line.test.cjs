@@ -23,7 +23,7 @@ function fnTv(name) {
 const ORIGINS = [['n64', 'Nintendo 64'], ['switch', 'Nintendo Switch'], ['ps4', 'PlayStation 4'], ['ps2', 'PlayStation 2'], ['x360', 'Xbox 360']];
 const soh = { id: 'soh', name: 'Ship of Harkinian', game: 'Ocarina of Time', origin: 'n64' };
 const d3 = { id: 'd3', name: 'D3 Eternal Recomp', game: 'Diablo III', origin: 'switch', _consoles: ['switch', 'ps4'] };
-const pack = { id: 'gh', name: 'GHClassic', game: 'Guitar Hero', origin: 'ps2', games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II (Xbox 360)' }] };
+const pack = { id: 'gh', name: 'GHClassic', game: 'Guitar Hero', origin: 'ps2', games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II (Xbox 360)', origin: 'x360' }] };
 const gh2x = { id: 'gh--gh2x', name: 'Guitar Hero II (Xbox 360)', game: 'Guitar Hero II (Xbox 360)', parent: 'gh', parentName: 'GHClassic', origin: 'x360' };
 const gh1 = { id: 'gh--gh1', name: 'Guitar Hero', game: 'Guitar Hero', parent: 'gh', parentName: 'GHClassic', origin: 'ps2' };
 // The Catalog's Games view tile for a game with three versions, on two consoles.
@@ -39,7 +39,7 @@ function ctx(ui = {}) {
     t: (v) => v, tf, tn: (n, one, many) => tf(n === 1 ? one : many, { n }),
     byId: (id) => apps.get(id), verGroup: (a) => (a._game ? { list: VERSIONS } : null), recompName: (a) => a.name,
     listOf: (w) => w.join(', '), gameTileLine: (a) => `<span>Part of ${a.parentName}</span>`,
-    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    packWall: () => [], packFour: () => '', media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '<span class="osm"></span>', shownName: (a) => a.name,
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '<layers>', DISC_S: '<disc>',
   });
@@ -52,6 +52,8 @@ function ctx(ui = {}) {
   vm.runInContext(disc, c);
   return c;
 }
+// The names in a line's list, in order.
+const rowsOf = (html) => [...html.matchAll(/<span class="con-row(?: game)?">[^]*?<b>([^<]+)<\/b>/g)].map((m) => m[1]);
 const run = (code, vars, ui) => vm.runInContext(code, Object.assign(ctx(ui), vars));
 // A tile's text in order (name, console line, its own line), tags dropped.
 const lineOf = (html, cls) => {
@@ -90,16 +92,30 @@ test('a game of a pack shows its own console, not the pack\'s', () => {
   assert.match(html, /<span class="s"><span>Part of GHClassic<\/span>/);
 });
 
-test('a pack\'s own tile says Pack with its number of games', () => {
+test('a pack on several consoles says how many, with their dots as a game in several editions has', () => {
   const html = run('tile(pack, { sub: "By Noah" })', { pack });
-  assert.match(html, /<i class="con-dot pack"><\/i><span class="con-name">Pack · 2 games<\/span>/);
+  assert.match(html, /<span class="con-dots"><i class="con-dot" style="--c:#3d7dd8"><\/i><i class="con-dot" style="--c:#5dc21e"><\/i><\/span><span class="con-name">2 Consoles<\/span>/);
+  assert.doesNotMatch(html, /con-more/);
   assert.match(html, /<span class="s">By Noah/);
 });
 
-test('a pack\'s own tile lists each game with its own console', () => {
+test('a pack on several consoles lists its games on hover or focus, each with its console', () => {
   const html = run('tile(pack, {})', { pack });
-  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => `${m[1]} / ${m[2]}`);
-  assert.deepEqual(rows, ['Guitar Hero / PlayStation 2', 'Guitar Hero II (Xbox 360) / Xbox 360']);
+  const rows = [...html.matchAll(/<span class="con-row game">.*?--c:([^"]+)".*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => m.slice(1));
+  assert.deepEqual(rows, [['#3d7dd8', 'Guitar Hero', 'PlayStation 2'], ['#5dc21e', 'Guitar Hero II (Xbox 360)', 'Xbox 360']]);
+});
+
+test('a pack whose games share one console says its name, and lists its games without repeating it', () => {
+  const same = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2', name: 'Guitar Hero II' }] };
+  const html = run('tile(same, {})', { same });
+  assert.match(html, /<span class="con-name">PlayStation 2<\/span><span class="con-tip"/);
+  assert.deepEqual(rowsOf(html), ['Guitar Hero', 'Guitar Hero II']);
+  assert.doesNotMatch(html, /<small>PlayStation 2/);
+});
+
+test('a pack with no known console has no console line', () => {
+  const none = { ...pack, origin: '', games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2', name: 'Guitar Hero II' }] };
+  assert.doesNotMatch(run('tile(none, {})', { none }), /con-line|con-dot/);
 });
 
 test('a pack\'s own tile names its games where a tile says what it is based on', () => {
@@ -142,7 +158,7 @@ function tvPoster(a, ui = {}) {
   const c = ctx(ui);
   const same = (x) => x;
   Object.assign(c, {
-    TV: { view: 'home' }, svg: () => '', sharpOf: same, android: () => false, sreqBadge: () => '', savedSoon: () => false, fmtNum: same, easyTag: () => false,
+    TV: { view: 'home' }, svg: () => '', sharpOf: same, android: () => false, savedSoon: () => false, fmtNum: same, easyTag: () => false,
     coverLabelPush: () => '', coverLabel: () => '', pct: () => 0, verGroup: () => null,
   });
   vm.runInContext([tv.match(/^ {2}const wideArt = .*$/m)[0], tv.match(/^ {2}const gridArt = .*$/m)[0], fnTv('poster')].join('\n'), c);
@@ -174,7 +190,7 @@ test('Big Picture\'s focus moves the class that opens the list from one cover to
   const was = fakePoster(['tv-poster', 'f']);
   const next = fakePoster(['tv-poster']);
   const none = () => {};
-  const c = vm.createContext({ TV: { view: 'library' }, focused: () => was, growGrid: none, keepInView: none, conTipSide: none, setView: () => false });
+  const c = vm.createContext({ TV: { view: 'library' }, focused: () => was, growGrid: none, edBar: none, keepInView: none, conTipSide: none, setView: () => false });
   vm.runInContext(fnTv('focus'), c);
   c.next = next;
   vm.runInContext('focus(next)', c);
@@ -184,7 +200,7 @@ test('Big Picture\'s focus moves the class that opens the list from one cover to
 
 // Big Picture's choice of side for a focused cover's list, with the page laid out as plain numbers:
 // the list's top above its line (tipTop), the line's place in its cell, and the cell's row in the page.
-function tipSide({ tipTop, rowTop, scrollY = 0 }) {
+function tipSide({ tipTop, rowTop, scrollY = 0, kind = 'tv-poster' }) {
   const classes = new Set();
   const sc = { contains: () => true };
   const row = { offsetTop: rowTop, offsetParent: sc };
@@ -192,9 +208,10 @@ function tipSide({ tipTop, rowTop, scrollY = 0 }) {
     offsetTop: 230, offsetParent: row, querySelector: () => ({ offsetTop: tipTop }),
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
   };
-  const el = { classList: { contains: (c) => c === 'tv-poster' }, parentElement: { querySelector: () => con } };
+  // A cover's line is beside it in its cell; the game page's edition chip holds its own.
+  const el = { classList: { contains: (c) => c === kind }, parentElement: { querySelector: () => con }, querySelector: () => con };
   const c = vm.createContext({ TV: { scrollY }, root: {}, $: () => sc, el });
-  vm.runInContext([tv.match(/^ {2}const REGION_FADE = .*$/m)[0], fnTv('conTipSide')].join('\n'), c);
+  vm.runInContext([tv.match(/^ {2}const REGION_FADE = .*$/m)[0], fnTv('tipLine'), fnTv('conTipSide')].join('\n'), c);
   vm.runInContext('conTipSide(el)', c);
   return classes.has('down') ? 'below' : 'above';
 }
@@ -213,6 +230,17 @@ test('Big Picture measures the room where the page is scrolled to', () => {
   assert.equal(tipSide({ tipTop: -256, rowTop: 36 + 237, scrollY: 237 }), 'below');
 });
 
+test('Big Picture opens the edition chip\'s long list below it when the page\'s top would cut it', () => {
+  // The chip near the top of a game page, with a list of eight editions over it.
+  assert.equal(tipSide({ tipTop: -300, rowTop: -30, kind: 'tv-edchip' }), 'below');
+  // The chip's own rule puts the list above it, so the one that opens it below has to win over it.
+  assert.match(read('tv.css'), /\.tv-g-chips \.tv-edchip \.tv-con\.down \.con-tip\{bottom:auto;top:/);
+});
+
+test('Big Picture keeps the edition chip\'s list above it with room over it', () => {
+  assert.equal(tipSide({ tipTop: -140, rowTop: 0, kind: 'tv-edchip' }), 'above');
+});
+
 test('The list stays in the accessibility tree: it is clipped, never display:none, so aria-describedby reads it', () => {
   const css = (read('app.css') + read('tv.css')).replace(/\/\*[^]*?\*\//g, '');
   const rules = css.match(/[^{}]*\.con-tip[^{}]*\{[^}]*\}/g);
@@ -224,22 +252,40 @@ test('Big Picture leaves the line off with the setting off', () => {
   assert.doesNotMatch(tvPoster(d3, { hide_tile_consoles: true }), /tv-con/);
 });
 
-test('a long list stops at eight rows and says how many more', () => {
-  const big = { id: 'big', name: 'Big Pack', origin: 'ps2', games: Array.from({ length: 12 }, (_, i) => ({ id: `g${i}`, name: `Game ${i}` })) };
+// The tile of a pack of `n` games on one console: how many its list names, and its last line.
+function packList(n) {
+  const big = { id: 'big', name: 'Big Pack', origin: 'ps2', games: Array.from({ length: n }, (_, i) => ({ id: `g${i}`, name: `Game ${i}` })) };
   const html = run('tile(big, {})', { big });
-  assert.equal((html.match(/<span class="con-row">/g) || []).length, 8);
-  assert.match(html, /<span class="con-row con-rest">\+4<\/span>/);
-  assert.match(html, /Pack · 12 games/);
+  const rest = html.match(/<span class="con-row con-rest">([^<]+)<\/span>/);
+  return { names: rowsOf(html), rest: rest ? rest[1] : '' };
+}
+
+test('a pack of five games lists all five', () => {
+  assert.deepEqual(packList(5), { names: ['Game 0', 'Game 1', 'Game 2', 'Game 3', 'Game 4'], rest: '' });
 });
 
-test('a pack\'s game in two editions lists both consoles, and the pack still counts one game', () => {
-  const both = Object.assign({}, gh2x, { _consoles: ['x360', 'ps2'] });
-  const c = ctx();
-  c.byId = (id) => ({ 'gh--gh1': gh1, 'gh--gh2x': both }[id]);
-  const html = vm.runInContext('tile(pack, {})', Object.assign(c, { pack }));
-  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => `${m[1]} / ${m[2]}`);
-  assert.deepEqual(rows, ['Guitar Hero / PlayStation 2', 'Guitar Hero II (Xbox 360) / Xbox 360', 'Guitar Hero II (Xbox 360) / PlayStation 2']);
-  assert.match(html, /Pack · 2 games/);
+test('a pack of six games lists four, and the fifth line says two more', () => {
+  assert.deepEqual(packList(6), { names: ['Game 0', 'Game 1', 'Game 2', 'Game 3'], rest: '+2' });
+});
+
+test('a pack of 44 games lists four and says forty more', () => {
+  assert.deepEqual(packList(44), { names: ['Game 0', 'Game 1', 'Game 2', 'Game 3'], rest: '+40' });
+});
+
+test('a list of versions is cut by the same rule', () => {
+  const many = Array.from({ length: 6 }, (_, i) => ({ id: `v${i}`, name: `Version ${i}`, origin: 'n64' }));
+  const html = run('verGroup = () => ({ list: many }); discTile(zelda)', { zelda, many });
+  assert.equal(rowsOf(html).length, 4);
+  assert.match(html, /<span class="con-row con-rest">\+2<\/span>/);
+});
+
+test('a pack\'s game in two editions counts both consoles, each once', () => {
+  const editions = [{ id: 'x', console: 'x360' }, { id: 'p', console: 'ps2' }];
+  const mixed = { ...pack, games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II', editions }] };
+  const html = run('tile(mixed, {})', { mixed });
+  assert.deepEqual(rowsOf(html), ['Guitar Hero', 'Guitar Hero II']);
+  assert.match(html, /<small>Xbox 360 · PlayStation 2<\/small>/);
+  assert.match(html, /2 Consoles/);
 });
 
 test('a tile\'s button is described by its console line, for screen readers', () => {
@@ -258,4 +304,18 @@ test('Big Picture\'s cover is described by its console line', () => {
   const html = tvPoster(d3);
   const id = html.match(/<span class="tv-con has-tip" id="([^"]+)"/)[1];
   assert.match(html, new RegExp(`class="tv-poster[^"]*"[^>]*aria-describedby="${id}"`));
+});
+
+// A list redrawn keeps the tiles that didn't change (morphList). The console line's id is new on
+// every draw, so it can't be part of what "changed" means, or every tile kept from an earlier
+// morph would be thrown away and brought in again, its cover blinking.
+test('a tile drawn twice reads as unchanged to the list that keeps it', () => {
+  const c = Object.assign(ctx(), { soh });
+  vm.runInContext(constLine('tileSig'), c);
+  const a = vm.runInContext('tile(soh, {})', c);
+  const b = vm.runInContext('tile(soh, {})', c);
+  assert.notEqual(a, b, 'the console line\'s id is new on each draw');
+  assert.equal(vm.runInContext('tileSig', c)(a), vm.runInContext('tileSig', c)(b));
+  assert.match(fn(app, 'morphList'), /o\.__sig === tileSig\(n\.innerHTML\)/);
+  assert.match(fn(app, 'morphList'), /n\.__sig = tileSig\(n\.innerHTML\);/);
 });

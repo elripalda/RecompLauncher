@@ -12,10 +12,9 @@ const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0
 function context(os) {
   const c = vm.createContext({
     S: { os, easy: new Set(['gt3']), cat: { boot_all: true }, library: {}, owned: {}, setup: {}, pc: { vulkan: true, avx2: true, vcredist: true } },
-    needsSetup: () => false,
     t: (s) => s, tf: (s) => s, esc: String,
     status: () => 'get', buildWaits: () => false, copyState: () => null, setupStatus: () => null, copyNotNeeded: () => false,
-    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', missLine: () => '', otherFileRows: () => [], systemRows: () => [],
+    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', missLine: () => '', otherFileRows: () => [],
   });
   vm.runInContext(`${line('feedsCopy')}\n${line('turnkey')}\n${fn('readyRows')}\nthis.feedsCopy = feedsCopy; this.turnkey = turnkey;`, c);
   return c;
@@ -42,5 +41,4 @@ test('On a PC Easy Setup games are still set up by the launcher', () => {
   assert.equal(c.turnkey(easy), true);
   const rows = Array.from(c.readyRows(easy)).map((r) => r.k);
   assert.ok(rows.includes('Your copy of the game'));
-  assert.ok(rows.includes('Processor (AVX2)'));
 });

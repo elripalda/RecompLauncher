@@ -2,7 +2,7 @@
 //! folder stays theirs), check its recomplauncher.json and see what the launcher makes of it, and
 //! write a starter file to begin from.
 
-use crate::library::Installed;
+use crate::library::{Installed, SetupMode};
 use crate::{catalog, install, profile, App, Error, Res};
 use serde::Serialize;
 use serde_json::Value;
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system", "retroachievements"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system", "retroachievements"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];
@@ -228,6 +228,7 @@ fn add_image_record(st: &App, image: &Path) -> Res<String> {
         installed_at: now(),
         updated_at: now(),
         local: true,
+        mode: crate::brought_in_mode(&l.settings.ui, &id),
         ..Default::default()
     };
     l.put(&id, g);
@@ -257,6 +258,8 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
         id = format!("{base}-{n}");
         n += 1;
     }
+    // Easy Setup stays on for a developer's build, whatever Settings says: they're trying it out.
+    let mode = if tag == "own" { crate::brought_in_mode(&l.settings.ui, &id) } else { SetupMode::Easy };
     let g = Installed {
         id: id.clone(),
         name,
@@ -270,6 +273,7 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
         installed_at: now(),
         updated_at: now(),
         local: true,
+        mode,
         ..Default::default()
     };
     l.put(&id, g);
@@ -451,8 +455,14 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
 
 /// What "game.check" lets the launcher do with the player's copy.
 fn check_item(c: &profile::Check) -> Item {
-    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() {
+    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() && c.mac_bundle_ids.is_empty() {
         return warn("No \"game.check\"", "Any disc or folder is accepted, and the launcher can't find the player's copy in their folders.");
+    }
+    // The game scanner doesn't look for Mac apps, so a bundle ID alone checks the app the player
+    // picks but finds nothing by itself.
+    let only_bundle_ids = c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty();
+    if only_bundle_ids {
+        return ok("Checks the Mac app the player picks by its bundle ID");
     }
     // Every PlayStation game folder has these, so without title IDs the folder is found only by
     // its title, and that often has an edition or subtitle the game's name doesn't.
@@ -502,6 +512,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
             Err(why) => items.push(err("Invalid named setup inputs", why)),
         }
     }
+    items.extend(unread_sha256(p));
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
         Some(s) if s.program.is_empty() => items.push(err("\"start.program\" is empty", "List the path of your program, from the top of your release.")),
@@ -680,6 +691,8 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         items.extend(keeps_copy_items(p, dir));
     }
     items.extend(system_item(p));
+    items.extend(requirements_item(p));
+    items.extend(starts_with_item(p));
     items.extend(saves_folder_items(p));
     items.extend(outside_item(p));
     level
@@ -696,6 +709,33 @@ fn system_item(p: &profile::Profile) -> Option<Item> {
         format!("Not read in \"system\": {}", bad.join(", ")),
         format!("Versions are numbers with dots (\"10\", \"2.35\", \"1.3\"), and graphics APIs are {}. Linux builds give glibc, not a version.", crate::sysneeds::GRAPHICS.join(", ")),
     ))
+}
+
+/// `system.minimum` and `recommended`: values that aren't text and levels that aren't an object.
+/// They're still shown, as written, so this only says how they'll look. Any key is allowed, so a
+/// key of the project's own is no mistake and gets no warning.
+fn requirements_item(p: &profile::Profile) -> Option<Item> {
+    let notes = crate::sysneeds::level_notes(p.system.as_ref()?);
+    if notes.is_empty() {
+        return None;
+    }
+    Some(warn(
+        format!("Shown as written in \"system\": {}", notes.join(", ")),
+        "Write each value as text, inside an object, for example \"minimum\": { \"ram\": \"8 GB\" }.",
+    ))
+}
+
+/// `mods.starts_with` that the Mods tab doesn't read: a list it can't read, or one with a loader
+/// other than folder. Mods then go in as if it weren't there.
+fn starts_with_item(p: &profile::Profile) -> Option<Item> {
+    let m = p.mods.as_ref().filter(|m| m.get("starts_with").is_some())?;
+    if let Err(why) = crate::mods::starts_with(m) {
+        return Some(warn("\"mods.starts_with\" isn't read", why));
+    }
+    if m.get("loader").and_then(Value::as_str) != Some("folder") {
+        return Some(warn("\"mods.starts_with\" isn't read", "It's only for \"loader\": \"folder\"."));
+    }
+    None
 }
 
 /// A step that builds the game from the player's copy, without `prepare.done`: the launcher can't
@@ -776,6 +816,20 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
         out.push(warn("\"prepare.keeps_copy\" without \"prepare.done\"", "List the files a finished build has, so the launcher can tell when it has to build again."));
     }
     out
+}
+
+/// An input's sha256 that nothing reads: only a file picked for an update is checked against one
+/// (take_pick), so an update that takes nothing but a folder never is. The older `game` block's update
+/// counts as well.
+fn unread_sha256(p: &profile::Profile) -> Option<Item> {
+    let mut p = p.clone();
+    p.lift_game();
+    let checked = |i: &crate::inputs::Input| i.role == "update" && i.as_extra().wants_file();
+    let unread: Vec<String> = p.inputs.iter().filter(|i| !i.sha256.is_empty() && !checked(i)).map(|i| format!("\"{}\"", i.id)).collect();
+    if unread.is_empty() {
+        return None;
+    }
+    Some(warn(format!("\"sha256\" isn't checked on {}", unread.join(", ")), "Only a file picked for an input with role \"update\" is checked against it, never a folder. For a copy of a game, \"dumps\" says whether it's a known one."))
 }
 
 /// prepare.version: ignored now. Every new release builds again by itself.
@@ -866,7 +920,44 @@ pub fn is_local(st: &App, id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::{add_folder, SetupMode};
+    use crate::library::Library;
     use std::path::PathBuf;
+
+    /// Who sets up a game folder added as `tag`, with these settings of the window's.
+    fn added_mode(name: &str, tag: &str, ui: serde_json::Value) -> SetupMode {
+        let d = std::env::temp_dir().join(format!("rl-devtools-mode-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Hopper")).unwrap();
+        let mut lib = Library::default();
+        lib.settings.ui = ui;
+        let st = crate::tests::app_in(&d, lib);
+        add_folder(&st, d.join("Hopper").to_string_lossy().to_string(), None, tag).unwrap().mode
+    }
+
+    #[test]
+    fn a_game_the_player_added_with_easy_setup_off_is_theirs_to_set_up() {
+        let ui = serde_json::json!({ "easy_skip_all": true });
+        assert_eq!(added_mode("own-off", "own", ui), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_the_player_added_with_its_own_skip_tick_is_theirs_to_set_up() {
+        let ui = serde_json::json!({ "easy_skip": ["own-hopper"] });
+        assert_eq!(added_mode("own-tick", "own", ui), SetupMode::Own);
+    }
+
+    #[test]
+    fn a_game_the_player_added_with_easy_setup_on_is_set_up_for_them() {
+        let ui = serde_json::json!({ "easy_skip_all": false });
+        assert_eq!(added_mode("own-on", "own", ui), SetupMode::Easy);
+    }
+
+    #[test]
+    fn a_developers_build_keeps_easy_setup_to_try_it() {
+        let ui = serde_json::json!({ "easy_skip_all": true });
+        assert_eq!(added_mode("local", "local", ui), SetupMode::Easy);
+    }
 
     /// A game folder that is an unpacked AppImage like mkw-recomp's: AppRun with the program beside it.
     fn unpacked(name: &str) -> PathBuf {
@@ -1055,6 +1146,30 @@ mod tests {
         assert!(item.text.contains("system.linux.glibc"), "{}", item.text);
     }
 
+    fn with_mods(mods: Value) -> profile::Profile {
+        serde_json::from_value(serde_json::json!({ "format": 1, "mods": mods })).unwrap()
+    }
+
+    #[test]
+    fn a_starts_with_that_cant_be_read_is_named() {
+        let p = with_mods(serde_json::json!({ "loader": "folder", "starts_with": ["../cars"] }));
+        let item = super::starts_with_item(&p).unwrap();
+        assert_eq!(item.text, "\"mods.starts_with\" isn't read");
+        assert_eq!(item.detail, "Not plain file or folder names: \"../cars\"");
+    }
+
+    #[test]
+    fn a_starts_with_for_another_loader_is_named() {
+        let p = with_mods(serde_json::json!({ "loader": "otr", "starts_with": ["cars"] }));
+        assert_eq!(super::starts_with_item(&p).unwrap().detail, "It's only for \"loader\": \"folder\".");
+    }
+
+    #[test]
+    fn a_starts_with_that_reads_well_is_left_alone() {
+        let p = with_mods(serde_json::json!({ "loader": "folder", "starts_with": ["romfs", "exefs"] }));
+        assert!(super::starts_with_item(&p).is_none());
+    }
+
     #[test]
     fn a_system_part_that_reads_well_is_left_alone() {
         let p: crate::profile::Profile = serde_json::from_str(r#"{"format":1,"system":{"windows":{"version":"10","graphics":{"d3d12":"12_0"}},"linux":{"glibc":"2.35"}}}"#).unwrap();
@@ -1084,9 +1199,45 @@ mod tests {
     }
 
     #[test]
+    fn a_bundle_id_check_doesnt_say_it_finds_the_copy() {
+        let c = crate::profile::Check { mac_bundle_ids: vec!["com.example.macgame".into()], ..Default::default() };
+        let item = super::check_item(&c);
+        assert_eq!(item.level, "ok");
+        assert!(!item.text.contains("finds it"), "{}", item.text);
+    }
+
+    #[test]
     fn a_check_by_a_games_own_file_needs_no_ids() {
         let c = crate::profile::Check { file: "data/sanctuary.pak".into(), ..Default::default() };
         assert_eq!(super::check_item(&c).level, "ok");
+    }
+
+    fn unread_sha256_of(manifest: serde_json::Value) -> Option<super::Item> {
+        super::unread_sha256(&serde_json::from_value(manifest).unwrap())
+    }
+
+    #[test]
+    fn a_sha256_nothing_reads_is_said() {
+        let sha = "a".repeat(64);
+        let input = |role: &str, sha: &str| serde_json::json!({ "id": role, "label": role, "role": role, "sha256": sha });
+        let item = unread_sha256_of(serde_json::json!({ "inputs": [input("update", &sha), input("dlc", &sha), input("game", "")] })).unwrap();
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("\"dlc\"") && !item.text.contains("\"update\""), "{}", item.text);
+        assert!(unread_sha256_of(serde_json::json!({ "inputs": [input("update", &sha), input("dlc", "")] })).is_none());
+    }
+
+    #[test]
+    fn a_sha256_on_an_update_that_only_takes_a_folder_is_said() {
+        let update = |formats: serde_json::Value| serde_json::json!({ "inputs": [{ "id": "update", "label": "Update", "role": "update", "sha256": "a".repeat(64), "formats": formats }] });
+        assert!(unread_sha256_of(update(serde_json::json!([{ "type": "folder" }]))).is_some());
+        assert!(unread_sha256_of(update(serde_json::json!([{ "type": "file" }, { "type": "folder" }]))).is_none());
+    }
+
+    #[test]
+    fn a_sha256_on_the_older_game_blocks_folder_update_is_said() {
+        let update = |accepts: &str| serde_json::json!({ "game": { "kind": "iso", "update": { "label": "Update", "accepts": accepts, "sha256": "a".repeat(64) } } });
+        assert!(unread_sha256_of(update("folder")).is_some());
+        assert!(unread_sha256_of(update("file")).is_none());
     }
 
     #[test]
@@ -1184,8 +1335,13 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of", "opens"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
+        }
+        // Text, not a closed list: a word added later must not make a file invalid on the website.
+        for opens in [&props["start"]["properties"]["opens"], &games["properties"]["opens"]] {
+            assert_eq!(opens["type"], "string");
+            assert!(opens.get("enum").is_none());
         }
     }
 
@@ -1206,12 +1362,11 @@ mod tests {
         let s = schema();
         let input = &s["properties"]["inputs"]["items"]["properties"];
         let list = |v: &Value| v["enum"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_string).collect::<std::collections::BTreeSet<_>>();
-        // The shared types this launcher keeps, plus the Switch keys older files still write (read
-        // as a file picked per game), so those files keep passing the schema.
+        // Only the shared types this launcher keeps. It still reads the old Switch key names in files
+        // that are out already, but no new file may write them.
         let shared: std::collections::BTreeSet<String> = ["wiiu.common-key"]
             .iter()
             .filter(|k| crate::inputs::key_name(k).is_some())
-            .chain(crate::inputs::SWITCH_KEYS.iter())
             .map(|k| k.to_string())
             .chain([crate::dlss::SHARED.to_string()])
             .collect();

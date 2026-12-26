@@ -115,6 +115,15 @@ pub fn set_up_after_update(prev: &Installed, p: Option<&Profile>) -> String {
     prev.tag.clone()
 }
 
+/// After Change Build, a build for the other system: what a setup step made was made with the old
+/// system's files, so each game that was set up builds again on its next Play, as after a new release.
+pub fn set_up_for_other_system(g: &mut Installed) {
+    let marks = g.games.values_mut().map(|x| &mut x.set_up).chain([&mut g.set_up]);
+    for mark in marks.filter(|m| !m.is_empty()) {
+        *mark = crate::SET_UP_BEFORE.to_string();
+    }
+}
+
 pub fn of(f: &Facts) -> Status {
     let (p, g) = (f.profile, f.game);
     if f.own_program {
@@ -271,6 +280,30 @@ mod tests {
         assert_eq!(status(&built_from_copy(), &g), needs_after_update("rebuild", ""));
         assert!(g.setup_inputs.contains_key("game"));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_build_for_the_other_system_builds_again_on_the_same_release() {
+        let d = dir("other-system");
+        let mut g = set_up(&d);
+        set_up_for_other_system(&mut g);
+        assert_eq!(status(&built_from_copy(), &g), needs_after_update("rebuild", ""));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn each_game_of_several_builds_again_for_the_other_system() {
+        let mut g = Installed { tag: "v2".into(), ..Default::default() };
+        g.games.insert("one".into(), crate::games::Played { set_up: "v2".into(), ..Default::default() });
+        set_up_for_other_system(&mut g);
+        assert_ne!(g.games["one"].set_up, g.tag);
+    }
+
+    #[test]
+    fn a_game_never_set_up_stays_so_on_the_other_system() {
+        let mut g = Installed { tag: "v2".into(), ..Default::default() };
+        set_up_for_other_system(&mut g);
+        assert!(g.set_up.is_empty());
     }
 
     /// Built on this release, then built again (Set Up Again) and stopped partway: the files its

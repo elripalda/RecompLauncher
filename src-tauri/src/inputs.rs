@@ -97,6 +97,12 @@ impl Input {
         self.formats.iter().any(|f| matches(f, path))
     }
 
+    /// `fits` for a path already known to be a file, told by its name alone: the scan offers a
+    /// found file to every game, and asking the disk again for each one is slow on a network drive.
+    pub fn takes_file_named(&self, path: &Path) -> bool {
+        self.formats.iter().any(|f| file_named(f, path))
+    }
+
     /// Why a pick that doesn't fit is turned away. The first line is a fixed text the window
     /// translates (app.js lists it), and the file kinds it takes go on the line after it.
     pub fn not_its_kind(&self) -> String {
@@ -355,6 +361,13 @@ pub fn validate(p: &Profile) -> Result<(), String> {
             return Err("Shared setup inputs support only wiiu.common-key and nvidia.dlss, once each. Switch keys are a file input of role key.".into());
         }
         if i.shared.is_empty() && i.formats.is_empty() { return Err("A game input must declare its accepted formats.".into()); }
+        if !i.check.mac_bundle_ids.is_empty()
+            && (i.role != "game" || !i.takes("folder") || i.takes("file")
+                || i.check.mac_bundle_ids.iter().any(|id| {
+                    id.is_empty() || !id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
+                })) {
+            return Err("mac_bundle_ids needs a folder-only game input and valid bundle IDs.".into());
+        }
         // The project checks it, not the launcher: nothing that reads, unpacks or compares it. Its
         // formats can name requires, as any input's can.
         let checked = !i.check.is_empty() || !i.dumps.is_empty() || !i.extract.is_empty() || !i.sha256.is_empty() || !i.contains.is_empty();
@@ -410,7 +423,12 @@ pub fn validate(p: &Profile) -> Result<(), String> {
 
 fn matches(f: &Format, path: &Path) -> bool {
     if path.is_dir() { return f.kind == "folder"; }
-    path.is_file() && f.kind == "file" && (f.extensions.is_empty() || path.extension().and_then(|e| e.to_str()).is_some_and(|e| f.extensions.iter().any(|x| x.eq_ignore_ascii_case(e))))
+    path.is_file() && file_named(f, path)
+}
+/// A file format that takes this file by its name: any file, or one of the types it lists.
+fn file_named(f: &Format, path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    f.kind == "file" && (f.extensions.is_empty() || f.extensions.iter().any(|x| x.eq_ignore_ascii_case(ext)))
 }
 fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
     g.setup_inputs.get(&i.id).filter(|p| i.fits(p))
@@ -689,6 +707,22 @@ mod tests {
         if let Some(o) = extra.as_object() { for (k, x) in o { v["inputs"][0][k] = x.clone(); } }
         serde_json::from_value(v).unwrap()
     }
+    #[test]
+    fn a_picked_nsz_is_turned_away_by_an_input_that_takes_only_nsp_and_xci() {
+        let d = std::env::temp_dir().join(format!("rl-inputs-nsz-pick-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let nsz = d.join("Zelda [0100F2C0115B6000][v0].NSZ");
+        std::fs::write(&nsz, b"PFS0").unwrap();
+        let i: Input = serde_json::from_value(serde_json::json!({ "id": "game", "label": "Your game", "role": "game",
+            "formats": [{ "type": "file", "extensions": ["nsp", "xci"] }] })).unwrap();
+        let fits = i.fits(&nsz);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(!fits);
+        assert!(!i.takes_file_named(&nsz));
+        assert_eq!(i.not_its_kind(), "That isn't something this game reads. It takes one of these files:\n.nsp, .xci");
+    }
+
     #[test]
     fn dlss_is_runtime_only_may_be_optional_and_has_no_formats() {
         assert!(validate(&dlss_profile(true, serde_json::json!({}))).is_ok());

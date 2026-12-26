@@ -9,21 +9,32 @@ pub fn is_bundle(path: &Path) -> bool {
     path.extension().map(|s| s.eq_ignore_ascii_case("app")).unwrap_or(false) && path.is_dir()
 }
 
-pub fn bundle_executable(app: &Path, arch: &str) -> Option<PathBuf> {
+fn bundle_info(app: &Path) -> Option<(PathBuf, plist::Dictionary)> {
     if !is_bundle(app) {
         return None;
     }
-    let info = app.join("Contents/Info.plist");
-    // Metadata should be small, including when supplied by an untrusted release.
-    if fs::metadata(&info).ok()?.len() > 1024 * 1024 {
-        return None;
-    }
     let root = fs::canonicalize(app).ok()?;
-    if !fs::canonicalize(&info).ok()?.starts_with(&root) {
+    let info = fs::canonicalize(root.join("Contents/Info.plist")).ok()?;
+    if !info.starts_with(&root) {
         return None;
     }
-    let value = plist::Value::from_file(info).ok()?;
-    let name = value.as_dictionary()?.get("CFBundleExecutable")?.as_string()?;
+    // Metadata should be small, including when supplied by an untrusted release.
+    let metadata = fs::metadata(&info).ok()?;
+    if !metadata.is_file() || metadata.len() > 1024 * 1024 {
+        return None;
+    }
+    Some((root, plist::Value::from_file(info).ok()?.into_dictionary()?))
+}
+
+pub fn bundle_identifier(app: &Path) -> Option<String> {
+    let (_, info) = bundle_info(app)?;
+    let id = info.get("CFBundleIdentifier")?.as_string()?;
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+pub fn bundle_executable(app: &Path, arch: &str) -> Option<PathBuf> {
+    let (root, info) = bundle_info(app)?;
+    let name = info.get("CFBundleExecutable")?.as_string()?;
     let mut components = Path::new(name).components();
     if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() || name.contains('\\') {
         return None;
@@ -187,5 +198,50 @@ mod tests {
     fn an_empty_or_missing_file_isnt_called_data() {
         assert!(!data_to_a_mac("empty", b""));
         assert!(!is_data(Path::new("/nowhere/at/all")));
+    }
+
+    fn bundle_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-mac-bundle-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("Game.app/Contents")).unwrap();
+        d
+    }
+
+    fn info_plist(id: &str, padding: usize) -> plist::Value {
+        let mut info = plist::Dictionary::new();
+        info.insert("CFBundleIdentifier".into(), plist::Value::String(id.into()));
+        info.insert("Padding".into(), plist::Value::String("x".repeat(padding)));
+        plist::Value::Dictionary(info)
+    }
+
+    #[test]
+    fn a_bundles_own_info_plist_is_read() {
+        let d = bundle_dir("own");
+        let app = d.join("Game.app");
+        info_plist("com.example.game", 0).to_file_xml(app.join("Contents/Info.plist")).unwrap();
+        assert_eq!(bundle_identifier(&app).as_deref(), Some("com.example.game"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_info_plist_over_one_mib_is_refused() {
+        let d = bundle_dir("big");
+        let app = d.join("Game.app");
+        // A plist that would read fine apart from its size, so the size is what turns it away.
+        info_plist("com.example.game", 1024 * 1024).to_file_xml(app.join("Contents/Info.plist")).unwrap();
+        assert!(bundle_info(&app).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_info_plist_linked_from_outside_the_app_is_refused() {
+        let d = bundle_dir("link");
+        let app = d.join("Game.app");
+        let outside = d.join("Info.plist");
+        info_plist("com.example.game", 0).to_file_xml(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, app.join("Contents/Info.plist")).unwrap();
+        assert!(bundle_info(&app).is_none());
+        let _ = fs::remove_dir_all(&d);
     }
 }

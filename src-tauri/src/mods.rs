@@ -9,7 +9,6 @@ use crate::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 /// Where a game's mods come from and how it reads them.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +38,9 @@ pub fn source(p: &Profile) -> Option<Source> {
         "nrm" | "" if data_ok => Loader::Nrm { data: data.into() },
         "otr" => Loader::Otr,
         "hmm" if ok_name(user) => Loader::Hmm { user: user.into() },
+        // Plain folders have no usual place to go, so the file has to name one. A `starts_with` that
+        // can't be read counts as left out, as the developer tools say (devtools.rs).
+        "folder" if named => Loader::Folder { starts_with: starts_with(m).unwrap_or_default() },
         _ => return None,
     };
     // What's installed from Thunderstore is .nrm mods.
@@ -63,6 +65,7 @@ pub fn folder(p: &Profile, loader: &Loader, install: &Path, exe_dir: &Path) -> O
         Loader::Nrm { data } if data.is_empty() => None,
         Loader::Nrm { data } => Some(mods_dir(install, data)),
         Loader::Otr | Loader::Hmm { .. } => Some(exe_dir.join("mods")),
+        Loader::Folder { .. } => None,
     }
 }
 
@@ -77,6 +80,24 @@ pub fn still_there(recs: Vec<ModRec>, install: &Path, now: Option<&Path>) -> Vec
         })
     };
     recs.into_iter().filter(here).collect()
+}
+
+/// The names a folder mod's files start with (`mods.starts_with`): empty when the file gives none.
+/// Err says what's wrong with the list, for the developer tools. Plain names only: a name with a
+/// slash or `..` in it would reach past the folder it's looked for in.
+pub fn starts_with(m: &Value) -> Result<Vec<String>, String> {
+    let Some(v) = m.get("starts_with") else { return Ok(vec![]) };
+    let Some(list) = v.as_array().filter(|l| (1..=16).contains(&l.len())) else {
+        // The developer tools' words, in English like the rest of them: not a text players see.
+        return Err(String::from("It needs to be a list of 1 to 16 names."));
+    };
+    let names: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+    let plain = |n: &&str| !n.trim().is_empty() && !n.contains(['/', '\\']) && *n != "." && *n != "..";
+    let bad: Vec<String> = list.iter().filter(|x| x.as_str().filter(plain).is_none()).map(Value::to_string).collect();
+    if !bad.is_empty() {
+        return Err(format!("Not plain file or folder names: {}", bad.join(", ")));
+    }
+    Ok(names.into_iter().map(str::to_string).collect())
 }
 
 fn ok_name(s: &str) -> bool {
@@ -99,31 +120,49 @@ fn mods_dir(game: &Path, data: &str) -> PathBuf {
     base.unwrap_or_else(|| game.to_path_buf()).join(data).join("mods")
 }
 
-/// One mod on Thunderstore, its newest version.
+/// One mod from Thunderstore at the version to install, as the Thunderstore plugin described it.
+/// The window passes the mod and each one it needs; `url` is checked against the plugin's sites
+/// before anything downloads.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Pkg {
     /// Owner-Name, the package's id.
     pub full: String,
     pub name: String,
-    pub owner: String,
-    pub desc: String,
-    pub icon: String,
     pub version: String,
     pub url: String,
-    pub page: String,
-    pub downloads: u64,
-    pub rating: u64,
-    pub updated: String,
-    pub size: u64,
+    #[serde(default)]
+    pub icon: String,
     /// Owner-Name of the mods it needs.
+    #[serde(default)]
     pub deps: Vec<String>,
-    pub categories: Vec<String>,
-    /// Every version the store lists, newest first: says whether the one installed is older.
-    #[serde(default)]
-    pub versions: Vec<String>,
-    /// The mods it needs as the store writes them (Owner-Name-1.2.3), with the version each was made for.
-    #[serde(default)]
-    pub dep_versions: Vec<String>,
+}
+
+/// The most packages one Thunderstore install takes: the mod and the ones it needs.
+pub const MAX_PKGS: usize = 100;
+
+/// The biggest Thunderstore zip the launcher takes. It's held in memory while it unpacks, so this
+/// is well under the 8 GiB a GameBanana file may be (that one goes to disk).
+pub const MAX_ZIP: u64 = 1 << 30;
+
+/// A Thunderstore package id as the store writes it, Owner-Name, letters, numbers and underscores
+/// only. The id becomes the mod's record, so a plugin's "gb:7" mustn't pass for a GameBanana one.
+pub fn ts_name_ok(s: &str) -> bool {
+    let Some((owner, name)) = s.split_once('-') else { return false };
+    let part_ok = |p: &str| !p.is_empty() && p.len() <= 128 && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    part_ok(owner) && part_ok(name)
+}
+
+/// What the window sent for one install, checked before anything downloads: not too many packages,
+/// and every id, and every id they need, a Thunderstore one.
+pub fn pkgs_ok(full: &str, pkgs: &[Pkg]) -> Result<(), Error> {
+    if pkgs.len() > MAX_PKGS {
+        return Err(Error::Msg("That mod needs too many others to install from here.".into()));
+    }
+    let named_ok = |p: &Pkg| ts_name_ok(&p.full) && p.deps.iter().all(|d| ts_name_ok(d));
+    if !ts_name_ok(full) || !pkgs.iter().all(named_ok) {
+        return Err(Error::Msg("That isn't a Thunderstore mod.".into()));
+    }
+    Ok(())
 }
 
 /// A mod the launcher installed.
@@ -162,33 +201,6 @@ pub struct ModRec {
 
 fn is_zero(n: &u64) -> bool {
     *n == 0
-}
-
-/// A newer version of an installed mod. `file`: the GameBanana file to install, or 0 when the
-/// player picks one (Thunderstore, or a GameBanana mod with more than one newer file).
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Upd {
-    pub version: String,
-    pub file: u64,
-}
-
-/// The store's newest version when it's newer than the one installed: by the store's own order
-/// while it still lists the installed one, else by the numbers. None when neither can tell, so a
-/// version taken down never makes an older one look like an update.
-pub fn newer(installed: &str, p: &Pkg) -> Option<String> {
-    if p.version.is_empty() || p.version == installed {
-        return None;
-    }
-    if let Some(i) = p.versions.iter().position(|v| v == installed) {
-        return (i > 0).then(|| p.version.clone());
-    }
-    let (was, now) = (numbers(installed)?, numbers(&p.version)?);
-    (now > was).then(|| p.version.clone())
-}
-
-/// 1.2.3 as [1, 2, 3]; None when it isn't only numbers.
-fn numbers(v: &str) -> Option<Vec<u64>> {
-    v.split('.').map(|x| x.parse().ok()).collect()
 }
 
 impl ModRec {
@@ -245,80 +257,6 @@ fn has_name(list: &[String], name: &str, any_case: bool) -> bool {
 pub fn place_of(dir: &Path, install: &Path) -> String {
     let t = crate::saves::templatize(dir, install);
     if t.starts_with('{') { t } else { String::new() }
-}
-
-fn tidy(s: &str) -> String {
-    s.replace('_', " ")
-}
-
-fn parse(list: &Value) -> Vec<Pkg> {
-    let mut out = vec![];
-    for p in list.as_array().into_iter().flatten() {
-        if p.get("is_deprecated").and_then(Value::as_bool).unwrap_or(false) || p.get("has_nsfw_content").and_then(Value::as_bool).unwrap_or(false) {
-            continue;
-        }
-        let Some(v) = p.get("versions").and_then(Value::as_array).and_then(|v| v.first()) else { continue };
-        let s = |x: &Value, k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let downloads = p.get("versions").and_then(Value::as_array).map(|vs| vs.iter().filter_map(|x| x.get("downloads")?.as_u64()).sum()).unwrap_or(0);
-        let dep_versions: Vec<String> = v.get("dependencies").and_then(Value::as_array).map(|d| d.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
-        // Owner-Name-1.2.3 -> Owner-Name
-        let deps = dep_versions.iter().map(|x| x.rsplitn(2, '-').nth(1).unwrap_or(x).to_string()).collect();
-        let versions = p.get("versions").and_then(Value::as_array).map(|vs| vs.iter().map(|x| s(x, "version_number")).collect()).unwrap_or_default();
-        out.push(Pkg {
-            full: s(p, "full_name"),
-            name: tidy(&s(p, "name")),
-            owner: s(p, "owner"),
-            desc: s(v, "description"),
-            icon: s(v, "icon"),
-            version: s(v, "version_number"),
-            url: s(v, "download_url"),
-            page: s(p, "package_url"),
-            downloads,
-            rating: p.get("rating_score").and_then(Value::as_u64).unwrap_or(0),
-            updated: s(p, "date_updated"),
-            size: v.get("file_size").and_then(Value::as_u64).unwrap_or(0),
-            deps,
-            versions,
-            dep_versions,
-            categories: p.get("categories").and_then(Value::as_array).map(|c| c.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default(),
-        });
-    }
-    out
-}
-
-/// Every mod in the community, most downloaded first. Kept on disk for an hour, and used as is
-/// when Thunderstore can't be reached.
-pub async fn list(http: &reqwest::Client, dir: &Path, community: &str) -> Result<Vec<Pkg>, Error> {
-    if !ok_name(community) {
-        return Err(Error::Msg("That isn't a mod community.".into()));
-    }
-    let file = dir.join("cache/mods").join(format!("{community}.json"));
-    let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs());
-    let saved = || std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Vec<Pkg>>(&b).ok());
-    if age.map(|a| a < 3600).unwrap_or(false) {
-        if let Some(v) = saved() {
-            return Ok(v);
-        }
-    }
-    let url = format!("https://thunderstore.io/c/{community}/api/v1/package/");
-    let fresh = async {
-        let r = http.get(&url).timeout(Duration::from_secs(40)).send().await?;
-        if !r.status().is_success() {
-            return Err(Error::Msg(format!("Thunderstore answered {}", r.status().as_u16())));
-        }
-        Ok::<Value, Error>(r.json::<Value>().await?)
-    }
-    .await;
-    match fresh {
-        Ok(v) => {
-            let mut pkgs = parse(&v);
-            pkgs.sort_by(|a, b| b.downloads.cmp(&a.downloads));
-            let _ = std::fs::create_dir_all(file.parent().unwrap());
-            let _ = std::fs::write(&file, serde_json::to_vec(&pkgs).unwrap_or_default());
-            Ok(pkgs)
-        }
-        Err(e) => saved().ok_or(e),
-    }
 }
 
 /// The files of a mod's zip that go in the mods folder: mods, texture packs, and the native
@@ -426,9 +364,10 @@ fn sweep_staging(beside: &Path) {
     }
 }
 
-/// Moves the files named from `staged` into `mods`, each replacing the one of the same name. When
-/// one can't go in, the ones already in are put back as they were, so the folder never holds a mix
-/// of an older copy and a newer one.
+/// Moves the files named from `staged` into `mods`, each replacing the one of the same name. A
+/// name written `dir:<folder>` is a mod's folder, and replaces only a folder. When one can't go in,
+/// the ones already in are put back as they were, so the folder never holds a mix of an older copy
+/// and a newer one.
 pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error> {
     std::fs::create_dir_all(staged.join(OLD))?;
     // What to put back if this stops partway, also when the launcher closes in the middle: the next
@@ -436,12 +375,13 @@ pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error
     std::fs::write(staged.join(TARGET), mods.to_string_lossy().as_bytes())?;
     std::fs::write(staged.join(NAMES), names.join("\n"))?;
     for n in names {
-        let moved = keep_old(mods, &staged.join(OLD), n).and_then(|_| std::fs::rename(staged.join(n), mods.join(n)));
+        let (name, dir) = entry(n);
+        let moved = keep_old(mods, &staged.join(OLD), name, dir).and_then(|_| std::fs::rename(staged.join(name), mods.join(name)));
         if let Err(e) = moved {
             if put_back(staged) {
                 let _ = std::fs::remove_file(staged.join(NAMES));
             }
-            return Err(crate::defender_msg(e, n));
+            return Err(crate::defender_msg(e, name));
         }
     }
     let _ = std::fs::remove_file(staged.join(NAMES));
@@ -463,12 +403,23 @@ const OLD: &str = ".old";
 const TARGET: &str = ".target";
 const NAMES: &str = ".names";
 
-/// The file a new one is about to replace, moved aside to put back if a later one can't go in.
-/// Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its size
-/// again in free space. The game isn't running (see mods_blocked), so nothing misses it meanwhile.
-fn keep_old(mods: &Path, old: &Path, name: &str) -> std::io::Result<()> {
+/// A name in a swap, as the name in `mods` and whether it's a mod's folder (`dir:<folder>`).
+fn entry(n: &str) -> (&str, bool) {
+    n.strip_prefix("dir:").map_or((n, false), |d| (d, true))
+}
+
+/// Whether `p` is a folder when `dir`, else a file. Only the same kind is replaced or put back: a
+/// folder of the player's where a mod's file goes stays theirs, and that file can't go in.
+fn is_kind(p: &Path, dir: bool) -> bool {
+    if dir { p.is_dir() } else { p.is_file() }
+}
+
+/// The file (or folder) a new one is about to replace, moved aside to put back if a later one can't
+/// go in. Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its
+/// size again in free space. The game isn't running (see mods_blocked), so nothing misses it meanwhile.
+fn keep_old(mods: &Path, old: &Path, name: &str, dir: bool) -> std::io::Result<()> {
     let at = mods.join(name);
-    if at.is_file() {
+    if is_kind(&at, dir) {
         std::fs::rename(&at, old.join(name))?;
     }
     Ok(())
@@ -496,14 +447,15 @@ fn put_back(staged: &Path) -> bool {
 /// Each step leaves the name as the swap had it before that move, so a put-back cut short is safe
 /// to run again: an old file already back is never taken for a new one.
 fn put_one_back(staged: &Path, mods: &Path, n: &str) -> std::io::Result<()> {
-    let new = staged.join(n);
-    let moved_in = !new.exists() && mods.join(n).is_file();
+    let (name, dir) = entry(n);
+    let new = staged.join(name);
+    let moved_in = !new.exists() && is_kind(&mods.join(name), dir);
     if moved_in {
-        std::fs::rename(mods.join(n), &new)?;
+        std::fs::rename(mods.join(name), &new)?;
     }
-    let was = staged.join(OLD).join(n);
-    if was.is_file() {
-        return std::fs::rename(&was, mods.join(n));
+    let was = staged.join(OLD).join(name);
+    if is_kind(&was, dir) {
+        return std::fs::rename(&was, mods.join(name));
     }
     Ok(())
 }
@@ -569,13 +521,14 @@ where
 }
 
 /// After an install: each mod that's in because another needs it learns which ones do. One the
-/// player picked stays theirs. `all`: the store's list, for records from before `for` was kept.
-pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg]) {
+/// player picked stays theirs. `all`: the packages of this install, for records from before `for`
+/// was kept. `fresh`: the mods this install put in for the first time, which no older mod needs.
+pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg], fresh: &[String]) {
     for (needed, by) in needs {
         let Some(i) = list.iter().position(|m| &m.full == needed && m.needed()) else { continue };
         // An old record doesn't say who needs it. Naming only the new mod would let removing that
         // one take it out from under an older mod, so the older ones are found first.
-        if list[i].needed_by.is_empty() {
+        if list[i].needed_by.is_empty() && !fresh.contains(needed) {
             let Some(known) = needers(list, needed, all) else { continue };
             list[i].needed_by = known;
         }
@@ -729,22 +682,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_list() {
-        let v = serde_json::json!([
-            {"full_name": "A-Cool_Mod", "name": "Cool_Mod", "owner": "A", "package_url": "https://thunderstore.io/x", "date_updated": "2026", "rating_score": 3,
-             "versions": [{"description": "d", "icon": "i", "version_number": "1.1.0", "download_url": "u", "downloads": 10, "file_size": 5, "dependencies": ["B-Lib-2.0.0"]}, {"downloads": 5}]},
-            {"full_name": "Old", "is_deprecated": true, "versions": [{}]}
-        ]);
-        let p = parse(&v);
-        assert_eq!(p.len(), 1);
-        assert_eq!(p[0].name, "Cool Mod");
-        assert_eq!(p[0].downloads, 15);
-        assert_eq!(p[0].deps, vec!["B-Lib"]);
-        assert_eq!(p[0].dep_versions, vec!["B-Lib-2.0.0"]);
-        assert_eq!(p[0].versions, vec!["1.1.0", ""]);
-    }
-
-    #[test]
     fn unpacks_only_mod_files() {
         let mut buf = std::io::Cursor::new(vec![]);
         {
@@ -768,8 +705,39 @@ mod tests {
     }
 
     fn pkg(name: &str, version: &str, deps: &[&str]) -> Pkg {
-        let v = serde_json::json!([{"full_name": name, "name": name, "versions": [{"version_number": version, "dependencies": deps}]}]);
-        parse(&v).remove(0)
+        let deps = deps.iter().map(|d| d.to_string()).collect();
+        Pkg { full: name.into(), name: name.into(), version: version.into(), url: String::new(), icon: String::new(), deps }
+    }
+
+    #[test]
+    fn a_thunderstore_id_is_owner_dash_name() {
+        assert!(ts_name_ok("Owner_1-Some_Mod"));
+    }
+
+    #[test]
+    fn a_gamebanana_key_is_not_a_thunderstore_id() {
+        assert!(!ts_name_ok("gb:123"));
+    }
+
+    #[test]
+    fn a_thunderstore_id_with_a_path_in_it_is_refused() {
+        assert!(!ts_name_ok("Owner-../x"));
+    }
+
+    #[test]
+    fn an_install_with_too_many_packages_is_refused() {
+        let pkgs: Vec<Pkg> = (0..=MAX_PKGS).map(|i| pkg(&format!("A-M{i}"), "1.0.0", &[])).collect();
+        assert!(pkgs_ok("A-M0", &pkgs).is_err());
+    }
+
+    #[test]
+    fn an_install_whose_package_needs_a_bad_id_is_refused() {
+        assert!(pkgs_ok("A-Cool", &[pkg("A-Cool", "1.0.0", &["gb:7"])]).is_err());
+    }
+
+    #[test]
+    fn an_install_of_good_ids_is_taken() {
+        assert!(pkgs_ok("A-Cool", &[pkg("A-Cool", "1.0.0", &["B-Lib"]), pkg("B-Lib", "2.0.0", &[])]).is_ok());
     }
 
     fn zip_of(files: &[&str]) -> Vec<u8> {
@@ -795,7 +763,7 @@ mod tests {
     #[tokio::test]
     async fn an_update_whose_dependency_fails_changes_nothing() {
         let (game, dir, old) = with_cool("dep-fails");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move {
             if p.full == "B-Lib" {
                 return Err(Error::Msg("offline".into()));
@@ -811,7 +779,7 @@ mod tests {
     #[tokio::test]
     async fn an_update_whose_dependency_cant_be_unpacked_leaves_no_new_files() {
         let (game, dir, old) = with_cool("dep-broken");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool-2.nrm"]) }) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
@@ -829,7 +797,7 @@ mod tests {
     #[tokio::test]
     async fn an_update_whose_dependency_cant_be_unpacked_keeps_the_old_file_of_the_same_name() {
         let (game, dir, old) = with_cool_same_name("same-name-broken");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool.nrm"]) }) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
@@ -840,7 +808,7 @@ mod tests {
         let (game, dir, old) = with_cool_same_name("same-name-stuck");
         // A folder in the way of the needed mod's file.
         std::fs::create_dir_all(dir.join("lib.nrm").join("x")).unwrap();
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool.nrm" }])) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
@@ -946,7 +914,7 @@ mod tests {
     /// Installs A-Cool, which needs B-Lib, in a game that has `lib`. The mods that went in.
     async fn cool_with(name: &str, lib: ModRec) -> Vec<ModRec> {
         let (game, dir, _) = with_cool(name);
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
         install(&all, "A-Cool", &[lib], &dir, &game, get).await.unwrap().recs
     }
@@ -972,7 +940,7 @@ mod tests {
     #[tokio::test]
     async fn an_install_says_which_mod_needs_which() {
         let (game, dir, _) = with_cool("needs");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
         let done = install(&all, "A-Cool", &[], &dir, &game, get).await.unwrap();
         assert_eq!(done.needs, vec![("B-Lib".to_string(), "A-Cool".to_string())]);
@@ -994,14 +962,14 @@ mod tests {
     #[test]
     fn link_adds_the_mod_that_needs_it() {
         let mut list = vec![needed_for("B-Lib", &["A-Cool"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &[]);
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &[], &[]);
         assert_eq!(list[0].needed_by, vec!["A-Cool", "C-Other"]);
     }
 
     #[test]
     fn link_leaves_a_mod_the_player_picked_theirs() {
         let mut list = vec![ModRec { full: "B-Lib".into(), ..rec("{install}/mods", &[]) }];
-        link(&mut list, &[("B-Lib".into(), "A-Cool".into())], &[]);
+        link(&mut list, &[("B-Lib".into(), "A-Cool".into())], &[], &[]);
         assert!(!list[0].needed());
     }
 
@@ -1016,16 +984,16 @@ mod tests {
     #[test]
     fn removing_a_new_mod_keeps_an_old_record_an_older_mod_needs() {
         let mut list = old_lib_then_c_other();
-        let all = [pkg("A-Cool", "1", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        let all = [pkg("A-Cool", "1", &["B-Lib"]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all, &[]);
         assert_eq!(taken_out(&list, "C-Other"), vec!["C-Other"]);
     }
 
     #[test]
     fn an_old_record_stays_kept_when_an_installed_mod_isnt_on_the_stores_list() {
         let mut list = old_lib_then_c_other();
-        let all = [pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        let all = [pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all, &[]);
         assert!(list[1].needed_by.is_empty());
     }
 
@@ -1033,9 +1001,18 @@ mod tests {
     fn an_old_record_stays_kept_when_the_store_lists_a_newer_version_of_an_installed_mod() {
         let mut list = old_lib_then_c_other();
         // A-Cool 1 is installed; the store has A-Cool 2, which no longer needs B-Lib.
-        let all = [pkg("A-Cool", "2", &[]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        let all = [pkg("A-Cool", "2", &[]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all, &[]);
         assert!(list[1].needed_by.is_empty());
+    }
+
+    #[test]
+    fn a_mod_put_in_for_the_first_time_learns_who_needs_it_beside_a_mod_this_install_doesnt_list() {
+        let picked = |full: &str| ModRec { full: full.into(), ..rec("{install}/mods", &[]) };
+        let mut list = vec![picked("A-Other"), needed_for("C-Lib", &[]), picked("B-New")];
+        let all = [pkg("B-New", "1", &["C-Lib"]), pkg("C-Lib", "1", &[])];
+        link(&mut list, &[("C-Lib".into(), "B-New".into())], &all, &["C-Lib".into(), "B-New".into()]);
+        assert_eq!(list[1].needed_by, vec!["B-New"]);
     }
 
     #[test]
@@ -1114,36 +1091,6 @@ mod tests {
         assert!(!done.recs[0].needed());
     }
 
-    /// Thunderstore's Cool at `newest`, listing `versions` (newest first).
-    fn listed(newest: &str, versions: &[&str]) -> Pkg {
-        Pkg { versions: versions.iter().map(|v| v.to_string()).collect(), ..pkg("A-Cool", newest, &[]) }
-    }
-
-    #[test]
-    fn a_newer_version_on_the_store_is_an_update() {
-        assert_eq!(newer("1.0.0", &listed("1.1.0", &["1.1.0", "1.0.0"])), Some("1.1.0".into()));
-    }
-
-    #[test]
-    fn the_version_installed_is_no_update() {
-        assert_eq!(newer("1.1.0", &listed("1.1.0", &["1.1.0", "1.0.0"])), None);
-    }
-
-    #[test]
-    fn an_older_version_left_after_the_installed_one_was_taken_down_is_no_update() {
-        assert_eq!(newer("2.0.0", &listed("1.1.0", &["1.1.0", "1.0.0"])), None);
-    }
-
-    #[test]
-    fn a_newer_version_counts_by_its_numbers_when_the_installed_one_is_gone() {
-        assert_eq!(newer("1.0.0", &listed("1.2.0", &["1.2.0"])), Some("1.2.0".into()));
-    }
-
-    #[test]
-    fn versions_that_arent_numbers_say_nothing_when_the_store_cant_tell() {
-        assert_eq!(newer("beta", &listed("1.2.0", &["1.2.0"])), None);
-    }
-
     #[test]
     fn a_failed_move_puts_back_the_files_already_moved() {
         let (_, mods, _) = with_cool("swap");
@@ -1169,6 +1116,19 @@ mod tests {
         assert!(swap_in(&staged, &mods, &["a.nrm".into()]).is_err());
         let _ = std::fs::remove_dir_all(&staged);
         assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn a_mods_folder_whose_new_copy_cant_go_in_gets_its_old_copy_back() {
+        let (_, mods, _) = with_cool("swap-folder");
+        std::fs::create_dir_all(mods.join("Pack")).unwrap();
+        std::fs::write(mods.join("Pack/a.bin"), b"old").unwrap();
+        let staged = staging_for(&mods);
+        // Pack isn't staged: moving it in fails after the old one is aside.
+        std::fs::create_dir_all(&staged).unwrap();
+        assert!(swap_in(&staged, &mods, &["dir:Pack".into()]).is_err());
+        let _ = std::fs::remove_dir_all(&staged);
+        assert_eq!(std::fs::read(mods.join("Pack/a.bin")).unwrap(), b"old");
     }
 
     #[test]
@@ -1303,7 +1263,7 @@ mod tests {
     fn the_folder_the_file_names_comes_first_for_every_loader() {
         let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{install}/user/mods" }] } }));
         let game = std::env::temp_dir().join("rl-a");
-        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }] {
+        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }, Loader::Folder { starts_with: vec![] }] {
             assert_eq!(folder(&p, &loader, &game, &game.join("bin")).unwrap(), PathBuf::from(format!("{}/user/mods", game.display())));
         }
     }
@@ -1314,6 +1274,60 @@ mod tests {
         assert_eq!(folder(&p, &Loader::Otr, &game, &game.join("bin")), Some(game.join("bin").join("mods")));
         assert_eq!(folder(&p, &Loader::Nrm { data: "D".into() }, &game, &game), Some(mods_dir(&game, "D")));
         assert_eq!(folder(&p, &Loader::Nrm { data: String::new() }, &game, &game), None);
+        assert_eq!(folder(&p, &Loader::Folder { starts_with: vec![] }, &game, &game), None);
+    }
+
+    #[test]
+    fn folder_mods_go_in_the_folder_the_file_names() {
+        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "stores": { "gamebanana": 12961 }, "loader": "folder" } }));
+        assert_eq!(source(&p).unwrap(), Source { community: String::new(), gamebanana: 12961, loader: Loader::Folder { starts_with: vec![] } });
+    }
+
+    fn folder_with(starts_with: serde_json::Value) -> Profile {
+        file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "stores": { "gamebanana": 5199 }, "loader": "folder", "starts_with": starts_with } }))
+    }
+
+    #[test]
+    fn folder_mods_read_the_names_their_files_start_with() {
+        let got = source(&folder_with(serde_json::json!(["romfs", "exefs"]))).unwrap().loader;
+        assert_eq!(names_of(&got), ["romfs", "exefs"]);
+    }
+
+    /// A folder loader's starts_with: two Folder loaders count as equal whatever theirs is.
+    fn names_of(l: &Loader) -> Vec<String> {
+        let Loader::Folder { starts_with } = l else { panic!("not a folder loader: {l:?}") };
+        starts_with.clone()
+    }
+
+    #[test]
+    fn a_starts_with_that_cant_be_read_counts_as_left_out() {
+        let seventeen: Vec<String> = (0..17).map(|i| format!("d{i}")).collect();
+        for bad in [serde_json::json!([]), serde_json::json!("cars"), serde_json::json!(["a/cars"]), serde_json::json!([".."]), serde_json::json!([""]), serde_json::json!([1]), serde_json::json!(seventeen)] {
+            assert!(names_of(&source(&folder_with(bad.clone())).unwrap().loader).is_empty(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_starts_with_name_with_one_slash_is_refused() {
+        assert!(starts_with(&serde_json::json!({ "starts_with": ["romfs/cars"] })).is_err());
+        assert!(starts_with(&serde_json::json!({ "starts_with": ["romfs\\cars"] })).is_err());
+    }
+
+    #[test]
+    fn a_starts_with_name_with_dots_or_spaces_inside_is_plain() {
+        assert_eq!(starts_with(&serde_json::json!({ "starts_with": ["a..b", "My Mods"] })).unwrap(), ["a..b", "My Mods"]);
+    }
+
+    #[test]
+    fn a_starts_with_that_cant_be_read_says_why() {
+        let m = serde_json::json!({ "starts_with": ["cars", "a\\b"] });
+        assert_eq!(starts_with(&m).unwrap_err(), "Not plain file or folder names: \"a\\\\b\"");
+    }
+
+    #[test]
+    fn folder_mods_need_the_file_to_name_their_folder() {
+        let p = file(serde_json::json!({ "mods": { "stores": { "gamebanana": 12961 }, "loader": "folder" } }));
+        assert_eq!(source(&p), None);
     }
 
     #[test]

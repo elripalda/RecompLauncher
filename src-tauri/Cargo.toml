@@ -31,6 +31,9 @@ webpki-roots = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time", "process", "net"] }
 futures-util = "0.3"
 sha2 = "0.10"
+# Ed25519 for the signed plugin list and plugin zips (get_plugins.rs). Already built in for reqwest's
+# TLS; this only lets the launcher call it.
+ring = "0.17"
 aes = "0.8"
 lzxd = "0.2"
 hex = "0.4"
@@ -75,7 +78,7 @@ discord-rich-presence = "1"
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 # Controllers. SDL 3 is built from source and linked in, with only its joystick and HIDAPI parts:
 # no SDL library to ship, and nothing needed on the player's system.
-sdl3-sys = { version = "=0.7.2", default-features = false, features = ["build-from-source-static", "no-default-subsystems", "sdl-joystick", "sdl-hidapi", "sdl-unix-console-build"] }
+sdl3-sys = { version = "=0.7.4", default-features = false, features = ["build-from-source-static", "no-default-subsystems", "sdl-joystick", "sdl-hidapi", "sdl-unix-console-build"] }
 
 [dev-dependencies]
 # DwarFS AppImages for appimage.rs's tests (never part of the launcher itself).
@@ -84,7 +87,8 @@ dwarfs-enc = { version = "0.1", default-features = false, features = ["zstd"] }
 [target.'cfg(windows)'.dependencies]
 # On Windows SDL is built without the C runtime (as SDL's own releases are): its CMake would
 # otherwise pick the DLL runtime, mixing it with the static one release builds use.
-sdl3-sys = { version = "=0.7.2", default-features = false, features = ["no-sdl-libc"] }
+# The exact version is pinned only above: Dependabot raises just one of two equal pins.
+sdl3-sys = { version = "0.7", default-features = false, features = ["no-sdl-libc"] }
 xcap = { version = "0.9", features = ["image", "wgc"] }
 webview2-com = "0.39"
 windows-core = "0.62"

@@ -5,7 +5,8 @@
   "windows": [
     "main",
     "overlay",
-    "toast"
+    "toast",
+    "starting-*"
   ],
   "permissions": [
     "core:default",

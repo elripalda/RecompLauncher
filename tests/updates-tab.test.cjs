@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
+const { scanCode } = require('./scan-context.cjs');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
@@ -20,16 +21,17 @@ const fromOlderList = { offered: null, checked: 'v0.1.12', builds: ['v0.1.11'] }
 // given by the test: get_releases brings the newer list, update_info answers with `info`.
 function updatesTab(info) {
   const c = vm.createContext({
-    S: { rels: {}, updInfo: {}, jobs: {}, running: new Set(), view: 'game', arg: id, tab: 'updates' },
+    S: { library: {}, rels: {}, updInfo: {}, jobs: {}, running: new Set(), view: 'game', arg: id, tab: 'updates' },
     t: (x) => x,
     esc: (x) => String(x),
     $$: () => [],
     refreshGame: () => {},
     showTab: () => {},
-    window: {},
-    document: { body: { classList: { contains: () => false } } },
+    window: {}, CSS: { escape: String },
+    document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     invoke: async (cmd) => (cmd === 'get_releases' ? { data: newer } : info()),
   });
+  vm.runInContext(scanCode, c);
   for (const name of ['loadRels', 'relsKey', 'askUpdInfo', 'relState', 'latestRel', 'storeTag']) {
     if (app.includes(`function ${name}(`)) vm.runInContext(fn(name), c);
   }

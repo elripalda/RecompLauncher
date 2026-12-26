@@ -296,6 +296,33 @@ mod imp {
         .unwrap_or_else(|| Err("Windows couldn't make the shortcut.".into()))
     }
 
+    /// The program a .lnk shortcut starts, as it's written in it. None: not a shortcut Windows
+    /// can read.
+    pub fn shortcut_target(file: &Path) -> Option<PathBuf> {
+        shortcut_start(file).map(|(target, _)| target)
+    }
+
+    /// The program a .lnk shortcut starts, and its arguments.
+    pub fn shortcut_start(file: &Path) -> Option<(PathBuf, String)> {
+        let file = file.to_path_buf();
+        with_com(move || -> Option<(PathBuf, String)> {
+            use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+            use windows::Win32::UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH};
+            let go = || -> windows::core::Result<(String, String)> {
+                let sl: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)? };
+                let (mut buf, mut args) = ([0u16; 1024], [0u16; 1024]);
+                unsafe {
+                    sl.cast::<IPersistFile>()?.Load(&HSTRING::from(file.as_path()), STGM_READ)?;
+                    sl.GetPath(&mut buf, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
+                    sl.GetArguments(&mut args)?;
+                }
+                Ok((text(&buf), text(&args)))
+            };
+            go().ok().filter(|(target, _)| !target.is_empty()).map(|(target, args)| (PathBuf::from(target), args))
+        })
+        .flatten()
+    }
+
     // ---------- folder links ----------
 
     /// A junction at `link` to the folder `target` (no administrator rights needed).

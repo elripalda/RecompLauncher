@@ -39,7 +39,7 @@ test('a list with bad or repeated ids keeps the rest, and one game is none', () 
   assert.equal(vm.runInContext('gameList(undefined).length', c), 0);
 });
 
-test('each game is its own app with its own art, falling back to the recomp', () => {
+test('each game is its own app with its own art, never the recomp\'s', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', COG], ['solo', { id: 'solo', name: 'Solo' }]]);
   vm.runInContext('addGameApps(ids)', c);
@@ -47,7 +47,8 @@ test('each game is its own app with its own art, falling back to the recomp', ()
   const g1 = c.ids.get('cogbox--gow1'), j = c.ids.get('cogbox--gowj');
   assert.equal(g1.name, 'Gears of War');
   assert.equal(g1.cover, '/g1.jpg');
-  assert.equal(g1.hero, '/cogh.jpg');
+  assert.equal(g1.hero, '', 'the recomp\'s background is another game\'s');
+  assert.equal(j.cover, '', 'no cover of its own: its name shows');
   assert.equal(g1.parent, 'cogbox');
   assert.equal(g1.title, undefined, 'not grouped with the recomp as one of its versions');
   assert.equal(g1.menuPick, false);
@@ -105,11 +106,21 @@ test('an installed series shows the art the catalog has now, not the art it had 
   assert.equal(c.ids.get('cogbox--gow1').menuPick, false, 'what plays is still the core\'s list');
 });
 
-test('a game takes the recomp\'s game picture, not one the player set for the recomp', () => {
+test('a game takes no picture the player set for the recomp', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', Object.assign({}, COG, { hero: 'local:C:/c/mine.jpg', _hero: '/cogh.jpg' })]]);
   vm.runInContext('addGameApps(ids)', c);
-  assert.equal(c.ids.get('cogbox--gow1').hero, '/cogh.jpg');
+  assert.equal(c.ids.get('cogbox--gow1').hero, '');
+});
+
+test('a game doesn\'t take the 4K copy of the recomp\'s background either', () => {
+  const c = ctx();
+  c.ids = new Map([['cogbox', Object.assign({}, COG, { hero_4k: '/4k.jpg', project_hero: '/p.jpg', project_hero_4k: '/p4k.jpg', games: [{ id: 'own', name: 'Own', hero: '/own.jpg' }, { id: 'none', name: 'None' }] })]]);
+  vm.runInContext('addGameApps(ids)', c);
+  const own = c.ids.get('cogbox--own'), none = c.ids.get('cogbox--none');
+  assert.equal(own.hero_4k, undefined);
+  assert.equal(own.project_hero_4k, undefined);
+  assert.equal(none.project_hero_4k, '/p4k.jpg', 'with the project\'s background goes its 4K copy');
 });
 
 test('one install shows as a tile for each game, with its own play time', () => {
@@ -388,7 +399,7 @@ test('Home\'s rows list a recomp\'s games; the banner and the weekly chart keep 
 test('a game of a recomp Easy Setup does is set up as its recomp is', () => {
   const c = discoverCtx();
   c.S.easy = new Set(['cogbox']);
-  vm.runInContext(`${app.match(/^const needsSetup = .*$/m)[0]}\n${app.match(/^const feedsCopy = .*$/m)[0]}\n${app.match(/^const turnkey = .*$/m)[0]}`, c);
+  vm.runInContext(`${app.match(/^const feedsCopy = .*$/m)[0]}\n${app.match(/^const turnkey = .*$/m)[0]}`, c);
   assert.equal(vm.runInContext("turnkey(byId('cogbox--gow1'))", c), true);
   assert.equal(vm.runInContext("turnkey(byId('solo'))", c), false);
 });
@@ -405,7 +416,7 @@ test('in the versions menu, a version from a recomp of several says which and ho
   assert.equal(vm.runInContext("packLine(byId('cogbox--gow2'))", c), 'Part of COGBox · 4 games');
   assert.equal(vm.runInContext("packLine(byId('solo'))", c), '');
   assert.match(fn(app, 'verRow'), /packTag\(v\)/);
-  assert.match(tv, /packLine\(v\), S\.library\[v\.id\]/);
+  assert.match(tv, /sub: \[.*packLine\(v\)/);
 });
 
 test('installing a recomp of several games doesn\'t put all of them in Jump back in', () => {

@@ -15,7 +15,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const rules = [line('modsAutoAll'), line('modsAutoSkipped'), fn(app, 'modsAuto'), fn(app, 'modsAutoSub')].join('\n');
 const runner = [
   fn(app, 'modsBlocked'), fn(app, 'modsBusyHere'), line('modWorkStart'), line('modWorkEnd'),
-  line('modAutoRuns'), line('modAutoTried'), line('autoModKey'), app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0],
+  line('modAutoRuns'), line('modAutoTried'), line('autoModKey'), line('modNeedsPlayer'), app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0],
   ...['autoUpdateMods', 'modsFreeAgain', 'autoModRun', 'autoModPicks', 'autoModOne', 'autoModLine', 'checkModUpdates'].map((n) => fn(app, n)),
 ].join('\n');
 
@@ -33,7 +33,7 @@ function state(over = {}) {
   };
 }
 
-// The automatic run with what it calls written down. `install(cmd, args)`: what the core answers.
+// The automatic run with the installs it asks stores.js for written down. `install(cmd, args)`: what an install answers.
 // `hooks.onLoad(id)`: what a fresh answer about a game's mods does (loadModUpdates), when set.
 function autoRun(S = state(), install) {
   const did = { invoked: [], toasts: [], reloads: 0, redraws: 0 };
@@ -42,7 +42,9 @@ function autoRun(S = state(), install) {
   const stubs = {
     S, modWork, modBusy, modProg: {}, window: {}, t: (s) => s, tf, parentId: (id) => id, refreshGame: () => { did.redraws++; },
     loadMods: async () => {}, loadModUpdates: async (id) => { did.reloads++; if (hooks.onLoad) await hooks.onLoad(id); },
-    invoke: async (cmd, args) => { did.invoked.push([cmd, args]); return answer(cmd, args); },
+    tsInstall: async (id, full, update, ask) => { const args = { id, full, update, ask }; did.invoked.push(['tsInstall', args]); return answer('tsInstall', args); },
+    gbFileOf: async (id, modId, fileId) => ({ d: { id: Number(modId) }, file: { id: fileId } }),
+    gbInstall: async (id, d, file, variant, ask) => { const args = { id, modId: d.id, fileId: file.id, variant, ask }; did.invoked.push(['gbInstall', args]); return answer('gbInstall', args); },
     toast: (s) => did.toasts.push(s),
   };
   const api = new Function(...Object.keys(stubs), `${rules}; ${runner}; return { autoUpdateMods, modsFreeAgain, checkModUpdates, modAutoTried, modWork: () => modWork };`)(...Object.values(stubs));
@@ -104,8 +106,8 @@ test('the newer versions go in one at a time, the way Update puts them in', asyn
   const run = autoRun();
   await run.autoUpdateMods('g');
   assert.deepEqual(run.did.invoked, [
-    ['mod_install', { id: 'g', full: 'A-Cool', update: true }],
-    ['mod_install', { id: 'g', full: 'B-Lib', update: true }],
+    ['tsInstall', { id: 'g', full: 'A-Cool', update: true, ask: false }],
+    ['tsInstall', { id: 'g', full: 'B-Lib', update: true, ask: false }],
   ]);
 });
 
@@ -132,7 +134,7 @@ test('a GameBanana mod with one newer file installs that file', async () => {
   const S = state({ mods: { g: { installed: [gb] } }, modUpd: { g: { 'gb:7': { version: 'v2', file: 42 } } } });
   const run = autoRun(S, async () => ({ ...gb, version: 'v2' }));
   await run.autoUpdateMods('g');
-  assert.deepEqual(run.did.invoked, [['gb_install', { id: 'g', modId: 7, fileId: 42, variant: null }]]);
+  assert.deepEqual(run.did.invoked, [['gbInstall', { id: 'g', modId: 7, fileId: 42, variant: null, ask: false }]]);
 });
 
 test('a GameBanana mod with several newer files waits for the player to pick', async () => {
@@ -210,7 +212,7 @@ test('a second answer while a run is under way starts no second run', async () =
 test('a fresh answer about a game\'s mods starts its automatic run', async () => {
   const started = [];
   const S = { modUpd: {}, mods: { g: { installed: [cool] } }, view: 'home' };
-  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods: (id) => started.push(id), invoke: async () => ({ found: { 'A-Cool': { version: '1.1.0', file: 0 } }, failed: [] }) };
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods: (id) => started.push(id), storeUpdates: async () => ({ found: { 'A-Cool': { version: '1.1.0', file: 0 } }, failed: [] }) };
   const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn(app, 'stillNewer')}; ${fn(app, 'loadModUpdates')}; return loadModUpdates;`;
   const load = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   await load('g', true);
@@ -220,7 +222,7 @@ test('a fresh answer about a game\'s mods starts its automatic run', async () =>
 test('a store that does not answer starts no automatic run', async () => {
   const started = [];
   const S = { modUpd: {}, mods: { g: { installed: [cool] } }, view: 'home' };
-  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods: (id) => started.push(id), invoke: async () => { throw new Error('offline'); } };
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods: (id) => started.push(id), storeUpdates: async () => { throw new Error('offline'); } };
   const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn(app, 'stillNewer')}; ${fn(app, 'loadModUpdates')}; return loadModUpdates;`;
   const load = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   await load('g', true);
@@ -258,10 +260,11 @@ test('Big Picture: the switch is a row A presses, showing the game is on', () =>
 
 // Big Picture's whole Mods page for game `g`, drawn by the real pageMods.
 function tvPage(S) {
-  const shared = ['modStore', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line('modNewer')).join('\n');
+  const shared = ['modStore', 'modStoreChoices', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line('modNewer'), line('MOD_STORE_PLUGIN')).join('\n');
   const stubs = {
     S, parentId: String, MI: { file: '', bin: '' }, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc, byId: () => ({ id: 'g', name: 'G' }),
     loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, fmtN: String,
+    storePlugin: () => true, storeName: String, storesUnchecked: () => [],
   };
   const src = `${rules}; ${shared}; ${fn(tv, 'tvModsAutoRow', '  ')}; ${fn(tv, 'pageMods', '  ')}; return pageMods('g');`;
   return new Function(...Object.keys(stubs), src)(...Object.values(stubs));
@@ -383,4 +386,27 @@ test('a move the player cancels starts no mod updates', async () => {
   const { moved, freed } = await moveWith(move, null);
   assert.equal(moved, false);
   assert.deepEqual(freed, []);
+});
+
+// #1590: a GameBanana mod whose new file comes in versions to pick from (or isn't laid out the way
+// the game reads mods) can't go in by itself. Each try downloads the whole archive again, so it
+// isn't tried again at the next check for that version.
+for (const answer of ['variants:["Blue","Red"]', 'MOD_LAYOUT|']) {
+  test(`an automatic update that answers ${answer.slice(0, 10)} isn't tried again at the next check`, async () => {
+    const S = state({ mods: { g: { installed: [cool] } }, modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+    const r = autoRun(S, async () => { throw new Error(answer); });
+    await r.autoUpdateMods('g');
+    await r.checkModUpdates();
+    await r.autoUpdateMods('g');
+    assert.equal(r.did.invoked.length, 1);
+  });
+}
+
+test('a mod that needed the player is tried again once a newer version is out', async () => {
+  const S = state({ mods: { g: { installed: [cool] } }, modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+  const r = autoRun(S, async () => { throw new Error('variants:["Blue","Red"]'); });
+  await r.autoUpdateMods('g');
+  S.modUpd.g['A-Cool'] = { version: '1.2.0', file: 0 };
+  await r.autoUpdateMods('g');
+  assert.equal(r.did.invoked.length, 2);
 });

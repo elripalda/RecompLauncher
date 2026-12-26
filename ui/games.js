@@ -80,10 +80,59 @@ function gamesOf(rid, entry) {
   return groupGames(rid, allGamesOf(rid, entry));
 }
 
-// Whether a game is on a console: its own, or (a game in several editions) any edition's.
-const onConsole = (a, o) => !!a && (a.origin === o || (Array.isArray(a._consoles) && a._consoles.includes(o)));
-// The consoles a game's page names: every edition's until one is played, else its own.
-const consolesOf = (a) => (a && Array.isArray(a._consoles) && a._consoles.length && !a._edition ? a._consoles : a && a.origin ? [a.origin] : []);
+// The consoles a tile, a banner or a list names for a game. A pack has none of its own: its games'
+// ones, in their order, where a game that doesn't say falls back to the listing's.
+function shownConsoles(a) {
+  const listed = a && a.origin ? [a.origin] : [];
+  if (!a || !isPackPage(a)) return listed;
+  const cons = gamesOf(a.id, a).flatMap((g) => { const own = gameConsoles(a, g); return own.length ? own : listed; });
+  return [...new Set(cons)];
+}
+// The consoles of one of a pack's games: every edition's, else its own. [] when it doesn't say.
+function gameConsoles(a, g) {
+  const eds = editionConsolesOf(g);
+  if (eds.length) return eds;
+  const own = gameConsole(a, g);
+  return own ? [own] : [];
+}
+const editionConsolesOf = (g) => [...new Set((Array.isArray(g.editions) ? g.editions : []).map((x) => x.console || x.origin).filter(conIdOk))];
+// A game's own console when it isn't the release's (NSD3Recomp's Switch copy beside its PS4 one): the
+// catalog's "origin", else the developer's "console" (the core's list carries it as "console").
+function gameConsole(a, g) {
+  const mine = (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === g.id);
+  const con = (mine && mine.origin) || g.origin || g.console;
+  return conIdOk(con) ? con : '';
+}
+// Every console the filters find a game under: the ones it shows, and all of its editions'.
+const filterConsoles = (a) => [...new Set([...shownConsoles(a), ...((a && a._consoles) || [])])];
+const onConsole = (a, o) => filterConsoles(a).includes(o);
+// A console filter's choices with how many recomps each finds: [[console, count]]. Counted over what
+// the Catalog lists (a pack's games, each under its own console) and as it counts them.
+function consoleChoices(apps) {
+  const listed = withGames(apps);
+  const counts = originsAZ().map((o) => [o, recompsIn(listed.filter((a) => onConsole(a, o.id)))]);
+  return counts.filter(([, n]) => n);
+}
+// The consoles a game's page names: every edition's until one is played, else the ones it shows.
+const consolesOf = (a) => (a && Array.isArray(a._consoles) && a._consoles.length && !a._edition ? a._consoles : shownConsoles(a));
+// The one console whose colour, icon or label stands for a game. '' for a pack on several, which
+// gets a neutral one.
+const oneConsole = (a) => { const cons = shownConsoles(a); return cons.length === 1 ? cons[0] : ''; };
+const manyConsoles = (a) => shownConsoles(a).length > 1;
+// What a game's console says: its name, or how many for a pack on several. '' for none known.
+// `cons`: the page's own list (consolesOf), where a game in editions names each one.
+function consoleWords(a, cons = shownConsoles(a)) {
+  if (manyConsoles(a)) return tn(cons.length, '1 Console', '{n} Consoles');
+  return cons.map(originName).filter(Boolean).join(' · ');
+}
+// The same as HTML: a pack's count names every console when pointed at, and to a screen
+// reader. No <span>s: the chips and fact rows it sits in style theirs.
+function consoleHTML(a, cons = shownConsoles(a)) {
+  const words = esc(consoleWords(a, cons));
+  if (!manyConsoles(a)) return words;
+  const names = esc(listOf(cons.map(originName)));
+  return `<abbr class="con-count" title="${names}">${words}<small class="sr">: ${names}</small></abbr>`;
+}
 
 // A recomp that is one game in several editions: its editions (the first first). [] for any other.
 function editionsOf(rid, entry) {
@@ -96,6 +145,12 @@ function shownEdition(rid, entry) {
   return eds.find((g) => g.id === shownEditionId(rid, eds.length ? eds[0].id : '')) || null;
 }
 
+// An edition's console: the developer's "console", else the catalog's "origin". '' for none.
+const editionCon = (g) => [g.console, g.origin].find((c) => typeof c === 'string' && /^[a-z0-9]{1,12}$/.test(c)) || '';
+// A recomp that is one game in several editions, before the player picks one (wearEdition fills
+// _consoles, and _edition once one is picked). Its game name and logo are still one edition's.
+const noEditionYet = (a) => !!a && !a.parent && Array.isArray(a._consoles) && !a._edition;
+
 // A recomp that is one game in several editions wears the edition played: its art, its console and its
 // game (Based on). Before one is, it shows every edition's console and game. Every edition's console
 // stays in `_consoles` (the console filters find it under each). Undone when it isn't any more.
@@ -103,12 +158,14 @@ function wearEdition(a) {
   if (!a || a.parent) return;
   const eds = editionsOf(a.id, a);
   if (!eds.length && !a._edWas) return;
+  // Pictures that only show over the catalog's (app.js, applyCover) come off first: kept here as the
+  // catalog's, one the player took away later would come back.
+  for (const [k, stash] of ART_KINDS) if (a[stash] !== undefined) { a[k] = a[stash]; delete a[stash]; }
   if (!a._edWas) a._edWas = Object.fromEntries(['origin', 'game', 'media_design', ...GAME_ART].map((k) => [k, a[k]]));
   Object.assign(a, a._edWas);
   delete a._consoles; delete a._basedOn; delete a._edition;
   if (!eds.length) { delete a._edWas; return; }
-  const conOf = (g) => [g.console, g.origin].find((c) => typeof c === 'string' && /^[a-z0-9]{1,12}$/.test(c)) || '';
-  a._consoles = [...new Set(eds.map(conOf).filter(Boolean))];
+  a._consoles = [...new Set(eds.map(editionCon).filter(Boolean))];
   const shown = shownEdition(a.id, a);
   a._basedOn = (shown ? [shown] : eds).map((g) => g.name);
   if (!shown) return;
@@ -117,10 +174,10 @@ function wearEdition(a) {
   // list carries (art only).
   const mine = (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === shown.id) || {};
   const art = Object.assign({}, shown, mine);
-  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(a, a._edWas, art, k);
+  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(a, a._edWas, art, k, true);
   const md = gameDesign(mine);
   if (md) a.media_design = md;
-  if (conOf(shown)) a.origin = conOf(shown);
+  if (editionCon(shown)) a.origin = editionCon(shown);
   a.game = shown.name;
 }
 
@@ -139,12 +196,14 @@ function subOf(id) {
 }
 const parentId = (id) => { const s = subOf(id); return s ? s.rid : id; };
 
-// One game's pictures of a kind, game and project (app.js pickArt picks between them): the game's,
-// else the recomp's. Its project picture only when the game has no picture of its own, or the
-// recomp's one project cover would make every game of a series look the same.
-function childArt(c, a, g, k) {
+// One game's pictures of a kind, game and project (app.js pickArt picks between them). An edition
+// with none of its own takes the recomp's: it's the same game (`same`). A pack's game doesn't, as the
+// pack's is the art of another of its games: it shows its name instead. The project's picture is the
+// project's look, not a game's, so it still fills in, only when the game has no picture of its own, or
+// the recomp's one project cover would make every game of a series look the same.
+function childArt(c, a, g, k, same) {
   const pk = 'project_' + k;
-  c[k] = g[k] || gameArt(a, k);
+  c[k] = g[k] || (same ? gameArt(a, k) : '');
   c[pk] = g[pk] || (g[k] ? '' : a[pk] || '');
 }
 
@@ -157,8 +216,8 @@ function gameDesign(x) {
   const m = x && x.media_design;
   return m && typeof m === 'object' && !Array.isArray(m) ? m : null;
 }
-// One game as an app the pages and tiles can show: the recomp's details, the game's name and art
-// (falling back to the recomp's). Not part of the version groups; Discover lists it through withGames.
+// One game as an app the pages and tiles can show: the recomp's details, the game's name and art.
+// Not part of the version groups; Discover lists it through withGames.
 function childApp(a, g) {
   // The catalog's art for the game wins over the core's list: that list is read once, as the
   // window opens or the Library changes, so art added to the website since (a series' covers)
@@ -169,16 +228,17 @@ function childApp(a, g) {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
   });
-  // Its own console when it isn't the release's (NSD3Recomp's Switch copy beside its PS4 one): the
-  // catalog's "origin", else the developer's "console" (the core's list carries it as "console").
-  const con = (mine && mine.origin) || g.origin || g.console;
-  if (typeof con === 'string' && /^[a-z0-9]{1,12}$/.test(con)) c.origin = con;
+  const con = gameConsole(a, g);
+  if (con) c.origin = con;
   // A game in several editions: every edition's console (its page shows them all until one is played).
   if (Array.isArray(g.editions)) {
-    c._consoles = [...new Set(g.editions.map((x) => x.console || x.origin).filter((x) => typeof x === 'string' && /^[a-z0-9]{1,12}$/.test(x)))];
+    c._consoles = editionConsolesOf(g);
     if (shownEditionId(a.id, g.lead)) c._edition = g.id;
   }
-  for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k);
+  for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k, false);
+  // The 4K copies are of the recomp's own backgrounds, so they follow the same rule.
+  delete c.hero_4k;
+  if (c.project_hero !== a.project_hero) delete c.project_hero_4k;
   // Its own media design; an edition's only once the player picked that edition.
   const md = gameDesign(mine);
   if (md && (!Array.isArray(g.editions) || c._edition)) c.media_design = md;
@@ -218,55 +278,144 @@ function shownGames(a) {
 const conLineOn = () => { const ui = S.settings.ui || {}; return !ui.hide_tile_consoles && !ui.cover_labels; };
 const conIdOk = (o) => typeof o === 'string' && /^[a-z0-9]{1,12}$/.test(o);
 
+// The console line of a recomp that is one game in several editions; null for any other game.
+// Before the player picks one: every edition's dot, none marked, and "2 editions". After: the console
+// played and "+1", its dot in front of the others with a ring, and its row first in the list as
+// "Your edition", with where to change it. `page`: the game page says "Nintendo Switch edition".
+// `tv`: a Big Picture cover opens no list over the covers next to it (the bottom bar names the
+// editions, tv.js edBar), and the list's hint names Options instead of the "…" menu.
+function editionConsoles(a, { page = false, tv = false } = {}) {
+  if (!a || a.parent) return null;
+  const eds = editionsOf(a.id, a);
+  if (!eds.length) return null;
+  const shown = shownEdition(a.id, a);
+  const mine = shown ? editionCon(shown) : '';
+  const all = [...new Set(eds.map(editionCon).filter(conIdOk))];
+  // The dots stack as on any line; the edition played goes last, so its dot sits in front.
+  const cons = mine ? [...all.filter((c) => c !== mine), mine] : all;
+  if (!cons.length) return null;
+  const order = shown ? [shown, ...eds.filter((g) => g.id !== shown.id)] : eds;
+  const rows = order.map((g) => {
+    const played = !!shown && g.id === shown.id;
+    return { con: editionCon(g), name: played ? t('Your edition') : g.name, played };
+  });
+  const playedName = originName(mine);
+  const pageLabel = tf('{console} edition', { console: playedName });
+  const label = !shown ? tn(eds.length, '1 edition', '{n} editions') : page ? pageLabel : playedName;
+  const tvHint = t('To play another, use Options → Change Edition…');
+  const hint = !shown ? '' : tv ? tvHint : t('To play another, use "…" → Change Edition…');
+  const list = tv && !page ? [] : rows;
+  return { cons, counted: !mine, label, head: t('Editions'), rows: list, edition: { played: mine, hint } };
+}
+
+// The console line on the page of a pack on several consoles: their dots and how many, with their
+// names as its list. null for any other game.
+function packConsoles(a) {
+  if (!manyConsoles(a)) return null;
+  const cons = shownConsoles(a);
+  const rows = cons.map((con) => ({ con, name: '' }));
+  return { cons, counted: true, label: consoleWords(a), head: '', rows };
+}
+
+// The console line of a pack's tile: its console, or how many, with its games as the list. A row
+// names the game's console too when the pack is on several, so the dot's colour isn't all there is
+// to go by. null for any other game, and for a pack with no known console.
+function packGames(a) {
+  const cons = isPackPage(a) ? shownConsoles(a) : [];
+  if (!cons.length) return null;
+  const many = cons.length > 1;
+  const rows = gamesOf(a.id, a).map((g) => {
+    const own = gameConsoles(a, g);
+    const on = own.length ? own : [a.origin];
+    return { game: g.name, cons: on, where: many ? on.map(originName).join(' · ') : '' };
+  });
+  return { cons, counted: many, label: consoleWords(a), head: '', rows };
+}
+
 // What a tile's console line says, only from what the catalog sends: a game's console, every
-// edition's, every version's (the Catalog's Games view) or, for a pack's own tile, its games'.
-// { pack, cons, label, head, rows }: `rows` is the list its hover or focus opens ([] when the line
-// already says it all), `head` that list's heading. null when the line is off or there's no console.
-function tileConsoles(a) {
+// edition's, every version's (the Catalog's Games view) or, for a pack's own tile, its games': the
+// one they share, or "5 Consoles", with the games as the list (packGames).
+// { cons, counted, label, head, rows }: `counted` when the label already says how many, `rows` the
+// list its hover or focus opens ([] when the line already says it all), `head` that list's heading.
+// null when the line is off or there's no console.
+// A game in several editions adds `edition` (see editionConsoles). `where`: { page } for the game
+// page's line, { tv } in Big Picture.
+function tileConsoles(a, where = {}) {
   if (!a || !conLineOn()) return null;
   // A row per console: a game or version in several editions has one for each of its consoles.
   const rowsOf = (x, name, fallback) => { const cs = x ? consolesOf(x) : []; return (cs.length ? cs : [fallback]).map((con) => ({ con, name })); };
-  if (isPackPage(a)) {
-    const games = gamesOf(a.id, a);
-    const rows = games.flatMap((g) => rowsOf(byId(a.id + GAME_SEP + g.id), g.name, a.origin));
-    return { pack: true, cons: [], label: tn(games.length, 'Pack · 1 game', 'Pack · {n} games'), head: '', rows };
-  }
+  const pack = packGames(a);
+  if (pack) return pack;
   const vg = a._game ? verGroup(a) : null;
+  // A game in several editions names them, unless the Games view's tile lists its versions.
+  const ed = vg && vg.list.length > 1 ? null : editionConsoles(a, where);
+  if (ed) return ed;
   const rows = vg ? vg.list.flatMap((x) => rowsOf(x, recompName(x), x.origin)) : consolesOf(a).map((o) => ({ con: o, name: '' }));
   const cons = [...new Set(rows.map((r) => r.con).filter(conIdOk))];
   if (!cons.length) return null;
   // The Games view's tile drops its "N versions" line, so the list keeps the count and every version.
   const versions = !!vg && vg.list.length > 1;
   const head = versions ? tn(vg.list.length, '1 version', '{n} versions') : '';
-  return { pack: false, cons, label: originName(cons[0]), head, rows: versions || cons.length > 1 ? rows : [] };
+  return { cons, counted: false, label: originName(cons[0]), head, rows: versions || cons.length > 1 ? rows : [] };
 }
 
-const conDot = (o) => (conIdOk(o) ? `<i class="con-dot" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>` : '<i class="con-dot pack"></i>');
-// One row of the list: a pack's game then its console, or a console then the version's name.
-function conRow(m, r) {
-  const main = m.pack ? r.name : originName(r.con);
-  const side = m.pack ? originName(r.con) : r.name;
-  return `<span class="con-row">${conDot(r.con)}<b>${esc(main)}</b>${side ? `<small>${esc(side)}</small>` : ''}</span>`;
+// A console's dot; `played`: the edition the player plays, ringed so it reads without its colour.
+const conDot = (o, played = false) => `<i class="con-dot${played ? ' played' : ''}" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>`;
+// The dots of several consoles, overlapping a little; `played` as above.
+const conDots = (cons, played = '') => `<span class="con-dots">${cons.map((o) => conDot(o, !!played && o === played)).join('')}</span>`;
+// The most dots a line shows.
+const CON_DOTS = 3;
+// One row of the list: a console, then the version's or edition's name if it has one; or one of a
+// pack's games, then its console.
+function conRow(r) {
+  if (r.game) return `<span class="con-row game">${conDots(r.cons.slice(0, CON_DOTS))}<b>${esc(r.game)}</b>${r.where ? `<small>${esc(r.where)}</small>` : ''}</span>`;
+  return `<span class="con-row">${conDot(r.con, !!r.played)}<b>${esc(originName(r.con))}</b>${r.name ? `<small>${esc(r.name)}</small>` : ''}</span>`;
 }
-// The line itself: a dot per console (three at most), the first one's name and "+N" for the rest,
-// or a pack's hollow dot. `cls`: con-line on the desktop, tv-con in Big Picture. `id`: for the tile's
-// aria-describedby, so a screen reader reads the line and its list with the game's name.
-function consoleLine(a, cls = 'con-line', id = '') {
-  const m = tileConsoles(a);
+// The line itself: a dot per console (CON_DOTS at most), then the first one's name and "+N" for the
+// rest, or how many there are. `cls`: con-line on the desktop, tv-con in Big
+// Picture. `id`: for the tile's aria-describedby, so a screen reader reads the line and its list with the game's name. `where`:
+// { page } for a game page's line (only a game in several editions and a pack on several consoles
+// have one), { tv } in Big Picture.
+function consoleLine(a, cls = 'con-line', id = '', where = {}) {
+  const m = where.page ? editionConsoles(a, where) || packConsoles(a) : tileConsoles(a, where);
   if (!m) return '';
-  const dots = m.pack ? conDot('') : `<span class="con-dots">${m.cons.slice(0, 3).map(conDot).join('')}</span>`;
-  const more = m.cons.length > 1 ? `<span class="con-more">${esc(tf('+{n}', { n: m.cons.length - 1 }))}</span>` : '';
+  const ed = m.edition;
+  // The edition played is the last of its stack, so it keeps its dot when there are more than three.
+  const cons = ed ? m.cons.slice(-CON_DOTS) : m.cons.slice(0, CON_DOTS);
+  const dots = conDots(cons, ed ? ed.played : '');
+  const more = m.cons.length > 1 && !m.counted ? `<span class="con-more">${esc(tf('+{n}', { n: m.cons.length - 1 }))}</span>` : '';
   const head = m.head ? `<span class="con-head">${esc(m.head)}</span>` : '';
   // A long list stops at CON_ROWS and says how many more, so it fits on the screen over the tile;
-  // a pack's page lists every game.
-  const rest = m.rows.length - CON_ROWS;
-  const shown = m.rows.slice(0, rest > 1 ? CON_ROWS : m.rows.length).map((r) => conRow(m, r)).join('');
-  const tail = rest > 1 ? `<span class="con-row con-rest">${esc(tf('+{n}', { n: m.rows.length - CON_ROWS }))}</span>` : '';
-  const tip = m.rows.length ? `<span class="con-tip" role="tooltip">${head}${shown}${tail}</span>` : '';
-  return `<span class="${cls}${tip ? ' has-tip' : ''}"${id ? ` id="${id}"` : ''}>${dots}<span class="con-name">${esc(m.label)}</span>${more}${tip}</span>`;
+  // a pack's page names every console.
+  const rest = where.page ? 0 : m.rows.length - CON_ROWS;
+  const shown = m.rows.slice(0, rest > 1 ? CON_ROWS : m.rows.length).map(conRow).join('');
+  const tail = rest > 1 ? `<span class="con-row con-rest">${esc(tf('+{n}', { n: rest }))}</span>` : '';
+  const hint = ed && ed.hint ? `<span class="con-row con-hint">${esc(ed.hint)}</span>` : '';
+  // An editions list ("eds") gets room for a console's whole name: the game's name is what shortens.
+  const tip = m.rows.length ? `<span class="con-tip${ed ? ' eds' : ''}" role="tooltip">${head}${shown}${tail}${hint}</span>` : '';
+  // The desktop game page's line is a focus stop of its own, so a keyboard opens its list too (a
+  // tile's line is inside the tile's button).
+  const stop = where.page && !where.tv ? ' tabindex="0"' : '';
+  return `<span class="${cls}${tip ? ' has-tip' : ''}"${id ? ` id="${id}"` : ''}${stop}>${dots}<span class="con-name">${esc(m.label)}</span>${more}${tip}</span>`;
 }
-// The longest list a console line opens; a fresh id for each line (a game can be on a page twice).
-const CON_ROWS = 8;
+// What Big Picture's bottom bar says while a game in several editions has focus, as its cover opens
+// no list: its dots, then every edition's console ("Nintendo Switch · PlayStation 4"), or the one
+// played and the others ("Nintendo Switch edition · Also on PlayStation 4"). '' for any other game,
+// and with the console line off.
+function editionBar(a) {
+  const m = conLineOn() ? editionConsoles(a) : null;
+  if (!m) return '';
+  const played = m.edition.played;
+  const dots = conDots(m.cons, played);
+  const others = m.cons.filter((o) => o !== played).map(originName);
+  const named = played ? `<b>${esc(tf('{console} edition', { console: originName(played) }))}</b>` : '';
+  const also = played && others.length ? `<em>·</em>${esc(tf('Also on {consoles}', { consoles: listOf(others) }))}` : '';
+  const all = m.cons.map((o) => `<b>${esc(originName(o))}</b>`).join('<em>·</em>');
+  return `<span class="tv-edbar">${dots}<span class="tv-edbar-t">${played ? named + also : all}</span></span>`;
+}
+// Where a tile's list is cut: five rows show whole, more show four and "+N". A fresh id for each
+// line (a game can be on a page twice).
+const CON_ROWS = 4;
 let conIds = 0;
 const newConId = () => `con-${++conIds}`;
 
@@ -407,6 +556,16 @@ function playtimeRows(a, total) {
 // id it started with, so stopping it has to send that same id.
 const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_open', 'saves_open_backups']);
+// Customize's pictures: each game of a pack has its own, kept under its full id. Not among GAME_CMDS,
+// as a recomp that is one game in several editions has one set, under the recomp's id.
+const ART_CMDS = new Set(['art_open', 'art_source', 'art_save']);
+// The id a game's own pictures are kept under: the game's. One in several editions has one set for
+// all of them, under its first entry (own_pics in lib.rs reads it there): its page goes by the
+// edition played, and changing the edition would leave its pictures behind.
+function artId(id) {
+  const s = subOf(id);
+  return s && s.game.lead ? s.rid + GAME_SEP + s.game.lead : id;
+}
 function gameArgs(cmd, args) {
   if (!args || typeof args.id !== 'string') return args;
   const s = subOf(args.id);
@@ -420,6 +579,7 @@ function gameArgs(cmd, args) {
     return own ? Object.assign({}, args, { id: args.id + GAME_SEP + ed.id }) : args;
   }
   if (GAME_CMDS.has(cmd)) return args;
+  if (ART_CMDS.has(cmd)) return Object.assign({}, args, { id: artId(args.id) });
   if (SAVE_CMDS.has(cmd) && Array.isArray(s.game.saves) && s.game.saves.length) return args;
   return Object.assign({}, args, { id: s.rid });
 }
@@ -442,4 +602,4 @@ async function loadGameSets() {
   expandLib();
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consolesOf, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });
+if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consoleChoices, consolesOf, shownConsoles, filterConsoles, oneConsole, manyConsoles, consoleWords, consoleHTML, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, artId, gameArgs, idOnPage, loadGameSets });

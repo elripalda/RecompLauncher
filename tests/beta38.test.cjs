@@ -46,7 +46,7 @@ test('rarity reads a fraction or a percentage, and nothing when there is no rate
 });
 
 test('the game page title has the whole width above the details and buttons', () => {
-  assert.match(app, /<div class="gp-name">.*<h1 class="\$\{a\.name\.length > 34 \? 'long' : ''\}">/);
+  assert.match(app, /<div class="gp-name">.*<h1 class="\$\{title\.length > 34 \? 'long' : ''\}">/);
   assert.match(css, /grid-template-areas:"cover name name" "cover title side"/);
   // With less room, the buttons go on a row of their own instead of squeezing the title.
   assert.match(css, /@container gp \(max-width:1260px\)\{[^}]*"cover name" "cover title" "cover side"/);

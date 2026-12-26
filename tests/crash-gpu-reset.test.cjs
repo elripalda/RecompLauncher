@@ -9,15 +9,15 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 function gpuReset() {
   const line = app.split('\n').find((l) => l.includes('const gpuReset = '));
   assert.ok(line);
-  const literal = line.match(/(\/[^\n]*\/[a-z]*)\.test\(said\)/)[1];
+  const literal = line.match(/(\/[^\n]*\/[a-z]*)\.test\(saidNoHelp\)/)[1];
   return new Function(`return ${literal};`)();
 }
 
-// The whole check, for a game that closed with `code` and left `said` in its log.
+// The whole check, for a game that closed with `code` and left `said` in its log (no help text).
 function gpuResetFor(said, code) {
   const line = app.split('\n').find((l) => l.includes('const gpuReset = '));
   const check = line.trim().replace(/^const gpuReset = /, '').replace(/;$/, '');
-  return new Function('gpu', 'said', 'p', `return ${check};`)(false, said, { code });
+  return new Function('gpu', 'saidNoHelp', 'p', `return ${check};`)(false, said, { code });
 }
 
 test('Vulkan\'s own error name for a lost device is a driver reset', () => {
@@ -69,4 +69,61 @@ test('a game that closed with DXGI\'s device removed code and nothing in its log
 
 test('a game that closed with another code and nothing in its log is not a driver reset', () => {
   assert.ok(!gpuResetFor('', 1));
+});
+
+// DXGI's device removed and hung codes (0x887A0005, 0x887A0006) printed as a decimal HRESULT,
+// unsigned or signed: the same driver reset as the hex form, when the log names it as an HRESULT.
+test('DXGI\'s device hung code as an unsigned decimal HRESULT is a driver reset', () => {
+  assert.ok(gpuReset().test('fatal device status HRESULT=2289696774'));
+});
+
+test('DXGI\'s device removed code as an unsigned decimal hr is a driver reset', () => {
+  assert.ok(gpuReset().test('Present failed, hr=2289696773'));
+});
+
+test('DXGI\'s device removed code as a signed decimal hr is a driver reset', () => {
+  assert.ok(gpuReset().test('CreateCommittedResource: hr = -2005270523'));
+});
+
+// Only as an HRESULT: a log's own counter or time can reach the same number.
+test('the same number that isn\'t an HRESULT is not a driver reset', () => {
+  assert.ok(!gpuReset().test('2289696774 settings-saved 0 201'));
+});
+
+// The Vulkan spec's own description of VK_ERROR_DEVICE_LOST, as programs built on it print it (#268).
+test('the Vulkan spec\'s words for a lost device are a driver reset', () => {
+  assert.ok(gpuReset().test('ERROR app: wait for flight: the logical or physical device has been lost'));
+});
+
+// #399: the runtime says the GPU hung and stops.
+test('a GPU hang is a driver reset', () => {
+  assert.ok(gpuReset().test('nvn/vk: GPU hang (vkQueueSubmit): stopping'));
+});
+
+test('a GPU hang detection setting is not a driver reset', () => {
+  assert.ok(!gpuReset().test('settings: GPU hang detection: on'));
+});
+
+test('a GPU hang the runtime detected is a driver reset', () => {
+  assert.ok(gpuReset().test('GPU hang detected, stopping'));
+});
+
+test('a GPU hang naming the queue is a driver reset', () => {
+  assert.ok(gpuReset().test('GPU hang: queue 0'));
+});
+
+test('a setting that turns on GPU hang detection is not a driver reset', () => {
+  assert.ok(!gpuReset().test('detect GPU hang = true'));
+});
+
+test('a GPU hang timeout setting is not a driver reset', () => {
+  assert.ok(!gpuReset().test('GPU hang timeout: 5000 ms'));
+});
+
+test('a GPU hang recovery setting is not a driver reset', () => {
+  assert.ok(!gpuReset().test('GPU hang recovery: enabled'));
+});
+
+test('a GPU hang watchdog starting is not a driver reset', () => {
+  assert.ok(!gpuReset().test('GPU hang watchdog armed'));
 });

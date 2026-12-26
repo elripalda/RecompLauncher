@@ -22,6 +22,9 @@ fn game(d: &Path, exe: Option<PathBuf>) -> Installed {
     Installed { id: "hopper".into(), name: "Hopper".into(), path: d.join("game"), exe, exe_rules: install::EXE_RULES, setup_checked: true, ..Default::default() }
 }
 
+/// A program the PC runs by itself: a Windows one on Windows, a native one on Linux and Mac.
+const NATIVE: &str = if cfg!(windows) { "hopper.exe" } else { "hopper" };
+
 fn refusal(r: Res<PathBuf>) -> String {
     match r {
         Err(Error::Msg(m)) => m,
@@ -95,7 +98,7 @@ fn a_game_with_no_program_found_and_no_installer_asks_the_player() {
 #[test]
 fn a_game_an_earlier_installer_put_elsewhere_still_starts() {
     let d = folder("installed-elsewhere", &["Hopper-Setup.exe"]);
-    let elsewhere = d.join("Program Files").join("Hopper").join("hopper.exe");
+    let elsewhere = d.join("Program Files").join("Hopper").join(NATIVE);
     std::fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
     std::fs::write(&elsewhere, b"MZ").unwrap();
     let g = game(&d, Some(elsewhere.clone()));
@@ -115,20 +118,23 @@ fn a_game_an_earlier_installer_put_elsewhere_still_starts() {
 /// the program of.
 #[test]
 fn a_managed_games_own_program_runs_even_named_like_a_setup() {
-    let d = folder("managed", &["Hopper-Setup.exe"]);
+    // Its program for this PC: a Windows one never starts straight from a shortcut on Linux.
+    let own = if cfg!(windows) { "Hopper-Setup.exe" } else { "Hopper-Setup" };
+    let d = folder("managed", &["Hopper-Setup.exe", own]);
     let manifest = serde_json::json!({
         "format": 1,
-        "prepare": { "program": ["Hopper-Setup.exe"], "args": ["--prepare"] },
-        "start": { "program": ["Hopper-Setup.exe"], "args": ["--play"] }
+        "prepare": { "program": [own], "args": ["--prepare"] },
+        "start": { "program": [own], "args": ["--play"] }
     });
     std::fs::write(d.join("game").join("recomplauncher.json"), manifest.to_string()).unwrap();
-    let g = Installed { proton: true, ..game(&d, None) };
+    // Its prepare step has run for this release, as Play would have it before starting.
+    let g = Installed { proton: true, tag: "v1".into(), set_up: "v1".into(), ..game(&d, None) };
     assert_eq!(refusal(own_program(&g)), INSTALLER);
     let mut lib = Library::default();
     lib.installed.insert(g.id.clone(), g.clone());
     let st = tests::app_in(&d, lib);
     let (exe, args) = direct_start(&st, "hopper", &g).expect("its own start");
-    assert_eq!(exe, d.join("game").join("Hopper-Setup.exe"));
+    assert_eq!(exe, d.join("game").join(own));
     assert_eq!(args, vec!["--play".to_string()]);
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -215,6 +221,29 @@ fn a_data_file_picked_before_doesnt_stand_in_for_the_setup_files_program() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Easy Setup skipped, and a release whose start script is all there is to play: its other program
+/// is a tool, so the launcher picked none.
+fn skipped_without_a_program(d: &Path) -> Installed {
+    Installed { mode: library::SetupMode::Own, ..game(d, None) }
+}
+
+#[test]
+fn a_script_picked_for_one_start_runs_without_a_usual_program() {
+    let d = folder("once-script", &["PLAY.bat", "tools/config.exe"]);
+    let g = skipped_without_a_program(&d);
+    let (exe, _) = own_start(&g, true, None, Some(Path::new("PLAY.bat"))).unwrap().unwrap();
+    assert_eq!(exe, g.path.join("PLAY.bat"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn play_without_a_usual_program_says_where_to_pick_one() {
+    let d = folder("once-none", &["PLAY.bat", "tools/config.exe"]);
+    let why = own_start(&skipped_without_a_program(&d), true, None, None).unwrap_err().to_string();
+    assert!(why.starts_with("Easy Setup is skipped for this game"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// A game of a recomp that carries several, told which game to play and given its file.
 fn pack_game() -> games::Game {
     games::Game { id: "two".into(), name: "Two".into(), args: vec!["--play=two".into(), "--rom={input:two}".into()], ..Default::default() }
@@ -296,14 +325,75 @@ fn a_packs_own_program_is_told_which_game_to_play() {
 
 /// What a shortcut straight to Hopper runs, with these launch options.
 fn shortcut_with(tag: &str, options: &str) -> Option<Vec<String>> {
-    let d = folder(tag, &["hopper.exe"]);
-    let g = Installed { args: options.into(), ..game(&d, Some(PathBuf::from("hopper.exe"))) };
-    let mut lib = Library::default();
-    lib.installed.insert(g.id.clone(), g.clone());
-    let st = tests::app_in(&d, lib);
-    let args = direct_start(&st, "hopper", &g).map(|(_, args)| args);
+    let d = folder(tag, &[NATIVE]);
+    let g = Installed { args: options.into(), ..game(&d, Some(PathBuf::from(NATIVE))) };
+    let args = straight_to(&d, &g).map(|(_, args)| args);
     let _ = std::fs::remove_dir_all(&d);
     args
+}
+
+fn straight_to(d: &Path, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    direct_start(&app_with(d, g), &g.id, g)
+}
+
+/// A Windows program on Linux starts through Proton, which only the launcher does. On Windows
+/// it's the PC's own.
+#[test]
+fn a_shortcut_to_a_windows_build_on_linux_goes_through_the_launcher() {
+    let d = folder("shortcut-windows-build", &["hopper.exe"]);
+    let g = Installed { proton: true, ..game(&d, Some(PathBuf::from("hopper.exe"))) };
+    let straight = cfg!(windows).then(|| (d.join("game").join("hopper.exe"), vec![]));
+    assert_eq!(straight_to(&d, &g), straight);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_shortcut_to_a_windows_script_on_linux_goes_through_the_launcher() {
+    let d = folder("shortcut-windows-script", &["Play.BAT"]);
+    let g = Installed { proton: true, ..game(&d, Some(PathBuf::from("Play.BAT"))) };
+    assert_eq!(straight_to(&d, &g).is_some(), cfg!(windows));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_shortcut_to_a_native_build_starts_it_straight_away() {
+    let d = folder("shortcut-native", &[NATIVE]);
+    let g = game(&d, Some(PathBuf::from(NATIVE)));
+    assert_eq!(straight_to(&d, &g), Some((d.join("game").join(NATIVE), vec![])));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shortcut_to_a_start_script_starts_it_straight_away() {
+    let d = folder("shortcut-script", &["play.sh"]);
+    let g = game(&d, Some(PathBuf::from("play.sh")));
+    assert_eq!(straight_to(&d, &g), Some((d.join("game").join("play.sh"), vec![])));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The Windows program the player picked themselves goes through Proton too, whatever build the
+/// launcher installed.
+#[test]
+fn a_shortcut_to_a_windows_program_the_player_picked_goes_through_the_launcher() {
+    let d = folder("shortcut-picked-windows", &["hopper.exe", "mine.exe"]);
+    let g = Installed { exe_rules: u8::MAX, mode: library::SetupMode::Own, ..game(&d, Some(PathBuf::from("mine.exe"))) };
+    assert_eq!(straight_to(&d, &g).is_some(), cfg!(windows));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A project whose release has both programs: the shortcut follows the build the player has now.
+#[cfg(unix)]
+#[test]
+fn a_shortcut_follows_the_build_the_player_switched_to() {
+    let d = folder("shortcut-switched", &["hopper.exe", "hopper"]);
+    let manifest = json!({ "format": 1, "start": { "program": ["hopper.exe", "hopper"] } });
+    std::fs::write(d.join("game/recomplauncher.json"), manifest.to_string()).unwrap();
+    let windows = Installed { proton: true, ..game(&d, None) };
+    assert_eq!(straight_to(&d, &windows), None);
+    let native = Installed { proton: false, ..windows };
+    assert_eq!(straight_to(&d, &native), Some((d.join("game/hopper"), vec![])));
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -450,4 +540,25 @@ fn a_packs_save_is_in_play_while_its_release_runs() {
     st.running.lock().unwrap().insert("hopper".into(), tx);
     assert!(save_in_play(&st, "hopper--two"));
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// What a new shortcut to Hopper starts by itself, with these settings (None: the launcher does).
+fn new_shortcut_starts(tag: &str, ui: Value) -> Option<String> {
+    let d = folder(tag, &[NATIVE]);
+    let g = game(&d, Some(PathBuf::from(NATIVE)));
+    let st = app_with(&d, &g);
+    st.lib.lock().unwrap().settings.ui = ui;
+    let program = shortcut_program(&st, "hopper", &g).map(|(exe, _)| exe);
+    let _ = std::fs::remove_dir_all(&d);
+    program.map(|exe| exe.file_name().unwrap().to_string_lossy().into_owned())
+}
+
+#[test]
+fn a_new_shortcut_goes_through_the_launcher_by_default() {
+    assert_eq!(new_shortcut_starts("shortcut-default", json!({})), None);
+}
+
+#[test]
+fn a_new_shortcut_starts_the_game_directly_when_the_player_chose_that() {
+    assert_eq!(new_shortcut_starts("shortcut-direct", json!({ "shortcut_direct": true })), Some(NATIVE.into()));
 }

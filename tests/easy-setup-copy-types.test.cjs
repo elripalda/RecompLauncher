@@ -35,10 +35,10 @@ test('an installed game whose copy is a named .apk input shows .apk, not .iso', 
   assert.equal(formats.type, 'file');
 });
 
-test('its picker offers only .apk files', () => {
+test('its picker offers .apk files and the archives one can be in, nothing else', () => {
   const { picker } = forGame({ setup: APK_SETUP });
   assert.equal(picker.filters.length, 1);
-  assert.deepEqual(Array.from(picker.filters[0].extensions), ['apk']);
+  assert.deepEqual(Array.from(picker.filters[0].extensions), ['apk', 'zip', '7z', 'rar']);
 });
 
 test('its drop area asks for a game file, not a disc image', () => {
