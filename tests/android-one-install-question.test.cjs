@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const rs = read('src-tauri/src/android.rs');
@@ -19,9 +20,9 @@ test("Android's installer is only asked in turn", () => {
 
 test('a waiting install says so', () => {
   assert.match(rs, /step: Some\("turn"\), \.\.Progress::new\(id, "installing", 0, 0\)/);
-  const app = read('ui/app.js');
-  const turn = app.indexOf("if (j.phase === 'installing' && j.step === 'turn')");
-  assert.ok(turn > 0 && turn < app.indexOf("if (j.phase === 'installing') return"));
+  const label = vm.runInNewContext(`(${read('ui/app.js').match(/^function progLabel\([^]*?^}/m)[0]})`, { t: (s) => s });
+  assert.equal(label({ phase: 'installing', step: 'turn' })[0], 'Waiting for the install before it');
+  assert.equal(label({ phase: 'installing' })[0], 'Installing…');
 });
 
 test("cancelling calls Android's question off, and ends it when Android says nothing", () => {
@@ -34,7 +35,7 @@ test("cancelling calls Android's question off, and ends it when Android says not
 });
 
 test("an install that ends late leaves the next one's cancel alone", () => {
-  assert.match(kt, /if \(asking\?\.session == id\) asking = null/);
+  assert.match(kt, /asking\.updateAndGet \{ if \(it\?\.session == id\) null else it \}/);
 });
 
 test('what an earlier launcher left with Android is let go of before a new install', () => {

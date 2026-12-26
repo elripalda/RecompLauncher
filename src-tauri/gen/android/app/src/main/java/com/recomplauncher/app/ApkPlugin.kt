@@ -35,6 +35,7 @@ import app.tauri.plugin.Plugin
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 
 @InvokeArg
 class ApkFileArgs {
@@ -295,13 +296,13 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
 
   // The install Android is asking about: its session, and how to end it without Android's answer.
   private class Asking(val session: Int, val end: () -> Unit)
-  @Volatile private var asking: Asking? = null
+  private val asking = AtomicReference<Asking?>(null)
 
   // Calls off the question Android has open (or lost). Android answers that it was cancelled; when
   // it says nothing and has let go of the install, it's over all the same.
   @Command
   fun cancelInstall(invoke: Invoke) {
-    val a = asking
+    val a = asking.get()
     if (a != null) {
       val installer = pm.packageInstaller
       try { installer.abandonSession(a.session) } catch (e: Exception) { /* already gone */ }
@@ -336,7 +337,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
           over = true
           try { app.unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* already let go */ }
           // An old one that ends late leaves the next install's question alone.
-          if (asking?.session == id) asking = null
+          asking.updateAndGet { if (it?.session == id) null else it }
           end()
         }
         fun calledOff() = finish { invoke.reject("CANCELLED") }
@@ -379,7 +380,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         @Suppress("UnspecifiedRegisterReceiverFlag")
         app.registerReceiver(receiver, filter)
       }
-      asking = Asking(id) { receiver.calledOff() }
+      asking.set(Asking(id) { receiver.calledOff() })
       val pending = PendingIntent.getBroadcast(
         activity, id, Intent(action).setPackage(activity.packageName),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
