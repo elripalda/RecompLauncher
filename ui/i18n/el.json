@@ -4029,5 +4029,7 @@
  "To play another, use \"…\" → Change Edition…": "Για να παίξεις άλλη, πήγαινε «…» → Αλλαγή έκδοσης…",
  "Update Plugins Automatically": "Αυτόματη ενημέρωση πρόσθετων",
  "New versions install on their own. One that asks to do more waits for you.": "Οι νέες εκδόσεις εγκαθίστανται μόνες τους. Όποια ζητά να κάνει περισσότερα σε περιμένει.",
- "This version isn't available right now. Try again later.": "Αυτή η έκδοση δεν είναι διαθέσιμη αυτή τη στιγμή. Δοκίμασε ξανά αργότερα."
+ "This version isn't available right now. Try again later.": "Αυτή η έκδοση δεν είναι διαθέσιμη αυτή τη στιγμή. Δοκίμασε ξανά αργότερα.",
+ "Size not known": "Άγνωστο μέγεθος",
+ "{size} or more": "{size} ή περισσότερα"
 }

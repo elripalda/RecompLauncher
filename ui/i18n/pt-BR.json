@@ -4259,5 +4259,7 @@
  "To play another, use \"…\" → Change Edition…": "Para jogar outra, use \"…\" → Trocar edição…",
  "Update Plugins Automatically": "Atualizar plugins automaticamente",
  "New versions install on their own. One that asks to do more waits for you.": "As novas versões são instaladas sozinhas. Uma que pede para fazer mais espera por você.",
- "This version isn't available right now. Try again later.": "Esta versão não está disponível no momento. Tente de novo mais tarde."
+ "This version isn't available right now. Try again later.": "Esta versão não está disponível no momento. Tente de novo mais tarde.",
+ "Size not known": "Tamanho desconhecido",
+ "{size} or more": "{size} ou mais"
 }

@@ -4279,5 +4279,7 @@
  "To play another, use \"…\" → Change Edition…": "Để chơi ấn bản khác, vào \"…\" → Đổi ấn bản…",
  "Update Plugins Automatically": "Tự động cập nhật plugin",
  "New versions install on their own. One that asks to do more waits for you.": "Phiên bản mới tự cài đặt. Phiên bản muốn làm nhiều hơn sẽ chờ bạn.",
- "This version isn't available right now. Try again later.": "Phiên bản này hiện không khả dụng. Hãy thử lại sau."
+ "This version isn't available right now. Try again later.": "Phiên bản này hiện không khả dụng. Hãy thử lại sau.",
+ "Size not known": "Không rõ kích thước",
+ "{size} or more": "{size} trở lên"
 }

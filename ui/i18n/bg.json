@@ -4019,5 +4019,7 @@
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} спря с код {code} преди стартирането на играта. Провери опциите за стартиране или премахни програмата оттам, за да играеш без нея.",
  "Update Plugins Automatically": "Обновявай приставките автоматично",
  "New versions install on their own. One that asks to do more waits for you.": "Новите версии се инсталират сами. Версия, която иска допълнителни разрешения, те изчаква.",
- "This version isn't available right now. Try again later.": "Тази версия не е достъпна в момента. Опитай отново по-късно."
+ "This version isn't available right now. Try again later.": "Тази версия не е достъпна в момента. Опитай отново по-късно.",
+ "Size not known": "Неизвестен размер",
+ "{size} or more": "{size} или повече"
 }

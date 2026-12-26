@@ -1742,5 +1742,7 @@
  "That plugin doesn't add that mod store.": "Cette extension n'ajoute pas cette boutique de mods.",
  "Update Plugins Automatically": "Mettre à jour les extensions automatiquement",
  "New versions install on their own. One that asks to do more waits for you.": "Les nouvelles versions s'installent d'elles-mêmes. Celle qui demande à faire plus vous attend.",
- "This version isn't available right now. Try again later.": "Cette version n'est pas disponible pour le moment. Réessayez plus tard."
+ "This version isn't available right now. Try again later.": "Cette version n'est pas disponible pour le moment. Réessayez plus tard.",
+ "Size not known": "Taille inconnue",
+ "{size} or more": "{size} ou plus"
 }
