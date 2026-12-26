@@ -1900,6 +1900,7 @@
  "{name} is the newest. You're all set.": "{name} が最新です。準備完了です。",
  "{name} is installed. Windows recomps play through it now.": "{name} をインストールしました。これからは Windows 向けリコンパイル版がこれで動きます。",
  "Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.": "Steam コントローラー。Steam を開いていれば、Steam Input がボタン入力をランチャーとゲームに渡します。",
+ "If a button does two things at once in a game, Steam's Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.": "ゲーム中に 1 つのボタンで 2 つの操作が同時に起きるときは、Steam のデスクトップレイアウトがキーボードのキーも押しています。ゲーム中に Menu を長押しして切り替えるか、Steam からゲームを起動してください。",
  "None connected. Xbox, PlayStation (DualSense and DualShock 4) and Switch Pro controllers work, plugged in or over Bluetooth, and so do 8BitDo pads. A Steam Controller works with Steam open.": "接続されていません。Xbox、PlayStation（DualSense と DualShock 4）、Switch Pro コントローラーが有線でも Bluetooth でも使えます。8BitDo のコントローラーも使えます。Steam Controller は Steam を開いていれば使えます。",
  "The Update Didn't Install": "アップデートがインストールされませんでした",
  "RecompLauncher {to} was downloaded, but it didn't install, so this is still {now}. Run its installer the usual way to see what's stopping it, like an antivirus or a folder Windows protects.": "RecompLauncher {to} はダウンロードされましたが、インストールされなかったため、まだ {now} のままです。いつもの方法でインストーラーを実行して、ウイルス対策ソフトや Windows が保護しているフォルダーなど、何が妨げているか確認してください。",

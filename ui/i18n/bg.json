@@ -2625,6 +2625,7 @@
  "Steam Runtime for umu-run": "Steam Runtime за umu-run",
  "Steam already has all your installed games.": "Всички инсталирани игри вече са в Steam.",
  "Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.": "Контролер на Steam. Когато Steam е отворен, Steam Input предава натисканията на бутоните към стартера и игрите ти.",
+ "If a button does two things at once in a game, Steam's Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.": "Ако бутон прави две неща наведнъж в игра, подредбата на Steam за работния плот също натиска клавиши. Задръж Menu в играта, за да я изключиш, или стартирай играта от Steam.",
  "Steam didn't close. Close it yourself, then try again.": "Steam не се затвори. Затвори го ръчно и опитай отново.",
  "Steam has all {n} of your installed games.": "Всичките ти инсталирани игри ({n}) са в Steam.",
  "Steam has no games from RecompLauncher.": "В Steam няма игри от RecompLauncher.",
