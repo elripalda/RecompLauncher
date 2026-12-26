@@ -56,6 +56,15 @@ test('with its own error shown, a stop at start isn\'t blamed on missing game fi
   assert.ok(!(await crashWindow(2, 0, ['No dump filename provided.'])).html.includes(GUESS));
 });
 
+// #378, #1218: a memory crash. #373: a DLL. #641, #1139: the crash is in the log, the code is a plain one.
+for (const [code, secs, last] of [[-1073741819, 1, 'frame 1'], [-1073741502, 0, 'starting'], [3, 3, '[crash] The game crashed']]) {
+  test(`with the crash known (code ${code}, "${last}"), a stop at start isn't blamed on missing game files too`, async () => {
+    const { html } = await crashWindow(code, secs, ['starting', last]);
+    assert.ok(html.includes(`It stopped with code ${code}`));
+    assert.ok(!html.includes(GUESS));
+  });
+}
+
 test('a stop at start with nothing said still says it usually means missing game files', async () => {
   const { html, error } = await crashWindow(2, 0, ['starting', 'vsync = true']);
   assert.ok(html.includes(GUESS));
