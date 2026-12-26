@@ -59,3 +59,12 @@ test('a bare "FATAL:" and the older memory line don\'t hide the error before the
 test('a log with only a bare "FATAL:" shows no last error', async () => {
   assert.equal(await lastError(70, 10, ['FATAL:', 'FATAL: ']), '');
 });
+
+// #1079: a .NET game's exception, then the calls it came through, more than the last lines looked at.
+test('a .NET exception above its list of calls is the last error', async () => {
+  const line = await lastError(-1073740791, 3030, [
+    'System.InvalidOperationException: unmapped call: 0x800E2E04',
+    ...Array.from({ length: 9 }, (_, i) => `   at Harbor.Main.Step${i}(CpuContext c, IMemory m)`),
+  ]);
+  assert.equal(line, 'System.InvalidOperationException: unmapped call: 0x800E2E04');
+});
