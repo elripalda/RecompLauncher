@@ -529,8 +529,36 @@ pub fn needed_for(exe: &Path) -> bool {
     !cfg!(windows) && matches!(ext.as_deref(), Some("exe" | "cmd" | "bat"))
 }
 
+/// The file of a Windows program that Wine runs: Linux only sees Wine's own loader, and the program
+/// is the first word of its command line, as Windows writes it.
+#[cfg(target_os = "linux")]
+pub fn windows_program_file(pid: u32) -> Option<PathBuf> {
+    let line = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let word = String::from_utf8_lossy(line.split(|b| *b == 0).next()?).into_owned();
+    Some(Path::new(&format!("/proc/{pid}/cwd")).join(linux_path(&word)?))
+}
+
+/// A Windows path as Linux has it: Wine's Z: is the whole PC. None on another drive. One without a
+/// drive stays relative.
+#[cfg(any(target_os = "linux", test))]
+fn linux_path(windows: &str) -> Option<String> {
+    let path = windows.replace('\\', "/");
+    match path.split_once(':') {
+        Some(("Z" | "z", rest)) => Some(rest.to_string()),
+        Some(_) => None,
+        None => Some(path),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wine_path_on_z_is_the_pcs_own() {
+        assert_eq!(super::linux_path(r"Z:\home\p\Games\Game.exe").as_deref(), Some("/home/p/Games/Game.exe"));
+        assert_eq!(super::linux_path(r"bin\Game.exe").as_deref(), Some("bin/Game.exe"));
+        assert_eq!(super::linux_path(r"C:\windows\explorer.exe"), None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn umu_version_probe_uses_the_host_environment() {
