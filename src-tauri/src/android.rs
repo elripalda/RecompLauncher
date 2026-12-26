@@ -7,6 +7,7 @@ use crate::catalog::{self, Release};
 use crate::install::{self, Progress};
 use crate::library::{self, Installed};
 use crate::{str_of, App, Error, Res};
+use crate::kept_apk::{self, Kept};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -151,41 +152,42 @@ const INSTALL_CANCELLED: &str = "The install was cancelled. Press Get again to f
 /// the listed one needs isn't known, so both likely ones are named.
 const UNREAD: &str = "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.";
 
-/// What's kept of a download whose install was cancelled: which file, from which release.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Kept {
-    asset: String,
-    tag: String,
-    file: std::path::PathBuf,
-    sha256: String,
-    verified: bool,
+fn apk_cache(st: &App) -> std::path::PathBuf {
+    st.dir.join("cache/apk")
 }
 
-fn kept_note(cache: &std::path::Path, id: &str) -> std::path::PathBuf {
-    cache.join(format!("{}.kept.json", library::folder_name(id)))
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-fn keep_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, got: &install::Downloaded) {
-    let k = Kept { asset: asset.into(), tag: tag.into(), file: got.file.clone(), sha256: got.sha256.clone(), verified: got.verified };
-    if let Ok(j) = serde_json::to_vec(&k) {
-        let _ = std::fs::write(kept_note(cache, id), j);
+/// Installs Android finished after the launcher was closed: each game's record takes the release
+/// that was installed, and its download goes. True when the Library changed.
+fn finish_waiting(st: &App) -> bool {
+    let cache = apk_cache(st);
+    let waiting: Vec<Kept> = kept_apk::waiting(&cache).into_iter().filter(|k| !st.jobs.lock().unwrap().contains_key(&k.id)).collect();
+    if waiting.is_empty() {
+        return false;
     }
-}
-
-/// The kept download for this release's file, if it's still whole. The install checks it against
-/// the list again (`apk_mismatch`), as it does a fresh one.
-fn kept_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, size: u64) -> Option<install::Downloaded> {
-    let note = kept_note(cache, id);
-    let k: Kept = serde_json::from_slice(&std::fs::read(&note).ok()?).ok()?;
-    let whole = k.asset == asset && crate::same_tag(&k.tag, tag) && k.file.starts_with(cache) && std::fs::metadata(&k.file).map(|m| size == 0 || m.len() == size).unwrap_or(false);
-    if !whole {
-        let _ = std::fs::remove_file(&note);
-        if k.file.starts_with(cache) {
-            let _ = std::fs::remove_file(&k.file);
+    let pkgs: Vec<&str> = waiting.iter().map(|k| k.pkg.as_str()).collect();
+    let Ok(v) = call::<Value>("installed", json!({ "pkgs": pkgs })) else { return false };
+    let on_device = |pkg: &str| {
+        let a = v.get(pkg)?;
+        Some(kept_apk::OnDevice { version_code: a.get("versionCode")?.as_i64()?, updated: a.get("updated")?.as_u64()? })
+    };
+    let mut changed = false;
+    for k in waiting.iter().filter(|k| kept_apk::landed(k, on_device(&k.pkg))) {
+        // Started again since it was looked at: that install has the download now.
+        if st.jobs.lock().unwrap().contains_key(&k.id) {
+            continue;
         }
-        return None;
+        if let Some(g) = st.lib.lock().unwrap().installed.get_mut(&k.id) {
+            kept_apk::into_record(k, g);
+            changed = true;
+        }
+        crate::trail::note(format!("Install {} (Android): Android finished it while the launcher was closed", k.id));
+        kept_apk::drop(&cache, &k.id);
     }
-    Some(install::Downloaded { file: k.file, sha256: k.sha256, verified: k.verified })
+    changed
 }
 
 /// Downloads the game's APK, checks it, and has Android install it (or update it). Called from
@@ -228,19 +230,21 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     if !ok.get("ok").and_then(Value::as_bool).unwrap_or(false) {
         return Err(Error::Msg("Allow RecompLauncher to install apps in the settings that opened, then press Install again.".into()));
     }
-    let cache = st.dir.join("cache/apk");
+    let cache = apk_cache(st);
     std::fs::create_dir_all(&cache)?;
-    // A download whose install was cancelled at Android's question is kept: Get again goes
-    // straight to that question instead of downloading the game again.
-    let got = match kept_download(&cache, id, &asset.name, &tag, asset.size) {
+    // A download whose install didn't finish (cancelled at Android's question, or the launcher
+    // closed meanwhile) is kept: Get again goes straight to that question instead of downloading
+    // the game again.
+    let got = match kept_apk::find(&cache, id, &asset, &tag) {
         Some(k) => {
-            crate::trail::note(format!("Install {id} (Android): using the download kept from a cancelled install"));
-            k
+            crate::trail::note(format!("Install {id} (Android): using the download kept from an install that didn't finish"));
+            install::Downloaded { file: k.file, sha256: k.sha256, verified: k.verified }
         }
         None => install::download(&st.http, &asset, &cache, id, cancel.clone(), &report).await?,
     };
     let cleanup = |e: Error| {
         let _ = std::fs::remove_file(&got.file);
+        kept_apk::drop(&cache, id);
         e
     };
     // What the file is, against what the list says: the same app, signed by the same developer.
@@ -256,16 +260,32 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         return Err(cleanup(Error::Msg("This download isn't the game the store checked (a different app, or signed by someone else). It wasn't installed.".into())));
     }
     crate::trail::note(format!("Install {id} (Android): asking Android to install {}", asset.name));
+    let version = if picked { tag.trim_start_matches(['v', 'V']).to_string() } else { str_of(&entry, "version").to_string() };
+    let pinned = crate::picked_on_android(&tag, &listed, st.lib.lock().unwrap().installed.get(id));
+    // Kept from before Android is asked: its installer is in front then, and Android can close the
+    // launcher to free memory. The download would be lost, and whether the game was installed with it.
+    kept_apk::keep(&cache, &Kept {
+        id: id.into(),
+        asset: asset.name.clone(),
+        tag: tag.clone(),
+        file: got.file.clone(),
+        sha256: got.sha256.clone(),
+        verified: got.verified,
+        size: asset.size,
+        version,
+        picked: pinned,
+        pkg: str_of(&read, "pkg").into(),
+        version_code: read.get("versionCode").and_then(Value::as_i64).unwrap_or(0),
+        asked: now_ms(),
+    });
     // Android's question, then Android writing the app: it can take a while for a big game.
     report(Progress::new(id, "installing", 0, 0));
     let r: Res<Value> = call_async("install", json!({ "path": path })).await;
     if let Err(Error::Cancelled) = r {
-        keep_download(&cache, id, &asset.name, &tag, &got);
         crate::trail::note(format!("Install {id} (Android): cancelled at Android's question, the download is kept"));
         return Err(Error::Msg(INSTALL_CANCELLED.into()));
     }
-    let _ = std::fs::remove_file(&got.file);
-    let _ = std::fs::remove_file(kept_note(&cache, id));
+    kept_apk::drop(&cache, id);
     r?;
     // In the Library like any game: its folder holds nothing (Android keeps the app), so it's made
     // empty in the launcher's own library folder.
@@ -501,6 +521,7 @@ pub fn sync(st: &App) -> bool {
         }
     }
     drop(l);
+    changed |= finish_waiting(st);
     if changed {
         st.save();
     }

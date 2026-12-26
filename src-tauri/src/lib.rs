@@ -93,6 +93,7 @@ mod test_control;
 mod emus;
 pub mod roms;
 pub mod phone_copies;
+mod kept_apk;
 pub mod saves;
 mod scans;
 #[cfg(target_os = "linux")]

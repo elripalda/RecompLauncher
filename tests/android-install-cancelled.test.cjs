@@ -1,24 +1,43 @@
-// Android: saying no at Android's "Install this app?" keeps the download, says so, and Get again
-// goes straight back to that question.
+// Android: a game's download is kept from before Android is asked to install it. Saying no at
+// "Install this app?" says how to finish, Get again goes straight back to that question, and an
+// install Android finished while the launcher was closed is noticed.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const android = fs.readFileSync(path.join(__dirname, '..', 'src-tauri/src/android.rs'), 'utf8');
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const android = read('src-tauri/src/android.rs');
+const kt = read('src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ApkPlugin.kt');
+
+test("the download is kept before Android's installer is in front", () => {
+  const keep = android.indexOf('kept_apk::keep(&cache, &Kept {');
+  const ask = android.indexOf('call_async("install", json!({ "path": path }))');
+  assert.ok(keep > 0 && ask > keep);
+  // Only once it's checked to be the right app.
+  assert.ok(keep > android.indexOf('catalog::apk_mismatch(&read, want_pkg, want_sig)'));
+});
 
 test('a cancelled install keeps its download and says how to finish', () => {
-  assert.match(android, /if let Err\(Error::Cancelled\) = r \{\r?\n\s*keep_download\(&cache, id, &asset\.name, &tag, &got\);/);
-  assert.match(android, /return Err\(Error::Msg\(INSTALL_CANCELLED\.into\(\)\)\);/);
+  const on = android.match(/if let Err\(Error::Cancelled\) = r \{[^]*?\n {4}\}/)[0];
+  assert.doesNotMatch(on, /drop\(|remove_file/);
+  assert.match(on, /return Err\(Error::Msg\(INSTALL_CANCELLED\.into\(\)\)\);/);
   assert.match(android, /Press Get again to finish installing: the download is kept\./);
 });
 
-test('Get again uses the kept download when it is the same release file, whole', () => {
-  assert.match(android, /let got = match kept_download\(&cache, id, &asset\.name, &tag, asset\.size\) \{/);
-  const fn = android.match(/fn kept_download\([^]*?\n}\n/)[0];
-  assert.match(fn, /k\.asset == asset && crate::same_tag\(&k\.tag, tag\) && k\.file\.starts_with\(cache\)/);
+test('Get again uses the kept download, and a finished install lets go of it', () => {
+  assert.match(android, /let got = match kept_apk::find\(&cache, id, &asset, &tag\) \{/);
+  assert.match(android, /kept_apk::drop\(&cache, id\);\r?\n\s*r\?;/);
 });
 
-test('a finished install drops what was kept', () => {
-  assert.match(android, /let _ = std::fs::remove_file\(kept_note\(&cache, id\)\);/);
+test('an install finished while the launcher was closed is noticed when the Library follows the device', () => {
+  const sync = android.match(/pub fn sync\(st: &App\)[^]*?\n}\n/)[0];
+  assert.match(sync, /drop\(l\);\r?\n\s*changed \|= finish_waiting\(st\);/);
+  assert.match(kt, /one\.put\("updated", info\.lastUpdateTime\)/);
+});
+
+test("a copy that couldn't be handed to Android is given back", () => {
+  const body = kt.slice(kt.indexOf('private fun installFile('), kt.indexOf('// Opens an installed game.'));
+  assert.match(body, /session\.commit\(pending\.intentSender\)\s*mine = 0/);
+  assert.match(body, /if \(mine != 0\) try \{ installer\.abandonSession\(mine\) \}/);
 });

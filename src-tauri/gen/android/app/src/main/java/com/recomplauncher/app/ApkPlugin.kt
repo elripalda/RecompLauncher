@@ -131,7 +131,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  // Which of these are installed: package -> {versionCode, versionName, sigs}.
+  // Which of these are installed: package -> {versionCode, versionName, updated, sigs}.
   // The catalog lists hundreds of games: the device's apps are listed once and only the ones it has
   // are looked up (with their signatures), off the screen's thread. Asked one by one on it, the
   // phone couldn't draw a frame until every one had answered, so the start-up wall stood still.
@@ -151,6 +151,8 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         val one = JSObject()
         one.put("versionCode", versionCode(info))
         one.put("versionName", info.versionName ?: "")
+        // When it was last installed or updated: whether an install went through without the launcher.
+        one.put("updated", info.lastUpdateTime)
         one.put("sigs", signers(info).joinToString(","))
         out.put(pkg, one)
       }
@@ -277,11 +279,15 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun installFile(invoke: Invoke, file: File) {
+    val installer = pm.packageInstaller
+    // The copy handed to Android, until it's asked: one that fails on the way is given back, or
+    // Android keeps it (as big as the game) for days.
+    var mine = 0
     try {
-      val installer = pm.packageInstaller
       val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
       params.setSize(file.length())
       val id = installer.createSession(params)
+      mine = id
       val session = installer.openSession(id)
       file.inputStream().use { input ->
         session.openWrite("game.apk", 0, file.length()).use { out ->
@@ -345,8 +351,10 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
       )
       session.commit(pending.intentSender)
+      mine = 0
       session.close()
     } catch (e: Exception) {
+      if (mine != 0) try { installer.abandonSession(mine) } catch (x: Exception) { /* already gone */ }
       invoke.reject("Android couldn't install it: ${e.message}")
     }
   }
