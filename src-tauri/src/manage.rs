@@ -36,7 +36,7 @@ pub fn drive_of(p: &Path) -> String {
 /// The folder a path's file system is mounted at: going up from the nearest folder that exists
 /// until the next one up is on another device.
 #[cfg(not(windows))]
-fn mount_point(p: &Path) -> Option<PathBuf> {
+pub(crate) fn mount_point(p: &Path) -> Option<PathBuf> {
     use std::os::unix::fs::MetadataExt as _;
     let mut here = p.to_path_buf();
     while !here.exists() {

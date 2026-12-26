@@ -220,8 +220,7 @@ fn find(own: &Own, dir: &Path, any_program: bool, tree_left: bool) -> Option<Fou
 
 /// The programs the game started that run from its folder.
 fn programs_started_in(dir: &Path, tree: &Tree) -> Own {
-    let dir = if cfg!(windows) { dir.to_path_buf() } else { real_file(dir) };
-    let started = crate::programs_running_in(&dir).into_iter().filter(|(pid, _)| tree.holds(*pid));
+    let started = crate::programs_running_in(dir).into_iter().filter(|(pid, _)| tree.holds(*pid));
     let with_file = started.filter_map(|(pid, _)| crate::program_file(pid).map(|f| (real_file(&f), pid)));
     let (files, noted) = with_file.unzip();
     Own { files, noted }
