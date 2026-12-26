@@ -835,6 +835,7 @@ mod tests {
         assert_eq!(lines_for("n64"), 240);
         assert_eq!(lines_for("N64"), 240);
         assert_eq!(lines_for("something"), 480);
+        assert_eq!(lines_for("ds"), 192);
     }
 
     #[test]

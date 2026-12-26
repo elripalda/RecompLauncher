@@ -11,7 +11,7 @@
 //! Remove All takes every one of those out again at once (and, if asked, the launcher's own Big
 //! Picture entry), for a player who's done with them or leaving the launcher.
 
-use crate::shortcuts::{self, Node};
+use crate::shortcuts::{self, write_whole, Node};
 use crate::{games, library::Installed, trail, App, Error, Res};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -290,19 +290,12 @@ pub fn with_modified(file: &str, key: &str) -> Option<String> {
     serde_json::to_string(&keys).ok()
 }
 
-/// Write a file through a temporary copy beside it, so Steam never finds half of one.
-fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = file.with_extension("recomplauncher-tmp");
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, file)
-}
-
 /// Steam's collections file as it was before the launcher first wrote it stays beside it, like the
 /// shortcuts file's backup, so the player's collections can always be put back by hand.
 fn keep_collections_backup(dir: &Path, old: &str) {
     let backup = dir.join("cloud-storage-namespace-1.json.recomplauncher-backup");
     if !backup.exists() {
-        let _ = fs::write(backup, old);
+        let _ = write_whole(&backup, old.as_bytes());
     }
 }
 
@@ -321,7 +314,9 @@ fn write_collections(cfg: &Path, change: impl FnOnce(&str) -> Option<(String, St
     let Ok(old) = fs::read_to_string(&file) else { return Ok(false) };
     let Some((new, key)) = change(&old) else { return Ok(false) };
     let modified = dir.join("cloud-storage-namespace-1.modified.json");
-    let old_mod = fs::read_to_string(&modified).unwrap_or_default();
+    // Steam's own list of what it still has to send: one that can't be read is never written over.
+    let Ok(old_mod) = shortcuts::steam_file(&modified) else { return Ok(false) };
+    let Ok(old_mod) = String::from_utf8(old_mod.unwrap_or_default()) else { return Ok(false) };
     keep_collections_backup(&dir, &old);
     write_whole(&file, new.as_bytes())?;
     if let Some(m) = with_modified(&old_mod, &key) {
@@ -348,8 +343,9 @@ fn account(user: &Path, data: &Path, wants: &[Want], keep: &BTreeSet<String>) ->
 /// One account, with `make_plan` saying what changes given the launcher's entries already there.
 fn account_with(user: &Path, data: &Path, make_plan: &dyn Fn(&[Owned]) -> Plan) -> Option<Account> {
     let cfg = user.join("config");
-    let old = fs::read(cfg.join("shortcuts.vdf")).ok();
-    // Something in it the launcher can't read: the player's shortcuts are left alone.
+    // One that can't be read, or with something in it the launcher can't: the player's shortcuts
+    // are left alone.
+    let old = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok()?;
     let list = entries(old.as_deref())?;
     let mine = owned(&list, &|exe| shortcuts::script_game(data, exe));
     let plan = make_plan(&mine);
@@ -424,7 +420,9 @@ async fn wants(st: &App) -> (Vec<Want>, BTreeSet<String>) {
     for (id, g) in list {
         // A recomp with several games is a tile, and a Steam entry, per game.
         let all = crate::games_of(st, &id, &g);
-        let tiles: Vec<(String, Option<&games::Game>)> = if all.is_empty() { vec![(id.clone(), None)] } else { all.iter().map(|x| (games::full(&id, &x.id), Some(x))).collect() };
+        // A game in several editions is one entry: the edition played (before one is, each waits).
+        let shown = |x: &games::Game| crate::edition_shown(&g, &all, games::lead(x)).map_or(true, |s| s == x.id);
+        let tiles: Vec<(String, Option<&games::Game>)> = if all.is_empty() { vec![(id.clone(), None)] } else { all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x))).collect() };
         for (tile, game) in tiles {
             if !ready(st, &id, &g, game.map(|x| (x, all.as_slice()))) {
                 keep.insert(tile);
@@ -467,8 +465,9 @@ fn behind(accts: &[Account]) -> bool {
 /// One account's entries for Remove All to take out (only `plan.remove` is filled).
 fn removal(user: &Path, data: &Path, launcher: bool) -> Option<Account> {
     let cfg = user.join("config");
-    let old = fs::read(cfg.join("shortcuts.vdf")).ok();
-    // Something in it the launcher can't read: the player's shortcuts are left alone.
+    // One that can't be read, or with something in it the launcher can't: the player's shortcuts
+    // are left alone.
+    let old = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok()?;
     let list = entries(old.as_deref())?;
     let remove = all_of_ours(&list, &|exe| shortcuts::script_game(data, exe), launcher);
     Some(Account { cfg, old, plan: Plan { add: vec![], remove }, apps: vec![] })
@@ -538,7 +537,7 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
         }
     }
     if was_running {
-        shortcuts::start_steam(&steam);
+        shortcuts::start_steam(&steam).await;
     }
     if let Some(e) = failed {
         trail::note(format!("Steam remove all: {e}"));
@@ -552,13 +551,25 @@ async fn remove_all(st: &App, restart: bool, launcher: bool) -> Res<String> {
 
 // ---------- syncing ----------
 
-/// One sync at a time: the timer and Sync Now could otherwise both write.
+/// One writer of Steam's files at a time: the sync's timer, Sync Now, Remove All and both kinds of
+/// Add to Steam could otherwise write over each other.
 static BUSY: AtomicBool = AtomicBool::new(false);
 
-struct Busy;
+pub struct Busy(());
 impl Busy {
     fn take() -> Option<Busy> {
-        BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Busy)
+        BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Busy(()))
+    }
+
+    /// Wait for whoever is writing right now, most often the sync's timer.
+    pub async fn wait() -> Result<Busy, Error> {
+        for _ in 0..60 {
+            if let Some(busy) = Busy::take() {
+                return Ok(busy);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        Busy::take().ok_or_else(|| Error::Msg("Steam is being synced right now. Try again in a minute.".into()))
     }
 }
 impl Drop for Busy {
@@ -611,7 +622,7 @@ async fn sync(st: &App, restart: bool) -> Res<String> {
         }
     }
     if was_running {
-        shortcuts::start_steam(&steam);
+        shortcuts::start_steam(&steam).await;
     }
     if let Some(e) = failed {
         trail::note(format!("Steam sync: {e}"));
@@ -645,21 +656,13 @@ pub fn want_for(data: &Path, id: &str, name: &str) -> Want {
 /// Add to Steam (Steam already closed): written through the sync's own steps, so the game lands in
 /// the RecompLauncher collection, turning Keep Steam in Sync on later finds it already there (no
 /// second entry), and the sync takes it out again once it's uninstalled. The accounts written for.
-pub async fn add_game(steam: &Path, data: &Path, want: &Want, art: Vec<(&'static str, Vec<u8>, &'static str)>, icon: String) -> Result<usize, Error> {
+/// `_busy`: the caller's turn, taken before it looked whether Steam was open. Not taken here: it
+/// would wait for its own caller.
+pub fn add_game(_busy: &Busy, steam: &Path, data: &Path, want: &Want, art: Vec<(&'static str, Vec<u8>, &'static str)>, icon: String) -> Result<usize, Error> {
     let users = shortcuts::steam_users(steam);
     if users.is_empty() {
         return Err(Error::Msg("Sign in to Steam once on this PC first.".into()));
     }
-    // The sync's timer may be writing right now: wait for it rather than write over each other.
-    let mut busy = Busy::take();
-    for _ in 0..60 {
-        if busy.is_some() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        busy = Busy::take();
-    }
-    let Some(_busy) = busy else { return Err(Error::Msg("Steam is being synced right now. Try again in a minute.".into())) };
     let accts: Vec<Account> = users.iter().filter_map(|u| account_with(u, data, &|mine| plan_one(mine, want))).collect();
     if accts.is_empty() {
         return Err(Error::Msg("Steam's list of non-Steam games has something in it the launcher can't read, so it left it as it is. Add the game from Steam instead: Add a Game, then Add a Non-Steam Game.".into()));
@@ -676,16 +679,7 @@ pub async fn add_game(steam: &Path, data: &Path, want: &Want, art: Vec<(&'static
 /// open (it shows them once it reads its pictures again). How many entries got them.
 pub async fn refresh_art(st: &App) -> usize {
     let Some(steam) = shortcuts::steam_dir() else { return 0 };
-    // The sync's timer may be writing pictures right now: wait for it rather than write over each other.
-    let mut busy = Busy::take();
-    for _ in 0..60 {
-        if busy.is_some() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        busy = Busy::take();
-    }
-    let Some(_busy) = busy else { return 0 };
+    let Ok(_busy) = Busy::wait().await else { return 0 };
     let mut arts = Arts::new();
     let mut n = 0;
     for user in shortcuts::steam_users(&steam) {
@@ -772,6 +766,50 @@ mod tests {
 
     fn owned_in(bytes: &[u8]) -> Vec<Owned> {
         owned(&entries(Some(bytes)).unwrap(), &|_| None)
+    }
+
+    /// One Steam account's folder, new and empty.
+    fn steam_account(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-steam-sync-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("config/cloudstorage")).unwrap();
+        d
+    }
+
+    #[test]
+    fn an_account_whose_list_cant_be_read_is_left_out() {
+        let d = steam_account("unreadable");
+        let wants = [want("banjo", "Banjo")];
+        assert_eq!(account(&d, &d, &wants, &BTreeSet::new()).unwrap().plan.add.len(), 1, "no list yet: the game goes in");
+        // A folder where the list should be: reading it fails, and it's there.
+        fs::create_dir_all(d.join("config/shortcuts.vdf")).unwrap();
+        assert!(account(&d, &d, &wants, &BTreeSet::new()).is_none());
+        assert!(removal(&d, &d, true).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn steams_own_list_of_changes_is_not_written_over_when_it_cant_be_read() {
+        let d = steam_account("modified");
+        let cloud = d.join("config/cloudstorage");
+        let (file, modified) = (cloud.join("cloud-storage-namespace-1.json"), cloud.join("cloud-storage-namespace-1.modified.json"));
+        fs::write(&file, "[]").unwrap();
+        fs::write(&modified, b"[\"user-collections.mine\",\"\xff").unwrap();
+        assert!(!sync_collection(&d.join("config"), &[7], &[]).unwrap());
+        assert_eq!(fs::read(&modified).unwrap(), b"[\"user-collections.mine\",\"\xff");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "[]", "the collection waits for a sync that can say it changed");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_first_change_makes_steams_list_of_changes() {
+        let d = steam_account("first-change");
+        let cloud = d.join("config/cloudstorage");
+        fs::write(cloud.join("cloud-storage-namespace-1.json"), "[]").unwrap();
+        assert!(sync_collection(&d.join("config"), &[7], &[]).unwrap());
+        let modified = fs::read_to_string(cloud.join("cloud-storage-namespace-1.modified.json")).unwrap();
+        assert!(modified.contains("user-collections."), "{modified}");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -942,6 +980,77 @@ mod tests {
         let other = vec![("0".to_string(), Node::Map(vec![("AppName".into(), Node::Str("Dolphin".into())), ("Exe".into(), Node::Str("\"dolphin.exe\"".into())), ("LaunchOptions".into(), Node::Str("--bigpicture".into()))]))];
         let bytes = shortcuts::write_vdf(&[("shortcuts".to_string(), Node::Map(other))]);
         assert!(all_of_ours(&entries(Some(bytes.as_slice())).unwrap(), &|_| None, true).is_empty());
+    }
+
+    /// A Steam folder with one account in it, and that account's list of games (not made yet).
+    fn steam_folder(name: &str) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("rl-steam-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let cfg = d.join("userdata/11/config");
+        fs::create_dir_all(&cfg).unwrap();
+        (d, cfg.join("shortcuts.vdf"))
+    }
+
+    /// A launcher with one installed game, `banjo`.
+    fn launcher_with_a_game(d: &Path) -> App {
+        // The website's list is on disk already, so it isn't asked for.
+        fs::create_dir_all(d.join("cache")).unwrap();
+        fs::write(d.join("cache/pc-catalog.json"), r#"{ "apps": [] }"#).unwrap();
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert("banjo".into(), Installed { id: "banjo".into(), name: "Banjo".into(), path: d.join("banjo"), ..Default::default() });
+        crate::tests::app_in(d, lib)
+    }
+
+    #[tokio::test]
+    async fn the_launcher_goes_in_steam_only_once_a_sync_is_done() {
+        let (d, list) = steam_folder("one-writer");
+        shortcuts::STEAM_OPEN.set(Some(false));
+        let syncing = Busy::wait().await.unwrap();
+        let mut adding = Box::pin(crate::launcher_in_steam(&d, false));
+        assert!(futures_util::poll!(&mut adding).is_pending());
+        assert!(!list.exists());
+        drop(syncing);
+        assert_eq!(adding.await.unwrap(), "added:1");
+        assert!(list.is_file());
+        assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_game_is_not_written_into_a_steam_the_sync_opened_again() {
+        let (d, list) = steam_folder("opened-again");
+        let st = launcher_with_a_game(&d);
+        // A sync closed Steam for a moment, and opens it again when it's done.
+        let syncing = Busy::wait().await.unwrap();
+        shortcuts::STEAM_OPEN.set(Some(false));
+        let mut adding = Box::pin(crate::game_in_steam(&st, &d, "banjo", false));
+        assert!(futures_util::poll!(&mut adding).is_pending());
+        shortcuts::STEAM_OPEN.set(Some(true));
+        drop(syncing);
+        assert_eq!(adding.await.unwrap(), "steam_running", "the player is asked first");
+        assert!(!list.exists());
+        assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_started_steam_is_waited_for_until_it_counts_as_open() {
+        shortcuts::STEAM_OPEN.set(Some(false));
+        let mut opening = Box::pin(shortcuts::until_steam_is_open());
+        assert!(futures_util::poll!(&mut opening).is_pending());
+        shortcuts::STEAM_OPEN.set(Some(true));
+        opening.await;
+    }
+
+    #[tokio::test]
+    async fn a_game_goes_in_steam_in_one_turn() {
+        let (d, list) = steam_folder("game-added");
+        let st = launcher_with_a_game(&d);
+        shortcuts::STEAM_OPEN.set(Some(false));
+        assert_eq!(crate::game_in_steam(&st, &d, "banjo", false).await.unwrap(), "added:1");
+        assert_eq!(entries(Some(&fs::read(&list).unwrap())).unwrap()[0].1.str("AppName"), "Banjo");
+        assert!(Busy::wait().await.is_ok(), "the next one gets its turn");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -24,7 +24,7 @@ function libraryPage() {
     SET_SECTIONS: [['library', 'Games and folders']], SET_ICONS: {}, DL_LIMITS: [0],
     okMark: () => '', portableRow: () => '', geRow: () => '', networkGroup: () => '', selfUpdatesGroup: () => '',
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
-    homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English',
+    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
     autoInstall: () => false, autoUpdateAll: () => false,
     tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), fmtB: String, folderCounts: () => '', sharedLibraryNote: () => '', INFO_I: '', dlssGroup: () => '', steamSyncGroup: () => '',

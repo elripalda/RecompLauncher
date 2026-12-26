@@ -52,6 +52,11 @@ fn metadata(entry: &Value, base: &str) -> Res<Offer> {
     })
 }
 
+/// Whether the AppImage the launcher runs from can take an update in place (see `update`).
+pub fn replaceable(image: &Path) -> bool {
+    fs::canonicalize(image).is_ok_and(|i| i.parent().is_some_and(can_replace))
+}
+
 /// Whether this account can put the update beside the AppImage and swap it in. A folder it can't
 /// change (one only root owns, a read-only drive) can't take an in-place update at all.
 fn can_replace(folder: &Path) -> bool {
@@ -260,8 +265,9 @@ pub async fn update(
     }
     let mut guard = Guard(false);
     let offer = metadata(entry, &crate::catalog::base())?;
-    // Checked before the download: a folder this account can't change can never take the update,
-    // so the window says so and offers the download instead (see cantReplace in app.js).
+    // Checked before the download, for a folder that stopped taking changes after the launcher
+    // started (before that, the browser gets the download): it can't take the update, so the window
+    // says so and offers the download instead (see cantReplace in app.js).
     let image = fs::canonicalize(target)
         .map_err(|e| Error::Msg(format!("Couldn't find the running AppImage: {e}")))?;
     let folder = image.parent().unwrap_or(Path::new("/"));
@@ -406,6 +412,15 @@ mod tests {
         let dir = TempDir::new();
         assert!(can_replace(&dir.0));
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_appimage_that_is_there_can_be_replaced_and_a_missing_one_cant() {
+        let dir = TempDir::new();
+        let image = dir.0.join("RecompLauncher.AppImage");
+        assert!(!replaceable(&image));
+        fs::write(&image, b"x").unwrap();
+        assert!(replaceable(&image));
     }
 
     #[test]

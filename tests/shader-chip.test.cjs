@@ -15,7 +15,7 @@ function gamePage() {
   const el = (sel) => ({ sel, dataset: { gp: id }, classList: { add: () => {} } });
   const Looks = { defs: () => ({ looks: [{ id: 'crt', name: 'CRT' }, { id: 'sharp', name: 'Sharp' }] }) };
   const c = vm.createContext({
-    S: { view: 'game', arg: id, tab: 'looks', library: { [id]: { id, look: 'crt' } }, setup: {}, settings: {} },
+    S: { view: 'game', arg: id, tab: 'looks', library: { [id]: { id, look: 'crt' } }, setup: {}, mods: {}, settings: {} },
     window: { Looks },
     Looks,
     looksHere: () => true,
@@ -31,7 +31,7 @@ function gamePage() {
     gameBody: () => '',
     statePill: () => '',
     tagsOf: () => [],
-    ...Object.fromEntries(['reviveSoon', 'moveTabPill', 'paintLooks', 'fitTitles', 'layoutShelves', 'render', 'loadSetup'].map((k) => [k, () => {}])),
+    ...Object.fromEntries(['reviveSoon', 'moveTabPill', 'paintLooks', 'fitTitles', 'layoutShelves', 'shineSupport', 'render', 'loadSetup', 'loadMods'].map((k) => [k, () => {}])),
     ...Object.fromEntries(['turnkey', 'easyTag', 'setUpByYou', 'greatOnDeck', 'greatHandheld', 'isAI'].map((k) => [k, () => false])),
     ...Object.fromEntries(['partOfLine', 'based', 'devLine', 'verPill'].map((k) => [k, () => ''])),
   });

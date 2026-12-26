@@ -17,6 +17,7 @@ function load(opts = {}) {
     S: { settings: { ui: opts.ui || {} }, library: opts.library || {}, arts: opts.arts || {} },
     N_: (x) => x, t: (x) => x, esc: (x) => String(x), media: (u) => u, thumbOf: (u) => u, svg: (n) => `<svg ${n}>`, glyph: () => '',
     usualArt: (a, k) => (opts.usual || {})[k] || '', webUrl: (u) => (!u ? '' : /^https?:/.test(u) ? u : 'https://site' + u), libAppOf: () => app,
+    ownPics: (id) => (opts.library || {})[id] || (opts.arts || {})[id] || {},
     toast: (m) => toasts.push(m), fail: (e) => { throw e; }, sfx: () => {}, soon: () => {}, focused: () => null, $: () => null,
     stage: () => ({ append() {} }), document: { createElement: () => ({ classList: { add() {} }, remove() {} }) }, TV: {}, CSS: { escape: (x) => x },
     invoke: async (cmd, args) => { calls.push([cmd, args]); return (opts.answers || {})[cmd]; },
@@ -147,7 +148,7 @@ test('LB and RB go round the kinds', () => {
 });
 
 test('Any game\'s X sheet has Change Art', () => {
-  const start = tv.indexOf('  function gameSheet(id) {');
+  const start = tv.indexOf('  function gameSheetParts(id) {');
   const body = tv.slice(start, tv.indexOf('\n  }', start));
   assert.match(body, /\{ label: t\('Change Art'\),[^\n]*run: \(\) => setTimeout\(\(\) => artSheet\(id\), 250\) \},/);
   // Not inside the installed-only part of the list.

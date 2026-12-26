@@ -45,6 +45,16 @@
   }
   const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(t('That picture couldn\'t be opened.'))); i.src = src; });
 
+  // What the core answers after a change. A game that isn't installed, a pack's game or a game's key
+  // keeps its pictures beside the Library.
+  function keep(id, r) {
+    if (!r) return;
+    if (!r.art_only) { S.library[id] = r; return; }
+    delete r.art_only;
+    const at = artId(id);
+    if (Object.keys(r).length) S.arts[at] = r; else delete S.arts[at];
+  }
+
   // A picture from this PC for a game, framed the usual way (filling a cover or background, a logo
   // or icon whole) and kept: for Add From GitHub and Edit Game Info, which have no frame of their own.
   window.ownArt = {
@@ -53,13 +63,11 @@
     async save(id, kind, pic) {
       const spec = kindOf(kind);
       const st = { img: await loadImg(pic.data), x: 0, y: 0, zoom: 1 };
-      const r = await invoke('art_save', { id, kind, data: renderArt(spec, st), src: pic.src, frame: { x: 0, y: 0, zoom: 1 } });
-      if (r && r.art_only) { delete r.art_only; if (Object.keys(r).length) S.arts[id] = r; else delete S.arts[id]; } else if (r) S.library[id] = r;
+      keep(id, await invoke('art_save', { id, kind, data: renderArt(spec, st), src: pic.src, frame: { x: 0, y: 0, zoom: 1 } }));
     },
     // Back to the usual picture for that kind.
     async clear(id, kind) {
-      const r = await invoke('art_save', { id, kind, data: null, src: null, frame: null });
-      if (r && r.art_only) { delete r.art_only; if (Object.keys(r).length) S.arts[id] = r; else delete S.arts[id]; } else if (r) S.library[id] = r;
+      keep(id, await invoke('art_save', { id, kind, data: null, src: null, frame: null }));
     },
   };
 
@@ -85,7 +93,7 @@
       <h2>${esc(tf('Customize {name}', { name: a.name }))}</h2>
       <div class="seg cz-tabs" role="tablist">${[{ k: 'name', label: N_('Info') }, ...KINDS].map((x) => `<button type="button" role="tab" data-x="tab" data-k="${x.k}">${esc(t(x.label))}</button>`).join('')}</div>
       <div class="cz-body" id="cz-body"></div>
-      ${group ? `<label class="cz-every"><input type="checkbox" id="cz-every"><span>${esc(tf('Use this for every version of {game}', { game: group.name }))}</span></label>` : ''}
+      ${group ? `<label class="cz-every sw-row"><span>${esc(tf('Use this for every version of {game}', { game: group.name }))}</span><input type="checkbox" class="sw" role="switch" id="cz-every"></label>` : ''}
       <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="save">${esc(t('Save'))}</button></div>`, onClick, t('Customize'));
     const box = $('.modal', m);
     box.classList.add('cz');
@@ -416,14 +424,6 @@
       d.dispatchEvent(new Event('input'));
     }
 
-    // A game that isn't installed (or a game's key) keeps its pictures beside the Library.
-    function keep(x, r) {
-      if (!r) return;
-      if (!r.art_only) { S.library[x] = r; return; }
-      delete r.art_only;
-      if (Object.keys(r).length) S.arts[x] = r; else delete S.arts[x];
-    }
-
     async function save(close) {
       const btn = $('[data-x="save"]', box);
       btn.disabled = true;
@@ -454,7 +454,8 @@
           // version's, so changing it later here doesn't take it from under them.
           if (all) for (const x of others) keep(x, await invoke('art_save', { id: x, kind: spec.k, data, src: null, frame: null }));
         }
-        byId(id);
+        // Every version that changed, or the lists keep drawing the picture just taken away.
+        for (const x of [id, ...others]) byId(x);
         close();
         toast(t('Saved. It shows everywhere now, and in Steam the next time you add it.'));
         render(true);
@@ -491,7 +492,7 @@
         case 'lb-about': return lbAbout();
         case 'key-save': { const v = ($('#cz-key', box) || {}).value || ''; if (!v.trim()) return; await saveUi({ sgdb_key: v.trim() }); return sgdb(spec); }
         case 'reset': {
-          const had = (S.library[id] || (S.arts || {})[id] || {})[spec.k + '_file'];
+          const had = ownPics(id)[spec.k + '_file'];
           if (had) ed[spec.k] = Object.assign(ed[spec.k] || {}, { reset: true, changed: false });
           else delete ed[spec.k];
           return show(spec.k);

@@ -82,8 +82,8 @@ function load(arts = {}, library = {}) {
   assert.ok(start >= 0 && end > start);
   const zel = { id: 'zelda', title: 'zelda', name: 'Zelda Recomp', grid: 'game-grid', project_grid: 'proj-grid' };
   const S = { settings: { ui: {} }, arts, library };
-  const f = new Function('S', 'verGroup', 'index', `${app.slice(start, end)} return { applyCover };`);
-  return Object.assign(f(S, () => null, () => ({ ids: new Map([[zel.id, zel]]) })), { zel, S });
+  const f = new Function('S', 'verGroup', 'index', 'artId', 'isPackPage', `${app.slice(start, end)} return { applyCover };`);
+  return Object.assign(f(S, () => null, () => ({ ids: new Map([[zel.id, zel]]) }), (id) => id, () => false), { zel, S });
 }
 
 test('The player\'s own Grid picture shows on the game\'s wide tiles', () => {
