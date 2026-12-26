@@ -5363,9 +5363,26 @@ fn takes_turn(p: &profile::Profile, g: &Installed) -> bool {
     if builds(p) {
         return true;
     }
-    let handled = p.inputs.iter().filter(|i| i.picked() && !(i.dumps.is_empty() && i.destination.is_empty() && i.into.is_empty()));
-    let files = handled.filter_map(|i| inputs::picked(g, &i.id)).filter_map(|path| whole_files(&path)).flatten().collect::<Vec<_>>();
+    let main = p.main_input().map(|i| i.id.as_str());
+    let picked = p.inputs.iter().filter(|i| i.picked()).filter_map(|i| Some((i, inputs::picked(g, &i.id)?)));
+    let files = picked.flat_map(|(i, path)| handled(i, &path, main == Some(i.id.as_str()))).collect::<Vec<_>>();
     whole_size(&files) >= inputs::LINK_AT_LEAST
+}
+
+/// The files of one pick that a setup reads whole or puts in the game's folder. Play puts the main
+/// copy in its `into`, not the setup.
+fn handled(i: &inputs::Input, path: &Path, main: bool) -> Vec<PathBuf> {
+    let placed = !i.into.trim().is_empty() && !main;
+    if path.is_dir() {
+        // Never read whole, and only `into` takes one: the files right in it are put there, a
+        // folder in it is only linked.
+        let inside = if placed { std::fs::read_dir(path).ok() } else { None };
+        return inside.into_iter().flatten().flatten().map(|e| e.path()).filter(|f| f.is_file()).collect();
+    }
+    if i.dumps.is_empty() && i.destination.is_empty() && !placed {
+        return vec![];
+    }
+    whole_files(path).unwrap_or_default()
 }
 
 /// A setup is going for `id`. For a recomp's id that counts a run kept under one of its games'

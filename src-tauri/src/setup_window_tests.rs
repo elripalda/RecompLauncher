@@ -394,9 +394,48 @@ fn a_setup_that_reads_a_disc_whole_takes_its_turn() {
 
 #[test]
 fn a_setup_that_puts_a_disc_in_the_games_folder_takes_its_turn() {
-    let placed = |copy| waits("turn-placed", serde_json::json!({ "format": 1, "inputs": [copy] }), inputs::LINK_AT_LEAST);
-    assert!(placed(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "destination": "assets/game.iso" })));
-    assert!(placed(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "into": "assets" })));
+    let first = serde_json::json!({ "id": "disc1", "label": "Disc 1", "role": "disc", "formats": [{ "type": "file" }] });
+    let placed = |copy| waits("turn-placed", serde_json::json!({ "format": 1, "inputs": [first, copy] }), inputs::LINK_AT_LEAST);
+    assert!(placed(serde_json::json!({ "id": "game", "label": "Disc 2", "role": "disc", "formats": [{ "type": "file" }], "destination": "assets/disc2.iso" })));
+    assert!(placed(serde_json::json!({ "id": "game", "label": "Disc 2", "role": "disc", "formats": [{ "type": "file" }], "into": "assets" })));
+}
+
+/// Play puts the main copy in its `into`, so its setup only writes settings.
+#[test]
+fn a_setup_that_leaves_the_disc_to_play_doesnt_wait_for_a_build() {
+    let copy = serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "into": "assets" });
+    assert!(!waits("turn-play-places", serde_json::json!({ "format": 1, "inputs": [copy] }), inputs::LINK_AT_LEAST));
+}
+
+/// `waits` for a game whose update is a folder, with one file of this size at this place in it.
+fn waits_with_update(id: &str, file: &str, size: u64) -> bool {
+    let f = Fixture::new(id);
+    let update = f.0.dir.join("Hopper update");
+    let file = update.join(file);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::File::create(&file).unwrap().set_len(size).unwrap();
+    let g = Installed { setup_inputs: [("update".to_string(), update)].into(), ..f.game(id) };
+    let p: profile::Profile = serde_json::from_value(serde_json::json!({ "format": 1, "inputs": [
+        { "id": "game", "label": "Your game", "formats": [{ "type": "folder" }] },
+        { "id": "update", "label": "Its update", "role": "update", "formats": [{ "type": "folder" }], "into": "update" }
+    ] })).unwrap();
+    takes_turn(&p, &g)
+}
+
+#[test]
+fn a_setup_that_puts_a_big_folder_in_the_games_folder_takes_its_turn() {
+    assert!(waits_with_update("turn-update", "update.pkg", inputs::LINK_AT_LEAST));
+}
+
+#[test]
+fn a_setup_that_puts_a_small_folder_in_the_games_folder_doesnt_wait_for_a_build() {
+    assert!(!waits_with_update("turn-small-update", "update.pkg", 32 << 20));
+}
+
+/// A folder in the one picked is only linked, whatever it holds.
+#[test]
+fn a_setup_that_only_links_a_folder_doesnt_wait_for_a_build() {
+    assert!(!waits_with_update("turn-linked-update", "data/update.pkg", inputs::LINK_AT_LEAST));
 }
 
 #[test]
