@@ -9331,6 +9331,8 @@ async function addLibrary() {
 // pick, checked and added like Bring Your Recomps does (where it is, or moved into the Recomp
 // Library). Its version isn't known, so the next update offers itself.
 async function haveIt(id) {
+  // One game of a recomp with several: the folder holds the whole recomp, so that's what is added.
+  id = parentId(id);
   const a = byId(id);
   if (!a || S.library[id]) return;
   const p = await pickFile({ title: tf('The folder {name} is in', { name: a.name }), directory: true }).catch(fail);
