@@ -1951,6 +1951,7 @@
  "Faster": "高速",
  "Safer": "安全",
  "Play Both": "両方プレイ",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "グラフィックドライバーの中でクラッシュしました。NVIDIA、AMD または Intel のグラフィックドライバーを更新してください。それでも起きる場合は、ゲーム自体が原因かもしれないので、開発者に知らせる必要があります。",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "MOD（{mod}）の中でクラッシュしました。ゲーム本体の問題ではありません。その MOD をオフにするかアップデートしてから、もう一度プレイしてください。",
  "Graphics Mode changes the next time the launcher opens.": "グラフィックモードは次にランチャーを開いたときに切り替わります。",
  "Ready to Play": "すぐにプレイ",

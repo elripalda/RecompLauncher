@@ -1951,6 +1951,7 @@
  "Faster": "أسرع",
  "Safer": "أكثر أمانًا",
  "Play Both": "العب كلتيهما",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "تعطّلت اللعبة داخل تعريف الرسومات. حدّث تعريف الرسومات من NVIDIA أو AMD أو Intel؛ وإذا استمر ذلك، فقد تكون اللعبة نفسها هي السبب، ويجب إبلاغ مطورها.",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "تعطّلت اللعبة داخل تعديل ({mod})، وليس في اللعبة نفسها. أوقف هذا التعديل أو حدّثه، ثم العب مجددًا.",
  "Graphics Mode changes the next time the launcher opens.": "يتغيّر وضع الرسومات في المرة القادمة التي يُفتح فيها المشغّل.",
  "Ready to Play": "جاهزة للعب",

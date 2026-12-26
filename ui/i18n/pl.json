@@ -1951,6 +1951,7 @@
  "Faster": "Szybszy",
  "Safer": "Bezpieczniejszy",
  "Play Both": "Graj w obie",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "Awaria nastąpiła w sterowniku grafiki. Zaktualizuj sterownik grafiki NVIDIA, AMD lub Intel; jeśli to się powtarza, przyczyną może być sama gra i jej twórca powinien o tym wiedzieć.",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "Awaria nastąpiła w modzie ({mod}), a nie w samej grze. Wyłącz ten mod albo go zaktualizuj i zagraj ponownie.",
  "Graphics Mode changes the next time the launcher opens.": "Tryb grafiki zmieni się przy następnym uruchomieniu launchera.",
  "Ready to Play": "Gotowe do gry",
