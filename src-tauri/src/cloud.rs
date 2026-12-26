@@ -1645,8 +1645,9 @@ const SILENT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The site's answer about a game's saves, waited for as long as whoever asks can wait. None: not
 /// in time. `silent`: how long Play waits when the site hasn't been answering, else None.
-/// `saves_here`: whether this PC has saves of the game. With none, the cloud's may be the only one,
-/// so Play waits as long as for any other answer: starting over could send the new save up over it.
+/// `saves_here`: whether this PC has saves of the game (`has_saves`). If not, the cloud's may be the
+/// only one, so Play waits as long as for any other answer: starting over could send the new save
+/// up over it.
 async fn waited_for<T: Send + 'static>(
     how: &Check,
     silent: Option<std::time::Duration>,
@@ -1671,6 +1672,15 @@ async fn waited_for<T: Send + 'static>(
         }
         _ => Some(ask.await),
     }
+}
+
+/// Whether this PC surely has saves of the game now. Behind a save door that isn't known: what's
+/// here is the launcher's copy from the last look, and the game's storage may be cleared since. The
+/// copy isn't brought up to date for this: when the site answers meanwhile, `reach` does that, and
+/// two at once would write the same files.
+fn has_saves(spots: &[Spot], g: &Installed) -> bool {
+    let behind_a_door = spots.iter().any(|s| crate::door::is_door(&s.template));
+    !behind_a_door && !saves::collect(spots, g).is_empty()
 }
 
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
@@ -1887,7 +1897,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     };
     let saves_here = async {
         let (spots, g) = (spots_of(&st, &id, &g), g.clone());
-        blocking(move || !saves::collect(&spots, &g).is_empty()).await.unwrap_or(false)
+        blocking(move || has_saves(&spots, &g)).await.unwrap_or(false)
     };
     let silent = crate::net::silent().then_some(SILENT_WAIT);
     let Some(listed) = waited_for(&how, silent, ask, saves_here).await else {
@@ -4179,6 +4189,35 @@ mod silent_site_tests {
         let by = Instant::now() + LONG;
         let looked: Option<()> = waited_for(&Check::Clean(by), Some(MOMENT), ask, async { true }).await;
         assert!(looked.is_none());
+    }
+
+    /// A game with one save file in the only place it keeps saves.
+    fn game_with_a_save(name: &str, place: &str) -> (Installed, Vec<Spot>) {
+        let path = std::env::temp_dir().join(format!("rl-silent-site-{name}-{}", std::process::id()));
+        let g = Installed { id: "g".into(), path, ..Default::default() };
+        let spots = vec![Spot { template: place.into(), from: "developer" }];
+        let folder = saves::resolve_for(place, &g);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("slot.sav"), "a save").unwrap();
+        (g, spots)
+    }
+
+    #[test]
+    fn saves_in_a_folder_count_as_here() {
+        let (g, spots) = game_with_a_save("folder", "{install}/save");
+        let here = has_saves(&spots, &g);
+        std::fs::remove_dir_all(&g.path).unwrap();
+        assert!(here);
+    }
+
+    #[test]
+    fn an_old_copy_of_saves_behind_a_door_doesnt_count_as_here() {
+        let (g, spots) = game_with_a_save("door", "{door}/0");
+        let copied = saves::collect(&spots, &g).len();
+        let here = has_saves(&spots, &g);
+        std::fs::remove_dir_all(&g.path).unwrap();
+        assert_eq!(copied, 1);
+        assert!(!here);
     }
 }
 
