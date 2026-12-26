@@ -23,13 +23,15 @@ const MOST_PICS: usize = 30;
 const MOST_HITS: usize = 12;
 
 /// LaunchBox's picture folders for each kind Customize frames, best first. An icon is cut from
-/// the box art or the logo in Customize's frame, since LaunchBox keeps no square icons by default.
+/// the box art or the logo in Customize's frame, since LaunchBox keeps no square icons by default;
+/// a Grid picture from Steam's banner, else framed from the background.
 fn folders_for(kind: &str) -> &'static [&'static str] {
     match kind {
         "cover" => &["Box - Front", "Box - Front - Reconstructed", "Fanart - Box - Front", "Box - 3D"],
         "hero" => &["Fanart - Background", "Screenshot - Game Title", "Screenshot - Gameplay"],
         "logo" => &["Clear Logo"],
         "icon" => &["Square", "Icon", "Box - Front", "Clear Logo"],
+        "grid" => &["Steam Banner", "Fanart - Background"],
         _ => &[],
     }
 }
