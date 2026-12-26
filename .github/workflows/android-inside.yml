@@ -29,7 +29,6 @@ jobs:
       matrix:
         include:
           - { game: supertuxkart, repo: supertuxkart/stk-code, tag: "1.5", file: "SuperTuxKart-*.apk", pkg: org.supertuxkart.stk, wait: 120, api: 36 }
-          - { game: supertuxkart, repo: supertuxkart/stk-code, tag: "1.5", file: "SuperTuxKart-*.apk", pkg: org.supertuxkart.stk, wait: 120, api: 34 }
           - { game: fzero, repo: RetroPortingToolKit/F-ZeroForever, tag: "v2.1.0", file: "F-Zero-Forever-*-android.apk", pkg: org.retroporting.fzero, wait: 45, api: 34 }
     steps:
       - uses: actions/checkout@v6

@@ -12,7 +12,8 @@ shot() {
   a exec-out screencap -p > s.png; convert s.png -resize 720x -quality 55 s.jpg
   echo "=====SHOT $1 BEGIN====="; base64 -w0 s.jpg; echo; echo "=====SHOT $1 END====="
 }
-command -v convert >/dev/null || sudo apt-get install -y -q imagemagick >/dev/null
+command -v convert >/dev/null || { sudo apt-get update -q >/dev/null; sudo apt-get install -y -q imagemagick >/dev/null; }
+command -v convert >/dev/null || { echo "RESULT setup: no screenshot tool"; exit 1; }
 a install -r "$(find src-tauri/gen/android/app/build/outputs/apk -name '*x86_64*.apk' | head -1)"
 a shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -v time > logcat.txt 2>&1 &
@@ -50,6 +51,6 @@ sleep 6
 js "!!S.library['$id']"
 [ -z "$(pid $app:game)" ] && say uninstall "the game is closed" || { say uninstall "THE GAME IS STILL OPEN"; bad=1; }
 echo "=====LOG BEGIN====="
-grep -E "RLInside|AndroidRuntime|FATAL|RustStdout|avc: denied" logcat.txt | cut -c1-260 | tail -250
+grep -v NameNotFoundException logcat.txt | grep -E "RLInside|AndroidRuntime|FATAL|RustStdout|avc: denied" | cut -c1-260 | tail -250
 echo "=====LOG END====="
 exit $bad

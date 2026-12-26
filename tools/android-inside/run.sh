@@ -5,7 +5,8 @@ set -u
 game=$1 pkg=$2 wait=${3:-60}
 app=com.recomplauncher.insidetest
 a() { timeout 120 adb "$@"; }
-command -v convert >/dev/null || sudo apt-get install -y -q imagemagick >/dev/null
+command -v convert >/dev/null || { sudo apt-get update -q >/dev/null; sudo apt-get install -y -q imagemagick >/dev/null; }
+command -v convert >/dev/null || { echo "RESULT setup: no screenshot tool"; exit 1; }
 a root >/dev/null; sleep 5; a wait-for-device
 a install -r tools/android-inside/app/build/outputs/apk/debug/app-debug.apk
 a shell settings put secure immersive_mode_confirmations confirmed
@@ -41,16 +42,18 @@ for round in 1 2; do
   [ -n "$l" ] && say "round $round launcher process" "running ($l)" || { say "round $round launcher process" GONE; bad=1; }
   say "round $round in front" "$top"
   say "round $round game memory" "$(a shell dumpsys meminfo $app:game | grep -m1 'TOTAL PSS' | tr -d '\r')"
+  # The game's own way out: Back, twice. Said, not judged, as some games ask first.
+  [ "$round" = 2 ] && { a shell input keyevent BACK; sleep 4; shot "2-back"; a shell input keyevent BACK; sleep 5; shot "2-back-again"; say "after Back" "game: $(pid $app:game), launcher: $(pid $app)"; g=$(pid $app:game); }
   # Android's own "force this process to stop" stands in for a crash: the launcher has to survive it.
-  a shell "kill -9 $g"; sleep 6
+  [ -n "$g" ] && a shell "kill -9 $g"; sleep 6
   [ "$(pid $app)" = "$l" ] && say "round $round launcher after the game was killed" "still running" || { say "round $round launcher after the game was killed" GONE; bad=1; }
   shot "$round-after"
 done
 echo "=====FILES====="
 a shell "cd /data/data/$app/files/inside/$pkg; ls -l; ls -l lib; find data -type f | head -40"
-a shell "find /sdcard/Android/data/$app/files/inside -maxdepth 6 | head -40"
+a shell "find /sdcard/Android/data/$app/files/inside -path '*/data/*' -prune -o -type f -print | head -40"
 a shell "ls /data/data/$app/shared_prefs"
 echo "=====LOG BEGIN====="
-grep -E "RLInside|AndroidRuntime|FATAL|DEBUG  |SDL|hiddenapi|avc: denied|$app" logcat.txt | grep -v 'ViewRootImpl\|InputDispatcher' | cut -c1-260 | tail -350
+grep -v NameNotFoundException logcat.txt | grep -E "RLInside|AndroidRuntime|FATAL|DEBUG  |SDL|hiddenapi|avc: denied|$app" | grep -v 'ViewRootImpl\|InputDispatcher' | cut -c1-260 | tail -350
 echo "=====LOG END====="
 exit $bad
