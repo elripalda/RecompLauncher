@@ -309,6 +309,12 @@ const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5];
 // TEXT_SIZE_DEFAULT in lib.rs). A size someone picked, 100% too, is kept.
 const uiScaleDefault = () => (S.os === 'android' || S.os === 'ios' ? 1 : 1.1);
 const uiScale = () => { const v = Number(((S.settings && S.settings.ui) || {}).ui_scale); return UI_SCALES.includes(v) ? v : uiScaleDefault(); };
+// A Mac draws its window buttons itself, at one size whatever Text Size is: the page is told the zoom
+// it's shown at, so what sits beside them stays lined up (app.css, body.mac). 0.93 is TEXT_SIZE_BASE
+// in lib.rs.
+function paintMacZoom() {
+  if (S.os === 'macos') document.body.style.setProperty('--zoom', uiScale() * 0.93);
+}
 async function setUiScale(v) {
   if (!UI_SCALES.includes(v)) return;
   try { await invoke('set_ui_scale', { scale: v }); } catch (e) { return fail(e); }
@@ -7530,6 +7536,7 @@ function renderSide() {
   { const pill = $('#upd-pill'); if (pill) pill.hidden = !S.launcherUpd; }
   if (window.achSide) window.achSide();
   paintTheme();
+  paintMacZoom();
   document.body.classList.toggle('nonames', !!ui.hide_names);
   document.body.classList.toggle('no-tv-btn', !!ui.hide_tv_btn);
   { const wm = $('#brand .wm'); const want = ui.theme === 'light' ? 'img/wordmark-dark.svg' : 'img/wordmark.svg'; if (wm && wm.getAttribute('src') !== want) wm.setAttribute('src', want); }
@@ -12964,7 +12971,7 @@ document.addEventListener('mousemove', (e) => {
 // A game or another app took over: coming back, a lit Play that A ignores would look broken.
 window.addEventListener('blur', padRest);
 
-// The window has no system title bar, so these are its buttons.
+// The window has no system title bar, so these are its buttons. A Mac has its own (app.css hides these).
 const W = T.window.getCurrentWindow();
 $('#w-min').addEventListener('click', () => W.minimize());
 $('#w-max').addEventListener('click', () => W.toggleMaximize());
