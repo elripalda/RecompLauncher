@@ -337,8 +337,8 @@
       root.classList.add('tv-cover', 'out');
       await wait(still() ? 0 : 220);
       sheetGone();
-      TV.on = false;
       TV.booting = false;
+      TV.on = false;
       unwatchNav();
       root.innerHTML = '';
       document.body.classList.remove('tv-on');
@@ -357,8 +357,8 @@
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
     sheetGone();
-    TV.on = false;
     TV.booting = false;
+    TV.on = false;
     unwatchNav();
     root.innerHTML = '';
     document.body.classList.remove('tv-on');
