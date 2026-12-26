@@ -4718,7 +4718,9 @@ async function closeSetup(quiet) {
     return;
   }
   suDrive.stop(); suTickStop();
+  // A plain copy ends with its window, also while it's still working out where it goes (setupConvert).
   if (SU.stage === 'convert') invoke('convert_cancel').catch(() => {});
+  SU.job = null;
   const closingId = SU.id;
   const closingStage = SU.stage;
   SU.el.remove();
@@ -4791,7 +4793,7 @@ async function suAct(b) {
     // Back to the steps with everything as picked: what stopped it wasn't the copy.
     case 'retry': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { busy: false }); return suDraw();
     case 'anyway': return suBegin(SU.path, true);
-    case 'convert': return suConvert();
+    case 'convert': return setupConvert(SU, suDraw, suBegin);
     case 'convert-stop': invoke('convert_cancel').catch(() => {}); return;
     case 'play': closeSetup(); return playGame(id);
     case 'settings': closeSetup(); if (S.view === 'game' && S.arg === id) return showTab('settings'); S.nextTab = 'settings'; return go('game', id);
@@ -4885,28 +4887,7 @@ document.addEventListener('change', (e) => {
   // The steps say what Set Up waits for (the Required dot, the line by the button): drawn again.
   if (SU.stage === 'steps') ssDraw();
 });
-// A compressed image (RVZ, CHD, CSO…) for a recomp that reads plain files: the launcher makes the
-// plain copy beside it, then sets the game up with that. The player's own file stays as it is.
-async function suConvert() {
-  const src = SU.path, id = SU.id;
-  if (!src) return;
-  let plan = null;
-  try { plan = await invoke('convert_plan', { path: src }); } catch (e) { setupFailed(SU, e); return suDraw(); }
-  if (plan.exists) return suBegin(plan.dest);
-  Object.assign(SU, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
-  suDraw();
-  try {
-    const out = await invoke('convert_copy', { path: src });
-    if (SU.id !== id || !SU.el) return;
-    toast(t('The plain copy is ready. Setting the game up with it.'));
-    return suBegin(out);
-  } catch (e) {
-    if (SU.id !== id || !SU.el) return;
-    const msg = String(e && e.message ? e.message : e);
-    if (/^Stopped\.?$/.test(msg)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
-    setupFailed(SU, e); suDraw();
-  }
-}
+// How far the plain copy is (setupConvert), for its bar and the line under it.
 T.event.listen('convert', ({ payload: p }) => {
   if (!SU.el || SU.stage !== 'convert' || !SU.conv) return;
   SU.conv.done = p.done; SU.conv.total = p.total || SU.conv.total;
@@ -5212,6 +5193,36 @@ function setupFailed(w, e) {
   w.stage = 'error';
   w.err = String(said || '');
   w.badCopy = !!(e && e.bad_copy);
+}
+// A compressed image (RVZ, CHD, CSO…) for a recomp that reads plain files: the launcher makes the
+// plain copy beside it, then sets the game up with that. The player's own file stays as it is.
+// `w` as above; `draw` and `begin`: that window's own.
+async function setupConvert(w, draw, begin) {
+  // Pressed twice: the first press is still working out where the copy goes.
+  if (w.stage !== 'error') return;
+  const id = w.id, src = w.path, job = {};
+  w.job = job;
+  // False once the player left the window, chose something else in it or started another meanwhile.
+  const at = (stage) => w.job === job && w.id === id && w.stage === stage;
+  w.stage = 'plan';
+  const plan = await invoke('convert_plan', { path: src }).catch((e) => ({ failed: e }));
+  if (!at('plan')) return;
+  if (plan.failed) { setupFailed(w, plan.failed); return draw(); }
+  // Made before: used as it is.
+  if (plan.exists) return begin(plan.dest);
+  Object.assign(w, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
+  draw();
+  try {
+    const out = await invoke('convert_copy', { path: src });
+    if (!at('convert')) return;
+    toast(t('The plain copy is ready. Setting the game up with it.'));
+    return begin(out);
+  } catch (e) {
+    if (!at('convert')) return;
+    setupFailed(w, e);
+    if (/^Stopped\.?$/.test(w.err)) Object.assign(w, { stage: 'steps', err: '' });
+    draw();
+  }
 }
 // Steps that finish quickly still show for a moment, so each one can be seen.
 function suPump() {
