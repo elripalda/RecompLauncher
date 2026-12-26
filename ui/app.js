@@ -4591,22 +4591,7 @@ async function setupModal(id) {
       err: '',
       note: '',
     });
-    const s = document.createElement('div');
-    s.className = 'scrim';
-    s.innerHTML = `<div class="modal su" role="dialog" aria-modal="true" aria-label="${esc(t('Set up a game'))}"></div>`;
-    document.body.append(s);
-    SU.el = s;
-    setupOpened(id);
-    s.addEventListener('click', (e) => {
-      if (e.target === s) return suDismiss();
-      const b = e.target.closest('[data-su]');
-      if (b) suAct(b);
-    });
-    s.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
-    });
-    suDraw();
-    return;
+    return setupWindow(id);
   }
   // A game in several editions: which one the player has comes first.
   const ed = editionsFor(id);
@@ -4621,6 +4606,11 @@ async function setupModal(id) {
   const note = S.setupNote && S.setupNote.id === id ? S.setupNote.text : '';
   Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: note }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
   S.setupNote = null;
+  setupWindow(id);
+}
+// Easy Setup's window, on the steps or on a setup that's running already: that one can end back on
+// the steps, so both take the same buttons.
+function setupWindow(id) {
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal su" role="dialog" aria-modal="true" aria-label="${esc(t('Set up a game'))}"></div>`;

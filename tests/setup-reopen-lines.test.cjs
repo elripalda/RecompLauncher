@@ -13,7 +13,8 @@ const pick = (re) => app.match(re)[0];
 
 // The real setupModal, jobSteps, suLines and verifyLine, with the window's drawing left out.
 function reopen(job) {
-  const el = { classList: { contains: () => false }, addEventListener() {}, set innerHTML(v) {} };
+  const heard = {};
+  const el = { classList: { contains: () => false }, addEventListener: (name, f) => { heard[name] = f; }, set innerHTML(v) {} };
   const c = vm.createContext({
     S: { setupJobs: { 'poko-game': job }, setup: {}, library: {} },
     document: { body: { classList: { contains: () => false }, append() {} }, createElement: () => el },
@@ -29,12 +30,14 @@ function reopen(job) {
     suDraw() {},
     toast() {},
     $: () => null,
+    heard,
   });
   const src = [
     pick(/^const SU = \{[^\n]*/m),
     pick(/^function verifyLine\([^]*?^}/m),
     pick(/^function jobSteps\([^]*?^}/m),
     pick(/^async function setupModal\(id\) \{[^]*?^}/m),
+    pick(/^function setupWindow\(id\) \{[^]*?^}/m),
     pick(/^function setupWaits\([^]*?^}/m),
     pick(/^function suLines\(\) \{[^]*?^}/m),
   ].join('\n');
@@ -149,4 +152,18 @@ test('a game of several opened again while its recomp waits for another build sa
   const c = reopen({ id: 'poko-game', step: 'queued', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
   await c.setupModal('poko-game--sub');
   assert.equal(c.suLines().sub.read, 'Waiting for the build before it');
+});
+
+// It fails, and Try Again goes back to the steps in that same window: their buttons work there too.
+test('opened again, then stopped: the steps\' buttons work', async () => {
+  const c = reopen(translating);
+  const pressed = [];
+  Object.assign(c, { ssDraw() {}, stepsAction: async (id, act, input) => { pressed.push([id, act, input]); } });
+  vm.runInContext([pick(/^async function suAct\([^]*?^}/m), pick(/^async function ssAct\([^]*?^}/m)].join('\n'), c);
+  const press = (dataset) => c.heard.click({ target: { closest: (sel) => (sel === `[data-${Object.keys(dataset)[0]}]` ? { dataset } : null) } });
+  await c.setupModal('poko-game');
+  c.SU.stage = 'error';
+  await press({ su: 'retry' });
+  await press({ ss: 'file', input: 'keys' });
+  assert.deepEqual(pressed, [['poko-game', 'file', 'keys']]);
 });
