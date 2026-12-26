@@ -5097,11 +5097,17 @@ function nextInLine() {
 }
 // The player cancelled a setup. The core sends nothing about it any more, so its last progress goes
 // here, and what waited for it goes on.
-function cancelSetup(id) {
-  invoke('setup_cancel', { id }).catch(() => {});
+async function cancelSetup(id) {
   if (S.setupJobs) delete S.setupJobs[id];
   if (S.building === id) S.building = null;
-  setTimeout(nextInLine, 0);
+  await invoke('setup_cancel', { id }).catch(() => {});
+  // A line on its way when it was pressed put the setup back, and no other would take it away.
+  if (S.setupJobs && S.setupJobs[id]) {
+    delete S.setupJobs[id];
+    render(true);
+    if (S.view === 'game') refreshGame();
+  }
+  nextInLine();
 }
 async function toggleRebuildAfterUpdate(id) {
   const on = !(S.library[id] || {}).rebuild_after_update;
