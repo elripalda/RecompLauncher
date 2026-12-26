@@ -5,7 +5,8 @@
 set -u
 # Every adb call has a time limit, so a stuck emulator ends the check instead of the whole job.
 a() { timeout 60 adb "$@"; }
-command -v convert >/dev/null || sudo apt-get install -y -q imagemagick >/dev/null
+# The machine's own package lists can name versions the mirror no longer has, so they're fetched first.
+command -v convert >/dev/null || { sudo apt-get update -q; sudo apt-get install -y -q imagemagick; } >/dev/null
 # The emulator is an x86_64 machine: its own APK (phones get the arm64 one).
 apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*x86_64*.apk' | head -1)
 [ -n "$apk" ] || apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
@@ -24,7 +25,8 @@ a shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 a shell am start -n com.recomplauncher.app/.MainActivity
 shot() {
   a exec-out screencap -p > "shot-$1.png" || return 1
-  convert "shot-$1.png" -resize 960x -quality 60 "shot-$1.jpg" || return 1
+  # Only a picture for the log: without it the app still gets its whole minute.
+  convert "shot-$1.png" -resize 960x -quality 60 "shot-$1.jpg" || { echo "::warning title=Android start::screenshot $1 couldn't be made small"; return 0; }
   echo "=====SHOT $1 BEGIN====="
   base64 -w0 "shot-$1.jpg"
   echo
