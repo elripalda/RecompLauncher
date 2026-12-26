@@ -263,7 +263,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
       CopiesProvider.offer(activity, args.text)
       invoke.resolve()
     } catch (e: Exception) {
-      invoke.reject(e.message ?: "The list couldn't be kept.")
+      invoke.reject(e.message ?: "Android couldn't answer.")
     }
   }
 
@@ -323,13 +323,13 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
                     PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This game doesn't run on this device."
                     PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space on this device."
                     PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
-                    else -> "Android couldn't install it. $msg".trim()
+                    else -> "Android couldn't install it.\n$msg".trim()
                   })
                 }
               }
             }
           } catch (e: Exception) {
-            finish { invoke.reject("Android couldn't install it: ${e.message}") }
+            finish { invoke.reject("Android couldn't install it.\n${e.message}") }
           }
         }
       }
@@ -347,7 +347,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
       session.commit(pending.intentSender)
       session.close()
     } catch (e: Exception) {
-      invoke.reject("Android couldn't install it: ${e.message}")
+      invoke.reject("Android couldn't install it.\n${e.message}")
     }
   }
 
@@ -358,7 +358,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(OpenArgs::class.java)
     val i = pm.getLaunchIntentForPackage(args.pkg) ?: pm.getLeanbackLaunchIntentForPackage(args.pkg)
     if (i == null) {
-      invoke.reject("It isn't installed on this device.")
+      invoke.reject("It isn't installed.")
       return
     }
     i.putExtra("RECOMPLAUNCHER", "1")
@@ -419,7 +419,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     offScreen(invoke) {
       val ai = try { pm.getApplicationInfo(args.pkg, 0) } catch (e: PackageManager.NameNotFoundException) { null }
       if (ai == null) {
-        invoke.reject("It isn't installed on this device.")
+        invoke.reject("It isn't installed.")
         return@offScreen
       }
       val icon = square(pm.getApplicationIcon(ai), 192)

@@ -54,6 +54,14 @@ def from_js(text, out, plural):
         out.add(unquote(m.group(2)))
 
 
+def kotlin(text, out):
+    # What an Android plugin's command answers when it can't: reject("…"), or a value given to it
+    # (-> "…", ?: "…"). Android's own words can follow on a second line: i18n.js translates the first
+    # one alone.
+    for m in re.finditer(r'(?:reject\(|-> |\?: )"([A-Z][^"{}\\$]{6,}[.?!…])(?:\\n[^"]*)?"', text):
+        out.add(m.group(1))
+
+
 class Marked(html.parser.HTMLParser):
     VOID = {'br', 'img', 'input', 'meta', 'link', 'hr', 'source'}
 
@@ -106,6 +114,10 @@ def strings():
         for field in ('name', 'blurb', 'amount_label', 'about'):
             if isinstance(k.get(field), str) and k[field]:
                 out.add(k[field])
+    for folder, _, files in os.walk(os.path.join(ROOT, 'src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java')):
+        for f in files:
+            if f.endswith('.kt'):
+                kotlin(open(os.path.join(folder, f), encoding='utf-8').read(), out)
     src = os.path.join(ROOT, 'src-tauri', 'src')
     for f in sorted(os.listdir(src)):
         if f.endswith('.rs'):
