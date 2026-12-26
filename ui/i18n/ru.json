@@ -1968,6 +1968,7 @@
  "Needs Android {version} or Newer": "Нужен Android {version} или новее",
  "Not Made for This Phone": "Не подходит для этого телефона",
  "This game needs a newer version of Android than this phone has.": "Этой игре нужна более новая версия Android, чем на этом телефоне.",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android не может прочитать это приложение. Возможно, ему нужна более новая версия Android, чем на этом телефоне, или его файл повреждён.",
  "This game isn't made for this phone's kind of processor.": "Эта игра не рассчитана на тип процессора этого телефона.",
  "Controller Test": "Проверка геймпада",
  "The last buttons you pressed, and any press that came in twice": "Последние нажатые кнопки и нажатия, пришедшие дважды",

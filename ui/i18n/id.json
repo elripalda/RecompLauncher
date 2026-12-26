@@ -1967,6 +1967,7 @@
  "Needs Android {version} or Newer": "Perlu Android {version} atau Lebih Baru",
  "Not Made for This Phone": "Tidak Dibuat untuk Ponsel Ini",
  "This game needs a newer version of Android than this phone has.": "Game ini perlu versi Android yang lebih baru dari yang ada di ponsel ini.",
+ "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.": "Android tidak bisa membaca aplikasi ini. Mungkin aplikasi ini perlu versi Android yang lebih baru dari yang ada di ponsel ini, atau filenya rusak.",
  "This game isn't made for this phone's kind of processor.": "Game ini tidak dibuat untuk jenis prosesor ponsel ini.",
  "Controller Test": "Tes Kontroler",
  "The last buttons you pressed, and any press that came in twice": "Tombol terakhir yang kamu tekan, dan tekanan yang masuk dua kali",
