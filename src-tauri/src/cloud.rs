@@ -1643,34 +1643,35 @@ async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<O
 /// miss a newer save from another PC. A site that's back answers in time on nearly every connection.
 const SILENT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// The site's answer about a game's saves, waited for as long as whoever asks can wait. None: not
-/// in time. `silent`: how long Play waits when the site hasn't been answering, else None.
-/// `saves_here`: whether this PC has saves of the game (`has_saves`). If not, the cloud's may be the
-/// only one, so Play waits as long as for any other answer: starting over could send the new save
-/// up over it.
+/// `SILENT_WAIT`, or None for a recomp with several games: Play then waits as long as ever, for the
+/// recomp and for any one of them. Its own menu can start the others too, and their saves are only
+/// looked at when the site answers about the one pressed (`pull_pack_saves`).
+fn silent_wait(st: &App, id: &str, g: &Installed) -> Option<std::time::Duration> {
+    let games = crate::games_of(st, &crate::recomp_of(st, id), g);
+    games.is_empty().then_some(SILENT_WAIT)
+}
+
+/// The site's answer about a game's saves. None: not in time. `by`: when it has to be there, if
+/// whoever asks can't wait for all of it. `silent`: how long Play waits instead when the site hasn't
+/// been answering (`silent_wait`). `saves_here`: whether this PC has saves of the game (`has_saves`).
+/// If not, the cloud's may be the only one, so Play waits as long as for any other answer: starting
+/// over could send the new save up over it.
 async fn waited_for<T: Send + 'static>(
-    how: &Check,
+    by: Option<std::time::Instant>,
     silent: Option<std::time::Duration>,
     ask: impl std::future::Future<Output = T> + Send + 'static,
     saves_here: impl std::future::Future<Output = bool>,
 ) -> Option<T> {
-    match (how, silent) {
-        // The site was just asked for the game pressed, and said nothing.
-        (Check::Clean(_), Some(_)) => None,
-        (Check::Clean(by), None) => within(Some(*by), ask).await,
-        (Check::Play, Some(wait)) => {
-            // On its own, so an answer that comes after the game started still ends Offline.
-            let answer = tokio::spawn(ask);
-            let waited_enough = async {
-                tokio::time::sleep(wait).await;
-                saves_here.await
-            };
-            tokio::select! {
-                said = answer => said.ok(),
-                true = waited_enough => None,
-            }
-        }
-        _ => Some(ask.await),
+    let Some(wait) = silent else { return within(by, ask).await };
+    // On its own, so an answer that comes after the game started still ends Offline.
+    let answer = tokio::spawn(ask);
+    let waited_enough = async {
+        tokio::time::sleep(wait).await;
+        saves_here.await
+    };
+    tokio::select! {
+        said = answer => said.ok(),
+        true = waited_enough => None,
     }
 }
 
@@ -1899,8 +1900,9 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         let (spots, g) = (spots_of(&st, &id, &g), g.clone());
         blocking(move || has_saves(&spots, &g)).await.unwrap_or(false)
     };
-    let silent = crate::net::silent().then_some(SILENT_WAIT);
-    let Some(listed) = waited_for(&how, silent, ask, saves_here).await else {
+    let hurry = how == Check::Play && crate::net::silent();
+    let silent = if hurry { silent_wait(&st, &id, &g) } else { None };
+    let Some(listed) = waited_for(clean_by, silent, ask, saves_here).await else {
         crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: the site didn't answer in time"));
         return Ok(json!({"action": "offline"}));
     };
@@ -3271,6 +3273,28 @@ mod child_retry_tests {
         ])
     }
 
+    /// How long Play of `id` waits while the site gives no answer.
+    fn short_wait(games: Value, id: &str) -> Option<std::time::Duration> {
+        let fixture = Fixture::new(games);
+        let g = game(&fixture.0, id).unwrap();
+        silent_wait(&fixture.0, id, &g)
+    }
+
+    #[test]
+    fn a_recomps_only_game_gets_the_short_wait() {
+        assert_eq!(short_wait(json!([]), "series"), Some(SILENT_WAIT));
+    }
+
+    #[test]
+    fn a_recomp_with_several_games_gets_no_short_wait() {
+        assert_eq!(short_wait(games(), "series"), None);
+    }
+
+    #[test]
+    fn one_game_of_several_gets_no_short_wait() {
+        assert_eq!(short_wait(games(), "series--first"), None);
+    }
+
     #[test]
     fn a_sync_is_refused_while_the_game_is_being_uninstalled() {
         let fixture = Fixture::new(games());
@@ -4137,7 +4161,7 @@ mod deadline_tests {
 #[cfg(test)]
 mod silent_site_tests {
     use super::*;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use tokio::sync::oneshot;
     use tokio::time::timeout;
 
@@ -4147,7 +4171,7 @@ mod silent_site_tests {
     #[tokio::test]
     async fn play_goes_on_when_the_site_stays_silent() {
         let ask = std::future::pending::<u8>();
-        let play = waited_for(&Check::Play, Some(MOMENT), ask, async { true });
+        let play = waited_for(None, Some(MOMENT), ask, async { true });
         assert_eq!(timeout(LONG, play).await, Ok(None));
     }
 
@@ -4159,7 +4183,7 @@ mod silent_site_tests {
             let _ = site.await;
             let _ = hears.send(());
         };
-        let play = waited_for(&Check::Play, Some(MOMENT), ask, async { true });
+        let play = waited_for(None, Some(MOMENT), ask, async { true });
         assert_eq!(timeout(LONG, play).await, Ok(None));
         answers.send(()).unwrap();
         assert_eq!(timeout(LONG, heard).await, Ok(Ok(())));
@@ -4171,7 +4195,7 @@ mod silent_site_tests {
             tokio::time::sleep(MOMENT).await;
             7
         };
-        assert_eq!(waited_for(&Check::Play, Some(LONG), ask, async { true }).await, Some(7));
+        assert_eq!(waited_for(None, Some(LONG), ask, async { true }).await, Some(7));
     }
 
     #[tokio::test]
@@ -4180,15 +4204,7 @@ mod silent_site_tests {
             tokio::time::sleep(MOMENT * 20).await;
             7
         };
-        assert_eq!(waited_for(&Check::Play, Some(MOMENT), ask, async { false }).await, Some(7));
-    }
-
-    #[tokio::test]
-    async fn a_packs_other_games_dont_ask_a_silent_site_again() {
-        let ask = async { panic!("asked again") };
-        let by = Instant::now() + LONG;
-        let looked: Option<()> = waited_for(&Check::Clean(by), Some(MOMENT), ask, async { true }).await;
-        assert!(looked.is_none());
+        assert_eq!(waited_for(None, Some(MOMENT), ask, async { false }).await, Some(7));
     }
 
     /// A game with one save file in the only place it keeps saves.
