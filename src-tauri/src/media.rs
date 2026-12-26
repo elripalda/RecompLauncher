@@ -47,6 +47,15 @@ fn twin(url: &str) -> Option<String> {
     Some(format!("{}/{rest}", crate::net::base()))
 }
 
+/// A background or cover in full: a photo straight in the site's /media folder. Smaller copies come
+/// from thumb.php, players' pictures and achievement icons have folders of their own, and logos and
+/// icons are see-through, which a JPEG can't be.
+fn full_size(url: &str) -> bool {
+    let path = reqwest::Url::parse(url).map(|u| u.path().to_ascii_lowercase()).unwrap_or_default();
+    let Some(name) = path.strip_prefix("/media/") else { return false };
+    !name.contains('/') && (name.ends_with(".jpg") || name.ends_with(".jpeg"))
+}
+
 /// The picture, from the cache or the web (then kept).
 pub async fn get(http: &reqwest::Client, dir: &Path, url: &str) -> Option<Vec<u8>> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
@@ -58,6 +67,11 @@ pub async fn get(http: &reqwest::Client, dir: &Path, url: &str) -> Option<Vec<u8
     }
     // A few at a time: a page of covers asked for all at once can meet the site's limit.
     static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
+    // At most half of those full-size: Home asks for every background it may show later before the
+    // covers in view, and six backgrounds at once kept the covers waiting. This place is taken
+    // first, so a background that has to wait doesn't hold one a cover could use.
+    static FULL_SIZE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let _full_size = if full_size(url) { Some(FULL_SIZE.acquire().await.ok()?) } else { None };
     let _slot = SLOTS.acquire().await.ok()?;
     // Fetched by another request while this one waited.
     if let Ok(b) = tokio::fs::read(&file).await {
@@ -168,6 +182,52 @@ mod tests {
         let got = get(http, &dir, &format!("http://localhost:{from}/a.png")).await;
         let _ = std::fs::remove_dir_all(&dir);
         (got, asked.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[test]
+    fn full_size_is_a_photo_straight_in_the_media_folder() {
+        assert!(full_size("https://recomplauncher.com/media/pc-x-hero.jpg"));
+        assert!(!full_size("https://recompstore.com/api/thumb.php?f=pc-x-cover.jpg&w=400"));
+        assert!(!full_size("https://recomplauncher.com/media/pc-x-logo.png"));
+        assert!(!full_size("https://recomplauncher.com/media/avatars/7.jpg"));
+    }
+
+    /// A site whose full-size pictures never finish; anything else comes at once. Its port.
+    fn slow_backgrounds() -> u16 {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let mut unfinished = vec![];
+            for mut s in l.incoming().flatten() {
+                let mut asked = [0u8; 1024];
+                let n = s.read(&mut asked).unwrap_or(0);
+                if asked[..n].starts_with(b"GET /media/") {
+                    unfinished.push(s);
+                    continue;
+                }
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n\x89PNG\r\n");
+            }
+        });
+        port
+    }
+
+    #[tokio::test]
+    async fn a_cover_doesnt_wait_behind_backgrounds_asked_for_before_it() {
+        let dir = std::env::temp_dir().join(format!("rl-media-covers-{}", std::process::id()));
+        let http = crate::net::client_builder().build().unwrap();
+        let site = format!("http://127.0.0.1:{}", slow_backgrounds());
+        let addresses: Vec<String> = (0..12).map(|i| format!("{site}/media/pc-{i}-hero.jpg")).collect();
+        let backgrounds = futures_util::future::join_all(addresses.iter().map(|u| get(&http, &dir, u)));
+        let cover_address = format!("{site}/api/thumb.php?f=pc-0-cover.jpg&w=400");
+        let cover = tokio::time::timeout(std::time::Duration::from_secs(10), get(&http, &dir, &cover_address));
+        let came = tokio::select! {
+            biased;
+            _ = backgrounds => None,
+            got = cover => got.ok().flatten(),
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(came.is_some());
     }
 
     #[tokio::test]
