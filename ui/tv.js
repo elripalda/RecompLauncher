@@ -1582,9 +1582,11 @@
     let text = String(start).slice(0, max), settled = false;
     const done = (v) => { if (settled) return; settled = true; res(v); };
     const show = () => {
-      const f = $('#tv-kbq', root); if (f) f.textContent = text;
-      const ph = $('#tv-kbph', root); if (ph) ph.hidden = !!text;
-      const n = $('#tv-kbn', root); if (n) n.textContent = min && text.trim().length < min ? tf('{n} more letters', { n: min - text.trim().length }) : '';
+      // A keyboard that was just closed is still on the page for a moment.
+      const kb = topSheet();
+      const f = $('#tv-kbq', kb); if (f) f.textContent = text;
+      const ph = $('#tv-kbph', kb); if (ph) ph.hidden = !!text;
+      const n = $('#tv-kbn', kb); if (n) n.textContent = min && text.trim().length < min ? tf('{n} more letters', { n: min - text.trim().length }) : '';
     };
     const type = (c) => { if (text.length < max) { text += c; show(); } };
     const del = () => { text = text.slice(0, -1); show(); };
