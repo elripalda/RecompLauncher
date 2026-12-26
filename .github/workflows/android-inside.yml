@@ -1,0 +1,70 @@
+name: Android games inside
+
+# Test branch only: tries real games' normal APKs inside the launcher's own process
+# (tools/android-inside), on an emulator. Not part of any release.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-0r8ssa]
+    paths:
+      - .github/workflows/android-inside.yml
+      - tools/android-inside/**
+      - src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/inside/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-inside-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    name: ${{ matrix.game }} (API ${{ matrix.api }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { game: supertuxkart, repo: supertuxkart/stk-code, tag: "1.5", file: "SuperTuxKart-*.apk", pkg: org.supertuxkart.stk, wait: 120, api: 36 }
+          - { game: supertuxkart, repo: supertuxkart/stk-code, tag: "1.5", file: "SuperTuxKart-*.apk", pkg: org.supertuxkart.stk, wait: 120, api: 34 }
+          - { game: fzero, repo: RetroPortingToolKit/F-ZeroForever, tag: "v2.1.0", file: "F-Zero-Forever-*-android.apk", pkg: org.retroporting.fzero, wait: 45, api: 34 }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: tools/android-inside/**/*.gradle.kts
+      - name: Build the test app
+        run: |
+          install -D .github/scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
+          chmod +x src-tauri/gen/android/gradlew
+          src-tauri/gen/android/gradlew -p tools/android-inside :app:assembleDebug --no-daemon -q
+          ls -l tools/android-inside/app/build/outputs/apk/debug
+      - name: Get the game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ matrix.tag }}" -R "${{ matrix.repo }}" -p "${{ matrix.file }}" -D game
+          mv "$(ls -S game/*.apk | head -1)" game.apk
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt2 dump badging game.apk | grep -E '^package|launchable|native-code|targetSdk'
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash tools/android-inside/run.sh game.apk ${{ matrix.pkg }} ${{ matrix.wait }}
