@@ -22,7 +22,7 @@ function box(state) {
   const src = js.slice(start, end);
   const esc = (s) => String(s);
   const f = new Function('CP', 'esc', 't', 'tf', 'ic', `${src}\nreturn copyBox;`);
-  return f(state, esc, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (k) => `[${k}]`);
+  return f(Object.assign({ checks: {} }, state), esc, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (k) => `[${k}]`);
 }
 
 test('a game with a copy found shows it, ready for its file picker', () => {
