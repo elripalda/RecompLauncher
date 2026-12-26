@@ -984,6 +984,17 @@
     if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
     return `<button type="button" class="ph-btn pri" disabled>${esc(noBuildText(a))}</button>`;
   }
+  // Why its last install or update didn't go through, under the button until it's tried again: the
+  // message that pops up is gone in seconds, and Android's own installer can be in front of it.
+  function failBox(a) {
+    const st = stateOf(a), again = { get: 'install', update: 'update' }[st];
+    if (!again && st !== 'installed') return '';
+    // A game inside a recomp installs as the whole recomp.
+    const f = S.recent.find((r) => r.id === parentId(a.id) && r.phase === 'error' && r.msg);
+    if (!f) return '';
+    const btn = again ? `<span class="ph-row"><button type="button" class="ph-btn sec sm ph-press" data-act="${again}" data-id="${esc(a.id)}">${esc(t('Try Again'))}</button></span>` : '';
+    return `<div class="ph-panel ph-note ph-copy failed" data-key="fail:${esc(a.id)}" role="alert"><span class="ib">${ic('x', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Didn\'t finish'))}</b><small dir="auto">${esc(f.msg)}</small>${btn}</span></div>`;
+  }
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;
     const stats = [
@@ -1004,6 +1015,7 @@
         <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${conMark(a) ? `<span class="ph-tag">${conMark(a)}${consoleHTML(a)}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
         ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
+        <div class="ph-copybox" data-failed="${id}">${failBox(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
@@ -2379,6 +2391,7 @@
     const s = P.subs[P.subs.length - 1];
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
+    for (const box of root.querySelectorAll('[data-failed]')) { const a = appOf(box.dataset.failed); if (a) paint(box, failBox(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
@@ -3201,6 +3214,7 @@
     const score = s ? `<span class="ph-bpscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
     return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
       <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
+      ${full ? failBox(a) : ''}
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;
   }
   function bpSide(a) {
