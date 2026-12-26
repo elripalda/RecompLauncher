@@ -35,6 +35,10 @@ function screen(which) {
   w.close = () => Object.assign(win, which === 'Big Picture' ? { id: null } : { el: null });
   w.press = () => { if (which === 'Big Picture') c.tsStep(win.id, 'run', ''); else c.ssAct({ dataset: { ss: 'run' } }); return settle(); };
   w.saving = (p) => { win.optsSaving = p; };
+  // A copy dropped on the window or found in the folders goes straight here.
+  w.begin = (copy) => { (which === 'Big Picture' ? c.tsBegin : c.suBegin)(copy); return settle(); };
+  w.options = (list) => { c.S.setup[win.id].prepare_options = list; };
+  w.stage = () => win.stage;
   w.open('a', '/games/A.iso');
   return w;
 }
@@ -73,6 +77,28 @@ for (const which of ['the desktop', 'Big Picture']) {
     await w.press();
     w.close();
     await w.checked[0]();
+    assert.deepEqual(w.started, []);
+  });
+
+  test(`${which}: closed and opened again while an option is still being saved, the old press starts nothing`, async () => {
+    const w = screen(which);
+    let saved;
+    w.saving(new Promise((done) => { saved = done; }));
+    await w.press();
+    w.close();
+    w.open('a', '/games/other.iso');
+    saved();
+    await settle();
+    for (const checked of w.checked) await checked();
+    assert.deepEqual(w.started, []);
+  });
+
+  test(`${which}: a copy dropped while a required option is off waits on the steps`, async () => {
+    const w = screen(which);
+    w.options([{ id: 'vs', required: true, on: false }]);
+    await w.begin('/games/A.iso');
+    assert.equal(w.checked.length, 0);
+    assert.equal(w.stage(), 'steps');
     assert.deepEqual(w.started, []);
   });
 

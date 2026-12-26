@@ -4679,7 +4679,8 @@ async function ssAct(b) {
   if (r === 'skip') { await closeSetup(true); return skipEasyHere(id); }
   if (r !== 'run') return ssDraw();
   const go = await stepsRun(id, ns, SU.optsSaving);
-  if (!SU.el || SU.id !== id || SU.stage !== 'steps') return;
+  // Closed meanwhile, also when it's open again for the same game: that press isn't this window's.
+  if (!SU.el || SU.named !== ns || SU.stage !== 'steps') return;
   if (!go) return ssDraw();
   if (go.ready) { SU.stage = 'ready'; SU.result = { text: go.ready }; return suDraw(); }
   if (go.kept) return suBegin('', true);
