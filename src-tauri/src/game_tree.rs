@@ -728,7 +728,9 @@ mod tests {
         let run = |folder: &str| {
             let dir = base.join(folder);
             std::fs::create_dir_all(&dir).unwrap();
-            std::fs::copy("/bin/sleep", dir.join("stand-in")).unwrap();
+            // Not copied by this process: a program another test starts meanwhile would hold the copy
+            // open for writing, and it could not be run ("Text file busy").
+            assert!(std::process::Command::new("cp").arg("/bin/sleep").arg(dir.join("stand-in")).status().unwrap().success());
             std::process::Command::new(dir.join("stand-in")).arg("600").spawn().unwrap()
         };
         let programs = [run("game"), run("game-2")];
