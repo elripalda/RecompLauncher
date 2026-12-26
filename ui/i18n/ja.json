@@ -2360,6 +2360,7 @@
  "What the game needs from your copy": "ゲームに必要な、お持ちのゲームのデータ",
  "Reading your copy": "ゲームデータを読み取っています",
  "Shaders didn't load": "シェーダーを読み込めませんでした",
+ "Top Rated by Players": "プレイヤー評価トップ",
  "Shaders aren't available for this game": "このゲームではシェーダーを使えません",
  "The game's banner. Take a screenshot while you play (F12) to see shaders on the game itself.": "ゲームのバナーです。プレイ中にスクリーンショットを撮ると（F12）、ゲーム画面でシェーダーを確認できます。",
  "the CRT shader": "CRT シェーダー",
