@@ -30,8 +30,13 @@ test("cancelling calls Android's question off, and ends it when Android says not
   const fn = kt.match(/fun cancelInstall\([^]*?\n {2}\}\n/)[0];
   assert.match(fn, /installer\.abandonSession\(a\.session\)/);
   // Never while Android still has the install.
-  assert.match(fn, /if \(installer\.getSessionInfo\(a\.session\) == null\) a\.end\(\)/);
+  assert.match(fn, /if \(installer\.getSessionInfo\(a\.session\) == null\) screen\.postDelayed\(\{ a\.end\(\) \}, 2000\)/);
   assert.match(kt, /fun calledOff\(\) = finish \{ invoke\.reject\("CANCELLED"\) \}/);
+});
+
+test("an install the player said yes to is never called off", () => {
+  assert.match(kt, /if \(now == null \|\| !saidYes\(now\)\) \{\s*try \{ installer\.abandonSession\(a\.session\) \}/);
+  assert.match(kt, /if \(!saidYes\(s\)\) try \{ installer\.abandonSession\(s\.sessionId\) \}/);
 });
 
 test("an install that ends late leaves the next one's cancel alone", () => {

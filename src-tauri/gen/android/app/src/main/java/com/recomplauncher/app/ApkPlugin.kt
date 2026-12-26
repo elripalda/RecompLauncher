@@ -284,30 +284,41 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
 
   // What the launcher gave Android and never got an answer for (it was closed meanwhile). There's
   // one install at a time (ask_turn.rs), so any that's still there is an old one: its question goes,
-  // and so does its copy of the game. Android leaves alone one it's already installing.
+  // and so does its copy of the game. One the player said yes to is left to finish.
   private fun dropLeftovers() {
     try {
       val installer = pm.packageInstaller
       for (s in installer.mySessions) {
-        try { installer.abandonSession(s.sessionId) } catch (e: Exception) { /* already gone */ }
+        if (!saidYes(s)) try { installer.abandonSession(s.sessionId) } catch (e: Exception) { /* already gone */ }
       }
     } catch (e: Exception) { /* nothing to let go of */ }
   }
+
+  // Whether the player said yes and Android is installing it. Android counts 80% when it has the
+  // whole file, stays there while it asks, and only goes on after the yes (the same from Android 8
+  // to 16). Letting go of one then would undo a yes: newer Androids stop even while they check it.
+  private fun saidYes(s: PackageInstaller.SessionInfo) = s.progress > 0.82f
 
   // The install Android is asking about: its session, and how to end it without Android's answer.
   private class Asking(val session: Int, val end: () -> Unit)
   private val asking = AtomicReference<Asking?>(null)
 
   // Calls off the question Android has open (or lost). Android answers that it was cancelled; when
-  // it says nothing and has let go of the install, it's over all the same.
+  // it says nothing and has let go of the install, it's over all the same. One the player said yes
+  // to is left to finish, and its answer is waited for.
   @Command
   fun cancelInstall(invoke: Invoke) {
     val a = asking.get()
     if (a != null) {
       val installer = pm.packageInstaller
-      try { installer.abandonSession(a.session) } catch (e: Exception) { /* already gone */ }
-      Handler(Looper.getMainLooper()).postDelayed({
-        if (installer.getSessionInfo(a.session) == null) a.end()
+      val now = installer.getSessionInfo(a.session)
+      if (now == null || !saidYes(now)) {
+        try { installer.abandonSession(a.session) } catch (e: Exception) { /* already gone */ }
+      }
+      // An answer can still be on its way when the install is gone: it gets its time to arrive first.
+      val screen = Handler(Looper.getMainLooper())
+      screen.postDelayed({
+        if (installer.getSessionInfo(a.session) == null) screen.postDelayed({ a.end() }, 2000)
       }, 2000)
     }
     invoke.resolve()
