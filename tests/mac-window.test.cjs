@@ -40,3 +40,10 @@ test('a Mac page knows the zoom the core gives the window', () => {
 test('other systems are not given one', () => {
   for (const os of ['windows', 'linux', 'android']) assert.deepEqual(zoomOn(os, 1.1), {});
 });
+test('only the drawn window buttons are hidden, not the Win tag on an achievement', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
+  assert.match(read('app.css'), /^body\.mac div\.win\{display:none\}/m);
+  assert.doesNotMatch(read('app.css'), /body\.mac \.win\{/);
+  assert.match(read('index.html'), /<div class="win">/);
+  assert.match(read('firstrun.js'), /<div class="win oob-win">/);
+});
