@@ -93,8 +93,10 @@ mod test_control;
 mod emus;
 pub mod roms;
 pub mod phone_copies;
+mod kept_apk;
 pub mod saves;
 mod scans;
+mod ask_turn;
 #[cfg(target_os = "linux")]
 mod setup_stop;
 pub mod setup_temp;
@@ -256,10 +258,11 @@ fn in_plain_folder(st: &App, id: &str) -> Res<Installed> {
 
 /// Long work that blocks (a game's one-time unpack, gigabytes) where it may be on one of the async
 /// runtime's workers: Play runs there, and so do the sync commands marked async (setup_copy,
-/// setup_inputs_run). The runtime moves its other tasks to another thread while it waits, so
-/// downloads and the window's calls keep going. Off a multi-threaded runtime (a plain thread, a
-/// test) it just runs, since block_in_place would panic on a single-threaded one.
-#[cfg(target_os = "linux")]
+/// setup_inputs_run, and Android's uninstall, which waits for the player's answer). The runtime
+/// moves its other tasks to another thread while it waits, so downloads and the window's calls
+/// keep going. Off a multi-threaded runtime (a plain thread, a test) it just runs, since
+/// block_in_place would panic on a single-threaded one.
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn block_here<T>(work: impl FnOnce() -> T) -> T {
     use tokio::runtime::{Handle, RuntimeFlavor};
     let multi = Handle::try_current().is_ok_and(|h| h.runtime_flavor() == RuntimeFlavor::MultiThread);
@@ -588,6 +591,15 @@ fn picked_by_player(tag: &str, newest: &str, fell_back: bool, store: Option<&str
     store != Some(tag)
 }
 
+/// `picked_by_player` for a game on Android (`prev`: as it was installed), where updates only ever
+/// go to the release the list names (`listed`).
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn picked_on_android(tag: &str, listed: &str, prev: Option<&Installed>) -> bool {
+    let usual = same_tag(tag, listed);
+    let have = prev.map_or(("", false), |p| (p.tag.as_str(), p.pinned));
+    picked_by_player(tag, listed, usual, Some(listed), have)
+}
+
 /// Said when the release the store let out, or the version the player picked, is gone.
 pub(crate) const NOT_AVAILABLE: &str = "This version isn't available right now. Try again later.";
 
@@ -669,7 +681,7 @@ fn release_after_404<'a>(fresh: &'a [Release], rel: &Release, only_this: bool, h
 }
 
 /// The same release name, give or take a leading "v" and letter case.
-fn same_tag(a: &str, b: &str) -> bool {
+pub(crate) fn same_tag(a: &str, b: &str) -> bool {
     let n = |s: &str| s.trim().trim_start_matches(['v', 'V']).trim_start_matches('.').to_ascii_lowercase();
     !a.trim().is_empty() && n(a) == n(b)
 }
@@ -1167,6 +1179,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         hero_file: prev.as_ref().and_then(|p| p.hero_file.clone()),
         logo_file: prev.as_ref().and_then(|p| p.logo_file.clone()),
         icon_file: prev.as_ref().and_then(|p| p.icon_file.clone()),
+        grid_file: prev.as_ref().and_then(|p| p.grid_file.clone()),
         art_edit: prev.as_ref().map(|p| p.art_edit.clone()).unwrap_or_default(),
         setup_checked: true,
         exe_rules: if picked { u8::MAX } else { install::EXE_RULES },
@@ -1361,6 +1374,13 @@ async fn shown_scores(st: State<'_, App>, force: Option<bool>) -> Res<Value> {
 #[tauri::command]
 async fn deck_scores(st: State<'_, App>, force: Option<bool>) -> Res<Value> {
     Ok(catalog::deck_scores(&catalog::play_scores(&st.http, &st.dir, force.unwrap_or(false)).await?.data))
+}
+
+/// Top Rated by Players, best first ([{id, score, n}]), from the site's scores: Home's row. Asked
+/// right after deck_scores and latest_counts, so the scores they just brought are read from disk.
+#[tauri::command]
+async fn top_rated(st: State<'_, App>) -> Res<Value> {
+    Ok(catalog::top_rated(&catalog::play_scores(&st.http, &st.dir, false).await?.data))
 }
 
 /// The RecompStore team's notes for the top of Discover (none when the site can't be reached).
@@ -1765,6 +1785,19 @@ async fn android_copies(st: State<'_, App>, look: bool) -> Res<Value> {
     }
 }
 
+/// Android, Check My Copy: whether the copy found for a game is a version its developer lists
+/// (`android::check_copy`). Never on a PC, whose Easy Setup checks the copy itself.
+#[tauri::command]
+async fn android_check_copy(st: State<'_, App>, id: String, path: String) -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return android::check_copy(&st, &id, &path).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (st, id, path);
+        Ok(Value::Null)
+    }
+}
+
 /// Android, the Saves tab: what the account keeps in cloud saves, a PC's copies too, which the
 /// phone only shows (`cloud::account_saves`). Never on a PC, whose Saves page is its own.
 #[tauri::command]
@@ -1950,7 +1983,7 @@ fn uninstall(st: State<'_, App>, id: String, delete_files: bool, keep_saves: Opt
 fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<bool>) -> Res<Value> {
     // Android uninstalls the game's app, after its own question.
     #[cfg(target_os = "android")]
-    return android::uninstall(st, &id);
+    return block_here(|| android::uninstall(st, &id));
     // Marked first, so a second call (test control, another window) can't start on the same folder.
     let Some(_uninstalling) = start_uninstalling(st, &id) else { return Err(Error::Msg(UNINSTALLING.into())) };
     // Asked once it's marked: a mod that takes its turn from now on sees the uninstall
@@ -14560,6 +14593,7 @@ pub fn run() {
             console_folders_make,
             console_folders_targets,
             console_folder_names,
+            android_check_copy,
             android_copies,
             android_cloud_saves,
             android_log,
@@ -14597,7 +14631,7 @@ pub fn run() {
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
-            desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
+            desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
@@ -14606,10 +14640,10 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
-            reset_settings, tray::tray_words, tray::quit_launcher,
+            reset_settings, top_rated, tray::tray_words, tray::quit_launcher,
             #[cfg(desktop)] closing::closing_shown, #[cfg(desktop)] closing::closing_close, #[cfg(desktop)] closing::closing_tray, unfinished::closing_work,
             ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
-            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
+            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_cloud_delete_older, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_install
         ])
         .build(tauri::generate_context!())
@@ -16501,6 +16535,33 @@ mod tests {
         assert!(!picked_by_player("v3.0.0", "nightly-681", false, Some("v3.0.0"), ("nightly-681", true)));
         assert!(!picked_by_player("v3.1.0", "v3.1.0", false, None, ("v3.0.0", false)));
         assert!(!picked_by_player("v2.9.0", "v3.0.0", true, None, ("", false)));
+    }
+
+    /// A game on a phone, on `tag`, and whether the player picked that version.
+    fn on_a_phone(tag: &str, pinned: bool) -> Installed {
+        Installed { id: "x".into(), tag: tag.into(), pinned, ..Default::default() }
+    }
+
+    #[test]
+    fn android_keeps_a_picked_version_picked_when_the_list_has_caught_up_with_it() {
+        assert!(picked_on_android("v3", "v3", Some(&on_a_phone("v3", true))));
+    }
+
+    #[test]
+    fn android_doesnt_pick_the_installed_version_again_when_the_list_moved_on() {
+        assert!(!picked_on_android("v2", "v3", Some(&on_a_phone("v2", false))));
+    }
+
+    #[test]
+    fn going_to_another_version_than_the_lists_picks_it_on_android() {
+        assert!(picked_on_android("v1", "v3", None));
+        assert!(picked_on_android("v4", "v3", Some(&on_a_phone("v3", false))));
+    }
+
+    #[test]
+    fn going_to_the_lists_version_picks_nothing_on_android() {
+        assert!(!picked_on_android("3.0", "v3.0", Some(&on_a_phone("v2", true))));
+        assert!(!picked_on_android("v3", "v3", None));
     }
 
     #[test]
