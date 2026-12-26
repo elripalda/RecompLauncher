@@ -37,6 +37,7 @@ function reopen(job) {
     pick(/^async function setupModal\(id\) \{[^]*?^}/m),
     pick(/^function setupWaits\([^]*?^}/m),
     pick(/^function suLines\(\) \{[^]*?^}/m),
+    pick(/^function setupRunOf\([^]*?^}/m),
   ].join('\n');
   vm.runInContext(`${src}\nthis.SU = SU; this.setupModal = setupModal; this.suLines = suLines;`, c);
   return c;

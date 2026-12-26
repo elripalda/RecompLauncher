@@ -1776,8 +1776,10 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
       const sj = S.setupJobs && (S.setupJobs[a.id] || S.setupJobs[parentId(a.id)]);
       if (sj) {
         const sp = setupProg(sj);
-        const canCancel = extra(`<button type="button" class="${sq}" data-act="setup-cancel" data-id="${id}" aria-label="${esc(t('Cancel Setup'))}" title="${esc(t('Cancel Setup'))}">${XS}</button>`);
-        return `<button type="button" class="prog su-prog" data-act="reopen-setup" data-id="${id}" data-su-prog="${id}" title="${esc(t('Show its setup'))}"><div class="track${sp.pct ? '' : ' busy'}"><i style="width:${sp.pct}%"></i></div><div class="lbl"><span>${esc(sp.label)}</span><span>${sp.pct ? sp.pct + '%' : ''}</span></div></button>` + canCancel + more;
+        // The whole pack's setup shows on its games' pages too, and is the one Cancel stops.
+        const run = esc(S.setupJobs[a.id] ? a.id : parentId(a.id));
+        const canCancel = extra(`<button type="button" class="${sq}" data-act="setup-cancel" data-id="${run}" aria-label="${esc(t('Cancel Setup'))}" title="${esc(t('Cancel Setup'))}">${XS}</button>`);
+        return `<button type="button" class="prog su-prog" data-act="reopen-setup" data-id="${run}" data-su-prog="${run}" title="${esc(t('Show its setup'))}"><div class="track${sp.pct ? '' : ' busy'}"><i style="width:${sp.pct}%"></i></div><div class="lbl"><span>${esc(sp.label)}</span><span>${sp.pct ? sp.pct + '%' : ''}</span></div></button>` + canCancel + more;
       }
       return `<button type="button" class="btn ${size}" disabled>${esc(t('Its setup is open'))}</button>` + more;
     }
@@ -4564,6 +4566,7 @@ async function pickEdition(id, ed, gid) {
   setupModal(next);
 }
 async function setupModal(id) {
+  id = setupRunOf(id);
   if (document.body.classList.contains('tv-on') && window.tvSetup) { S.setupNote = null; return window.tvSetup(id); }
   if (SU.el && SU.id === id) {
     const f = $('.pick, .found .btn, .su-x', SU.el);
@@ -5104,6 +5107,8 @@ async function toggleRebuildAfterUpdate(id) {
 const SU_ORDER = ['read', 'verify', 'extras', 'setup', 'done'];
 async function onSetupFinished(id, watching) {
   forgetSetup(id);
+  // A pack's whole setup was its games' too.
+  Object.keys(S.setup).filter((x) => parentId(x) === id).forEach(forgetSetup);
   await loadSetup(id);
   const a = byId(id) || { name: (S.library[id] || {}).name || id };
   const curSaved = saved();
@@ -6579,6 +6584,12 @@ function setupWaits(id) {
   const jobs = S.setupJobs || {};
   const job = jobs[id] || jobs[parentId(id)] || {};
   return job.step === 'queued';
+}
+// The id the setup that's on for a game goes by: its own, or its recomp's while the whole pack is set
+// up. Its window, its progress and its Cancel go by that one, also from the page of one of its games.
+function setupRunOf(id) {
+  const jobs = S.setupJobs || {}, rid = parentId(id);
+  return !jobs[id] && jobs[rid] ? rid : id;
 }
 // The build's row on Downloads, the desktop's and Big Picture's both (one may be drawn but hidden).
 function paintBuildRow(id) {
@@ -9111,7 +9122,7 @@ const changeEditionOk = (id) => { const ed = editionsFor(id); return !!ed && !!s
 function gameMenu(id) {
   const g = S.library[id], x = byId(id), st = x ? status(x) : g ? 'installed' : 'get';
   const first = st === 'running' ? { act: 'stop', id, label: t('Close game'), icon: 'stop' }
-    : st === 'settingup' ? { act: 'setup-cancel', id, label: t('Cancel Setup'), icon: 'stop' }
+    : st === 'settingup' ? { act: 'setup-cancel', id: setupRunOf(id), label: t('Cancel Setup'), icon: 'stop' }
     : g ? null
       : st === 'get' ? (isSaved(id) ? { act: 'install', id, label: x && turnkey(x) ? t('Easy Setup') : t('Install'), icon: x && turnkey(x) ? 'disc' : 'down' } : { act: 'addlib', id, label: t('Add to Library'), icon: 'plus' }) : null;
   const pinned = pins().includes(id);
