@@ -418,13 +418,19 @@ pub fn ask_files_access() -> Res<Value> {
     call("askFilesAccess", json!({}))
 }
 
-/// Android's own Uninstall question. The game leaves the Library now; if the player said no, the
-/// next look at what's installed (`sync`) puts it back.
+/// Said when a game is still there after Android's Uninstall question: the player said no.
+const STILL_INSTALLED: &str = "It's still installed, so nothing changed.";
+
+/// Android's own Uninstall question. The game leaves the Library once it's gone: taken out before
+/// the answer, a no gave it back without the player's choices for it.
 pub fn uninstall(st: &App, id: &str) -> Res<Value> {
     // An app the player added themselves only leaves the Library: it was on the phone before.
     if !id.starts_with(OWN) {
         let pkg = package_of(st, id)?;
-        call::<Value>("uninstall", json!({ "pkg": pkg }))?;
+        call::<Value>("uninstall", json!({ "pkg": pkg })).map_err(|e| match e {
+            Error::Cancelled => Error::Msg(STILL_INSTALLED.into()),
+            e => e,
+        })?;
     }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
         remove_folder(&g.path);
@@ -461,7 +467,7 @@ pub fn sync(st: &App) -> bool {
         let here = on_device.contains_key(pkg);
         let listed = l.installed.contains_key(id);
         if here && !listed {
-            // Installed outside the launcher (or an uninstall the player said no to).
+            // Installed outside the launcher.
             let folder = lib_dir.join(library::folder_name(id));
             let _ = std::fs::create_dir_all(&folder);
             let current = on_device.get(pkg).copied().unwrap_or(0) >= e.get("android_version_code").and_then(Value::as_i64).unwrap_or(i64::MAX);
