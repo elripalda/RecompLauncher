@@ -69,7 +69,10 @@ test('a ternary among the values of tf() is not taken as a text', (t) => {
 function coreTexts(t, core) {
   const r = checkTree(t, '', { de: {} }, core);
   if (r.error) return t.skip(`${PY} not found`);
-  return lines(r).map((l) => l.replace(/^de: missing: ['"]|['"]$/g, ''));
+  const found = lines(r).map((l) => l.replace(/^de: missing: ['"]|['"]$/g, ''));
+  // A check that broke down prints nothing here either.
+  assert.equal(r.status, found.length ? 1 : 0, r.stderr);
+  return found;
 }
 
 test('a text of the core is looked for however the code gives it back', (t) => {
