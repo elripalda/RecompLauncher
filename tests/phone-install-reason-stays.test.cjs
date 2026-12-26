@@ -45,8 +45,8 @@ test('both phone pages have it, and it follows the install', () => {
   assert.match(phone, /\$\{full \? failBox\(a\) : ''\}/);
   // The page's own refresh, on a page that has the game's box.
   const line = phone.match(/^ {4}for \(const box of root\.querySelectorAll\('\[data-failed\]'\)\).*$/m)[0];
+  const b = { dataset: { failed: 'game' }, html: '' };
   const shown = (st, recent) => {
-    const b = { dataset: { failed: 'game' }, html: '' };
     const c = vm.createContext({ S: { recent }, stateOf: () => st, t: (s) => s, esc: String, ic: () => '', parentId, appOf: (id) => ({ id }), paint: (el, h) => { el.html = h; }, root: { querySelectorAll: () => [b] } });
     vm.runInContext(`${src}\n${line}`, c);
     return b.html;
