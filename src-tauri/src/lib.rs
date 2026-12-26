@@ -11060,14 +11060,15 @@ pub(crate) fn programs_running_in(dir: &Path) -> Vec<(u32, String)> {
 pub(crate) fn programs_dir(dir: &Path) -> Option<PathBuf> {
     let listed = |d: &Path| if cfg!(windows) { d.to_path_buf() } else { still_playing::real_file(d) };
     let real = listed(dir);
-    let near_top = [dir, &real].iter().any(|d| d.components().count() < 3);
-    // A program right in the home folder would count, whatever the letter case on Windows.
-    let holds_home = dirs::home_dir().is_some_and(|h| runs_from(&listed(&h).join("program"), &real));
+    let near_top = real.components().count() < 3;
+    // With a separator at its end, the home folder is in itself too for `runs_from`.
+    let holds_home = dirs::home_dir().is_some_and(|h| runs_from(&listed(&h).join(""), &real));
     #[cfg(windows)]
     let whole_drive = false;
-    // Only through a link: a drive can also be mounted right at a game's own folder.
+    // Only through a link, anywhere on the way: a drive can also be mounted right at a game's own
+    // folder.
     #[cfg(not(windows))]
-    let whole_drive = dir.components().as_path().is_symlink() && manage::mount_point(&real).as_ref() == Some(&real);
+    let whole_drive = real != dir && manage::mount_point(&real).as_ref() == Some(&real);
     (!near_top && !holds_home && !whole_drive).then_some(real)
 }
 
@@ -16507,6 +16508,20 @@ mod tests {
         assert_eq!(programs_dir(&dirs::home_dir().unwrap()), None);
     }
 
+    #[test]
+    fn a_folder_in_the_home_folder_can_be_a_games_folder() {
+        let dir = dirs::home_dir().unwrap().join("program");
+        assert_eq!(programs_dir(&dir), Some(dir));
+    }
+
+    /// "." is as short as a link at the top (/games), which a test can't make.
+    #[cfg(unix)]
+    #[test]
+    fn a_short_path_to_a_folder_deep_down_can_be_a_games_folder() {
+        let real = std::env::current_dir().unwrap().canonicalize().unwrap();
+        assert_eq!(programs_dir(Path::new(".")), Some(real));
+    }
+
     #[cfg(unix)]
     fn programs_dir_of_a_link_to(target: &Path, name: &str) -> Option<PathBuf> {
         let base = std::env::temp_dir().join(format!("rl-programs-dir-{name}-{}", std::process::id()));
@@ -16535,6 +16550,17 @@ mod tests {
     #[test]
     fn a_link_to_a_whole_drive_is_no_games_folder() {
         assert_eq!(programs_dir_of_a_link_to(Path::new("/dev/shm"), "drive"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_whole_drive_in_a_linked_folder_is_no_games_folder() {
+        let base = std::env::temp_dir().join(format!("rl-programs-dir-drives-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        std::os::unix::fs::symlink("/dev", base.join("drives")).unwrap();
+        let dir = programs_dir(&base.join("drives/shm"));
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(dir, None);
     }
 
     #[test]
