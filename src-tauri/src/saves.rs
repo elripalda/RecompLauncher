@@ -880,6 +880,11 @@ pub struct State {
     /// The set's checksum this PC and the cloud last agreed on.
     #[serde(default)]
     pub synced_hash: String,
+    /// What `synced_hash` was, when that same save was then put back here on purpose (`put_back`):
+    /// still the save the upload after playing may go over. A field of its own, so a launcher that
+    /// doesn't know it asks which save to keep, instead of taking this PC for unchanged.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub synced_put_back: String,
     /// A copy that still has to go up (the upload failed or the PC was offline).
     #[serde(default)]
     pub pending: Option<String>,
@@ -923,6 +928,7 @@ impl State {
     /// This PC and the cloud hold the same save now: whatever was in the way is over.
     pub fn mark_synced(&mut self, hash: &str, made: u64, device: &str) {
         self.synced_hash = hash.to_string();
+        self.synced_put_back.clear();
         self.synced_at = crate::library::now();
         self.synced_made = made;
         self.synced_device = device.to_string();
@@ -933,23 +939,38 @@ impl State {
     /// A copy was put back here, one of this PC's or a cloud one. It counts as a change on this PC,
     /// so what was last synced stays as it was: the upload after playing then only goes over that
     /// save, and a newer one from another PC still makes Play ask. When the copy is the last synced
-    /// save itself, this PC would look unchanged and Play would replace it without asking, so the
-    /// sync is forgotten.
+    /// save itself, this PC would look unchanged and Play would replace it without asking, so it's
+    /// no longer the synced one, only the one the upload may go over.
     pub fn put_back(&mut self, hash: &str) {
         self.last_hash = hash.to_string();
         // The restore replaced the save that was queued. Its archive stays in local history, but a
         // retry must not send it over the player's pick.
         self.pending = None;
         if self.synced_hash == hash {
-            self.synced_hash.clear();
+            self.synced_put_back = std::mem::take(&mut self.synced_hash);
         }
+    }
+
+    /// The cloud save this PC last agreed on, put back here since or not. While it's still the
+    /// cloud's newest, nobody else has sent one and this PC's save may go over it.
+    pub fn last_agreed(&self) -> &str {
+        if self.synced_hash.is_empty() {
+            return &self.synced_put_back;
+        }
+        &self.synced_hash
+    }
+
+    /// Nothing this PC sends may go over the cloud's save until the player picks one.
+    pub fn forget_sync(&mut self) {
+        self.synced_hash.clear();
+        self.synced_put_back.clear();
     }
 
     /// Another account (or nobody signed in): nothing the note says about the cloud holds for it
     /// (what was synced, the queue, a conflict, a problem). What this PC knows about its own
     /// saves stays, so changes to them are still noticed.
     pub fn forget_cloud(&mut self) {
-        self.synced_hash.clear();
+        self.forget_sync();
         self.pending = None;
         self.synced_at = 0;
         self.synced_made = 0;
@@ -959,12 +980,13 @@ impl State {
     }
 
     fn knows_cloud(&self) -> bool {
-        let synced = !self.synced_hash.is_empty() || self.synced_at != 0 || self.synced_made != 0 || !self.synced_device.is_empty();
+        let synced = !self.last_agreed().is_empty() || self.synced_at != 0 || self.synced_made != 0 || !self.synced_device.is_empty();
         synced || self.pending.is_some() || self.conflict.is_some() || self.problem.is_some()
     }
 
     fn take_cloud_from(&mut self, other: &State) {
         self.synced_hash = other.synced_hash.clone();
+        self.synced_put_back = other.synced_put_back.clone();
         self.pending = other.pending.clone();
         self.synced_at = other.synced_at;
         self.synced_made = other.synced_made;
@@ -3691,6 +3713,17 @@ mod sync_state_tests {
         assert!(s.synced_at > 0);
     }
 
+    /// A launcher from before `synced_put_back` goes by `synced_hash` alone: with it left there, it
+    /// would take this PC for unchanged and put another PC's save over the one put back.
+    #[test]
+    fn an_older_launcher_does_not_read_a_save_put_back_as_synced() {
+        let mut s = State::default();
+        s.mark_synced("a", 100, "Steam Deck");
+        s.put_back("a");
+        let file = serde_json::to_value(&s).unwrap();
+        assert_eq!(file["synced_hash"], "");
+    }
+
     #[test]
     fn a_state_file_from_before_reads_with_the_new_fields_empty() {
         let s: State = serde_json::from_str(r#"{"last_hash":"a","synced_hash":"a","pending":null}"#).unwrap();
@@ -3799,6 +3832,31 @@ mod account_scope_tests {
         sign_in(&d.0, "A");
         let s = state(&d.0, "g");
         assert_eq!((s.synced_hash.as_str(), s.last_hash.as_str()), ("a-cloud", "played signed out"));
+    }
+
+    #[test]
+    fn a_synced_save_put_back_under_one_account_is_not_the_nexts() {
+        let d = AppDir::new("put-back");
+        synced_under_a(&d.0);
+        let mut s = state(&d.0, "g");
+        s.put_back("a-cloud");
+        set_state(&d.0, "g", &s);
+        assert_eq!(state(&d.0, "g").last_agreed(), "a-cloud");
+        sign_in(&d.0, "B");
+        assert_eq!(state(&d.0, "g").last_agreed(), "");
+    }
+
+    #[test]
+    fn switching_back_finds_the_synced_save_that_was_put_back() {
+        let d = AppDir::new("put-back-return");
+        synced_under_a(&d.0);
+        let mut s = state(&d.0, "g");
+        s.put_back("a-cloud");
+        set_state(&d.0, "g", &s);
+        sign_in(&d.0, "B");
+        set_state(&d.0, "g", &state(&d.0, "g"));
+        sign_in(&d.0, "A");
+        assert_eq!(state(&d.0, "g").last_agreed(), "a-cloud");
     }
 
     #[test]
