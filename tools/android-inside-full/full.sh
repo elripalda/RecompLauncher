@@ -15,6 +15,7 @@ shot() {
 command -v convert >/dev/null || { sudo apt-get update -q >/dev/null; sudo apt-get install -y -q imagemagick >/dev/null; }
 command -v convert >/dev/null || { echo "RESULT setup: no screenshot tool"; exit 1; }
 a install -r "$(find src-tauri/gen/android/app/build/outputs/apk -name '*x86_64*.apk' | head -1)"
+a shell settings put global hide_error_dialogs 1
 a shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -v time > logcat.txt 2>&1 &
 sleep 40
@@ -36,19 +37,29 @@ for i in $(seq 60); do
 done
 case "$s" in *'here\":true'*) say get "in the Library" ;; *) say get FAILED; bad=1 ;; esac
 shot got
-for round in 1 2; do
-  press play; sleep 100
-  shot "play-$round"
-  g=$(pid $app:game)
-  [ -n "$g" ] && say "play $round" "running ($g)" || { say "play $round" "NOT RUNNING"; bad=1; }
-  a shell am start -n $app/com.recomplauncher.app.MainActivity >/dev/null; sleep 6
-  shot "back-$round"
-  [ "$(pid $app)" = "$l" ] && say "launcher $round" "same one still open" || { say "launcher $round" "WAS CLOSED"; bad=1; }
-  [ "$round" = 1 ] && { press play; sleep 6; [ "$(pid $app:game)" = "$g" ] && say "play while open" "came back to the same game" || say "play while open" "started again"; a shell am start -n $app/com.recomplauncher.app.MainActivity >/dev/null; sleep 4; }
-done
+front() { a shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -oE '(MainActivity|GameActivity)' | head -1; }
+check() { [ "$2" = "$3" ] && say "$1" "ok ($2)" || { say "$1" "FAILED ($2, not $3)"; bad=1; }; }
+press play; sleep 100; shot play-1
+g=$(pid $app:game)
+check "play: the game is in front" "$(front)" GameActivity
+a shell input keyevent HOME; sleep 4
+a shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n $app/com.recomplauncher.app.MainActivity >/dev/null; sleep 6
+shot back-1
+check "the icon opens the launcher" "$(front)" MainActivity
+check "the game is still open behind it" "$(pid $app:game)" "$g"
+press play; sleep 8; shot play-again
+check "Play comes back to the game" "$(front)" GameActivity
+check "and it's the same one, not a new start" "$(pid $app:game)" "$g"
+a shell "su 0 kill -9 $g"; sleep 6; shot killed
+check "the game crashes: the launcher is in front" "$(front)" MainActivity
+check "the game crashes: the launcher never closed" "$(pid $app)" "$l"
+press play; sleep 45; shot play-2
+check "Play after a crash" "$(front)" GameActivity
+a shell am start -n $app/com.recomplauncher.app.MainActivity >/dev/null; sleep 5
 js "T.core.invoke('uninstall',{id:'$id',deleteFiles:true}).then(()=>'ok',e=>'ERR '+e)"
 sleep 6
-js "!!S.library['$id']"
+check "Uninstall takes it out of the Library" "$(js "!!S.library['$id']")" false
+check "Uninstall removes its files" "$(a shell "su 0 ls /data/data/$app/files/inside" | grep -c "$pkg")" 0
 [ -z "$(pid $app:game)" ] && say uninstall "the game is closed" || { say uninstall "THE GAME IS STILL OPEN"; bad=1; }
 echo "=====LOG BEGIN====="
 grep -v NameNotFoundException logcat.txt | grep -E "RLInside|AndroidRuntime|FATAL|RustStdout|avc: denied" | cut -c1-260 | tail -250

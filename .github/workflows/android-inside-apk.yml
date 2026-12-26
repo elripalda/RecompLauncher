@@ -1,7 +1,7 @@
 name: Android inside test app
 
 # Test branch only: the whole launcher with one game kept and run inside it, as an app of its own
-# beside the player's RecompLauncher.  (2) Started by a change to this file. Not part of any release.
+# beside the player's RecompLauncher. (3) Started by a change to this file. Not part of any release.
 
 on:
   workflow_dispatch:

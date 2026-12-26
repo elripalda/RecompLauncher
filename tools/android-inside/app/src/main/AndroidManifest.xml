@@ -14,7 +14,7 @@
             android:name="com.recomplauncher.app.inside.GameActivity"
             android:exported="false"
             android:process=":game"
-            android:taskAffinity="com.recomplauncher.app.inside"
+            android:taskAffinity="${applicationId}.game"
             android:launchMode="singleTask"
             android:hardwareAccelerated="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"

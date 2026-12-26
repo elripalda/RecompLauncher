@@ -2,6 +2,7 @@ package com.recomplauncher.app.inside;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -21,8 +22,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -84,7 +87,7 @@ public final class Inside {
     PackageInfo info = c.getPackageManager().getPackageArchiveInfo(from.getPath(), 0);
     if (info == null) throw new IOException("That file isn't an Android app.");
     String pkg = info.packageName;
-    stop(c, null);
+    stop(c);
     File dir = folder(c, pkg);
     File fresh = new File(dir, "new");
     wipe(fresh);
@@ -103,7 +106,7 @@ public final class Inside {
   }
 
   public static void uninstall(Context c, String pkg) {
-    stop(c, null);
+    stop(c);
     wipe(folder(c, pkg));
     File outside = c.getExternalFilesDir("inside");
     if (outside != null) wipe(new File(outside, pkg));
@@ -111,7 +114,9 @@ public final class Inside {
 
   /** Opens the game: the one that's already open comes back to the front, another one is closed. */
   public static void open(Activity from, String pkg, Intent extras) {
-    if (!pkg.equals(running(from))) stop(from, null);
+    // Closed a moment ago but its process not gone yet: a game never starts twice in one process.
+    boolean open = pkg.equals(running(from)) && !tasks(from).isEmpty();
+    if (!open) stop(from);
     Intent i = new Intent(from, GameActivity.class);
     if (extras != null) i.putExtras(extras);
     i.putExtra(EXTRA_PACKAGE, pkg);
@@ -145,12 +150,18 @@ public final class Inside {
     }
   }
 
-  private static void stop(Context c, String keep) {
-    ActivityManager am = c.getSystemService(ActivityManager.class);
-    for (ActivityManager.AppTask t : am.getAppTasks()) {
-      Intent i = t.getTaskInfo().baseIntent;
-      if (i.getComponent() != null && i.getComponent().getClassName().equals(GameActivity.class.getName())) t.finishAndRemoveTask();
+  private static List<ActivityManager.AppTask> tasks(Context c) {
+    List<ActivityManager.AppTask> games = new ArrayList<>();
+    for (ActivityManager.AppTask t : c.getSystemService(ActivityManager.class).getAppTasks()) {
+      ComponentName at = t.getTaskInfo().baseIntent.getComponent();
+      if (at != null && at.getClassName().equals(GameActivity.class.getName())) games.add(t);
     }
+    return games;
+  }
+
+  private static void stop(Context c) {
+    ActivityManager am = c.getSystemService(ActivityManager.class);
+    for (ActivityManager.AppTask t : tasks(c)) t.finishAndRemoveTask();
     for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
       if (p.processName.endsWith(PROCESS_END)) Process.killProcess(p.pid);
     }
