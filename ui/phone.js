@@ -1932,20 +1932,12 @@
       <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'))}</p>
       <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1" data-act="down-go" data-id="${esc(id)}" data-tag="${esc(tag)}">${esc(t('Uninstall, then install'))}</button></div>`);
   }
-  // Android's uninstall question first; once the player comes back with it gone, the older one installs.
+  // Android's uninstall question first; once the newer one is gone, the older one installs.
   async function downGo(id, tag) {
-    P.down = { id, tag, at: Date.now() };
-    try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { P.down = null; return fail(e); }
-  }
-  async function downBack() {
-    const d = P.down;
-    if (!d) return;
-    P.down = null;
-    await androidSync();
+    try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { return fail(e); }
     try { await refreshState(); } catch (e) { /* the next look */ }
-    if (S.library[d.id]) { refresh(); return toast(t('It\'s still installed, so nothing changed.')); }
-    toast(tf('Installing {v}…', { v: d.tag }));
-    await startInstall(d.id, undefined, d.tag);
+    toast(tf('Installing {v}…', { v: tag }));
+    await startInstall(id, undefined, tag);
     refresh();
   }
 
@@ -2175,7 +2167,6 @@
   window.droidInstallOk = () => invoke('android_install_allowed', { ask: false }).catch(() => true);
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden) return;
-    if (P.down) downBack();
     // Back from Android's settings or the browser during first-time setup: the step shows what changed.
     if (P.fts != null) setTimeout(ftsDraw, 300);
     if (!permWait) return;
