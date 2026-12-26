@@ -17,7 +17,8 @@
   // The core's messages with a name, a number or a size in them. They come here filled in ("Choose
   // Disc 2 before continuing."), so refill() finds the text again by the words around the {…}, and
   // fills in its translation. The first that fits counts. tools/launcher-i18n.py checks that the
-  // core still says each of them; one that isn't here shows in English.
+  // core still says each of them; one that isn't here shows in English. {why} is another message,
+  // with a translation of its own; the ones that only ever come as a {why} are at the end.
   const FILLED_IN = [
     'Choose {name} before continuing.',
     'This is Disc {disc}. This box needs Disc {box}.',
@@ -41,12 +42,45 @@
     'That\'s a different game\'s disc image (its ID is {id}).',
     'The update couldn\'t move {file}: it\'s in use, or the launcher isn\'t allowed to change it. Close the game if it\'s running and check that your antivirus isn\'t holding its folder, then try again.',
     'The update couldn\'t move {file}: the drive is full.',
+    '{site} isn\'t answering right now. Try again in a minute; the download carries on from where it got to.',
+    '{file} didn\'t download right (its checksum doesn\'t match GitHub\'s). Try again.',
+    '{site} doesn\'t have {file} anymore (error {code}).',
+    '{site} is getting too many downloads right now (error {code}). Try again in a few minutes.',
+    '{site} had a problem sending {file} (error {code}). That\'s on their side; try again in a bit.',
+    '{why} Its developer took that file down or renamed it. Try again in a few minutes, or pick another version on the game\'s page.',
+    'Couldn\'t unpack it: {why}',
+    'That\'s a compressed .{ext} image, and this recomp reads plain .iso files.',
+    'There\'s already a {file} beside it. Pick that one instead.',
+    'The plain copy needs about {size} free on that drive, and it has {free}.',
+    'The disc\'s track files (.bin) aren\'t beside that .{ext}. Keep them in the same folder, with the names it lists.',
+    'It\'s unpacked in {folder}, but the game isn\'t in it. Pick the game\'s file or folder from there.',
+    'Couldn\'t read the disc image: {why}',
+    'Unpacking it needs {size} free on that drive ({free} free).',
+    'Couldn\'t unpack the disc: {why}',
+    'The disc unpacked, but it doesn\'t have {file}. It may be a different game.',
+    'Couldn\'t put your copy of the game where it reads it: {why}',
+    'Not enough space to copy {file} ({size}) into the game\'s folder: {free} is free on that drive. Free some space, or keep your game files on the same drive as your library so they don\'t need copying.',
+    '{program} is missing. Reinstall the game, or pick its program in the game\'s settings.',
+    '{name} is already open. Close it (or wait for it to finish closing), then press Play.',
+    '{program} isn\'t built for this PC\'s processor (Exec format error). Pick the build for your system on the game\'s page, or choose another program in Troubleshoot.',
+    '{name} is still open. Close it, then uninstall it.',
+    'There\'s already a {file} in this folder.',
+    'There isn\'t enough space on that drive to extract it ({free} free).',
+    '{why} Nothing was changed: the game is as it was before the update.',
+    '{why} The update was undone: the game is as it was before it.',
+    'An earlier update of this game didn\'t finish, and its files couldn\'t be put back yet ({folder}). Restart the launcher, then try again.',
+    'Some of the old files couldn\'t be put back yet ({files}). The launcher puts them back the next time it starts; don\'t play the game until then.',
+    'The website didn\'t answer properly ({code}). Try again in a moment.',
+    'Your save for {name} is backed up on this PC. It goes to the cloud next time: {why}',
+    'That isn\'t an Xbox disc image.',
+    'That isn\'t a disc image the launcher can unpack.',
+    'The launcher can\'t unpack that kind of disc image.',
   ];
   const filledIn = FILLED_IN.map((en) => [en, new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, '(?<$1>.+?)')}$`)]);
   function refill(s) {
     for (const [en, filled] of filledIn) {
       const found = has(en) && filled.exec(s);
-      if (found) return tf(en, found.groups);
+      if (found) return tf(en, { ...found.groups, why: t(found.groups.why) });
     }
     return s;
   }

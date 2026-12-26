@@ -178,7 +178,9 @@ def not_said():
         return []
     src = os.path.join(ROOT, 'src-tauri', 'src')
     core = ''.join(open(os.path.join(src, f), encoding='utf-8').read() for f in os.listdir(src) if f.endswith('.rs'))
-    said = {re.sub(r'\{[^{}]*\}', '{}', text) for text in re.findall(r'format!\(\s*"((?:[^"\\]|\\.)*)"', core)}
+    texts = re.findall(r'(?:format!|Error::other)\(\s*"((?:[^"\\]|\\.)*)"', core)
+    # A code in front (CONVERT|…) isn't shown, and two values side by side are one in the list.
+    said = {re.sub(r'(?:\{[^{}]*\})+', '{}', re.sub(r'^[A-Z_]+\|', '', text)) for text in texts}
     return [en for en in filled_in() if re.sub(r'\{\w+\}', '{}', en) not in said]
 
 

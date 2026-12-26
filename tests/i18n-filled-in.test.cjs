@@ -38,6 +38,17 @@ test('a value is put in as it is, whatever signs it has', async () => {
   assert.equal(t('The download of a$&b (1).{x}.zip stopped. Try again.'), 'Der Download von a$&b (1).{x}.zip ist abgebrochen. Versuch es noch mal.');
 });
 
+test('a reason inside another message is said in the player\'s language too', async () => {
+  const t = await tIn('de');
+  assert.equal(t('Couldn\'t unpack the disc: The launcher can\'t unpack that kind of disc image.'), 'Die Disc konnte nicht entpackt werden: Diese Art von Disc-Image kann der Launcher nicht entpacken.');
+  assert.equal(t('The update couldn\'t move game.exe: the drive is full. Nothing was changed: the game is as it was before the update.'), 'Das Update konnte game.exe nicht verschieben: Das Laufwerk ist voll. Nichts wurde geändert: Das Spiel ist so wie vor dem Update.');
+});
+
+test('a reason the system gave stays as the system said it', async () => {
+  const t = await tIn('de');
+  assert.equal(t('Couldn\'t unpack the disc: Permission denied (os error 13)'), 'Die Disc konnte nicht entpackt werden: Permission denied (os error 13)');
+});
+
 test('a message that only looks like one of them stays as it is', async () => {
   const t = await tIn('de');
   assert.equal(t('Choose Disc 2 before continuing. Or not.'), 'Choose Disc 2 before continuing. Or not.');
@@ -72,6 +83,11 @@ function check(t, core, de) {
 test('a message the core fills in needs its translation like any other', (t) => {
   const said = check(t, 'Choose {} before continuing.', {});
   if (said != null) assert.equal(said, "de: missing: 'Choose {name} before continuing.'");
+});
+
+test('the check knows a message by its words alone, without a code in front of it', (t) => {
+  const said = check(t, 'CONVERT|Choose {}{more} before continuing.', { 'Choose {name} before continuing.': 'Wähl zuerst {name}.' });
+  if (said != null) assert.equal(said, '');
 });
 
 test('the check fails on a message the core words differently by now', (t) => {
