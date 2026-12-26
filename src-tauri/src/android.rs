@@ -162,7 +162,7 @@ fn now_ms() -> u64 {
 
 /// Installs Android finished after the launcher was closed: each game's record takes the release
 /// that was installed. Gives the games it did that for: `let_go` once the Library is saved.
-fn finish_waiting(st: &App) -> Vec<String> {
+fn finish_waiting(st: &App) -> Vec<Kept> {
     let cache = apk_cache(st);
     let waiting: Vec<Kept> = kept_apk::waiting(&cache).into_iter().filter(|k| !st.jobs.lock().unwrap().contains_key(&k.id)).collect();
     if waiting.is_empty() {
@@ -176,18 +176,18 @@ fn finish_waiting(st: &App) -> Vec<String> {
     };
     let busy = |id: &str| st.jobs.lock().unwrap().contains_key(id);
     let done = kept_apk::settle(&waiting, on_device, busy, &mut st.lib.lock().unwrap().installed);
-    for id in &done {
-        crate::trail::note(format!("Install {id} (Android): Android finished it while the launcher was closed"));
+    for k in &done {
+        crate::trail::note(format!("Install {} (Android): Android finished it while the launcher was closed", k.id));
     }
     done
 }
 
 /// The downloads of installs that are over. One started again since has the download now, and none
 /// starts while it's looked at (the jobs stay held).
-fn let_go(st: &App, done: &[String]) {
+fn let_go(st: &App, done: &[Kept]) {
     let jobs = st.jobs.lock().unwrap();
-    for id in done.iter().filter(|id| !jobs.contains_key(*id)) {
-        kept_apk::drop(&apk_cache(st), id);
+    for k in done.iter().filter(|k| !jobs.contains_key(&k.id)) {
+        kept_apk::release(&apk_cache(st), k);
     }
 }
 
@@ -288,7 +288,9 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         return Err(Error::Msg(INSTALL_CANCELLED.into()));
     }
     let _ = std::fs::remove_file(&got.file);
-    kept_apk::drop(&cache, id);
+    if r.is_err() {
+        kept_apk::drop(&cache, id);
+    }
     r?;
     // In the Library like any game: its folder holds nothing (Android keeps the app), so it's made
     // empty in the launcher's own library folder.
@@ -321,7 +323,10 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         l.put(id, rec);
         l.settings.asked_location = true;
     }
-    let _ = st.try_save();
+    // The note goes once the Library has the release: until then the next sync can still read it.
+    if st.try_save().is_ok() {
+        kept_apk::drop(&cache, id);
+    }
     st.jobs.lock().unwrap().remove(id);
     let mut p = Progress::new(id, "done", 1, 1);
     p.msg = Some("Installed by Android".into());

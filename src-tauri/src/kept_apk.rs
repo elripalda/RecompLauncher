@@ -77,6 +77,13 @@ pub fn drop(cache: &Path, id: &str) {
     let _ = std::fs::remove_file(n);
 }
 
+/// Lets go of this very download: one kept for the game since (asked again, then cancelled) stays.
+pub fn release(cache: &Path, k: &Kept) {
+    if read(&note(cache, &k.id)).as_ref() == Some(k) {
+        drop(cache, &k.id);
+    }
+}
+
 fn read(note: &Path) -> Option<Kept> {
     serde_json::from_slice(&std::fs::read(note).ok()?).ok()
 }
@@ -110,12 +117,12 @@ pub fn landed(k: &Kept, now: Option<OnDevice>) -> bool {
 /// The Library's records take what Android installed without the launcher. Gives the games that did:
 /// their downloads can go once the Library is saved. One the Library doesn't have yet waits for the
 /// next look, and one that's being installed again (`busy`) is that install's.
-pub fn settle(waiting: &[Kept], on_device: impl Fn(&str) -> Option<OnDevice>, busy: impl Fn(&str) -> bool, installed: &mut BTreeMap<String, library::Installed>) -> Vec<String> {
+pub fn settle(waiting: &[Kept], on_device: impl Fn(&str) -> Option<OnDevice>, busy: impl Fn(&str) -> bool, installed: &mut BTreeMap<String, library::Installed>) -> Vec<Kept> {
     let mut done = Vec::new();
     for k in waiting.iter().filter(|k| landed(k, on_device(&k.pkg)) && !busy(&k.id)) {
         if let Some(g) = installed.get_mut(&k.id) {
             into_record(k, g);
-            done.push(k.id.clone());
+            done.push(k.clone());
         }
     }
     done
@@ -240,11 +247,25 @@ mod tests {
         let ks: Vec<Kept> = ["done", "new", "busy", "no"].iter().map(|id| Kept { pkg: format!("org.{id}"), ..kept(&d, id) }).collect();
         let mut lib: BTreeMap<String, library::Installed> = ["done", "busy", "no"].iter().map(|id| (id.to_string(), library::Installed { tag: "v1.1".into(), ..Default::default() })).collect();
         let on_device = |pkg: &str| Some(OnDevice { version_code: 3, updated: if pkg == "org.no" { 4_000 } else { 6_000 } });
-        assert_eq!(settle(&ks, on_device, |id| id == "busy", &mut lib), ["done"]);
+        assert_eq!(settle(&ks, on_device, |id| id == "busy", &mut lib), [ks[0].clone()]);
         assert_eq!((lib["done"].tag.as_str(), lib["busy"].tag.as_str(), lib["no"].tag.as_str()), ("v1.2", "v1.1", "v1.1"));
         assert!(!lib.contains_key("new"));
         // The downloads stay until the Library is saved.
         assert!(ks.iter().all(|k| k.file.exists()));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_the_settled_download_is_released() {
+        let d = tmp("release");
+        let k = kept(&d, "game");
+        keep(&d, &k);
+        called_off(&d, "game");
+        release(&d, &k);
+        assert!(k.file.exists());
+        keep(&d, &k);
+        release(&d, &k);
+        assert!(!k.file.exists() && waiting(&d).is_empty());
         let _ = fs::remove_dir_all(&d);
     }
 

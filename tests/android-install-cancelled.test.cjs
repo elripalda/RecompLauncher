@@ -29,7 +29,9 @@ test('a cancelled install keeps its download and says how to finish', () => {
 
 test('Get again uses the kept download, and a finished install lets go of it', () => {
   assert.match(android, /let got = match kept_apk::find\(&cache, id, &asset, &tag\) \{/);
-  assert.match(android, /kept_apk::drop\(&cache, id\);\r?\n\s*r\?;/);
+  // Its file whatever Android said, and its note once the Library is saved.
+  assert.match(android, /remove_file\(&got\.file\);\r?\n\s*if r\.is_err\(\) \{\r?\n\s*kept_apk::drop\(&cache, id\);/);
+  assert.match(android, /if st\.try_save\(\)\.is_ok\(\) \{\r?\n\s*kept_apk::drop\(&cache, id\);/);
 });
 
 test('an install finished while the launcher was closed is noticed when the Library follows the device', () => {
