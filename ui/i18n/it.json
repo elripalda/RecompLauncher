@@ -2412,7 +2412,7 @@
  "Console folders made in {dir}.": "Cartelle console create in {dir}.",
  "Couldn't make {folders} in {dir}. The other console folders are there.": "Impossibile creare {folders} in {dir}. Le altre cartelle console ci sono.",
  "The launcher reads what a file is from the file itself. A folder's name only decides for a disc it can't read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2) and for arcade sets. Any part of a folder's name can say it, in any case; a Switch folder has to be named exactly.": "Il launcher riconosce un file dal file stesso. Il nome di una cartella decide solo per un disco che non riesce a leggere dentro (come un .chd), per un disco condiviso da due console (Xbox e Xbox 360, PlayStation e PlayStation 2) e per i set arcade. Qualsiasi parte del nome della cartella può indicarlo, maiuscole o minuscole; una cartella Switch deve chiamarsi esattamente così.",
- "Cartridge games are known by their file type, so their folders can have any name.": "I giochi su cartuccia si riconoscono dal tipo di file, quindi le loro cartelle possono avere qualsiasi nome.",
+ "Cartridge games are known by their file type, so their folders can have any name. Only a .bin or .rom file needs a folder named for its console.": "I giochi su cartuccia si riconoscono dal tipo di file, quindi le loro cartelle possono avere qualsiasi nome. Solo un file .bin o .rom ha bisogno di una cartella con il nome della sua console.",
  "PlayStation or PlayStation 2": "PlayStation o PlayStation 2",
  "Arcade": "Arcade",
  "Pick a folder on the drive, not the whole drive.": "Scegli una cartella dell'unità, non l'intera unità.",

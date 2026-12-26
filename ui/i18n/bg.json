@@ -457,7 +457,7 @@
  "Cancel the download": "Отмени изтеглянето",
  "Cancelled": "Отменено",
  "Cancelled.": "Отменено.",
- "Cartridge games are known by their file type, so their folders can have any name.": "Игрите на касети се разпознават по типа на файла, затова папките им могат да имат произволно име.",
+ "Cartridge games are known by their file type, so their folders can have any name. Only a .bin or .rom file needs a folder named for its console.": "Игрите на касети се разпознават по типа на файла, затова папките им могат да имат произволно име. Само файл .bin или .rom се нуждае от папка с името на конзолата си.",
  "Case Color": "Цвят на кутията",
  "Casual": "Без класиране",
  "Catalog": "Каталог",

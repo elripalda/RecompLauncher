@@ -453,7 +453,7 @@
  "Cancel the download": "Ακύρωση της λήψης",
  "Cancelled": "Ακυρώθηκε",
  "Cancelled.": "Ακυρώθηκε.",
- "Cartridge games are known by their file type, so their folders can have any name.": "Τα παιχνίδια σε κασέτα αναγνωρίζονται από τον τύπο αρχείου τους, οπότε οι φάκελοί τους μπορούν να έχουν οποιοδήποτε όνομα.",
+ "Cartridge games are known by their file type, so their folders can have any name. Only a .bin or .rom file needs a folder named for its console.": "Τα παιχνίδια σε κασέτα αναγνωρίζονται από τον τύπο αρχείου τους, οπότε οι φάκελοί τους μπορούν να έχουν οποιοδήποτε όνομα. Μόνο ένα αρχείο .bin ή .rom χρειάζεται φάκελο με το όνομα της κονσόλας του.",
  "Case Color": "Χρώμα θήκης",
  "Casual": "Χωρίς κατάταξη",
  "Catalog": "Κατάλογος",
