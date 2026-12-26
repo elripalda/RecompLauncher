@@ -1588,9 +1588,11 @@
     let text = String(start).slice(0, max), settled = false;
     const done = (v) => { if (settled) return; settled = true; res(v); };
     const show = () => {
-      const f = $('#tv-kbq', root); if (f) f.textContent = text;
-      const ph = $('#tv-kbph', root); if (ph) ph.hidden = !!text;
-      const n = $('#tv-kbn', root); if (n) n.textContent = min && text.trim().length < min ? tf('{n} more letters', { n: min - text.trim().length }) : '';
+      // A keyboard that was just closed is still on the page for a moment.
+      const kb = topSheet();
+      const f = $('#tv-kbq', kb); if (f) f.textContent = text;
+      const ph = $('#tv-kbph', kb); if (ph) ph.hidden = !!text;
+      const n = $('#tv-kbn', kb); if (n) n.textContent = min && text.trim().length < min ? tf('{n} more letters', { n: min - text.trim().length }) : '';
     };
     const type = (c) => { if (text.length < max) { text += c; show(); } };
     const del = () => { text = text.slice(0, -1); show(); };
@@ -1903,16 +1905,18 @@
       ${hints([['A', t('Open')], ['X', t('Options')], ['LB+RB', t('Sections')]])}`;
   }
   // The project's link typed with the controller (GitHub, GitLab, SourceForge, or a Forgejo or
-  // Gitea server). The desktop view also takes a note.
+  // Gitea server), then a note if the player wants one, as the desktop's form has.
   async function tvRequest() {
     sfx('select');
-    const typed = await window.tvType({ title: t('Request a Recomp'), hint: 'https://...', max: 300, keys: ':/.-_' });
+    const typed = await window.tvType({ title: t('Request a Recomp'), hint: 'https://...', max: 300, keys: ':/.-_', ok: t('Next') });
     if (!typed) return;
     const url = window.reqUrl(typed);
     const known = window.listedFor(url);
     if (known) { toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
+    const note = await window.tvType({ title: t('Note'), hint: t('Anything to add? Which game it is, or why you\'d like it (optional)'), max: 500 });
+    if (note == null) return;
     try {
-      await invoke('recomp_request', { url, note: null });
+      await invoke('recomp_request', { url, note: note || null });
       toast(t('Request sent. Thanks! It\'ll be looked at soon.'));
     } catch (e) { fail(e); }
   }
