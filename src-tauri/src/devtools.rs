@@ -514,7 +514,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
     // Level 1: start and game
     if !p.inputs.is_empty() {
         match crate::inputs::validate(p) {
-            Ok(()) => items.push(ok(format!("{} named setup inputs; multidisc hashing deferred", p.inputs.len()))),
+            Ok(()) => items.push(ok(format!("Named inputs: {}", p.inputs.iter().map(|i| i.id.as_str()).collect::<Vec<_>>().join(", ")))),
             Err(why) => items.push(err("Invalid named setup inputs", why)),
         }
     }
@@ -559,7 +559,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
             Some(c) => items.push(ok(format!("Your copy: {}", c.display()))),
             None => items.push(warn("No copy set up yet", "Use Set up from the game's page to try the setup screen with your own disc.")),
         }
-    } else {
+    } else if p.main_copy().is_none() {
         items.push(ok("No \"game\": your recomp finds the game itself"));
     }
     // Where it saves: what backups and cloud saves copy.
@@ -993,6 +993,40 @@ mod tests {
     fn an_appimages_apprun_is_no_warning() {
         let d = unpacked("apprun");
         assert!(super::inside_appimage_item("start.program", &d.join("AppRun"), &d).is_none());
+    }
+
+    /// What the Developer tab says about a file with these inputs.
+    fn said_with_inputs(inputs: Value) -> Vec<String> {
+        let d = std::env::temp_dir().join(format!("rl-devtools-inputs-{}", std::process::id()));
+        let p = super::read_profile(&serde_json::json!({ "format": 1, "inputs": inputs }), &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
+        items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect()
+    }
+    const FINDS_ITSELF: &str = "ok: No \"game\": your recomp finds the game itself";
+
+    #[test]
+    fn a_file_that_asks_for_the_game_as_an_input_isnt_said_to_find_it_itself() {
+        let game = serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file", "extensions": ["iso"] }] });
+        let said = said_with_inputs(serde_json::json!([game]));
+        assert!(said.contains(&"ok: Named inputs: game".to_string()), "{said:?}");
+        assert!(!said.contains(&FINDS_ITSELF.to_string()), "{said:?}");
+    }
+
+    /// The Developer tab checks the file right after it made it.
+    #[test]
+    fn the_starter_file_isnt_said_to_find_the_game_itself() {
+        let starter = super::starter(&crate::library::Installed::default());
+        let said = said_with_inputs(starter["inputs"].clone());
+        assert!(said.contains(&"ok: Named inputs: game".to_string()), "{said:?}");
+        assert!(!said.contains(&FINDS_ITSELF.to_string()), "{said:?}");
+    }
+
+    #[test]
+    fn a_file_that_asks_for_no_game_finds_it_itself() {
+        assert!(said_with_inputs(serde_json::json!([])).contains(&FINDS_ITSELF.to_string()));
+        let key = serde_json::json!({ "id": "wiiu", "label": "Wii U common key", "role": "key", "shared": "wiiu.common-key" });
+        assert!(said_with_inputs(serde_json::json!([key])).contains(&FINDS_ITSELF.to_string()));
     }
 
     #[test]
