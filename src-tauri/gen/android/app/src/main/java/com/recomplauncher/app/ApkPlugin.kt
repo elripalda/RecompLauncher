@@ -33,6 +33,7 @@ import app.tauri.plugin.Plugin
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import com.recomplauncher.app.inside.Inside
 
 @InvokeArg
 class ApkFileArgs {
@@ -48,6 +49,11 @@ class PackageArgs {
 class OpenArgs {
   lateinit var pkg: String
   var session: String? = null
+}
+
+@InvokeArg
+class AskArgs {
+  var pkg: String? = null
 }
 
 @InvokeArg
@@ -154,6 +160,16 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         one.put("sigs", signers(info).joinToString(","))
         out.put(pkg, one)
       }
+      // Games kept inside the launcher (test build).
+      for (pkg in args.pkgs) {
+        if (!Inside.has(activity, pkg)) continue
+        val info = Inside.info(activity, pkg, archiveFlags()) ?: continue
+        val one = JSObject()
+        one.put("versionCode", versionCode(info))
+        one.put("versionName", info.versionName ?: "")
+        one.put("sigs", signers(info).joinToString(","))
+        out.put(pkg, one)
+      }
       invoke.resolve(out)
     }
   }
@@ -201,14 +217,18 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun installAllowed(invoke: Invoke) {
     val out = JSObject()
-    out.put("ok", Build.VERSION.SDK_INT < Build.VERSION_CODES.O || pm.canRequestPackageInstalls())
+    // TEST BUILD: the page asks this before it knows which game, and one that runs inside the launcher
+    // needs no permission. A game Android installs is still asked about, in canInstall.
+    out.put("ok", true)
     invoke.resolve(out)
   }
 
   // Android asks once whether the launcher may install apps; until then its settings page opens.
   @Command
   fun canInstall(invoke: Invoke) {
-    val ok = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || pm.canRequestPackageInstalls()
+    // A game that runs inside the launcher isn't installed by Android: nothing to allow.
+    val inside = Inside.wants(activity, invoke.parseArgs(AskArgs::class.java).pkg)
+    val ok = inside || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || pm.canRequestPackageInstalls()
     if (!ok) {
       val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName))
       activity.startActivity(i)
@@ -273,7 +293,20 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   fun install(invoke: Invoke) {
     val args = invoke.parseArgs(ApkFileArgs::class.java)
     // Copying a big game into the installer takes a while: never on the screen's thread.
-    Thread { installFile(invoke, File(args.path)) }.start()
+    Thread {
+      val file = File(args.path)
+      val pkg = pm.getPackageArchiveInfo(file.path, 0)?.packageName
+      if (!Inside.wants(activity, pkg)) {
+        installFile(invoke, file)
+        return@Thread
+      }
+      try {
+        Inside.install(activity, file)
+        invoke.resolve()
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: "The game couldn't be put inside the launcher.")
+      }
+    }.start()
   }
 
   private fun installFile(invoke: Invoke, file: File) {
@@ -356,6 +389,13 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun open(invoke: Invoke) {
     val args = invoke.parseArgs(OpenArgs::class.java)
+    if (Inside.has(activity, args.pkg)) {
+      val extras = Intent().putExtra("RECOMPLAUNCHER", "1")
+      args.session?.let { extras.putExtra("RL_SESSION", it) }
+      Inside.open(activity, args.pkg, extras)
+      invoke.resolve()
+      return
+    }
     val i = pm.getLaunchIntentForPackage(args.pkg) ?: pm.getLeanbackLaunchIntentForPackage(args.pkg)
     if (i == null) {
       invoke.reject("It isn't installed on this device.")
@@ -372,6 +412,11 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun uninstall(invoke: Invoke) {
     val args = invoke.parseArgs(PackageArgs::class.java)
+    if (Inside.has(activity, args.pkg)) {
+      Inside.uninstall(activity, args.pkg)
+      invoke.resolve()
+      return
+    }
     @Suppress("DEPRECATION")
     val i = Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:" + args.pkg))
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

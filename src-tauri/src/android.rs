@@ -220,7 +220,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let rel = rels.iter().find(|r| crate::same_tag(&r.tag_name, &tag)).ok_or_else(|| Error::Msg(crate::NOT_AVAILABLE.into()))?;
     let asset = catalog::android_asset(&rel.assets, &pattern).ok_or_else(|| Error::Msg(crate::NO_BUILD_HERE.into()))?.clone();
     // Allowed to install apps before anything is downloaded (Android's settings open when not).
-    let ok: Value = call_async("canInstall", json!({})).await?;
+    let ok: Value = call_async("canInstall", json!({ "pkg": str_of(&entry, "android_package") })).await?;
     if !ok.get("ok").and_then(Value::as_bool).unwrap_or(false) {
         return Err(Error::Msg("Allow RecompLauncher to install apps in the settings that opened, then press Install again.".into()));
     }

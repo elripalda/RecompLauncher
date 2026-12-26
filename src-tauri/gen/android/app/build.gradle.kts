@@ -24,7 +24,8 @@ android {
     namespace = "com.recomplauncher.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.recomplauncher.app"
+        // TEST BUILD: an app of its own, so it sits beside the player's RecompLauncher.
+        applicationId = "com.recomplauncher.app.inside"
         minSdk = 26
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
