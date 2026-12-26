@@ -1933,6 +1933,7 @@
  "Faster": "Más rápido",
  "Safer": "Más seguro",
  "Play Both": "Jugar ambos",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "Se cerró dentro de tu controlador gráfico. Actualiza tu controlador gráfico de NVIDIA, AMD o Intel; si sigue pasando, puede que la causa sea el propio juego, y su desarrollador tiene que saberlo.",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "Se cerró dentro de un mod ({mod}), no en el juego en sí. Desactiva ese mod o actualízalo y vuelve a jugar.",
  "Graphics Mode changes the next time the launcher opens.": "El modo gráfico cambia la próxima vez que abras el lanzador.",
  "Ready to Play": "Listos para jugar",

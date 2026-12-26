@@ -1944,6 +1944,7 @@
  "Faster": "更快",
  "Safer": "更穩",
  "Play Both": "兩個都玩",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "當機發生在顯示卡驅動程式中。請從 NVIDIA、AMD 或 Intel 更新顯示卡驅動程式；如果仍然發生，原因可能是遊戲本身，需要讓它的開發者知道。",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "當機發生在模組（{mod}）中，而不是遊戲本身。請關閉或更新該模組，然後再玩。",
  "Graphics Mode changes the next time the launcher opens.": "圖形模式會在下次開啟啟動器時變更。",
  "Ready to Play": "立即暢玩",

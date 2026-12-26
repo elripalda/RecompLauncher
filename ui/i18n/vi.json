@@ -1944,6 +1944,7 @@
  "Faster": "Nhanh hơn",
  "Safer": "An toàn hơn",
  "Play Both": "Chơi cả hai",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "Lỗi xảy ra bên trong trình điều khiển đồ họa. Hãy cập nhật trình điều khiển đồ họa từ NVIDIA, AMD hoặc Intel; nếu vẫn xảy ra, nguyên nhân có thể là chính trò chơi và nhà phát triển cần biết.",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "Lỗi xảy ra bên trong mod ({mod}), không phải ở chính trò chơi. Hãy tắt hoặc cập nhật mod đó rồi chơi lại.",
  "Graphics Mode changes the next time the launcher opens.": "Chế độ đồ họa sẽ thay đổi vào lần mở trình khởi chạy tiếp theo.",
  "Ready to Play": "Sẵn sàng chơi",

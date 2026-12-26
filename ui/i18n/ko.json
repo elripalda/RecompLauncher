@@ -1944,6 +1944,7 @@
  "Faster": "더 빠르게",
  "Safer": "더 안전하게",
  "Play Both": "둘 다 플레이",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "그래픽 드라이버 안에서 충돌했습니다. NVIDIA, AMD 또는 Intel 그래픽 드라이버를 업데이트하세요. 계속 발생하면 게임 자체가 원인일 수 있으니 개발자에게 알려야 합니다.",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "게임이 아니라 모드({mod}) 안에서 충돌했습니다. 그 모드를 끄거나 업데이트한 다음 다시 플레이하세요.",
  "Graphics Mode changes the next time the launcher opens.": "그래픽 모드는 다음에 런처를 열 때 바뀝니다.",
  "Ready to Play": "바로 플레이",

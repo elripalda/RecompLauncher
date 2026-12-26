@@ -1944,6 +1944,7 @@
  "Faster": "Быстрее",
  "Safer": "Надёжнее",
  "Play Both": "Играть в обе",
+ "It crashed inside your graphics driver. Update your graphics driver from NVIDIA, AMD or Intel; if it keeps happening, the game itself may be the cause, and its developer needs to know.": "Сбой произошёл внутри графического драйвера. Обновите графический драйвер NVIDIA, AMD или Intel; если это повторяется, причиной может быть сама игра, и об этом нужно сообщить разработчику.",
  "It crashed inside a mod ({mod}), not the game itself. Turn that mod off or update it, then play again.": "Сбой произошёл внутри мода ({mod}), а не в самой игре. Выключите этот мод или обновите его, затем запустите игру снова.",
  "Graphics Mode changes the next time the launcher opens.": "Графический режим изменится при следующем запуске лаунчера.",
  "Ready to Play": "Готово к игре",
