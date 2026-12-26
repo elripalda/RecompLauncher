@@ -11058,9 +11058,11 @@ pub(crate) fn programs_running_in(dir: &Path) -> Vec<(u32, String)> {
 /// Windows can list a program by the path it was started with (short names), so the folder stays as
 /// it's written there.
 pub(crate) fn programs_dir(dir: &Path) -> Option<PathBuf> {
-    let real = if cfg!(windows) { dir.to_path_buf() } else { still_playing::real_file(dir) };
+    let listed = |d: &Path| if cfg!(windows) { d.to_path_buf() } else { still_playing::real_file(d) };
+    let real = listed(dir);
     let near_top = [dir, &real].iter().any(|d| d.components().count() < 3);
-    let holds_home = dirs::home_dir().is_some_and(|h| still_playing::real_file(&h).starts_with(&real));
+    // A program right in the home folder would count, whatever the letter case on Windows.
+    let holds_home = dirs::home_dir().is_some_and(|h| runs_from(&listed(&h).join("program"), &real));
     #[cfg(windows)]
     let whole_drive = false;
     // Only through a link: a drive can also be mounted right at a game's own folder.
@@ -16498,6 +16500,11 @@ mod tests {
         assert!(!picked_by_player("v3.0.0", "nightly-681", false, Some("v3.0.0"), ("nightly-681", true)));
         assert!(!picked_by_player("v3.1.0", "v3.1.0", false, None, ("v3.0.0", false)));
         assert!(!picked_by_player("v2.9.0", "v3.0.0", true, None, ("", false)));
+    }
+
+    #[test]
+    fn the_home_folder_is_no_games_folder() {
+        assert_eq!(programs_dir(&dirs::home_dir().unwrap()), None);
     }
 
     #[cfg(unix)]
