@@ -7441,8 +7441,14 @@ async fn look_picture(path: String) -> Res<String> {
 }
 
 pub(crate) fn cached_catalog(st: &App) -> Value {
+    #[cfg(test)]
+    LIST_COPIES.with(|n| n.set(n.get() + 1));
     catalog::with_mine(&st.dir, catalog_on_disk(&st.dir.join("cache/pc-catalog.json")))
 }
+
+/// How many copies of the whole list this thread made, for the tests.
+#[cfg(test)]
+thread_local!(static LIST_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 
 /// The list on disk, read again only when the file changed (its size or time): a game page, the
 /// Library and the scans as the window opens each ask for it, and it's a big file.
@@ -7468,8 +7474,11 @@ fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
 }
 
 /// One recomp's entry as `cached_catalog` has it (Null when it isn't listed), without copying the
-/// whole list: a page of labels asks for one entry each.
-fn cached_entry(dir: &Path, id: &str) -> Value {
+/// whole list: a page of labels asks for one entry each, and the page asks for every installed
+/// game's games and setup after each install. The list is some 20 MB, and a copy of it also looks
+/// for a file per listed game (github_archived_on_disk), so a copy per installed game took many
+/// seconds in a big Library.
+pub(crate) fn cached_entry(dir: &Path, id: &str) -> Value {
     let listed = look_in_catalog(&dir.join("cache/pc-catalog.json"), |list| catalog::app_in_list(list, id).cloned());
     let one = catalog::with_mine(dir, json!({ "apps": Vec::from_iter(listed) }));
     catalog::app(&one, id).cloned().unwrap_or(Value::Null)
@@ -7733,8 +7742,7 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
 /// A recomp's games (games.rs): its developer's list (the file in its release, or the catalog's
 /// copy of it), else the catalog entry's. Fewer than two: none.
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
-    let cat = cached_catalog(st);
-    installed_games(g, catalog::app(&cat, id).unwrap_or(&Value::Null))
+    installed_games(g, &cached_entry(&st.dir, id))
 }
 
 fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
@@ -7882,8 +7890,11 @@ struct GameSet {
 
 #[tauri::command(async)]
 fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSet> {
+    game_sets(&st)
+}
+fn game_sets(st: &App) -> std::collections::BTreeMap<String, GameSet> {
     let list: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    list.into_iter().filter_map(|(id, g)| Some((id.clone(), game_set(&st, &id, &g)?))).collect()
+    list.into_iter().filter_map(|(id, g)| Some((id.clone(), game_set(st, &id, &g)?))).collect()
 }
 
 /// One installed recomp's games, or None when it carries one.
@@ -7989,9 +8000,7 @@ fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
 
 /// An installed game's profile, also when it's only ours' mods parts: for its mods.
 fn profile_with_mods(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
-    let cat = cached_catalog(st);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    profile::find_for(g, &entry).map(|mut p| {
+    profile::find_for(g, &cached_entry(&st.dir, id)).map(|mut p| {
         p.windows_build = Some(is_windows_build(g));
         if let Some(pr) = p.prepare.as_mut() {
             pr.windows_build = p.windows_build;
@@ -18318,6 +18327,29 @@ mod tests {
             assert_eq!(Some(&cached_entry(&d, id)), catalog::app(&all, id), "{id}");
         }
         assert!(cached_entry(&d, "nope").is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// What the page asks for after every install: with a copy of the whole list per game, a big
+    /// Library's pages showed an install as done many seconds late.
+    #[test]
+    fn the_librarys_games_are_read_without_copying_the_whole_list() {
+        let d = std::env::temp_dir().join(format!("rl-sets-no-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let two = json!([{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }]);
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "pack", "repo": "me/pack", "games": two }, { "id": "solo", "repo": "me/solo" }] }).to_string()).unwrap();
+        let mut lib = Library::default();
+        for id in ["pack", "solo"] {
+            std::fs::create_dir_all(d.join(id)).unwrap();
+            lib.installed.insert(id.into(), Installed { id: id.into(), name: id.into(), path: d.join(id), ..Default::default() });
+        }
+        let st = app_in(&d, lib);
+        let before = LIST_COPIES.with(|n| n.get());
+        let sets = game_sets(&st);
+        assert_eq!(sets.keys().collect::<Vec<_>>(), ["pack"]);
+        assert_eq!(sets["pack"].games.len(), 2);
+        assert_eq!(LIST_COPIES.with(|n| n.get()), before);
         let _ = std::fs::remove_dir_all(&d);
     }
 
