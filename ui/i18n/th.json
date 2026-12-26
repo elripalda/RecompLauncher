@@ -4300,5 +4300,8 @@
  "Back to the one picked for this game.": "กลับไปใช้ภาพที่เลือกไว้สำหรับเกมนี้แล้ว",
  "Hide Unlocked": "ซ่อนที่ปลดล็อกแล้ว",
  "Show only the achievements you still need.": "แสดงเฉพาะความสำเร็จที่คุณยังไม่ได้",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "คุณได้ความสำเร็จทั้งหมดที่นี่แล้ว ปิดซ่อนที่ปลดล็อกแล้วเพื่อดู"
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "คุณได้ความสำเร็จทั้งหมดที่นี่แล้ว ปิดซ่อนที่ปลดล็อกแล้วเพื่อดู",
+ "Delete Older Cloud Saves": "ลบเซฟบนคลาวด์ที่เก่ากว่า",
+ "Delete older cloud saves?": "ลบเซฟบนคลาวด์ที่เก่ากว่าไหม?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "อันล่าสุดยังอยู่ พีซีเครื่องถัดไปจึงยังได้รับ จะว่างขึ้น {size} สำเนาบนพีซีนี้ยังอยู่"
 }

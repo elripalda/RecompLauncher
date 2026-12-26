@@ -418,5 +418,8 @@
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.",
  "Hide Unlocked": "Hide Unlocked",
  "Show only the achievements you still need.": "Show only the achievements you still need.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "You have every achievement here. Turn off Hide Unlocked to see them."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "You have every achievement here. Turn off Hide Unlocked to see them.",
+ "Delete Older Cloud Saves": "Delete Older Cloud Saves",
+ "Delete older cloud saves?": "Delete older cloud saves?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay."
 }
