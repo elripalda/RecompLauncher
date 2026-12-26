@@ -288,6 +288,8 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   private fun dropLeftovers() {
     try {
       val installer = pm.packageInstaller
+      if (installer.mySessions.isEmpty()) return
+      Thread.sleep(YES_SHOWS)
       for (s in installer.mySessions) {
         if (!saidYes(s)) try { installer.abandonSession(s.sessionId) } catch (e: Exception) { /* already gone */ }
       }
@@ -298,6 +300,10 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   // whole file, stays there while it asks, and only goes on after the yes (the same from Android 8
   // to 16). Letting go of one then would undo a yes: newer Androids stop even while they check it.
   private fun saidYes(s: PackageInstaller.SessionInfo) = s.progress > 0.82f
+
+  // Android notes the yes a moment before it goes on. Whoever lets go of an install waits this long
+  // first, so a yes given just before shows.
+  private val YES_SHOWS = 1500L
 
   // The install Android is asking about: its session, and how to end it without Android's answer.
   private class Asking(val session: Int, val end: () -> Unit)
@@ -311,15 +317,17 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     val a = asking.get()
     if (a != null) {
       val installer = pm.packageInstaller
-      val now = installer.getSessionInfo(a.session)
-      if (now == null || !saidYes(now)) {
-        try { installer.abandonSession(a.session) } catch (e: Exception) { /* already gone */ }
-      }
-      // An answer can still be on its way when the install is gone: it gets its time to arrive first.
       val screen = Handler(Looper.getMainLooper())
       screen.postDelayed({
-        if (installer.getSessionInfo(a.session) == null) screen.postDelayed({ a.end() }, 2000)
-      }, 2000)
+        val now = installer.getSessionInfo(a.session)
+        if (now == null || !saidYes(now)) {
+          try { installer.abandonSession(a.session) } catch (e: Exception) { /* already gone */ }
+        }
+        // An answer can still be on its way when the install is gone: it gets its time to arrive first.
+        screen.postDelayed({
+          if (installer.getSessionInfo(a.session) == null) screen.postDelayed({ a.end() }, 2000)
+        }, 2000)
+      }, YES_SHOWS)
     }
     invoke.resolve()
   }

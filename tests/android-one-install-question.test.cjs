@@ -36,6 +36,10 @@ test("cancelling calls Android's question off, and ends it when Android says not
 
 test("an install the player said yes to is never called off", () => {
   assert.match(kt, /if \(now == null \|\| !saidYes\(now\)\) \{\s*try \{ installer\.abandonSession\(a\.session\) \}/);
+  // A yes given just before shows first: Android notes it a moment before it goes on.
+  assert.match(kt, /YES_SHOWS = 1500L/);
+  assert.match(kt, /Thread\.sleep\(YES_SHOWS\)\s*for \(s in installer\.mySessions\)/);
+  assert.match(kt, /\}, 2000\)\s*\}, YES_SHOWS\)/);
   assert.match(kt, /if \(!saidYes\(s\)\) try \{ installer\.abandonSession\(s\.sessionId\) \}/);
 });
 
