@@ -50,6 +50,7 @@ function tab(S) {
     ${block(account, 'function historyRow(')}
     ${block(account, 'function historyShown(')}
     ${block(account, 'function historyToggle(')}
+    ${block(account, 'function cloudOlder(')}
     ${block(account, 'function historyCard(')}
     ${block(account, 'function whereCard(')}
     ${block(account, 'function spotRow(')}
@@ -379,4 +380,21 @@ test('the newer save can be synced now with Sync Now, on the desktop and in Big 
 
 test('Big Picture gives the save coming in no Restore either', () => {
   assert.match(tv, /const act = r\.current \|\| r\.incoming \? '' :/);
+});
+
+test('Delete Older Cloud Saves shows with two or more older cloud copies, and keeps the newest', () => {
+  const card = (s) => tab(fresh()).historyCard('kart', { local: [], signedIn: true, cloudOn: true, ...s }, {}, false);
+  const three = [cloud(300, 'c', 'v3'), cloud(200, 'b', 'v2'), cloud(100, 'a', 'v1')];
+  const html = card({ cloud: three });
+  assert.match(html, /data-act="saves-cloud-delete-older" data-id="kart" data-size="200"/, 'the two older copies, newest left out');
+  assert.doesNotMatch(card({ cloud: three.slice(0, 2) }), /saves-cloud-delete-older/, 'one older copy: its own bin is enough');
+  assert.doesNotMatch(card({ cloud: three, signedIn: false }), /saves-cloud-delete-older/, 'signed out: nothing');
+  // X/Y/X newest first with a local X: history merges both X copies into one row, but two older cloud copies remain.
+  const merged = card({ cloud: [cloud(300, 'x', 'v3'), cloud(200, 'y', 'v2'), cloud(100, 'x', 'v1')], local: [local(300, 'x')] });
+  assert.match(merged, /saves-cloud-delete-older" data-id="kart" data-size="200"/, 'counted from the cloud list, not the merged rows');
+  assert.match(account, /case 'saves-cloud-delete-older': \{[^]*?invoke\('saves_cloud_delete_older', \{ id \}\)/);
+});
+
+test('a game with its own saves inside a multi-game recomp deletes its own older copies', () => {
+  assert.match(line(read('ui/games.js'), 'const SAVE_CMDS = '), /'saves_cloud_delete_older'/);
 });

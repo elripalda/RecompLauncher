@@ -116,6 +116,8 @@ def strings():
     out, plural = set(), set()
     for f in sorted(os.listdir(UI)):
         p = os.path.join(UI, f)
+        if f == 'i18n.js':
+            out |= set(filled_in())
         if f.startswith('_') or f == 'i18n.js':
             continue
         if f.endswith('.js'):
@@ -185,11 +187,32 @@ def missing(code, d, eng):
     return [en for en in eng if not d.get(en)]
 
 
+def filled_in():
+    """The core's messages with something filled in that i18n.js knows (FILLED_IN)."""
+    js = open(os.path.join(UI, 'i18n.js'), encoding='utf-8').read()
+    return [unquote(m) for m in re.findall(LIT, re.search(r'const FILLED_IN = \[(.*?)\n  \];', js, re.S).group(1))]
+
+
+def not_said():
+    """The ones of them the core doesn't say in those words, whatever it calls what it fills in."""
+    if not os.path.exists(os.path.join(UI, 'i18n.js')):
+        return []
+    src = os.path.join(ROOT, 'src-tauri', 'src')
+    core = ''.join(open(os.path.join(src, f), encoding='utf-8').read() for f in os.listdir(src) if f.endswith('.rs'))
+    texts = re.findall(r'(?:format!|Error::other)\(\s*"((?:[^"\\]|\\.)*)"', core)
+    # A code in front (CONVERT|…) isn't shown, and two values side by side are one in the list.
+    said = {re.sub(r'(?:\{[^{}]*\})+', '{}', re.sub(r'^[A-Z_]+\|', '', text)) for text in texts}
+    return [en for en in filled_in() if re.sub(r'\{\w+\}', '{}', en) not in said]
+
+
 def check():
     eng, plural = strings()
     have = set(eng)
     single = set(json.load(open(SINGLE_FORM, encoding='utf-8')))
     bad = 0
+    for en in not_said():
+        print(f'i18n.js: the core has no message like this: {en!r}')
+        bad += 1
     for code in CODES:
         try:
             twice = []
