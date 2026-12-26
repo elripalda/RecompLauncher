@@ -6644,7 +6644,7 @@ function buildLine(id) {
   const p = buildPct(id);
   return p ? tf('Building the game · {pct}%', { pct: p }) : t('Building the game');
 }
-// Its setup waits for the one before it to end: the core sets up one game at a time, in the order
+// Its setup waits for the one before it to end: the core builds one game at a time, in the order
 // they were started (BuildLine in lib.rs), and says "queued" until its turn.
 // A game of several finds its recomp's setup too, as its window and tile do.
 function setupWaits(id) {

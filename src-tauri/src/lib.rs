@@ -5298,7 +5298,8 @@ static SETUP_STATUS: Mutex<Option<HashMap<String, SetupEv>>> = Mutex::new(None);
 
 /// Setups take turns, one at a time, in the order they were started: two builds at once fight over
 /// the drive and the processor. Every setup (Easy Setup's Set Up, a build after an update, Build Now,
-/// a rebuild) goes through setup_run, which joins this line, so none can start beside another.
+/// a rebuild) goes through setup_run, which joins this line, so none can start beside another. A
+/// setup too small to fight over anything goes at once (takes_turn).
 struct BuildLine(Mutex<std::collections::VecDeque<u64>>);
 
 static BUILDS: BuildLine = BuildLine(Mutex::new(std::collections::VecDeque::new()));
@@ -5347,6 +5348,24 @@ impl Drop for InLine<'_> {
     fn drop(&mut self) {
         self.line.0.lock().unwrap().retain(|r| *r != self.run);
     }
+}
+
+/// Whether a setup makes something from the player's copy: a build step of its own, or a disc to
+/// unpack.
+fn builds(p: &profile::Profile) -> bool {
+    p.prepare.is_some() || p.inputs.iter().any(|i| !i.extract.is_empty())
+}
+
+/// Whether a setup takes its turn in the line: it builds, or the files it reads whole (known good
+/// dumps) and puts in the game's folder are as big as a disc image. Any other is done in seconds,
+/// too little to slow a build down, and the build before it can take an hour.
+fn takes_turn(p: &profile::Profile, g: &Installed) -> bool {
+    if builds(p) {
+        return true;
+    }
+    let handled = p.inputs.iter().filter(|i| i.picked() && !(i.dumps.is_empty() && i.destination.is_empty() && i.into.is_empty()));
+    let files = handled.filter_map(|i| inputs::picked(g, &i.id)).filter_map(|path| whole_files(&path)).flatten().collect::<Vec<_>>();
+    whole_size(&files) >= inputs::LINK_AT_LEAST
 }
 
 /// A setup is going for `id`. For a recomp's id that counts a run kept under one of its games'
@@ -5580,11 +5599,11 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
     let run = SETUP_NEXT.fetch_add(1, Ordering::Relaxed);
     SETUP_RUN.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.clone(), run);
     // Its place is taken now, not in the thread, so setups started one after another run in that order.
-    let turn = BUILDS.join(run);
+    let turn = takes_turn(&run_p, &g).then(|| BUILDS.join(run));
     let dir = st.dir.clone();
     std::thread::spawn(move || {
         let stopped = || setup_stopped(&id, run);
-        let extras = run_p.prepare.is_some() || run_p.inputs.iter().any(|i| !i.extract.is_empty());
+        let extras = builds(&run_p);
         let lines = Mutex::new(StepLines::default());
         let emit = unless_stopped(&stopped, |ev: SetupEv| {
             let said = lines.lock().unwrap().note(&ev);
@@ -5595,7 +5614,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
         let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir, window, was_cut };
         let waiting = || emit(SetupEv { step: "queued".into(), ..Default::default() });
         // Stopped while it waited: it never ran, so there's nothing to say.
-        let result = turn.wait_turn(&waiting, &stopped).then(|| setup_work(&job, &mut g, &emit, &stopped));
+        let its_turn = turn.as_ref().is_none_or(|t| t.wait_turn(&waiting, &stopped));
+        let result = its_turn.then(|| setup_work(&job, &mut g, &emit, &stopped));
         drop(turn);
         if let Some(result) = result.filter(|_| !stopped()) {
             match result {

@@ -361,6 +361,56 @@ fn cancelling_a_waiting_setup_takes_it_out_of_the_line() {
     assert!(next.wait_turn(&|| {}, &|| false));
 }
 
+/// Whether the setup of a game with this file, and a copy of this size picked for it, waits for a
+/// build before it.
+fn waits(id: &str, file: Value, copy_size: u64) -> bool {
+    let f = Fixture::new(id);
+    let copy = f.0.dir.join("Hopper.iso");
+    std::fs::File::create(&copy).unwrap().set_len(copy_size).unwrap();
+    let g = Installed { setup_inputs: [("game".to_string(), copy)].into(), ..f.game(id) };
+    let mut p: profile::Profile = serde_json::from_value(file).unwrap();
+    p.lift_game();
+    takes_turn(&p, &g)
+}
+
+/// A copy with no known dumps isn't read whole, whatever its size: only the settings are written.
+#[test]
+fn a_setup_that_only_writes_settings_doesnt_wait_for_a_build() {
+    let file = serde_json::json!({ "format": 1, "game": { "check": { "xdvdfs": "default.xex" } } });
+    assert!(!waits("turn-settings", file, inputs::LINK_AT_LEAST));
+}
+
+#[test]
+fn a_setup_that_reads_a_small_copy_doesnt_wait_for_a_build() {
+    let file = serde_json::json!({ "format": 1, "game": { "dumps": [{ "name": "USA", "crc32": "1a2b3c4d" }] } });
+    assert!(!waits("turn-rom", file, 32 << 20));
+}
+
+#[test]
+fn a_setup_that_reads_a_disc_whole_takes_its_turn() {
+    let file = serde_json::json!({ "format": 1, "game": { "dumps": [{ "name": "USA", "crc32": "1a2b3c4d" }] } });
+    assert!(waits("turn-disc", file, inputs::LINK_AT_LEAST));
+}
+
+#[test]
+fn a_setup_that_puts_a_disc_in_the_games_folder_takes_its_turn() {
+    let placed = |copy| waits("turn-placed", serde_json::json!({ "format": 1, "inputs": [copy] }), inputs::LINK_AT_LEAST);
+    assert!(placed(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "destination": "assets/game.iso" })));
+    assert!(placed(serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }], "into": "assets" })));
+}
+
+#[test]
+fn a_setup_that_unpacks_a_disc_takes_its_turn() {
+    let file = serde_json::json!({ "format": 1, "game": { "extract": "xdvdfs" } });
+    assert!(waits("turn-unpack", file, 0));
+}
+
+#[test]
+fn a_setup_with_a_build_step_takes_its_turn() {
+    let file = serde_json::json!({ "format": 1, "game": {}, "prepare": { "program": ["builder"] } });
+    assert!(waits("turn-build", file, 0));
+}
+
 /// A setup marks the release it started on as set up.
 #[test]
 fn a_setup_marks_the_release_it_started_on() {
