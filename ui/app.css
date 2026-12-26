@@ -98,6 +98,9 @@ input,select,textarea{font:inherit;color:var(--ink)}
 .win button{width:42px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--muted);transition:color .15s,background .15s}
 .win button:hover{color:var(--ink);background:rgba(244,248,252,.07)}
 .win .close:hover{background:#c42b1c;color:#fff}
+/* Mac: the system draws its own red, yellow and green buttons (tauri.macos.conf.json), so ours go. */
+body.mac .win{display:none}
+body.mac .topbar{padding-right:14px}
 .offline-pill{height:26px;padding:0 10px;border-radius:999px;display:inline-flex;align-items:center;font:700 11px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#f3d48f;background:rgba(245,184,61,.12);border:1px solid rgba(245,184,61,.35)}
 main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative;scroll-behavior:auto}
 /* Room at the bottom while the download pill floats there, so nothing stays hidden under it. */
@@ -2785,6 +2788,21 @@ body.light .su-note{color:#8a5300;background:rgba(255,184,77,.14)}
 
 /* A game's quick actions above Before You Play: icon and name, two to a row. */
 
+/* Mac: the sidebar is a rounded panel of its own inside the window, as in Apple's apps, with the
+   system's window buttons at its top. Those are drawn by the Mac at a fixed size and place
+   (trafficLightPosition in tauri.macos.conf.json), whatever Text Size is, so everything that has to
+   line up with them is in window pixels: --px, one of them at the window's zoom (paintMacZoom). */
+body.mac{--px:calc(1px / var(--zoom,1));--side:var(--card)}
+body.mac .side{margin:calc(10 * var(--px)) 0 calc(10 * var(--px)) calc(10 * var(--px));border:1px solid var(--line);border-radius:calc(16 * var(--px))}
+body.mac .side:is(.mini,.auto){--side-w:max(76px,calc(80 * var(--px)))}
+body.mac .side:is(.mini,.auto) :is(.navs,.pins,.side-foot){padding-left:calc((var(--side-w) - 54px) / 2);padding-right:calc((var(--side-w) - 54px) / 2)}
+body.mac .brand{height:calc(60 * var(--px));padding:0 0 0 calc(74 * var(--px))}
+body.mac #brand{height:34px;border-radius:10px}
+body.mac #brand .mk{display:none}
+body.mac #brand .wm{height:auto;width:100%;max-width:128px}
+body.mac .side:is(.mini,.auto) #brand{display:none}
+/* The first-run screens' logo and the picture viewer's title start beside the buttons. */
+body.mac :is(.oob-top,.v-top){padding-left:calc(100 * var(--px))}
 /* Mac: the web view there pays a lot for big blurs, so covers don't glow on hover. */
 body.mac .tile .glow{display:none}
 /* A link inside a sentence (the status page on the Saves tab). */
