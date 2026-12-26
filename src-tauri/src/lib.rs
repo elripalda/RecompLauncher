@@ -5329,6 +5329,17 @@ fn setup_stopped(id: &str, run: u64) -> bool {
     SETUP_RUN.lock().unwrap().as_ref().and_then(|m| m.get(id).copied()) != Some(run)
 }
 
+/// Sends a setup's lines on for as long as it runs. A step can go on for a moment after Cancel (a
+/// read of a few MB from a slow drive), and the line it says then would put the cancelled setup back
+/// on the page, with no "done" or "error" to take it away again.
+fn unless_stopped(stopped: impl Fn() -> bool, send: impl Fn(SetupEv)) -> impl Fn(SetupEv) {
+    move |ev| {
+        if !stopped() {
+            send(ev);
+        }
+    }
+}
+
 fn setup_track(ev: &SetupEv) {
     if ev.step == "done" || ev.step == "error" {
         if let Some(m) = SETUP_STATUS.lock().unwrap().as_mut() {
@@ -5542,12 +5553,12 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Resu
         let stopped = || setup_stopped(&id, run);
         let extras = run_p.prepare.is_some() || run_p.inputs.iter().any(|i| !i.extract.is_empty());
         let lines = Mutex::new(StepLines::default());
-        let emit = |ev: SetupEv| {
+        let emit = unless_stopped(&stopped, |ev: SetupEv| {
             let said = lines.lock().unwrap().note(&ev);
             let ev = SetupEv { id: id.clone(), extras, copy: copy.clone(), said, ..ev };
             setup_track(&ev);
             let _ = app.emit("setup", ev);
-        };
+        });
         let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir, window, was_cut };
         let waiting = || emit(SetupEv { step: "queued".into(), ..Default::default() });
         // Stopped while it waited: it never ran, so there's nothing to say.
@@ -21479,6 +21490,36 @@ mod whole_check_tests {
         let (crc, read) = hash_whole(&[iso.clone()], &ReadPart { label: String::new(), before: 0, all: total }, total, "", &|_| {}, &|| false).unwrap();
         assert_eq!((crc.as_str(), read), (crc_of(b"disc image bytes").as_str(), total));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Cancel is pressed while a slow drive is still reading: the line that read says isn't sent.
+    #[test]
+    fn a_read_going_on_when_its_setup_is_cancelled_sends_no_line() {
+        let d = scratch("cancelled");
+        let iso = d.join("game.iso");
+        std::fs::write(&iso, b"disc image bytes").unwrap();
+        let files = [iso];
+        // Asked before the read: still running. Asked after it, long enough later for a line: cancelled.
+        let cancelled = std::cell::Cell::new(false);
+        let stopped = || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            cancelled.replace(true)
+        };
+        let lines = std::cell::Cell::new(0);
+        let emit = unless_stopped(&stopped, |_| lines.set(lines.get() + 1));
+        let total = whole_size(&files);
+        let read = hash_whole(&files, &ReadPart { label: String::new(), before: 0, all: total }, total, "", &emit, &stopped);
+        assert_eq!(read, Err("Stopped.".to_string()));
+        assert_eq!(lines.get(), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_running_setups_lines_are_sent() {
+        let lines = std::cell::Cell::new(0);
+        let emit = unless_stopped(|| false, |_| lines.set(lines.get() + 1));
+        emit(SetupEv { step: "verify".into(), ..Default::default() });
+        assert_eq!(lines.get(), 1);
     }
 
     #[test]
