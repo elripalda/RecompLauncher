@@ -75,10 +75,10 @@ test('when a copy can be kept, or the core cannot say, the window keeps offering
 });
 
 // What Big Picture offers, with the core's answer.
-async function tvAsking(can) {
+async function tvAsking(can, on = true) {
   let shown;
   const c = vm.createContext({
-    TV: { sheet: null },
+    TV: { on, sheet: null },
     S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set(), running: new Set() },
     ownFolder: () => true, staysInLibrary: () => false, t: (x) => x, tf: (x) => x, esc: (x) => x,
     invoke: async () => can,
@@ -94,6 +94,7 @@ test('Big Picture does not offer a copy of the saves that cannot be made, and sa
   assert.deepEqual(no.labels, ['Keep it', 'Delete its folder and its saves', 'Uninstall, keep its folder']);
   assert.match(no.head, /No copy of its saves can be kept/);
   const yes = await tvAsking(true);
+  assert.equal(await tvAsking(false, false), undefined, 'Big Picture closed before the core answered');
   assert.deepEqual(yes.labels, ['Keep it', 'Uninstall and delete its folder', 'Delete its folder and its saves', 'Uninstall, keep its folder']);
 });
 

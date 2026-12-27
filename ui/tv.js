@@ -3054,8 +3054,8 @@
     const own = ownFolder(g);
     // Nobody has said where it saves: no copy can be made, so only deleting them too is offered.
     const can = !own || (await keepsSaves(id));
-    // Something else opened, or it's gone, while the core answered.
-    if (TV.sheet || !S.library[id] || S.uninstalling.has(id)) return;
+    // Big Picture closed, something else opened, or it's gone, while the core answered.
+    if (!TV.on || TV.sheet || !S.library[id] || S.uninstalling.has(id)) return;
     const title = tf('Uninstall {name}?', { name: g.name });
     sheet(title, [
       { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },

@@ -2078,38 +2078,55 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
 /// A copy of the saves a game keeps inside its own folder, for it and each of its games with saves
 /// of their own, made before the folder is deleted. Copies go beside the library (or to the
 /// player's chosen folder), never inside the game's folder. How many games had saves to keep.
-/// An error when nobody has said where any of them saves: its saves may be in the folder, so
-/// deleting it can't count as having kept them.
+/// An error when nobody has said where one of them saves: its saves may be in the folder, so
+/// deleting it can't count as having kept them. The ones that are known are copied all the same.
 fn keep_saves_inside(st: &App, g: &Installed) -> Result<usize, Error> {
-    let (recomp, own) = save_places(st, g);
-    if !any_known(&recomp, &own) {
-        return Err(Error::Msg("nobody has said where it saves".into()));
+    let places = save_places(st, g);
+    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own)?;
+    if !places.all_known() {
+        return Err(Error::Msg("nobody has said where all of it saves".into()));
     }
-    keep_saves_of(&st.dir, g, &recomp, &own)
+    Ok(kept)
 }
 
-/// Where a recomp saves, and each of its games with saves of their own.
-fn save_places(st: &App, g: &Installed) -> (Vec<saves::Spot>, Vec<(String, Vec<saves::Spot>)>) {
+/// Where a recomp and its games save.
+struct SavePlaces {
+    recomp: Vec<saves::Spot>,
+    /// Each of its games with saves of their own, by its full id.
+    own: Vec<(String, Vec<saves::Spot>)>,
+    /// Some game saves in the recomp's own places: it's the only one, or it has none of its own.
+    shared: bool,
+}
+
+impl SavePlaces {
+    fn all_known(&self) -> bool {
+        (!self.shared || !self.recomp.is_empty()) && self.own.iter().all(|(_, spots)| !spots.is_empty())
+    }
+
+    fn any_known(&self) -> bool {
+        !self.recomp.is_empty() || self.own.iter().any(|(_, spots)| !spots.is_empty())
+    }
+}
+
+fn save_places(st: &App, g: &Installed) -> SavePlaces {
+    let games = games_of(st, &g.id, g);
     let mut own: Vec<(String, Vec<saves::Spot>)> = vec![];
-    for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
+    for game in games.iter().filter(|x| !x.saves.is_empty()) {
         let id = games::full(&g.id, &game.id);
         let spots = cloud::spots_of(st, &id, g);
         own.push((id, spots));
     }
-    (cloud::spots_of(st, &g.id, g), own)
+    let shared = own.is_empty() || own.len() < games.len();
+    SavePlaces { recomp: cloud::spots_of(st, &g.id, g), own, shared }
 }
 
-fn any_known(recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)]) -> bool {
-    !recomp.is_empty() || own.iter().any(|(_, spots)| !spots.is_empty())
-}
-
-/// Whether uninstalling a game could keep a copy of its saves: false when nobody has said where it
-/// saves. Asked before the question, which offers the copy only when there can be one.
+/// Whether uninstalling a game could keep a copy of its saves: false when nobody has said where any
+/// of it saves. Asked before the question, which offers the copy only when there can be one. With
+/// some of it known the copy is offered, and the folder stays (keep_saves_inside).
 #[tauri::command(async)]
 fn uninstall_keeps_saves(st: State<'_, App>, id: String) -> Res<bool> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let (recomp, own) = save_places(&st, &g);
-    Ok(any_known(&recomp, &own))
+    Ok(save_places(&st, &g).any_known())
 }
 
 /// `keep_saves_inside` once the save places are known: each game with saves of its own first, then
@@ -18688,6 +18705,26 @@ mod tests {
         uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
         assert!(!folder.exists());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn all_of_a_recomps_saves_are_known_only_with_a_place_for_each_game() {
+        let g = Installed { path: PathBuf::from("/games/g"), ..Default::default() };
+        let known = || saves::spots(&["{install}/saves".to_string()], &[], &g);
+        assert_eq!(known().len(), 1);
+        let places = |recomp: bool, own: &[bool], shared: bool| SavePlaces {
+            recomp: if recomp { known() } else { vec![] },
+            own: own.iter().enumerate().map(|(i, on)| (format!("g--{i}"), if *on { known() } else { vec![] })).collect(),
+            shared,
+        };
+        // One game: its own places, or none.
+        assert!(places(true, &[], true).all_known());
+        assert!(!places(false, &[], true).all_known() && !places(false, &[], true).any_known());
+        // Several, each with places of its own: the recomp needs none.
+        assert!(places(false, &[true, true], false).all_known());
+        // One of them unknown, or one that saves in the recomp's places when those are unknown.
+        assert!(!places(true, &[true, false], false).all_known() && places(true, &[true, false], false).any_known());
+        assert!(!places(false, &[true], true).all_known() && places(false, &[true], true).any_known());
     }
 
     #[test]
