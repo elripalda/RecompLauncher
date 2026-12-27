@@ -53,6 +53,9 @@ check "and it's the same one, not a new start" "$(pid $app:game)" "$g"
 a shell "su 0 kill -9 $g"; sleep 6; shot killed
 check "the game crashes: the launcher is in front" "$(front)" MainActivity
 check "the game crashes: the launcher never closed" "$(pid $app)" "$l"
+# Play can only be pressed with the launcher on screen (Android stops one that isn't from opening
+# anything): the check above says whether it came up by itself.
+a shell am start -n $app/com.recomplauncher.app.MainActivity >/dev/null; sleep 6
 press play; sleep 45; shot play-2
 check "Play after a crash" "$(front)" GameActivity
 a shell am start -n $app/com.recomplauncher.app.MainActivity >/dev/null; sleep 5
@@ -62,6 +65,6 @@ check "Uninstall takes it out of the Library" "$(js "!!S.library['$id']")" false
 check "Uninstall removes its files" "$(a shell "su 0 ls /data/data/$app/files/inside" | grep -c "$pkg")" 0
 [ -z "$(pid $app:game)" ] && say uninstall "the game is closed" || { say uninstall "THE GAME IS STILL OPEN"; bad=1; }
 echo "=====LOG BEGIN====="
-grep -v NameNotFoundException logcat.txt | grep -E "RLInside|AndroidRuntime|FATAL|RustStdout|avc: denied" | cut -c1-260 | tail -250
+grep -v NameNotFoundException logcat.txt | grep -E "RLInside|AndroidRuntime|FATAL|RustStdout|avc: denied|am_kill|nexuslauncher.*(died|ANR|Force)|Background activity|Force removing" | cut -c1-260 | tail -250
 echo "=====LOG END====="
 exit $bad
