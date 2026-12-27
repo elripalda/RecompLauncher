@@ -837,7 +837,8 @@ for the saves to go too, and its Saves tab puts it back after a reinstall.
 
 Without it (and without a catalog entry that says), the launcher doesn't guess: the game's Saves tab
 says it doesn't know where the game saves, and nothing is backed up or synced until the player picks
-the folder. So say where. Only list saves and small settings: game files, programs and archives are
+the folder. No copy can be made on uninstall either: the player is only warned that saves in its folder
+go with it. So say where. Only list saves and small settings: game files, programs and archives are
 never copied, and nothing over 64 MB.
 
 You can move them in a later release. Keep the same number of entries in the same order, and change

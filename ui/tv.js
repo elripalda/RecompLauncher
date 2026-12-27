@@ -3025,7 +3025,7 @@
     draw(true);
   }
   // Uninstall, from a controller: the same choices as on the desktop.
-  function tvUninstall(id) {
+  async function tvUninstall(id) {
     const g = S.library[id];
     // Already on its way out: a second press would only fail once the first one is done.
     if (!g || S.uninstalling.has(id)) return;
@@ -3052,14 +3052,19 @@
       draw(true);
     };
     const own = ownFolder(g);
-    sheet(tf('Uninstall {name}?', { name: g.name }), [
+    // Nobody has said where it saves: no copy can be made, so only deleting them too is offered.
+    const can = !own || (await keepsSaves(id));
+    // Something else opened, or it's gone, while the core answered.
+    if (TV.sheet || !S.library[id] || S.uninstalling.has(id)) return;
+    const title = tf('Uninstall {name}?', { name: g.name });
+    sheet(title, [
       { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
       ...(own
-        ? [{ label: t('Uninstall and delete its folder'), sub: tf('{path}. A copy of its saves is kept first.', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true) },
+        ? [...(can ? [{ label: t('Uninstall and delete its folder'), sub: tf('{path}. A copy of its saves is kept first.', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true) }] : []),
           { label: t('Delete its folder and its saves'), sub: tf('{path}, with the saves and settings inside it', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true, false) },
           { label: t('Uninstall, keep its folder'), sub: staysInLibrary(id) ? t('Its files stay, and it stays in your Library under Not Installed') : t('It comes out of your Library and its files stay'), icon: 'folder', run: run(false) }]
         : [{ label: t('Uninstall'), sub: tf('Its folder stays where it is: {path}', { path: g.path }), icon: 'bin', cls: 'danger', run: run(false) }]),
-    ]);
+    ], '', can ? '' : `<h3>${esc(title)}</h3><p class="tv-sh-p ed-warn"><b>${esc(savesNotKept()[0])}</b> ${esc(savesNotKept()[1])}</p>`);
   }
 
   // The versions of a game: pick one and its page takes this one's place.

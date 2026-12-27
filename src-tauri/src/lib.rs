@@ -2078,15 +2078,38 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
 /// A copy of the saves a game keeps inside its own folder, for it and each of its games with saves
 /// of their own, made before the folder is deleted. Copies go beside the library (or to the
 /// player's chosen folder), never inside the game's folder. How many games had saves to keep.
+/// An error when nobody has said where any of them saves: its saves may be in the folder, so
+/// deleting it can't count as having kept them.
 fn keep_saves_inside(st: &App, g: &Installed) -> Result<usize, Error> {
+    let (recomp, own) = save_places(st, g);
+    if !any_known(&recomp, &own) {
+        return Err(Error::Msg("nobody has said where it saves".into()));
+    }
+    keep_saves_of(&st.dir, g, &recomp, &own)
+}
+
+/// Where a recomp saves, and each of its games with saves of their own.
+fn save_places(st: &App, g: &Installed) -> (Vec<saves::Spot>, Vec<(String, Vec<saves::Spot>)>) {
     let mut own: Vec<(String, Vec<saves::Spot>)> = vec![];
     for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
         let id = games::full(&g.id, &game.id);
         let spots = cloud::spots_of(st, &id, g);
         own.push((id, spots));
     }
-    let recomp = cloud::spots_of(st, &g.id, g);
-    keep_saves_of(&st.dir, g, &recomp, &own)
+    (cloud::spots_of(st, &g.id, g), own)
+}
+
+fn any_known(recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)]) -> bool {
+    !recomp.is_empty() || own.iter().any(|(_, spots)| !spots.is_empty())
+}
+
+/// Whether uninstalling a game could keep a copy of its saves: false when nobody has said where it
+/// saves. Asked before the question, which offers the copy only when there can be one.
+#[tauri::command(async)]
+fn uninstall_keeps_saves(st: State<'_, App>, id: String) -> Res<bool> {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let (recomp, own) = save_places(&st, &g);
+    Ok(any_known(&recomp, &own))
 }
 
 /// `keep_saves_inside` once the save places are known: each game with saves of its own first, then
@@ -14649,7 +14672,7 @@ pub fn run() {
             forget_game,
             remove_github,
             take_options_asked,
-            get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
+            get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, uninstall_keeps_saves, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
@@ -18637,9 +18660,33 @@ mod tests {
         }
         let direct = shortcuts::write_for_test(&d.join("G"), &folder.join("g"), true);
         st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
-        uninstall_game(&st, "g".into(), true, None).unwrap();
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
         assert!(!folder.exists());
         assert!(!direct.file.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_whose_saves_nobody_knows_stays_unless_the_player_lets_them_go() {
+        let (d, st) = one_game("unknown-saves");
+        let folder = d.join(library::folder_name("g"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("slot.sav"), b"progress").unwrap();
+        let game = {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.local = false;
+            g.asset = "g.zip".into();
+            g.path = folder.clone();
+            g.clone()
+        };
+        let r = uninstall_game(&st, "g".into(), true, Some(true)).unwrap();
+        assert_eq!(r["saves_stuck"], true);
+        assert_eq!(std::fs::read(folder.join("slot.sav")).unwrap(), b"progress");
+        // Told that they go with it, the player uninstalls anyway.
+        st.lib.lock().unwrap().installed.insert("g".into(), game);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!folder.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
