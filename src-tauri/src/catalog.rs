@@ -538,8 +538,9 @@ pub fn repointed(dir: &Path, repo: &str) -> String {
 
 /// Swap in the player's own target for every listed project they repointed. One decision, made
 /// here where every catalog read already passes, so badges, updates, install and links all agree.
-/// A repointed project's site backup is switched off for the read: the player's own source answers,
-/// not the launcher's copy of the old one. Clearing the association brings the backup back.
+/// The old project's own answers stay behind with it: its site backup, its archived flag and its
+/// developer status describe the project the player left, not the copy they picked. Clearing the
+/// association brings them all back.
 fn apply_repoints(list: &[Value], cat: &mut Value) {
     let Some(apps) = cat.get_mut("apps").and_then(Value::as_array_mut) else { return };
     for a in apps {
@@ -548,6 +549,11 @@ fn apply_repoints(list: &[Value], cat: &mut Value) {
             if now != r {
                 a["repo"] = Value::String(now);
                 a["backup"] = Value::Bool(false);
+                if let Some(map) = a.as_object_mut() {
+                    for k in ["archived", "status", "status_note"] {
+                        map.remove(k);
+                    }
+                }
             }
         }
     }
@@ -3163,16 +3169,22 @@ mod repoint_tests {
     }
 
     #[test]
-    fn a_pointed_project_is_answered_by_the_player_choice_not_the_site_backup() {
+    fn a_pointed_project_keeps_none_of_the_dead_one_backups_and_verdicts() {
         let d = dir();
         save_repoints(&d, &assoc("old/dead", "forgejo:git.example.dev/owner/dead")).unwrap();
-        let cat = with_mine(&d, serde_json::json!({"apps": [{"id": "x", "repo": "old/dead", "backup": true}]}));
+        let entry = serde_json::json!({"id": "x", "repo": "old/dead", "backup": true, "archived": true, "status": "ended", "status_note": "n"});
+        let cat = with_mine(&d, serde_json::json!({"apps": [entry.clone()]}));
         assert_eq!(cat["apps"][0]["repo"], "forgejo:git.example.dev/owner/dead");
         assert!(!super::backup_on(&cat["apps"][0]));
-        // Without the association the site's backup answers again.
+        for k in ["archived", "status", "status_note"] {
+            assert!(cat["apps"][0].get(k).is_none(), "{k} describes the project the player left");
+        }
+        // Without the association the site's backup and the developer's own verdicts answer again.
         std::fs::remove_file(repoints_file(&d)).unwrap();
-        let cat = with_mine(&d, serde_json::json!({"apps": [{"id": "x", "repo": "old/dead", "backup": true}]}));
+        let cat = with_mine(&d, serde_json::json!({"apps": [entry]}));
         assert!(super::backup_on(&cat["apps"][0]));
+        assert_eq!(cat["apps"][0]["archived"], true);
+        assert_eq!(cat["apps"][0]["status"], "ended");
         std::fs::remove_dir_all(d).unwrap();
     }
 

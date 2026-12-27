@@ -18,7 +18,7 @@ function page(rp) {
     t: (x) => x, tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String,
     isLab: () => false, isSF: () => false, fmtB: String, heldIds: () => new Set(),
     autoUpdateAll: () => false, autoUpdates: () => false, twoBuilds: () => null,
-    loadCatalog: () => { log.catalog = (log.catalog || 0) + 1; return Promise.resolve(); },
+    loadCatalog: () => { log.catalog = (log.catalog || 0) + 1; c.S.cat = { apps: [{ id: 'g', repo: 'forgejo:git.example.dev/dev/game' }], origins: [] }; return Promise.resolve(); },
     refreshState: () => { log.state = (log.state || 0) + 1; return Promise.resolve(); },
     render: () => { log.rendered = (log.rendered || 0) + 1; }, renderSide: () => { log.side = (log.side || 0) + 1; },
     refreshGame: () => { log.game = (log.game || 0) + 1; },
@@ -83,6 +83,7 @@ test('after a change every cached answer of the old project is gone, and the cat
   }
   assert.ok(!('g' in c.ENDED), "the old source's ended marker is gone");
   assert.equal(log.catalog, 1, 'the core-resolved catalog is reloaded');
+  assert.equal(c.S.cat.apps.find((a) => a.id === 'g').repo, 'forgejo:git.example.dev/dev/game', 'the page draws from the core-resolved source');
   assert.equal(log.state, 1);
   assert.equal(log.rendered, 1);
   assert.deepEqual(log.toasts, ['Your game files were not changed.']);
