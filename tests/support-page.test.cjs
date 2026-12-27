@@ -1,0 +1,192 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
+const src = read('support.js'), app = read('app.js');
+
+// Runs the real support.js. What the launcher around it would do is recorded in `did`.
+const DAY = 86400, HOUR = 3600;
+const WALL = {
+  patreon: 'https://p.example/us', kofi: 'https://k.example/us',
+  tiers: { spark: [{ name: 'Spk' }], ultra: [{ name: 'Ult<b>', profile: 'u-1', avatar: 'a.webp' }] },
+  kofiNames: [{ name: 'Tipper' }],
+};
+function load({ wall = WALL, tier = '', ui = {}, played = 6 * HOUR, os = 'windows', running = [], tv = false, scrim = false, roll = 0, at = 1e9 } = {}) {
+  const did = { asked: 0, went: [], modals: [], renders: 0 };
+  const clock = { at };
+  const heard = {};
+  const c = vm.createContext({
+    S: {
+      view: 'support', os, running: new Set(running), library: { oot: { name: 'Ship', played_secs: played } }, settings: { ui: { ...ui } },
+      account: tier ? { signedIn: true, user: { supporter: { tier } } } : { signedIn: false },
+    },
+    N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]),
+    esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+    media: (u) => `m/${u}`, SUPPORT: 'https://site.example/support', SITE: 'https://site.example',
+    invoke: async (cmd) => {
+      assert.equal(cmd, 'supporters');
+      did.asked++;
+      if (c.answer instanceof Error) throw c.answer;
+      return c.answer;
+    },
+    loadAccount: async () => {}, render: () => { did.renders++; }, go: (v) => did.went.push(v),
+    saveUi: async (patch) => { Object.assign(c.S.settings.ui, patch); },
+    modal: (html, onPick) => did.modals.push({ html, onPick }),
+    document: { body: { classList: { contains: (n) => n === 'tv-on' && tv } }, querySelector: () => (scrim ? {} : null) },
+    Date: { now: () => clock.at * 1000 }, Math: Object.assign(Object.create(Math), { floor: Math.floor, random: () => roll }),
+    addEventListener: (name, f) => { heard[name] = f; },
+  });
+  c.window = c;
+  c.answer = wall;
+  vm.runInContext(src, c);
+  return { c, did, clock, heard };
+}
+const settle = () => new Promise((r) => setImmediate(r));
+async function page(o) {
+  const x = load(o);
+  x.c.supportOpen();
+  await settle();
+  return { ...x, html: x.c.pageSupport() };
+}
+const button = (html, label) => html.match(new RegExp(`<button[^>]*>(?:<svg(?:(?!</svg>).)*</svg>)?${label}</button>`))?.[0];
+
+test('the page has the four tiers, with Patreon and Ko-fi side by side at the top', async () => {
+  const { html } = await page();
+  assert.deepEqual([...html.matchAll(/class="spt-tier" data-tier="(\w+)"/g)].map((m) => m[1]), ['spark', 'boost', 'overdrive', 'ultra']);
+  assert.match(button(html, 'Join on Patreon'), /data-url="https:\/\/p\.example\/us"/);
+  assert.match(button(html, 'Tip on Ko-fi'), /data-url="https:\/\/k\.example\/us"/);
+  for (const n of ['Spark', 'Boost', 'Overdrive', 'Ultra']) assert.ok(button(html, `Join ${n}`), n);
+  assert.match(html, /How It Works/);
+});
+
+test('a supporter sees their tier, what it includes, and the tiers they can move up to', async () => {
+  const { html } = await page({ tier: 'boost' });
+  assert.match(html, /Boost Supporter/);
+  assert.match(html, /data-act="spt-custom">Customize Your Profile</);
+  assert.match(button(html, 'Included'), /disabled/);
+  assert.ok(button(html, 'Manage on Patreon'));
+  assert.match(button(html, 'Upgrade to Overdrive'), /pt-go/);
+  assert.doesNotMatch(button(html, 'Upgrade to Ultra'), /pt-go/);
+  assert.equal(button(html, 'Join on Patreon'), undefined);
+  assert.ok(button(html, 'Tip on Ko-fi'));
+});
+
+test('the wall lists names by tier, highest first, then the Ko-fi names', async () => {
+  const { html } = await page();
+  assert.deepEqual([...html.matchAll(/class="spt-row" data-tier="(\w+)"/g)].map((m) => m[1]), ['ultra', 'spark', 'kofi']);
+  assert.match(html, /data-act="spt-player" data-id="u-1"><i aria-hidden="true"><img src="m\/a\.webp"/);
+  assert.match(html, /Ult&lt;b>/, 'a name is never read as markup');
+  assert.match(html, /<span class="spt-who">.*?Tipper/);
+});
+
+test('the wall says when it is loading, empty or could not be loaded, and Try Again asks again', async () => {
+  assert.match(load().c.pageSupport(), /Loading…/);
+  assert.match((await page({ wall: { ...WALL, tiers: {}, kofiNames: [] } })).html, /Be the first name here\./);
+  const x = await page({ wall: new Error('offline') });
+  assert.match(x.html, /The names couldn't be loaded\./);
+  // The buttons still lead somewhere: the website's own support page.
+  assert.match(button(x.html, 'Join on Patreon'), /https:\/\/site\.example\/support/);
+  x.c.answer = WALL;
+  x.c.supportAgain();
+  await settle();
+  assert.match(x.c.pageSupport(), /Tipper/);
+});
+
+test('the names are asked for again when the page is opened later or come back to', async () => {
+  const x = await page();
+  x.c.supportOpen();
+  await settle();
+  assert.equal(x.did.asked, 1, 'not twice within a minute');
+  x.clock.at += 61;
+  x.c.answer = { ...WALL, kofiNames: [{ name: 'New Tipper' }] };
+  x.heard.focus();
+  await settle();
+  assert.match(x.c.pageSupport(), /New Tipper/);
+});
+
+test('with Patreon switched off on the website, only Ko-fi and the names are left', async () => {
+  const { html } = await page({ wall: { ...WALL, patreon: '' }, tier: 'boost' });
+  assert.doesNotMatch(html, /spt-tiers|Patreon|Boost Supporter/);
+  assert.ok(button(html, 'Tip on Ko-fi'));
+  assert.match(html, /Tipper/);
+});
+
+const ask = async (o, secs = 2 * HOUR) => { const x = load(o); await x.c.supportAsk('oot', secs); return x; };
+
+test('the pop-up comes after a long session, names the game, and leads to the page', async () => {
+  const { c, did } = await ask();
+  assert.equal(did.modals.length, 1);
+  assert.match(did.modals[0].html, /good time in Ship\..*\$3 a month/s);
+  let closed = 0;
+  did.modals[0].onPick({}, () => { closed++; });
+  assert.equal(closed, 1);
+  assert.deepEqual(did.went, ['support']);
+  assert.equal(c.S.settings.ui.support_asked, 1e9);
+});
+
+test('the pop-up rests for 90 days, whatever was answered', async () => {
+  const x = await ask();
+  x.clock.at += 89 * DAY;
+  await x.c.supportAsk('oot', 3 * HOUR);
+  assert.equal(x.did.modals.length, 1);
+  x.clock.at += DAY;
+  await x.c.supportAsk('oot', 3 * HOUR);
+  assert.equal(x.did.modals.length, 2);
+});
+
+test('most players are never picked, and that is only decided once', async () => {
+  const x = await ask({ roll: 0.5 });
+  assert.equal(x.did.modals.length, 0);
+  assert.equal(x.c.S.settings.ui.support_pick, false);
+  x.c.Math.random = () => 0;
+  await x.c.supportAsk('oot', 3 * HOUR);
+  assert.equal(x.did.modals.length, 0);
+});
+
+test('the pop-up stays away when it should', async () => {
+  const never = {
+    'a short session': [{}, 2 * HOUR - 1],
+    'little played in all': [{ played: 4 * HOUR }],
+    'Support Us hidden in Settings': [{ ui: { hide_support: true } }],
+    'a supporter': [{ tier: 'spark' }],
+    'Android': [{ os: 'android' }],
+    'Big Picture': [{ tv: true }],
+    'another game running': [{ running: ['mm'] }],
+    'a window open': [{ scrim: true }],
+    'no answer from the website': [{ wall: new Error('offline') }],
+    'Patreon switched off': [{ wall: { ...WALL, patreon: '' } }],
+  };
+  for (const [why, [o, secs]] of Object.entries(never)) assert.equal((await ask(o, secs)).did.modals.length, 0, why);
+});
+
+// One function of app.js, by name.
+function fn(name) {
+  const at = app.search(new RegExp(`^(?:async )?function ${name}\\(`, 'm'));
+  return app.slice(at, app.indexOf('\n}\n', at) + 3);
+}
+
+test('a game that closed asks one thing at most: how it is going first, Support Us another time', () => {
+  const run = (enjoy, asked) => {
+    const did = [];
+    const c = vm.createContext({
+      S: { library: {}, settings: { ui: {} } }, ENJOY: { asked }, enjoyDue: () => enjoy,
+      enjoyAsk: () => did.push('enjoy'), supportAsk: (id, secs) => did.push(`support ${id} ${secs}`), did,
+    });
+    const body = fn('afterStop');
+    vm.runInContext(body.slice(body.indexOf('  setTimeout(() => {\n    if (enjoyDue())')).replace(/^ {2}setTimeout\(/, 'after = (').replace(/, 2500\);\n}\n$/, ');'), c);
+    vm.runInContext('p = { id: "oot", secs: 9000 }; after()', c);
+    return did;
+  };
+  assert.deepEqual(run(true, false), ['enjoy']);
+  assert.deepEqual(run(false, true), []);
+  assert.deepEqual(run(false, false), ['support oot 9000']);
+});
+
+test('the Settings switch takes the button out of the sidebar', () => {
+  assert.match(read('index.html'), /<button[^>]*class="nav[^"]*"[^>]*data-go="support"/);
+  assert.match(app, /sw\('hide_support', !ui\.hide_support, t\('Show Support Us in the Sidebar'\), 'ui-toggle'\)/);
+  assert.match(app, /classList\.toggle\('no-support-btn', !!ui\.hide_support\)/);
+  assert.match(read('app.css'), /body\.no-support-btn [^{]*\[data-go="support"\]\{display:none\}/);
+});

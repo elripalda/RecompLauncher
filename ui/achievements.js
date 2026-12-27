@@ -1160,6 +1160,13 @@ Your account's Terms and Privacy still apply.`;
     go('player', String(name));
   };
 
+  // The signed-in player's own Customize tab.
+  window.openCustomize = () => {
+    A.ptab = 'cz';
+    loadCz(true);
+    go('achievements');
+  };
+
   function activity(c) {
     const list = (c.activity || []).slice(0, 8);
     if (!list.length) return '';
