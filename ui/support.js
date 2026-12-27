@@ -25,8 +25,8 @@
   const SPARK_P = '<path d="M9.9 15.5A2 2 0 0 0 8.5 14.1l-6.1-1.6a.5.5 0 0 1 0-1L8.5 9.9A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/><path d="M20 3v4M22 5h-4"/>';
   const TICK_S = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-  // The two places it shows: its own page, and its section in Settings.
-  const showing = () => S.view === 'support' || (S.view === 'settings' && S.setTab === 'support');
+  // Where it shows: its own page, its section in Settings, and its page in the phone's Settings.
+  const showing = () => (window.phoneSupport && window.phoneSupport()) || S.view === 'support' || (S.view === 'settings' && S.setTab === 'support');
   const redraw = () => { if (showing()) render(true); };
   // The tier the signed-in player supports at now, or null.
   function myTier() {
@@ -109,6 +109,16 @@
       ${step(line(SPARK_P), t('3. Your Perks Turn On'), t('Here and on the website, right away.'), signedIn ? customButton() : signInButton())}</div></section>`;
   }
 
+  // What the Patreon link needs, and what a membership that ended leaves, in words.
+  function connection() {
+    const my = myPatreon() || {}, mine = myTier();
+    if (!S.account || !S.account.signedIn) return t('Sign in to link your Patreon and see your tier here.');
+    if (my.linked) return mine ? t('Linked to your account. Change or remove it on the website.') : t('Your Patreon is linked. Join a tier and its perks turn on by themselves.');
+    if (my.linked === false && !mine) return t('Link it once to your RecompLauncher account, and your perks turn on by themselves.');
+    return t('Link, change or remove it on your Account page.');
+  }
+  const ended = (until) => tf('Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there\'s time to renew or make room. Your saves aren\'t deleted.', { space: fmtB(S.account.quota), date: date(until * 1000) });
+
   // ---- Settings > Support Us ----
   // The tiers without their perks, the membership and the Patreon link, and the way to hide it all.
   // `group`, `row` and `sw` are the Settings page's own.
@@ -121,12 +131,8 @@
     let rows = '';
     if (patreon) {
       if (mine) rows += row(tf('{tier} Supporter', { tier: mine.name }), t('Thank you! Your perks are on, here and on the website.'), link(patreon, '', t('Manage Membership')));
-      else if (my.until) rows += row(t('Your Membership'), tf('Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there\'s time to renew or make room. Your saves aren\'t deleted.', { space: fmtB(S.account.quota), date: date(my.until * 1000) }), link(patreon, '', t('Renew On Patreon')));
-      const state = !signedIn ? t('Sign in to link your Patreon and see your tier here.')
-        : my.linked ? (mine ? t('Linked to your account. Change or remove it on the website.') : t('Your Patreon is linked. Join a tier and its perks turn on by themselves.'))
-        : my.linked === false && !mine ? t('Link it once to your RecompLauncher account, and your perks turn on by themselves.')
-        : t('Link, change or remove it on your Account page.');
-      rows += row(t('Patreon Connection'), state, signedIn ? linkButton() : signInButton());
+      else if (my.until) rows += row(t('Your Membership'), ended(my.until), link(patreon, '', t('Renew On Patreon')));
+      rows += row(t('Patreon Connection'), connection(), signedIn ? linkButton() : signInButton());
     }
     rows += row(t('Tip on Ko-fi'), t('Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.'), link((W.wall && W.wall.kofi) || SUPPORT, '', 'Ko-fi', KOFI));
     const hidden = !!(S.settings.ui || {}).hide_support, label = t('Show Support Us in the Sidebar');
@@ -149,6 +155,29 @@
       ${me}${tiers}${patreon && !mine ? howItWorks(patreon) : ''}
       <section class="spt-sec"><h2>${esc(t('Thank You'))}</h2><p class="spt-lead">${esc(t('Everyone here helps keep RecompLauncher going.'))}</p><div class="card spt-wall">${wallRows()}</div>
       ${patreon ? `<p class="spt-note">${esc(t('Supporting us and don\'t see your name? Link Patreon on your Account page. You choose there whether your name shows, and you can hide it any time.'))}</p>` : ''}</section></div>`;
+  }
+
+  // ---- Support Us in the phone's Settings (phone.js) ----
+  // The tiers with their perks in one line each, the membership and the Patreon link, and the names.
+  // `panel` and `go` (a row that leads somewhere) are the phone Settings' own.
+  function supportPhone(panel, go) {
+    const patreon = W.wall ? W.wall.patreon : SUPPORT, mine = myTier(), my = myPatreon() || {};
+    const signedIn = S.account && S.account.signedIn;
+    const tier = (x) => {
+      const step = mine ? TIERS.indexOf(x) - TIERS.indexOf(mine) : 1;
+      const label = !mine ? t('Join') : step < 0 ? t('Included') : step ? t('Upgrade') : t('Manage');
+      return `<div class="ph-srow ph-sptier" data-tier="${x.id}" data-key="spt:${x.id}"><img src="img/support/${x.id}.webp" alt=""><div class="t"><b><i>${x.name}</i> ${esc(tf('${price} a month', { price: x.usd }))}</b><span>${x.perks.map((p) => esc(t(p))).join(' · ')}</span></div><button type="button" class="ph-btn sec sm ph-press" data-act="url" data-url="${esc(patreon)}"${step < 0 ? ' disabled' : ''}>${esc(label)}</button></div>`;
+    };
+    const names = (id, label, icon, list) => (list.length ? `<div class="ph-spwall" data-tier="${id}" data-key="spw:${id}"><h4>${icon}${esc(label)}</h4><p dir="auto">${list.map((p) => `<span>${esc(p.name)}</span>`).join(' · ')}</p></div>` : '');
+    const tiers = (W.wall && W.wall.tiers) || {};
+    const wall = [...TIERS].reverse().map((x) => names(x.id, x.name, `<img src="img/support/${x.id}.webp" alt="">`, tiers[x.id] || [])).join('') + names('kofi', t('Ko-fi Tips'), KOFI, (W.wall && W.wall.kofiNames) || []);
+    const none = `<p class="ph-mut ph-spnone">${esc(W.wall ? t('Be the first name here.') : W.failed ? t('The names couldn\'t be loaded.') : t('Loading…'))}</p>`;
+    const url = (u) => `data-act="url" data-url="${esc(u)}"`;
+    return (patreon ? panel('sptiers', '', TIERS.map(tier).join('')) : '')
+      + panel('spmine', t('Your Membership'), (patreon ? (mine ? go('heart', tf('{tier} Supporter', { tier: mine.name }), t('Thank you! Your perks are on, here and on the website.'), url(patreon)) : my.until ? go('heart', t('Renew On Patreon'), ended(my.until), url(patreon)) : '')
+        + go('user', t('Patreon Connection'), connection(), `data-act="${signedIn ? 'account-site' : 'signin'}"`) : '')
+        + go('heart', t('Tip on Ko-fi'), t('Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.'), url((W.wall && W.wall.kofi) || SUPPORT)))
+      + panel('spwall', t('Thank You'), wall || none);
   }
 
   // ---- the pop-up, after a long game ----
@@ -189,5 +218,5 @@
   }
 
   addEventListener('focus', () => { if (showing()) supportOpen(); });
-  Object.assign(window, { pageSupport, supportSettings, supportOpen, supportPrompt, supportAgain: () => { W.failed = false; loadWall(true); redraw(); } });
+  Object.assign(window, { pageSupport, supportSettings, supportPhone, supportOpen, supportPrompt, supportAgain: () => { W.failed = false; loadWall(true); redraw(); } });
 })();
