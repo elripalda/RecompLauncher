@@ -3443,6 +3443,7 @@
  "A path in the game's folder is too long for Windows. Add a library folder with a shorter path in Settings → Games and Folders and move the game there, or turn on Windows' long paths setting (LongPathsEnabled), then try again. The launcher doesn't change that setting for you.": "遊戲資料夾中的某個路徑對 Windows 來說太長。請在「設定」→「遊戲和資料夾」中新增一個路徑較短的遊戲庫資料夾並把遊戲移過去，或開啟 Windows 的長路徑設定（LongPathsEnabled），然後再試一次。啟動器不會替你變更這個設定。",
  "A space in the path of the game's folder got in the way. Add a library folder without a space in its path in Settings → Games and Folders and move the game there, then try again.": "遊戲資料夾路徑中的空格導致了錯誤。請在「設定」→「遊戲和資料夾」中新增一個路徑中沒有空格的遊戲庫資料夾並把遊戲移過去，然後再試一次。",
  "Keep a copy of its saves first, to put back if you install it again": "先保留一份存檔副本，重新安裝後可以放回",
+ "No copy of its saves can be kept, so any saves in its folder are deleted with it.": "無法保留它的存檔副本，所以資料夾裡的存檔會一起刪除。",
  "{name} is uninstalled, but its folder stayed: a copy of its saves couldn't be made first. It's in {path}.": "{name} 已解除安裝，但它的資料夾還在：無法先做一份存檔副本。它位於 {path}。",
  "A copy of its saves is kept. Install it again and put them back from its Saves tab.": "已保留一份存檔副本。重新安裝後，可在「存檔」分頁中放回。",
  "{path}. A copy of its saves is kept first.": "{path}。會先保留一份存檔副本。",

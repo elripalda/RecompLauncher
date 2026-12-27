@@ -3443,6 +3443,7 @@
  "A path in the game's folder is too long for Windows. Add a library folder with a shorter path in Settings → Games and Folders and move the game there, or turn on Windows' long paths setting (LongPathsEnabled), then try again. The launcher doesn't change that setting for you.": "พาธในโฟลเดอร์ของเกมยาวเกินไปสำหรับ Windows เพิ่มโฟลเดอร์คลังที่มีพาธสั้นกว่าใน การตั้งค่า → เกมและโฟลเดอร์ แล้วย้ายเกมไปที่นั่น หรือเปิดการตั้งค่าพาธยาวของ Windows (LongPathsEnabled) แล้วลองอีกครั้ง ตัวเปิดเกมจะไม่เปลี่ยนการตั้งค่านั้นให้คุณ",
  "A space in the path of the game's folder got in the way. Add a library folder without a space in its path in Settings → Games and Folders and move the game there, then try again.": "ช่องว่างในพาธของโฟลเดอร์เกมทำให้เกิดปัญหา เพิ่มโฟลเดอร์คลังที่ไม่มีช่องว่างในพาธใน การตั้งค่า → เกมและโฟลเดอร์ แล้วย้ายเกมไปที่นั่นและลองอีกครั้ง",
  "Keep a copy of its saves first, to put back if you install it again": "เก็บสำเนาเซฟไว้ก่อน เพื่อใส่กลับถ้าคุณติดตั้งใหม่",
+ "No copy of its saves can be kept, so any saves in its folder are deleted with it.": "เก็บสำเนาเซฟไว้ไม่ได้ เซฟที่อยู่ในโฟลเดอร์ของเกมจึงจะถูกลบไปด้วย",
  "{name} is uninstalled, but its folder stayed: a copy of its saves couldn't be made first. It's in {path}.": "ถอนการติดตั้ง {name} แล้ว แต่โฟลเดอร์ยังอยู่: ทำสำเนาเซฟไว้ก่อนไม่ได้ โฟลเดอร์อยู่ที่ {path}",
  "A copy of its saves is kept. Install it again and put them back from its Saves tab.": "เก็บสำเนาเซฟไว้แล้ว ติดตั้งเกมใหม่แล้วใส่เซฟกลับจากแท็บเซฟ",
  "{path}. A copy of its saves is kept first.": "{path} จะเก็บสำเนาเซฟไว้ก่อน",

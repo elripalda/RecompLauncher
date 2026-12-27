@@ -198,6 +198,7 @@ input.sw:disabled{opacity:.45;cursor:default}
 /* The words first and the switch at the end of the row, like the settings rows. */
 .sw-row{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer}
 .sw-row>span{flex:1;min-width:0}
+.modal .u-lost{padding:11px 14px;border-radius:12px;font-size:14px;border:1px solid rgba(245,184,61,.42);background:rgba(245,184,61,.1);color:var(--ink)}
 .toggle{height:42px;padding:0 8px 0 16px;border-radius:21px;display:inline-flex;align-items:center;gap:10px;font:600 13.5px Figtree,sans-serif;background:var(--card);border:1px solid var(--line2);white-space:nowrap;color:var(--muted);transition:color .2s,border-color .2s}
 .toggle:hover{color:var(--ink);border-color:var(--line3)}
 .toggle[aria-checked=true]{color:var(--ink)}
