@@ -103,6 +103,8 @@ pub mod setup_temp;
 pub mod shortcuts;
 mod start_wait;
 pub mod steam_sync;
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod steamlibs;
 pub mod swap;
 pub mod trail;
 #[cfg(desktop)]
@@ -4920,6 +4922,10 @@ fn start_game_with_monitor_context(
     for (k, v) in &player.env {
         cmd.env(k, v);
     }
+    #[cfg(target_os = "linux")]
+    if let Some(libs) = block_here(|| steamlibs::for_start(cmd.as_std(), &exe)) {
+        cmd.env("LD_LIBRARY_PATH", libs);
+    }
     // Recomp Achievements (test accounts): the game's channel, named in RL_SESSION.
     let mut ach_id = full_id.clone();
     let ach_session = {
@@ -6983,7 +6989,12 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     for (k, v) in appimage_vars(&exe, install, sysenv::for_games("LD_LIBRARY_PATH")) {
         c.env(k, v);
     }
-    c.args(&args).current_dir(exe.parent().unwrap_or(install)).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    c.current_dir(exe.parent().unwrap_or(install));
+    #[cfg(target_os = "linux")]
+    if let Some(libs) = block_here(|| steamlibs::for_start(&c, &exe)) {
+        c.env("LD_LIBRARY_PATH", libs);
+    }
+    c.args(&args).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -9804,6 +9815,48 @@ fn wrong_copy_line(l: &str) -> bool {
         || (l.contains("is not the ") && l.contains(" disc"))
 }
 
+#[cfg(not(windows))]
+fn ldd(exe: &Path, libs: Option<&std::ffi::OsStr>, cwd: Option<&Path>, borrowed: bool) -> Option<Vec<String>> {
+    use std::process::{Command, Stdio};
+    let mut c = Command::new("ldd");
+    sysenv::clean_std(&mut c);
+    c.env("LC_ALL", "C").arg("--");
+    if let Some(dir) = cwd {
+        c.current_dir(dir);
+    }
+    if let Some(path) = libs {
+        c.env("LD_LIBRARY_PATH", path);
+    } else {
+        c.env_remove("LD_LIBRARY_PATH");
+    }
+    let Ok(mut ch) = c.arg(exe).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return None };
+    let started = std::time::Instant::now();
+    loop {
+        match ch.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return None,
+            Ok(None) if started.elapsed() < std::time::Duration::from_secs(8) => std::thread::sleep(std::time::Duration::from_millis(40)),
+            _ => {
+                let _ = ch.kill();
+                let _ = ch.wait();
+                return None;
+            }
+        }
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut ch.stdout.take()?, &mut text).ok()?;
+    ldd_missing(&text, borrowed)
+}
+
+#[cfg(not(windows))]
+fn ldd_missing(text: &str, borrowed: bool) -> Option<Vec<String>> {
+    if borrowed && text.lines().any(|line| line.contains(": version ") && line.contains(" not found (required by ")) {
+        return None;
+    }
+    let lines = text.lines().filter_map(|line| line.split_once("=> not found"));
+    Some(lines.map(|(name, _)| name.trim().to_owned()).filter(|n| !n.is_empty()).collect())
+}
+
 /// The libraries a program loads that this PC doesn't have, by name. Windows: its DLLs, looked
 /// for beside it, in Windows' own folders and on the PATH. Linux (a native program): what ldd says
 /// isn't found and isn't anywhere in the game's own folder either.
@@ -9826,30 +9879,12 @@ fn missing_libraries(exe: &Path, game_dir: &Path) -> Vec<String> {
     }
     #[cfg(not(windows))]
     {
-        let mut head = [0u8; 4];
-        let elf = std::fs::File::open(exe).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok() && &head == b"\x7fELF";
-        if !elf {
+        #[cfg(target_os = "linux")]
+        let missing = steamlibs::missing(exe, game_dir);
+        #[cfg(not(target_os = "linux"))]
+        let missing = ldd(exe, None, None, false).unwrap_or_default();
+        if missing.is_empty() {
             return vec![];
-        }
-        let mut c = std::process::Command::new("ldd");
-        sysenv::clean_std(&mut c);
-        // ldd answers at once; one that doesn't is left behind rather than keeping Troubleshoot waiting.
-        let Ok(mut ch) = c.arg(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return vec![] };
-        let started = std::time::Instant::now();
-        loop {
-            match ch.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if started.elapsed() < std::time::Duration::from_secs(8) => std::thread::sleep(std::time::Duration::from_millis(40)),
-                _ => {
-                    let _ = ch.kill();
-                    let _ = ch.wait();
-                    return vec![];
-                }
-            }
-        }
-        let mut text = String::new();
-        if let Some(mut out) = ch.stdout.take() {
-            let _ = std::io::Read::read_to_string(&mut out, &mut text);
         }
         let mut inside: Vec<String> = vec![];
         let mut walk = vec![(game_dir.to_path_buf(), 0)];
@@ -9863,11 +9898,7 @@ fn missing_libraries(exe: &Path, game_dir: &Path) -> Vec<String> {
                 }
             }
         }
-        text.lines()
-            .filter(|l| l.contains("=> not found"))
-            .filter_map(|l| l.split("=>").next().map(|n| n.trim().to_string()))
-            .filter(|n| !n.is_empty() && !inside.contains(n))
-            .collect()
+        missing.into_iter().filter(|n| !inside.contains(n)).collect()
     }
 }
 
