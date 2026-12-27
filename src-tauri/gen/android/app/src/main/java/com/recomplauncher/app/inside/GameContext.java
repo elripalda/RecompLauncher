@@ -13,6 +13,7 @@ import android.content.res.Resources;
 import android.database.DatabaseErrorHandler;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.view.Display;
 import android.view.LayoutInflater;
@@ -115,6 +116,15 @@ final class GameContext extends ContextWrapper {
 
   @Override public boolean deleteSharedPreferences(String name) {
     return getBaseContext().deleteSharedPreferences("inside." + game.pkg + "." + name);
+  }
+
+  @Override public void startActivity(Intent i) { super.startActivity(apart(i)); }
+  @Override public void startActivity(Intent i, Bundle options) { super.startActivity(apart(i), options); }
+
+  // Opened from outside a page (the game's Application), Android wants a page to say it's a new one.
+  private Intent apart(Intent i) {
+    Intent out = Starts.through(game, i);
+    return out == i ? i : out.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
   }
 
   // Android goes by the newest version the launcher is made for, not the game: from Android 14 on a

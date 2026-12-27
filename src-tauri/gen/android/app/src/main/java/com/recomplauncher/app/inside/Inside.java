@@ -41,6 +41,8 @@ import org.xmlpull.v1.XmlPullParser;
  */
 public final class Inside {
   public static final String EXTRA_PACKAGE = "com.recomplauncher.inside.PACKAGE";
+  /** Which of the game's activities a GamePage stands for. */
+  static final String EXTRA_ACTIVITY = "com.recomplauncher.inside.ACTIVITY";
   static final String PROCESS_END = ":game";
   private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
 
@@ -115,8 +117,12 @@ public final class Inside {
   /** Opens the game: the one that's already open comes back to the front, another one is closed. */
   public static void open(Activity from, String pkg, Intent extras) {
     // Closed a moment ago but its process not gone yet: a game never starts twice in one process.
-    boolean open = pkg.equals(running(from)) && !tasks(from).isEmpty();
-    if (!open) stop(from);
+    List<ActivityManager.AppTask> open = tasks(from);
+    if (pkg.equals(running(from)) && !open.isEmpty()) {
+      open.get(0).moveToFront();
+      return;
+    }
+    stop(from);
     Intent i = new Intent(from, GameActivity.class);
     if (extras != null) i.putExtras(extras);
     i.putExtra(EXTRA_PACKAGE, pkg);

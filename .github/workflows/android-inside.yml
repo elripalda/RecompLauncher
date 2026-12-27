@@ -21,15 +21,13 @@ concurrency:
 
 jobs:
   try:
-    name: ${{ matrix.game }} (API ${{ matrix.api }})
+    name: Games ${{ matrix.part }} (Android 14)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { game: supertuxkart, repo: supertuxkart/stk-code, tag: "1.5", file: "SuperTuxKart-*.apk", pkg: org.supertuxkart.stk, wait: 120, api: 36 }
-          - { game: fzero, repo: RetroPortingToolKit/F-ZeroForever, tag: "v2.1.0", file: "F-Zero-Forever-*-android.apk", pkg: org.retroporting.fzero, wait: 45, api: 34 }
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -44,13 +42,16 @@ jobs:
           chmod +x src-tauri/gen/android/gradlew
           src-tauri/gen/android/gradlew -p tools/android-inside :app:assembleDebug --no-daemon -q
           ls -l tools/android-inside/app/build/outputs/apk/debug
-      - name: Get the game
+      - name: Get the games
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ matrix.tag }}" -R "${{ matrix.repo }}" -p "${{ matrix.file }}" -D game
-          mv "$(ls -S game/*.apk | head -1)" game.apk
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt2 dump badging game.apk | grep -E '^package|launchable|native-code|targetSdk'
+          mkdir games
+          grep '^${{ matrix.part }}|' tools/android-inside/games.txt | while IFS='|' read -r _ id repo tag file _; do
+            gh release download "$tag" -R "$repo" -p "$file" -D "dl-$id" </dev/null || { echo "RESULT $id: no download"; continue; }
+            mv "$(ls -S dl-"$id"/*.apk | head -1)" "games/$id.apk"
+            "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt2 dump badging "games/$id.apk" | grep -E '^package|launchable|native-code|targetSdk'
+          done
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -58,7 +59,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: 34
           arch: x86_64
           target: google_apis
           profile: pixel_6
@@ -66,4 +67,4 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          script: bash tools/android-inside/run.sh game.apk ${{ matrix.pkg }} ${{ matrix.wait }}
+          script: bash tools/android-inside/many.sh ${{ matrix.part }}

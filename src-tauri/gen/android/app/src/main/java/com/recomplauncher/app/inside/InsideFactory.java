@@ -21,9 +21,11 @@ public class InsideFactory extends AppComponentFactory {
 
   @Override
   public Activity instantiateActivity(ClassLoader cl, String name, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
-    if (!name.equals(GameActivity.class.getName()) || intent == null) return super.instantiateActivity(cl, name, intent);
+    boolean page = name.equals(GamePage.class.getName());
+    if (!page && !name.equals(GameActivity.class.getName()) || intent == null) return super.instantiateActivity(cl, name, intent);
     try {
-      return Game.of(app, intent.getStringExtra(Inside.EXTRA_PACKAGE)).activity();
+      Game game = Game.of(app, intent.getStringExtra(Inside.EXTRA_PACKAGE));
+      return game.activity(page ? intent.getStringExtra(Inside.EXTRA_ACTIVITY) : game.first.name);
     } catch (Throwable e) {
       Log.e(Game.TAG, "The game couldn't be loaded", e);
       return super.instantiateActivity(cl, name, intent);

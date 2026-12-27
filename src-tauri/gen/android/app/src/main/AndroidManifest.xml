@@ -58,6 +58,14 @@
             android:hardwareAccelerated="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|touchscreen|mcc|mnc" />
+        <activity
+            android:name="com.recomplauncher.app.inside.GamePage"
+            android:exported="false"
+            android:process=":game"
+            android:taskAffinity="${applicationId}.game"
+            android:hardwareAccelerated="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|touchscreen|mcc|mnc" />
 
         <!-- Easy Setup: the player's own game copies in Android's file picker (CopiesProvider.kt). -->
         <provider

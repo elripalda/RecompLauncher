@@ -1,0 +1,12 @@
+1|fzerosnesrecomp|RetroPortingToolKit/F-ZeroForever|v2.1.0|F-Zero-Forever-*-android.apk|org.retroporting.fzero
+1|gen2recomped|UNDERdecoded/Gen2Recomped|v0.8.82|Gen2Recomped-*-android.apk|com.underdecodedhd.gen2recomp
+1|sm64coopdx-2|ManIsCat2/sm64coopdx|Av1.5.1|sm64coopdx.apk|com.maniscat2.sm64coopdx
+1|crashbandicoot-launcher|Matteo842/CrashBandicoot-Launcher|3.0|CrashBandicoot-*.apk|io.github.matteo842.crashlauncher.runtime
+2|sonic3air|Eukaryot/sonic3air|v26.03.28.0-stable|sonic3air_game.apk|org.eukaryot.sonic3air
+2|srb2-android|SRB2-Mobile/SRB2-Android|android-port-build-v2213|srb2-android-v2213-gameFull-release.apk|org.stjr.srb2
+2|devilutionx|diasurgical/DevilutionX|1.5.5|devilutionx-android.apk|org.diasurgical.devilutionx
+2|gt3-revisited|matt-pulsipher/GT3-revisited|v0.10.0|gt3r-android.apk|org.gt3revisited.gt3r
+3|openrct2|OpenRCT2/OpenRCT2|v0.5.8|OpenRCT2-*-android.apk|io.openrct2
+3|fallout2-ce|alexbatalov/fallout2-ce|v1.3.0|fallout2-ce-android.apk|com.alexbatalov.fallout2ce
+3|megamanxsnesrecomp|mstan/MegaManXSNESRecomp|v2.3.13|MegaManXSNESRecomp-android-*.1.apk|org.retroporting.megamanx
+3|asuras-wrath-recomp|PauloUbirajara/asuras-wrath-recomp|v0.5.1|asuras-wrath-recomp-*-android-universal.apk|org.asurawrath.recompiled
