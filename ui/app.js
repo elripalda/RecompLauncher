@@ -9296,6 +9296,13 @@ async function resetPlaytime(id) {
 }
 window.resetPlaytime = resetPlaytime;
 window.hasOwnPlaytime = hasOwnPlaytime;
+// What's said instead of offering a copy of the saves: what happens to them, then the way out.
+const savesNotKept = () => [t('No copy of its saves can be kept, so any saves in its folder are deleted with it.'), t('The launcher doesn\'t know where this game saves. Open its Saves tab and press Pick a Folder.')];
+// Whether a copy of a game's saves can be made before its folder goes. When the core can't say,
+// it's asked for: the core keeps the folder if the copy can't be made.
+async function keepsSaves(id) {
+  try { return (await invoke('uninstall_keeps_saves', { id })) !== false; } catch (e) { return true; }
+}
 function confirmUninstall(id) {
   id = parentId(id);
   const g = S.library[id];
@@ -9309,13 +9316,28 @@ function confirmUninstall(id) {
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
     ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
-    ${ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del" checked></label><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
+    ${ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del" checked></label><div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
   $('[data-x="no"]', s).focus();
   // A copy of the saves is made only when the folder goes: with it kept, the tick means nothing.
   const delBox = $('#u-del', s), keepBox = $('#u-keep', s);
   if (delBox && keepBox) delBox.addEventListener('change', () => { keepBox.disabled = !delBox.checked; });
+  // No copy can be made when nobody has said where it saves: the tick makes way for a warning,
+  // before Uninstall can be pressed.
+  if (delBox) {
+    const yes = $('[data-x="yes"]', s), saves = $('#u-saves', s);
+    yes.disabled = true;
+    keepsSaves(id).then((can) => {
+      yes.disabled = false;
+      if (can) return;
+      const [lost, how] = savesNotKept();
+      saves.innerHTML = `<p class="u-lost" role="status"><b>${esc(lost)}</b> ${esc(how)}</p>`;
+      const show = () => { saves.hidden = !delBox.checked; };
+      delBox.addEventListener('change', show);
+      show();
+    });
+  }
   s.addEventListener('click', async (e) => {
     const x = e.target.closest('[data-x]');
     if (e.target === s || (x && x.dataset.x === 'no')) return s.remove();

@@ -1376,6 +1376,7 @@
  "Keep Steam in Sync turns off too, or they'd come back.": "Това изключва и синхронизирането със Steam, иначе те ще се появят отново.",
  "Keep Them": "Запази ги",
  "Keep a copy of its saves first, to put back if you install it again": "Първо запази копие на записите, за да ги възстановиш, ако инсталираш играта отново",
+ "No copy of its saves can be kept, so any saves in its folder are deleted with it.": "Не може да се запази копие на записите, затова всички записи в папката ѝ ще се изтрият с нея.",
  "Keep at least 3 tabs.": "Запази поне 3 раздела.",
  "Keep both": "Запази и двете",
  "Keep downloaded files": "Запази изтеглените файлове",
