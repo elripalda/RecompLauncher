@@ -168,14 +168,14 @@
     if (ui.hide_support || ui.support_pick === false || myTier()) return false;
     return now() - (Number(ui.support_asked) || 0) >= ASK_EVERY && quiet();
   }
-  async function supportAsk(id, secs) {
-    if (!askDue(Number(secs) || 0)) return;
+  // -> whether it was shown.
+  async function supportPrompt(id, secs) {
+    if (!askDue(Number(secs) || 0)) return false;
     if ((S.settings.ui || {}).support_pick === undefined) await saveUi({ support_pick: Math.random() < 1 / 3 }, true).catch(() => {});
     await loadWall();
     // Without an answer, or with Patreon switched off on the website, there is nothing to show. The
     // rest is looked at again: a game may have started meanwhile.
-    if (!W.wall || !W.wall.patreon || !askDue(secs)) return;
-    await saveUi({ support_asked: now() }, true).catch(() => {});
+    if (!W.wall || !W.wall.patreon || !askDue(secs)) return false;
     const game = (S.library[id] || {}).name || 'RecompLauncher';
     const four = TIERS.map((x) => `<div data-tier="${x.id}"><img src="img/support/${x.id}.webp" alt=""><b>${x.name}</b><span>${esc(tf('${price} a month', { price: x.usd }))}</span></div>`).join('');
     const title = t('Help Build What\'s Next');
@@ -183,8 +183,11 @@
       <p>${esc(tf('Hope you had a good time in {game}. Supporters keep RecompLauncher growing and get extras for their profile, from ${price} a month.', { game, price: TIERS[0].usd }))}</p>
       <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Maybe Later'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('See the Tiers'))}</button></div>
       <small>${esc(t('You can turn this off in Settings → Support Us.'))}</small></div>`, (x, close) => { close(); go('support'); }, title);
+    // Saved once it's up: waiting for it first would leave time for a game or a window to open.
+    saveUi({ support_asked: now() }, true).catch(() => {});
+    return true;
   }
 
   addEventListener('focus', () => { if (showing()) supportOpen(); });
-  Object.assign(window, { pageSupport, supportSettings, supportOpen, supportAsk, supportAgain: () => { W.failed = false; loadWall(true); redraw(); } });
+  Object.assign(window, { pageSupport, supportSettings, supportOpen, supportPrompt, supportAgain: () => { W.failed = false; loadWall(true); redraw(); } });
 })();

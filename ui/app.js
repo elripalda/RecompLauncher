@@ -13218,7 +13218,7 @@ function afterStop(p) {
   // both in one run of the launcher.
   setTimeout(() => {
     if (enjoyDue()) return enjoyAsk('played');
-    if (!ENJOY.asked) supportAsk(p.id, p.secs);
+    if (!ENJOY.asked) supportPrompt(p.id, p.secs).then((shown) => { if (shown) ENJOY.asked = true; });
   }, 2500);
 }
 

@@ -114,7 +114,7 @@ test('with Patreon switched off on the website, only Ko-fi and the names are lef
   assert.match(html, /Tipper/);
 });
 
-const ask = async (o, secs = 2 * HOUR) => { const x = load(o); await x.c.supportAsk('oot', secs); return x; };
+const ask = async (o, secs = 2 * HOUR) => { const x = load(o); await x.c.supportPrompt('oot', secs); return x; };
 
 test('the pop-up comes after a long session, names the game, and leads to the page', async () => {
   const { c, did } = await ask();
@@ -130,10 +130,10 @@ test('the pop-up comes after a long session, names the game, and leads to the pa
 test('the pop-up rests for 90 days, whatever was answered', async () => {
   const x = await ask();
   x.clock.at += 89 * DAY;
-  await x.c.supportAsk('oot', 3 * HOUR);
+  await x.c.supportPrompt('oot', 3 * HOUR);
   assert.equal(x.did.modals.length, 1);
   x.clock.at += DAY;
-  await x.c.supportAsk('oot', 3 * HOUR);
+  await x.c.supportPrompt('oot', 3 * HOUR);
   assert.equal(x.did.modals.length, 2);
 });
 
@@ -142,7 +142,7 @@ test('most players are never picked, and that is only decided once', async () =>
   assert.equal(x.did.modals.length, 0);
   assert.equal(x.c.S.settings.ui.support_pick, false);
   x.c.Math.random = () => 0;
-  await x.c.supportAsk('oot', 3 * HOUR);
+  await x.c.supportPrompt('oot', 3 * HOUR);
   assert.equal(x.did.modals.length, 0);
 });
 
@@ -167,23 +167,6 @@ function fn(name) {
   const at = app.search(new RegExp(`^(?:async )?function ${name}\\(`, 'm'));
   return app.slice(at, app.indexOf('\n}\n', at) + 3);
 }
-
-test('a game that closed asks one thing at most: how it is going first, Support Us another time', () => {
-  const run = (enjoy, asked) => {
-    const did = [];
-    const c = vm.createContext({
-      S: { library: {}, settings: { ui: {} } }, ENJOY: { asked }, enjoyDue: () => enjoy,
-      enjoyAsk: () => did.push('enjoy'), supportAsk: (id, secs) => did.push(`support ${id} ${secs}`), did,
-    });
-    const body = fn('afterStop');
-    vm.runInContext(body.slice(body.indexOf('  setTimeout(() => {\n    if (enjoyDue())')).replace(/^ {2}setTimeout\(/, 'after = (').replace(/, 2500\);\n}\n$/, ');'), c);
-    vm.runInContext('p = { id: "oot", secs: 9000 }; after()', c);
-    return did;
-  };
-  assert.deepEqual(run(true, false), ['enjoy']);
-  assert.deepEqual(run(false, true), []);
-  assert.deepEqual(run(false, false), ['support oot 9000']);
-});
 
 // Settings > Support Us, with the page's own helpers cut down to what the test reads.
 async function settings(o) {
@@ -242,8 +225,56 @@ test('with Patreon switched off, Settings has only Ko-fi and the switch', async 
   assert.match(html, /switch hide_support/);
 });
 
-test('the Settings switch takes the button out of the sidebar', () => {
+// What afterStop does once a game has closed normally, 2.5 seconds later.
+function closing(enjoy, asked) {
+  const did = [];
+  const c = vm.createContext({
+    ENJOY: { asked }, enjoyDue: () => enjoy, enjoyAsk: () => did.push('enjoy'), p: { id: 'oot', secs: 9000 },
+    supportPrompt: async (id, secs) => { did.push(`support ${id} ${secs}`); return true; },
+  });
+  const body = fn('afterStop');
+  vm.runInContext(body.slice(body.indexOf('  setTimeout(() => {\n    if (enjoyDue())')).replace(/^ {2}setTimeout\(/, '(').replace(/, 2500\);\n}\n$/, ')();'), c);
+  return { c, did };
+}
+
+test('a game that closed asks one thing at most: how it is going first, Support Us another time', async () => {
+  assert.deepEqual(closing(true, false).did, ['enjoy']);
+  assert.deepEqual(closing(false, true).did, []);
+  const { c, did } = closing(false, false);
+  assert.deepEqual(did, ['support oot 9000']);
+  await settle();
+  assert.equal(c.ENJOY.asked, true, 'and then the other question waits for another run of the launcher');
+});
+
+test('the Settings switch hides the sidebar button and stops the pop-up, and turns back on', async () => {
+  const x = load();
+  const ui = () => x.c.S.settings.ui;
+  const side = new Set();
+  Object.assign(x.c, { side, el: { dataset: { act: 'ui-toggle', k: 'hide_support' }, closest: () => null } });
+  // The real click, and the real line that marks the page for the sidebar.
+  vm.runInContext(fn('act'), x.c);
+  const mark = app.match(/document\.body\.(classList\.toggle\('no-support-btn', !!ui\.hide_support\));/)[1];
+  const flip = async () => {
+    await vm.runInContext('act(el)', x.c);
+    vm.runInContext(`{ const ui = S.settings.ui, classList = { toggle: (n, on) => (on ? side.add(n) : side.delete(n)) }; ${mark}; }`, x.c);
+  };
+  await flip();
+  assert.equal(ui().hide_support, true);
+  assert.ok(side.has('no-support-btn'));
+  await x.c.supportPrompt('oot', 3 * HOUR);
+  assert.equal(x.did.modals.length, 0);
+  await flip();
+  assert.equal(ui().hide_support, false);
+  assert.ok(!side.has('no-support-btn'));
+  await x.c.supportPrompt('oot', 3 * HOUR);
+  assert.equal(x.did.modals.length, 1);
   assert.match(read('index.html'), /<button[^>]*class="nav[^"]*"[^>]*data-go="support"/);
-  assert.match(app, /classList\.toggle\('no-support-btn', !!ui\.hide_support\)/);
   assert.match(read('app.css'), /body\.no-support-btn [^{]*\[data-go="support"\]\{display:none\}/);
+});
+
+test('nothing it puts on the page takes the name of a function app.js has', () => {
+  const { c } = load();
+  const names = Object.keys(c).filter((k) => /^(page)?support/i.test(k) && typeof c[k] === 'function');
+  assert.ok(names.includes('supportPrompt') && names.includes('pageSupport'));
+  for (const n of names) assert.doesNotMatch(app, new RegExp(`function ${n}\\(`), n);
 });

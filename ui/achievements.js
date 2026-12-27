@@ -1160,10 +1160,12 @@ Your account's Terms and Privacy still apply.`;
     go('player', String(name));
   };
 
-  // The signed-in player's own Customize tab.
+  // The signed-in player's own Customize tab, with what a new tier just unlocked. Changes there that
+  // aren't saved yet are kept.
   window.openCustomize = () => {
     A.ptab = 'cz';
-    loadCz(true);
+    const unsaved = A.cz && A.cz.L && czCalls(A.cz.S, A.cz.was).length > 0;
+    loadCz(!unsaved);
     go('achievements');
   };
 
