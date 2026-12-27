@@ -45,6 +45,10 @@ pub struct User {
     /// supports at none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supporter: Option<serde_json::Value>,
+    /// The account's Patreon, from the website: {linked, until, last}. `until` and `last` are for a
+    /// membership that ended. Missing from older answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patreon: Option<serde_json::Value>,
 }
 
 /// account.json in the app's data folder. Windows keeps the token sealed (secret.rs); elsewhere
@@ -4188,6 +4192,8 @@ mod support_tests {
         assert_eq!(serde_json::to_value(&u).unwrap()["supporter"]["tier"], "boost");
         let none: User = serde_json::from_value(json!({"uid": "1", "supporter": null})).unwrap();
         assert_eq!(none.supporter, None);
+        let linked: User = serde_json::from_value(json!({"uid": "1", "patreon": {"linked": true}})).unwrap();
+        assert_eq!(serde_json::to_value(&linked).unwrap()["patreon"]["linked"], true);
     }
 }
 

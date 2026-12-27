@@ -13,17 +13,18 @@ const WALL = {
   tiers: { spark: [{ name: 'Spk' }], ultra: [{ name: 'Ult<b>', profile: 'u-1', avatar: 'a.webp' }] },
   kofiNames: [{ name: 'Tipper' }],
 };
-function load({ wall = WALL, tier = '', ui = {}, played = 6 * HOUR, os = 'windows', running = [], tv = false, scrim = false, roll = 0, at = 1e9 } = {}) {
+function load({ wall = WALL, tier = '', ui = {}, played = 6 * HOUR, os = 'windows', running = [], tv = false, scrim = false, roll = 0, at = 1e9, signedIn = !!tier, my } = {}) {
   const did = { asked: 0, went: [], modals: [], renders: 0 };
   const clock = { at };
   const heard = {};
   const c = vm.createContext({
     S: {
       view: 'support', os, running: new Set(running), library: { oot: { name: 'Ship', played_secs: played } }, settings: { ui: { ...ui } },
-      account: tier ? { signedIn: true, user: { supporter: { tier } } } : { signedIn: false },
+      account: signedIn ? { signedIn, quota: 600, user: { supporter: tier ? { tier } : null, patreon: my } } : { signedIn },
     },
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]),
     esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+    fmtB: (n) => `${n} MB`, date: (ms) => `day ${ms / 1000 / DAY}`,
     media: (u) => `m/${u}`, SUPPORT: 'https://site.example/support', SITE: 'https://site.example',
     invoke: async (cmd) => {
       assert.equal(cmd, 'supporters');
@@ -184,9 +185,65 @@ test('a game that closed asks one thing at most: how it is going first, Support 
   assert.deepEqual(run(false, false), ['support oot 9000']);
 });
 
+// Settings > Support Us, with the page's own helpers cut down to what the test reads.
+async function settings(o) {
+  const x = load(o);
+  x.c.S.view = 'settings'; x.c.S.setTab = 'support';
+  x.c.supportOpen();
+  await settle();
+  const row = (b, s, ctl) => `[${b}|${s}]${ctl}`;
+  const group = (title, inner, extra = '') => `<h3>${title}</h3>${extra}${inner}`;
+  const sw = (k, on) => `switch ${k} ${on ? 'on' : 'off'}`;
+  return { ...x, html: x.c.supportSettings(group, row, sw) };
+}
+
+test('Settings shows the same tiers without the perks, and leads to the full page', async () => {
+  const { html, did } = await settings();
+  assert.deepEqual([...html.matchAll(/data-tier="(\w+)"/g)].map((m) => m[1]), ['spark', 'boost', 'overdrive', 'ultra']);
+  assert.doesNotMatch(html, /Cloud Save Storage/);
+  assert.match(html, /data-go="support">See the Full Page/);
+  assert.match(html, /switch hide_support on/);
+  assert.ok(did.renders > 0, 'the section is drawn again once the website has answered');
+  assert.match((await settings({ ui: { hide_support: true } })).html, /switch hide_support off/);
+});
+
+test('Settings has the membership and the Patreon link of a supporter', async () => {
+  const { html } = await settings({ tier: 'boost', my: { linked: true } });
+  assert.match(html, /\[Boost Supporter\|/);
+  assert.deepEqual([...html.matchAll(/>(Included|Manage|Upgrade)<\/button><\/div><\/section>/g)].map((m) => m[1]), ['Included', 'Manage', 'Upgrade', 'Upgrade']);
+  assert.match(button(html, 'Manage Membership'), /https:\/\/p\.example\/us/);
+  assert.match(html, /\[Patreon Connection\|Linked to your account/);
+  assert.match(button(html.slice(html.indexOf('[Patreon Connection')), 'Manage'), /https:\/\/site\.example\/account/);
+});
+
+test('Settings says what the Patreon connection needs, for everyone else', async () => {
+  const says = async (o) => (await settings(o)).html;
+  const out = await says();
+  assert.match(out, /Connection\|Sign in to link/);
+  assert.match(out, /data-act="acc-signin"/);
+  const not = await says({ signedIn: true, my: { linked: false } });
+  assert.match(not, /Connection\|Link it once/);
+  assert.ok(button(not, 'Link Patreon'));
+  assert.match(await says({ signedIn: true, my: { linked: true } }), /Connection\|Your Patreon is linked\. Join a tier/);
+  // An older answer from the website doesn't say whether it's linked, so the launcher doesn't either.
+  assert.match(await says({ signedIn: true }), /Connection\|Link, change or remove it/);
+});
+
+test('a membership that ended says how long the cloud space stays, with a way to renew', async () => {
+  const { html } = await settings({ signedIn: true, my: { linked: true, until: 20 * DAY, last: 'boost' } });
+  assert.match(html, /\[Your Membership\|Your Patreon membership has ended\. You keep 600 MB of cloud saves until day 20,/);
+  assert.ok(button(html, 'Renew On Patreon'));
+});
+
+test('with Patreon switched off, Settings has only Ko-fi and the switch', async () => {
+  const { html } = await settings({ wall: { ...WALL, patreon: '' }, tier: 'boost' });
+  assert.doesNotMatch(html, /spt-tier"|Patreon Connection|Manage Membership/);
+  assert.match(html, /\[Tip on Ko-fi\|/);
+  assert.match(html, /switch hide_support/);
+});
+
 test('the Settings switch takes the button out of the sidebar', () => {
   assert.match(read('index.html'), /<button[^>]*class="nav[^"]*"[^>]*data-go="support"/);
-  assert.match(app, /sw\('hide_support', !ui\.hide_support, t\('Show Support Us in the Sidebar'\), 'ui-toggle'\)/);
   assert.match(app, /classList\.toggle\('no-support-btn', !!ui\.hide_support\)/);
   assert.match(read('app.css'), /body\.no-support-btn [^{]*\[data-go="support"\]\{display:none\}/);
 });

@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Fooi via Ko-fi",
  "Your Name in the Launcher Credits": "Je naam in de launcher-credits",
  "Your Name on the Thank You Wall": "Je naam op de bedankmuur",
- "{tier} Supporter": "{tier}-supporter"
+ "{tier} Supporter": "{tier}-supporter",
+ "Your Membership": "Je lidmaatschap",
+ "Patreon Connection": "Patreon-koppeling",
+ "Linked to your account. Change or remove it on the website.": "Gekoppeld aan je account. Wijzig of verwijder het op de website.",
+ "Link, change or remove it on your Account page.": "Koppel, wijzig of verwijder het op je accountpagina.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Koppel het één keer aan je RecompLauncher-account en je extra's gaan vanzelf aan.",
+ "Sign in to link your Patreon and see your tier here.": "Log in om je Patreon te koppelen en je niveau hier te zien.",
+ "See the Full Page": "Bekijk de hele pagina",
+ "Manage Membership": "Lidmaatschap Beheren",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Je Patreon-lidmaatschap is beëindigd. Je houdt {space} aan cloudopslag voor saves tot {date}, dus er is tijd om te verlengen of ruimte te maken. Je saves worden niet verwijderd.",
+ "Renew On Patreon": "Verlengen Op Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Je Patreon is gekoppeld. Kies een niveau en de voordelen gaan vanzelf aan.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Elk bedrag, eenmalig, geen account nodig. Laat je naam achter en hij komt op de bedankmuur.",
+ "Join": "Lid worden",
+ "Upgrade": "Upgraden"
 }

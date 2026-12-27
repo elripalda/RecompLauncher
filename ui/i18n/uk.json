@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Чайові на Ko-fi",
  "Your Name in the Launcher Credits": "Ваше ім'я в титрах лаунчера",
  "Your Name on the Thank You Wall": "Ваше ім'я на стіні подяк",
- "{tier} Supporter": "Підтримка: {tier}"
+ "{tier} Supporter": "Підтримка: {tier}",
+ "Your Membership": "Ваша підписка",
+ "Patreon Connection": "Зв'язок із Patreon",
+ "Linked to your account. Change or remove it on the website.": "Прив'язано до вашого облікового запису. Змінити чи видалити можна на сайті.",
+ "Link, change or remove it on your Account page.": "Прив'язати, змінити чи видалити можна на сторінці облікового запису.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Прив'яжіть його один раз до облікового запису RecompLauncher, і бонуси увімкнуться самі.",
+ "Sign in to link your Patreon and see your tier here.": "Увійдіть, щоб прив'язати Patreon і бачити тут свій рівень.",
+ "See the Full Page": "Відкрити всю сторінку",
+ "Manage Membership": "Керувати Підпискою",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Ваша підписка на Patreon закінчилася. У вас лишається {space} для хмарних збережень до {date}, тож є час поновити її або звільнити місце. Ваші збереження не видаляються.",
+ "Renew On Patreon": "Поновити На Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Ваш Patreon прив'язано. Оберіть рівень, і бонуси ввімкнуться самі.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Будь-яка сума, один раз, без акаунта. Залиште ім'я, і воно з'явиться на стіні подяк.",
+ "Join": "Вибрати",
+ "Upgrade": "Підвищити"
 }

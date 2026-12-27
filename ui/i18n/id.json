@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Beri tip di Ko-fi",
  "Your Name in the Launcher Credits": "Namamu di kredit launcher",
  "Your Name on the Thank You Wall": "Namamu di dinding terima kasih",
- "{tier} Supporter": "Pendukung {tier}"
+ "{tier} Supporter": "Pendukung {tier}",
+ "Your Membership": "Keanggotaanmu",
+ "Patreon Connection": "Koneksi Patreon",
+ "Linked to your account. Change or remove it on the website.": "Tertaut ke akunmu. Ubah atau hapus di situs web.",
+ "Link, change or remove it on your Account page.": "Tautkan, ubah, atau hapus di halaman Akun.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Tautkan sekali ke akun RecompLauncher-mu, dan keuntunganmu aktif sendiri.",
+ "Sign in to link your Patreon and see your tier here.": "Masuk untuk menautkan Patreon dan melihat tingkatmu di sini.",
+ "See the Full Page": "Lihat halaman lengkap",
+ "Manage Membership": "Kelola Keanggotaan",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Keanggotaan Patreon-mu sudah berakhir. Kamu tetap punya {space} penyimpanan save cloud sampai {date}, jadi masih ada waktu untuk memperpanjang atau mengosongkan ruang. Save-mu tidak dihapus.",
+ "Renew On Patreon": "Perpanjang Di Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Patreon-mu sudah ditautkan. Pilih tingkat dan keuntungannya aktif dengan sendirinya.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Berapa pun, sekali, tanpa akun. Tinggalkan namamu dan namamu muncul di dinding terima kasih.",
+ "Join": "Gabung",
+ "Upgrade": "Naik tingkat"
 }

@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Чаевые на Ko-fi",
  "Your Name in the Launcher Credits": "Ваше имя в титрах лаунчера",
  "Your Name on the Thank You Wall": "Ваше имя на стене благодарностей",
- "{tier} Supporter": "Поддержка: {tier}"
+ "{tier} Supporter": "Поддержка: {tier}",
+ "Your Membership": "Ваша подписка",
+ "Patreon Connection": "Связь с Patreon",
+ "Linked to your account. Change or remove it on the website.": "Привязан к вашему аккаунту. Изменить или удалить можно на сайте.",
+ "Link, change or remove it on your Account page.": "Привязать, изменить или удалить можно на странице аккаунта.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Привяжите его один раз к аккаунту RecompLauncher, и бонусы включатся сами.",
+ "Sign in to link your Patreon and see your tier here.": "Войдите, чтобы привязать Patreon и видеть здесь свой уровень.",
+ "See the Full Page": "Открыть всю страницу",
+ "Manage Membership": "Управлять Подпиской",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Ваша подписка на Patreon закончилась. У вас остаётся {space} для облачных сохранений до {date}, так что есть время продлить её или освободить место. Ваши сохранения не удаляются.",
+ "Renew On Patreon": "Продлить На Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Ваш Patreon привязан. Выберите уровень, и бонусы включатся сами.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Любая сумма, один раз, без аккаунта. Оставьте имя, и оно появится на стене благодарностей.",
+ "Join": "Выбрать",
+ "Upgrade": "Повысить"
 }

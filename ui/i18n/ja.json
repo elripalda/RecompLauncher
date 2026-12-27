@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Ko-fi でチップ",
  "Your Name in the Launcher Credits": "ランチャーのクレジットにあなたの名前",
  "Your Name on the Thank You Wall": "サンクスウォールにあなたの名前",
- "{tier} Supporter": "{tier}サポーター"
+ "{tier} Supporter": "{tier}サポーター",
+ "Your Membership": "メンバーシップ",
+ "Patreon Connection": "Patreonとの連携",
+ "Linked to your account. Change or remove it on the website.": "アカウントに連携済みです。変更や解除はウェブサイトでできます。",
+ "Link, change or remove it on your Account page.": "連携、変更、解除はアカウントページでできます。",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "RecompLauncherアカウントに一度連携すると、特典が自動的に有効になります。",
+ "Sign in to link your Patreon and see your tier here.": "サインインすると、Patreonを連携して自分のプランをここで確認できます。",
+ "See the Full Page": "ページ全体を見る",
+ "Manage Membership": "メンバーシップを管理",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Patreonのメンバーシップが終了しました。{date}まではクラウドセーブ {space} がそのまま使えるので、更新するか容量を空ける時間があります。セーブは削除されません。",
+ "Renew On Patreon": "Patreonで更新",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Patreonは連携済みです。ティアに参加すると特典が自動で有効になります。",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "金額は自由、1回だけ、アカウント不要。名前を書けばサンクスウォールに載ります。",
+ "Join": "参加",
+ "Upgrade": "アップグレード"
 }

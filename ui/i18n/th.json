@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "ทิปผ่าน Ko-fi",
  "Your Name in the Launcher Credits": "ชื่อของคุณในเครดิตลันเชอร์",
  "Your Name on the Thank You Wall": "ชื่อของคุณบนกำแพงขอบคุณ",
- "{tier} Supporter": "ผู้สนับสนุนระดับ {tier}"
+ "{tier} Supporter": "ผู้สนับสนุนระดับ {tier}",
+ "Your Membership": "สมาชิกภาพของคุณ",
+ "Patreon Connection": "การเชื่อมต่อ Patreon",
+ "Linked to your account. Change or remove it on the website.": "เชื่อมกับบัญชีของคุณแล้ว เปลี่ยนหรือลบได้บนเว็บไซต์",
+ "Link, change or remove it on your Account page.": "เชื่อม เปลี่ยน หรือลบได้ในหน้าบัญชี",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "เชื่อมกับบัญชี RecompLauncher ครั้งเดียว แล้วสิทธิพิเศษจะเปิดเอง",
+ "Sign in to link your Patreon and see your tier here.": "ลงชื่อเข้าใช้เพื่อเชื่อม Patreon และดูระดับของคุณที่นี่",
+ "See the Full Page": "ดูหน้าเต็ม",
+ "Manage Membership": "จัดการการเป็นสมาชิก",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "การเป็นสมาชิก Patreon ของคุณสิ้นสุดแล้ว คุณยังมีพื้นที่เซฟบนคลาวด์ {space} จนถึง {date} จึงมีเวลาต่ออายุหรือจัดพื้นที่ เซฟของคุณจะไม่ถูกลบ",
+ "Renew On Patreon": "ต่ออายุบน Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "เชื่อมต่อ Patreon ของคุณแล้ว เข้าร่วมระดับใดก็ได้แล้วสิทธิพิเศษจะเปิดเอง",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "จำนวนเท่าไรก็ได้ ครั้งเดียว ไม่ต้องมีบัญชี ใส่ชื่อไว้แล้วชื่อจะขึ้นบนกำแพงขอบคุณ",
+ "Join": "เข้าร่วม",
+ "Upgrade": "อัปเกรด"
 }

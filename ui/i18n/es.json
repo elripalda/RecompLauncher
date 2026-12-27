@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Propina en Ko-fi",
  "Your Name in the Launcher Credits": "Tu nombre en los créditos del launcher",
  "Your Name on the Thank You Wall": "Tu nombre en el muro de agradecimientos",
- "{tier} Supporter": "Mecenas {tier}"
+ "{tier} Supporter": "Mecenas {tier}",
+ "Your Membership": "Tu suscripción",
+ "Patreon Connection": "Conexión con Patreon",
+ "Linked to your account. Change or remove it on the website.": "Vinculado a tu cuenta. Cámbialo o quítalo en la web.",
+ "Link, change or remove it on your Account page.": "Vincúlalo, cámbialo o quítalo en tu página de Cuenta.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Vincúlalo una vez a tu cuenta de RecompLauncher y tus ventajas se activan solas.",
+ "Sign in to link your Patreon and see your tier here.": "Inicia sesión para vincular tu Patreon y ver aquí tu nivel.",
+ "See the Full Page": "Ver la página completa",
+ "Manage Membership": "Gestionar Suscripción",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Tu suscripción de Patreon ha terminado. Conservas {space} de partidas en la nube hasta el {date}, así que tienes tiempo de renovar o hacer sitio. Tus partidas no se borran.",
+ "Renew On Patreon": "Renovar En Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Tu Patreon está vinculado. Únete a un nivel y sus ventajas se activan solas.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Cualquier cantidad, una vez, sin cuenta. Deja tu nombre y saldrá en el muro de agradecimientos.",
+ "Join": "Unirse",
+ "Upgrade": "Mejorar"
 }

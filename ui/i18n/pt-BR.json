@@ -4381,5 +4381,18 @@
  "Upgrades happen on Patreon. Your new perks turn on here by themselves.": "A troca de nível é feita no Patreon. Suas novas vantagens são ativadas aqui sozinhas.",
  "You can turn this off in Settings → Support Us.": "Você pode desligar isso em Configurações → Apoie a gente.",
  "Link Patreon": "Vincular Patreon",
- "{tier} Supporter": "Apoiador {tier}"
+ "{tier} Supporter": "Apoiador {tier}",
+ "Your Membership": "Sua assinatura",
+ "Patreon Connection": "Conexão com o Patreon",
+ "Linked to your account. Change or remove it on the website.": "Vinculado à sua conta. Mude ou remova no site.",
+ "Link, change or remove it on your Account page.": "Vincule, mude ou remova na sua página Conta.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Vincule uma vez à sua conta do RecompLauncher e suas vantagens são ativadas sozinhas.",
+ "Sign in to link your Patreon and see your tier here.": "Entre para vincular seu Patreon e ver seu nível aqui.",
+ "See the Full Page": "Ver a página completa",
+ "Manage Membership": "Gerenciar Assinatura",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Sua assinatura do Patreon terminou. Você mantém {space} de saves na nuvem até {date}, então dá tempo de renovar ou liberar espaço. Seus saves não são apagados.",
+ "Renew On Patreon": "Renovar No Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Seu Patreon está vinculado. Entre em um nível e os benefícios ligam sozinhos.",
+ "Join": "Entrar",
+ "Upgrade": "Subir de nível"
 }

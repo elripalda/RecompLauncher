@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "إكرامية على Ko-fi",
  "Your Name in the Launcher Credits": "اسمك في شارة المشغّل",
  "Your Name on the Thank You Wall": "اسمك على جدار الشكر",
- "{tier} Supporter": "داعم {tier}"
+ "{tier} Supporter": "داعم {tier}",
+ "Your Membership": "عضويتك",
+ "Patreon Connection": "الاتصال بـ Patreon",
+ "Linked to your account. Change or remove it on the website.": "مرتبط بحسابك. غيّره أو أزله على الموقع.",
+ "Link, change or remove it on your Account page.": "اربطه أو غيّره أو أزله من صفحة الحساب.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "اربطه مرة واحدة بحسابك في RecompLauncher وتتفعّل مزاياك تلقائيًا.",
+ "Sign in to link your Patreon and see your tier here.": "سجّل الدخول لربط Patreon ورؤية مستواك هنا.",
+ "See the Full Page": "عرض الصفحة كاملة",
+ "Manage Membership": "إدارة العضوية",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "انتهت عضويتك في Patreon. تحتفظ بمساحة {space} للحفظ السحابي حتى {date}، فلديك وقت للتجديد أو لإفراغ مساحة. لن تُحذف ملفات حفظك.",
+ "Renew On Patreon": "التجديد على Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "حسابك في Patreon مربوط. انضم إلى مستوى وستتفعّل مزاياه تلقائيًا.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "أي مبلغ، مرة واحدة، دون حساب. اترك اسمك وسيظهر على جدار الشكر.",
+ "Join": "انضم",
+ "Upgrade": "ترقية"
 }

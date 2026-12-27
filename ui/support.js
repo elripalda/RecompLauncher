@@ -18,9 +18,16 @@
 
   const PATREON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14.6" cy="9.6" r="6.6" fill="currentColor"/><rect x="3" y="3" width="3.6" height="18" rx=".6" fill="currentColor"/></svg>';
   const KOFI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h12.5v6.5a4.5 4.5 0 0 1-4.5 4.5H8.5A4.5 4.5 0 0 1 4 13.5z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 8.5h1.3a2.7 2.7 0 0 1 0 5.4h-1.3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.6 10.4c.6-.7 1.6-.7 2.1 0 .5-.7 1.5-.7 2.1 0 .6.8.2 1.7-.5 2.3l-1.6 1.4-1.6-1.4c-.7-.6-1.1-1.5-.5-2.3z" fill="#FF5E5B"/></svg>';
+  // Lucide's heart, link and sparkles, drawn like every other line icon in the launcher.
+  const line = (paths) => `<svg class="spt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const HEART_P = '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>';
+  const LINK_P = '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>';
+  const SPARK_P = '<path d="M9.9 15.5A2 2 0 0 0 8.5 14.1l-6.1-1.6a.5.5 0 0 1 0-1L8.5 9.9A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/><path d="M20 3v4M22 5h-4"/>';
   const TICK_S = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-  const redraw = () => { if (S.view === 'support') render(true); };
+  // The two places it shows: its own page, and its section in Settings.
+  const showing = () => S.view === 'support' || (S.view === 'settings' && S.setTab === 'support');
+  const redraw = () => { if (showing()) render(true); };
   // The tier the signed-in player supports at now, or null.
   function myTier() {
     const u = S.account && S.account.signedIn && S.account.user;
@@ -48,19 +55,21 @@
 
   const link = (url, cls, label, icon) => `<button type="button" class="btn ${cls}" data-act="url" data-url="${esc(url)}">${icon || ''}${esc(label)}</button>`;
 
-  function tierButton(tier, mine, patreon) {
-    if (!mine) return link(patreon, '', tf('Join {tier}', { tier: tier.name }));
-    if (tier === mine) return link(patreon, '', t('Manage on Patreon'));
+  // `short`: one word each, for the narrow cards in Settings.
+  function tierButton(tier, mine, patreon, short) {
+    if (!mine) return link(patreon, '', short ? t('Join') : tf('Join {tier}', { tier: tier.name }));
+    if (tier === mine) return link(patreon, '', short ? t('Manage') : t('Manage on Patreon'));
     const step = TIERS.indexOf(tier) - TIERS.indexOf(mine);
     if (step < 0) return `<button type="button" class="btn" disabled>${esc(t('Included'))}</button>`;
-    return link(patreon, step === 1 ? 'pt-go' : '', tf('Upgrade to {tier}', { tier: tier.name }), step === 1 ? PATREON : '');
+    return link(patreon, step === 1 ? 'pt-go' : '', short ? t('Upgrade') : tf('Upgrade to {tier}', { tier: tier.name }), step === 1 && !short ? PATREON : '');
   }
-  function tierCard(tier, i, mine, patreon) {
+  // `short` leaves the perks out (Settings).
+  function tierCard(tier, i, mine, patreon, short) {
     const below = i ? `<li class="spt-plus">${esc(tf('Everything in {tier}, Plus:', { tier: TIERS[i - 1].name }))}</li>` : '';
     const perks = tier.perks.map((p) => `<li>${TICK_S}<span>${esc(t(p))}</span></li>`).join('');
     return `<section class="spt-tier${tier === mine ? ' mine' : ''}" data-tier="${tier.id}"><img src="img/support/${tier.id}-card.webp" alt="">
       <div class="spt-body"><div class="spt-name"><h3>${tier.name}</h3><b>${esc(tf('${price} a month', { price: tier.usd }))}</b></div>
-      <ul>${below}${perks}</ul>${tierButton(tier, mine, patreon)}</div></section>`;
+      ${short ? '' : `<ul>${below}${perks}</ul>`}${tierButton(tier, mine, patreon, short)}</div></section>`;
   }
 
   // One name on the wall. With a gamer profile, it opens there.
@@ -83,12 +92,45 @@
     return rows.join('') || `<p class="muted">${esc(t('Be the first name here.'))}</p>`;
   }
 
-  function howItWorks() {
-    const step = (title, text, more) => `<div><b>${esc(title)}</b><span>${esc(text)}</span>${more || ''}</div>`;
-    return `<section class="spt-sec"><h2>${esc(t('How It Works'))}</h2><div class="spt-how">
-      ${step(t('1. Pick a Tier'), t('Join on Patreon in your browser. Change or cancel any time.'))}
-      ${step(t('2. Link Patreon'), t('Connect it to your RecompLauncher account once, on your Account page.'), link(`${SITE}/account`, 'sm', t('Link Patreon')))}
-      ${step(t('3. Your Perks Turn On'), t('Here and on the website, right away.'))}</div></section>`;
+  // What the website says about the account's Patreon: {linked, until, last}. Missing from older
+  // answers, so whether it's linked isn't known then.
+  const myPatreon = () => (S.account && S.account.signedIn && S.account.user && S.account.user.patreon) || null;
+  const signInButton = () => `<button type="button" class="btn" data-act="acc-signin">${esc(t('Sign in'))}</button>`;
+  const customButton = () => `<button type="button" class="btn" data-act="spt-custom">${esc(t('Customize Your Profile'))}</button>`;
+  // Linking and unlinking happen on the website's Account page, where the player signs in to Patreon.
+  const linkButton = () => link(`${SITE}/account`, '', (myPatreon() || {}).linked || myTier() ? t('Manage') : t('Link Patreon'));
+
+  function howItWorks(patreon) {
+    const signedIn = S.account && S.account.signedIn;
+    const step = (icon, title, text, button) => `<div>${icon}<b>${esc(title)}</b><span>${esc(text)}</span>${button}</div>`;
+    return `<section class="spt-sec"><h2>${esc(t('How It Works'))}</h2><div class="card spt-how">
+      ${step(line(HEART_P), t('1. Pick a Tier'), t('Join on Patreon in your browser. Change or cancel any time.'), link(patreon, '', t('Join on Patreon')))}
+      ${step(line(LINK_P), t('2. Link Patreon'), t('Connect it to your RecompLauncher account once, on your Account page.'), linkButton())}
+      ${step(line(SPARK_P), t('3. Your Perks Turn On'), t('Here and on the website, right away.'), signedIn ? customButton() : signInButton())}</div></section>`;
+  }
+
+  // ---- Settings > Support Us ----
+  // The tiers without their perks, the membership and the Patreon link, and the way to hide it all.
+  // `group`, `row` and `sw` are the Settings page's own.
+  function supportSettings(group, row, sw) {
+    const patreon = W.wall ? W.wall.patreon : SUPPORT;
+    const mine = myTier(), my = myPatreon() || {}, signedIn = S.account && S.account.signedIn;
+    const full = `<button type="button" class="btn sm" data-go="support">${esc(t('See the Full Page'))}</button>`;
+    const top = `<p class="muted spt-set-lead">${esc(t('The Patreon tiers, Ko-fi, and everyone who helps keep it running.'))}</p>`;
+    const tiers = patreon ? `<div class="spt-tiers">${TIERS.map((x, i) => tierCard(x, i, mine, patreon, true)).join('')}</div>` : '';
+    let rows = '';
+    if (patreon) {
+      if (mine) rows += row(tf('{tier} Supporter', { tier: mine.name }), t('Thank you! Your perks are on, here and on the website.'), link(patreon, '', t('Manage Membership')));
+      else if (my.until) rows += row(t('Your Membership'), tf('Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there\'s time to renew or make room. Your saves aren\'t deleted.', { space: fmtB(S.account.quota), date: date(my.until * 1000) }), link(patreon, '', t('Renew On Patreon')));
+      const state = !signedIn ? t('Sign in to link your Patreon and see your tier here.')
+        : my.linked ? (mine ? t('Linked to your account. Change or remove it on the website.') : t('Your Patreon is linked. Join a tier and its perks turn on by themselves.'))
+        : my.linked === false && !mine ? t('Link it once to your RecompLauncher account, and your perks turn on by themselves.')
+        : t('Link, change or remove it on your Account page.');
+      rows += row(t('Patreon Connection'), state, signedIn ? linkButton() : signInButton());
+    }
+    rows += row(t('Tip on Ko-fi'), t('Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.'), link((W.wall && W.wall.kofi) || SUPPORT, '', 'Ko-fi', KOFI));
+    const hidden = !!(S.settings.ui || {}).hide_support, label = t('Show Support Us in the Sidebar');
+    return `<div class="spt-set">${group(t('Support Us'), top + tiers, full)}${group(t('Your Membership'), rows)}${group(t('Sidebar'), row(label, t('Off: it stays out of the sidebar, and the launcher never brings it up. You can still open it here.'), sw('hide_support', !hidden, label, 'ui-toggle')))}</div>`;
   }
 
   function pageSupport() {
@@ -99,13 +141,13 @@
     // Patreon switched off on the website: only Ko-fi and its names, as on the support page there.
     const tiers = patreon ? `<div class="spt-tiers">${TIERS.map((x, i) => tierCard(x, i, mine, patreon)).join('')}</div>
       <p class="spt-note">${esc(mine ? t('Upgrades happen on Patreon. Your new perks turn on here by themselves.') : t('Every game and feature stays open to everyone. Tiers add extras on top and never give an edge on achievements or leaderboards.'))}</p>` : '';
-    const me = mine && patreon ? `<div class="card spt-me" data-tier="${mine.id}"><img src="img/support/${mine.id}.webp" alt=""><div class="k"><h2>${esc(tf('{tier} Supporter', { tier: mine.name }))}</h2><p>${esc(t('Thank you! Your perks are on, here and on the website.'))}</p></div><button type="button" class="btn" data-act="spt-custom">${esc(t('Customize Your Profile'))}</button></div>` : '';
+    const me = mine && patreon ? `<div class="card spt-me" data-tier="${mine.id}"><img src="img/support/${mine.id}.webp" alt=""><div class="k"><h2>${esc(tf('{tier} Supporter', { tier: mine.name }))}</h2><p>${esc(t('Thank you! Your perks are on, here and on the website.'))}</p></div>${customButton()}</div>` : '';
     const join = patreon && !mine ? link(patreon, 'pt-go', t('Join on Patreon'), PATREON) : '';
     return `<div class="page spt-page"><div class="spt-head"><div><h1>${esc(t('Support Us'))}</h1>
       <p>${esc(t('RecompLauncher is made by a small team. Support pays for the servers, cloud saves, code signing and test hardware, and gives us more time to build what players ask for.'))}</p></div>
       <div class="acts">${join}${link(kofi, '', t('Tip on Ko-fi'), KOFI)}</div></div>
-      ${me}${tiers}${patreon && !mine ? howItWorks() : ''}
-      <section class="spt-sec"><h2>${esc(t('Thank You'))}</h2><p class="spt-lead">${esc(t('Everyone here helps keep RecompLauncher going.'))}</p>${wallRows()}
+      ${me}${tiers}${patreon && !mine ? howItWorks(patreon) : ''}
+      <section class="spt-sec"><h2>${esc(t('Thank You'))}</h2><p class="spt-lead">${esc(t('Everyone here helps keep RecompLauncher going.'))}</p><div class="card spt-wall">${wallRows()}</div>
       ${patreon ? `<p class="spt-note">${esc(t('Supporting us and don\'t see your name? Link Patreon on your Account page. You choose there whether your name shows, and you can hide it any time.'))}</p>` : ''}</section></div>`;
   }
 
@@ -143,6 +185,6 @@
       <small>${esc(t('You can turn this off in Settings → Support Us.'))}</small></div>`, (x, close) => { close(); go('support'); }, title);
   }
 
-  addEventListener('focus', () => { if (S.view === 'support') supportOpen(); });
-  Object.assign(window, { pageSupport, supportOpen, supportAsk, supportAgain: () => { W.failed = false; loadWall(true); redraw(); } });
+  addEventListener('focus', () => { if (showing()) supportOpen(); });
+  Object.assign(window, { pageSupport, supportSettings, supportOpen, supportAsk, supportAgain: () => { W.failed = false; loadWall(true); redraw(); } });
 })();

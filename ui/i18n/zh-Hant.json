@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "在 Ko-fi 打賞",
  "Your Name in the Launcher Credits": "啟動器致謝名單中的你的名字",
  "Your Name on the Thank You Wall": "感謝牆上的你的名字",
- "{tier} Supporter": "{tier} 支持者"
+ "{tier} Supporter": "{tier} 支持者",
+ "Your Membership": "你的會員",
+ "Patreon Connection": "Patreon 連結",
+ "Linked to your account. Change or remove it on the website.": "已連結到你的帳戶。可在網站上變更或移除。",
+ "Link, change or remove it on your Account page.": "可在帳戶頁面連結、變更或移除。",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "與你的 RecompLauncher 帳戶連結一次，權益就會自動生效。",
+ "Sign in to link your Patreon and see your tier here.": "登入後即可連結 Patreon，並在這裡查看你的等級。",
+ "See the Full Page": "查看完整頁面",
+ "Manage Membership": "管理會員",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "你的 Patreon 會員已結束。{date} 前你仍保留 {space} 雲端存檔空間，有時間續訂或騰出空間。你的存檔不會被刪除。",
+ "Renew On Patreon": "在 Patreon 續訂",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "你的 Patreon 已連結。加入一個方案，福利會自動生效。",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "金額隨意，一次即可，不需帳號。留下名字就會出現在感謝牆上。",
+ "Join": "加入",
+ "Upgrade": "升級"
 }

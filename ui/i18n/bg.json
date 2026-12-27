@@ -4163,5 +4163,19 @@
  "Tip on Ko-fi": "Дарение в Ko-fi",
  "Your Name in the Launcher Credits": "Името ти в надписите на launcher-а",
  "Your Name on the Thank You Wall": "Името ти на стената с благодарности",
- "{tier} Supporter": "Поддръжник {tier}"
+ "{tier} Supporter": "Поддръжник {tier}",
+ "Your Membership": "Твоето членство",
+ "Patreon Connection": "Връзка с Patreon",
+ "Linked to your account. Change or remove it on the website.": "Свързано с профила ти. Промени го или го премахни на сайта.",
+ "Link, change or remove it on your Account page.": "Свържи, промени или премахни го на страницата Профил.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Свържи го веднъж с профила си в RecompLauncher и предимствата ти се включват сами.",
+ "Sign in to link your Patreon and see your tier here.": "Влез, за да свържеш Patreon и да виждаш нивото си тук.",
+ "See the Full Page": "Виж цялата страница",
+ "Manage Membership": "Управление на членството",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Членството ти в Patreon приключи. Запазваш {space} за записи в облака до {date}, за да имаш време да го подновиш или да освободиш място. Записите ти не се изтриват.",
+ "Renew On Patreon": "Подновяване в Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Твоят Patreon е свързан. Избери ниво и предимствата му се включват сами.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Каквато сума искаш, еднократно, без профил. Остави името си и то ще се покаже на стената с благодарности.",
+ "Join": "Избери",
+ "Upgrade": "Премини"
 }

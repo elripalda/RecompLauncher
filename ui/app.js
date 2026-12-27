@@ -7334,8 +7334,7 @@ function pageSettings() {
       break;
     }
     case 'support':
-      body = group(t('Support Us'), row(t('Support RecompLauncher'), t('The Patreon tiers, Ko-fi, and everyone who helps keep it running.'), `<button type="button" class="btn main" data-go="support">${esc(t('Open'))}</button>`)
-        + row(t('Show Support Us in the Sidebar'), t('Off: it stays out of the sidebar, and the launcher never brings it up. You can still open it here.'), sw('hide_support', !ui.hide_support, t('Show Support Us in the Sidebar'), 'ui-toggle')));
+      body = supportSettings(group, row, sw);
       break;
     default:
       body = group(t('About'), `<p style="margin:0 0 8px">RecompLauncher ${esc(verName(S.version))} · ${OS_NAME[S.os]} ${esc(S.arch)}</p>
@@ -7910,7 +7909,7 @@ function toggleSide() {
 function go(view, arg, fromEl) {
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
-  if (view === 'support') supportOpen();
+  if (view === 'support' || (view === 'settings' && S.setTab === 'support')) supportOpen();
   if (view === 'home') homeMaybe();
   if (view === 'game') retryReviews(arg);
   if (view === 'saves' && window.loadSavesAll) window.loadSavesAll();
@@ -8447,6 +8446,7 @@ function setSection(k, fade = true) {
   // Your Reviews opened again: what's new is worked out afresh, and it shows the first ones only.
   if (k !== S.setTab) S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null;
   S.setTab = k;
+  if (k === 'support') supportOpen();
   const ob = $('#main .set-body');
   if (!ob) return render(true);
   const tmp = document.createElement('div');

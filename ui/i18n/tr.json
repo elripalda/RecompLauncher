@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Ko-fi'de bahşiş ver",
  "Your Name in the Launcher Credits": "Launcher jeneriğinde adın",
  "Your Name on the Thank You Wall": "Teşekkür duvarında adın",
- "{tier} Supporter": "{tier} destekçisi"
+ "{tier} Supporter": "{tier} destekçisi",
+ "Your Membership": "Üyeliğin",
+ "Patreon Connection": "Patreon bağlantısı",
+ "Linked to your account. Change or remove it on the website.": "Hesabına bağlı. Web sitesinden değiştirebilir veya kaldırabilirsin.",
+ "Link, change or remove it on your Account page.": "Hesap sayfandan bağla, değiştir veya kaldır.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "RecompLauncher hesabına bir kez bağla, avantajların kendiliğinden açılsın.",
+ "Sign in to link your Patreon and see your tier here.": "Patreon'unu bağlamak ve seviyeni burada görmek için giriş yap.",
+ "See the Full Page": "Sayfanın tamamını gör",
+ "Manage Membership": "Üyeliği Yönet",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Patreon üyeliğin sona erdi. {date} tarihine kadar {space} bulut kayıt alanını koruyorsun, yani yenilemek ya da yer açmak için zamanın var. Kayıtların silinmez.",
+ "Renew On Patreon": "Patreon'da Yenile",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Patreon'un bağlı. Bir seviyeye katıl, avantajları kendiliğinden açılır.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "İstediğin tutar, bir kez, hesap gerekmez. Adını bırak, teşekkür duvarında görünsün.",
+ "Join": "Katıl",
+ "Upgrade": "Yükselt"
 }

@@ -4173,5 +4173,19 @@
  "Tip on Ko-fi": "Δωρεά στο Ko-fi",
  "Your Name in the Launcher Credits": "Το όνομά σου στους συντελεστές του launcher",
  "Your Name on the Thank You Wall": "Το όνομά σου στον τοίχο ευχαριστιών",
- "{tier} Supporter": "Υποστηρικτής {tier}"
+ "{tier} Supporter": "Υποστηρικτής {tier}",
+ "Your Membership": "Η συνδρομή σου",
+ "Patreon Connection": "Σύνδεση με το Patreon",
+ "Linked to your account. Change or remove it on the website.": "Συνδεδεμένο με τον λογαριασμό σου. Άλλαξέ το ή αφαίρεσέ το στον ιστότοπο.",
+ "Link, change or remove it on your Account page.": "Σύνδεσέ το, άλλαξέ το ή αφαίρεσέ το στη σελίδα Λογαριασμός.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Σύνδεσέ το μία φορά με τον λογαριασμό σου RecompLauncher και τα προνόμιά σου ενεργοποιούνται μόνα τους.",
+ "Sign in to link your Patreon and see your tier here.": "Συνδέσου για να συνδέσεις το Patreon και να βλέπεις εδώ το επίπεδό σου.",
+ "See the Full Page": "Δες ολόκληρη τη σελίδα",
+ "Manage Membership": "Διαχείριση συνδρομής",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Η συνδρομή σου στο Patreon έληξε. Κρατάς {space} αποθηκεύσεων στο cloud έως {date}, για να προλάβεις να ανανεώσεις ή να κάνεις χώρο. Οι αποθηκεύσεις σου δεν διαγράφονται.",
+ "Renew On Patreon": "Ανανέωση στο Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Το Patreon σου είναι συνδεδεμένο. Μπες σε ένα επίπεδο και τα προνόμιά του ενεργοποιούνται μόνα τους.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Όποιο ποσό θέλεις, μία φορά, χωρίς λογαριασμό. Άφησε το όνομά σου και θα εμφανιστεί στον τοίχο ευχαριστιών.",
+ "Join": "Μπες",
+ "Upgrade": "Αναβάθμιση"
 }

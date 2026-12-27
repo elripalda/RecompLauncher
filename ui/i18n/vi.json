@@ -4423,5 +4423,19 @@
  "Tip on Ko-fi": "Tip trên Ko-fi",
  "Your Name in the Launcher Credits": "Tên bạn trong phần ghi công của launcher",
  "Your Name on the Thank You Wall": "Tên bạn trên bức tường cảm ơn",
- "{tier} Supporter": "Người ủng hộ {tier}"
+ "{tier} Supporter": "Người ủng hộ {tier}",
+ "Your Membership": "Gói thành viên của bạn",
+ "Patreon Connection": "Kết nối Patreon",
+ "Linked to your account. Change or remove it on the website.": "Đã liên kết với tài khoản của bạn. Đổi hoặc gỡ trên trang web.",
+ "Link, change or remove it on your Account page.": "Liên kết, đổi hoặc gỡ trong trang Tài khoản.",
+ "Link it once to your RecompLauncher account, and your perks turn on by themselves.": "Liên kết một lần với tài khoản RecompLauncher, quyền lợi sẽ tự bật.",
+ "Sign in to link your Patreon and see your tier here.": "Đăng nhập để liên kết Patreon và xem hạng của bạn ở đây.",
+ "See the Full Page": "Xem trang đầy đủ",
+ "Manage Membership": "Quản Lý Gói Thành Viên",
+ "Your Patreon membership has ended. You keep {space} of cloud saves until {date}, so there's time to renew or make room. Your saves aren't deleted.": "Gói thành viên Patreon của bạn đã kết thúc. Bạn vẫn giữ {space} lưu game trên đám mây đến {date}, nên có thời gian để gia hạn hoặc dọn chỗ. Bản lưu của bạn không bị xóa.",
+ "Renew On Patreon": "Gia Hạn Trên Patreon",
+ "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Patreon của bạn đã được liên kết. Tham gia một cấp và quyền lợi sẽ tự bật.",
+ "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Bất kỳ số tiền nào, một lần, không cần tài khoản. Để lại tên và tên bạn sẽ có trên bức tường cảm ơn.",
+ "Join": "Tham gia",
+ "Upgrade": "Nâng hạng"
 }
