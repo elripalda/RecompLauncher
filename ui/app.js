@@ -39,7 +39,7 @@ const S = {
   os: window.__RL_OS__ || 'windows', arch: 'x64', version: '', site: 'https://recomplauncher.com',
   // settingsMissing: the settings haven't come in from the core yet, so they're changed here but never
   // written back (a half-empty copy would be refused, or lose the real ones).
-  library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {},
+  library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {}, repoint: {},
   cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, allSt: {}, modSrc: {}, modTab: {}, modUpd: {}, easy: new Set(), easyAll: new Set(), sup: {}, shelf: {}, slide: 0, lq: '',
   view: 'home', arg: null, back: [], q: '', dev: {}, setTab: 'general', endedOpen: false,
   find: { genre: '', origin: '', sort: 'popular', mine: true, great: false, easy: false, hideEnded: false },
@@ -4073,7 +4073,7 @@ function manageUpdateRows(id, inst) {
   const project = `<div class="set-row"><div class="k"><b>${esc(t('Project association'))}</b><span>${esc(inst.local ? t('Untracked · no updates') : inst.repo)}</span></div><button type="button" class="btn" data-act="project-association" data-id="${esc(id)}">${esc(t('Change…'))}</button></div>`;
   if (inst.local) return [project];
   const other = isLab(inst.repo) || isSF(inst.repo);
-  const checked = inst.verified ? (other ? t('matched its release\'s checksum') : t('matched GitHub\'s checksum')) : (other ? t('Its release had no checksum for it') : t('GitHub had no checksum for it'));
+  const checked = inst.verified ? (other ? t('matched its release\'s checksum') : t('matched GitHub\'s checksum')) : (other ? t('GitHub had no checksum for it') : t('GitHub had no checksum for it'));
   const what = inst.asset ? `${esc(inst.tag)} · ${esc(inst.asset)}${inst.size ? ' · ' + fmtB(inst.size) : ''} · ${esc(checked)}` : esc(inst.tag || t('Not known. Updating puts the newest one in its folder.'));
   const held = heldIds().has(id);
   const autoSub = autoUpdateAll() ? t('Settings → Updates turns this on for every game. Off here: this game waits for you.') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.');
@@ -4084,7 +4084,65 @@ function manageUpdateRows(id, inst) {
     ...(S.easy.has(id) && (S.setup[id] || {}).rebuilds ? [`<div class="set-row"><div class="k"><b>${esc(t('Build Again After Updates'))}</b><span>${esc(t('A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!inst.rebuild_after_update}" aria-label="${esc(t('Build Again After Updates'))}" data-act="rebuild-up" data-id="${esc(id)}"></button></div>`] : []),
     `<div class="set-row"><div class="k"><b>${esc(t('Pause Updates'))}</b><span>${esc(t('It stays on the version it has until you turn this off.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${held}" aria-label="${esc(t('Pause Updates'))}" data-act="hold-up" data-id="${esc(id)}"></button></div>`,
     project,
+    altSourceRow(id),
   ];
+}
+// A project the player pointed at the copy that lives now, when the one the lists name was taken
+// down or moved (issue #1052).
+function altSourceRow(id) {
+  if (!(id in S.repoint)) loadRepoint(id);
+  const rp = S.repoint[id];
+  if (!rp) return `<div class="set-row"><div class="k"><b>${esc(t('Alternate Source'))}</b><span>${esc(t('The project was taken down or moved to another server. Point it at the copy that lives now.'))}</span></div><button type="button" class="btn" data-act="repoint" data-id="${esc(id)}">${esc(t('Point It Somewhere Else…'))}</button></div>`;
+  return `<div class="set-row"><div class="k"><b>${esc(t('Alternate Source'))}</b><span>${esc(tf('Releases and installs come from {repo}.', { repo: rp.to }))}</span></div><div class="acts"><button type="button" class="btn" data-act="repoint" data-id="${esc(id)}">${esc(t('Change…'))}</button><button type="button" class="btn" data-act="repoint-clear" data-id="${esc(id)}">${esc(t('Use the Original'))}</button></div></div>`;
+}
+
+// Asked once per game; a failure forgets the game again, so the next render asks once more.
+async function loadRepoint(id) {
+  try { S.repoint[id] = await invoke('repoint_get', { id }); }
+  catch (e) { delete S.repoint[id]; return; }
+  if (S.view === 'game' && S.arg === id) refreshGame();
+}
+
+// Say where a taken-down or moved project lives now; the launcher lists that copy instead.
+function repointModal(id) {
+  if (S.running.has(id) || S.jobs[id]) return toast(t('Close the game and wait for its downloads first.'), true);
+  const m = modal(`<h2>${esc(t('Point It Somewhere Else'))}</h2><p>${esc(t('Paste the link to the project\'s new home. GitHub, GitLab, SourceForge and Forgejo or Gitea servers all work.'))}</p>
+    <input class="field" id="rpl" type="url" placeholder="https://..." spellcheck="false" autocomplete="off" aria-label="${esc(t('Point It Somewhere Else'))}">
+    <p class="muted">${esc(t('Your updates and downloads come from that server now. The launcher can\'t vouch for a server it doesn\'t know.'))}</p>
+    <p class="err" id="rpe" hidden></p>
+    <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Point It There'))}</button></div>`, async (x, close) => {
+    if (x.dataset.x !== 'yes') return;
+    const link = $('#rpl', m).value.trim(), err = $('#rpe', m);
+    if (!link) return $('#rpl', m).focus();
+    x.disabled = true; err.hidden = true;
+    const was = x.textContent; x.textContent = t('Reading it…');
+    try {
+      await invoke('repoint_set', { id, link });
+      close();
+      repointDone(id);
+    } catch (e) {
+      err.textContent = t(String(e && e.message ? e.message : e)); err.hidden = false;
+      x.disabled = false; x.textContent = was;
+    }
+  }, t('Point It Somewhere Else'));
+  const f = $('#rpl', m); f.focus();
+  f.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-x="yes"]', m).click(); });
+}
+
+// Take the player's choice back: the launcher lists the project it always did.
+async function repointClear(id) {
+  if (S.running.has(id) || S.jobs[id]) return toast(t('Close the game and wait for its downloads first.'), true);
+  try { await invoke('repoint_clear', { id }); repointDone(id); } catch (e) { fail(e); }
+}
+
+// The game reads another project now, so every answer cached about the old one is dropped, the
+// way changeProject does it when a folder moves to another project.
+function repointDone(id) {
+  updateCheckRevision++;
+  delete S.updates[id];
+  for (const cache of [S.setup, S.mods, S.modList, S.info, S.builds, S.reports, S.repoint]) delete cache[id];
+  refreshState().then(() => { render(true); renderSide(); if (window.tvRefresh) window.tvRefresh(); });
+  toast(t('Your game files were not changed.'));
 }
 // What Play starts, and how the game gets set up for it.
 function manageStartRows(id, inst) {
@@ -12150,6 +12208,8 @@ async function act(el, e) {
   if (/^pf-/.test(a) && window.pfAct) return window.pfAct(a, el);
   if (/^beta-/.test(a) && window.moreAct) return window.moreAct(a, el);
   if (a === 'project-association') return changeProject(id);
+  if (a === 'repoint') return repointModal(id);
+  if (a === 'repoint-clear') return repointClear(id);
   if (a === 'adopt' && window.adoptAct) return window.adoptAct(a, el);
   if (/^mig-/.test(a) && window.migrateAct) return window.migrateAct(a, el);
   switch (a) {

@@ -106,7 +106,7 @@ fn quiet_for(p: &Push) -> Duration {
 /// new releases in the new one.
 fn repo_for(st: &App, g: &crate::library::Installed) -> String {
     let cat = crate::cached_catalog(st);
-    crate::listed_repo(g, crate::catalog::app(&cat, &g.id))
+    crate::listed_repo(g, crate::catalog::app(&cat, &g.id), &st.dir)
 }
 
 async fn act(app: AppHandle, p: Push) {

@@ -28,7 +28,9 @@ function page({ os = 'linux', proton = true, game = {}, both = BOTH } = {}) {
     return Promise.resolve(cmd === 'release_builds' ? both : null);
   };
   const code = ['TWO_BUILDS', 'buildsOf', 'canSwitchSystem', 'askedBuilds'].map(line);
-  vm.runInContext([...code, block('twoBuilds'), ...['loadBuilds', 'pickBuild', 'changeBuild', 'manageUpdateRows'].map(fn)].join('\n'), c);
+  c.S.repoint = {};
+  c.loadRepoint = () => {};
+  vm.runInContext([...code, block('twoBuilds'), ...['loadBuilds', 'pickBuild', 'changeBuild', 'altSourceRow', 'manageUpdateRows'].map(fn)].join('\n'), c);
   c.rows = () => c.manageUpdateRows('g', c.S.library.g).join('');
   return c;
 }

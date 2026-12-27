@@ -484,6 +484,79 @@ pub fn save_mine(dir: &Path, list: &[Value]) -> std::io::Result<()> {
     std::fs::rename(&tmp, &f)
 }
 
+// ---------- projects the player pointed at another server ----------
+
+fn repoints_file(dir: &Path) -> PathBuf {
+    dir.join("repoints.json")
+}
+
+/// Held while the repoint list is read, changed and written back, so two changes at once never
+/// undo each other, like MINE_TURN.
+pub static REPOINT_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The player's own project associations, each one {"from": "<repo-id>", "to": "<repo-id>"}: a
+/// project taken down or moved, pointed at the copy that lives now.
+pub fn repoints(dir: &Path) -> Vec<Value> {
+    std::fs::read(repoints_file(dir)).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()).unwrap_or_default()
+}
+
+/// Written to a new file that then takes the old one's place, like save_mine.
+pub fn save_repoints(dir: &Path, list: &[Value]) -> std::io::Result<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let f = repoints_file(dir);
+    let tmp = f.with_extension(format!("json.{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    std::fs::write(&tmp, serde_json::to_vec_pretty(list).unwrap_or_default())?;
+    std::fs::rename(&tmp, &f)
+}
+
+/// Where the player said `repo` really is now: their own target when one of their associations
+/// names `repo`, None otherwise. A saved target that isn't a project any more is ignored, so a
+/// hand-edited file can't point the launcher at just anything.
+fn repoint_target(list: &[Value], repo: &str) -> Option<String> {
+    list.iter().find_map(|a| {
+        let from = a.get("from").and_then(Value::as_str).unwrap_or("");
+        let to = a.get("to").and_then(Value::as_str).unwrap_or("");
+        (from.eq_ignore_ascii_case(repo) && repo_ok(to)).then(|| to.to_string())
+    })
+}
+
+/// Where the player said `repo` really is now, or `repo` itself when they never pointed it.
+pub fn repointed(dir: &Path, repo: &str) -> String {
+    repoint_target(&repoints(dir), repo).unwrap_or_else(|| repo.to_string())
+}
+
+/// The project a repointed one came from: walking the player's associations backwards, so a page
+/// can name both the dead original and the copy that lives now. None when nothing points here.
+pub fn repoint_origin(dir: &Path, repo: &str) -> Option<String> {
+    let list = repoints(dir);
+    let mut now = repo.to_string();
+    let mut from = None;
+    for _ in 0..5 {
+        let Some(a) = list.iter().find(|a| a.get("to").and_then(Value::as_str).is_some_and(|t| t.eq_ignore_ascii_case(&now))) else { break };
+        let Some(f) = a.get("from").and_then(Value::as_str) else { break };
+        if f.eq_ignore_ascii_case(&now) {
+            break;
+        }
+        now = f.to_string();
+        from = Some(now.clone());
+    }
+    from
+}
+
+/// Swap in the player's own target for every listed project they repointed. One decision, made
+/// here where every catalog read already passes, so badges, updates, install and links all agree.
+fn apply_repoints(list: &[Value], cat: &mut Value) {
+    let Some(apps) = cat.get_mut("apps").and_then(Value::as_array_mut) else { return };
+    for a in apps {
+        let Some(r) = a.get("repo").and_then(Value::as_str).map(str::to_string) else { continue };
+        if let Some(now) = repoint_target(list, &r) {
+            if now != r {
+                a["repo"] = Value::String(now);
+            }
+        }
+    }
+}
+
 /// The catalog with the player's own recomps added after it. One the catalog lists under the same
 /// id is the catalog's; one whose repo it lists under another id stays too, so a copy the player
 /// has keeps its page and updates until it moves over to the catalog's (merge_mine in lib.rs).
@@ -492,21 +565,26 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     mark_hosts(&mut cat);
     mark_phone_fit(&mut cat);
     let list = mine(dir);
-    if list.is_empty() {
-        return with_known_project_status(dir, cat);
-    }
-    if !cat.is_object() {
-        cat = serde_json::json!({ "apps": [] });
-    }
-    if !cat.get("apps").map(Value::is_array).unwrap_or(false) {
-        cat["apps"] = Value::Array(vec![]);
-    }
-    let apps = cat["apps"].as_array_mut().unwrap();
-    for e in list {
-        let id = e.get("id").and_then(Value::as_str).unwrap_or("");
-        if !apps.iter().any(|a| a.get("id").and_then(Value::as_str) == Some(id)) {
-            apps.push(e);
+    if !list.is_empty() {
+        if !cat.is_object() {
+            cat = serde_json::json!({ "apps": [] });
         }
+        if !cat.get("apps").map(Value::is_array).unwrap_or(false) {
+            cat["apps"] = Value::Array(vec![]);
+        }
+        let apps = cat["apps"].as_array_mut().unwrap();
+        for e in list {
+            let id = e.get("id").and_then(Value::as_str).unwrap_or("");
+            if !apps.iter().any(|a| a.get("id").and_then(Value::as_str) == Some(id)) {
+                apps.push(e);
+            }
+        }
+    }
+    // Their associations go in after their own entries and before anything reads the list, so
+    // even the archived marker is asked of the copy that lives now.
+    let assoc = repoints(dir);
+    if !assoc.is_empty() {
+        apply_repoints(&assoc, &mut cat);
     }
     with_known_project_status(dir, cat)
 }
@@ -3037,5 +3115,63 @@ mod named_release_tests {
         assert_eq!(release_url("forgejo:git.example.dev/Studio/Hopper", "v1", gh).unwrap(), "https://git.example.dev/api/v1/repos/Studio/Hopper/releases/tags/v1");
         assert_eq!(release_url(REPO, "pc/v1#2", gh).unwrap(), "https://api.github.com/repos/owner/game/releases/tags/pc%2Fv1%232");
         assert_eq!(release_url("gitlab:group/game", "v1", gh), None);
+    }
+}
+
+#[cfg(test)]
+mod repoint_tests {
+    use super::*;
+
+    fn dir() -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let d = std::env::temp_dir().join(format!("recomp-repoints-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn assoc(from: &str, to: &str) -> Vec<Value> {
+        vec![serde_json::json!({"from": from, "to": to})]
+    }
+
+    #[test]
+    fn a_pointed_project_reads_as_the_one_that_lives_now() {
+        let d = dir();
+        save_repoints(&d, &assoc("old-owner/dead-game", "forgejo:git.example.dev/owner/dead-game")).unwrap();
+        assert_eq!(repointed(&d, "old-owner/dead-game"), "forgejo:git.example.dev/owner/dead-game");
+        assert_eq!(repointed(&d, "owner/other"), "owner/other");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn the_whole_list_sees_the_players_choice() {
+        let d = dir();
+        save_repoints(&d, &assoc("old/dead", "forgejo:git.example.dev/owner/dead")).unwrap();
+        save_mine(&d, &[serde_json::json!({"id": "gh-mine", "repo": "old/dead", "custom": true})]).unwrap();
+        let cat = with_mine(&d, serde_json::json!({"apps": [{"id": "listed", "repo": "old/dead"}, {"id": "kept", "repo": "owner/live"}]}));
+        assert_eq!(cat["apps"][0]["repo"], "forgejo:git.example.dev/owner/dead");
+        assert_eq!(cat["apps"][1]["repo"], "owner/live");
+        assert_eq!(cat["apps"][2]["repo"], "forgejo:git.example.dev/owner/dead"); // the player's own entry too
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn the_match_ignores_case_but_a_bad_target_never_applies() {
+        let d = dir();
+        save_repoints(&d, &assoc("Old-Owner/Dead-Game", "forgejo:git.example.dev/owner/dead")).unwrap();
+        assert_eq!(repointed(&d, "old-owner/dead-game"), "forgejo:git.example.dev/owner/dead");
+        save_repoints(&d, &assoc("old/dead", "not a project")).unwrap();
+        assert_eq!(repointed(&d, "old/dead"), "old/dead");
+        save_repoints(&d, &assoc("old/dead", "http://127.0.0.1/evil")).unwrap();
+        assert_eq!(repointed(&d, "old/dead"), "old/dead");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_page_can_name_where_a_pointed_project_came_from() {
+        let d = dir();
+        save_repoints(&d, &assoc("old/dead", "forgejo:git.example.dev/owner/dead")).unwrap();
+        assert_eq!(repoint_origin(&d, "forgejo:git.example.dev/owner/dead").as_deref(), Some("old/dead"));
+        assert_eq!(repoint_origin(&d, "old/dead"), None);
+        std::fs::remove_dir_all(d).unwrap();
     }
 }

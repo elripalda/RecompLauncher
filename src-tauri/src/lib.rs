@@ -7768,6 +7768,74 @@ fn update_mine(st: State<'_, App>, id: String, info: Value) -> Res<()> {
     Ok(())
 }
 
+// ---------- pointing a taken-down project at the copy that lives now ----------
+
+/// The game's project as the launcher's own lists name it: the catalog's (already the player's
+/// choice when they repointed it), the game's own when nothing lists it.
+fn shown_repo(st: &App, g: &Installed) -> String {
+    let listed = str_of(&cached_entry(&st.dir, &g.id), "repo").to_string();
+    if listed.is_empty() {
+        return catalog::repointed(&st.dir, &g.repo);
+    }
+    listed
+}
+
+/// Say a game's project was taken down or moved, and where it lives now: the launcher lists that
+/// copy instead, for updates, installs and links alike. `link` must be a project the launcher can
+/// read, the same way adding by link reads one. Replaces the association the game already had.
+#[tauri::command]
+async fn repoint_set(st: State<'_, App>, id: String, link: String) -> Res<Value> {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let now = shown_repo(&st, &g);
+    let to = repo_of_link(&st, &link).await?;
+    // One association per project, keyed on what the lists always named: the player changed their
+    // mind, and that shouldn't leave a chain behind.
+    let from = catalog::repoint_origin(&st.dir, &now).unwrap_or_else(|| now.clone());
+    if to.eq_ignore_ascii_case(&from) || to.eq_ignore_ascii_case(&now) {
+        return Err(Error::Msg("That is the project it already points at.".into()));
+    }
+    {
+        let _turn = catalog::REPOINT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut list = catalog::repoints(&st.dir);
+        list.retain(|a| a.get("from").and_then(Value::as_str).is_none_or(|f| !f.eq_ignore_ascii_case(&from)));
+        list.push(serde_json::json!({ "from": from, "to": to }));
+        catalog::save_repoints(&st.dir, &list)?;
+    }
+    trail::note(format!("Pointed a taken-down project at {to}"));
+    Ok(serde_json::json!({ "repo": to, "page": catalog::repo_home(&to) }))
+}
+
+/// What the player pointed this game at, for its Customize row: None while the launcher lists the
+/// project itself, else the project it named before and the page of the copy it lists now.
+#[tauri::command(async)]
+fn repoint_get(st: State<'_, App>, id: String) -> Res<Option<Value>> {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let now = shown_repo(&st, &g);
+    let Some(original) = catalog::repoint_origin(&st.dir, &now) else { return Ok(None) };
+    Ok(Some(serde_json::json!({
+        "original": original,
+        "original_page": catalog::repo_home(&original),
+        "to": now,
+        "page": catalog::repo_home(&now),
+    })))
+}
+
+/// Take the player's choice back: the launcher lists the project it always did.
+#[tauri::command(async)]
+fn repoint_clear(st: State<'_, App>, id: String) -> Res<()> {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let now = shown_repo(&st, &g);
+    let Some(original) = catalog::repoint_origin(&st.dir, &now) else { return Ok(()) };
+    let _turn = catalog::REPOINT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut list = catalog::repoints(&st.dir);
+    list.retain(|a| {
+        let from = a.get("from").and_then(Value::as_str).unwrap_or("");
+        let to = a.get("to").and_then(Value::as_str).unwrap_or("");
+        !(from.eq_ignore_ascii_case(&original) || to.eq_ignore_ascii_case(&now))
+    });
+    Ok(catalog::save_repoints(&st.dir, &list)?)
+}
+
 /// Take a recomp the player added by its link back out (when it isn't installed).
 #[tauri::command(async)]
 fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
@@ -10827,7 +10895,7 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         let entry = catalog::app(&cat, &g.id);
         // The project the catalog names, as installing and the Updates tab read it: a project
         // that moved (Hookshot, to its own Forgejo server) puts new releases there, not in the old.
-        let repo = listed_repo(&g, entry);
+        let repo = listed_repo(&g, entry, &st.dir);
         let listed = entry.map(|a| str_of(a, "version").to_string()).unwrap_or_default();
         let on_disk = if !force && same(&listed, &g.tag) { catalog::releases_on_disk(&st.dir, &repo) } else { None };
         let got = match on_disk {
@@ -10982,10 +11050,12 @@ fn released_secs(s: &str) -> Option<i64> {
 /// is also where installing takes them from: the one the catalog names, or the game's own when the
 /// catalog doesn't list it. The two differ once a project moves (Hookshot, from GitHub to its own
 /// Forgejo server): the installed game still names the old one, which never gets the new releases.
-fn listed_repo(g: &Installed, entry: Option<&Value>) -> String {
+/// The player's own association goes last, so a project taken down is answered by the copy they
+/// pointed at (issue #1052); one the catalog lists is already answered the same way by with_mine.
+fn listed_repo(g: &Installed, entry: Option<&Value>, dir: &std::path::Path) -> String {
     let listed = entry.map(|e| str_of(e, "repo")).unwrap_or_default();
     if listed.is_empty() {
-        return g.repo.clone();
+        return catalog::repointed(dir, &g.repo);
     }
     listed.to_string()
 }
@@ -10998,7 +11068,7 @@ async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     let entry = catalog::app(&cat, &id);
-    let repo = listed_repo(&g, entry);
+    let repo = listed_repo(&g, entry, &st.dir);
     let f = match catalog::releases_on_disk(&st.dir, &repo) {
         Some(f) => f,
         None => catalog::releases(&st.http, &st.dir, &repo, false).await?,
@@ -11508,7 +11578,7 @@ async fn news_for(st: &App) -> Res<Vec<News>> {
     // From the release info on disk only (the update check keeps it current, for the project the
     // catalog names).
     for g in games.into_iter().filter(|g| !g.repo.is_empty() && !g.local) {
-        let repo = listed_repo(&g, catalog::app(&cat, &g.id));
+        let repo = listed_repo(&g, catalog::app(&cat, &g.id), &st.dir);
         let Some(f) = catalog::releases_on_disk(&st.dir, &repo) else { continue };
         let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
         for r in rels.iter().filter(|r| !r.draft).take(3) {
@@ -14667,6 +14737,9 @@ pub fn run() {
             github_lookup,
             github_art,
             update_mine,
+            repoint_set,
+            repoint_get,
+            repoint_clear,
             release_builds,
             troubleshoot,
             unblock_game,
@@ -16058,14 +16131,26 @@ mod tests {
         // the Forgejo releases (v2.3.2 and on), so their builds are looked for there too.
         let g = Installed { id: "hookshot".into(), repo: "NotRexed/Hookshot".into(), tag: "v2.1.0".into(), ..Default::default() };
         let entry = serde_json::json!({ "id": "hookshot", "repo": "forgejo:git.notrexed.dev/Hookshot/Hookshot" });
-        assert_eq!(listed_repo(&g, Some(&entry)), "forgejo:git.notrexed.dev/Hookshot/Hookshot");
+        assert_eq!(listed_repo(&g, Some(&entry), std::path::Path::new("d")), "forgejo:git.notrexed.dev/Hookshot/Hookshot");
     }
 
     #[test]
     fn the_updates_tab_reads_a_games_own_project_when_the_catalog_has_none() {
         use super::{listed_repo, Installed};
         let g = Installed { id: "mine".into(), repo: "someone/own-recomp".into(), ..Default::default() };
-        assert_eq!(listed_repo(&g, None), "someone/own-recomp");
+        assert_eq!(listed_repo(&g, None, std::path::Path::new("d")), "someone/own-recomp");
+    }
+
+    #[test]
+    fn the_updates_tab_reads_the_copy_a_taken_down_project_was_pointed_at() {
+        use super::{catalog, listed_repo, Installed};
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!("rl-listed-repoint-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        std::fs::create_dir_all(&dir).unwrap();
+        catalog::save_repoints(&dir, &[serde_json::json!({"from": "old-owner/dead-game", "to": "forgejo:git.example.dev/owner/dead-game"})]).unwrap();
+        let g = Installed { id: "gh-old-owner-dead-game".into(), repo: "old-owner/dead-game".into(), ..Default::default() };
+        assert_eq!(listed_repo(&g, None, &dir), "forgejo:git.example.dev/owner/dead-game");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     fn tagged_release(tag: &str, prerelease: bool) -> super::Release {
