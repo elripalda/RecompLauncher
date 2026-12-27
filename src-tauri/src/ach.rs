@@ -31,6 +31,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+#[cfg(target_os = "linux")]
+mod gamescope;
+
 type Res<T> = Result<T, Error>;
 
 const API: &str = "https://recompstore.com/api/ach.php";
@@ -2608,6 +2611,12 @@ fn build_toast(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .focusable(false)
         .inner_size(TOAST_W, TOAST_H)
         .build()?;
+    #[cfg(target_os = "linux")]
+    if crate::sysenv::gaming_mode() {
+        if let Err(e) = gamescope::move_to_steam(&w) {
+            crate::trail::note(format!("Achievements: no pop-up over the game ({e})"));
+        }
+    }
     crate::rest(&w, true);
     crate::webview_crash::watch(&w);
     Ok(w)
@@ -2618,6 +2627,10 @@ const TOAST_H: f64 = 250.0;
 
 /// Top right of the screen the game is on (the one with the mouse, else the main one).
 fn place_toast(app: &AppHandle, w: &tauri::WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    if gamescope::moved(w) {
+        return;
+    }
     let mons = app.available_monitors().unwrap_or_default();
     let cursor = app.get_webview_window("main").and_then(|m| m.cursor_position().ok());
     let mon = cursor

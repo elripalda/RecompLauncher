@@ -100,6 +100,9 @@ libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "=2.0.2"
+gtk = "0.18"
+gdkx11 = "0.18"
+x11rb = "0.13"
 # The Flatpak asks the Background portal to start it at sign-in (autostart.rs). Already in the
 # build for the single-instance and notification plugins.
 zbus = "5"
