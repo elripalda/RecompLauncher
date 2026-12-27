@@ -1,1 +1,13 @@
 org.supertuxkart.stk
+org.retroporting.fzero
+com.underdecodedhd.gen2recomp
+com.maniscat2.sm64coopdx
+io.github.matteo842.crashlauncher.runtime
+org.eukaryot.sonic3air
+org.stjr.srb2
+org.diasurgical.devilutionx
+org.gt3revisited.gt3r
+io.openrct2
+com.alexbatalov.fallout2ce
+org.retroporting.megamanx
+org.asurawrath.recompiled

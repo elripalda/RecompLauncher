@@ -56,7 +56,7 @@ check "the game crashes: the launcher never closed" "$(pid $app)" "$l"
 press play; sleep 45; shot play-2
 check "Play after a crash" "$(front)" GameActivity
 a shell am start -n $app/com.recomplauncher.app.MainActivity >/dev/null; sleep 5
-js "T.core.invoke('uninstall',{id:'$id',deleteFiles:true}).then(()=>'ok',e=>'ERR '+e)"
+js "T.core.invoke('uninstall',{id:'$id',deleteFiles:true}).then(refreshState).then(()=>'ok',e=>'ERR '+e)"
 sleep 6
 check "Uninstall takes it out of the Library" "$(js "!!S.library['$id']")" false
 check "Uninstall removes its files" "$(a shell "su 0 ls /data/data/$app/files/inside" | grep -c "$pkg")" 0

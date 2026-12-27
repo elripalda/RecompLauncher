@@ -1,5 +1,6 @@
 package com.recomplauncher.app.inside;
 
+import android.Manifest;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -7,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -14,7 +16,9 @@ import android.database.DatabaseErrorHandler;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
+import android.os.Process;
 import android.view.Display;
 import android.view.LayoutInflater;
 import java.io.File;
@@ -116,6 +120,21 @@ final class GameContext extends ContextWrapper {
 
   @Override public boolean deleteSharedPreferences(String name) {
     return getBaseContext().deleteSharedPreferences("inside." + game.pkg + "." + name);
+  }
+
+  // Older games ask for the two storage permissions, which Android no longer gives an app as new as
+  // the launcher. All files access, when the player has allowed it, is more than both.
+  @Override public int checkPermission(String name, int pid, int uid) {
+    return files(name, uid) ? PackageManager.PERMISSION_GRANTED : super.checkPermission(name, pid, uid);
+  }
+
+  @Override public int checkSelfPermission(String name) {
+    return files(name, Process.myUid()) ? PackageManager.PERMISSION_GRANTED : super.checkSelfPermission(name);
+  }
+
+  private static boolean files(String name, int uid) {
+    return uid == Process.myUid() && Environment.isExternalStorageManager()
+        && (Manifest.permission.READ_EXTERNAL_STORAGE.equals(name) || Manifest.permission.WRITE_EXTERNAL_STORAGE.equals(name));
   }
 
   @Override public void startActivity(Intent i) { super.startActivity(apart(i)); }

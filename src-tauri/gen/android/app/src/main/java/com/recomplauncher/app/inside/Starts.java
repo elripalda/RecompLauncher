@@ -5,6 +5,7 @@ import android.app.Instrumentation;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.UserHandle;
@@ -26,6 +27,11 @@ final class Starts extends Instrumentation {
   }
 
   static Intent through(Game game, Intent i) {
+    // Android's settings page of this app: what the player allows there, they allow the launcher.
+    Uri about = i.getData();
+    if (about != null && "package".equals(about.getScheme()) && game.pkg.equals(about.getSchemeSpecificPart())) {
+      return new Intent(i).setData(Uri.fromParts("package", game.launcher.getPackageName(), null));
+    }
     ComponentName to = i.getComponent();
     if (to == null || !to.getPackageName().equals(game.pkg) || game.page(to.getClassName()) == null) return i;
     Intent out = new Intent(i);

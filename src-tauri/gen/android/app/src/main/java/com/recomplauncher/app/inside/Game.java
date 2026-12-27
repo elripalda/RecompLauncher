@@ -75,6 +75,8 @@ final class Game implements Application.ActivityLifecycleCallbacks {
   }
 
   Activity activity(String name) throws Exception {
+    // As Android does it: the app and what it gets ready come before the class of any page.
+    app();
     Log.i(TAG, "Opens " + name);
     return (Activity) code.loadClass(name).getDeclaredConstructor().newInstance();
   }

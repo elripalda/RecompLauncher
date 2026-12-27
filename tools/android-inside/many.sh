@@ -25,15 +25,24 @@ log() {
 a shell am start -W -n $app/.TestActivity >/dev/null
 own=$(a shell stat -c %u /data/data/$app | tr -d '\r')
 a shell mkdir -p /data/data/$app/files
+files() { a shell appops set "$1" MANAGE_EXTERNAL_STORAGE "$2" >/dev/null; }
 while IFS='|' read -r _ id _ _ _ pkg <&3; do
   apk=games/$id.apk; [ -f "$apk" ] || continue
-  a logcat -c
+  a logcat -c; asks=0; files $app default
   if a install --bypass-low-target-sdk-block "$apk" | grep -q Success; then
     a shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
     sleep 40
     echo "RESULT $id normal: process '$(pid "$pkg")', front $(top)"
     shot "$id-normal"
     log "$id normal" "$pkg" 12
+    asks=$(a shell dumpsys package "$pkg" | grep -c EXTERNAL_STORAGE)
+    # A game that asks for the phone's files is opened once more with them allowed.
+    if [ "${asks:-0}" -gt 0 ]; then
+      a shell am force-stop "$pkg"; files "$pkg" allow
+      for p in READ WRITE; do a shell pm grant "$pkg" android.permission.${p}_EXTERNAL_STORAGE >/dev/null 2>&1; done
+      a shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 30
+      echo "RESULT $id normal, files allowed: process '$(pid "$pkg")', front $(top)"; shot "$id-normal-files"
+    fi
     a shell am force-stop "$pkg"; a uninstall "$pkg" >/dev/null
   else
     echo "RESULT $id normal: Android wouldn't install it"
@@ -54,6 +63,14 @@ while IFS='|' read -r _ id _ _ _ pkg <&3; do
   echo "RESULT $id inside, played again: same one $([ -n "$g" ] && [ "$(pid $app:game)" = "$g" ] && echo yes || echo NO), front $(top)"
   log "$id inside" "$app" 70
   p=$(pid $app:game); [ -n "$p" ] && a shell "kill -9 $p"
+  if [ "${asks:-0}" -gt 0 ]; then
+    files $app allow; a logcat -c
+    a shell am start -n $app/.TestActivity >/dev/null; sleep 3
+    a shell am start -n $app/.TestActivity --es play "$pkg" >/dev/null; sleep 30
+    echo "RESULT $id inside, files allowed: process '$(pid $app:game)', front $(top)"; shot "$id-inside-files"
+    log "$id inside files" "$app" 40
+    p=$(pid $app:game); [ -n "$p" ] && a shell "kill -9 $p"
+  fi
   a shell "rm -rf $in /data/data/$app/files/inside/$pkg"
 done 3< <(grep "^$1|" tools/android-inside/games.txt)
 exit 0
