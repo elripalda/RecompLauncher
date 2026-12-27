@@ -225,6 +225,37 @@ test('with Patreon switched off, Settings has only Ko-fi and the switch', async 
   assert.match(html, /switch hide_support/);
 });
 
+// Support Us in the phone's Settings, with that page's rows cut down to what the test reads.
+async function phonePage(o) {
+  const x = load({ os: 'android', ...o });
+  x.c.S.view = 'home';
+  x.c.phoneSupport = () => true;
+  x.c.supportOpen();
+  await settle();
+  return { ...x, html: x.c.supportPhone((key, title, body) => `{${key}}${body}`, (icon, title, sub, attr) => `[${title}|${sub}|${attr}]`) };
+}
+
+test('the phone has the tiers, the connection and the names in its Settings', async () => {
+  const { html, did } = await phonePage({ tier: 'boost', my: { linked: true } });
+  assert.deepEqual([...html.matchAll(/ph-press"[^>]*>(\w+)<\/button>/g)].map((m) => m[1]), ['Included', 'Manage', 'Upgrade', 'Upgrade']);
+  assert.match(html, /\[Boost Supporter\|/);
+  assert.match(html, /\[Patreon Connection\|Linked to your account[^|]*\|data-act="account-site"\]/);
+  assert.match(html, /\[Tip on Ko-fi\|[^|]*\|data-act="url" data-url="https:\/\/k\.example\/us"\]/);
+  assert.deepEqual([...html.matchAll(/ph-spwall" data-tier="(\w+)"/g)].map((m) => m[1]), ['ultra', 'spark', 'kofi']);
+  assert.match(html, /Ult&lt;b>/);
+  assert.ok(did.renders > 0, 'drawn again once the names are in');
+  assert.match((await phonePage()).html, /\[Patreon Connection\|Sign in to link[^|]*\|data-act="signin"\]/);
+});
+
+test('the phone without Patreon, or without an answer, still has Ko-fi or a way on', async () => {
+  const off = (await phonePage({ wall: { ...WALL, patreon: '' } })).html;
+  assert.doesNotMatch(off, /sptiers|Patreon Connection/);
+  assert.match(off, /\[Tip on Ko-fi\|/);
+  const lost = (await phonePage({ wall: new Error('offline') })).html;
+  assert.match(lost, /data-url="https:\/\/site\.example\/support"/);
+  assert.match(lost, /The names couldn't be loaded\./);
+});
+
 // What afterStop does once a game has closed normally, 2.5 seconds later.
 function closing(enjoy, asked) {
   const did = [];

@@ -5,12 +5,12 @@ const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), phone = read('phone.js'), tv = read('tv.js');
 
-// On the desktop, Support Us is a page of its own (support-page.test.cjs). The phone and Big Picture
-// open one address on our website, which can change for everyone without a launcher update.
-test('Support Us opens recomplauncher.com/support on the phone and in Big Picture', () => {
+// On the desktop and in the phone's Settings, Support Us is a page (support-page.test.cjs). Big Picture
+// opens one address on our website, which can change for everyone without a launcher update.
+test('Support Us opens recomplauncher.com/support in Big Picture', () => {
   assert.match(app, /const SUPPORT = 'https:\/\/recomplauncher\.com\/support';/);
-  // The phone's Settings and side menu.
-  assert.equal((phone.match(/data-act="support"/g) || []).length, 2);
+  // The phone's own Big Picture view. Its Settings have a page for it (support-page.test.cjs).
+  assert.equal((phone.match(/data-act="support"/g) || []).length, 1);
   assert.match(phone, /case 'support': return invoke\('open_url', \{ url: SUPPORT \}\)/);
   // Big Picture: the Settings row, and the QR code's caption on About.
   assert.match(tv, /case 'support': sfx\('select'\); return invoke\('open_url', \{ url: SUPPORT \}\)/);
