@@ -137,7 +137,9 @@ const isServer = (a) => !!(a && a.server);
 // More than one player (split-screen, co-op, online), from its labels in the store.
 const isMulti = (a) => !!(a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x))));
 // A game's tags (Widescreen, 60 FPS, Online…), as the site lists them. They stay in English.
-const tagsOf = (a) => (a && Array.isArray(a.tags) ? a.tags.filter((x) => typeof x === 'string' && x.trim()) : []);
+const storeTags = (a) => (a && Array.isArray(a.tags) ? a.tags.filter((x) => typeof x === 'string' && x.trim()) : []);
+const hasAchievements = (a) => !!a && achievementIds(a).some((id) => S.ach?.tagIds?.has(id));
+const tagsOf = (a) => (hasAchievements(a) ? uniq([...storeTags(a), 'Achievements']) : storeTags(a));
 // Where the facts about the original game came from, for the line under them: LaunchBox's
 // database when the store got them there (src "launchbox"), else IGDB's page for the game.
 // -> { label, url } or null when there's nothing to credit.
@@ -160,10 +162,10 @@ function aboutFacts(ab) {
 // series and console. Other versions of the same game and ones still to come are left out, and
 // each game shows once (its best match), however many versions of it there are.
 function moreLike(a, max = 12) {
-  const tags = new Set(tagsOf(a)), series = a.about && a.about.series, cons = shownConsoles(a);
+  const tags = new Set(storeTags(a)), series = a.about && a.about.series, cons = shownConsoles(a);
   const same = (x) => (a.game && x.game === a.game) || (a.title && x.title === a.title) || x.id === a.id;
   return visible().filter((x) => !x.soon && !same(x) && forOS(x)).map((x) => {
-    let sc = tagsOf(x).filter((tg) => tags.has(tg)).length * 2;
+    let sc = storeTags(x).filter((tg) => tags.has(tg)).length * 2;
     if (a.genre && x.genre === a.genre) sc += 3;
     if (cons.some((o) => shownConsoles(x).includes(o))) sc += 1.5;
     if (series && x.about && x.about.series === series) sc += 4;

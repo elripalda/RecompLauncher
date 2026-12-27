@@ -584,6 +584,13 @@ function gameArgs(cmd, args) {
   return Object.assign({}, args, { id: s.rid });
 }
 
+function achievementIds(a) {
+  if (a.parent) return [a.id, a.parent];
+  const games = gamesOf(a.id, a);
+  if (games.length) return [a.id, ...games.map((g) => a.id + GAME_SEP + g.id)];
+  return [a.id, gameArgs('ach_game', { id: a.id }).id];
+}
+
 // The id the page knows a game by, from the one the core uses: gameArgs sends a recomp that is one
 // game in several editions as the edition played, so the core's events and lists about it name that
 // edition ("duo--ps"), an id no page, window or Library record goes by.

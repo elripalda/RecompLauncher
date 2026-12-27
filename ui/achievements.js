@@ -435,7 +435,15 @@ Your account's Terms and Privacy still apply.`;
     try { const r = await invoke('ach_profile'); if (r.tester === false) return loadStatus(false); if (!same(r.profile, A.profile)) { A.profile = r.profile || null; redraw(); achSide(); } } catch (e) { /* offline */ }
   }
   async function loadList() {
-    try { const r = await invoke('ach_games'); const l = Array.isArray(r.games) ? r.games : []; if (!same(l, A.list)) { A.list = l; redraw(); } } catch (e) { /* offline */ }
+    try {
+      const r = await invoke('ach_games'), l = Array.isArray(r.games) ? r.games : [];
+      if (same(l, A.list)) return;
+      A.list = l;
+      A.tagIds = new Set(l.filter((g) => g.achievements > 0).map((g) => g.id));
+      redraw();
+      if (S.view === 'game') refreshGame();
+      if (S.view === 'discover') render(true);
+    } catch (e) { /* offline */ }
   }
   // The players' leaderboard (every game together): by points or score, for everyone or one place.
   const pkey = () => `${A.by}|${A.region}|${A.country}`;
