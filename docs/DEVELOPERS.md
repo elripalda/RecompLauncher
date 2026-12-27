@@ -111,6 +111,8 @@ through us, and every release you publish reaches players the next time the laun
   `["MyRecomp-x86_64.AppImage", "MyRecomp"]`.
 - **One folder on top is fine.** A zip with everything inside `MyRecomp-v1.2.0/` is unwrapped, so
   your program lands in the game's folder either way.
+- **A Linux build packed twice is fine too.** A zip whose program is in one `.tar.gz` inside it, as
+  GitHub Actions uploads often are, is unpacked all the way (RecompLauncher 0.95 Beta 3 and later).
 - **Keep extras out of the way.** Files with `debug`, `symbols`, `pdb` or `source` in the name, and
   `.sha256`, `.sig` and `.asc` files, are never taken for the game. So a source archive you upload
   yourself says `source` in its name: `MyRecomp-v1.2.0-source.tar.gz`.
