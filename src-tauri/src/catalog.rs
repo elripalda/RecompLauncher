@@ -497,7 +497,18 @@ pub static REPOINT_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// The player's own project associations, each one {"from": "<repo-id>", "to": "<repo-id>"}: a
 /// project taken down or moved, pointed at the copy that lives now.
 pub fn repoints(dir: &Path) -> Vec<Value> {
-    std::fs::read(repoints_file(dir)).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()).unwrap_or_default()
+    repoints_load(dir).unwrap_or_default()
+}
+
+/// Their associations, and the difference between none and a file that couldn't be read or parsed:
+/// a change starts from what's saved, never overwrites a file it just failed to read.
+pub fn repoints_load(dir: &Path) -> Result<Vec<Value>, ()> {
+    let b = match std::fs::read(repoints_file(dir)) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(()),
+    };
+    serde_json::from_slice::<Vec<Value>>(&b).map_err(|_| ())
 }
 
 /// Written to a new file that then takes the old one's place, like save_mine.
@@ -525,26 +536,10 @@ pub fn repointed(dir: &Path, repo: &str) -> String {
     repoint_target(&repoints(dir), repo).unwrap_or_else(|| repo.to_string())
 }
 
-/// The project a repointed one came from: walking the player's associations backwards, so a page
-/// can name both the dead original and the copy that lives now. None when nothing points here.
-pub fn repoint_origin(dir: &Path, repo: &str) -> Option<String> {
-    let list = repoints(dir);
-    let mut now = repo.to_string();
-    let mut from = None;
-    for _ in 0..5 {
-        let Some(a) = list.iter().find(|a| a.get("to").and_then(Value::as_str).is_some_and(|t| t.eq_ignore_ascii_case(&now))) else { break };
-        let Some(f) = a.get("from").and_then(Value::as_str) else { break };
-        if f.eq_ignore_ascii_case(&now) {
-            break;
-        }
-        now = f.to_string();
-        from = Some(now.clone());
-    }
-    from
-}
-
 /// Swap in the player's own target for every listed project they repointed. One decision, made
 /// here where every catalog read already passes, so badges, updates, install and links all agree.
+/// A repointed project's site backup is switched off for the read: the player's own source answers,
+/// not the launcher's copy of the old one. Clearing the association brings the backup back.
 fn apply_repoints(list: &[Value], cat: &mut Value) {
     let Some(apps) = cat.get_mut("apps").and_then(Value::as_array_mut) else { return };
     for a in apps {
@@ -552,6 +547,7 @@ fn apply_repoints(list: &[Value], cat: &mut Value) {
         if let Some(now) = repoint_target(list, &r) {
             if now != r {
                 a["repo"] = Value::String(now);
+                a["backup"] = Value::Bool(false);
             }
         }
     }
@@ -3167,11 +3163,27 @@ mod repoint_tests {
     }
 
     #[test]
-    fn a_page_can_name_where_a_pointed_project_came_from() {
+    fn a_pointed_project_is_answered_by_the_player_choice_not_the_site_backup() {
         let d = dir();
         save_repoints(&d, &assoc("old/dead", "forgejo:git.example.dev/owner/dead")).unwrap();
-        assert_eq!(repoint_origin(&d, "forgejo:git.example.dev/owner/dead").as_deref(), Some("old/dead"));
-        assert_eq!(repoint_origin(&d, "old/dead"), None);
+        let cat = with_mine(&d, serde_json::json!({"apps": [{"id": "x", "repo": "old/dead", "backup": true}]}));
+        assert_eq!(cat["apps"][0]["repo"], "forgejo:git.example.dev/owner/dead");
+        assert!(!super::backup_on(&cat["apps"][0]));
+        // Without the association the site's backup answers again.
+        std::fs::remove_file(repoints_file(&d)).unwrap();
+        let cat = with_mine(&d, serde_json::json!({"apps": [{"id": "x", "repo": "old/dead", "backup": true}]}));
+        assert!(super::backup_on(&cat["apps"][0]));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_sad_association_file_is_none_but_a_broken_one_is_refused() {
+        let d = dir();
+        assert_eq!(repoints_load(&d).unwrap(), Vec::<Value>::new());
+        std::fs::write(repoints_file(&d), b"[{\"from\": ").unwrap();
+        assert!(repoints_load(&d).is_err());
+        // Readers still open the Library: what they get is simply no associations.
+        assert!(repoints(&d).is_empty());
         std::fs::remove_dir_all(d).unwrap();
     }
 }

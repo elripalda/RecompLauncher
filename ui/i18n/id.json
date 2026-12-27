@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "Periksa proyek yang disarankan untuk setiap instalasi. Proyek yang dilacak mendapat pembaruan di sini; instalasi yang tidak dilacak berjalan tanpa cek pembaruan. Folder-mu tetap di tempatnya.",
  "Project association": "Kaitan proyek",
  "Alternate Source": "Sumber alternatif",
+ "Your saved project associations can't be read, so nothing was changed.": "Kaitan proyek tersimpanmu tidak bisa dibaca, jadi tidak ada yang diubah.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Proyek itu sendiri sudah mengarah ke salinan lain. Hapus dulu dari game tersebut.",
  "Point It Somewhere Else…": "Arahkan ke tempat lain…",
  "Point It Somewhere Else": "Arahkan ke tempat lain",
  "Point It There": "Arahkan ke sana",

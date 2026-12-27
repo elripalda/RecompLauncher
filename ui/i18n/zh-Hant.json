@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "請檢查每個安裝項目建議的專案。已追蹤的專案會在這裡取得更新；未追蹤的安裝項目啟動時不檢查更新。您的資料夾會留在原處。",
  "Project association": "專案關聯",
  "Alternate Source": "備用來源",
+ "Your saved project associations can't be read, so nothing was changed.": "無法讀取您儲存的專案關聯，因此未做任何變更。",
+ "That project is pointed at another copy itself. Clear it from that game first.": "該專案本身已指向另一個複本。請先解除該遊戲的關聯。",
  "Point It Somewhere Else…": "指向別處…",
  "Point It Somewhere Else": "指向別處",
  "Point It There": "指向那裡",

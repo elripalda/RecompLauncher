@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "Revisa el proyecto sugerido para cada instalación. Los proyectos con seguimiento reciben actualizaciones aquí; las instalaciones sin seguimiento se inician sin buscar actualizaciones. Tus carpetas se quedan donde están.",
  "Project association": "Asociación de proyecto",
  "Alternate Source": "Fuente alternativa",
+ "Your saved project associations can't be read, so nothing was changed.": "Tus asociaciones de proyecto guardadas no se pueden leer, así que no se ha cambiado nada.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Ese proyecto ya apunta a otra copia él mismo. Quítalo primero de ese juego.",
  "Point It Somewhere Else…": "Apunta a otro sitio…",
  "Point It Somewhere Else": "Apunta a otro sitio",
  "Point It There": "Apunta ahí",

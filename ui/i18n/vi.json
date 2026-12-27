@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "Hãy kiểm tra dự án được gợi ý cho từng bản cài đặt. Dự án được theo dõi sẽ nhận bản cập nhật tại đây; bản cài đặt không theo dõi sẽ khởi chạy mà không kiểm tra cập nhật. Các thư mục của bạn vẫn ở nguyên chỗ cũ.",
  "Project association": "Liên kết dự án",
  "Alternate Source": "Nguồn thay thế",
+ "Your saved project associations can't be read, so nothing was changed.": "Không đọc được các liên kết dự án đã lưu của bạn, nên không có gì thay đổi.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Dự án đó tự nó đã chỉ tới bản sao khác. Hãy gỡ khỏi trò chơi đó trước.",
  "Point It Somewhere Else…": "Chỉ sang nơi khác…",
  "Point It Somewhere Else": "Chỉ sang nơi khác",
  "Point It There": "Chỉ đến đó",

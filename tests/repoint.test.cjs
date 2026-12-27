@@ -2,52 +2,104 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
-const same = (x) => x;
+const settle = () => new Promise((r) => setTimeout(r, 0));
 
-// The Alternate Source row of the Manage tab, with or without an association saved for the game.
-const row = (rp) => {
-  const asked = [];
-  const run = new Function('S', 't', 'esc', 'tf', 'loadRepoint', `${fn(app, 'altSourceRow')}; return altSourceRow;`);
-  const html = run({ repoint: rp === undefined ? {} : { g: rp } }, same, same, (k, o) => `${k} ${o.repo}`, (id) => asked.push(id))('g');
-  return { html, asked };
-};
+// A page's worth of stubs in one vm context: the state the app keeps in S, what it asks of the
+// core, and what it draws. The functions under test are app.js's own, executed as written.
+function page(rp) {
+  const log = { toasts: [], asked: [] };
+  const c = vm.createContext({
+    S: { repoint: rp === undefined ? {} : { g: rp }, running: new Set(), jobs: {}, view: 'game', arg: 'g',
+         updates: { g: 1 }, setup: { g: 1 }, mods: { g: 1 }, modList: { g: 1 }, info: { g: 1 }, builds: { g: 1 }, reports: { g: 1 },
+         easy: new Set(), library: { g: { repo: 'old/game', tag: 'v1' } } },
+    t: (x) => x, tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String,
+    isLab: () => false, isSF: () => false, fmtB: String, heldIds: () => new Set(),
+    autoUpdateAll: () => false, autoUpdates: () => false, twoBuilds: () => null,
+    loadCatalog: () => { log.catalog = (log.catalog || 0) + 1; return Promise.resolve(); },
+    refreshState: () => { log.state = (log.state || 0) + 1; return Promise.resolve(); },
+    render: () => { log.rendered = (log.rendered || 0) + 1; }, renderSide: () => { log.side = (log.side || 0) + 1; },
+    refreshGame: () => { log.game = (log.game || 0) + 1; },
+    toast: (m) => log.toasts.push(m), fail: () => {},
+    modal: (html, onClick) => { log.modal = { html, onClick }; return { dataset: {} }; },
+    window: {},
+    ENDED: { g: 1 },
+    $: () => ({ value: c.link, focus: () => {}, addEventListener: () => {} }),
+    invoke: (cmd, args) => { log.asked.push({ cmd, args }); return c.answer(cmd, args); },
+    updateCheckRevision: 5,
+  });
+  c.link = 'https://forgejo.example/dev/game';
+  c.answer = () => Promise.resolve(null);
+  vm.runInContext([fn(app, 'altSourceRow'), fn(app, 'loadRepoint'), fn(app, 'repointModal'), fn(app, 'repointClear'), fn(app, 'repointDone'), fn(app, 'manageUpdateRows')].join('\n'), c);
+  return { c, log };
+}
+const cmds = (log) => log.asked.map((a) => a.cmd);
+const yes = () => ({ dataset: { x: 'yes' }, disabled: false, textContent: 'Point It There' });
 
-test('a game without an association offers to point it somewhere else, and asks once', () => {
-  const { html, asked } = row();
-  assert.equal(asked.length, 1);
+test('the row sits in the Updates card, and asks the core once for the association', async () => {
+  const { c, log } = page();
+  const html = c.manageUpdateRows('g', c.S.library.g).join('');
   assert.match(html, /Alternate Source/);
-  assert.match(html, /Point It Somewhere Else…/);
   assert.match(html, /data-act="repoint"/);
+  assert.deepEqual(cmds(log), ['repoint_get']);
+  await settle();
+  assert.match(c.manageUpdateRows('g', c.S.library.g).join(''), /Point It Somewhere Else…/);
+  assert.deepEqual(cmds(log), ['repoint_get'], 'the game was asked about only once');
 });
 
 test('a pointed game names the copy its releases come from, and can go back', () => {
-  const { html, asked } = row({ to: 'forgejo:git.example.dev/dev/game', original: 'dev/game' });
-  assert.equal(asked.length, 0, 'asked before: no second ask');
+  const { c, log } = page({ to: 'forgejo:git.example.dev/dev/game', original: 'old/game' });
+  const html = c.altSourceRow('g');
   assert.match(html, /forgejo:git\.example\.dev\/dev\/game/);
   assert.match(html, /data-act="repoint"/);
   assert.match(html, /data-act="repoint-clear"/);
+  assert.deepEqual(cmds(log), [], 'asked before: no second ask');
 });
 
-test('the row sits in the Updates card of every game but an untracked one', () => {
-  const updates = fn(app, 'manageUpdateRows');
-  assert.match(updates, /if \(inst\.local\) return \[project\];/);
-  assert.match(updates, /altSourceRow\(id\)/);
+test('setting points the game at the link the player pasted', async () => {
+  const { c, log } = page();
+  c.repointModal('g');
+  await log.modal.onClick(yes(), () => {});
+  // The asked entries come from the vm's realm: compare by JSON, not by object identity.
+  assert.deepEqual(JSON.parse(JSON.stringify(log.asked)), [{ cmd: 'repoint_set', args: { id: 'g', link: 'https://forgejo.example/dev/game' } }]);
 });
 
-test('setting and clearing go through the core, and drop every cached answer of the old project', () => {
-  assert.match(fn(app, 'repointModal'), /invoke\('repoint_set'/);
-  assert.match(fn(app, 'repointClear'), /invoke\('repoint_clear'/);
-  const done = fn(app, 'repointDone');
-  for (const cache of ['S.setup', 'S.mods', 'S.modList', 'S.info', 'S.builds', 'S.reports', 'S.repoint', 'S.updates']) {
-    assert.ok(done.includes(cache), cache);
+test('an empty link sends nothing to the core', async () => {
+  const { c, log } = page();
+  c.link = '';
+  c.repointModal('g');
+  await log.modal.onClick(yes(), () => {});
+  assert.deepEqual(cmds(log), []);
+});
+
+test('after a change every cached answer of the old project is gone, and the catalog comes fresh', async () => {
+  const { c, log } = page();
+  await c.repointDone('g');
+  assert.equal(c.updateCheckRevision, 6);
+  for (const cache of ['updates', 'setup', 'mods', 'modList', 'info', 'builds', 'reports', 'repoint']) {
+    assert.ok(!('g' in c.S[cache]), cache);
   }
-  assert.match(done, /updateCheckRevision\+\+/);
+  assert.ok(!('g' in c.ENDED), "the old source's ended marker is gone");
+  assert.equal(log.catalog, 1, 'the core-resolved catalog is reloaded');
+  assert.equal(log.state, 1);
+  assert.equal(log.rendered, 1);
+  assert.deepEqual(log.toasts, ['Your game files were not changed.']);
 });
 
-test('the answer read once per game; a failure asks again on the next render', () => {
-  const load = fn(app, 'loadRepoint');
-  assert.match(load, /invoke\('repoint_get'/);
-  assert.match(load, /delete S\.repoint\[id\]/);
+test('clearing asks the core for nothing but the clear', async () => {
+  const { c, log } = page({ to: 'forgejo:git.example.dev/dev/game', original: 'old/game' });
+  await c.repointClear('g');
+  await settle();
+  assert.deepEqual(cmds(log), ['repoint_clear']);
+});
+
+test('a failed ask forgets the game again, so the next row asks once more', async () => {
+  const { c, log } = page();
+  c.answer = () => Promise.reject(new Error('no'));
+  await c.loadRepoint('g');
+  assert.ok(!('g' in c.S.repoint));
+  await c.loadRepoint('g');
+  assert.deepEqual(cmds(log), ['repoint_get', 'repoint_get']);
 });

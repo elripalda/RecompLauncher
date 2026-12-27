@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "Controleer het voorgestelde project voor elke installatie. Gekoppelde projecten krijgen hier updates; ongekoppelde installaties starten zonder updatecontrole. Je mappen blijven waar ze zijn.",
  "Project association": "Projectkoppeling",
  "Alternate Source": "Alternatieve bron",
+ "Your saved project associations can't be read, so nothing was changed.": "Je opgeslagen projectkoppelingen kunnen niet worden gelezen, dus er is niets gewijzigd.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Dat project wijst zelf naar een andere kopie. Haal dat eerst weg bij die game.",
  "Point It Somewhere Else…": "Elders wijzen…",
  "Point It Somewhere Else": "Elders wijzen",
  "Point It There": "Daarnaar wijzen",

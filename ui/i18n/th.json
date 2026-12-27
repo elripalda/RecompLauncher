@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "ตรวจสอบโปรเจกต์ที่แนะนำสำหรับการติดตั้งแต่ละรายการ โปรเจกต์ที่ติดตามจะได้รับอัปเดตที่นี่ ส่วนการติดตั้งที่ไม่ได้ติดตามจะเปิดโดยไม่ตรวจหาอัปเดต โฟลเดอร์ของคุณจะอยู่ที่เดิม",
  "Project association": "การเชื่อมโยงโปรเจกต์",
  "Alternate Source": "แหล่งสำรอง",
+ "Your saved project associations can't be read, so nothing was changed.": "อ่านการเชื่อมโยงโปรเจกต์ที่บันทึกไว้ของคุณไม่ได้ จึงไม่ได้เปลี่ยนอะไรเลย",
+ "That project is pointed at another copy itself. Clear it from that game first.": "โปรเจกต์นั้นชี้ไปยังสำเนาอื่นอยู่แล้ว เอาออกจากเกมนั้นก่อน",
  "Point It Somewhere Else…": "ชี้ไปที่อื่น…",
  "Point It Somewhere Else": "ชี้ไปที่อื่น",
  "Point It There": "ชี้ไปที่นั่น",

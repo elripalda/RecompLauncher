@@ -2090,6 +2090,8 @@
  "Project": "Проект",
  "Project association": "Свързване с проект",
  "Alternate Source": "Алтернативен източник",
+ "Your saved project associations can't be read, so nothing was changed.": "Запазените връзки с проекти не могат да се прочетат, така че нищо не е променено.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Самият този проект е насочен към друго копие. Първо премахни връзката от тази игра.",
  "Point It Somewhere Else…": "Насочи го другаде…",
  "Point It Somewhere Else": "Насочи го другаде",
  "Point It There": "Насочи го таттам",

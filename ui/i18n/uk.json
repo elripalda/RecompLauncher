@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "Перевір запропонований проєкт для кожного встановлення. Прив'язані проєкти отримують оновлення тут; встановлення без прив'язки запускаються без перевірки оновлень. Твої папки лишаються на місці.",
  "Project association": "Прив'язка до проєкту",
  "Alternate Source": "Альтернативне джерело",
+ "Your saved project associations can't be read, so nothing was changed.": "Збережені прив'язки до проєктів не читаються, тому нічого не змінено.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Цей проєкт сам указує на іншу копію. Спершу зніміть прив'язку в тієї гри.",
  "Point It Somewhere Else…": "Спрямувати кудись інакше…",
  "Point It Somewhere Else": "Спрямувати кудись інакше",
  "Point It There": "Спрямувати туди",

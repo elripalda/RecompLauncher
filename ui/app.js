@@ -4073,7 +4073,7 @@ function manageUpdateRows(id, inst) {
   const project = `<div class="set-row"><div class="k"><b>${esc(t('Project association'))}</b><span>${esc(inst.local ? t('Untracked · no updates') : inst.repo)}</span></div><button type="button" class="btn" data-act="project-association" data-id="${esc(id)}">${esc(t('Change…'))}</button></div>`;
   if (inst.local) return [project];
   const other = isLab(inst.repo) || isSF(inst.repo);
-  const checked = inst.verified ? (other ? t('matched its release\'s checksum') : t('matched GitHub\'s checksum')) : (other ? t('GitHub had no checksum for it') : t('GitHub had no checksum for it'));
+  const checked = inst.verified ? (other ? t('matched its release\'s checksum') : t('matched GitHub\'s checksum')) : (other ? t('Its release had no checksum for it') : t('GitHub had no checksum for it'));
   const what = inst.asset ? `${esc(inst.tag)} · ${esc(inst.asset)}${inst.size ? ' · ' + fmtB(inst.size) : ''} · ${esc(checked)}` : esc(inst.tag || t('Not known. Updating puts the newest one in its folder.'));
   const held = heldIds().has(id);
   const autoSub = autoUpdateAll() ? t('Settings → Updates turns this on for every game. Off here: this game waits for you.') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.');
@@ -4136,12 +4136,17 @@ async function repointClear(id) {
 }
 
 // The game reads another project now, so every answer cached about the old one is dropped, the
-// way changeProject does it when a folder moves to another project.
-function repointDone(id) {
+// way changeProject does it when a folder moves to another project. The catalog comes from the
+// core, where the association is already applied: the Updates tab and the project link read it,
+// so it has to come fresh before the page is drawn again.
+async function repointDone(id) {
   updateCheckRevision++;
   delete S.updates[id];
   for (const cache of [S.setup, S.mods, S.modList, S.info, S.builds, S.reports, S.repoint]) delete cache[id];
-  refreshState().then(() => { render(true); renderSide(); if (window.tvRefresh) window.tvRefresh(); });
+  // A job that ended against the old source must not quiet the first job on the new one.
+  delete ENDED[id];
+  await Promise.all([loadCatalog(), refreshState()]);
+  render(true); renderSide(); if (window.tvRefresh) window.tvRefresh();
   toast(t('Your game files were not changed.'));
 }
 // What Play starts, and how the game gets set up for it.

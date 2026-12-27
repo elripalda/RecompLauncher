@@ -2035,6 +2035,8 @@
  "Project": "Έργο",
  "Project association": "Σύνδεση με έργο",
  "Alternate Source": "Εναλλακτική πηγή",
+ "Your saved project associations can't be read, so nothing was changed.": "Οι αποθηκευμένες συνδέσεις έργων σου δεν μπορούν να διαβαστούν, οπότε δεν άλλαξε τίποτα.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Αυτό το έργο δείχνει ο ίδιος σε άλλο αντίγραφο. Καθάρισε το πρώτα από αυτό το παιχνίδι.",
  "Point It Somewhere Else…": "Δείξε το αλλού…",
  "Point It Somewhere Else": "Δείξε το αλλού",
  "Point It There": "Δείξε το εκεί",

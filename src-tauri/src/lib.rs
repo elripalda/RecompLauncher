@@ -7770,14 +7770,26 @@ fn update_mine(st: State<'_, App>, id: String, info: Value) -> Res<()> {
 
 // ---------- pointing a taken-down project at the copy that lives now ----------
 
-/// The game's project as the launcher's own lists name it: the catalog's (already the player's
-/// choice when they repointed it), the game's own when nothing lists it.
-fn shown_repo(st: &App, g: &Installed) -> String {
-    let listed = str_of(&cached_entry(&st.dir, &g.id), "repo").to_string();
-    if listed.is_empty() {
-        return catalog::repointed(&st.dir, &g.repo);
+/// The project the launcher's lists name for this game, before the player's own associations are
+/// applied: the catalog entry, the entry they added themselves, else the game's own record. The
+/// identity associations are saved under: two games may point at one copy, and each game then
+/// changes and clears only its own association.
+fn named_repo(st: &App, g: &Installed) -> String {
+    let listed = look_in_catalog(&st.dir.join("cache/pc-catalog.json"), |list| catalog::app_in_list(list, &g.id).map(|a| str_of(a, "repo").to_string()).unwrap_or_default());
+    if !listed.is_empty() {
+        return listed;
     }
-    listed
+    let own = catalog::mine(&st.dir).into_iter().find(|e| str_of(e, "id") == g.id).map(|e| str_of(&e, "repo").to_string()).unwrap_or_default();
+    if own.is_empty() {
+        return g.repo.clone();
+    }
+    own
+}
+
+/// Their saved associations, or the plain words that a change can't start from them and nothing
+/// should be written over them.
+fn saved_repoints(st: &App) -> Res<Vec<Value>> {
+    catalog::repoints_load(&st.dir).map_err(|_| Error::Msg("Your saved project associations can't be read, so nothing was changed.".into()))
 }
 
 /// Say a game's project was taken down or moved, and where it lives now: the launcher lists that
@@ -7786,53 +7798,56 @@ fn shown_repo(st: &App, g: &Installed) -> String {
 #[tauri::command]
 async fn repoint_set(st: State<'_, App>, id: String, link: String) -> Res<Value> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let now = shown_repo(&st, &g);
+    let named = named_repo(&st, &g);
     let to = repo_of_link(&st, &link).await?;
-    // One association per project, keyed on what the lists always named: the player changed their
-    // mind, and that shouldn't leave a chain behind.
-    let from = catalog::repoint_origin(&st.dir, &now).unwrap_or_else(|| now.clone());
-    if to.eq_ignore_ascii_case(&from) || to.eq_ignore_ascii_case(&now) {
+    if to.eq_ignore_ascii_case(&catalog::repointed(&st.dir, &named)) {
         return Err(Error::Msg("That is the project it already points at.".into()));
     }
     {
         let _turn = catalog::REPOINT_TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let mut list = catalog::repoints(&st.dir);
-        list.retain(|a| a.get("from").and_then(Value::as_str).is_none_or(|f| !f.eq_ignore_ascii_case(&from)));
-        list.push(serde_json::json!({ "from": from, "to": to }));
+        let mut list = saved_repoints(&st)?;
+        // One association per project, and no chains: a copy that is itself pointed somewhere
+        // would leave this game one hop short of where the other game goes.
+        if list.iter().any(|a| a.get("from").and_then(Value::as_str).is_some_and(|f| f.eq_ignore_ascii_case(&to))) {
+            return Err(Error::Msg("That project is pointed at another copy itself. Clear it from that game first.".into()));
+        }
+        list.retain(|a| a.get("from").and_then(Value::as_str).is_none_or(|f| !f.eq_ignore_ascii_case(&named)));
+        list.push(serde_json::json!({ "from": named, "to": to }));
         catalog::save_repoints(&st.dir, &list)?;
     }
     trail::note(format!("Pointed a taken-down project at {to}"));
     Ok(serde_json::json!({ "repo": to, "page": catalog::repo_home(&to) }))
 }
 
-/// What the player pointed this game at, for its Customize row: None while the launcher lists the
-/// project itself, else the project it named before and the page of the copy it lists now.
+/// What the player pointed this game at, for its Manage row: None while the launcher lists the
+/// project itself, else that project and the page of the copy they chose.
 #[tauri::command(async)]
 fn repoint_get(st: State<'_, App>, id: String) -> Res<Option<Value>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let now = shown_repo(&st, &g);
-    let Some(original) = catalog::repoint_origin(&st.dir, &now) else { return Ok(None) };
+    let named = named_repo(&st, &g);
+    let Some(a) = catalog::repoints(&st.dir).into_iter().find(|a| a.get("from").and_then(Value::as_str).is_some_and(|f| f.eq_ignore_ascii_case(&named))) else { return Ok(None) };
+    let Some(to) = a.get("to").and_then(Value::as_str).map(str::to_string) else { return Ok(None) };
     Ok(Some(serde_json::json!({
-        "original": original,
-        "original_page": catalog::repo_home(&original),
-        "to": now,
-        "page": catalog::repo_home(&now),
+        "original": named,
+        "original_page": catalog::repo_home(&named),
+        "to": to,
+        "page": catalog::repo_home(&to),
     })))
 }
 
-/// Take the player's choice back: the launcher lists the project it always did.
+/// Take the player's choice back: the launcher lists the project it always did. Only this game's
+/// association goes - another game may have pointed at the same copy on its own.
 #[tauri::command(async)]
 fn repoint_clear(st: State<'_, App>, id: String) -> Res<()> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let now = shown_repo(&st, &g);
-    let Some(original) = catalog::repoint_origin(&st.dir, &now) else { return Ok(()) };
+    let named = named_repo(&st, &g);
     let _turn = catalog::REPOINT_TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let mut list = catalog::repoints(&st.dir);
-    list.retain(|a| {
-        let from = a.get("from").and_then(Value::as_str).unwrap_or("");
-        let to = a.get("to").and_then(Value::as_str).unwrap_or("");
-        !(from.eq_ignore_ascii_case(&original) || to.eq_ignore_ascii_case(&now))
-    });
+    let mut list = saved_repoints(&st)?;
+    let had = list.iter().any(|a| a.get("from").and_then(Value::as_str).is_some_and(|f| f.eq_ignore_ascii_case(&named)));
+    if !had {
+        return Ok(());
+    }
+    list.retain(|a| a.get("from").and_then(Value::as_str).is_none_or(|f| !f.eq_ignore_ascii_case(&named)));
     Ok(catalog::save_repoints(&st.dir, &list)?)
 }
 

@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "تحقق من المشروع المقترح لكل تثبيت. تحصل المشاريع المرتبطة على التحديثات هنا، وتعمل التثبيتات غير المرتبطة دون التحقق من التحديثات. تبقى مجلداتك في مكانها.",
  "Project association": "ربط المشروع",
  "Alternate Source": "مصدر بديل",
+ "Your saved project associations can't be read, so nothing was changed.": "لا يمكن قراءة ارتباطات مشروعك المحفوظة، لذا لم يتغير شيء.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "ذلك المشروع نفسه موجّه إلى نسخة أخرى. امسح التوجيه من تلك اللعبة أولًا.",
  "Point It Somewhere Else…": "وجّهه إلى مكان آخر…",
  "Point It Somewhere Else": "وجّهه إلى مكان آخر",
  "Point It There": "وجّهه إلى هناك",

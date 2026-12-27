@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "各インストールに提案されたプロジェクトを確認してください。追跡するプロジェクトはここでアップデートを受け取り、追跡しないインストールはアップデートを確認せずに起動します。フォルダーはそのままの場所に残ります。",
  "Project association": "プロジェクトの関連付け",
  "Alternate Source": "代替ソース",
+ "Your saved project associations can't be read, so nothing was changed.": "保存されたプロジェクトの関連付けを読み取れないため、変更は行われませんでした。",
+ "That project is pointed at another copy itself. Clear it from that game first.": "そのプロジェクト自体が別のコピーを指しています。まずそのゲームの設定を解除してください。",
  "Point It Somewhere Else…": "別の場所を指す…",
  "Point It Somewhere Else": "別の場所を指す",
  "Point It There": "そこを指す",

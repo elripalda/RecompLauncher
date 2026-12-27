@@ -2333,6 +2333,8 @@
  "Check the suggested project for each installation. Tracked projects get updates here; untracked installations launch without update checks. Your folders stay where they are.": "Her kurulum için önerilen projeyi kontrol edin. Takip edilen projeler güncellemelerini buradan alır; takip edilmeyen kurulumlar güncelleme denetimi olmadan başlar. Klasörleriniz olduğu yerde kalır.",
  "Project association": "Proje ilişkilendirmesi",
  "Alternate Source": "Alternatif kaynak",
+ "Your saved project associations can't be read, so nothing was changed.": "Kaydedilmiş proje ilişkilendirmeleriniz okunamıyor, bu yüzden hiçbir şey değiştirilmedi.",
+ "That project is pointed at another copy itself. Clear it from that game first.": "Bu projenin kendisi de başka bir kopyayı gösteriyor. Önce o oyundan bunu kaldırın.",
  "Point It Somewhere Else…": "Başka bir yere yönlendir…",
  "Point It Somewhere Else": "Başka bir yere yönlendir",
  "Point It There": "Oraya yönlendir",
