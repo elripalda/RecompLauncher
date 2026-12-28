@@ -67,6 +67,31 @@ test('0xC000001D at start with nothing in the log still means the processor', as
   assert.equal(w.shown, `-1073741795: ${PROCESSOR}`);
 });
 
+// #1836: it stopped itself with a code of its own.
+test('a device lost while handing work to the graphics card is a driver reset', async () => {
+  assert.ok((await crashWindow(23, 68, ['[12:10:57.278 +68.961s] Device lost during submit [buffer_cache.cpp:4765]'])).html.includes(DRIVER));
+});
+
+const IN_DRIVER = 'It crashed inside your graphics driver.';
+// #1411, #1420, #378, #1554 and #1846.
+for (const line of [
+  'FATAL: access violation (0xc0000005) at host 00007FFD01CBAA94 (amdvlk64.dll+0x2f1aa94), reading address 0',
+  'FATAL: access violation (0xc0000005) at host 00007FFC1A2BB5DF (nvoglv64.dll+0x121b5df), writing address 0x10',
+  'CRASH: exception c0000005 at amdvlk64.dll+acbf30 (tools/symbolize.py for the exe), data address 7ffb7ff9f738',
+  '[   3.92] FATAL: The game crashed inside the graphics driver (atio6axx.dll).',
+  '[host] CRASH: exception 0xc0000005 (read 0xffffffffffffffff, guest 0xffffefffffffffff) at nvoglv64.dll+0xf722ad',
+]) {
+  test(`a crash inside the graphics driver says so: ${line.slice(0, 60)}`, async () => {
+    assert.ok((await crashWindow(71, 62, [line])).html.includes(IN_DRIVER));
+  });
+}
+
+// #359: a stack passes through the driver whenever the game draws.
+test('a crash of the game\'s own with the driver further down its stack isn\'t the driver\'s', async () => {
+  const { html } = await crashWindow(-1073741819, 62, ['Exception 0xc0000005 in game.exe+0x1234', '      0x00007ffd45e2b235 nvoglv64.dll+0xa8b235']);
+  assert.ok(!html.includes(IN_DRIVER));
+});
+
 // rexglue games print this when their graphics device is lost.
 test('a log saying the graphics device was lost is a driver reset', async () => {
   const w = await crashWindow(-1073740791, 164, ['FATAL ERROR: Graphics device lost (probably due to an internal error)']);
