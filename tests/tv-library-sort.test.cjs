@@ -21,17 +21,18 @@ const GAMES = {
 };
 const PLAYED = { wit: { last_played: 20, played_secs: 5 }, ash: { last_played: 30, played_secs: 7 }, mon: { last_played: 10, played_secs: 9 } };
 
-function bigPicture(sort) {
+// `picked`: the sort the player saved. `now`: the one the desktop's Library has at the moment.
+function bigPicture(picked, now = picked || 'played') {
   const library = Object.fromEntries(Object.entries(PLAYED).map(([id, g]) => [id, { id, ...g }]));
   const c = vm.createContext({
-    S: { library, lib: { sort }, settings: { ui: { saved: { zed: 1, bay: 2 } } } },
+    S: { library, lib: { sort: now }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: picked } } },
     byId: (id) => GAMES[id], libApp: (g) => GAMES[g.id], libRecs: () => Object.values(library), consolesOf: (a) => [a.origin], originName: (o) => ({ n64: 'Nintendo 64', switch: 'Nintendo Switch' })[o] || '',
     gamePlaytime: (a) => library[a.id], backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => list.map((a) => a.id).join(' '),
   });
   vm.runInContext([line(app, 'saved'), ...['savedItems', 'sortByConsole', 'sortLib'].map((n) => fn(app, n)), line(tv, 'installed'), fn(tv, 'pageLibrary')].join('\n'), c);
   return c.pageLibrary().trim().split(' ');
 }
-const installed = (sort) => bigPicture(sort).slice(0, 3);
+const installed = (...sorts) => bigPicture(...sorts).slice(0, 3);
 
 test('sorted A to Z on the desktop, Big Picture\'s Library is too', () => {
   assert.deepEqual(installed('az'), ['ash', 'mon', 'wit']);
@@ -50,7 +51,11 @@ test('sorted by console', () => {
 });
 
 test('with no sort picked, the game played last comes first', () => {
-  assert.deepEqual(installed('played'), ['ash', 'wit', 'mon']);
+  assert.deepEqual(installed(), ['ash', 'wit', 'mon']);
+});
+
+test('See all on Home sorts the desktop\'s Library by last played for one visit, Big Picture keeps the saved order', () => {
+  assert.deepEqual(installed('az', 'played'), ['ash', 'mon', 'wit']);
 });
 
 test('games saved for later still come after the installed ones', () => {

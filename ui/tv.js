@@ -1524,8 +1524,10 @@
     setTimeout(done, Math.round(D * 1.2) + 40);
   }
   function pageLibrary() {
+    // The order the player saved: S.lib.sort can be another one for a single visit (Home's See all).
+    const by = (S.settings.ui || {}).lib_sort || 'played';
     // Installed games first, then the ones added to the Library but not installed yet.
-    const list = [...sortLib(installed()), ...sortLib(savedItems())].map((x) => x.a);
+    const list = [...sortLib(installed(), by), ...sortLib(savedItems(), by)].map((x) => x.a);
     const flow = (S.settings.ui || {}).tv_view === 'flow';
     return `${backdrop(null, flow ? 'flowbg' : '')}${bar()}
       ${region(list.length ? libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}
