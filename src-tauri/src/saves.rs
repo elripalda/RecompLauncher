@@ -1790,6 +1790,18 @@ pub const SWITCH_SAVE_CANT: &str = "The launcher can't copy the saves of the ver
 /// The two versions keep their saves in different ways.
 pub const SWITCH_SAVE_LAYOUT: &str = "The two versions keep their saves in different ways, so the old one's can't go in the new one.";
 
+/// Whether the save at `from_spot` could go to `to`, a place the catalog names for a version that
+/// isn't installed yet: `switch_save`'s rules, as far as they can be told without its folder. True
+/// when there's no save to bring.
+pub fn switch_fits(from_spot: &Spot, from_g: &Installed, to: &Spot) -> bool {
+    match share_file(from_spot, from_g, None) {
+        // One file only goes to a file of the same name (share_file).
+        Some(save) if !save.is_dir => save.path.file_name() == Path::new(&to.template).file_name(),
+        Some(_) => true,
+        None => no_save_at(&resolve_for(&from_spot.template, from_g)),
+    }
+}
+
 /// Switching completely from one version of a game (`from_spot`, `from_g`) to another (`spot`,
 /// `g`, under `id`): the old version's save goes into the new one only when the new one has none
 /// yet. One it already has is never written over, even when it's older: on a second PC, the new

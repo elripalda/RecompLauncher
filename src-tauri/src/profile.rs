@@ -3061,11 +3061,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     // A compressed disc image (.rvz, .chd...) for a recomp that reads plain ones: said now, rather
     // than the game failing to read it. One whose label names that kind takes it. An NKit image
     // keeps .iso at the end (Game.nkit.iso), so its name is looked at too.
-    let mut ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    let lower_name = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    if lower_name.ends_with(".nkit.iso") || lower_name.ends_with(".nkit.gcz") || (ext == "iso" && nkit_image(p)) {
-        ext = "nkit".into();
-    }
+    let ext = image_kind(p);
     // A picture, a document or a video picked by mistake: never anyone's game.
     if NOT_A_GAME.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a picture, document or video, not your copy of the game. Pick the game file itself.".into());
@@ -3075,7 +3071,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if PROGRAMS.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a program, not your copy of the game. Pick the game file itself.".into());
     }
-    if ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"].contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
+    if SQUEEZED.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
         // The launcher can make the plain copy itself (convert.rs): the setup offers to.
         return Err(format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files."));
     }
@@ -3153,6 +3149,26 @@ fn check_nup_build(want: &str, have: Result<String, String>) -> Result<(), Strin
 const PROGRAMS: [&str; 9] = ["exe", "dll", "so", "appimage", "msi", "bat", "cmd", "sh", "pyd"];
 const NOT_A_GAME: [&str; 24] = ["jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "avif", "tif", "tiff", "ico", "txt", "pdf", "doc", "docx", "rtf", "html", "htm", "url", "lnk", "mp4", "mkv", "avi", "mov"];
 
+/// The compressed kinds of disc image: their bytes aren't the disc's.
+const SQUEEZED: [&str; 8] = ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"];
+
+/// A file's kind by the end of its name, "nkit" for an NKit image under any name.
+fn image_kind(p: &Path) -> String {
+    let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let name = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if name.ends_with(".nkit.iso") || name.ends_with(".nkit.gcz") || (ext == "iso" && nkit_image(p)) {
+        return "nkit".into();
+    }
+    ext
+}
+
+/// Whether a file is a compressed disc image, so its bytes can't be held against a plain one's.
+/// `check_copy` lets a .ciso through; its bytes aren't the disc's either.
+pub(crate) fn squeezed(p: &Path) -> bool {
+    let kind = image_kind(p);
+    kind == "ciso" || SQUEEZED.contains(&kind.as_str())
+}
+
 /// An NKit image under a plain .iso name: NKit writes "NKIT" at 0x200 of the GameCube and Wii
 /// images it makes.
 fn nkit_image(p: &Path) -> bool {
@@ -3174,7 +3190,7 @@ pub fn odd_snes_size(p: &Path) -> bool {
 
 /// The byte order an N64 ROM is in: 0 for .z64 (as the console reads it), 2 for .v64 (every two
 /// bytes swapped), 4 for .n64 (every four bytes reversed). None: not an N64 ROM.
-fn n64_order(first: &[u8]) -> Option<u8> {
+pub(crate) fn n64_order(first: &[u8]) -> Option<u8> {
     match first.get(..4)? {
         [0x80, 0x37, 0x12, 0x40] => Some(0),
         [0x37, 0x80, 0x40, 0x12] => Some(2),

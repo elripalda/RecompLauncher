@@ -23,7 +23,7 @@ function fn(src, name) {
 // A one-line const out of a file, by name.
 const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 
-const FROM_ACCOUNT = ['setSwitch', 'switchFolderText', 'askSwitch', 'switchWait', 'switchMissing', 'switchCloudWait', 'finishSwitch', 'beforePlay'];
+const FROM_ACCOUNT = ['setSwitch', 'switchFolderText', 'switchFit', 'askKeepBoth', 'askSwitch', 'switchWait', 'switchMissing', 'switchCloudWait', 'finishSwitch', 'beforePlay'];
 const FROM_APP = ['betterGo', 'startInstall', 'uninstallNow', 'ownFolder', 'ownName'];
 
 // Two versions of one game, Hookshot (installed, in the library folder) and Longshot.
@@ -44,7 +44,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', clo
   };
   const c = vm.createContext({
     S, calls, asked, toasts,
-    t: (x) => x,
+    t: (x) => x, N_: (x) => x,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     esc: (x) => String(x),
     byId: (id) => apps[id],
@@ -70,13 +70,14 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', clo
     subOf: () => false, parentId: (x) => x, gamesOf: () => [], hasGames: () => false,
     badVersion: () => null, dlArgs: () => {},
   });
-  vm.runInContext([line(app, 'recompName'), line(app, 'otherInstalled'), line(account, 'switchFrom'), line(account, 'switchWords'), line(account, 'errText')].join('\n'), c);
+  vm.runInContext([line(app, 'recompName'), line(app, 'otherInstalled'), line(account, 'switchFrom'), line(account, 'switchWords'), line(account, 'errText'), account.match(/^const SWITCH_CANT = \{[\s\S]*?^\};$/m)[0]].join('\n'), c);
   vm.runInContext(FROM_APP.map((n) => fn(app, n)).join('\n'), c);
   vm.runInContext(FROM_ACCOUNT.map((n) => fn(account, n)).join('\n'), c);
   return c;
 }
 const pending = (c) => (c.S.settings.ui.switch_completely || {}).longshot;
-const commands = (c) => c.calls.map(([cmd]) => cmd);
+// What was done: the check before the question only reads.
+const commands = (c) => c.calls.map(([cmd]) => cmd).filter((cmd) => cmd !== 'saves_switch_fit');
 
 test('the question names both versions by their own names, never blank', async () => {
   const c = world({ answers: [null] });
@@ -88,6 +89,47 @@ test('the question says the old folder is deleted once its saves are kept', asyn
   const c = world({ answers: [null] });
   await c.askSwitch('longshot');
   assert.match(c.asked[0].text, /Hookshot's folder is deleted once a copy of its saves is kept\./);
+});
+
+const labels = (c) => Array.from(c.asked[0].buttons, (b) => b.label);
+
+test('switching is offered when the saves can come along', async () => {
+  const c = world({ answers: ['switch'], core: { saves_switch_fit: 'ok' } });
+  assert.equal(await c.askSwitch('longshot'), true);
+  assert.deepEqual(labels(c), ['Keep both', 'Switch completely', 'Cancel']);
+  assert.equal(pending(c), 'hookshot');
+});
+
+test('switching is not offered when the saves cannot come along, and the question says why', async () => {
+  const why = { old: /doesn't know where Hookshot saves.*open Hookshot's Saves tab, press Pick a Folder/, new: /doesn't know where Longshot saves/, cant: /can't copy your saves from Hookshot to Longshot/ };
+  for (const [fit, says] of Object.entries(why)) {
+    const c = world({ answers: ['both'], core: { saves_switch_fit: fit } });
+    assert.equal(await c.askSwitch('longshot'), true, fit);
+    assert.deepEqual(labels(c), ['Keep both', 'Cancel'], fit);
+    assert.match(c.asked[0].text, says);
+    assert.equal(pending(c), undefined, fit);
+    const closed = world({ answers: [null], core: { saves_switch_fit: fit } });
+    assert.equal(await closed.askSwitch('longshot'), false, fit);
+  }
+});
+
+test('a version whose saves do not carry over anyway can still be switched to', async () => {
+  const c = world({ answers: ['switch'], saves: 'no', core: { saves_switch_fit: 'old' } });
+  await c.askSwitch('longshot');
+  assert.deepEqual(labels(c), ['Keep both', 'Switch completely', 'Cancel']);
+  assert.deepEqual(c.calls, []);
+});
+
+test('a chosen release is checked as that release', async () => {
+  const c = world({ answers: [null] });
+  await c.startInstall('longshot', undefined, 'v1.0');
+  assert.equal(c.calls.find(([cmd]) => cmd === 'saves_switch_fit')[1].tag, 'v1.0');
+});
+
+test('when the core cannot say, switching is still offered', async () => {
+  const c = world({ answers: [null], core: { saves_switch_fit: new Error('no') } });
+  await c.askSwitch('longshot');
+  assert.equal(labels(c).length, 3);
 });
 
 test('a folder the launcher does not own stays, and the question says so', async () => {
