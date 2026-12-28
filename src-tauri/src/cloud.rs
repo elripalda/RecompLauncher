@@ -41,6 +41,14 @@ pub struct User {
     /// there, so it's off in the launcher too (app.js `sponsAccountOff`). Missing from older answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sponsored: Option<bool>,
+    /// The Patreon tier the account supports at now, from the website: {tier, name}. Missing when it
+    /// supports at none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supporter: Option<serde_json::Value>,
+    /// The account's Patreon, from the website: {linked, until, last}. `until` and `last` are for a
+    /// membership that ended. Missing from older answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patreon: Option<serde_json::Value>,
 }
 
 /// account.json in the app's data folder. Windows keeps the token sealed (secret.rs); elsewhere
@@ -534,33 +542,63 @@ fn announce_ok(v: &Value) -> bool {
     v.get("v").and_then(Value::as_u64) == Some(1) && v.get("bar").map(|b| b.is_null() || b.is_object()).unwrap_or(false)
 }
 
-/// The Ultra supporters on the website's Thank You wall (recomplauncher.com/support), for the About
-/// window. Only the names, at most 60. Empty when the site can't be reached or there are none.
-#[tauri::command]
-pub async fn ultra_supporters(app: AppHandle) -> Res<Vec<String>> {
-    let st = app.state::<App>();
-    let url = format!("{}/api/supporters.php", crate::catalog::base());
-    let Ok(r) = crate::net::send(st.http.get(&url).timeout(crate::net::QUICK), &url, false).await else { return Ok(vec![]) };
-    if !r.status().is_success() {
-        return Ok(vec![]);
-    }
-    let v: Value = r.json().await.unwrap_or(Value::Null);
-    Ok(ultra_names(&v))
+/// The website's support page (recomplauncher.com/support): where Patreon and Ko-fi are, and the
+/// names on its Thank You wall. The Support Us page and the About window show it.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SupportWall {
+    /// Empty while Patreon is switched off on the website.
+    #[serde(default)]
+    patreon: String,
+    #[serde(default)]
+    kofi: String,
+    /// By tier: ultra, overdrive, boost, spark.
+    #[serde(default)]
+    tiers: SupportTiers,
+    #[serde(default)]
+    kofi_names: Vec<WallName>,
 }
 
-/// `tiers.ultra[].name` from the wall, trimmed, non-empty, at most 60.
-fn ultra_names(v: &Value) -> Vec<String> {
-    v.pointer("/tiers/ultra")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|p| p.get("name").and_then(Value::as_str))
-                .map(|n| n.trim().chars().take(40).collect::<String>())
-                .filter(|n| !n.is_empty())
-                .take(60)
-                .collect()
-        })
-        .unwrap_or_default()
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct SupportTiers {
+    #[serde(default)]
+    ultra: Vec<WallName>,
+    #[serde(default)]
+    overdrive: Vec<WallName>,
+    #[serde(default)]
+    boost: Vec<WallName>,
+    #[serde(default)]
+    spark: Vec<WallName>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct WallName {
+    name: String,
+    /// Their gamer profile, for a name that has one.
+    #[serde(default)]
+    profile: String,
+    #[serde(default)]
+    avatar: String,
+}
+
+#[tauri::command]
+pub async fn supporters(app: AppHandle) -> Res<SupportWall> {
+    let st = app.state::<App>();
+    let url = format!("{}/api/supporters.php", crate::catalog::base());
+    let r = crate::net::send(st.http.get(&url).timeout(crate::net::QUICK), &url, false).await?;
+    if !r.status().is_success() {
+        return Err(Error::Msg("The names couldn't be loaded.".into()));
+    }
+    support_wall(&r.bytes().await?)
+}
+
+fn support_wall(body: &[u8]) -> Res<SupportWall> {
+    let mut v: Value = serde_json::from_slice(body)?;
+    // PHP writes a wall with nobody on a tier as an empty list, not an empty object.
+    if v.get("tiers").is_some_and(Value::is_array) {
+        v["tiers"] = json!({});
+    }
+    Ok(serde_json::from_value(v)?)
 }
 
 /// A sponsor spot was on screen: one view, sent and forgotten.
@@ -748,8 +786,7 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
 
 /// Where its developer, the catalog or the player's own picks say it saves, without the override.
 fn named_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
-    let cat = crate::cached_catalog(st);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
+    let entry = crate::cached_entry(&st.dir, id);
     let profile_saves = crate::profile::find_for(&g, &entry).map(|p| p.saves).unwrap_or_default();
     named_spots(profile_saves, catalog_saves(&entry, false), g)
 }
@@ -855,7 +892,7 @@ fn named_spots(profile_saves: Vec<String>, from_cat: Vec<String>, g: &Installed)
 
 /// Nobody (the player, the developer or the catalog) has said where the game saves. A fixed text,
 /// so the window can translate it.
-pub(crate) const SAVES_UNKNOWN: &str = "The launcher doesn't know where this game saves. Pick its save folder under Where it saves.";
+pub(crate) const SAVES_UNKNOWN: &str = "The launcher doesn't know where this game saves. Open its Saves tab and press Pick a Folder.";
 
 /// Where this game's copies are (see saves::dir_of). A copy still waiting to go up for a game
 /// that isn't installed anymore is looked for where it was kept before: the player's folder, or
@@ -2426,6 +2463,65 @@ fn share_free(st: &App, id: &str) -> bool {
         && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id)
 }
 
+/// Whether switching completely from `from` to `id` could bring the saves along, asked before the
+/// switch is offered (`id` isn't installed yet): "ok", "old" or "new" (nobody has said where that
+/// one saves), or "cant" (the launcher can't copy between their save places). `switch_saves`
+/// checks again on `id`'s first start, so what can't be known yet is "ok".
+/// `tag`: the release the player picked, if not the one Install gets.
+#[tauri::command]
+pub async fn saves_switch_fit(app: AppHandle, id: String, from: String, tag: Option<String>) -> Res<&'static str> {
+    blocking(move || switch_fit(&app.state::<App>(), &id, &from, tag.as_deref())).await?
+}
+
+fn switch_fit(st: &App, id: &str, from: &str, tag: Option<&str>) -> Res<&'static str> {
+    let old = st.lib.lock().unwrap().installed.get(from).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let from_spots = spots_of(st, from, &old);
+    if from_spots.is_empty() {
+        return Ok("old");
+    }
+    // A phone's save door is only known once the app is there.
+    if cfg!(target_os = "android") {
+        return Ok("ok");
+    }
+    let cat = crate::cached_catalog(st);
+    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
+    let os = crate::os_for(st, &entry, id);
+    // Another release than the listed one can come with its own file, which names its save places.
+    if tag.is_some_and(|t| !crate::catalog_tag_for(&entry, os).is_some_and(|listed| crate::same_tag(t, &listed))) {
+        return Ok("ok");
+    }
+    let fit = |os: &str| {
+        let to_spots = listed_spots(&entry, os);
+        if to_spots.is_empty() {
+            return "new";
+        }
+        match switch_pair(&from_spots, &to_spots) {
+            Some((from, to)) if saves::switch_fits(from, &old, to) => "ok",
+            _ => "cant",
+        }
+    };
+    // On Linux the player may still pick the Windows build, which can save somewhere else.
+    if os == "linux" && crate::runs_here(&entry, "windows") && fit("windows") == "ok" {
+        return Ok("ok");
+    }
+    Ok(fit(os))
+}
+
+/// Where a game that isn't installed yet will save: what its developer's file or the catalog says.
+fn listed_spots(entry: &Value, os: &str) -> Vec<Spot> {
+    let named = crate::profile::find(Path::new(""), "", entry, os).map(|p| p.saves).unwrap_or_default();
+    saves::spots(&named, &catalog_saves(entry, false), &Installed::default())
+}
+
+/// The one save place of each version, when the launcher can copy between them: not some of a
+/// folder's files (`*`), and not the launcher's copy behind a save door, which isn't the game's
+/// saves until it's pulled.
+fn switch_pair<'a>(from: &'a [Spot], to: &'a [Spot]) -> Option<(&'a Spot, &'a Spot)> {
+    let ([from], [to]) = (from, to) else { return None };
+    let copies = |s: &Spot| !crate::door::is_door(&s.template) && !s.template.contains('*');
+    (copies(from) && copies(to)).then_some((from, to))
+}
+
 /// Switching completely from `from` to `id` (another version of the same game), on `id`'s first
 /// start: `from`'s save goes into `id` when `id` has none yet (saves::switch_save).
 /// `bring`: false when the catalog says this game's saves don't work across its versions; only
@@ -2459,13 +2555,9 @@ fn switch_saves(st: &App, id: &str, from: &str, bring: bool) -> Res<Value> {
     if from_spots.is_empty() || to_spots.is_empty() {
         return Err(Error::Msg(SAVES_UNKNOWN.into()));
     }
-    let ([from_spot], [spot]) = (from_spots.as_slice(), to_spots.as_slice()) else {
+    let Some((from_spot, spot)) = switch_pair(&from_spots, &to_spots) else {
         return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
     };
-    // The launcher's copy behind a save door isn't the game's saves until it's pulled.
-    if crate::door::is_door(&from_spot.template) || crate::door::is_door(&spot.template) {
-        return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
-    }
     let _reserved = {
         let mut starting = crate::STARTING.lock().unwrap();
         // Checked again while held: a game could have started since the check above.
@@ -2549,6 +2641,56 @@ mod switch_tests {
         assert_eq!(r["result"], "copied");
         assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"progress");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // What a switch to a version that isn't installed yet is offered, with its catalog `entry`. The
+    // old version saves to `old_place` and has `old_files` in its folder.
+    fn fit(name: &str, old_place: Option<&str>, old_files: &[&str], mut entry: Value, tag: Option<&str>) -> &'static str {
+        let d = temp(name);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        {
+            let mut lib = st.lib.lock().unwrap();
+            lib.installed.remove(&new);
+            lib.installed.get_mut(&old).unwrap().save_place = None;
+        }
+        for f in old_files {
+            let f = d.join("old").join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, b"progress").unwrap();
+        }
+        entry["id"] = json!(new);
+        let old_entry = json!({ "id": old, "saves": Vec::from_iter(old_place) });
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [entry, old_entry] }).to_string()).unwrap();
+        let r = switch_fit(&st, &new, &old, tag).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        r
+    }
+
+    #[test]
+    fn a_switch_is_offered_only_when_both_save_places_are_known() {
+        let mine = Some("{install}/saves");
+        assert_eq!(fit("fit-ok", mine, &[], json!({ "saves": ["{install}/saves"] }), None), "ok");
+        assert_eq!(fit("fit-new", mine, &[], json!({ "saves": [] }), None), "new");
+        assert_eq!(fit("fit-old", None, &[], json!({ "saves": ["{install}/saves"] }), None), "old");
+    }
+
+    #[test]
+    fn a_switch_is_not_offered_between_save_places_that_cant_be_copied() {
+        let to = |place: &str| json!({ "saves": [place] });
+        assert_eq!(fit("fit-two", Some("{install}/saves"), &[], json!({ "saves": ["{install}/a", "{install}/b"] }), None), "cant");
+        assert_eq!(fit("fit-some", Some("{install}/*.sav"), &[], to("{install}/saves"), None), "cant");
+        assert_eq!(fit("fit-to-some", Some("{install}/slot.sav"), &["slot.sav"], to("{install}/saves/*.sav"), None), "cant");
+        assert_eq!(fit("fit-file-dir", Some("{install}/slot.sav"), &["slot.sav"], to("{install}/saves"), None), "cant");
+        assert_eq!(fit("fit-file-file", Some("{install}/slot.sav"), &["slot.sav"], to("{install}/saves/slot.sav"), None), "ok");
+        assert_eq!(fit("fit-dir-dir", Some("{install}/saves"), &["saves/slot.sav"], to("{install}/data"), None), "ok");
+    }
+
+    #[test]
+    fn a_picked_release_that_isnt_the_listed_one_is_checked_on_its_first_start() {
+        let entry = json!({ "tag": "v2.0", "saves": [] });
+        assert_eq!(fit("fit-listed", Some("{install}/saves"), &[], entry.clone(), Some("2.0")), "new");
+        assert_eq!(fit("fit-picked", Some("{install}/saves"), &[], entry, Some("v1.0")), "ok");
     }
 
     #[test]
@@ -4019,16 +4161,39 @@ mod android_tests {
 }
 
 #[cfg(test)]
-mod ultra_tests {
-    use super::ultra_names;
-    use serde_json::json;
+mod support_tests {
+    use super::*;
 
     #[test]
-    fn ultra_names_reads_the_wall() {
-        let v = json!({"ok": true, "tiers": {"ultra": [{"name": " Ana "}, {"name": ""}, {"profile": "x"}, {"name": "Bo"}], "spark": [{"name": "Cy"}]}});
-        assert_eq!(ultra_names(&v), vec!["Ana".to_string(), "Bo".to_string()]);
-        assert!(ultra_names(&json!({"tiers": {}})).is_empty());
-        assert!(ultra_names(&json!(null)).is_empty());
+    fn the_support_wall_is_read_by_tier_with_the_ko_fi_names() {
+        let body = json!({"ok": true, "patreon": "https://www.patreon.com/x", "kofi": "https://ko-fi.com/x",
+            "tiers": {"ultra": [{"name": "Ana", "profile": "ana", "avatar": "/media/avatars/a.png", "since": "Dec 2026"}], "spark": [{"name": "Cy"}]},
+            "kofiNames": [{"name": "Bo"}]});
+        let wall = support_wall(body.to_string().as_bytes()).unwrap();
+        assert_eq!(wall.tiers.ultra, vec![WallName { name: "Ana".into(), profile: "ana".into(), avatar: "/media/avatars/a.png".into() }]);
+        assert_eq!(wall.tiers.spark[0].name, "Cy");
+        assert_eq!(serde_json::to_value(&wall).unwrap()["kofiNames"][0]["name"], "Bo");
+    }
+
+    #[test]
+    fn a_wall_with_nobody_on_a_tier_is_read() {
+        let wall = support_wall(br#"{"ok":true,"patreon":"","kofi":"https://ko-fi.com/x","tiers":[],"kofiNames":[]}"#).unwrap();
+        assert_eq!(wall.tiers, SupportTiers::default());
+    }
+
+    #[test]
+    fn an_answer_that_isnt_the_wall_is_an_error() {
+        assert!(support_wall(b"<html>").is_err());
+    }
+
+    #[test]
+    fn the_accounts_tier_is_kept_with_the_account() {
+        let u: User = serde_json::from_value(json!({"uid": "1", "supporter": {"tier": "boost", "name": "Boost"}})).unwrap();
+        assert_eq!(serde_json::to_value(&u).unwrap()["supporter"]["tier"], "boost");
+        let none: User = serde_json::from_value(json!({"uid": "1", "supporter": null})).unwrap();
+        assert_eq!(none.supporter, None);
+        let linked: User = serde_json::from_value(json!({"uid": "1", "patreon": {"linked": true}})).unwrap();
+        assert_eq!(serde_json::to_value(&linked).unwrap()["patreon"]["linked"], true);
     }
 }
 

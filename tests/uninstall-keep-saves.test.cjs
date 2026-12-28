@@ -31,6 +31,73 @@ test('the desktop keep-saves tick is off while the folder stays', () => {
   assert.match(u, /delBox\.addEventListener\('change', \(\) => \{ keepBox\.disabled = !delBox\.checked; \}\)/);
 });
 
+// The uninstall window as it opens, with the core saying whether a copy of the saves can be kept
+// (or an Error it fails with). Small stand-ins for the window's own parts.
+async function asking(can) {
+  const el = () => ({ checked: true, disabled: false, hidden: false, innerHTML: '', on: {}, addEventListener(k, f) { (this.on[k] = this.on[k] || []).push(f); }, focus() {}, change(v) { this.checked = v; for (const f of this.on.change) f(); } });
+  const parts = { '#u-del': el(), '#u-keep': el(), '#u-saves': el(), '[data-x="yes"]': el(), '[data-x="no"]': el() };
+  let answer;
+  const c = vm.createContext({
+    S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set() },
+    parentId: (x) => x, hasGames: () => false, gamesOf: () => [], staysInLibrary: () => false, ownFolder: () => true,
+    t: (x) => x, tf: (x) => x, esc: (x) => x, $: (q) => parts[q],
+    document: { createElement: () => el(), body: { append() {} } },
+    invoke: (cmd) => { assert.equal(cmd, 'uninstall_keeps_saves'); return new Promise((ok, no) => { answer = () => (can instanceof Error ? no(can) : ok(can)); }); },
+  });
+  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${fn(app, 'confirmUninstall')}`, c);
+  c.confirmUninstall('hookshot');
+  const waited = parts['[data-x="yes"]'].disabled;
+  answer();
+  await new Promise((r) => setImmediate(r));
+  return { waited, yes: parts['[data-x="yes"]'], del: parts['#u-del'], saves: parts['#u-saves'] };
+}
+
+test('when no copy of the saves can be kept, the window says they go before Uninstall can be pressed', async () => {
+  const w = await asking(false);
+  assert.equal(w.waited, true);
+  assert.equal(w.yes.disabled, false);
+  assert.match(w.saves.innerHTML, /any saves in its folder are deleted with it/);
+  assert.match(w.saves.innerHTML, /press Pick a Folder/);
+  assert.doesNotMatch(w.saves.innerHTML, /u-keep/);
+  // Its folder stays: nothing is lost, so there is nothing to warn about.
+  w.del.change(false);
+  assert.equal(w.saves.hidden, true);
+  w.del.change(true);
+  assert.equal(w.saves.hidden, false);
+});
+
+test('when a copy can be kept, or the core cannot say, the window keeps offering it', async () => {
+  for (const can of [true, new Error('no')]) {
+    const w = await asking(can);
+    assert.equal(w.yes.disabled, false);
+    assert.equal(w.saves.innerHTML, '');
+  }
+});
+
+// What Big Picture offers, with the core's answer.
+async function tvAsking(can, on = true) {
+  let shown;
+  const c = vm.createContext({
+    TV: { on, sheet: null },
+    S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set(), running: new Set() },
+    ownFolder: () => true, staysInLibrary: () => false, t: (x) => x, tf: (x) => x, esc: (x) => x,
+    invoke: async () => can,
+    sheet: (title, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head }; },
+  });
+  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\nasync ${fn(tv, 'tvUninstall')}`, c);
+  await c.tvUninstall('hookshot');
+  return shown;
+}
+
+test('Big Picture does not offer a copy of the saves that cannot be made, and says so', async () => {
+  const no = await tvAsking(false);
+  assert.deepEqual(no.labels, ['Keep it', 'Delete its folder and its saves', 'Uninstall, keep its folder']);
+  assert.match(no.head, /No copy of its saves can be kept/);
+  const yes = await tvAsking(true);
+  assert.equal(await tvAsking(false, false), undefined, 'Big Picture closed before the core answered');
+  assert.deepEqual(yes.labels, ['Keep it', 'Uninstall and delete its folder', 'Delete its folder and its saves', 'Uninstall, keep its folder']);
+});
+
 // uninstallNow as it runs, with the core (invoke) answered by the test: `answer` is what
 // uninstall gives back, or an Error it fails with.
 function uninstalling(answer) {
@@ -108,6 +175,7 @@ test('every new uninstall text is in every language', () => {
     'A copy of its saves is kept. Install it again and put them back from its Saves tab.',
     '{path}. A copy of its saves is kept first.',
     'Delete its folder and its saves',
+    'No copy of its saves can be kept, so any saves in its folder are deleted with it.',
   ];
   const dir = path.join(__dirname, '../ui/i18n');
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && x !== 'en-GB.json')) {
