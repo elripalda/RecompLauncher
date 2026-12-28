@@ -19,7 +19,7 @@ function pickerFor({ setup = null, entry = {} } = {}) {
     extsFor: (origin) => (origin === 'NES' ? ['nes'] : null),
     originName: (o) => o, tf: (s) => s, ROM_EXTS: { n64: [], disc: [] },
   });
-  vm.runInContext(setupFileOf + fn('inputCopyExts') + fn('copyPickOpts'), c);
+  vm.runInContext(setupFileOf + app.match(/^const SAYS_DISC = .*$/m)[0] + fn('inputCopyExts') + fn('copyPickOpts'), c);
   return c.copyPickOpts('g');
 }
 

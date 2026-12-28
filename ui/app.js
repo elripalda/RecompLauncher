@@ -4429,7 +4429,9 @@ const extsFor = (origin) => { const o = String(origin || '').toLowerCase().repla
 // What the player's copy of a game can be, to show before they pick it: the file types the
 // project's own file names for it (an Android game's .apk), else a cartridge console's own files
 // (.nes, .sfc…), an N64 ROM in any byte order, or a disc image (.iso, plus the kinds its setup
-// names, like .rvz), and a copied folder where it takes one.
+// names, like .rvz) when its words say it's a disc, and a copied folder where it takes one. A copy
+// that isn't one (an Xbox Live Arcade package has no file type at all) gets no type.
+const SAYS_DISC = /\bdisc\b|\.iso\b|\biso\b/i;
 const DISC_SHOWN = ['iso', 'xiso', 'gcm', 'rvz', 'wbfs', 'wia', 'gcz', 'nkit', 'chd', 'cso', 'ciso', 'img', 'bin', 'cue', 'pbp'];
 function copyFormats(id) {
   const a = byId(id) || { id };
@@ -4444,10 +4446,10 @@ function copyFormats(id) {
   const what = String(su.needs || '');
   if (/\bN64\b|\.z64|\.n64|\.v64|\bROM\b/i.test(what) && !/\bdisc\b|\.iso/i.test(what)) return { type: 'rom', exts: ['z64', 'n64', 'v64', 'zip', '7z'], folder: false };
   if (su.kind === 'folder') return { type: 'folder', exts: [], folder: true };
-  if (/\bdisc\b|\.iso\b|\biso\b|\bxex\b/i.test(what) || su.kind === 'iso' || folder) {
-    const named = [...what.matchAll(/\.([a-z0-9]{2,5})\b/gi)].map((m) => m[1].toLowerCase()).filter((e) => DISC_SHOWN.includes(e));
-    return { type: 'disc', exts: [...new Set(['iso', ...named])], folder };
-  }
+  // Never from `kind`: "iso" is also what the core calls any copy that is one file.
+  const named = [...what.matchAll(/\.([a-z0-9]{2,5})\b/gi)].map((m) => m[1].toLowerCase()).filter((e) => DISC_SHOWN.includes(e));
+  if (SAYS_DISC.test(what)) return { type: 'disc', exts: [...new Set(['iso', ...named])], folder };
+  if (named.length) return { type: 'disc', exts: [...new Set(named)], folder };
   return { type: 'any', exts: [], folder };
 }
 // Those, as small tags (".z64 .n64 .v64"), the same in every language.
@@ -4504,7 +4506,7 @@ function copyPickOpts(id) {
   const n64 = /\bN64\b|\.z64|\.n64|\.v64|\bROM\b/i.test(what) && !/\bdisc\b|\.iso/i.test(what);
   const exts = n64 ? ROM_EXTS.n64 : ROM_EXTS.disc;
   // A file that's neither a ROM nor a disc (a download package with no extension): any file.
-  if (!n64 && !/\bdisc\b|\.iso\b|\biso\b/i.test(what)) return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: t('All files'), extensions: ['*'] }] };
+  if (!n64 && !SAYS_DISC.test(what)) return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: t('All files'), extensions: ['*'] }] };
   return { title: n64 ? t('Your ROM of the game') : t('Your disc image of the game'), directory: false, multiple: false,
     filters: [{ name: n64 ? t('N64 ROMs') : t('Disc images'), extensions: exts }, { name: t('All files'), extensions: ['*'] }] };
 }

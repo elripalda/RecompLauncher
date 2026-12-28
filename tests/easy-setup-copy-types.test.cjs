@@ -21,7 +21,7 @@ function forGame({ setup = null, entry = {}, sup = {} } = {}) {
     extsFor: (origin) => (origin === 'NES' ? ['nes'] : null),
     ROM_EXTS: { n64: ['z64'], disc: ['iso'] },
   });
-  vm.runInContext(`${setupFileOf} ${line('DISC_SHOWN')}; ${line('copyDrop')}; ${fn('inputCopyExts')} ${fn('copyFormats')} ${fn('copyPickOpts')}; this.copyFormats = copyFormats; this.copyPickOpts = copyPickOpts; this.copyDrop = copyDrop;`, c);
+  vm.runInContext(`${setupFileOf} ${line('SAYS_DISC')}; ${line('DISC_SHOWN')}; ${line('copyDrop')}; ${fn('inputCopyExts')} ${fn('copyFormats')} ${fn('copyPickOpts')}; this.copyFormats = copyFormats; this.copyPickOpts = copyPickOpts; this.copyDrop = copyDrop;`, c);
   return { formats: c.copyFormats('g'), picker: c.copyPickOpts('g'), drop: c.copyDrop(c.copyFormats('g')) };
 }
 
@@ -71,4 +71,26 @@ test('a `game` block, which names no types, is worked out as before (a disc imag
 test('declared types win over the console\'s own files', () => {
   const { formats } = forGame({ setup: { kind: 'iso', copy_extensions: ['zip'], inputs: [] }, entry: { origin: 'NES' } });
   assert.deepEqual(Array.from(formats.exts), ['zip']);
+});
+
+// An Xbox Live Arcade game is one package file with no file type, which the core calls kind "iso" too.
+const PACKAGE = { needs: 'Your original Xbox 360 copy of UNO', copy_extensions: [], inputs: [] };
+
+test('a package file with no file type shows no type, and never .iso', () => {
+  for (const kind of ['iso', 'iso_or_folder']) {
+    const { formats, drop } = forGame({ setup: { ...PACKAGE, kind }, entry: { origin: 'x360' } });
+    assert.deepEqual(Array.from(formats.exts), []);
+    assert.equal(drop, 'Drop your game file here');
+  }
+});
+
+test('its picker shows every file', () => {
+  const { picker } = forGame({ setup: { ...PACKAGE, kind: 'iso_or_folder' }, entry: { origin: 'x360' } });
+  assert.deepEqual(Array.from(picker.filters[0].extensions), ['*']);
+});
+
+test('a copy that names its disc files without saying disc shows those, not .iso', () => {
+  const { formats } = forGame({ setup: { kind: 'iso', needs: 'Your own Dreamcast image (.cdi, .gdi, .cue or .chd)', copy_extensions: [], inputs: [] } });
+  assert.deepEqual(Array.from(formats.exts), ['cue', 'chd']);
+  assert.equal(formats.type, 'disc');
 });
