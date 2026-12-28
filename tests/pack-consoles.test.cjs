@@ -38,6 +38,7 @@ function load(apps, { gameSets = {}, library = {}, ui = {} } = {}) {
   for (const name of ['esc', 'originName', 'originsAZ', 'ART_KINDS']) run(line(app, name));
   run(app.slice(app.indexOf('const CONSOLE_COLORS = '), app.indexOf('const isAI = ')));
   run(fn(app, 'isPackPage'));
+  run(fn(app, 'sortLib'));
   run(games);
   run('addGameApps(ids); for (const a of [...ids.values()]) wearEdition(a);');
   return c;
@@ -121,7 +122,7 @@ test('every console the Library offers keeps when picked, and finds a game', () 
   const c = load([DUO, GHC, SOLO], { gameSets: EDITIONS, library });
   Object.assign(c, { savedItems: () => [], needsCopySetup: () => false, favs: () => [] });
   c.expandLib();
-  vm.runInContext(['libFilterOk', 'sortLib', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
+  vm.runInContext(['libFilterOk', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
   const offered = [...vm.runInContext('libConsoles()', c)].sort();
   assert.deepEqual(offered, ['n64', 'ps2', 'ps4', 'switch', 'x360']);
   for (const o of offered) {
