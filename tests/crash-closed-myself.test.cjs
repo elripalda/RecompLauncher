@@ -53,6 +53,13 @@ test('running out of video memory isn\'t offered as closed by the player', async
   assert.ok(!html.includes(MINE));
 });
 
+// #1222: it asked for the disc in a window of its own for minutes and never got the right one.
+test('a stop the window explains isn\'t offered as closed by the player', async () => {
+  const html = await crashWindow(1, 156, ['ERROR: This is not a GameCube disc image (.iso).']);
+  assert.ok(html.includes('The disc image it was given isn\'t this game\'s'));
+  assert.ok(!html.includes(MINE));
+});
+
 const CRASHES = [
   ['#437', '12:40:01 [crash] The game stopped at one of its own checks (svcBreak(reason=0, info=722c6ae77c, size=4) at 700817018c'],
   ['#497', '[hos BaseProcExecutor1] CRASH: beside it, thread 12'],

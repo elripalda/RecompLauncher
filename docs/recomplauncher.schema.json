@@ -360,7 +360,7 @@
             "game",
             "launcher"
           ],
-          "description": "What a player sees after pressing Play, once Easy Setup is done. \"game\": the game itself, also when your launcher runs without showing its window. \"launcher\": your own launcher window opens first. Shown as Straight to Game in the Launcher Support box; without it, a game can't get Full Support. With a `games` list, write it on each entry there: this one isn't read then."
+          "description": "What a player sees after pressing Play, once Easy Setup is done. \"game\": the game itself, also when your launcher runs without showing its window, or a window only shows progress before the game starts by itself. \"launcher\": your own launcher window opens first, where the player has to press Play again or pick a game. Shown as Straight to Game in the Launcher Support box; without it, a game can't get Full Support. With a `games` list, write it on each entry there: this one isn't read then."
         }
       },
       "additionalProperties": false
@@ -825,7 +825,7 @@
               "game",
               "launcher"
             ],
-            "description": "What a player sees after pressing Play on this game, once Easy Setup is done, as `opens` in `start`. \"game\": the game itself. \"launcher\": your own launcher window opens first. The release's own page says the game opens only when every entry says \"game\"; a game's editions answer together the same way."
+            "description": "What a player sees after pressing Play on this game, once Easy Setup is done, as `opens` in `start`. \"game\": the game itself, also when a window only shows progress before the game starts by itself. \"launcher\": your own launcher window opens first, where the player has to press Play again or pick a game. The release's own page says the game opens only when every entry says \"game\"; a game's editions answer together the same way."
           },
           "saves": {
             "type": "array",

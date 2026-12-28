@@ -24,7 +24,7 @@ function home(ui) {
     notPC: () => true, byDl: () => 0, byNew: () => 0, byId: () => a, withGames: same, turnkey: () => false, easyTag: () => false,
     jumpRecs: list, libApp: same, foundInFolders: none, haveAny: () => false, favs: none, follows: none,
     recentlyUpdated: none, devOf: () => null, foundSection: () => '', foundCallout: () => '',
-    trendShelf: () => '', newsSection: () => '', offlineNote: () => '', sponsBand: () => '',
+    trendShelf: () => '', topRated: none, wantCounts: () => {}, newsSection: () => '', offlineNote: () => '', sponsBand: () => '',
     t: same, tf: same, esc: same, ago: same,
     homeBanner: () => '', homeBox: () => '',
     slider: () => '[banner]',
@@ -67,7 +67,7 @@ test('the desktop banner\'s order comes from downloads and pictures', () => {
     S: { settings: { ui: {} }, library: {}, easy: new Set() }, byId, byDl, uniq,
     visible: () => BANNER, forOS: () => true, bannerApps: () => null, turnkeyFirst: same, oneEach: same,
     notPC: (a) => a.id !== 'pc', withGames: () => { throw new Error('done'); },
-    Math: { min: Math.min, max: Math.max }
+    wantCounts: () => {}, Math: { min: Math.min, max: Math.max }
   });
   const picked = fn('pageHome').replace('S.slide = ', 'shown = feats.map((a) => a.id); S.slide = ');
   vm.runInContext(picked, c);
