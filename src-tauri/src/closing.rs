@@ -1,8 +1,8 @@
-//! Closing the launcher, asked by the player: the window's X, the tray's Quit and Big Picture's
-//! Quit all come here. When something is under way that closing would cut short (unfinished.rs),
+//! Closing the launcher, asked by the player: the window's X, the tray's Quit, Big Picture's Quit
+//! and the Mac menu's Quit (Cmd+Q) all come here. When something is under way that closing would cut short (unfinished.rs),
 //! the window asks first (closing.js); otherwise the launcher closes at once.
 //!
-//! Only those three. `--quit` and a shortcut's launcher whose game has ended close it themselves,
+//! Only those four. `--quit` and a shortcut's launcher whose game has ended close it themselves,
 //! and the launcher's own update has a question of its own (unfinished::update_asks). The PC
 //! closes it too as it shuts down or signs out: Windows and macOS end the launcher without closing
 //! its window first. KDE does close every window first, as the X would, and holds up the sign-out
@@ -18,8 +18,28 @@ use tauri::{AppHandle, Emitter, Manager};
 pub enum Way {
     /// The window's X, and whatever else closes a window (Alt+F4, the taskbar).
     Window,
-    /// Quit in the tray's menu and in Big Picture.
+    /// Quit in the tray's menu, in Big Picture and in the Mac's menu bar.
     Quit,
+}
+
+/// The Mac menu's Quit, by its own id: the tray's handler hears every menu, and closes on "quit".
+#[cfg(target_os = "macos")]
+pub const MAC_QUIT: &str = "mac-quit";
+
+/// The Mac's menu bar: the usual one, with a Quit that asks. The usual Quit ends the app itself,
+/// with no word to the launcher first.
+#[cfg(target_os = "macos")]
+pub fn mac_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem};
+    let menu = Menu::default(app)?;
+    // The launcher's own menu comes first, and Quit is the last thing in it.
+    if let Some(own) = menu.items()?.first().and_then(|m| m.as_submenu()) {
+        if let Some(last) = own.items()?.len().checked_sub(1) {
+            own.remove_at(last)?;
+        }
+        own.append(&MenuItem::with_id(app, MAC_QUIT, "Quit RecompLauncher", true, Some("Cmd+Q"))?)?;
+    }
+    Ok(menu)
 }
 
 /// What decides how a close goes.

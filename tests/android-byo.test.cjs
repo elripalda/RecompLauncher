@@ -10,6 +10,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').repla
 const phone = read('ui/phone.js');
 const rs = read('src-tauri/src/android.rs');
 const lib = read('src-tauri/src/lib.rs');
+const library = read('src-tauri/src/library.rs');
 const kt = read('src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ApkPlugin.kt');
 
 test('Android lists the apps on the home screen and draws an added one\'s cover from its icon', () => {
@@ -21,15 +22,15 @@ test('Android lists the apps on the home screen and draws an added one\'s cover 
 });
 
 test('an added app is in the Library as android:<package> and opens by its package', () => {
-  assert.match(rs, /pub const OWN: &str = "android:";/);
+  assert.match(library, /pub const ANDROID_OWN: &str = "android:";/);
   assert.match(rs, /fn package_of\(st: &App, id: &str\) -> Res<String> \{\n    if let Some\(pkg\) = id\.strip_prefix\(OWN\) \{/);
   assert.match(rs, /cover_file: cover,\n            icon_file: icon,/);
   assert.match(lib, /android_apps, android_add_app,/);
 });
 
-test('it leaves the Library once uninstalled, and Remove From Library leaves the app on the phone', () => {
+// That it leaves the Library once uninstalled is run in library.rs (forget_uninstalled).
+test('its package is asked about too, and Remove From Library leaves the app on the phone', () => {
   assert.match(rs, /pkgs\.extend\(own\.iter\(\)\.cloned\(\)\);/);
-  assert.match(rs, /for pkg in &own \{\n        if !on_device\.contains_key\(pkg\) \{/);
   assert.match(rs, /if !id\.starts_with\(OWN\) \{\n        let pkg = package_of\(st, id\)\?;\n        call::<Value>\("uninstall"/);
   assert.match(phone, /ownApp\(a\.id\) \? t\('Remove From Library'\) : t\('Uninstall'\)/);
 });
