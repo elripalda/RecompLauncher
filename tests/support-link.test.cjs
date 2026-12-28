@@ -5,31 +5,20 @@ const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), phone = read('phone.js'), tv = read('tv.js');
 
-// Support Us opens one address on our website, which sends people on to wherever we take support.
-// That way it can change for everyone from the website, without a launcher update.
-test('every Support Us button opens recomplauncher.com/support', () => {
+// On the desktop and in the phone's Settings, Support Us is a page (support-page.test.cjs). Big Picture
+// opens one address on our website, which can change for everyone without a launcher update.
+test('Support Us opens recomplauncher.com/support in Big Picture', () => {
   assert.match(app, /const SUPPORT = 'https:\/\/recomplauncher\.com\/support';/);
-  // Desktop Settings and About.
-  assert.match(app, /data-act="url" data-url="\$\{SUPPORT\}">\$\{HEART\}\$\{esc\(t\('Support Us'\)\)\}/);
-  assert.equal((app.match(/data-x="support"/g) || []).length, 2);
-  assert.match(app, /x\.dataset\.x === 'support'\) invoke\('open_url', \{ url: SUPPORT \}\)/);
-  // The phone's Settings and side menu.
-  assert.equal((phone.match(/data-act="support"/g) || []).length, 2);
+  // The phone's own Big Picture view. Its Settings have a page for it (support-page.test.cjs).
+  assert.equal((phone.match(/data-act="support"/g) || []).length, 1);
   assert.match(phone, /case 'support': return invoke\('open_url', \{ url: SUPPORT \}\)/);
   // Big Picture: the Settings row, and the QR code's caption on About.
   assert.match(tv, /case 'support': sfx\('select'\); return invoke\('open_url', \{ url: SUPPORT \}\)/);
   assert.match(tv, /<img src="img\/qr-support\.svg" alt="">.*<span>recomplauncher\.com\/support<\/span>/);
 });
 
-test('no button names or links Ko-fi itself any more', () => {
-  for (const [name, src] of [['app.js', app], ['phone.js', phone], ['tv.js', tv]]) {
-    assert.doesNotMatch(src, /ko-?fi/i, name);
-  }
-  for (const f of fs.readdirSync(path.join(__dirname, '../ui/i18n'))) {
-    const words = JSON.parse(read('i18n/' + f));
-    assert.ok(!Object.keys(words).some((k) => /ko-?fi/i.test(k)), f);
-    assert.ok(words['Help keep it running and growing'], f + ' has the new line');
-  }
+test('the Ko-fi address is never written into the launcher', () => {
+  for (const f of ['app.js', 'support.js', 'phone.js', 'tv.js']) assert.doesNotMatch(read(f), /ko-fi\.com|patreon\.com/i, f);
 });
 
 test('the QR code on Big Picture\'s About points at the same address', () => {

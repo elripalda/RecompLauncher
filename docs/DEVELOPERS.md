@@ -111,6 +111,8 @@ through us, and every release you publish reaches players the next time the laun
   `["MyRecomp-x86_64.AppImage", "MyRecomp"]`.
 - **One folder on top is fine.** A zip with everything inside `MyRecomp-v1.2.0/` is unwrapped, so
   your program lands in the game's folder either way.
+- **A Linux build packed twice is fine too.** A zip whose program is in one `.tar.gz` inside it, as
+  GitHub Actions uploads often are, is unpacked all the way (RecompLauncher 0.95 Beta 3 and later).
 - **Keep extras out of the way.** Files with `debug`, `symbols`, `pdb` or `source` in the name, and
   `.sha256`, `.sig` and `.asc` files, are never taken for the game. So a source archive you upload
   yourself says `source` in its name: `MyRecomp-v1.2.0-source.tar.gz`.
@@ -837,7 +839,8 @@ for the saves to go too, and its Saves tab puts it back after a reinstall.
 
 Without it (and without a catalog entry that says), the launcher doesn't guess: the game's Saves tab
 says it doesn't know where the game saves, and nothing is backed up or synced until the player picks
-the folder. So say where. Only list saves and small settings: game files, programs and archives are
+the folder. No copy can be made on uninstall either: the player is only warned that saves in its folder
+go with it. So say where. Only list saves and small settings: game files, programs and archives are
 never copied, and nothing over 64 MB.
 
 You can move them in a later release. Keep the same number of entries in the same order, and change
