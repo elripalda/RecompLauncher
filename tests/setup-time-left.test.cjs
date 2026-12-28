@@ -136,7 +136,7 @@ function desktop() {
   vm.createContext(c);
   vm.runInContext([
     left, line(app, /^const SU_TICK = .*$/m), line(app, /^function suTickStop\(\) \{.*\}$/m),
-    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), fn(app, 'suAct'),
+    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), 'function nextInLine() {}', fn(app, 'cancelSetup'), fn(app, 'suAct'),
   ].join('\n'), c);
   return c;
 }
@@ -269,7 +269,7 @@ function bigPicture() {
   vm.createContext(c);
   vm.runInContext([
     left, line(tv, /^ {2}const TS_ORDER = .*$/m), line(tv, /^ {2}const TS_TICK = .*$/m),
-    fn(app, 'setupWaits'), fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
+    fn(app, 'setupWaits'), fn(app, 'cancelSetup'), fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
   ].join('\n'), c);
   c.line = () => st.el.tks[2].span.textContent;
   return c;
@@ -290,6 +290,17 @@ test('Big Picture: the time left, taking longer than expected when quiet, and ba
   c.TV.sheet.onClose();
   c.tick();
   assert.equal(c.ticks.filter(Boolean).length, 0);
+});
+
+test('Big Picture: Cancel Setup stops it, and what waits behind it goes on', async () => {
+  const c = bigPicture();
+  let went = 0;
+  c.setTimeout = setTimeout; c.nextInLine = () => { went++; };
+  send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.TV.sheet.items[1].run();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.ok(c.invoked.includes('setup_cancel'));
+  assert.equal(went, 1);
 });
 
 test('Taking longer than expected is translated in every language', () => {

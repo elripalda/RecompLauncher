@@ -38,7 +38,7 @@ function load(context, restore) {
   const calls = [];
   const invoke = async (cmd, args) => { calls.push([cmd, args]); return restore(); };
   const toast = (m) => seen.toasts.push(m);
-  const { restoreSave, failedWindow } = runInNewContext(`${askSrc}\n${restoreSrc}\n({ restoreSave, failedWindow })`, { ...context, invoke, toast, t: String, esc });
+  const { restoreSave, failedWindow } = runInNewContext(`${askSrc}\n${restoreSrc}\n({ restoreSave, failedWindow })`, { ...context, invoke, toast, t: String, N_: String, esc });
   return { calls, restoreSave, failedWindow };
 }
 

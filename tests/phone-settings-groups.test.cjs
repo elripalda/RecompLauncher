@@ -13,7 +13,7 @@ test('Settings lists the groups, and every group opens its own page', () => {
   assert.match(view, /data-sub="set" data-k="\$\{g\.k\}"/);
   assert.doesNotMatch(view, /srow\(|sw\('/);
   const keys = [...phone.matchAll(/^ {4}\{ k: '([a-z]+)', icon:/gm)].map((m) => m[1]);
-  assert.deepEqual(keys, ['look', 'covers', 'bp', 'cat', 'stor', 'ease', 'help', 'about']);
+  assert.deepEqual(keys, ['look', 'covers', 'bp', 'cat', 'stor', 'ease', 'help', 'support', 'about']);
   const page = slice('  function setGroupHTML(', '  function drawSettings(');
   for (const k of keys) assert.match(page, new RegExp(`^ {6}${k}: \\(\\) =>`, 'm'));
   assert.match(phone, /if \(s\.t === 'set'\) return setGroupHTML\(s\.k\);/);
@@ -22,7 +22,7 @@ test('Settings lists the groups, and every group opens its own page', () => {
 test('every row that was in Settings is still on one of the pages', () => {
   const page = slice('  function setGroupHTML(', '  function drawSettings(');
   for (const k of ['theme', 'size', 'labels', 'haptics', 'bpstyle', 'bpstart', 'padmode', 'hideai', 'revask', 'bold', 'contrast', 'solid', 'still', 'lite', 'usage', 'stats']) assert.ok(page.includes(`'${k}'`), k);
-  for (const a of ['refresh-cat', 'check-upd', 'self-upd', 'find-recomps', 'my-revs', 'report', 'copy-logs', 'reset-set', 'reset-setup', 'lang', 'discord', 'support', 'site', 'tv']) assert.ok(page.includes(`data-act="${a}"`), a);
+  for (const a of ['refresh-cat', 'check-upd', 'self-upd', 'find-recomps', 'my-revs', 'report', 'copy-logs', 'reset-set', 'reset-setup', 'lang', 'discord', 'site', 'tv']) assert.ok(page.includes(`data-act="${a}"`), a);
 });
 
 test('a setting that changes other rows draws the open page again', () => {
@@ -34,7 +34,7 @@ test('a setting that changes other rows draws the open page again', () => {
 
 test('every language has the groups\' lines', () => {
   const lines = [...phone.matchAll(/line: N_\('((?:[^'\\]|\\.)*)'\)/g)].map((m) => m[1].replace(/\\'/g, "'"));
-  assert.equal(lines.length, 8);
+  assert.equal(lines.length, 9);
   for (const f of langs) {
     const j = JSON.parse(fs.readFileSync(path.join(__dirname, '../ui/i18n', f), 'utf8'));
     for (const l of lines) assert.ok(j[l], `${f}: ${l}`);

@@ -72,6 +72,12 @@ test('the names window names consoles by the core when the catalog isn\'t loaded
   assert.match(c.shown, /<b>Arcade<\/b> <span class="muted">mame<\/span>/);
 });
 
+test('the names window says which cartridge files need a folder named for their console', async () => {
+  const c = ctx(() => NAMES);
+  await c.consoleFolderNames();
+  assert.match(c.shown, /only decides for [^.]*\(like a \.chd\).* for an Atari 2600 \.bin or \.rom and a Genesis \/ Mega Drive \.bin\./);
+});
+
 test('every ROM folder is listed with what it holds; only an empty one or one of console folders can be picked', async () => {
   const dirs = ['/mnt/empty', '/mnt/tree', '/mnt/full', '/mnt/gone', '/'];
   const c = ctx(core({ '/mnt/empty': 'empty', '/mnt/tree': 'consoles', '/mnt/gone': 'missing', '/': 'drive' }), dirs);

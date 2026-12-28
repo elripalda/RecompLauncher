@@ -126,7 +126,7 @@ test('Settings > About always has the banner, and it opens the same window', asy
     vm.runInContext(fn(app, 'pageSettings') + fn(app, 'act'), c);
     const html = c.pageSettings();
     const at = html.indexOf('<div class="star-banner">');
-    assert.ok(at > html.indexOf('>About<') && at < html.indexOf('>Support<'), 'between About and Support');
+    assert.ok(at > html.indexOf('>About<') && at < html.indexOf('>Community<'), 'between About and Community');
     assert.match(html.slice(at), /^<div class="star-banner">[^]*?<button type="button" class="btn star-go" data-act="star">/);
     await c.act({ dataset: { act: 'star' } });
     assert.equal(opened, 1);

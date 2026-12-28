@@ -51,6 +51,8 @@ Installing another version of the same game (another recomp of it, or the one **
 - **Keep Both** installs the new version next to the old one. Play either.
 - **Switch Completely** waits until you first start the new version. Then your saves from the old one come along, unless the new one already has saves of its own (from the cloud on another PC, say): those are never written over. The shortcuts the launcher made for the old version move to the new one, and the old version is uninstalled. Its folder is deleted once a copy of its saves is kept (a folder the launcher didn't make stays where it is), and its play time counts for the new one.
 
+**Switch Completely** is only offered when the launcher knows where both versions save and can copy between them. If it doesn't know where the old one saves, open its **Saves** tab, press **Pick a Folder**, then install the new version again.
+
 If the catalog says the old version's saves don't work in the new one, they aren't copied into it, and the switch still goes ahead. If saves that do work, or the shortcuts, can't come along, the old version stays installed. If its folder isn't there (its drive is unplugged), or the new version's cloud save couldn't be checked (you're offline), nothing is switched yet: start the new version again later, or choose Keep Both. If the old version can't be uninstalled yet, the switch finishes the next time you start the new one.
 
 ## Does it collect data?
@@ -91,7 +93,7 @@ A game's desktop or Start menu shortcut starts it through RecompLauncher, so its
 
 Any way you like. The launcher reads what each file is from the file itself, wherever it's kept, so you can keep your games on several disks and add each folder in **Settings → Games and folders**, under **Where do you keep your ROMs?**
 
-A folder's name only matters for a few discs the launcher can't tell apart by themselves: a `.chd`, an Xbox or Xbox 360 disc, and a PlayStation or PlayStation 2 disc. Keep those in a folder named for their console, like `PS2` or `Sega Saturn`. Arcade sets go in a folder named `Arcade` or `MAME`. The info button next to **Look again** lists every name it follows ([the full list](GAME-SCANNER.md#folder-names)). **Create Console Folders** makes a folder for each console for you, in one of your ROM folders or a new one you add. The folder has to be empty, so nothing you already have gets mixed in. One that holds only console folders from before gets the missing ones.
+A folder's name only matters for a few files the launcher can't tell apart by themselves: a `.chd`, an Xbox or Xbox 360 disc, a PlayStation or PlayStation 2 disc, an Atari 2600 `.bin` or `.rom`, and a Genesis / Mega Drive `.bin`. Keep those in a folder named for their console, like `PS2`, `Sega Saturn` or `Genesis`. Arcade sets go in a folder named `Arcade` or `MAME`. The info button next to **Look again** lists every name it follows ([the full list](GAME-SCANNER.md#folder-names)). **Create Console Folders** makes a folder for each console for you, in one of your ROM folders or a new one you add. The folder has to be empty, so nothing you already have gets mixed in. One that holds only console folders from before gets the missing ones.
 
 ## Why does a game I set up with Easy Setup now say Set Up by You?
 
