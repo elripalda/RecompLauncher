@@ -860,6 +860,8 @@ const MAX_SHEET: u64 = 64 * 1024;
 struct Folded {
     files: Vec<PathBuf>,
     data: Vec<PathBuf>,
+    /// A data track (or a disc) it names isn't there.
+    short: bool,
 }
 
 impl Folded {
@@ -940,7 +942,10 @@ fn cue_folded(sheet: &Path, text: &str) -> Folded {
         if !upper.starts_with("TRACK ") || upper.ends_with("AUDIO") {
             continue;
         }
-        let Some(file) = &current else { continue };
+        let Some(file) = &current else {
+            out.short = true;
+            continue;
+        };
         if !out.data.contains(file) {
             out.data.push(file.clone());
         }
@@ -954,7 +959,10 @@ fn gdi_folded(sheet: &Path, text: &str) -> Folded {
     let mut out = Folded::default();
     for line in text.lines().skip(1) {
         let Some((kind, name)) = gdi_line(line) else { continue };
-        let Some(file) = sheet_file(sheet, name) else { continue };
+        let Some(file) = sheet_file(sheet, name) else {
+            out.short |= kind == "4";
+            continue;
+        };
         if kind == "4" {
             out.data.push(file.clone());
         }
@@ -985,7 +993,10 @@ fn m3u_folded(sheet: &Path, text: &str) -> Folded {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let Some(disc) = sheet_file(sheet, line) else { continue };
+        let Some(disc) = sheet_file(sheet, line) else {
+            out.short = true;
+            continue;
+        };
         let ext = ext_of(&disc);
         if ext == "m3u" {
             continue;
@@ -996,6 +1007,7 @@ fn m3u_folded(sheet: &Path, text: &str) -> Folded {
             Some(t) => {
                 out.files.extend(t.files);
                 out.data.extend(t.data);
+                out.short |= t.short;
             }
             None => out.data.push(disc),
         }
@@ -1027,6 +1039,12 @@ pub fn sheet_data_tracks(p: &Path) -> Option<Vec<PathBuf>> {
 /// Empty for a sheet whose data tracks aren't beside it.
 pub fn data_files(p: &Path) -> Vec<PathBuf> {
     sheet_data_tracks(p).unwrap_or_else(|| vec![p.to_path_buf()])
+}
+
+/// Whether a sheet names a data track (or a disc) that isn't beside it, so only a part of the copy
+/// can be read. So it is for a sheet that can't be read itself. Never for any other file.
+pub fn tracks_missing(p: &Path) -> bool {
+    is_sheet(p) && folded(p).is_none_or(|set| set.short)
 }
 
 /// Said when a sheet's data tracks aren't beside it: there's nothing of the disc to read.
