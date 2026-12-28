@@ -127,3 +127,21 @@ test('nothing the website or a player wrote reaches the page as it came', () => 
   const html = CZ.czHtml(cz, { username: '<u>me</u>' }, PLACES) + CZ.czHtml(Object.assign(cz, { S: Object.assign(cz.S, { tab: 'card' }) }), ME, PLACES);
   for (const bad of ['<img src=x>', '<script>', 'url(x)', 'evil.example', '<i>x</i>', '<u>me</u>', '"><b>']) assert.ok(!html.includes(bad), bad);
 });
+
+test('Customize Your Profile keeps changes that aren\'t saved yet, and reads it afresh without any', () => {
+  const at = ach.indexOf('  window.openCustomize = ');
+  const src = ach.slice(at, ach.indexOf('\n  };\n', at) + 5);
+  const run = (cz) => {
+    const A = { cz }, asked = [], went = [], w = {};
+    new Function('window', 'A', 'loadCz', 'czCalls', 'go', src)(w, A, (again) => asked.push(again), CZ.czCalls, (v) => went.push(v));
+    w.openCustomize();
+    assert.equal(A.ptab, 'cz');
+    assert.deepEqual(went, ['achievements']);
+    return asked;
+  };
+  const changed = open();
+  changed.S.card = 4;
+  assert.deepEqual(run(changed), [false]);
+  assert.deepEqual(run(open()), [true]);
+  assert.deepEqual(run(null), [true]);
+});

@@ -110,6 +110,10 @@ the file in your **PC release**, or from the store's listing when you only ship 
   picker (`ACTION_OPEN_DOCUMENT` or `ACTION_GET_CONTENT`) and the player's copy is a tap away. The
   match uses the `inputs` in your PC release's `recomplauncher.json` (file types and checks), so
   keep them accurate.
+  With `dumps` or `check.ids` in there, players also get Check My Copy on the game's page, before
+  they open the game. `dumps` tell them whether their file is a version you list. `check.ids` only
+  tell them it's the right game. Both come from your PC release, so if the Android build takes other
+  versions, players are told about the PC ones.
 - **Controllers:** Android players often use a controller, and TV boxes always do. Make menus,
   settings and quitting work on a controller (see
   [Controllers and Big Picture mode](DEVELOPERS.md#controllers-and-big-picture-mode)).
