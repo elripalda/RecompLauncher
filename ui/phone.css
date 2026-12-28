@@ -1351,3 +1351,15 @@ body.idle .ph-saver .ps-pic.drift,body.unfocused .ph-saver .ps-pic.drift{animati
 .ps-dots i{width:5px;height:5px;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
 .ps-dots i.on{width:16px;background:#F4F8FC}
 #phone.ph-lite .ph-saver,#phone.ph-lite .ph-saver *{transition:none!important}
+/* Settings > Support Us: the tiers, and the names on the Thank You wall (support.js). */
+.ph-sptier{padding:12px 0}
+.ph-sptier img{width:46px;height:46px;flex:none}
+.ph-sptier .t b i{font-style:normal;color:var(--tc);margin-inline-end:4px}
+.ph-sptier .ph-btn{flex:none}
+.ph-spwall{padding:14px 0;text-align:center}
+.ph-spwall+.ph-spwall{border-top:1px solid var(--edge)}
+.ph-spwall h4{display:flex;align-items:center;justify-content:center;gap:7px;margin:0 0 6px;font:700 15px var(--ff);color:var(--tc)}
+.ph-spwall h4 :is(img,svg){width:22px;height:22px}
+.ph-spwall p{margin:0;font-size:13.5px;line-height:1.6}
+.ph-spwall span{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.ph-spnone{margin:0;padding:14px 0;text-align:center}

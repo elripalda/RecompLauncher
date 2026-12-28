@@ -1431,6 +1431,7 @@
  "A path in the game's folder is too long for Windows. Add a library folder with a shorter path in Settings → Games and Folders and move the game there, or turn on Windows' long paths setting (LongPathsEnabled), then try again. The launcher doesn't change that setting for you.": "Un chemin dans le dossier du jeu est trop long pour Windows. Ajoute un dossier de bibliothèque avec un chemin plus court dans Paramètres → Jeux et dossiers et déplaces-y le jeu, ou active le réglage des chemins longs de Windows (LongPathsEnabled), puis réessaie. Le lanceur ne modifie pas ce réglage à ta place.",
  "A space in the path of the game's folder got in the way. Add a library folder without a space in its path in Settings → Games and Folders and move the game there, then try again.": "Une espace dans le chemin du dossier du jeu a posé problème. Ajoute un dossier de bibliothèque sans espace dans son chemin dans Paramètres → Jeux et dossiers, déplaces-y le jeu, puis réessaie.",
  "Keep a copy of its saves first, to put back if you install it again": "Garder d'abord une copie de ses sauvegardes, à remettre si tu le réinstalles",
+ "No copy of its saves can be kept, so any saves in its folder are deleted with it.": "Aucune copie de ses sauvegardes ne peut être gardée : celles qui sont dans son dossier sont supprimées avec lui.",
  "{name} is uninstalled, but its folder stayed: a copy of its saves couldn't be made first. It's in {path}.": "{name} est désinstallé, mais son dossier est resté : une copie de ses sauvegardes n'a pas pu être faite avant. Il est dans {path}.",
  "A copy of its saves is kept. Install it again and put them back from its Saves tab.": "Une copie de ses sauvegardes est gardée. Réinstalle-le et remets-les depuis son onglet Sauvegardes.",
  "{path}. A copy of its saves is kept first.": "{path}. Une copie de ses sauvegardes est gardée avant.",
@@ -1824,5 +1825,6 @@
  "New versions install on their own. One that asks to do more waits for you.": "Les nouvelles versions s'installent d'elles-mêmes. Celle qui demande à faire plus vous attend.",
  "This version isn't available right now. Try again later.": "Cette version n'est pas disponible pour le moment. Réessayez plus tard.",
  "Size not known": "Taille inconnue",
- "{size} or more": "{size} ou plus"
+ "{size} or more": "{size} ou plus",
+ "The Patreon tiers, Ko-fi, and everyone who helps keep it running.": "Les paliers Patreon, Ko-fi et toutes les personnes qui aident à le faire vivre."
 }
