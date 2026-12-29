@@ -3431,6 +3431,8 @@
  "New versions of this game's mods install on their own while it's closed.": "Bu oyunun modlarının yeni sürümleri, oyun kapalıyken kendiliğinden yüklenir.",
  "Build All Games Again After Updates": "Güncellemelerden Sonra Tüm Oyunları Yeniden Derle",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "Yeni bir sürümün oynamadan önce yeniden derlenmesi gerekiyorsa, güncelleme indirilir indirilmez arka planda derlenir.",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "Tüm Oyunları Otomatik Güncelle de açık, bu yüzden sen başka bir şey yaparken büyük bir derleme kendiliğinden başlayabilir.",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "Güncellemelerden Sonra Tüm Oyunları Yeniden Derle de açık, bu yüzden sen başka bir şey yaparken büyük bir derleme kendiliğinden başlayabilir.",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "Yeni bir sürümün oynamadan önce yeniden derlenmesi gerekiyorsa, güncelleme indirilir indirilmez arka planda derlenir. Bir oyunun Oyna'ya basmanı beklemesi için Yönet sekmesinde “Güncellemelerden Sonra Yeniden Derle”yi kapat.",
  "Turn Off Building After Updates": "Güncellemelerden Sonra Derlemeyi Kapat",
  "Builds in the background after an update": "Güncellemeden sonra arka planda derlenir",

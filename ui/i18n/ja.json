@@ -3431,6 +3431,8 @@
  "New versions of this game's mods install on their own while it's closed.": "このゲームのMODの新しいバージョンは、ゲームを閉じている間に自動でインストールされます。",
  "Build All Games Again After Updates": "アップデート後にすべてのゲームを再ビルド",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "新しいリリースをプレイする前に再ビルドが必要な場合、アップデートのダウンロード直後にバックグラウンドでビルドします。",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "「すべてのゲームを自動でアップデート」もオンなので、ほかのことをしている間に大きなビルドが自動で始まることがあります。",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "「アップデート後にすべてのゲームを再ビルド」もオンなので、ほかのことをしている間に大きなビルドが自動で始まることがあります。",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "新しいリリースをプレイする前に再ビルドが必要な場合、アップデートのダウンロード直後にバックグラウンドでビルドします。「プレイ」を押すまで待たせたいゲームは、その「管理」タブで「アップデート後に再ビルド」をオフにしてください。",
  "Turn Off Building After Updates": "アップデート後のビルドをオフにする",
  "Builds in the background after an update": "アップデート後にバックグラウンドでビルドします",

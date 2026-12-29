@@ -11,7 +11,7 @@ const autoInstallSrc = app.match(/^const autoInstall = .*$/m)[0];
 // The Updates page also draws Update All Games Automatically.
 const autoUpdateAllSrc = app.match(/^const autoUpdateAll = .*$/m)[0];
 const modsAutoAllSrc = app.match(/^const modsAutoAll = .*$/m)[0];
-const rebuildAllSrc = app.match(/^const rebuildAll = .*$/m)[0];
+const rebuildAllSrc = [/^const rebuildAll = .*$/m, /^function buildsAloneNote\([^]*?^}/m].map((re) => app.match(re)[0]).join('\n');
 // The part of the download-finished handler that decides what opens next.
 const doneHandler = app.slice(app.indexOf("onInstall(({ payload: p })"), app.indexOf("T.event.listen('game'"));
 

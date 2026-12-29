@@ -3431,6 +3431,8 @@
  "New versions of this game's mods install on their own while it's closed.": "Nieuwe versies van de mods van deze game worden vanzelf geïnstalleerd terwijl hij gesloten is.",
  "Build All Games Again After Updates": "Alle games opnieuw bouwen na updates",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "Als een nieuwe release opnieuw gebouwd moet worden voordat je kunt spelen, gebeurt dat op de achtergrond zodra de update gedownload is.",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "Alle games automatisch bijwerken staat ook aan, dus een grote build kan vanzelf beginnen terwijl je met iets anders bezig bent.",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "Alle games opnieuw bouwen na updates staat ook aan, dus een grote build kan vanzelf beginnen terwijl je met iets anders bezig bent.",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "Als een nieuwe release opnieuw gebouwd moet worden voordat je kunt spelen, gebeurt dat op de achtergrond zodra de update gedownload is. Wil je dat één game wacht tot je op Spelen drukt, zet dan ‘Opnieuw bouwen na updates’ uit op het tabblad Beheren.",
  "Turn Off Building After Updates": "Bouwen na updates uitzetten",
  "Builds in the background after an update": "Wordt na een update op de achtergrond gebouwd",

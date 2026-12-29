@@ -3431,6 +3431,8 @@
  "New versions of this game's mods install on their own while it's closed.": "ม็อดของเกมนี้เวอร์ชันใหม่จะติดตั้งเองขณะที่เกมปิดอยู่",
  "Build All Games Again After Updates": "สร้างทุกเกมใหม่หลังอัปเดต",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "เมื่อรุ่นใหม่ต้องสร้างใหม่ก่อนเล่น จะสร้างในเบื้องหลังทันทีหลังดาวน์โหลดอัปเดตเสร็จ",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "อัปเดตทุกเกมอัตโนมัติก็เปิดอยู่ด้วย การสร้างเกมขนาดใหญ่จึงอาจเริ่มเองขณะที่คุณทำอย่างอื่นอยู่",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "สร้างทุกเกมใหม่หลังอัปเดตก็เปิดอยู่ด้วย การสร้างเกมขนาดใหญ่จึงอาจเริ่มเองขณะที่คุณทำอย่างอื่นอยู่",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "เมื่อรุ่นใหม่ต้องสร้างใหม่ก่อนเล่น จะสร้างในเบื้องหลังทันทีหลังดาวน์โหลดอัปเดตเสร็จ หากอยากให้เกมใดรอจนกว่าคุณจะกด เล่น ให้ปิด “สร้างใหม่หลังอัปเดต” ในแท็บจัดการของเกมนั้น",
  "Turn Off Building After Updates": "ปิดการสร้างหลังอัปเดต",
  "Builds in the background after an update": "สร้างในเบื้องหลังหลังอัปเดต",

@@ -1819,6 +1819,8 @@
  "On by itself on this phone.": "Включено автоматично на този телефон.",
  "Build All Games Again After Updates": "Компилирай отново всички игри след обновяване",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "Когато нова версия изисква повторно компилиране преди игра, то започва във фонов режим веднага след изтеглянето на обновлението.",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "„Обновявай автоматично всички игри“ също е включено, така че може да започне голямо компилиране от само себе си, докато правиш нещо друго.",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "„Компилирай отново всички игри след обновяване“ също е включено, така че може да започне голямо компилиране от само себе си, докато правиш нещо друго.",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "Когато нова версия изисква повторно компилиране преди игра, то започва във фонов режим веднага след изтеглянето на обновлението. За да изчака дадена игра, докато натиснеш „Играй“, изключи „Компилирай отново след обновяване“ в раздела ѝ „Управление“.",
  "Turn Off Building After Updates": "Изключи компилирането след обновяване",
  "Builds in the background after an update": "Компилира се във фонов режим след обновяване",

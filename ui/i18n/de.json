@@ -3431,6 +3431,8 @@
  "New versions of this game's mods install on their own while it's closed.": "Neue Versionen der Mods dieses Spiels werden von selbst installiert, während es geschlossen ist.",
  "Build All Games Again After Updates": "Alle Spiele nach Updates neu erstellen",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "Muss eine neue Version neu erstellt werden, bevor sie läuft, passiert das direkt nach dem Download des Updates im Hintergrund.",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "„Alle Spiele automatisch aktualisieren“ ist auch an. Ein großes Spiel kann also von selbst neu erstellt werden, während du etwas anderes machst.",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "„Alle Spiele nach Updates neu erstellen“ ist auch an. Ein großes Spiel kann also von selbst neu erstellt werden, während du etwas anderes machst.",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "Muss eine neue Version neu erstellt werden, bevor sie läuft, passiert das direkt nach dem Download des Updates im Hintergrund. Soll ein Spiel warten, bis du auf Spielen drückst, schalte „Nach Updates neu erstellen“ in seinem Tab „Verwalten“ aus.",
  "Turn Off Building After Updates": "Erstellen nach Updates ausschalten",
  "Builds in the background after an update": "Wird nach einem Update im Hintergrund erstellt",

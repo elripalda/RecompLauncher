@@ -238,3 +238,36 @@ test('with Build All Games Again After Updates on, a game builds right after its
   await api.afterUpdate('hopper', 'Hopper');
   assert.equal(log.runs.length, 1);
 });
+
+test('with Build All Games Again After Updates on, a game turned off in its Manage tab builds on Play', async () => {
+  const { api, log, S } = harness({ a: {}, b: {} }, { a: copy('/g/a'), b: copy('/g/b') }, new Set(['a', 'b']));
+  S.settings = { rebuild_after_update_all: true, ui: { rebuild_after_update_skip: ['a'] } };
+  await api.afterUpdate('a', 'A');
+  await api.afterUpdate('b', 'B');
+  assert.deepEqual(log.runs, [['setup_copy', 'b']]);
+});
+
+test('with Build All Games Again After Updates on, a game being set up isn\'t built a second time', async () => {
+  const { api, log, S } = harness({ a: {} }, { a: copy('/g/a') }, new Set(['a']));
+  S.settings.rebuild_after_update_all = true;
+  S.setupJobs.a = { step: 'extras' };
+  await api.afterUpdate('a', 'A');
+  assert.deepEqual(log.runs, []);
+});
+
+test('with Build All Games Again After Updates on, a waiting update stays in line while its game is set up', async () => {
+  const { api, log, S } = harness({ a: {}, b: {} }, { a: copy('/g/a'), b: copy('/g/b') }, new Set(['a']));
+  S.settings.rebuild_after_update_all = true;
+  api.updateGame('a');
+  api.updateGame('b');
+  await settle();
+  await api.landed('a');
+  await settle();
+  S.setupJobs.b = { step: 'queued' };
+  api.built('a');
+  await settle();
+  assert.deepEqual(log.downloads, ['a']);
+  api.built('b');
+  await settle();
+  assert.deepEqual(log.downloads, ['a', 'b']);
+});

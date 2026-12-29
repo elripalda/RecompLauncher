@@ -8,7 +8,7 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m, /^const rebuildAll = .*$/m, /^const rebuildSkipped = .*$/m]
-  .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'toggleAutoUpdate') + '\n' + fn(app, 'buildsAfterUpdate') + '\n' + fn(app, 'toggleRebuildAfterUpdate');
+  .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'buildsAloneNote') + '\n' + fn(app, 'toggleAutoUpdate') + '\n' + fn(app, 'buildsAfterUpdate') + '\n' + fn(app, 'toggleRebuildAfterUpdate');
 
 function settingsContext(settings) {
   const c = vm.createContext({ sponsAccountOff: () => false,
@@ -345,6 +345,62 @@ test('two games\' build switches turned off at once both stay off', async () => 
   assert.equal(c.buildsAfterUpdate('b'), false);
 });
 
+// The line at the Settings switch while both are on. How the desktop and Big Picture draw it.
+const ALONE = 'Update All Games Automatically is on too, so a big build can start by itself while you\'re doing something else.';
+const DESKTOP_LINE = `<p class="set-note">${ALONE}</p>`;
+const TV_LINE = `data-note="${ALONE}"`;
+// On the updates switch it names the build one.
+const TV_UPDATES_LINE = TV_LINE.replace('Update All Games Automatically', 'Build All Games Again After Updates');
+const FOUR = [[false, false], [true, false], [false, true], [true, true]];
+
+test('Settings says a build can start by itself only with both switches on', () => {
+  for (const [updates, builds] of FOUR) {
+    const c = settingsContext({ auto_update_all: updates, rebuild_after_update_all: builds });
+    vm.runInContext(fn(app, 'pageSettings'), c);
+    assert.equal(c.pageSettings().includes(DESKTOP_LINE), updates && builds, `updates ${updates}, builds ${builds}`);
+  }
+});
+
+test('Big Picture says a build can start by itself only with both switches on', () => {
+  for (const [updates, builds] of FOUR) {
+    const c = settingsContext({ auto_update_all: updates, rebuild_after_update_all: builds });
+    vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+    assert.equal(c.pageSettings().includes(TV_LINE), updates && builds, `updates ${updates}, builds ${builds}`);
+    assert.equal(c.pageSettings().includes(TV_UPDATES_LINE), updates && builds, `updates ${updates}, builds ${builds}`);
+  }
+});
+
+test('the line stands at the build switch, right after the updates one', () => {
+  const c = settingsContext({ auto_update_all: true, rebuild_after_update_all: true });
+  vm.runInContext(fn(app, 'pageSettings'), c);
+  const order = (html, marks) => marks.map((m) => html.indexOf(m));
+  const desktop = order(c.pageSettings(), ['data-k="auto_update_all"', DESKTOP_LINE, 'data-k="rebuild_after_update_all"', 'data-k="mods_auto_all"']);
+  assert.deepEqual(desktop, [...desktop].sort((a, b) => a - b));
+  vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+  const big = order(c.pageSettings(), ['data-toggle="auto_update_all"', TV_UPDATES_LINE, 'data-toggle="rebuild_after_update_all"', TV_LINE, 'data-toggle="mods_auto_all"']);
+  assert.deepEqual(big, [...big].sort((a, b) => a - b));
+});
+
+// The panel beside Big Picture's settings, for the switch the focus is on.
+function panelFor(note) {
+  const panel = { dataset: {}, classList: { remove() {}, add() {}, toggle() {} }, querySelector: () => null };
+  const label = { firstChild: { textContent: 'Build All Games Again After Updates' } };
+  const el = { dataset: { key: 's:rebuild_after_update_all', sw: '1', ...(note ? { note } : {}) }, closest: () => true };
+  const parts = { '#tv-setpanel': panel, '.k': label, small: { textContent: 'What it does' } };
+  const c = vm.createContext({ $: (sel) => parts[sel] || null, $$: () => [], root: {}, TV: {}, S: { setup: {} }, t: (s) => s, esc: String, svg: () => '', setView: () => true, window: {} });
+  vm.runInContext(fn(tv, 'setPanel', '  '), c);
+  c.setPanel(el);
+  return panel.innerHTML;
+}
+
+test('Big Picture\'s panel shows the line in full after what the switch does', () => {
+  assert.ok(panelFor(ALONE).endsWith(`<p>What it does</p><p>${ALONE}</p>`));
+});
+
+test('Big Picture\'s panel adds nothing to a switch without the line', () => {
+  assert.ok(panelFor('').endsWith('<p>What it does</p>'));
+});
+
 test('Big Picture on Android has no build switch: nothing is built there', () => {
   const c = settingsContext({ auto_update_all: true, rebuild_after_update_all: true });
   c.S.os = 'android';
@@ -353,4 +409,47 @@ test('Big Picture on Android has no build switch: nothing is built there', () =>
   const html = c.pageSettings();
   assert.ok(html.includes('data-toggle="auto_update_all"'));
   assert.ok(!html.includes('data-toggle="rebuild_after_update_all"'));
+  assert.ok(!html.includes('data-note'));
+});
+
+// The page as drawn after each press, through the real handler that takes the press.
+function pressContext() {
+  const c = settingsContext({});
+  c.invoke = async () => {};
+  c.fail = (error) => { throw error; };
+  c.checkUpdates = () => {}; c.sfx = () => {}; c.TV = {};
+  c.pages = [];
+  c.render = c.draw = () => {};
+  vm.runInContext('let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings'), c);
+  return c;
+}
+const BOTH_ORDERS = [['auto_update_all', 'rebuild_after_update_all'], ['rebuild_after_update_all', 'auto_update_all']];
+
+test('on the desktop the line comes with the second switch and goes with either, in both orders', async () => {
+  for (const [first, second] of BOTH_ORDERS) {
+    const c = pressContext();
+    vm.runInContext(fn(app, 'pageSettings') + fn(app, 'act'), c);
+    c.render = () => c.pages.push(c.pageSettings().includes(DESKTOP_LINE));
+    for (const k of [first, second, first, first, second]) await c.act({ dataset: { act: 'toggle', k } });
+    assert.deepEqual(c.pages, [false, true, false, true, false], `${first} first`);
+  }
+});
+
+test('in Big Picture the line comes with the second switch and goes with either, in both orders', async () => {
+  for (const [first, second] of BOTH_ORDERS) {
+    const c = pressContext();
+    vm.runInContext(fn(tv, 'pageSettings', '  ') + fn(tv, 'activate', '  '), c);
+    c.draw = () => c.pages.push(c.pageSettings().includes(TV_LINE));
+    for (const toggle of [first, second, first, first, second]) await c.activate({ dataset: { toggle }, closest: () => null, matches: () => false });
+    assert.deepEqual(c.pages, [false, true, false, true, false], `${first} first`);
+  }
+});
+
+test('with both Settings switches on, the update check leaves a game being set up alone', async () => {
+  const c = updateCheckContext([]);
+  c.S.settings.rebuild_after_update_all = true;
+  c.S.easy = new Set(['a', 'b']);
+  c.S.setupJobs = { b: { step: 'extras' } };
+  await c.checkUpdates();
+  assert.deepEqual(plain(c.started), ['a']);
 });

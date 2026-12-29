@@ -5043,6 +5043,14 @@ S.afterUpd = new Set();
 // autoUpdates, with a skip list of its own (ui.rebuild_after_update_skip). Only a game Easy Setup
 // sets up is ever built, so Settings leaves the others' downloads as they were.
 const rebuildAll = () => !!S.settings.rebuild_after_update_all;
+// Both on for every game: an update nobody started can bring a long build with it. The line that says
+// so at the switch in Settings, the desktop's and Big Picture's, or nothing. It names the other of the
+// two: `atUpdates` is the line for the updates switch.
+function buildsAloneNote(atUpdates) {
+  if (!autoUpdateAll() || !rebuildAll()) return '';
+  if (atUpdates) return t('Build All Games Again After Updates is on too, so a big build can start by itself while you\'re doing something else.');
+  return t('Update All Games Automatically is on too, so a big build can start by itself while you\'re doing something else.');
+}
 const rebuildSkipped = () => new Set(((S.settings.ui || {}).rebuild_after_update_skip || []).filter((x) => typeof x === 'string'));
 function buildsAfterUpdate(id) {
   const pid = parentId(id), g = S.library[pid];
@@ -7195,7 +7203,7 @@ function pageSettings() {
   const libs = S.libs.length ? S.libs : [{ path: st.library_dir, default: true, games: Object.keys(S.library).length }];
   const pc = S.pc, ok = (v) => okMark(!!v);
   const nOwned = ownedGames().length;
-  const row = (b, s, ctl) => `<div class="set-row"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span></div>${ctl}</div>`;
+  const row = (b, s, ctl, note = '') => `<div class="set-row"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? `<p class="set-note">${esc(note)}</p>` : ''}</div>${ctl}</div>`;
   const group = (title, inner, extra = '') => `<section class="set-group"><div class="set-gh"><h3>${esc(title)}</h3>${extra}</div><div class="card">${inner}</div></section>`;
   // Keep downloaded files: with it on, Open goes to the kept zips, which sit in a hidden folder
   // players wouldn't find on their own. Each library keeps its own games' zips, so every library
@@ -7295,7 +7303,7 @@ function pageSettings() {
         + group(t('Game Updates'), row(t('Check for Game Updates'), t('Asks each installed game\'s GitHub for a newer release now.'), `<button type="button" class="btn sm" data-act="check-upd">${esc(t('Check now'))}</button>`)
           + row(t('Look for updates when the launcher opens'), t('Asks each installed game\'s GitHub for a newer release. Turn on Update automatically for a game in its Manage tab.'), sw('check_updates', st.check_updates, t('Look for updates')))
           + row(t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one, with your saves backed up first. To keep one game waiting for you, turn off Update automatically in its Manage tab.'), sw('auto_update_all', autoUpdateAll(), t('Update All Games Automatically')))
-          + row(t('Build All Games Again After Updates'), t('When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.'), sw('rebuild_after_update_all', rebuildAll(), t('Build All Games Again After Updates')))
+          + row(t('Build All Games Again After Updates'), t('When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.'), sw('rebuild_after_update_all', rebuildAll(), t('Build All Games Again After Updates')), buildsAloneNote())
           + row(t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'), sw('mods_auto_all', modsAutoAll(), t('Update Every Game\'s Mods Automatically')))
           + row(t('Back up saves before updates'), t('Keeps the newest five copies of the saves in each game\'s folder.'), sw('backup_before_update', st.backup_before_update, t('Back up before updates')))
           + row(t('Auto-Install'), t('When an Easy Setup game finishes downloading, its setup opens right away. Off: it waits until you press Easy Setup on its page.'), sw('auto_install', autoInstall(), t('Auto-Install'))))

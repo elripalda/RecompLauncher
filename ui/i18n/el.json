@@ -3194,6 +3194,8 @@
  "New versions of this game's mods install on their own while it's closed.": "Οι νέες εκδόσεις των mods αυτού του παιχνιδιού εγκαθίστανται μόνες τους όσο είναι κλειστό.",
  "Build All Games Again After Updates": "Νέο build για όλα τα παιχνίδια μετά από ενημερώσεις",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "Όταν μια νέα έκδοση πρέπει να γίνει build ξανά πριν παιχτεί, αυτό γίνεται στο παρασκήνιο αμέσως μετά τη λήψη της ενημέρωσης.",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "Είναι ενεργή και η «Αυτόματη ενημέρωση όλων των παιχνιδιών», οπότε ένα μεγάλο build μπορεί να ξεκινήσει μόνο του ενώ κάνεις κάτι άλλο.",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "Είναι ενεργό και το «Νέο build για όλα τα παιχνίδια μετά από ενημερώσεις», οπότε ένα μεγάλο build μπορεί να ξεκινήσει μόνο του ενώ κάνεις κάτι άλλο.",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "Όταν μια νέα έκδοση πρέπει να γίνει build ξανά πριν παιχτεί, αυτό γίνεται στο παρασκήνιο αμέσως μετά τη λήψη της ενημέρωσης. Για να περιμένει κάποιο παιχνίδι μέχρι να πατήσεις «Παίξε», απενεργοποίησε το «Νέο build μετά από ενημερώσεις» στην καρτέλα Διαχείριση του.",
  "Turn Off Building After Updates": "Απενεργοποίηση build μετά από ενημερώσεις",
  "Builds in the background after an update": "Γίνεται build στο παρασκήνιο μετά από ενημέρωση",

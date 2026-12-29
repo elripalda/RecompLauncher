@@ -3431,6 +3431,8 @@
  "New versions of this game's mods install on their own while it's closed.": "As novas versões dos mods deste jogo instalam-se sozinhas enquanto está fechado.",
  "Build All Games Again After Updates": "Recompilar todos os jogos após as atualizações",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads.": "Quando uma nova versão tem de ser compilada outra vez antes de jogar, é compilada em segundo plano logo após a transferência da atualização.",
+ "Update All Games Automatically is on too, so a big build can start by itself while you're doing something else.": "\"Atualizar todos os jogos automaticamente\" também está ligado, por isso uma compilação grande pode começar sozinha enquanto fazes outra coisa.",
+ "Build All Games Again After Updates is on too, so a big build can start by itself while you're doing something else.": "\"Recompilar todos os jogos após as atualizações\" também está ligado, por isso uma compilação grande pode começar sozinha enquanto fazes outra coisa.",
  "When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.": "Quando uma nova versão tem de ser compilada outra vez antes de jogar, é compilada em segundo plano logo após a transferência da atualização. Para um jogo esperar até carregares em Jogar, desativa «Recompilar após as atualizações» no separador Gerir.",
  "Turn Off Building After Updates": "Desativar a compilação após atualizações",
  "Builds in the background after an update": "Compilado em segundo plano após atualizar",
