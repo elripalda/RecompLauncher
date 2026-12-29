@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Kitaplığın sağ altındaki kaydırıcı; kapakların boyutu için ve geniş döşemelere geçmek için.",
  "The start-up sound and a soft click as you move around": "Açılış sesi ve gezinirken yumuşak bir tık",
  "The start-up sound and a soft click as you move around.": "Açılış sesi ve gezinirken yumuşak bir tık.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Sesler çalınamıyor: GStreamer'ın temel eklentileri eksik.",
  "The website didn't answer properly. Try again in a moment.": "Web sitesi düzgün yanıt vermedi. Biraz sonra tekrar deneyin.",
  "Theme": "Tema",
  "Then paste it into another folder": "Sonra başka bir klasöre yapıştır",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Oyun dosyaların olmadan başladı. Oyun kopyanı bir kez kur, bundan sonra dosyaları kendisi bulur.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Oyun dosyaların olmadan başladı: okuduğu yerde değiller. Nereye konacakları geliştiricinin talimatlarında yazıyor.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "Bu bilgisayarda iki ekran kartı var ve oyun yavaş olanda başlamış olabilir. Daha hızlı ekran kartını kullan dersen Windows onu hızlı olanda başlatır; yine de başlamazsa ekran kartı sürücülerini güncelle.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Nasıl kullanıldığını gösterip kapandı. Bu genelde oyunun kendisi değil, araçlarından biridir. Oyunu başlatan programı seç.",
  "Set Up Your Game Copy": "Oyun kopyanı kur",
  "Use the Faster Graphics Card": "Daha hızlı ekran kartını kullan",
  "I Closed It Myself": "Kendim kapattım",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "Bildirim şu an gönderilemedi.",
  "The website didn't take the request. Try again later.": "Web sitesi isteği kabul etmedi. Daha sonra tekrar dene.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan, bu oyunun ihtiyaç duyduğu özelliklerle başlatılamadı. NVIDIA, AMD ya da Intel ekran sürücünü güncelle; dizüstü bilgisayarda daha hızlı ekran kartının kullanıldığından emin ol.",
- "Your graphics driver can't run it": "Ekran sürücün bunu çalıştıramıyor"
+ "Your graphics driver can't run it": "Ekran sürücün bunu çalıştıramıyor",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file}, {plugin} eklentisinin beklediği dosya değil, bu yüzden hiçbir şey yüklenmedi.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Eklenti, SHA-256 olmayan bir sağlama toplamı verdi, bu yüzden hiçbir şey indirilmedi."
 }

@@ -1251,7 +1251,6 @@
  "It needs to know where your game files are. Pick the folder with your copy of the game and it starts from there next time.": "Трябва да знае къде са файловете на играта ти. Избери папката с копието си и следващия път играта ще се стартира оттам.",
  "It needs {files}, which it makes itself from your copy of the game. Set up your game copy (or run its setup), then play again.": "Необходими са {files}, които играта създава от твоето копие. Настрой копието на играта (или стартирай настройката му) и опитай отново.",
  "It needs {file}, which isn't on this PC. Install it with your system's package manager, then play again.": "Необходим е {file}, който липсва на този компютър. Инсталирай го чрез мениджъра на пакети на системата и опитай отново.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Показал е как се използва и е спрял. Обикновено това е инструмент на играта, а не самата игра. Избери програмата, която стартира играта.",
  "It runs a command that isn't installed on this PC. Its developer's instructions say what to install first.": "Изпълнява команда, която не е инсталирана на този компютър. Инструкциите на разработчика посочват какво да инсталираш първо.",
  "It says something it needs is missing": "Съобщава, че липсва нещо необходимо",
  "It says your game files aren't the right ones": "Съобщава, че файловете на играта ти не са правилните",
@@ -3078,6 +3077,7 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазинът не е сканирал този файл. Това не означава, че нещо с него не е наред.",
  "The start-up sound and a soft click as you move around": "Звук при стартиране и тихо щракване при навигация",
  "The start-up sound and a soft click as you move around.": "Звук при стартиране и тихо щракване при навигация.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Звуците не могат да се пуснат: липсват основните приставки на GStreamer.",
  "The tag on game pages. What the developer used AI for is always in the game's Overview.": "Етикет на страниците на игрите. В „Общ преглед“ винаги пише за какво разработчикът е използвал ИИ.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "Двете версии пазят записите си по различен начин, затова записите от старата версия не могат да се прехвърлят в новата.",
  "The website can't be reached right now. Your save is safe here and goes up by itself when it can.": "Сайтът в момента е недостъпен. Записът ти е на сигурно място тук и ще се качи автоматично при първа възможност.",
@@ -4204,5 +4204,7 @@
  "Your graphics driver can't run it": "Драйверът на видеокартата ти не може да стартира играта",
  "It couldn't be sent right now. Try again in a bit.": "В момента не можа да се изпрати. Опитай отново след малко.",
  "Its setup step stopped answering: it printed nothing for an hour.": "Стъпката за настройка спря да отговаря: от един час не е извела нищо.",
- "Screenshots come to Linux in a later build.": "Екранните снимки ще дойдат за Linux в следваща версия."
+ "Screenshots come to Linux in a later build.": "Екранните снимки ще дойдат за Linux в следваща версия.",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} не е файлът, който {plugin} очакваше, затова нищо не беше инсталирано.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Приставката даде контролна сума, която не е SHA-256, затова нищо не беше изтеглено."
 }

@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Ползунок в правом нижнем углу библиотеки: размер обложек и переключение на широкие плитки.",
  "The start-up sound and a soft click as you move around": "Звук при запуске и мягкий щелчок при перемещении",
  "The start-up sound and a soft click as you move around.": "Звук при запуске и мягкий щелчок при перемещении.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Звуки недоступны: нет базовых модулей GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "Сайт ответил неправильно. Повторите попытку чуть позже.",
  "Theme": "Тема",
  "Then paste it into another folder": "Затем вставьте в другую папку",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Игра запустилась без ваших файлов игры. Настройте копию игры один раз, и дальше она будет их находить.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Игра запустилась без ваших файлов игры: их нет там, откуда она их читает. Куда их положить, сказано в инструкции разработчика.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "В этом ПК две видеокарты, и игра могла запуститься на более медленной. Нажмите «Использовать более быструю видеокарту», и Windows будет запускать её на быстрой; если она всё равно не запустится, обновите драйверы видеокарт.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Программа показала, как ею пользоваться, и закрылась. Обычно это один из инструментов игры, а не сама игра. Выберите программу, которая запускает игру.",
  "Set Up Your Game Copy": "Настроить копию игры",
  "Use the Faster Graphics Card": "Использовать более быструю видеокарту",
  "I Closed It Myself": "Я закрыл её сам",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "Сейчас не удалось отправить отчёт.",
  "The website didn't take the request. Try again later.": "Сайт не принял запрос. Повторите попытку позже.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan не смог запуститься с тем, что нужно этой игре. Обновите видеодрайвер NVIDIA, AMD или Intel; на ноутбуке проверьте, что используется более быстрая видеокарта.",
- "Your graphics driver can't run it": "Ваш видеодрайвер не может запустить игру"
+ "Your graphics driver can't run it": "Ваш видеодрайвер не может запустить игру",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} — не тот файл, который ожидал {plugin}, поэтому ничего не установлено.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Плагин указал контрольную сумму, которая не является SHA-256, поэтому ничего не скачано."
 }

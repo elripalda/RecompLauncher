@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "الشريط في أسفل يمين المكتبة، لتغيير حجم الأغلفة والتبديل إلى المربعات العريضة.",
  "The start-up sound and a soft click as you move around": "صوت البدء ونقرة ناعمة أثناء التنقل",
  "The start-up sound and a soft click as you move around.": "صوت البدء ونقرة ناعمة أثناء التنقل.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "تعذّر تشغيل الأصوات: إضافات GStreamer الأساسية مفقودة.",
  "The website didn't answer properly. Try again in a moment.": "لم يستجب الموقع بشكل صحيح. حاول مرة أخرى بعد قليل.",
  "Theme": "السمة",
  "Then paste it into another folder": "ثم ألصقه في مجلد آخر",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "بدأت دون ملفات لعبتك. أعدّ نسختك من اللعبة مرة واحدة، وستجدها بعد ذلك دائمًا.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "بدأت دون ملفات لعبتك: ليست في المكان الذي تقرأ منه. تعليمات المطوّر توضح أين توضع.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "في هذا الكمبيوتر بطاقتا رسومات، وربما بدأت على الأبطأ. اختر «استخدم بطاقة الرسومات الأسرع» ليشغّلها Windows على الأسرع؛ وإن لم تبدأ بعد، حدّث برامج تشغيل الرسومات.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "عرضت طريقة استخدامها ثم توقفت. هذه عادةً إحدى أدوات اللعبة وليست اللعبة نفسها. اختر البرنامج الذي يشغّل اللعبة.",
  "Set Up Your Game Copy": "أعدّ نسختك من اللعبة",
  "Use the Faster Graphics Card": "استخدم بطاقة الرسومات الأسرع",
  "I Closed It Myself": "أغلقتها بنفسي",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "تعذّر إرسال البلاغ الآن.",
  "The website didn't take the request. Try again later.": "لم يقبل الموقع الطلب. حاول مرة أخرى لاحقًا.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "تعذّر بدء Vulkan بما تحتاج إليه هذه اللعبة. حدّث برنامج تشغيل الرسومات من NVIDIA أو AMD أو Intel؛ وعلى الحاسوب المحمول، تأكد من أنه يستخدم بطاقة الرسومات الأسرع.",
- "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها"
+ "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} ليس الملف الذي توقعته {plugin}، لذلك لم يُثبَّت أي شيء.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "أعطت الإضافة مجموعًا اختباريًا ليس SHA-256، لذلك لم يُنزَّل أي شيء."
 }

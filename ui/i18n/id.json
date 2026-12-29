@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Penggeser di kanan bawah Pustaka, untuk ukuran sampul dan untuk beralih ke ubin lebar.",
  "The start-up sound and a soft click as you move around": "Suara pembuka dan klik lembut saat kamu berpindah",
  "The start-up sound and a soft click as you move around.": "Suara pembuka dan klik lembut saat kamu berpindah.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Suara tidak bisa diputar: plugin dasar GStreamer tidak ada.",
  "The website didn't answer properly. Try again in a moment.": "Situs web tidak menjawab dengan benar. Coba lagi sebentar lagi.",
  "Theme": "Tema",
  "Then paste it into another folder": "Lalu tempel di folder lain",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Game dimulai tanpa file game-mu. Siapkan salinan game-mu sekali, dan setelah itu file-nya selalu ditemukan.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Game dimulai tanpa file game-mu: file-nya tidak ada di tempat yang dibacanya. Petunjuk dari developer-nya menjelaskan tempatnya.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "PC ini punya dua kartu grafis, dan game mungkin dimulai di yang lebih lambat. Pilih Pakai Kartu Grafis yang Lebih Cepat agar Windows memulainya di yang lebih cepat; kalau masih tidak mau mulai, perbarui driver grafis.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Program menampilkan cara pakainya lalu berhenti. Biasanya itu salah satu alat game, bukan game-nya. Pilih program yang memulai game.",
  "Set Up Your Game Copy": "Siapkan salinan game-mu",
  "Use the Faster Graphics Card": "Pakai kartu grafis yang lebih cepat",
  "I Closed It Myself": "Aku menutupnya sendiri",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "Laporan belum bisa dikirim sekarang.",
  "The website didn't take the request. Try again later.": "Situs web tidak menerima permintaannya. Coba lagi nanti.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan tidak bisa berjalan dengan bagian yang dibutuhkan game ini. Perbarui driver grafis NVIDIA, AMD, atau Intel; di laptop, pastikan memakai kartu grafis yang lebih cepat.",
- "Your graphics driver can't run it": "Driver grafismu tidak bisa menjalankannya"
+ "Your graphics driver can't run it": "Driver grafismu tidak bisa menjalankannya",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} bukan file yang diharapkan {plugin}, jadi tidak ada yang dipasang.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Plugin memberikan checksum yang bukan SHA-256, jadi tidak ada yang diunduh."
 }
