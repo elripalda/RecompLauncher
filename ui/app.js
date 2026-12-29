@@ -6859,10 +6859,12 @@ function checkAllBtn() {
   // Kept while it checks, and the line kept even when empty: the button stays put.
   const when = checkedAgo();
   // Every label it can show, stacked in one spot with only the current one visible: the button is as
-  // wide as the longest, so it doesn't change size between states, in any language.
+  // wide as the longest, so it doesn't change size between states, in any language. The icon sits
+  // with the visible words, so the two can be centred together.
   const all = [t('Check for Updates'), t('Checking…'), t('Couldn\'t Check'), t('Up to Date')];
-  const labels = all.map((l) => (l === label ? `<span>${esc(l)}</span>` : `<span class="ghost" aria-hidden="true">${esc(l)}</span>`)).join('');
-  const btn = `<button type="button" class="btn sm${cls}" data-act="check-all"${look === 'busy' ? ' disabled' : ''}>${checkAllIcon(look)}<span class="dl-checkall-l">${labels}</span></button>`;
+  const now = `<span class="now">${checkAllIcon(look)}<span class="w">${esc(label)}</span></span>`;
+  const labels = all.map((l) => (l === label ? now : `<span class="ghost" aria-hidden="true">${esc(l)}</span>`)).join('');
+  const btn = `<button type="button" class="btn sm${cls}" data-act="check-all"${look === 'busy' ? ' disabled' : ''}><span class="dl-checkall-l">${labels}</span></button>`;
   return `<div class="dl-checkall">${btn}<small>${esc(when)}</small></div>`;
 }
 // Downloads, one page: what's downloading or building (what's moving on top,

@@ -9,7 +9,7 @@ const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^
 // The look, label and icon both Downloads pages share.
 const looks = [fn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 // The label the button shows: the one of its stacked labels that isn't hidden.
-const shown = (html) => html.match(/<span>([^<]*)<\/span>/)[1];
+const shown = (html) => html.match(/<span class="w">([^<]*)<\/span>/)[1];
 
 // Downloads' Check for Updates with the game check and the launcher check answered by the test.
 function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {}) {
@@ -157,7 +157,7 @@ test('the line under the button stays while it checks, so the button does not mo
 
 test('every state carries all labels, so the button keeps one width', () => {
   const c = page();
-  const count = (html) => html.match(/<span( class="ghost" aria-hidden="true")?>[^<]*<\/span>/g).length;
+  const count = (html) => html.match(/<span class="(w|ghost)"[^>]*>[^<]*<\/span>/g).length;
   const idle = c.checkAllBtn();
   c.S.updBtn = { busy: true };
   assert.equal(count(c.checkAllBtn()), count(idle));

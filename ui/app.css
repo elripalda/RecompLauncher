@@ -1826,8 +1826,13 @@ body.light .acc-lv i::before{background:#D9A21B}
    is always there (empty before any check) so the button never moves when it changes. */
 .dl-checkall{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 .dl-checkall-l{display:grid}
-.dl-checkall-l>span{grid-area:1/1;text-align:center}
-.dl-checkall-l>.ghost{visibility:hidden}
+.dl-checkall-l>span{grid-area:1/1}
+.dl-checkall-l>.now{display:flex;align-items:center;justify-content:center;gap:9px}
+/* The room the icon and its gap take, so the button is as wide as its longest label with them. */
+.dl-checkall-l>.ghost{visibility:hidden;padding-inline-start:25px}
+/* The plain button keeps its icon at the left, with the words centred in the rest: it doesn't move
+   where another state's words are the longer ones. */
+.dl-checkall .btn:not(.busy,.ok,.bad) .w{flex:1;text-align:center}
 .dl-checkall .btn.busy:disabled{opacity:1}
 .dl-checkall .spinr{width:16px;height:16px;border-radius:50%;border:2.5px solid rgba(52,242,232,.2);border-top-color:var(--cyan);animation:spin .8s linear infinite;flex:none}
 .dl-checkall .btn.ok{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 40%,transparent)}
