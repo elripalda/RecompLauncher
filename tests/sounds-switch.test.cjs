@@ -34,7 +34,7 @@ function desktopRow(noSound) {
 function tvRow(noSound) {
   const c = vm.createContext({
     ...shared(noSound), backdrop: nothing, bar: nothing, region: (html) => html, pageHead: nothing, svg: nothing,
-    langName: nothing, clockRow: nothing, hideNameItem: nothing, startAtLoginNote: nothing, touchHere: () => false, sponsAccountOff: () => false, hints: nothing, HEART: '',
+    langName: nothing, clockRow: nothing, hideNameItem: nothing, startAtLoginNote: nothing, touchHere: () => false, sponsAccountOff: () => false, hints: nothing, buildsAloneNote: nothing, HEART: '',
   });
   c.window = c;
   c.monitorPicked = () => null;

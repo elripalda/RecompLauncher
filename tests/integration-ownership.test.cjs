@@ -22,6 +22,7 @@ function render(entry, core = null, dev = null, installed = false) {
     t: (s) => s, N_: (s) => s, tf: fill, curLocale: () => 'en',
     esc: (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
     devOf: () => dev,
+    goneLine: () => '',
     repoOwner: (a) => (a.repo || '').split('/')[0],
     byDev: (a) => `<span class="bydev">By ${dev ? dev.name : (a.repo || '').split('/')[0]}${dev && dev.verified ? '<svg class="vtick"></svg>' : ''}</span>`,
     isSF: () => false, isLab: () => false, repoHome: (r) => `https://github.com/${r}`, repoIssues: (r) => `https://github.com/${r}/issues`,
@@ -295,7 +296,7 @@ test('the issue says what the opens line is, where it goes and when "game" is ri
   const issue = issueOf(render({}, { ...FOLDER, opens: 'launcher' }, { name: 'Dev', verified: true }, true));
   assert.match(issue, /`"opens": "game"` next to `program` in `start`, or on each entry of `games`/);
   assert.match(issue, /what players see after pressing Play/);
-  assert.match(issue, /only right when Play goes straight into the game/);
+  assert.match(issue, /only right when the game then starts without another press/);
 });
 
 test('the issue asks an unverified developer to sign up', () => {

@@ -37,6 +37,7 @@
     picklist: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3"/><circle cx="5.2" cy="12" r=".6"/><circle cx="5.2" cy="17.5" r=".6"/>',
     close:'<path d="m6 6 12 12M18 6 6 18"/>',
     shot: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6l1.5-2h5L16 6"/><circle cx="12" cy="13" r="3.5"/>',
+    art: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 15.5-4.5-4.5L7 19"/>',
     puzzle: '<path d="M9 4h4v2.5a1.5 1.5 0 0 0 3 0V4h4v6h-2.5a1.5 1.5 0 0 0 0 3H20v7h-6v-2.5a1.5 1.5 0 0 0-3 0V20H4v-6h2.5a1.5 1.5 0 0 0 0-3H4V4z"/>',
     more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
     steam: '<path d="M12 5v14M5 12h14"/>',
@@ -718,9 +719,9 @@
   // Big Picture's own rows, each under the name the website's Home page list uses for the desktop
   // row it matches (admin: Launcher > Home page), in the order they come without that list.
   // Jump back in is the row of your games when the dock shows your pinned ones.
-  const TV_HOME_ROWS = ['played', 'favs', 'found', 'ready', 'easy', 'news', 'updated', 'follow', 'new', 'trend'];
+  const TV_HOME_ROWS = ['played', 'favs', 'found', 'ready', 'easy', 'news', 'updated', 'follow', 'new', 'trend', 'rated'];
   // Each row's name, as it shows on Home.
-  const ROW_NAMES = { played: N_('Continue playing'), favs: N_('Favorites'), found: N_('Found in your folders'), ready: N_('Ready to Play'), easy: N_('Drop in Your Copy'), news: N_('What\'s new for your games'), updated: N_('Recently updated'), follow: N_('From developers you follow'), new: N_('Just added'), trend: N_('Trending This Week') };
+  const ROW_NAMES = { played: N_('Continue playing'), favs: N_('Favorites'), found: N_('Found in your folders'), ready: N_('Ready to Play'), easy: N_('Drop in Your Copy'), news: N_('What\'s new for your games'), updated: N_('Recently updated'), follow: N_('From developers you follow'), new: N_('Just added'), trend: N_('Trending This Week'), rated: N_('Top Rated by Players') };
   // Trending This Week is Most played until this week's chart is in.
   const rowName = (id) => (id === 'trend' && !trendList(pool()).length ? t('Most played') : t(ROW_NAMES[id] || id));
   // The website's list when there is one (the same one the desktop's Home follows: its order, its
@@ -794,6 +795,10 @@
         if (trend.length) return row('trend', t('Trending This Week'), trend.slice(0, 14).map(({ a, e }) => poster(a, 'tr:' + a.id, byLine(a), Number(e.rank), trendChip(e, 'tv-move'))).join(''));
         if (d.kind === 'top') return '';
         return row('top', t('Most played'), turnkeyFirst(oneEach(pool().filter(notPC).sort(byDl)).slice(0, 14)).map((a) => poster(a, 't:' + a.id)).join(''));
+      },
+      rated: () => {
+        const top = topRated(pool());
+        return top.length >= 4 ? row('rated', t('Top Rated by Players'), top.slice(0, 14).map((a) => poster(a, 'tp:' + a.id)).join('')) : '';
       },
     };
     const plan = homePlanMine();
@@ -897,6 +902,8 @@
   }
 
   function pageHome() {
+    // What players say about each recomp (at most once an hour), for Top Rated by Players.
+    wantCounts();
     const d = dockList(), list = d.list;
     const sel = list.find((a) => a.id === TV.hero) || (TV.heroBelow && TV.hero ? libAppOf(TV.hero) : null) || list[0];
     TV.hero = sel ? sel.id : null;
@@ -1661,7 +1668,7 @@
       : `<p class="tv-empty" data-f data-key="ach-none">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`);
     const recent = (p.recent || []).slice(0, 6);
     const recHtml = sec(t('Recent Unlocks'), recent.length
-      ? `<div class="tv-list">${recent.map((r, i) => `<button type="button" class="tv-item tv-ach-un" data-f data-key="ach-r:${i}" data-tvact="page" data-id="${esc(r.game)}"><span class="tv-ach-star">${ACH_STAR}</span><span class="k">${esc(r.title || tf('Achievement {n}', { n: r.id }))}<small>${esc([r.name || nameOf({ id: r.game }), r.rarity != null && AT ? AT.rarityText(r.rarity) : '', r.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · '))}</small></span><span class="tv-pill">${esc(tf('{n} pts', { n: fmtN(r.points || 0) }))}</span></button>`).join('')}</div>`
+      ? `<div class="tv-list">${recent.map((r, i) => `<button type="button" class="tv-item tv-ach-un" data-f data-key="ach-r:${i}" data-tvact="page" data-id="${esc(r.game)}">${achIcon(r.icon, 56) || `<span class="tv-ach-star">${ACH_STAR}</span>`}<span class="k">${esc(r.title || tf('Achievement {n}', { n: r.id }))}<small>${esc([r.name || nameOf({ id: r.game }), r.rarity != null && AT ? AT.rarityText(r.rarity) : '', r.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · '))}</small></span><span class="tv-pill">${esc(tf('{n} pts', { n: fmtN(r.points || 0) }))}</span></button>`).join('')}</div>`
       : `<p class="tv-empty" data-f data-key="ach-nr">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`);
     const rows = (pg.board || []).slice(0, 10);
     const me = u.username;
@@ -1731,7 +1738,7 @@
     const item = (x) => {
       const on = have.has(Number(x.id)), ty = String(x.type || '').toLowerCase();
       const rare = mine.rarity ? AT.rarityText(((mine.rarity[x.id] || mine.rarity[Number(x.id)] || {}).rate) || 0) : '';
-      return `<div class="tv-ach-row${on ? ' got' : ''}" data-f data-key="ach-a:${esc(x.id)}"><span class="tv-ach-star${on ? ' on' : ''}">${ACH_STAR}</span><span class="k"><b>${esc(x.title || tf('Achievement {n}', { n: x.id }))}${TYPE[ty] ? `<em class="ty ${ty}">${esc(TYPE[ty])}</em>` : ''}</b><small>${esc(x.description || '')}</small>${ty === 'missable' && !on ? `<small class="miss">${esc(t('Can be missed. Read the description before playing on.'))}</small>` : ''}${rare ? `<small class="rare">${esc(rare)}</small>` : ''}</span><span class="pts">${Number(x.points) ? esc(tf('{n} pts', { n: x.points })) : ''}</span></div>`;
+      return `<div class="tv-ach-row${on ? ' got' : ''}" data-f data-key="ach-a:${esc(x.id)}">${achIcon(x.icon, 56, !on) || `<span class="tv-ach-star${on ? ' on' : ''}">${ACH_STAR}</span>`}<span class="k"><b>${esc(x.title || tf('Achievement {n}', { n: x.id }))}${TYPE[ty] ? `<em class="ty ${ty}">${esc(TYPE[ty])}</em>` : ''}</b><small>${esc(x.description || '')}</small>${ty === 'missable' && !on ? `<small class="miss">${esc(t('Can be missed. Read the description before playing on.'))}</small>` : ''}${rare ? `<small class="rare">${esc(rare)}</small>` : ''}</span><span class="pts">${Number(x.points) ? esc(tf('{n} pts', { n: x.points })) : ''}</span></div>`;
     };
     const banner = mastered || beaten ? `<div class="tv-ach-banner ${mastered ? 'gold' : 'silver'}">${ACH_STAR}<b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b></div>` : '';
     const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
@@ -1764,7 +1771,7 @@
       .filter((a) => !org || onConsole(a, org))
       .filter((a) => !TV.dtag || tagsOf(a).includes(TV.dtag))
       .filter((a) => showOk(a, TV.dshow) && (!TV.dgreat || playsGreat(a)) && (!TV.ddeck || !onHandheld() || greatOnDeck(a)) && runsFits(a, runsNow()))
-      .filter((a) => !q || window.sMatch(`${shownName(a)} ${recompName(a)} ${a.game || ''} ${a.parentName || ''} ${a.author || ''} ${tagsOf(a).join(' ')}`, q))
+      .filter((a) => !q || window.sMatch(searchText(a), q))
       .filter((a) => (ended ? isEnded(a) : !TV.dended || !isEnded(a)));
     const byOrder = (l) => l.sort((x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0) || order(x, y));
     const each = byOrder(chain(false));
@@ -1935,8 +1942,10 @@
   function pageSettings() {
     // Android: no desktop view to leave for, and none of the PC-only settings.
     const droid = S.os === 'android';
-    // One that can't be used now still takes focus, so a controller can reach it and read why.
-    const sw = (k, label, sub, on = !!S.settings[k], off = false) => `<button type="button" class="tv-item${off ? ' off' : ''}" data-f data-key="s:${k}"${off ? ' aria-disabled="true"' : ` data-toggle="${k}"`} data-sw="${on ? 1 : 0}"><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
+    // One that can't be used now (`off`) still takes focus, so a controller can reach it and read why.
+    // `note`: a line the panel on the right adds to what the switch does (setPanel). In the list it could
+    // end up under the bottom edge, where nothing takes the focus to bring it into view.
+    const sw = (k, label, sub, on = !!S.settings[k], note = '', off = false) => `<button type="button" class="tv-item${off ? ' off' : ''}" data-f data-key="s:${k}"${off ? ' aria-disabled="true"' : ` data-toggle="${k}"`} data-sw="${on ? 1 : 0}"${note ? ` data-note="${esc(note)}"` : ''}><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
     const head = (n) => `<h3 class="tv-lh">${esc(n)}</h3>`;
     return `${backdrop(null)}${bar()}
       ${region(`${pageHead(t('Settings'), droid ? '' : t('Folders, updates and the rest are in the desktop view.'))}
@@ -1957,7 +1966,7 @@
           ${droid && window.secondHere && window.secondHere() ? (() => { const v = (S.settings.ui || {}).second_screen === 'off' ? 'Off' : 'On'; return `<button type="button" class="tv-item" data-f data-key="s:second" data-tvact="second" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Second Screen'))}<small>${esc(t('The smaller screen shows your player card and your games. Tap a game there to open it here.'))}</small></span><span class="tv-seg">${[N_('On'), N_('Off')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })() : ''}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
-          ${sw('sounds', t('Sounds'), S.noSound ? t('Sounds can\'t play here: GStreamer\'s appsink plugin (in its base plugins) is missing.') : t('The start-up sound and a soft click as you move around'), !S.noSound && S.settings.sounds !== false, S.noSound)}
+          ${sw('sounds', t('Sounds'), S.noSound ? t('Sounds can\'t play here: GStreamer\'s appsink plugin (in its base plugins) is missing.') : t('The start-up sound and a soft click as you move around'), !S.noSound && S.settings.sounds !== false, '', S.noSound)}
           ${sw('pad_stick', t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), S.settings.pad_stick !== false)}
           ${droid ? '' : sw('pad_desktop', t('Controller as a Mouse'), t('On: the desktop view ignores your controller\'s buttons, so a mouse mapping doesn\'t press things twice. Big Picture mode always uses the controller.'), S.settings.pad_desktop === false)}
           ${droid ? '' : `${head(t('Starting up'))}
@@ -1968,7 +1977,8 @@
           ${head(t('Games and updates'))}
           ${sw('notify', t('Notifications'), t('RecompLauncher updates, developers you follow, games you saved'))}
           ${S.settings.notify ? sw('notify_owned', t('New Recomps for Your Games'), t('When a new recomp comes out for a game you own')) : ''}
-          ${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
+          ${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'), undefined, droid ? '' : buildsAloneNote(true))}
+          ${droid ? '' : sw('rebuild_after_update_all', t('Build All Games Again After Updates'), t('When a new release has to be built again before it plays, it builds in the background right after the update downloads.'), undefined, buildsAloneNote())}
           ${sw('mods_auto_all', t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'))}
           ${sw('backup_before_update', t('Back up saves before updates'), t('The newest five copies of each game\'s saves'))}
           ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}
@@ -2722,10 +2732,12 @@
     sfx('open');
     const builds = loadBuilds(id);
     const soon = new Promise((done) => setTimeout(done, 400));
+    // Opened from Home, the game's setup may not be read yet: it says whether its releases build.
+    const setup = S.easy.has(id) && S.library[id] && S.setup[id] === undefined ? loadSetup(id) : null;
     const at = [TV.view, TV.arg].join('@');
     // Back pressed in the meantime: no sheet over another page.
     const here = () => TV.on && !TV.sheet && [TV.view, TV.arg].join('@') === at;
-    return Promise.all([loadStartWith(id), Promise.race([builds, soon])]).then(() => {
+    return Promise.all([loadStartWith(id), Promise.race([builds, soon]), Promise.race([setup, soon])]).then(() => {
       if (!here()) return;
       gameSheet(id);
       builds.then(() => addChangeBuild(id));
@@ -2752,6 +2764,16 @@
     sheet(title, items, 'tv-gsheet', head);
     TV.sheet.game = id;
   }
+  // Build Again After Updates in a game's Options: the same switch, for the same games, as its
+  // Manage tab on the desktop. Like the automatic updates one, it's named after what pressing it does.
+  function buildAgainItem(id) {
+    if (!S.easy.has(id) || !(S.setup[id] || {}).rebuilds) return [];
+    const on = buildsAfterUpdate(id);
+    const label = on ? t('Turn Off Building After Updates') : t('Build Again After Updates');
+    const sub = on ? t('Builds when you press Play') : t('Builds in the background after an update');
+    const run = async () => { await toggleRebuildAfterUpdate(id); draw(true); };
+    return [{ label, sub, icon: 'refresh', run }];
+  }
   function gameSheetParts(id) {
     const a = libAppOf(id), g = S.library[id];
     const onPage = GAMEVIEWS.includes(TV.view) && TV.arg === id;
@@ -2772,6 +2794,8 @@
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
       ...(pinned && TV.view === 'home' && homePinned() && $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()) ? [{ label: t('Move'), sub: t('Change where it sits on Home'), icon: 'move', run: () => startSort(id) }] : []),
       ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
+      // Its pictures, as the desktop's Customize changes them (any game, installed or not).
+      { label: t('Change Art'), sub: t('Its cover, Grid picture, background and logo'), icon: 'art', run: () => setTimeout(() => artSheet(id), 250) },
       ...(byId(id) && !byId(id).custom ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
       ...(g ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
@@ -2786,6 +2810,7 @@
         ...(window.tvBetaItem && window.tvBetaItem(id) ? [window.tvBetaItem(id)] : []),
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
         ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
+        ...buildAgainItem(id),
         ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? ((S.held || {})[id] ? tf('{v} is out', { v: S.held[id] }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
         ...(twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
@@ -2810,6 +2835,171 @@
     if (note == null) return;
     try { await window.sendWrongInfo({ game: id, what: list[i][0], note }); toast(t('Sent. Thanks, we\'ll check the listing.')); } catch (e) { fail(e); }
   }
+  // ---------- a game's pictures, with a controller ----------
+  // X on a game > Change Art: its cover, Grid picture, background and logo, each from the one
+  // RecompLauncher picked, one made from its background and logo (Grid only), SteamGridDB (with the
+  // player's own key, set on the desktop) or a picture on this PC. LB and RB switch the kind. A
+  // picture is framed the usual way (a cover, Grid picture or background filling its frame, a logo
+  // whole), as Add From GitHub frames one; the desktop's Customize frames by hand.
+  const ART_TABS = [['cover', N_('Cover')], ['grid', N_('Grid')], ['hero', N_('Background')], ['logo', N_('Logo')]];
+  // SteamGridDB's lists for each kind (art_for's answer).
+  const SG_LIST = { cover: 'covers', grid: 'grids', hero: 'heroes', logo: 'logos' };
+  const AS = { el: null };
+  const sgKey = () => ((S.settings.ui || {}).sgdb_key || '').trim();
+  const errText = (e) => t(String(e && e.message ? e.message : e));
+  // The player's own picture of a kind for this game (this version, as Customize keeps it).
+  const ownArtFile = (id, k) => ownPics(id)[k + '_file'] || '';
+  // A picture as the core reads it for art_made: the player's own file, else its web address.
+  const artAddr = (u) => (!u ? '' : String(u).startsWith('local:') ? u : webUrl(u));
+  function artSheet(id, kind) {
+    if (AS.el) AS.el.remove();
+    const a = libAppOf(id);
+    const el = document.createElement('div');
+    el.className = 'tv-sheet tv-artsheet';
+    stage().append(el);
+    Object.assign(AS, { el, id, kind: kind || 'cover', view: 'tiles', busy: false, prevKey: (focused() || {}).dataset?.key, sg: { term: a.game || a.name, games: null, sel: 0, art: {}, err: '', asked: false } });
+    sfx('open');
+    artDraw();
+    // With a key, SteamGridDB's pictures for the game are looked up at once, so its tile shows some.
+    if (sgKey()) artFind();
+  }
+  function artKind(step) {
+    const i = ART_TABS.findIndex((x) => x[0] === AS.kind);
+    AS.kind = ART_TABS[(i + step + ART_TABS.length) % ART_TABS.length][0];
+    sfx('move');
+    // The same place in the new kind when it has one (a tab follows to the new kind's tab).
+    const at = ((focused() || {}).dataset || {}).key || '';
+    artDraw(at.startsWith('as:tab:') ? 'as:tab:' + AS.kind : at);
+  }
+  function artDraw(focusKey) {
+    const el = AS.el;
+    if (!el || !el.isConnected) return;
+    const a = libAppOf(AS.id), k = AS.kind;
+    const items = [];
+    const item = (key, html, run, cls = '') => { items.push({ run }); return `<button type="button" class="tv-item ${cls}" data-f data-key="${esc(key)}" data-sheet="${items.length - 1}">${html}</button>`; };
+    const tabs = ART_TABS.map(([x, label]) => item('as:tab:' + x, esc(t(label)), () => { if (AS.kind !== x) { AS.kind = x; sfx('move'); artDraw('as:tab:' + x); } }, 'tv-arttab' + (x === k ? ' on' : ''))).join('');
+    const own = ownArtFile(AS.id, k);
+    const now = own ? `<span class="tv-artnow ${k}"><img src="${esc(media('local:' + own))}" alt=""><small>${esc(t('Yours, in use'))}</small></span>` : '';
+    const body = AS.view === 'sg' ? artSgBody(k, item) : artTiles(a, k, own, item);
+    el.innerHTML = `<div class="tv-sheet-in${AS.busy ? ' busy' : ''}"><div class="tv-arthead"><div><h3>${esc(AS.view === 'sg' ? 'SteamGridDB' : t('Change Art'))}</h3><p class="tv-sh-p">${esc(a.name)}</p></div>${now}</div>
+      <div class="tv-arttabs">${glyph('lb')}${tabs}${glyph('rb')}</div>${body}</div>`;
+    el.classList.add('kept');
+    TV.sheet = {
+      items, keep: true, prev: AS.prevKey,
+      // B: from SteamGridDB's pictures back to the choices, then out.
+      back: () => { if (AS.view !== 'sg') return false; AS.view = 'tiles'; artDraw('as:sgdb'); return true; },
+      keys: (name) => {
+        if (name === 'lb' || name === 'rb') { artKind(name === 'rb' ? 1 : -1); return true; }
+        // The page's own buttons do nothing under it.
+        return ['menu', 'x', 'y'].includes(name);
+      },
+      onClose: () => { AS.el = null; },
+    };
+    const f = (focusKey && $(`[data-key="${CSS.escape(focusKey)}"]`, el)) || $('.tv-artgrid .tv-item, .tv-artsg .tv-item', el) || $('.tv-artgame.on', el) || $('.tv-item', el);
+    if (f) focus(f, true);
+  }
+  // The choices for a kind, each with the picture it gives.
+  function artTiles(a, k, own, item) {
+    const usual = usualArt(a, k);
+    // The player's own background or logo makes a game's wide tiles until they pick a Grid picture
+    // (applyCover): then the one RecompLauncher picked isn't the one showing.
+    const theirs = !own && k === 'grid' && usual && !a.grid;
+    const inUse = !own && !theirs;
+    const img = (u, cls = '') => (u ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(media(k === 'logo' ? u : thumbOf(u, 640)))}" alt="">` : '');
+    const tile = (key, pic, label, sub, run, cls = '') => item(key, `<span class="pic ${cls}">${pic}</span><span class="k">${esc(label)}<small>${esc(sub)}</small></span>`, run, 'tv-arttile');
+    const sub = own ? t('Go back to the one picked for this game') : theirs ? t('Your own background and logo show instead') : t('The one picked for this game');
+    const tiles = [
+      tile('as:usual', (usual ? img(usual) : `<em>${esc(t('None yet'))}</em>`) + (inUse ? `<b class="tv-badge">${esc(t('In Use'))}</b>` : ''), t('From RecompLauncher'), sub, () => (own ? artUse(null) : null), usual ? '' : 'none'),
+    ];
+    if (k === 'grid') {
+      tiles.push(a.hero ? tile('as:made', img(a.hero) + img(a.logo, 'logo'), t('Made From Its Background'), t('Its background with its logo on top'), () => artMade(a), 'made')
+        : tile('as:made', `<em>${esc(t('None yet'))}</em>`, t('Made From Its Background'), t('It has no background to make one from.'), () => toast(t('It has no background to make one from.'), true), 'none'));
+    }
+    const sg = AS.sg, game = sg.games && sg.games[sg.sel];
+    const some = ((game && sg.art[game.id]) || {})[SG_LIST[k]] || [];
+    const mosaic = some.slice(0, 4).map((x) => `<img src="${esc(media(x.thumb))}" alt="">`).join('');
+    tiles.push(tile('as:sgdb', mosaic || svg('grid', 64), 'SteamGridDB', sgKey() ? t('Hundreds more made by players') : t('Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders'),
+      () => (sgKey() ? artSgOpen() : toast(t('Add your SteamGridDB key in Settings → Games and folders first.'), true)), mosaic ? 'more' : 'icon'));
+    tiles.push(tile('as:file', svg('shot', 64), t('Your Own Picture'), t('A file on this PC'), () => artFile(), 'icon'));
+    return `<div class="tv-artgrid ${k}">${tiles.join('')}</div>`;
+  }
+  // SteamGridDB: the game found by its name (another of the names it found can be picked), and its
+  // pictures of this kind.
+  function artSgBody(k, item) {
+    const sg = AS.sg, game = sg.games && sg.games[sg.sel];
+    const games = (sg.games || []).slice(0, 6).map((g, i) => item('as:g:' + i, `<span class="k">${esc(g.name)}${g.year ? `<small>${esc(g.year)}</small>` : ''}</span>`, () => { sg.sel = i; artLoad(); }, 'tv-artgame' + (i === sg.sel ? ' on' : ''))).join('');
+    const art = game && sg.art[game.id];
+    const list = art ? art[SG_LIST[k]] || [] : null;
+    const wait = `<p class="tv-empty">${esc(t('Loading…'))}</p>`;
+    const pics = sg.err ? `<p class="tv-empty">${esc(sg.err)}</p>`
+      : !sg.games ? wait
+        : !game ? `<p class="tv-empty">${esc(t('SteamGridDB has nothing by that name. Try another.'))}</p>`
+          : !list ? wait
+            : !list.length ? `<p class="tv-empty">${esc(t('SteamGridDB has none of these for this game.'))}</p>`
+              : list.map((x, i) => item('as:p:' + i, `<img src="${esc(media(x.thumb))}" alt="" loading="lazy">`, () => artSgPick(x.url), 'tv-artpick')).join('');
+    return `${games ? `<div class="tv-artgames">${games}</div>` : ''}<div class="tv-artsg ${k}">${pics}</div>`;
+  }
+  async function artFind() {
+    const sg = AS.sg;
+    if (sg.asked) return;
+    sg.asked = true;
+    try { sg.games = await invoke('art_search', { term: sg.term, key: sgKey() }); } catch (e) { sg.games = []; sg.err = errText(e); }
+    if (AS.sg === sg) await artLoad();
+  }
+  async function artLoad() {
+    const sg = AS.sg, game = sg.games && sg.games[sg.sel];
+    // Still on a tab where the sheet put it while the pictures came: to the first picture once they're in.
+    const redraw = () => { if (AS.sg !== sg) return; const at = (focused() || {}).dataset?.key || ''; artDraw(at.startsWith('as:tab:') ? null : at); };
+    if (!game || sg.art[game.id]) return redraw();
+    redraw();
+    try { sg.art[game.id] = await invoke('art_for', { sgdb: game.id, key: sgKey() }); } catch (e) { sg.err = errText(e); }
+    redraw();
+  }
+  function artSgOpen() {
+    AS.view = 'sg';
+    artDraw();
+    artFind();
+  }
+  async function artSgPick(url) {
+    if (AS.busy) return;
+    const pic = await artGet(() => invoke('art_source', { id: AS.id, kind: AS.kind, url }));
+    if (pic) await artUse(pic);
+  }
+  async function artFile() {
+    if (AS.busy) return;
+    const p = await pickFile({ title: t('A picture'), directory: false, multiple: false, filters: [{ name: t('Pictures'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] }).catch(fail);
+    if (!p) return;
+    const pic = await artGet(() => window.ownArt.open(AS.id, AS.kind, typeof p === 'string' ? p : p.path));
+    if (pic) await artUse(pic);
+  }
+  async function artMade(a) {
+    if (AS.busy) return;
+    const pic = await artGet(() => invoke('art_made', { id: AS.id, hero: artAddr(a.hero), logo: artAddr(a.logo) || null }));
+    if (pic) await artUse(pic);
+  }
+  // A picture read in by the core ({ src, data }), with the sheet marked busy meanwhile.
+  async function artGet(read) {
+    AS.busy = true;
+    artDraw((focused() || {}).dataset?.key);
+    try { return await read(); } catch (e) { fail(e); return null; } finally { AS.busy = false; artDraw((focused() || {}).dataset?.key); }
+  }
+  // Kept as this game's picture of the kind (null: back to the one RecompLauncher picked); the page
+  // behind and the sheet show it at once.
+  async function artUse(pic) {
+    if (AS.busy) return;
+    const id = AS.id, k = AS.kind;
+    AS.busy = true;
+    try {
+      if (pic) await window.ownArt.save(id, k, pic); else await window.ownArt.clear(id, k);
+      toast(pic ? t('Saved. It shows everywhere now, and in Steam the next time you add it.') : t('Back to the one picked for this game.'));
+    } catch (e) { fail(e); }
+    AS.busy = false;
+    soon();
+    if (AS.id !== id || !AS.el) return;
+    AS.view = 'tiles';
+    artDraw('as:usual');
+  }
+  window.tvArtSheet = artSheet;
   async function togglePin(id) {
     const now = pins(), on = now.includes(id);
     const next = on ? now.filter((x) => x !== id) : now.concat(id);
@@ -2852,7 +3042,7 @@
     draw(true);
   }
   // Uninstall, from a controller: the same choices as on the desktop.
-  function tvUninstall(id) {
+  async function tvUninstall(id) {
     const g = S.library[id];
     // Already on its way out: a second press would only fail once the first one is done.
     if (!g || S.uninstalling.has(id)) return;
@@ -2879,14 +3069,19 @@
       draw(true);
     };
     const own = ownFolder(g);
-    sheet(tf('Uninstall {name}?', { name: g.name }), [
+    // Nobody has said where it saves: no copy can be made, so only deleting them too is offered.
+    const can = !own || (await keepsSaves(id));
+    // Big Picture closed, something else opened, or it's gone, while the core answered.
+    if (!TV.on || TV.sheet || !S.library[id] || S.uninstalling.has(id)) return;
+    const title = tf('Uninstall {name}?', { name: g.name });
+    sheet(title, [
       { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
       ...(own
-        ? [{ label: t('Uninstall and delete its folder'), sub: tf('{path}. A copy of its saves is kept first.', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true) },
+        ? [...(can ? [{ label: t('Uninstall and delete its folder'), sub: tf('{path}. A copy of its saves is kept first.', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true) }] : []),
           { label: t('Delete its folder and its saves'), sub: tf('{path}, with the saves and settings inside it', { path: g.path }), icon: 'bin', cls: 'danger', run: run(true, false) },
           { label: t('Uninstall, keep its folder'), sub: staysInLibrary(id) ? t('Its files stay, and it stays in your Library under Not Installed') : t('It comes out of your Library and its files stay'), icon: 'folder', run: run(false) }]
         : [{ label: t('Uninstall'), sub: tf('Its folder stays where it is: {path}', { path: g.path }), icon: 'bin', cls: 'danger', run: run(false) }]),
-    ]);
+    ], '', can ? '' : `<h3>${esc(title)}</h3><p class="tv-sh-p ed-warn"><b>${esc(savesNotKept()[0])}</b> ${esc(savesNotKept()[1])}</p>`);
   }
 
   // The versions of a game: pick one and its page takes this one's place.
@@ -3152,6 +3347,7 @@
   // ---------- setting a game up with the player's copy, full screen ----------
   const TS = { id: null, stage: 'steps', step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '' };
   async function tvSetup(id) {
+    id = setupRunOf(id);
     if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
     if (TS.id !== id) setupOpened(id);
     const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
@@ -3168,6 +3364,7 @@
         q: [],
         at: Date.now(),
         path: activeJob.copy || '',
+        kept: stepsFromKept(id, activeJob.copy),
         extras: !!activeJob.extras,
         result: null,
         err: '',
@@ -3301,8 +3498,7 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         } },
         { run: () => {
-          invoke('setup_cancel', { id }).catch(() => {});
-          if (S.setupJobs) delete S.setupJobs[id];
+          cancelSetup(id);
           TS.stage = 'cancelled';
           closeSheet();
           toast(tf('Setup for {name} was cancelled.', { name: a.name }));
@@ -3330,7 +3526,7 @@
         <div class="track" style="grid-template-columns:minmax(0,1fr)"><div class="tk now"><i><u style="width:${pct}%"></u></i><b>${esc(far)}</b><span>${esc(t('Your own file stays as it is. Setup goes on with the plain copy when it\'s done.'))}</span></div></div>
         <div class="two" style="grid-template-columns:1fr;width:520px"><button type="button" class="tv-btn" data-f data-key="ts:0" data-sheet="0"><span>${esc(t('Stop'))}</span></button></div>`;
     } else if (/^CONVERT\|/.test(TS.err || '')) {
-      items = [{ run: tsConvert }, { run: tsAgain }];
+      items = [{ run: () => setupConvert(TS, tsDraw, tsBegin) }, { run: tsAgain }];
       body = `${med('ghost')}<div class="tt"><h2>${esc(t('Make a Plain Copy?'))}</h2><p>${esc(stepsSaid(TS.err))} ${esc(t('The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.'))}</p></div>
         <div class="two" style="width:1240px"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Make a Plain Copy'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Try another copy'))}</span></button></div>`;
     } else {
@@ -3453,7 +3649,7 @@
     if (r === 'skip') { closeSheet(); return skipEasyHere(id); }
     if (r !== 'run') return tsDraw();
     const go = await stepsRun(id, ns, TS.optsSaving);
-    if (TS.id !== id) return;
+    if (!TS.id || TS.named !== ns || TS.stage !== 'steps') return;
     if (!go) { sfx('back'); return tsDraw(); }
     if (go.ready) { TS.stage = 'ready'; TS.result = { text: go.ready }; sfx('select'); return tsDraw(); }
     if (go.kept) return tsBegin('', true);
@@ -3464,17 +3660,21 @@
   }
   async function tsBegin(path, anyway) {
     if (prepBlocked(S.setup[TS.id])) { toast(prepReq()); TS.stage = 'steps'; return tsDraw(); }
+    // As on the desktop (suBegin): pressed twice, or the screen closed while it looks at the copy.
+    const ns = TS.named;
+    if (ns.busy) return;
+    ns.busy = true;
     await TS.optsSaving;
+    let w = null;
     if (!anyway) {
-      let w = null;
       try { w = await invoke('copy_check', { id: TS.id, path }); } catch (e) { /* can't tell: go ahead */ }
-      if (!TS.id) return;
-      if (w) { Object.assign(TS, { stage: 'wrong', path, wrong: w }); return tsDraw(); }
     }
+    ns.busy = false;
+    if (!TS.id || TS.named !== ns) return;
+    if (w) { Object.assign(TS, { stage: 'wrong', path, wrong: w }); return tsDraw(); }
     // setup_copy turns away a game with named inputs too: those set up with the copy instead.
     const named = ((S.setup[TS.id] || {}).inputs || []).length > 0;
-    // No path: built again from what it kept, so there's no copy to read or check.
-    Object.assign(TS, { stage: 'run', path, kept: !path && !named, step: 'read', steps: {}, q: [], at: Date.now(), extras: false });
+    Object.assign(TS, { stage: 'run', path, kept: stepsFromKept(TS.id, path), step: 'read', steps: {}, q: [], at: Date.now(), extras: false });
     tsDraw();
     const run = named ? invoke('setup_inputs_run', { id: TS.id, copy: path || null }) : invoke('setup_copy', { id: TS.id, path });
     try { await run; } catch (e) { setupFailed(TS, e); tsDraw(); }
@@ -3485,35 +3685,6 @@
     TS.err = '';
     TS.named = Object.assign({}, TS.named, { copy: '', busy: false });
     setTimeout(tsDraw, 0);
-  }
-  // A compressed image for a recomp that reads plain files, as on the desktop (suConvert): the
-  // launcher makes the plain copy beside it, then sets the game up with that.
-  async function tsConvert() {
-    // Pressed twice: the first press is still working out where the copy goes.
-    if (TS.stage !== 'error') return;
-    const id = TS.id, src = TS.path, job = {};
-    TS.job = job;
-    // False once the player left the screen, chose something else on it or started another meanwhile.
-    const at = (stage) => TS.job === job && TS.id === id && TS.stage === stage;
-    TS.stage = 'plan';
-    const plan = await invoke('convert_plan', { path: src }).catch((e) => ({ failed: e }));
-    if (!at('plan')) return;
-    if (plan.failed) { setupFailed(TS, plan.failed); return tsDraw(); }
-    // Made before: used as it is.
-    if (plan.exists) return tsBegin(plan.dest);
-    Object.assign(TS, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
-    tsDraw();
-    try {
-      const out = await invoke('convert_copy', { path: src });
-      if (!at('convert')) return;
-      toast(t('The plain copy is ready. Setting the game up with it.'));
-      return tsBegin(out);
-    } catch (e) {
-      if (!at('convert')) return;
-      setupFailed(TS, e);
-      if (/^Stopped\.?$/.test(TS.err)) Object.assign(TS, { stage: 'steps', err: '' });
-      tsDraw();
-    }
   }
   // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
   // stops, or it would start the setup later. A setup that's running goes on.
@@ -3995,7 +4166,7 @@
       const kEl = $('.k', el), on = el.dataset.sw;
       const val = on != null ? (on === '1' ? t('On') : t('Off')) : el.dataset.val || '';
       const segs = el.dataset.seg ? $$('.tv-seg > span', el) : [];
-      html = `<span class="k">${esc(t('Setting'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3>${segs.length ? `<div class="val">${svg('chevL', 34)}<b>${esc(val)}</b>${svg('chevR', 34)}</div><div class="dots">${segs.map((x) => `<i class="${x.classList.contains('on') ? 'on' : ''}"></i>`).join('')}</div>` : val ? `<div class="val solo"><b>${esc(val)}</b></div>` : ''}<p>${esc(($('small', el) || {}).textContent || '')}</p>`;
+      html = `<span class="k">${esc(t('Setting'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3>${segs.length ? `<div class="val">${svg('chevL', 34)}<b>${esc(val)}</b>${svg('chevR', 34)}</div><div class="dots">${segs.map((x) => `<i class="${x.classList.contains('on') ? 'on' : ''}"></i>`).join('')}</div>` : val ? `<div class="val solo"><b>${esc(val)}</b></div>` : ''}<p>${esc(($('small', el) || {}).textContent || '')}</p>${el.dataset.note ? aloneLine(el.dataset.note) : ''}`;
     } else {
       const kEl = $('.k', el);
       html = `<span class="k">${esc(t('Button'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3><p>${esc(($('small', el) || {}).textContent || '')}</p>`;
