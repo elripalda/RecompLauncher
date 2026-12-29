@@ -2385,7 +2385,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Mac 上尚不支援遊戲內快速選單和螢幕擷取。",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "在 Linux 上把著色器畫在遊戲上。從發行版套件安裝，通常叫 vkbasalt。",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "開啟著色器後，它啟動不久就關閉了。有些遊戲與 ReShade 不相容：請試試不用著色器。",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "umu-launcher 的 Steam Linux Runtime 沒有下載完成，因此無法啟動遊戲。請刪除 ~/.local/share/umu 中的 steamrt 資料夾後再玩一次，或更新 umu-launcher。",
  "Play Without the Shader": "不用著色器開始遊戲",
  "The shader only tries one way in": "著色器只嘗試一種方式",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "自從一次啟動當機後，它的著色器只透過 {way} 載入。如果著色器沒有出現，請讓它重新嘗試兩種方式。",

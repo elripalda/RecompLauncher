@@ -40,8 +40,8 @@ async function crashWindow(log) {
     byId: () => null, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
-  const code = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
-  const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
+  const code = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'crashModal'].map(fn).join('\n');
+  const lines = ['verKey', 'gameLines', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
   vm.runInContext(`${lines}\n${code}`, c);
   await c.crashModal({ id: 'g', code: 70, secs: 1, started: 0 });
   return html;

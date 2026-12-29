@@ -2385,7 +2385,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Oyun içi hızlı menü ve ekran görüntüsü alma Mac'te henüz yok.",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "Linux'ta oyunların üzerine shader'ları çizer. Dağıtımının paketlerinden gelir, genelde vkbasalt adıyla.",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "Bir shader açıkken başladıktan kısa süre sonra kapandı. Bazı oyunlar ReShade ile iyi anlaşmaz: shader olmadan dene.",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "umu-launcher'ın Steam Linux Runtime'ı tamamen indirilmedi, bu yüzden oyun başlatamıyor. ~/.local/share/umu içindeki steamrt klasörlerini silip yeniden oynayın ya da umu-launcher'ı güncelleyin.",
  "Play Without the Shader": "Shader olmadan oyna",
  "The shader only tries one way in": "Shader yalnızca tek bir yolu deniyor",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "Çöken bir başlatmadan beri shader'ı yalnızca {way} üzerinden giriyor. Shader çıkmıyorsa iki yolu da yeniden denemesine izin verin.",

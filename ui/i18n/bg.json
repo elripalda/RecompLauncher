@@ -3858,7 +3858,6 @@
  "this week": "тази седмица",
  "today": "днес",
  "true": "вярно",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Изтеглянето на Steam Linux Runtime за umu-launcher не завърши, затова той не може да стартира игри. Изтрий папките steamrt в ~/.local/share/umu и опитай отново или обнови umu-launcher.",
  "up to date": "актуално",
  "updates paused": "обновленията са на пауза",
  "version not known": "неизвестна версия",

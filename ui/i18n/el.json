@@ -3692,7 +3692,6 @@
  "this week": "αυτή την εβδομάδα",
  "today": "σήμερα",
  "true": "true",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Το Steam Linux Runtime του umu-launcher δεν ολοκλήρωσε τη λήψη, οπότε δεν μπορεί να ξεκινήσει παιχνίδια. Διάγραψε τους φακέλους steamrt στο ~/.local/share/umu και παίξε ξανά, ή ενημέρωσε το umu-launcher.",
  "up to date": "ενημερωμένο",
  "updates paused": "οι ενημερώσεις σε παύση",
  "version not known": "άγνωστη έκδοση",

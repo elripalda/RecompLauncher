@@ -30,8 +30,8 @@ async function crashThenSend() {
     troubleshootModal() {}, byId: () => null, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => (s === ENGLISH ? PORTUGUESE : s), tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
-  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
-  const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'crashModal'].map(fn).join('\n');
+  const lines = ['verKey', 'gameLines', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
   vm.runInContext(`${lines}\n${code_}`, c);
   // 0x80000003: a debug breakpoint, after a long session.
   await c.crashModal({ id: 'g', code: -2147483645, secs: 5734, started: 0 });

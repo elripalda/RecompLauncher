@@ -73,6 +73,17 @@ pub fn pe_x64(path: &Path) -> Option<bool> {
     }
 }
 
+/// The version of Vulkan in this folder of Windows' (its loader's, which comes with the graphics driver).
+fn vulkan_in(sys64: &Path) -> Option<(u16, u16, u16, u16)> {
+    file_version(&sys64.join("vulkan-1.dll"))
+}
+
+/// This PC's version of Vulkan, where the launcher can tell: on Windows.
+pub fn vulkan_here() -> Option<String> {
+    let windows = std::env::var_os("SystemRoot").filter(|_| cfg!(windows))?;
+    vulkan_in(&Path::new(&windows).join("System32")).map(shown)
+}
+
 /// What's old, looking at the game's folders (its own, and its program's). `sys64` is System32,
 /// `sys32` SysWOW64 (where a 32-bit program's runtime is); `game_x64` the game program's kind.
 /// A copy is only compared with Windows' copy of the same kind, and only when Windows has one.
@@ -97,7 +108,7 @@ pub fn check(dirs: &[&Path], sys64: &Path, sys32: &Path, game_x64: bool) -> Find
             f.vc_old = Some(shown(v));
         }
     }
-    if let Some(v) = file_version(&sys64.join("vulkan-1.dll")) {
+    if let Some(v) = vulkan_in(sys64) {
         if (v.0, v.1) < VULKAN_WANTED {
             f.vulkan_old = Some(shown(v));
         }
@@ -124,6 +135,18 @@ pub fn set_aside(paths: &[std::path::PathBuf]) -> Vec<String> {
     moved
 }
 
+/// Which of Windows' runtimes brings back missing files like these: "vcredist" (Visual C++),
+/// "dxruntime" (the DirectX one of June 2010), or "" for neither.
+pub fn runtime_of(missing: &[String]) -> &'static str {
+    const VISUAL_C: [&str; 6] = ["msvcp", "vcruntime", "concrt", "vcomp", "mfc1", "vccorlib"];
+    const DIRECTX: [&str; 7] = ["d3dx9_", "d3dx10_", "d3dx11_", "xinput1_3", "x3daudio", "xaudio2_7", "d3dcompiler_4"];
+    let any_of = |starts: &[&str]| missing.iter().any(|d| starts.iter().any(|s| d.to_lowercase().starts_with(s)));
+    if any_of(&VISUAL_C) {
+        return "vcredist";
+    }
+    if any_of(&DIRECTX) { "dxruntime" } else { "" }
+}
+
 /// The DLLs a game's program can't find, when none of them came with its release (the release's files are
 /// known): the game makes them itself from the player's copy (rdr.dll, translated from the disc),
 /// so reinstalling won't bring them. Runtime families aren't counted (they're Windows' or the
@@ -134,7 +157,7 @@ pub fn made_by_game(missing: &[String], release_files: &[std::path::PathBuf]) ->
     }
     let came: std::collections::HashSet<String> = release_files.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_lowercase()).collect();
     let runtime = |d: &str| {
-        ["msvcp", "vcruntime", "concrt", "vcomp", "mfc1", "vccorlib", "d3dx", "xinput", "x3daudio", "xaudio", "d3dcompiler", "lib", "sdl", "vulkan", "api-ms-", "ucrtbase", "openal", "zlib"].iter().any(|p| d.starts_with(p))
+        !runtime_of(&[d.to_string()]).is_empty() || ["d3dx", "xinput", "x3daudio", "xaudio", "d3dcompiler", "lib", "sdl", "vulkan", "api-ms-", "ucrtbase", "openal", "zlib"].iter().any(|p| d.starts_with(p))
     };
     let made: Vec<String> = missing.iter().filter(|d| { let l = d.to_lowercase(); !came.contains(&l) && !runtime(&l) }).cloned().collect();
     // Only when that's all of them: otherwise something the release should have had is missing too.
@@ -165,6 +188,15 @@ mod tests {
         b.extend_from_slice(&(((v.2 as u32) << 16) | v.3 as u32).to_le_bytes());
         b.extend_from_slice(&[0u8; 32]);
         std::fs::write(path, b).unwrap();
+    }
+
+    #[test]
+    fn missing_files_of_a_runtime_name_it() {
+        let of = |names: &[&str]| runtime_of(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+        assert_eq!(of(&["MFC140u.dll"]), "vcredist");
+        assert_eq!(of(&["d3dx9_43.dll", "msvcp140.dll"]), "vcredist", "Visual C++ first");
+        assert_eq!(of(&["XINPUT1_3.dll"]), "dxruntime");
+        assert_eq!(of(&["SDL2.dll"]), "");
     }
 
     #[test]
