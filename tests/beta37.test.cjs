@@ -67,7 +67,7 @@ test('players show only when the catalog has them', () => {
 
 // ---- the Updates tab follows the badge's rule ----
 test('the Updates tab offers the same update as the badge', () => {
-  const c = vm.createContext(Object.assign(base(), { S: { jobs: {}, library: {}, running: new Set(), updInfo: { g: { offered: 'v2', checked: 'v2', builds: ['v3', 'v2', 'v1'] } } }, scanPill: () => "", haveFile: (g) => g, nextFile: () => ({}), invoke: async () => ({}) }));
+  const c = vm.createContext(Object.assign(base(), { updateOf: () => '', S: { jobs: {}, library: {}, running: new Set(), updInfo: { g: { offered: 'v2', checked: 'v2', builds: ['v3', 'v2', 'v1'] } } }, scanPill: () => "", haveFile: (g) => g, nextFile: () => ({}), invoke: async () => ({}) }));
   vm.runInContext(fn(app, 'relState'), c);
   const list = [{ tag_name: 'v3' }, { tag_name: 'v2' }, { tag_name: 'v1' }];
   const inst = { tag: 'v1' };

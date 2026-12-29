@@ -562,7 +562,7 @@
     const name = shownName(a);
     return `<button type="button" class="tv-card" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}">
       <span class="ph">${esc(name)}</span>${packFour(a, 960, 'hero') || (a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : '')}
-      ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : ''}
+      ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : updateOf(a.id) ? `<span class="tv-badge">${esc(t('Update'))}</span>` : ''}
       <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
   }
 
@@ -990,7 +990,7 @@
       case 'uninstalling': return null;
       case 'busy': return { label: t('Cancel the download'), sub: progLabel(S.jobs[id])[0], icon: 'stop', run: () => cancelDownload(id) };
       case 'paused': return { label: t('Resume'), sub: progLabel(S.paused[id])[1], icon: 'down', run: () => resumeDl(id) };
-      case 'update': return { label: t('Update now'), sub: S.updates[id] ? tf('{v} is out', { v: S.updates[id] }) : '', icon: 'refresh', run: () => updateGame(id).then(() => draw(true)) };
+      case 'update': return { label: t('Update now'), sub: updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : '', icon: 'refresh', run: () => updateGame(id).then(() => draw(true)) };
       case 'installed': {
         if (easyNotReady(id)) return { label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', run: () => tvSetup(id) };
         return { label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true, run: () => playGame(id), sub: updateBuildDue(id) ? t('Needs a new build after the update') : '' };
@@ -1025,7 +1025,7 @@
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
   // The line over a game's title: what's going on with it for you.
-  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || t('Most played'));
+  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : updateOf(a.id) ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || t('Most played'));
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a);
@@ -1157,7 +1157,7 @@
       const box = (a, k) => {
         const g = flowGeom(k - at), pic = a.cover ? esc(media(thumbOf(a.cover, 400))) : '';
         const art = packFour(a, 400) || (pic ? `<img src="${pic}" alt="" decoding="async">` : '');
-        const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
+        const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : updateOf(a.id) ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
         const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span>';
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
         return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${art}<span class="shade"></span>${badge}</span></span>${art && !lighter() ? `<span class="refl">${art}</span>` : ''}</span></div>`;
@@ -1177,7 +1177,7 @@
     const at = list.find((a) => a.id === TV.listId) || list[0];
     const rows = list.map((a) => {
       const g = S.library[a.id], pic = gridArt(a) || wideArt(a);
-      const badge = S.running.has(a.id) ? t('Playing') : S.updates[a.id] ? t('Update') : '';
+      const badge = S.running.has(a.id) ? t('Playing') : updateOf(a.id) ? t('Update') : '';
       return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
     }).join('');
     return `<div class="tv-lview"><div class="tv-list tv-lcol">${rows}</div><aside class="tv-lpane" id="tv-lpane" data-id="${esc(at.id)}">${listPane(at)}</aside></div>`;
@@ -2463,7 +2463,7 @@
     const play = gamePlaytime(a);
     const rows = [
       ...checks.map((r) => [r.k, okMark(r.v)]),
-      [esc(t('Version')), esc(g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : S.updates[parentId(id)] ? tf('{v} is out', { v: S.updates[parentId(id)] }) : (S.held || {})[parentId(id)] ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')],
+      [esc(t('Version')), esc(g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : updateOf(id) ? tf('{v} is out', { v: updateOf(id) }) : heldOf(id) ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')],
       ...(fileScan ? [[esc(t('Safety')), fileScan]] : []),
       // An installed game shows the recomp's own numbers too, like one that isn't installed yet.
       ...(g && !g.local ? [[t('Latest release'), date(a.released)], [t('Size'), a.size]].filter(([, v]) => v).map(([k, v]) => [esc(k), esc(v)]) : []),
@@ -2931,7 +2931,7 @@
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
         ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
         ...buildAgainItem(id),
-        ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? ((S.held || {})[id] ? tf('{v} is out', { v: S.held[id] }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
+        ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? (heldOf(id) ? tf('{v} is out', { v: heldOf(id) }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
         ...(twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
         { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
@@ -4728,7 +4728,7 @@
       case 'dl-update': sfx('select'); return updateGame(id).then(() => draw(true));
       case 'dl-update-all': sfx('select'); updateAllGames(); return draw(true);
       // An update by the name the page shows, as on the desktop: with no version, the install picks its own.
-      case 'install': sfx('select'); return (S.library[parentId(id)] && S.updates[parentId(id)] ? updateGame(id) : startInstall(id)).then(() => draw(true));
+      case 'install': sfx('select'); return (S.library[parentId(id)] && updateOf(id) ? updateGame(id) : startInstall(id)).then(() => draw(true));
       case 'page': return go('game', id);
       case 'player': if (window.achTV && window.achTV.isMine(id)) return go('achievements'); return go('player', id);
       case 'pv-report': sfx('open'); return reportPlayerTV(id);

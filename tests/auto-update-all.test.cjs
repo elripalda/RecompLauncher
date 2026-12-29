@@ -8,7 +8,7 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 const signSrc = [/^const aloneLine = .*$/m, /^const TS_ICON = .*$/m].map((re) => app.match(re)[0]).join('\n');
-const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m, /^const rebuildAll = .*$/m, /^const rebuildSkipped = .*$/m]
+const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m, /^const rebuildAll = .*$/m, /^const rebuildSkipped = .*$/m, /^const updateOf = .*$/m, /^const isHeld = .*$/m]
   .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'buildsAloneNote') + '\n' + signSrc + '\n' + fn(app, 'toggleAutoUpdate') + '\n' + fn(app, 'buildsAfterUpdate') + '\n' + fn(app, 'toggleRebuildAfterUpdate');
 
 function settingsContext(settings) {
@@ -25,6 +25,7 @@ function settingsContext(settings) {
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
+    parentId: (id) => id,
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => '';
@@ -42,7 +43,7 @@ function switchContext(settings, library) {
   c.calls = [];
   c.invoke = async (command, args) => { c.calls.push({ command, autoUpdate: args.autoUpdate }); return { ...library[args.id], auto_update: args.autoUpdate }; };
   c.saveUi = async (patch) => { c.calls.push({ ui: patch }); c.S.settings.ui = { ...(c.S.settings.ui || {}), ...patch }; };
-  c.toast = () => {}; c.render = () => {}; c.parentId = (id) => id;
+  c.toast = () => {}; c.render = () => {};
   c.fail = (error) => { throw error; };
   return c;
 }
@@ -202,7 +203,7 @@ function updateCheckContext(uninstalling, needs_files = []) {
   c.S.running = new Set(); c.S.jobs = {}; c.S.uninstalling = new Set(uninstalling);
   c.S.view = 'downloads'; c.updateCheckRevision = 0;
   c.invoke = async () => ({ updates: { a: 'v2', b: 'v2' }, needs_files });
-  c.parentId = (id) => id; c.holdUpdates = () => {}; c.badVersion = () => false; c.byId = () => ({});
+  c.holdUpdates = () => {}; c.badVersion = () => false; c.byId = () => ({});
   c.renderSide = () => {}; c.checkModUpdates = () => {}; c.render = () => {}; c.toast = () => {};
   c.updatingLine = () => ''; c.readyLine = () => '';
   c.started = [];

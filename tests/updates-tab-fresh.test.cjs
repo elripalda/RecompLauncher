@@ -27,7 +27,7 @@ function updatesTab() {
     cat: { apps: [listing('v0.1.11')] }, library: { [id]: { id, repo, tag: 'v0.1.11' } }, updates: {},
   };
   const c = vm.createContext({
-    S, t: (x) => x, md: (x) => x, date: (x) => x || '',
+    S, updateOf: (g) => S.updates[g], t: (x) => x, md: (x) => x, date: (x) => x || '',
     refreshGame: () => {}, showTab: () => {}, window: {}, CSS: { escape: String },
     document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     invoke: async (cmd) => {

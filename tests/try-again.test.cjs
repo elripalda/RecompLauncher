@@ -31,7 +31,7 @@ function downloads(state = {}, ask = 'D:/Default') {
     document: { body: { classList: { contains: () => false } } },
     t: (s) => s, esc: String, N_: (s) => s,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
-    parentId: (id) => id, subOf: () => null, gamesOf: () => [], hasGames: () => false, byId: (id) => ({ id, name: id }),
+    parentId: (id) => id, updateOf: (id) => S.updates[id], subOf: () => null, gamesOf: () => [], hasGames: () => false, byId: (id) => ({ id, name: id }),
     askSwitch: async () => true, badVersion: () => null, buildsAfterUpdate: () => false,
     loadLibs: async () => {}, refreshState: async () => {}, render() {}, modsFreeAgain() {}, pumpUpdates() {}, setTimeout() {},
     invoke: async (cmd, args) => { sent.push([cmd, args]); },

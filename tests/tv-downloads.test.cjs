@@ -16,7 +16,7 @@ const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CH
 
 function downloadsContext(launcherUpd, updatesItself = true) {
   const c = vm.createContext({
-    ...tvDownloadsParts, parentId: (id) => id.split('--')[0],
+    ...tvDownloadsParts, parentId: (id) => id.split('--')[0], updateOf: (id) => c.S.updates[id.split('--')[0]],
     S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, updatesItself, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',

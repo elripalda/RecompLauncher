@@ -22,6 +22,7 @@ const fromOlderList = { offered: null, checked: 'v0.1.12', builds: ['v0.1.11'] }
 function updatesTab(info) {
   const c = vm.createContext({
     S: { library: {}, rels: {}, updInfo: {}, jobs: {}, running: new Set(), view: 'game', arg: id, tab: 'updates' },
+    updateOf: () => '',
     t: (x) => x,
     esc: (x) => String(x),
     $$: () => [],

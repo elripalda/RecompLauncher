@@ -15,7 +15,7 @@ const REPORT = 'https://www.virustotal.com/gui/file/ba0b';
 function page(answer = () => null, library = {}) {
   const asked = [];
   const c = vm.createContext({
-    S: { library, updates: {} }, asked, t: (s) => s, esc: String, CSS: { escape: String }, window: {},
+    S: { library, updates: {} }, updateOf: (id) => c.S.updates[id], asked, t: (s) => s, esc: String, CSS: { escape: String }, window: {},
     document: { body: { classList: { contains: () => false } }, querySelectorAll: () => [] },
     storeTag: (a) => a.tag || '', byId: (id) => ({ id, tag: 'v1.7.0' }),
     invoke: async (cmd, args) => { asked.push(args); return answer(args); },

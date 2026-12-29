@@ -12,7 +12,7 @@ const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const tf = (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const rules = [line('modsAutoAll'), line('modsAutoSkipped'), fn(app, 'modsAuto'), fn(app, 'modsAutoSub')].join('\n');
+const rules = ['const parentId = (id) => id;', line('modsAutoAll'), line('modsAutoSkipped'), fn(app, 'modsAuto'), fn(app, 'modsAutoSub')].join('\n');
 const runner = [
   fn(app, 'modsBlocked'), fn(app, 'modsBusyHere'), line('modWorkStart'), line('modWorkEnd'),
   line('modAutoRuns'), line('modAutoTried'), line('autoModKey'), line('modNeedsPlayer'), app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0],
@@ -40,7 +40,7 @@ function autoRun(S = state(), install) {
   const modWork = {}, modBusy = {}, hooks = {};
   const answer = install || (async (cmd, args) => [{ full: args.full, name: args.full === 'A-Cool' ? 'Cool' : 'Lib', version: S.modUpd.g[args.full].version }]);
   const stubs = {
-    S, modWork, modBusy, modProg: {}, window: {}, t: (s) => s, tf, parentId: (id) => id, refreshGame: () => { did.redraws++; },
+    S, modWork, modBusy, modProg: {}, window: {}, t: (s) => s, tf, refreshGame: () => { did.redraws++; },
     loadMods: async () => {}, loadModUpdates: async (id) => { did.reloads++; if (hooks.onLoad) await hooks.onLoad(id); },
     tsInstall: async (id, full, update, ask) => { const args = { id, full, update, ask }; did.invoked.push(['tsInstall', args]); return answer('tsInstall', args); },
     gbFileOf: async (id, modId, fileId) => ({ d: { id: Number(modId) }, file: { id: fileId } }),
@@ -262,7 +262,7 @@ test('Big Picture: the switch is a row A presses, showing the game is on', () =>
 function tvPage(S) {
   const shared = ['modStore', 'modStoreChoices', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line('modNewer'), line('MOD_STORE_PLUGIN')).join('\n');
   const stubs = {
-    S, parentId: String, MI: { file: '', bin: '' }, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc, byId: () => ({ id: 'g', name: 'G' }),
+    S, MI: { file: '', bin: '' }, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc, byId: () => ({ id: 'g', name: 'G' }),
     loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, fmtN: String,
     storePlugin: () => true, storeName: String, storesUnchecked: () => [],
   };

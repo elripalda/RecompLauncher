@@ -581,7 +581,7 @@
   // (app.js scanPill, the desktop's own), as a plain label: rows here are pressed as a whole.
   // A game the player brought themselves has none. `installed`: the file they have, update or not.
   function scanOf(a, installed) {
-    const g = S.library[a.id], up = g && !installed && S.updates[a.id];
+    const g = S.library[a.id], up = g && !installed && updateOf(a.id);
     if (a.local || a.soon || a.pc_only || (g && g.local)) return '';
     const file = up ? nextFile(a.id, up, { update: true }) : g ? haveFile(g) : relFile(a);
     return scanPill(Object.assign(file, { plain: true }));

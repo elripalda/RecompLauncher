@@ -18,6 +18,7 @@ function context(extra) {
     tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]),
     esc: (x) => String(x),
     parentId: (id) => id,
+    updateOf: (id) => c.S.updates[id],
     window: {},
   }, extra));
   vm.runInContext(app.match(/^const relKey = .*$/m)[0].replace(/^const /, 'globalThis.'), c);
@@ -39,7 +40,7 @@ test('an update installs the version on offer by name', () => {
 test('automatic updates, Update All and the Update buttons all go through updateGame', () => {
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
   assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
-  assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\);/);
+  assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && updateOf\(id\) \? updateGame\(id\) : startInstall\(id\);/);
   assert.match(tv, /run: \(\) => updateGame\(id\)/);
 });
 

@@ -45,7 +45,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     setupModal: async (id) => { seen.opened.push(`setup ${id}`); }, updateBuildModal: async (id) => { seen.opened.push(`update ${id}`); }, missingModal: stub,
     modal: (html, onClick) => { seen.windows.push((x) => onClick({ dataset: { x } }, stub)); },
     askNewOpts: async () => false, updateBuildDue: () => false, forgetSetup: stub, loadSetup: async () => null, askProgram: stub,
-    parentId: (id) => id, subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
+    parentId: (id) => id, updateOf: () => '', subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
     COPY_LACKS: '', BUILD_GONE: '', SETUP_CHANGED: '', BUILD_CUT: '', NO_PYTHON: '',
     canSetUpAgain: () => false, isPackPage: () => false, isServer: () => false, easyNotReady: () => false, otherInstalled: () => [], withBuildLine: (a, size, x) => x,
     MORE: '', PLAY: '', glyph: stub, titleOf: stub, consoleHTML: stub, shownConsoles: () => [], gamePlaytime: () => null, fmtN: String, bannerWords: stub, btn: (key, act) => `btn:${act}`,
