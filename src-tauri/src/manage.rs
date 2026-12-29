@@ -390,6 +390,25 @@ pub fn list_backups(backups: &Path) -> Vec<Backup> {
     out
 }
 
+/// A save in the game's folder that putting this backup back would lose: it differs from the
+/// backup's, and `is_kept` finds no copy of it.
+pub fn lost_by_restore(zip_file: &Path, dir: &Path, is_kept: impl Fn(&Path) -> bool) -> Result<Option<PathBuf>, Error> {
+    let mut z = zip::ZipArchive::new(fs::File::open(zip_file)?).map_err(|e| Error::Msg(e.to_string()))?;
+    for i in 0..z.len() {
+        let mut e = z.by_index(i).map_err(|e| Error::Msg(e.to_string()))?;
+        let Some(file) = e.enclosed_name().map(|rel| dir.join(rel)) else { continue };
+        if !file.is_file() || is_kept(&file) {
+            continue;
+        }
+        let mut old = vec![];
+        io::copy(&mut e, &mut old)?;
+        if fs::read(&file)? != old {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
+}
+
 /// Put a backup's files back into the game's folder, over what's there.
 pub fn restore(zip_file: &Path, dir: &Path) -> Result<usize, Error> {
     let mut z = zip::ZipArchive::new(fs::File::open(zip_file)?).map_err(|e| Error::Msg(e.to_string()))?;
