@@ -3054,6 +3054,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Yüklü oyunlar Steam kitaplığınıza, bir RecompLauncher koleksiyonuna girer ve kaldırdığınızda oradan çıkar",
  "Keep Steam in Sync": "Steam'i eşitlenmiş tut",
  "Saves are up to date.": "Kayıtlar güncel.",
+ "Some save files couldn't be read.": "Bazı kayıt dosyaları okunamadı.",
  "Some save files couldn't be read. Try syncing again.": "Bazı kayıt dosyaları okunamadı. Yeniden eşitlemeyi deneyin.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam'de yüklü oyunlarınızın hepsi zaten var.",

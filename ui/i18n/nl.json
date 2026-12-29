@@ -3054,6 +3054,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Geïnstalleerde games komen in je Steam-bibliotheek, in een RecompLauncher-collectie, en verdwijnen weer als je ze verwijdert",
  "Keep Steam in Sync": "Steam gesynchroniseerd houden",
  "Saves are up to date.": "De opgeslagen games zijn bijgewerkt.",
+ "Some save files couldn't be read.": "Sommige opslagbestanden konden niet worden gelezen.",
  "Some save files couldn't be read. Try syncing again.": "Sommige opslagbestanden konden niet worden gelezen. Synchroniseer opnieuw.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam heeft al je geïnstalleerde games.",

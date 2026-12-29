@@ -3054,6 +3054,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "已安裝的遊戲會加入您 Steam 收藏庫中的 RecompLauncher 收藏，解除安裝後會被移除",
  "Keep Steam in Sync": "保持 Steam 同步",
  "Saves are up to date.": "存檔已是最新。",
+ "Some save files couldn't be read.": "部分存檔檔案無法讀取。",
  "Some save files couldn't be read. Try syncing again.": "部分存檔檔案無法讀取。請再同步一次。",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam 已經有您所有已安裝的遊戲。",

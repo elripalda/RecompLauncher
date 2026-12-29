@@ -3054,6 +3054,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Installierte Spiele kommen in deine Steam-Bibliothek, in eine RecompLauncher-Sammlung, und verschwinden wieder, wenn du sie deinstallierst",
  "Keep Steam in Sync": "Steam synchron halten",
  "Saves are up to date.": "Die Spielstände sind aktuell.",
+ "Some save files couldn't be read.": "Einige Spielstanddateien konnten nicht gelesen werden.",
  "Some save files couldn't be read. Try syncing again.": "Einige Spielstanddateien konnten nicht gelesen werden. Synchronisiere noch einmal.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam hat bereits alle deine installierten Spiele.",

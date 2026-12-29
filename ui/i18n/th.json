@@ -3054,6 +3054,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "เกมที่ติดตั้งแล้วจะเข้าไปอยู่ในคลัง Steam ของคุณ ในคอลเลกชัน RecompLauncher และจะออกไปเมื่อคุณถอนการติดตั้ง",
  "Keep Steam in Sync": "ซิงค์กับ Steam เสมอ",
  "Saves are up to date.": "เซฟเป็นปัจจุบันแล้ว",
+ "Some save files couldn't be read.": "อ่านไฟล์เซฟบางไฟล์ไม่ได้",
  "Some save files couldn't be read. Try syncing again.": "อ่านไฟล์เซฟบางไฟล์ไม่ได้ ลองซิงค์อีกครั้ง",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam มีเกมที่ติดตั้งไว้ของคุณครบแล้ว",

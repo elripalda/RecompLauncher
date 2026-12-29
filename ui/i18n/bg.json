@@ -2601,6 +2601,7 @@
  "Some of the old version's shortcuts couldn't be deleted.": "Някои преки пътища към старата версия не можаха да се изтрият.",
  "Some recomps keep saves and settings in your user folder ({folder}) and can't open it when its name has accents or letters outside English. If it closes right away, that may be why: tell its developer.": "Някои рекомпилации пазят записи и настройки в потребителската ти папка ({folder}) и не могат да я отворят, ако името ѝ съдържа букви с диакритични знаци или извън английската азбука. Ако играта се затваря веднага, това може да е причината. Уведоми разработчика.",
  "Some recomps need a processor from 2013 or later.": "Някои рекомпилации изискват процесор от 2013 г. или по-нов.",
+ "Some save files couldn't be read.": "Някои файлове със записи не можаха да се прочетат.",
  "Some save files couldn't be read. Try syncing again.": "Някои файлове със записи не можаха да се прочетат. Опитай да синхронизираш отново.",
  "Something Broke": "Възникна проблем",
  "Something Else": "Друго",
