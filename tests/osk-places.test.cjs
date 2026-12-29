@@ -112,7 +112,7 @@ test('a review with too few words stays open', async () => {
 const GAMES = [{ id: 'moon', name: 'Moon Temple' }, { id: 'ember', name: 'Ember Knight' }];
 function search(found = (q) => GAMES.filter((a) => a.name.toLowerCase().includes(q))) {
   const p = place(`const FOUND_MAX = 24;\n${inTv('tvSearch')}`, {
-    TV: { view: 'discover', dq: '' }, media: String, thumbOf: String, shownName: (a) => a.name, recompCount: (l) => l.length, tn: (n, one) => one,
+    TV: { on: true, view: 'discover', dq: '' }, media: String, thumbOf: String, shownName: (a) => a.name, recompCount: (l) => l.length, tn: (n, one) => one,
     discoverFound: (q) => ({ list: found(q), each: found(q) }),
   });
   return { ...p, TV: p.kb.context.TV };
@@ -125,13 +125,32 @@ test('Search leaves Catalog showing what was typed', async () => {
   assert.equal(p.TV.dq, 'moon');
 });
 
-test('Search closed with B leaves Catalog as it was', async () => {
+test('Search closed with B shows what was found too', async () => {
   const p = search();
   p.TV.dq = 'ember';
   await p.run('tvSearch()');
   p.type('moon');
   await p.press('b');
-  assert.equal(p.TV.dq, 'ember');
+  assert.equal(p.TV.dq, 'moon');
+});
+
+test('Search emptied and closed shows the whole Catalog', async () => {
+  const p = search();
+  p.TV.dq = 'ember';
+  await p.run('tvSearch()');
+  p.type('');
+  await p.press('b');
+  assert.equal(p.TV.dq, '');
+});
+
+test('Search left as Big Picture closes draws nothing', async () => {
+  const p = search();
+  await p.run('tvSearch()');
+  p.type('moon');
+  p.TV.on = false;
+  p.kb.osk.shut();
+  await settle();
+  assert.equal(p.TV.dq, '');
 });
 
 test('A on a game found opens its page', async () => {

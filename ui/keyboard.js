@@ -16,7 +16,7 @@
     en: US,
     es: ['ºª 1! 2" 3· 4$ 5% 6& 7/ 8( 9) 0= \'? ¡¿', 'q w e r t y u i o p \u0300\u0302 +* ç', 'a s d f g h j k l ñ \u0301\u0308', 'z x c v b n m ,; .: -_'],
     'es-419': ['|° 1! 2" 3# 4$ 5% 6& 7/ 8( 9) 0= \'? ¿¡', 'q w e r t y u i o p \u0301\u0308 +* }]', 'a s d f g h j k l ñ {[', 'z x c v b n m ,; .: -_'],
-    fr: ['²~ 1& 2é 3" 4\' 5( 6- 7è 8_ 9ç 0à )° =+', 'a z e r t y u i o p \u0302\u0308 $£ *µ', 'q s d f g h j k l m ù%', 'w x c v b n ,? .; /: !§'],
+    fr: ['²~ &1 é2 "3 \'4 (5 -6 è7 _8 ç9 à0 )° =+', 'a z e r t y u i o p \u0302\u0308 $£ *µ', 'q s d f g h j k l m ù%', 'w x c v b n ,? ;. :/ !§'],
     'fr-CA': ['/\\ 1! 2@ 3# 4$ 5% 6? 7& 8* 9( 0) -_ =+', 'q w e r t y u i o p \u0302\u0308 ç à', 'a s d f g h j k l ;: è', 'z x c v b n m ,\' ." é'],
     pt: ['\\| 1! 2" 3# 4$ 5% 6& 7/ 8( 9) 0= \'? «»', 'q w e r t y u i o p +* \u0301\u0300 \u0303\u0302', 'a s d f g h j k l ç ºª', 'z x c v b n m ,; .: -_'],
     'pt-BR': ['\'" 1! 2@ 3# 4$ 5% 6¨ 7& 8* 9( 0) -_ =+', 'q w e r t y u i o p \u0301\u0300 [{ ]}', 'a s d f g h j k l ç \u0303\u0302', 'z x c v b n m ,. ;: /?'],
@@ -97,7 +97,7 @@
   //   title, ask (the question under it), hint (an example, in the empty field), ok (the last key's name)
   //   start (the text there already), min, max, lines (keeps line breaks), secret (dots, for a key)
   //   about (what the text is about, a game's id: its draft isn't another game's)
-  //   stays (B resolves to the text too: it goes back to the field it came from)
+  //   stays (B resolves to the text too: a search, or a field it goes back to)
   //   latin (starts on Latin keys), more (HTML under the field)
   //   results(text) for a search: { say, list: [{ name, pic, run }] }, shown over the keys
   //   stage(), glyph(button), sfx(name), clip(), closed(): tv.js's own
@@ -328,6 +328,7 @@
   function press(b) {
     if (!O) return false;
     byKeys(false);
+    O.down = b;
     if (b === 'lt') { O.used = false; O.wasShift = O.shift; setShift('held'); }
     else if (['up', 'down', 'left', 'right'].includes(b)) { move(b); O.sfx('move'); }
     else if (b === 'a') { if (inHits()) openHit(O.at[1]); else run(O.rows[O.at[0]][O.at[1]]); }
@@ -335,8 +336,9 @@
     return true;
   }
   // X, LB or RB held down (pads.rs says so again and again): delete and the place in the text carry on.
+  // Only one pressed on the keyboard: a button held since before it opened does nothing.
   const REPEATS = ['x', 'lb', 'rb'];
-  const held = (b) => { if (O && REPEATS.includes(b)) run({ act: BUTTONS[b] }); };
+  const held = (b) => { if (O && O.down === b && REPEATS.includes(b)) run({ act: BUTTONS[b] }); };
   // LT let go. Held, it wrote capitals for as long as it was down; tapped, the next letter is one.
   function up(b) {
     if (!O || b !== 'lt' || O.shift !== 'held') return;

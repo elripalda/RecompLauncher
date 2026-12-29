@@ -123,6 +123,27 @@ test('X held carries on deleting, and Y held does nothing more', () => {
   assert.equal(kb.text, 'a');
 });
 
+test('X held since before the keyboard opened deletes nothing', () => {
+  const kb = keyboard();
+  kb.open({ start: 'abcd' });
+  kb.osk.held('x');
+  assert.equal(kb.text, 'abcd');
+});
+
+test('LT let go after the keyboard opened leaves small letters', () => {
+  const kb = keyboard();
+  kb.open();
+  kb.osk.up('lt');
+  press(kb, 'a');
+  assert.equal(kb.text, 'g');
+});
+
+test('French digits need Shift, its accented letters don\'t, as on a French keyboard', () => {
+  const [digits] = keyboard().osk.rowsFor({ lang: 'fr', ok: '' });
+  assert.equal(digits.filter((k) => !k.act).map((k) => k.c).join(''), '²&é"\'(-è_çà)=');
+  assert.equal(digits.slice(1, 11).map((k) => k.s).join(''), '1234567890');
+});
+
 test('delete takes a whole emoji', () => {
   const kb = keyboard();
   kb.open({ start: 'a🎮' });
@@ -344,12 +365,12 @@ test('Esc and up and down stay Big Picture\'s in a window\'s field', () => {
 // tv.js's whole answer to a key while the keyboard is up on Android, with a controller connected or not.
 function androidKey(key, { pad = true, twin = false } = {}) {
   const did = [];
-  const from = tv.indexOf('  const PADS_KEYS = '), at = tv.indexOf("  document.addEventListener('keydown', (e) => {\n    if (!TV.on) return;", from);
+  const from = tv.indexOf('  const PADS_KEYS = '), at = tv.indexOf("  document.addEventListener('keydown', (e) => {\n    const onPage", from);
   const consts = tv.slice(from, tv.indexOf('  // F11 switches', from));
   const handler = tv.slice(at, tv.indexOf('  }, true);', at) + 11);
-  const window = { osk: { key: () => { did.push('typed'); return true; } } };
+  const window = { osk: { isOpen: () => true, key: () => { did.push('typed'); return true; } } };
   const document = { addEventListener: (_, fn) => { document.key = fn; } };
-  const c = vm.createContext({ window, document, TV: { on: true }, android: () => true, padHere: () => pad, typesInField: () => false, keyTwin: () => twin, root: { classList: { add() {} } }, press: (b) => did.push(b) });
+  const c = vm.createContext({ window, document, TV: { on: true }, starting: () => false, pageKeys: new Set(), android: () => true, padHere: () => pad, typesInField: () => false, keyTwin: () => twin, root: { classList: { add() {} } }, press: (b) => did.push(b) });
   vm.runInContext(consts + handler, c);
   document.key({ key, preventDefault() {}, stopPropagation() {} });
   return did;

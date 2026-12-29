@@ -28,7 +28,6 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
     filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
-    erase: '<path d="M9 6h11v12H9l-5-6z"/><path d="m12 10 4 4m0-4-4 4"/>',
     wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 1-5-5L9 2l3 3-2 2-3-3L5.3 5.7"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/>',
     user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
@@ -1628,7 +1627,8 @@
   // Typing a few words (a link, a report's note): `ok` names the last key when it isn't Send, and the
   // other options are the keyboard's own. Resolves to the text, or to null when it was closed.
   window.tvType = typeOver;
-  // Catalog's search: the covers found show over the keys as the player types.
+  // Catalog's search: the covers found show over the keys as the player types. B is Done here (`stays`):
+  // Catalog shows what was found.
   const FOUND_MAX = 24;
   async function tvSearch() {
     const pic = (a) => (a.cover ? media(thumbOf(a.cover, 400)) : '');
@@ -1638,9 +1638,10 @@
       const say = !list.length ? t('Nothing matches. Try another search or clear the filters.') : tn(recompCount(each), '1 recomp', '{n} recomps');
       return { say, list: list.slice(0, FOUND_MAX).map((a) => ({ name: shownName(a), pic: pic(a), run: () => openGame(q, a.id) })) };
     };
-    const typed = await typeOver({ title: t('Search'), hint: t('Type a game\'s name'), start: TV.dq || '', max: 40, ok: t('Done'), latin: true, results });
-    if (typed == null || TV.view !== 'discover') return;
-    TV.dq = typed;
+    const typed = await typeOver({ title: t('Search'), hint: t('Type a game\'s name'), start: TV.dq || '', max: 40, ok: t('Done'), latin: true, stays: true, results });
+    // Not when a game found was opened, or Big Picture closed.
+    if (typed == null || !TV.on || TV.view !== 'discover') return;
+    TV.dq = typed.trim();
     TV.gridShown = {};
     TV.focusKey = 'g:@search';
     draw(true);
@@ -5392,6 +5393,8 @@
     if (!e.repeat && onPage) pageKeys.add(e.key);
     if (!e.repeat && !onPage) pageKeys.delete(e.key);
     if (!TV.on) return;
+    const stale = e.repeat && !pageKeys.has(e.key);
+    if (stale && window.osk.isOpen()) { e.preventDefault(); e.stopPropagation(); return; }
     if (!padsKey(e) && window.osk.key(e)) return;
     if (typesInField(e)) return;
     const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b', q: 'lb', e: 'rb', PageUp: 'lb', PageDown: 'rb', x: 'x', y: 'y', F10: 'menu' };
@@ -5399,7 +5402,7 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.repeat && !pageKeys.has(e.key)) return;
+    if (stale) return;
     if (keyTwin(e, n)) return;
     root.classList.add('mouse-off');
     press(n);
