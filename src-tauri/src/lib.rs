@@ -8297,6 +8297,13 @@ struct SpareCopy {
     why: &'static str,
 }
 
+/// Whether `x` goes when `copy` does: the same path, or one inside it. A path that steps back up
+/// (..) can't be told by its names, so it counts: a wrong no would send a file to the trash.
+fn may_hold(copy: &Path, x: &Path) -> bool {
+    let steps_up = |p: &Path| p.components().any(|c| c == std::path::Component::ParentDir);
+    library::same_path(copy, x) || library::inside(x, copy) || steps_up(copy) || steps_up(x)
+}
+
 /// Free Up Space: the player's copies of the game (Input::is_game_copy), when a new release can
 /// build it again without them. What else they picked, like a key or a program, stays picked.
 /// Every release builds again, so only a game whose setup step keeps what it needs
@@ -8333,14 +8340,13 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     if files.is_empty() {
         return None;
     }
-    let overlaps = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
-    let ours = |x: &Path| files.iter().any(|f| overlaps(f, x));
+    let ours = |x: &Path| files.iter().any(|f| may_hold(f, x) || may_hold(x, f));
     if ours(&g.path) {
         return None;
     }
     // A key or a program picked from inside a copy's folder would go with it.
     let mut staying = p.inputs.iter().filter(|i| !i.is_game_copy()).filter_map(|i| inputs::picked(g, &i.id));
-    if staying.any(|x| files.iter().any(|f| x.starts_with(f))) {
+    if staying.any(|x| files.iter().any(|f| may_hold(f, &x))) {
         return None;
     }
     let used_elsewhere = others.iter().filter(|o| o.id != g.id).any(|o| o.setup_inputs.values().chain(o.unpacked_from.values()).chain(std::iter::once(&o.path)).any(|x| ours(x)));
@@ -21525,6 +21531,40 @@ mod beta54_tests {
     fn free_up_space_keeps_a_copy_folder_the_program_was_picked_from() {
         let (d, p, mut g) = built_from("inside", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
         g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_may_hold_itself_and_what_is_inside_it() {
+        let holds = |x: &str| may_hold(Path::new("/dumps/Hopper"), Path::new(x));
+        assert!(holds("/dumps/Hopper") && holds("/dumps/Hopper/") && holds("/dumps/Hopper/tools/rpcs3.exe"));
+        assert!(!holds("/dumps/Hopper 2/rpcs3.exe") && !holds("/dumps"));
+    }
+
+    #[test]
+    fn a_path_that_steps_back_up_counts_as_held() {
+        assert!(may_hold(Path::new("/dumps/Hopper"), Path::new("/dumps/other/../Hopper/rpcs3.exe")));
+    }
+
+    #[test]
+    fn free_up_space_keeps_a_copy_another_game_has_a_file_inside() {
+        let (d, p, mut g) = built_from("shared", &[COPY]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        let mut other = Installed { id: "skyracer".into(), path: d.join("games/skyracer"), ..Default::default() };
+        assert!(spare_copy(&g, &p, &[g.clone(), other.clone()]).is_some());
+        other.setup_inputs.insert("game".into(), d.join("mine/Hopper/skyracer.iso"));
+        assert_eq!(spare_copy(&g, &p, &[g.clone(), other]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Windows opens the same file whatever letter case its path is written in.
+    #[cfg(windows)]
+    #[test]
+    fn free_up_space_keeps_a_copy_folder_that_holds_the_program_in_another_letter_case() {
+        let (d, p, mut g) = built_from("case", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/HOPPER"));
         assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
         let _ = std::fs::remove_dir_all(&d);
     }
