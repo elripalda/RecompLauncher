@@ -1356,11 +1356,11 @@ mod connection_failure_tests {
 }
 
 #[cfg(test)]
-mod proxy_tests {
+pub(crate) mod proxy_tests {
     use super::*;
 
     /// The proxy is one setting for the whole program: tests that change it take turns.
-    pub(super) static SETTING: Mutex<()> = Mutex::new(());
+    pub(crate) static SETTING: Mutex<()> = Mutex::new(());
 
     #[test]
     fn the_proxy_setting_reads_and_rejects_clearly() {

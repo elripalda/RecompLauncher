@@ -12856,10 +12856,15 @@ fn settings_take_effect(st: &App, was: &Settings, now: &Settings) {
     }
 }
 
+/// Start with your PC is in two places, the system's startup list and the settings: whoever changes
+/// it takes a turn for both.
+static STARTUP_TURN: Mutex<()> = Mutex::new(());
+
 /// Settings → Start with your PC. The system's own startup list changes first, and the switch
 /// keeps what the system took: a Flatpak's desktop or a Mac can ask the player, who can say no.
 #[tauri::command(async)]
 fn set_start_at_login(st: State<'_, App>, on: bool) -> Res<bool> {
+    let _turn = STARTUP_TURN.lock().unwrap();
     let now = autostart::set(on, &st.dir).map_err(Error::Msg)?;
     let mut l = st.lib.lock().unwrap();
     l.settings.start_at_login = now;
@@ -13100,6 +13105,7 @@ const KEPT_BY_RESET: [&str; 30] = [
 ];
 
 fn settings_to_start(st: &App) -> Res<Settings> {
+    let _turn = STARTUP_TURN.lock().unwrap();
     // The system's own startup list changes first, as in set_start_at_login. One it won't change
     // keeps the switch on.
     let started = st.lib.lock().unwrap().settings.start_at_login;
@@ -13124,7 +13130,14 @@ fn settings_to_start(st: &App) -> Res<Settings> {
         ui: Value::Object(ui.collect()),
         ..Settings::default()
     };
-    st.save_held(&l)?;
+    if let Err(e) = st.save_held(&l) {
+        l.settings = was;
+        drop(l);
+        if started && !start_at_login {
+            let _ = autostart::set(true, &st.dir);
+        }
+        return Err(e.into());
+    }
     let now = l.settings.clone();
     drop(l);
     net::set_proxy(&now.proxy, &now.proxy_url, &now.proxy_user, &now.proxy_pass).map_err(Error::Msg)?;
@@ -19291,12 +19304,14 @@ mod tests {
         assert_eq!(n[0].1, "Athelas is out.");
     }
 
-    /// An App in a test folder whose settings are these.
-    fn app_with_settings(name: &str, settings: Settings) -> App {
+    /// An App in a test folder whose settings are these. Reset Settings changes the proxy, which is one
+    /// for the whole program, so these tests take turns with the others that do.
+    fn app_with_settings(name: &str, settings: Settings) -> (std::sync::MutexGuard<'static, ()>, App) {
+        let turn = net::proxy_tests::SETTING.lock().unwrap_or_else(|p| p.into_inner());
         let d = std::env::temp_dir().join(format!("rl-reset-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        app_in(&d, Library { settings, ..Default::default() })
+        (turn, app_in(&d, Library { settings, ..Default::default() }))
     }
 
     #[test]
@@ -19304,7 +19319,7 @@ mod tests {
         let games = json!({"saved": {"zelda": 1}, "favs": ["mario"], "names": {"mario": "Mine"}, "hidden": ["sonic"], "lang": "el"});
         let mut ui = games.clone();
         ui["theme"] = json!("light");
-        let app = app_with_settings("games", Settings { ui, ..Default::default() });
+        let (_turn, app) = app_with_settings("games", Settings { ui, ..Default::default() });
         assert_eq!(settings_to_start(&app).unwrap().ui, games);
         std::fs::remove_dir_all(&app.dir).unwrap();
     }
@@ -19312,14 +19327,24 @@ mod tests {
     #[test]
     fn reset_settings_keeps_what_the_player_said_about_one_game() {
         let own = json!({"abouts": {"zelda": "The one I play with my brother."}, "hold_updates": ["zelda"]});
-        let app = app_with_settings("own", Settings { ui: own.clone(), ..Default::default() });
+        let (_turn, app) = app_with_settings("own", Settings { ui: own.clone(), ..Default::default() });
         assert_eq!(settings_to_start(&app).unwrap().ui, own);
         std::fs::remove_dir_all(&app.dir).unwrap();
     }
 
     #[test]
+    fn reset_settings_that_cant_be_saved_changes_nothing() {
+        let (_turn, app) = app_with_settings("unsaved", Settings { pad_stick: false, ..Default::default() });
+        std::fs::remove_dir_all(&app.dir).unwrap();
+        std::fs::write(&app.dir, "a file where its folder was").unwrap();
+        assert!(settings_to_start(&app).is_err());
+        assert!(!app.lib.lock().unwrap().settings.pad_stick);
+        std::fs::remove_file(&app.dir).unwrap();
+    }
+
+    #[test]
     fn reset_settings_works_without_a_restart() {
-        let app = app_with_settings("now", Settings { pad_stick: false, proxy: "off".into(), ..Default::default() });
+        let (_turn, app) = app_with_settings("now", Settings { pad_stick: false, proxy: "off".into(), ..Default::default() });
         pads::STICK.store(false, Ordering::Relaxed);
         net::set_proxy("off", "", "", "").unwrap();
         settings_to_start(&app).unwrap();
