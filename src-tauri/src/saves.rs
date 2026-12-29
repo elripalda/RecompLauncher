@@ -376,7 +376,7 @@ pub struct Entry {
 }
 
 /// Every save file under a folder. Gives up (false) on a folder far too big to be a save place:
-/// more than WALK_MAX entries, or longer than WALK_SECS to look through (a slow or network drive).
+/// more than MAX_FILES files or WALK_MAX entries, or longer than WALK_SECS to look through (a slow or network drive).
 /// Links aren't followed, so a folder that links back into itself can't loop forever.
 fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<String>, budget: u64, secs: u64, strict: bool) -> bool {
     let start = std::time::Instant::now();
@@ -392,7 +392,7 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
                 continue;
             };
             if out.len() >= MAX_FILES {
-                return !strict;
+                return false;
             }
             seen += 1;
             if seen > WALK_MAX || total > budget || (seen % 256 == 0 && start.elapsed().as_secs() > secs) {
@@ -2667,6 +2667,19 @@ mod tests {
     #[test]
     fn a_save_with_a_colon_in_its_name_comes_back() {
         assert_eq!(copied_and_back("colon", "Save 12:30.sav"), (true, true));
+    }
+
+    #[test]
+    fn a_folder_with_too_many_files_is_left_out_not_cut_short() {
+        let d = tmp("too-many");
+        fs::create_dir_all(d.join("save")).unwrap();
+        for n in 0..=MAX_FILES {
+            fs::File::create(d.join(format!("save/{n}.sav"))).unwrap();
+        }
+        let s = vec![Spot { template: "{install}/save".into(), from: "developer" }];
+        let (entries, too_big) = look(&s, &game(&d));
+        assert_eq!((entries.len(), too_big), (0, vec![0]));
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
