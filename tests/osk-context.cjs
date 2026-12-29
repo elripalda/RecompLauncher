@@ -30,8 +30,8 @@ function textField() {
 }
 
 // The keyboard with a page just big enough for it: a field, and boxes that keep the HTML put in them.
-// `open(options)` opens it; `pick(what)` moves to a key by what it types (or its action) and presses A.
-function keyboard({ lang = 'en', clipboard = '' } = {}) {
+// `open(options)` opens it; `env` adds to what the page has (for tv.js's functions run in `context`).
+function keyboard({ lang = 'en', clipboard = '', env = {} } = {}) {
   let field = null;
   const boxes = {}, timers = new Map(), toasts = [], events = {}, went = [];
   let lit = null;
@@ -66,18 +66,19 @@ function keyboard({ lang = 'en', clipboard = '' } = {}) {
     querySelectorAll: every,
     remove() { this.gone = true; },
   });
-  const document = { documentElement: { lang }, createElement: () => element(), get activeElement() { return field; } };
+  const document = { documentElement: { lang }, createElement: () => { field = textField(); return element(); }, get activeElement() { return field; } };
   let n = 0;
+  const getComputedStyle = () => ({ direction: lang === 'ar' ? 'rtl' : 'ltr' });
   const context = vm.createContext({
-    window: {}, document, addEventListener: (name, fn) => { events[name] = fn; },
+    window: {}, document, getComputedStyle, addEventListener: (name, fn) => { events[name] = fn; },
     setTimeout: (fn) => { timers.set(++n, fn); return n; }, clearTimeout: (id) => timers.delete(id),
-    esc: String, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), toast: (s) => toasts.push(s),
+    esc: String, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), toast: (s) => toasts.push(s), ...env,
   });
   const osk = withKeyboard(context);
   const root = { append(el) { this.el = el; }, classList: { add() {}, remove() {} } };
   const own = { root, stage: () => null, glyph: () => '', sfx: () => {}, clip: async () => clipboard, closed: () => went.push('closed') };
-  const open = (o = {}) => { field = textField(); return osk.open({ title: 'Note', ...own, ...o }); };
-  return { osk, open, toasts, events, went, boxes, root, timers, get field() { return field; }, get text() { return field.value; } };
+  const open = (o = {}) => osk.open({ title: 'Note', ...own, ...o });
+  return { osk, open, context, own, toasts, events, went, boxes, root, timers, get field() { return field; }, get text() { return field.value; } };
 }
 
 module.exports = { withKeyboard, keyboard };

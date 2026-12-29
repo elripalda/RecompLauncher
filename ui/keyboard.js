@@ -171,7 +171,7 @@
   function keyHtml(k, y, x) {
     const label = k.act ? ` aria-label="${esc(k.label)}"` : '';
     const pressed = k.act === 'shift' || k.act === 'caps' ? ` aria-pressed="${isOn(k)}"` : '';
-    return `<button type="button" tabindex="-1" id="osk-${y}-${x}" class="osk-key${k.act ? ' act a-' + k.act : ''}${isOn(k) ? ' on' : ''}" style="flex:${k.w} 1 0" data-y="${y}" data-x="${x}"${label}${pressed}>${face(k)}</button>`;
+    return `<button type="button" tabindex="-1" id="osk-${y}-${x}" class="osk-key${k.act ? ' act a-' + k.act : ''}${k.act && k.label.length > 7 ? ' long' : ''}${isOn(k) ? ' on' : ''}" style="flex:${k.w} 1 0" data-y="${y}" data-x="${x}"${label}${pressed}>${face(k)}</button>`;
   }
   function drawKeys() {
     O.rows = rowsFor(O);
@@ -241,7 +241,9 @@
     f.setRangeText('', a - last, b, 'end');
     changed();
   }
-  function cursor(step) {
+  function cursor(arrow) {
+    // The arrow's own way on the screen: in Arabic text, left goes on.
+    const step = getComputedStyle(O.field).direction === 'rtl' ? -arrow : arrow;
     const f = O.field, a = f.selectionStart, b = f.selectionEnd;
     const to = a !== b ? (step < 0 ? a : b) : Math.max(0, Math.min(f.value.length, a + step));
     f.setSelectionRange(to, to);
@@ -269,7 +271,7 @@
   function lengthNote(text) {
     const need = O.min - text.trim().length;
     if (need > 0) return tf('{n} more letters', { n: need });
-    return O.max - text.length <= 50 && !O.results ? `${text.length} / ${O.max}` : '';
+    return O.max - text.length <= 50 && !O.results ? `\u2066${text.length} / ${O.max}\u2069` : ''; // left to right in Arabic too
   }
 
   // ---------- a search ----------

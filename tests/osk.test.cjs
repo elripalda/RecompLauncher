@@ -99,6 +99,13 @@ test('Y is a space, X deletes, LB and RB move in the text', () => {
   assert.equal(kb.text, 'a ');
 });
 
+test('LB moves left on the screen in Arabic text too', () => {
+  const kb = keyboard({ lang: 'ar' });
+  kb.open({ start: 'مرح' });
+  press(kb, 'rb', 'x');
+  assert.equal(kb.text, 'مح');
+});
+
 test('X held carries on deleting, and Y held does nothing more', () => {
   const kb = keyboard();
   kb.open({ start: 'abcd' });
@@ -260,11 +267,11 @@ const fieldLine = tv.match(/^ {2}const TEXT_FIELD = .*$/m)[0];
 
 function windowField(more = {}) {
   const events = [];
-  return { tagName: 'TEXTAREA', type: 'textarea', value: '', placeholder: '', maxLength: -1, isConnected: true, labels: [], getAttribute: () => null, dispatchEvent: (e) => events.push(e.type), focus() {}, events, ...more };
+  return { tagName: 'TEXTAREA', type: 'textarea', value: '', placeholder: '', maxLength: -1, isConnected: true, labels: [], getAttribute: () => null, closest: () => null, dispatchEvent: (e) => events.push(e.type), focus() {}, events, ...more };
 }
 function typeInto(field, answer) {
   const asked = [];
-  const c = vm.createContext({ t: (s) => s, Event: class { constructor(type) { this.type = type; } }, field, typeOver: async (o) => { asked.push(o); return answer; } });
+  const c = vm.createContext({ t: (s) => s, root: null, $: () => ({ textContent: 'Game closed unexpectedly' }), Event: class { constructor(type) { this.type = type; } }, field, typeOver: async (o) => { asked.push(o); return answer; } });
   return vm.runInContext(`${fn('typeInto')}\ntypeInto(field)`, c).then(() => asked[0]);
 }
 
@@ -274,6 +281,12 @@ test('what is typed for a window\'s field is put in it as if typed there', async
   assert.equal(asked.start, 'before');
   assert.equal(field.value, 'after');
   assert.deepEqual(field.events, ['input', 'change']);
+});
+
+test('a field with only an example in it is named by its window', async () => {
+  const asked = await typeInto(windowField({ placeholder: 'What were you doing?' }), '');
+  assert.equal(asked.title, 'Game closed unexpectedly');
+  assert.equal(asked.ask, 'What were you doing?');
 });
 
 test('B keeps what was typed in a window\'s field', async () => {

@@ -1604,6 +1604,8 @@ body.light .tv-osk{--tvdim:#5B6678;--tvsoft:#2E3A4D;--tvbg:#ECEEF2;--tvrgb:236,2
 .osk-key b{font-weight:600}
 .osk-key small{position:absolute;right:12px;top:7px;font-size:21px;line-height:1.2;font-weight:600;color:var(--tvsoft,#a9c1d4)}
 .tv-osk .osk-key.act{background:rgba(var(--tvinkrgb,244,248,252),.05);font-size:23px;font-weight:600}
+.tv-osk .osk-key.long{gap:7px;font-size:18px}
+.tv-osk.low .osk-key.long{font-size:16px}
 .osk-key .glyph{flex:none;width:36px;height:36px;color:var(--tvsoft,#c9d3e0)}
 .osk-key svg{flex:none}
 .tv-osk .osk-key.on{background:rgba(var(--tvinkrgb,244,248,252),.3)}

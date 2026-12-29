@@ -1612,9 +1612,11 @@
   // same keyboard, and put back in its field as if it was typed there. B leaves it in the field too.
   async function typeInto(field) {
     const lines = field.tagName === 'TEXTAREA';
-    const example = field.placeholder || '';
-    const name = field.getAttribute('aria-label') || (field.labels && field.labels[0] ? field.labels[0].innerText.trim() : '') || example || t('Note');
-    const said = example === name ? '' : example;
+    const said = field.placeholder || '';
+    const label = field.getAttribute('aria-label') || (field.labels && field.labels[0] ? field.labels[0].innerText.trim() : '');
+    // A field with only an example in it: what the window is about names it.
+    const heading = $('h2', field.closest('.scrim') || root);
+    const name = label || (heading ? heading.textContent.trim() : t('Note'));
     const text = await typeOver({ title: name, ask: lines ? said : '', hint: lines ? '' : said, start: field.value, max: field.maxLength > 0 ? field.maxLength : 2000, ok: t('Done'), lines, secret: field.type === 'password', latin: field.type === 'url', stays: true });
     if (text == null || !field.isConnected) return;
     field.value = text;
