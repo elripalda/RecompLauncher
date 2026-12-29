@@ -13,17 +13,17 @@ function fn(name) {
 
 // The Library page with one installed game and nothing else: no favorites, no copy to set up,
 // nothing saved for later. `updates` is what S.updates holds.
-function library(updates = {}) {
+function library(updates = {}, more = {}) {
   const game = { id: 'game', name: 'Game' };
   const S = { view: 'library', lq: '', lib: { filter: 'all', sort: 'played', origin: '' },
-    library: { game }, updates, settings: { ui: {} } };
-  const c = vm.createContext({ S,
+    library: { game }, updates, settings: { ui: {} }, jobs: {}, running: new Set(), uninstalling: new Set(), ...more };
+  const c = vm.createContext({ S, parentId: (id) => id,
     libFilterOk() {}, savedItems: () => [], libRecs: () => [game], libApp: (g) => g,
     gameCount: (list) => list.length, needsCopySetup: () => false, readyGames: () => [], favs: () => [],
     byId: () => null, libConsoles: () => [], originName: (o) => o, devOn: () => false, libraryGrid: () => '',
     libWide: () => false, libTile: () => 168, fmtNum: String, SEARCH: '', BRANCH_S: '', STAR: '',
     esc: String, t: (s) => s, tn: (n, one, many) => (n === 1 ? one : many), tf: (s, v) => s.replace('{n}', v.n) });
-  vm.runInContext(fn('pageLibrary'), c);
+  vm.runInContext(['settingUp', 'readyUpdates', 'updatesForAll', 'pageLibrary'].map(fn).join('\n'), c);
   return vm.runInContext('pageLibrary()', c);
 }
 
@@ -34,6 +34,13 @@ test('a Library with no filters still has its chip row, with only All in it', ()
   assert.ok(row, 'chip row');
   assert.equal(row.match(/data-act="libf"/g).length, 1);
   assert.match(row, /data-f="all">All <b>1<\/b>/);
+});
+
+test('Update All says how many games it starts: one that is downloading or running is left out', () => {
+  const ids = ['one', 'two', 'three', 'four'];
+  const all = Object.fromEntries(ids.map((id) => [id, { id }]));
+  const row = chips(library(Object.fromEntries(ids.map((id) => [id, 'v2'])), { library: all, jobs: { one: {} }, running: new Set(['two']) }));
+  assert.match(row, /Update All \(2\)/);
 });
 
 test('an update adds its Update ready chip next to All', () => {

@@ -117,6 +117,12 @@ test("Big Picture's Downloads leaves out a setup with no build step", () => {
   assert.doesNotMatch(html, /b:banjo/);
 });
 
+test('Update All is there only when two updates or more can start', () => {
+  const two = { library: { odyssey: { tag: 'v1' }, mine: { tag: 'v1' } }, updates: { odyssey: 'v2', mine: 'v2' } };
+  assert.match(desktopPage([], two.library, { updates: two.updates }), /data-act="update-all"/);
+  assert.doesNotMatch(desktopPage([], two.library, { updates: two.updates, running: new Set(['mine']) }), /data-act="update-all"/);
+});
+
 const CATALOG = {
   lostodyssey: { name: 'Lost Odyssey', repo: 'freefrank/LostOdysseyRecomp' },
   odyssey: { name: 'Odyssey Recomp', repo: 'aboood40091/odyssey' },
@@ -127,13 +133,13 @@ const CATALOG = {
 function desktopPage(hist, library, more = {}) {
   const c = vm.createContext({
     ...helpers,
-    S: { jobs: {}, paused: {}, recent: [], updates: {}, library, dlHist: hist, settings: { ui: {} }, launcherUpd: null, building: null, buildQ: [], setupJobs: {}, ...more },
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, paused: {}, recent: [], updates: {}, library, dlHist: hist, settings: { ui: {} }, launcherUpd: null, building: null, buildQ: [], setupJobs: {}, ...more },
     fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update && h.tag ? `[safe ${h.tag}]` : ''), wasFile: (h) => h, haveFile: (g) => ({ tag: g.tag }), nextFile: (id, tag, more) => ({ id, tag, ...more }), pic: () => '', thumbOf: String, N_: (s) => s,
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
   const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('pageDownloads');
+  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('settingUp') + topFn('readyUpdates') + topFn('updatesForAll') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
