@@ -48,6 +48,11 @@ fn cart_ext(ext: &str) -> bool {
     CART.contains(&ext) || SWITCH_DUMPS.contains(&ext)
 }
 
+/// The type (lower case) of any ROM or disc file the scan knows: the player's copy of a game.
+pub(crate) fn is_rom_type(ext: &str) -> bool {
+    N64.contains(&ext) || DISC.contains(&ext) || SHEET.contains(&ext) || WIIU.contains(&ext) || cart_ext(ext)
+}
+
 fn n64_header(p: &Path) -> Option<(String, String)> {
     let mut f = fs::File::open(p).ok()?;
     let mut h = [0u8; 64];

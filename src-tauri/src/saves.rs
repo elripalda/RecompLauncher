@@ -27,12 +27,14 @@ const MAX_FILES: usize = 20_000;
 /// Entries and seconds a save place may take to look through before it counts as too big.
 const WALK_MAX: usize = 250_000;
 const WALK_SECS: u64 = 20;
-/// Never in a save copy: game files, programs, archives, logs.
-const NOT_SAVES: [&str; 37] = [
-    ".iso", ".cue", ".chd", ".cso", ".gcm", ".rvz", ".wbfs", ".wad", ".nsp", ".xci", ".nup", ".xex", ".xbe", ".z64", ".n64", ".v64",
-    ".sfc", ".smc", ".gba", ".nds", ".3ds", ".elf", ".rpx", ".exe", ".dll", ".so", ".pdb", ".msi", ".zip", ".7z", ".rar", ".appimage",
+/// Never in a save copy, as well as every ROM and disc file (roms::is_rom_type): game files,
+/// programs, archives, logs.
+const NOT_SAVES: [&str; 20] = [
+    ".cso", ".wad", ".xex", ".xbe", ".elf", ".rpx", ".exe", ".dll", ".so", ".pdb", ".msi", ".zip", ".7z", ".rar", ".appimage",
     ".log", ".tmp", ".dmp", ".mp4", ".mkv",
 ];
+/// Amiga disks: ROM files too, but Amiga games write their saves on them.
+const DISKS_WITH_SAVES: [&str; 2] = ["adf", "hdf"];
 /// Folders that are never saves: a game's caches (`{data}/cache`) and temp folders, and the
 /// launcher's own work folders in a game's folder (its setup temp folder, the old release an update
 /// sets aside), which a save place around them would otherwise take in.
@@ -341,7 +343,9 @@ fn is_save_file(name: &str, size: u64) -> bool {
     if n.ends_with(".bin") && size > BIN_SAVE_MAX {
         return false;
     }
-    size <= MAX_FILE && !NOT_SAVES.iter().any(|e| n.ends_with(e))
+    let ext = n.rsplit_once('.').map_or("", |(_, ext)| ext);
+    let rom = crate::roms::is_rom_type(ext) && !DISKS_WITH_SAVES.contains(&ext);
+    size <= MAX_FILE && !rom && !NOT_SAVES.iter().any(|e| n.ends_with(e))
 }
 
 fn skip_dir(name: &str) -> bool {
@@ -2693,6 +2697,18 @@ mod tests {
     #[test]
     fn what_a_cut_off_restore_left_isnt_copied() {
         assert_eq!(copied_and_back("unfinished", "slot2.rl-part"), (false, false));
+    }
+
+    #[test]
+    fn no_rom_goes_into_a_save_copy() {
+        let roms = ["z64", "sfc", "nes", "gb", "gbc", "md", "gen", "gg", "sms", "cia", "nsp", "nsz", "xcz", "wua", "wux", "wia", "ciso", "gdi"];
+        let copied: Vec<&str> = roms.into_iter().filter(|ext| is_save_file(&format!("Game.{ext}"), 10)).collect();
+        assert!(copied.is_empty(), "{copied:?}");
+    }
+
+    #[test]
+    fn an_amiga_disk_with_saves_on_it_is_copied() {
+        assert!(is_save_file("Saves.adf", 901_120));
     }
 
     #[test]
