@@ -1657,7 +1657,7 @@
     const body = r === 'loading' || r === undefined ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>` : r ? `<div class="ph-md md">${md(r)}</div>` : `<p class="ph-mut" style="margin-top:12px;line-height:1.5">${esc(t('This project has no README to show.'))}</p>`;
     const gone = goneLine(a, repoHome(a.repo));
     const why = gone ? `<p class="ph-mut ph-why">${esc(gone)}</p>` : '';
-    sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="project" data-id="${esc(a.id)}"${gone ? ' disabled' : ''} style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>${why}`);
+    sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press${gone ? ' has-why' : ''}" data-close="1" data-act="project" data-id="${esc(a.id)}"${gone ? ' disabled' : ''} style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>${why}`);
   }
   // Catalog's Sort: the orders to pick from, the one in use ticked.
   function sortSheet() {
