@@ -23,6 +23,7 @@ async function crashWindow(code, secs, log, app_ = null) {
     troubleshootModal: (id, lastCode) => { shown = lastCode; },
     byId: () => app_, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
+    goneLine: () => '', reportUrl: () => '',
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
@@ -157,10 +158,10 @@ test('a help text that names a driver error isn\'t a driver reset', async () => 
   assert.ok(!w.html.includes(DRIVER));
 });
 
-test('a help text that names a driver error says it printed how it\'s used', async () => {
+test('a help text says it needs to be started with the game files', async () => {
   const w = await crashWindow(2, 0, helpText);
-  assert.ok(w.html.includes('It printed how it\'s used and stopped.'));
-  assert.ok(w.html.includes('data-x="pickexe"'));
+  assert.ok(w.html.includes('It needs to be started with your game files.'));
+  assert.ok(w.html.includes('data-x="opts"'));
 });
 
 // A slow first start (under Proton, say) prints the same help text later.
@@ -172,7 +173,7 @@ test('a help text that names a driver error 10 s in isn\'t a driver reset', asyn
 test('a lost Vulkan device 3 s after a usage line is a driver reset', async () => {
   const w = await crashWindow(1, 3, ['usage: game [--fullscreen]', 'VK_ERROR_DEVICE_LOST']);
   assert.ok(w.html.includes(DRIVER));
-  assert.ok(!w.html.includes('data-x="pickexe"'));
+  assert.ok(!w.html.includes('data-x="opts"'));
 });
 
 test('a GPU hang setting before running out of memory still says memory', async () => {

@@ -14,7 +14,7 @@ const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program')
 const APP = [
   ...['SU', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed'].map(line), UNSIGNED,
   ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
-    'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'closeSetup'].map(fn),
+    'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'closeSetup', 'setupRunOf'].map(fn),
 ].join('\n');
 
 const STOPPED = 'Its setup step stopped with code 3.';

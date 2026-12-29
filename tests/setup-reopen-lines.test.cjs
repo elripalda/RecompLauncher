@@ -13,7 +13,8 @@ const pick = (re) => app.match(re)[0];
 
 // The real setupModal, jobSteps, suLines and verifyLine, with the window's drawing left out.
 function reopen(job) {
-  const el = { classList: { contains: () => false }, addEventListener() {}, set innerHTML(v) {} };
+  const heard = {};
+  const el = { classList: { contains: () => false }, addEventListener: (name, f) => { heard[name] = f; }, set innerHTML(v) {} };
   const c = vm.createContext({
     S: { setupJobs: { 'poko-game': job }, setup: {}, library: {} },
     document: { body: { classList: { contains: () => false }, append() {} }, createElement: () => el },
@@ -29,14 +30,18 @@ function reopen(job) {
     suDraw() {},
     toast() {},
     $: () => null,
+    heard,
   });
   const src = [
     pick(/^const SU = \{[^\n]*/m),
     pick(/^function verifyLine\([^]*?^}/m),
+    read('ui/setup-steps.js').match(/^function stepsFromKept\([^]*?^}/m)[0],
     pick(/^function jobSteps\([^]*?^}/m),
     pick(/^async function setupModal\(id\) \{[^]*?^}/m),
+    pick(/^function setupWindow\(id\) \{[^]*?^}/m),
     pick(/^function setupWaits\([^]*?^}/m),
     pick(/^function suLines\(\) \{[^]*?^}/m),
+    pick(/^function setupRunOf\([^]*?^}/m),
   ].join('\n');
   vm.runInContext(`${src}\nthis.SU = SU; this.setupModal = setupModal; this.suLines = suLines;`, c);
   return c;
@@ -113,8 +118,8 @@ function reopenTv(job) {
   const tv = read('ui/tv.js');
   const c = reopen(job);
   Object.assign(c, { TV: {}, tsDraw() {}, sfx() {} });
-  const src = [tv.match(/^ {2}const TS = [^\n]*/m)[0], tv.match(/^ {2}async function tvSetup\(id\) \{[^]*?^ {2}}/m)[0]].join('\n');
-  vm.runInContext(`${src}\nthis.TS = TS; this.tvSetup = tvSetup;`, c);
+  const src = [tv.match(/^ {2}const TS = [^\n]*/m)[0], tv.match(/^ {2}async function tvSetup\(id\) \{[^]*?^ {2}}/m)[0], tv.match(/^ {2}function tsLines\(\) \{[^]*?^ {2}}/m)[0]].join('\n');
+  vm.runInContext(`${src}\nthis.TS = TS; this.tvSetup = tvSetup; this.tsLines = tsLines;`, c);
   return c;
 }
 
@@ -150,3 +155,55 @@ test('a game of several opened again while its recomp waits for another build sa
   await c.setupModal('poko-game--sub');
   assert.equal(c.suLines().sub.read, 'Waiting for the build before it');
 });
+
+// It fails, and Try Again goes back to the steps in that same window: their buttons work there too.
+test('opened again, then stopped: the steps\' buttons work', async () => {
+  const c = reopen(translating);
+  const pressed = [];
+  Object.assign(c, { ssDraw() {}, stepsAction: async (id, act, input) => { pressed.push([id, act, input]); } });
+  vm.runInContext([pick(/^async function suAct\([^]*?^}/m), pick(/^async function ssAct\([^]*?^}/m)].join('\n'), c);
+  const press = (dataset) => c.heard.click({ target: { closest: (sel) => (sel === `[data-${Object.keys(dataset)[0]}]` ? { dataset } : null) } });
+  await c.setupModal('poko-game');
+  c.SU.stage = 'error';
+  await press({ su: 'retry' });
+  await press({ ss: 'file', input: 'keys' });
+  assert.deepEqual(pressed, [['poko-game', 'file', 'keys']]);
+});
+
+// Which steps it has goes by the setup it's opened on, not by the one the window showed before: a
+// build from what the game kept has no copy to read or check, any other reads and checks its own.
+const builds = [
+  { what: 'a setup with a copy, after a build from what a game kept', job: translating, was: true, steps: 'read,verify,extras,setup' },
+  { what: 'a build from what it kept, after a setup with a copy', job: { id: 'poko-game', step: 'extras', extras: true }, was: false, steps: 'extras,setup' },
+  { what: 'a setup of named files with no main copy', job: { id: 'poko-game', step: 'read', extras: true }, inputs: [{ id: 'keys' }], was: true, steps: 'read,verify,extras,setup' },
+];
+for (const { what, job, inputs = [], was, steps } of builds) {
+  test(`opened again on ${what}: its own steps`, async () => {
+    const c = reopen(job);
+    c.S.setup['poko-game'] = { inputs };
+    c.SU.kept = was;
+    await c.setupModal('poko-game');
+    assert.equal(c.suLines().order.join(), steps);
+  });
+
+  test(`Big Picture opened again on ${what}: its own steps`, async () => {
+    const c = reopenTv(job);
+    c.S.setup['poko-game'] = { inputs };
+    c.TS.kept = was;
+    await c.tvSetup('poko-game');
+    assert.equal(c.tsLines().order.join(), steps);
+  });
+}
+
+// The page was loaded again meanwhile: the running setup is known at once, what the game asks for
+// only later. Its named files may be what the first steps read and check, so none is left out.
+for (const known of [undefined, 'loading']) {
+  test(`opened again before the game's files are known (${known}): every step is there`, async () => {
+    const job = { id: 'poko-game', step: 'read', extras: true }, desktop = reopen(job), tv = reopenTv(job);
+    for (const c of [desktop, tv]) c.S.setup['poko-game'] = known;
+    await desktop.setupModal('poko-game');
+    await tv.tvSetup('poko-game');
+    assert.equal(desktop.suLines().order.join(), 'read,verify,extras,setup');
+    assert.equal(tv.tsLines().order.join(), 'read,verify,extras,setup');
+  });
+}
