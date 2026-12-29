@@ -327,7 +327,15 @@ pub fn shared_refused(dir: &Path, home: Option<&Path>, steam: Option<&Path>) -> 
 pub(crate) const OVERRIDE_GAME_FOLDER: &str = "That's the game's own folder, or it holds programs. Pick the folder its saves are in.";
 pub(crate) const OVERRIDE_TOO_BIG: &str = "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.";
 
+/// What a file being put back is called until it's whole. One is left behind when that's cut off.
+const UNFINISHED: &str = "rl-part";
+
+fn is_unfinished(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, ext)| ext == UNFINISHED)
+}
+
 fn is_save_file(name: &str, size: u64) -> bool {
+    if is_unfinished(name) { return false; }
     let n = name.to_lowercase();
     if n.starts_with(".recomplauncher-input-") { return false; }
     if n.ends_with(".bin") && size > BIN_SAVE_MAX {
@@ -425,7 +433,7 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
                 }
                 total += m.len();
                 out.push((rel, p, m.len()));
-            } else if strict {
+            } else if strict && !is_unfinished(&name) {
                 return false;
             }
         }
@@ -1499,7 +1507,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
             fs::create_dir_all(d).map_err(|why| not_written(d, why))?;
         }
         if crate::inputs::excluded(g, &dest) { continue; }
-        let tmp = dest.with_extension("rl-part");
+        let tmp = dest.with_extension(UNFINISHED);
         let mut out = fs::File::create(&tmp).map_err(|why| not_written(&dest, why))?;
         io::copy(&mut e, &mut out).map_err(|why| not_written(&dest, why))?;
         // Closed before the rename: Windows won't rename a file that's still open.
@@ -2680,6 +2688,11 @@ mod tests {
         let (entries, too_big) = look(&s, &game(&d));
         assert_eq!((entries.len(), too_big), (0, vec![0]));
         fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn what_a_cut_off_restore_left_isnt_copied() {
+        assert_eq!(copied_and_back("unfinished", "slot2.rl-part"), (false, false));
     }
 
     #[test]
