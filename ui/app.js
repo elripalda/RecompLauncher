@@ -9482,6 +9482,19 @@ function confirmUninstall(id, picks = null) {
   // A link that opened it stays its only question while it's up (linkBusy).
   return s;
 }
+// How an uninstall went, on the desktop and in Big Picture. r: the core's answer; del: its folder
+// was to go too.
+function sayUninstalled(g, r, del) {
+  // Some files couldn't go (still in use by something): say where they are.
+  if (r.left) toast(tf('{name} is uninstalled, but a few of its files are still in use and stayed in {path}. Close whatever is using them (or restart), then delete that folder.', { name: g.name, path: r.path }), true);
+  else if (del && r.kept && r.saves_stuck) toast(tf('{name} is uninstalled, but its folder stayed: a copy of its saves couldn\'t be made first. It\'s in {path}.', { name: g.name, path: r.path }), true);
+  else if (del && r.kept && r.copy_stuck) toast(tf('{name} is uninstalled, but its folder stayed: your copy of the game is inside it and couldn\'t be moved out. It\'s in {path}.', { name: g.name, path: r.path }), true);
+  else toast(tf('{name} is uninstalled.', { name: g.name }));
+  if (del && r.kept && !r.saves_stuck && !r.copy_stuck) toast(tf('Its folder stays where it is: {path}', { path: r.path }));
+  // The player's own files that were inside its folder: said apart, whatever else happened.
+  if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
+  if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
+}
 // Uninstalls a game and says how it went: the desktop's Uninstall, and switching completely to
 // another version (finishSwitch). del: its folder goes; keep: a copy of its saves is made first.
 // -> the core's answer, or null when nothing was uninstalled (the error is said already).
@@ -9498,14 +9511,7 @@ async function uninstallNow(id, del, keep) {
   delete S.updates[id]; await refreshState();
   // A game no catalog knows has no page once it's gone.
   if (g.added_by && S.view === 'game' && S.arg === id) go('library'); else render(true);
-  // Some files couldn't go (still in use by something): say where they are.
-  if (r.left) toast(tf('{name} is uninstalled, but a few of its files are still in use and stayed in {path}. Close whatever is using them (or restart), then delete that folder.', { name: g.name, path: r.path }), true);
-  else if (del && r.kept && r.saves_stuck) toast(tf('{name} is uninstalled, but its folder stayed: a copy of its saves couldn\'t be made first. It\'s in {path}.', { name: g.name, path: r.path }), true);
-  else if (del && r.kept && r.copy_stuck) toast(tf('{name} is uninstalled, but its folder stayed: your copy of the game is inside it and couldn\'t be moved out. It\'s in {path}.', { name: g.name, path: r.path }), true);
-  else toast(tf('{name} is uninstalled.', { name: g.name }));
-  // The player's own files that were inside its folder: said apart, whatever else happened.
-  if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
-  if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
+  sayUninstalled(g, r, del);
   return r;
 }
 

@@ -116,7 +116,7 @@ function uninstalling(answer) {
       return answer;
     },
   });
-  vm.runInContext('async ' + fn(app, 'uninstallNow'), c);
+  vm.runInContext(fn(app, 'sayUninstalled') + '\nasync ' + fn(app, 'uninstallNow'), c);
   return c;
 }
 
@@ -164,8 +164,6 @@ test('Big Picture offers the same: delete keeping a copy, or delete the saves to
   assert.match(u, /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
   assert.match(u, /label: t\('Uninstall and delete its folder'\), sub: tf\('\{path\}\. A copy of its saves is kept first\.'/);
   assert.match(u, /label: t\('Delete its folder and its saves'\)[^\n]*run: run\(true, false\)/);
-  assert.match(u, /if \(r\.saves_kept\) toast\(/);
-  assert.match(u, /r\.saves_stuck/);
 });
 
 test('every new uninstall text is in every language', () => {

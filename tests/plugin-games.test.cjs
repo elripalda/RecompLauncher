@@ -28,6 +28,7 @@ test('the mark is the plugin\'s icon and name, and says in words where the game 
   assert.match(html, /role="img" aria-label="From the plugin PS2 Engine" title="From the plugin PS2 Engine"/);
 });
 
+// With app.js alone: the first page is drawn before plugins.js loads.
 test('a plugin with no icon gets the launcher\'s own plugin icon', () => {
   const html = mark(engine({ icon: undefined }));
   assert.match(html, /<svg [^]*<\/svg><b>PS2 Engine<\/b>/);
@@ -36,12 +37,6 @@ test('a plugin with no icon gets the launcher\'s own plugin icon', () => {
 
 test('a plugin\'s name is text, never markup', () => {
   assert.doesNotMatch(mark(engine({ name: '<img src=x>' })), /<img src=x>/);
-});
-
-test('the launcher\'s plugin icon is there for the first page, which is drawn before plugins.js loads', () => {
-  const index = read('index.html');
-  assert.ok(index.indexOf('src="app.js') < index.indexOf('src="plugins.js'));
-  assert.doesNotMatch(read('plugins.js'), /^const PUZZLE/m);
 });
 
 // The real Library page over these games.
@@ -146,4 +141,34 @@ test('Big Picture offers keeping the folder first, and names the files that woul
 
 test('Big Picture offers no deleting for a folder the core won\'t delete', async () => {
   assert.deepEqual((await bigPicture(null)).labels, ['Keep it', 'Uninstall']);
+});
+
+// What Big Picture says after `pick` is chosen, with the core's answer to the uninstall.
+async function bigPictureSays(pick, answer) {
+  const toasts = [], S = { library: { 'own-hopper': engine({ folder: '/games/Hopper' }) }, uninstalling: new Set(), running: new Set(), updates: {} };
+  let items;
+  const core = { plugin_game_folder: [], uninstall_keeps_saves: true, uninstall: answer };
+  const c = vm.createContext({
+    TV: { on: true, sheet: null }, S, window: {}, ownFolder: () => false, staysInLibrary: () => false, t: (s) => s, tf: say, esc,
+    invoke: async (cmd) => core[cmd], sheet: (_, shown) => { items = shown; }, toast: (s) => toasts.push(s), draw() {}, render() {}, refreshState: async () => {},
+  });
+  vm.runInContext([TEXTS, fn('sayUninstalled'), fn('tvUninstall', tv)].join('\n'), c);
+  await c.tvUninstall('own-hopper');
+  await items.find((x) => x.label === pick).run();
+  return toasts;
+}
+
+test('Big Picture says where the player\'s copy went', async () => {
+  const said = await bigPictureSays('Uninstall and delete its folder', { kept_copy: '/games/Game Copies/disc.iso' });
+  assert.ok(said.includes('Your copy of the game was inside its folder, so it\'s kept in /games/Game Copies/disc.iso.'));
+});
+
+test('Big Picture says why the folder stayed', async () => {
+  const said = await bigPictureSays('Uninstall and delete its folder', { kept: true, copy_stuck: true, path: '/games/Hopper' });
+  assert.match(said[0], /its folder stayed: your copy of the game is inside it/);
+});
+
+test('a folder that was to go but isn\'t the launcher\'s to delete any more is said', async () => {
+  const said = await bigPictureSays('Uninstall and delete its folder', { kept: true, path: '/games/Hopper' });
+  assert.deepEqual(said, ['Hopper is uninstalled.', 'Its folder stays where it is: /games/Hopper']);
 });

@@ -3061,10 +3061,7 @@
       if (TV.sizes && TV.sizes.sizes) delete TV.sizes.sizes[id];
       await refreshState();
       render(true);
-      if (r.left) toast(tf('{name} is uninstalled, but a few of its files are still in use and stayed in {path}. Close whatever is using them (or restart), then delete that folder.', { name: g.name, path: r.path }), true);
-      else if (del && r.kept && r.saves_stuck) toast(tf('{name} is uninstalled, but its folder stayed: a copy of its saves couldn\'t be made first. It\'s in {path}.', { name: g.name, path: r.path }), true);
-      else toast(tf('{name} is uninstalled.', { name: g.name }));
-      if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
+      sayUninstalled(g, r, del);
       draw(true);
     };
     const picks = await folderPicks(g);
