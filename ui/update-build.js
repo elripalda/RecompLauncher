@@ -69,7 +69,11 @@ function quietBuild(id) {
     run.first = setTimeout(() => { run.waited = true; if (run.builds) quietShow(id); }, QUIET_FOR);
     // Counted from when the core took it. Small ones are over by then.
     const goesOn = () => QUIET.get(id) === run;
-    const started = () => { if (goesOn()) run.last = setTimeout(() => quietShow(id), QUIET_AT_MOST); };
+    const started = () => {
+      if (!goesOn()) return;
+      if (run.asked) return quietShow(id);
+      run.last = setTimeout(() => quietShow(id), QUIET_AT_MOST);
+    };
     // Refused before it started (its copy is gone, the game is still open): said as any error is,
     // unless the player cancelled it meanwhile.
     const refused = (e) => { if (goesOn()) quietShow(id, { step: 'error', text: String((e && e.message) || e), bad_copy: !!(e && e.bad_copy) }); };
@@ -93,6 +97,14 @@ function quietEnd(id) {
   clearTimeout(run.last);
   QUIET.delete(id);
   return run;
+}
+
+// The player opened the game's setup (Change, Setup Options) meanwhile: it's this run's own window they
+// get, which starts the game at the end. Not before the core took it: it may still refuse.
+function quietAsked(id) {
+  const run = QUIET.get(id);
+  run.asked = true;
+  if (run.last) quietShow(id);
 }
 
 // Set up, and the player saw no window: the game starts once its new status is in.

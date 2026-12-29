@@ -143,6 +143,52 @@ for (const bigPicture of [false, true]) {
     });
   }
 
+  // Change pressed while the step runs with no window.
+  const changed = async (x) => {
+    const w = open(x);
+    await w.play();
+    await w.prints(0.01, 'Checking your disc image');
+    await w.change();
+    assert.equal(w.isOpen(), true);
+    return w;
+  };
+  // The game started once, its window is gone, and the core heard of one window, opened and closed.
+  const startedFromIt = (w) => {
+    assert.deepEqual([w.count('play'), w.builds(), w.count('setup_cancel')], [1, 1, 0]);
+    assert.deepEqual([w.isOpen(), w.windows, w.toasts], [false, 1, []]);
+    assert.deepEqual([w.count('setup_begin'), w.count('setup_end')], [1, 1]);
+  };
+
+  test(`${where}: the setup opened meanwhile and left open, the game starts at the end`, async () => {
+    const w = await changed();
+    await w.wait(9000);
+    assert.deepEqual([w.isOpen(), w.toasts], [true, []]);
+    await w.prints(1, 'Already built');
+    await w.ends();
+    startedFromIt(w);
+  });
+
+  test(`${where}: the setup opened meanwhile and the step soon over, the window goes and the game starts`, async () => {
+    const w = await changed();
+    await w.prints(1, 'Already built');
+    await w.ends();
+    startedFromIt(w);
+    await w.wait(9000);
+    startedFromIt(w);
+  });
+
+  test(`${where}: the setup opened before the core refused the build, it says why`, async () => {
+    let answer;
+    const w = open({ refuses: 'There isn\'t enough free space.', answersAfter: new Promise((done) => { answer = done; }) });
+    await w.play();
+    await w.change();
+    answer();
+    await w.settle();
+    assert.equal(w.stage(), 'error');
+    assert.match(w.html, /enough free space/);
+    assert.deepEqual([w.windows, w.started(), w.opened], [1, false, []]);
+  });
+
   test(`${where}: sent to the background it goes on, and Play brings the same build back`, async () => {
     const w = open();
     await w.play();

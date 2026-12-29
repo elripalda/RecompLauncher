@@ -20,14 +20,16 @@ const APP = [
   app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0],
   ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailShort', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
     'jobSteps', 'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'suBackground', 'closeSetup', 'cancelSetup', 'setupRunOf', 'setupWaits', 'rereadSetup',
-    'askOpts', 'askNewOpts', 'updateNext', 'buildAgain', 'buildsNow', 'startNextBuild', 'status', 'playGame', 'playGame2'].map(fn),
+    'askOpts', 'askNewOpts', 'updateNext', 'buildAgain', 'buildsNow', 'startNextBuild', 'status', 'playGame', 'playGame2', 'setupWindow'].map(fn),
+  // Easy Setup itself is only noted (opened): this is the one a press of Change gets.
+  fn('setupModal').replace('function setupModal', 'function pressChange'),
   app.match(/^T\.event\.listen\('setup',[^]*?^}\);/m)[0],
 ].join('\n');
 const TV = [
   ...['  const TS = ', '  const TS_ORDER = '].map(tvLine),
-  ...['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsAgain'].map(tvFn),
+  ...['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsAgain', 'tvSetup'].map(tvFn),
   until(tv, '  window.tvUpdateRun = ', '  function tsDraw('),
-  ...["  T.event.listen('setup',", '  window.tvSetupShown = '].map(tvLine),
+  ...["  T.event.listen('setup',", '  window.tvSetup = ', '  window.tvSetupShown = '].map(tvLine),
 ].join('\n');
 
 // The game: updated since it was set up, with its copy where it was.
@@ -117,6 +119,8 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     small: () => classes.has('upd') && !classes.has('su'),
   });
   w.play = async () => { c.playGame(id); await settle(); };
+  // Change on the game's page, in its Manage tab or in Big Picture's settings.
+  w.change = async () => { c.pressChange(id); await settle(); };
   // Time goes by, and every timer set for then runs.
   w.wait = async (ms) => {
     const end = w.clock + ms;

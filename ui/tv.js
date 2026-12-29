@@ -3458,6 +3458,7 @@
   async function tvSetup(id) {
     id = setupRunOf(id);
     if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
+    if (QUIET.has(id)) return quietAsked(id);
     if (TS.id !== id) setupOpened(id);
     const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
     if (activeJob) {

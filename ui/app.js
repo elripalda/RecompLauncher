@@ -4663,6 +4663,7 @@ async function setupModal(id) {
     return;
   }
   if (SU.el && SU.stage === 'run' && SU.id !== id) return toast(t('Finish the setup that\'s running first.'));
+  if (QUIET.has(id)) return quietAsked(id);
   const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
   if (activeJob) {
     closeSetup(true);
