@@ -4455,5 +4455,11 @@
  "The report couldn't be sent right now.": "Зараз не вдалося надіслати звіт.",
  "The website didn't take the request. Try again later.": "Сайт не прийняв запит. Спробуй ще раз пізніше.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan не зміг запуститися з тим, що потрібно цій грі. Онови відеодрайвер NVIDIA, AMD чи Intel; на ноутбуці перевір, що використовується швидша відеокарта.",
- "Your graphics driver can't run it": "Твій відеодрайвер не може запустити гру"
+ "Your graphics driver can't run it": "Твій відеодрайвер не може запустити гру",
+ "Paste": "Вставити",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Ліворуч",
+ "Move Right": "Праворуч",
+ "Nothing to paste.": "Немає чого вставляти."
 }

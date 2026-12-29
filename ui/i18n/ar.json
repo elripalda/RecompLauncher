@@ -4455,5 +4455,11 @@
  "The report couldn't be sent right now.": "تعذّر إرسال البلاغ الآن.",
  "The website didn't take the request. Try again later.": "لم يقبل الموقع الطلب. حاول مرة أخرى لاحقًا.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "تعذّر بدء Vulkan بما تحتاج إليه هذه اللعبة. حدّث برنامج تشغيل الرسومات من NVIDIA أو AMD أو Intel؛ وعلى الحاسوب المحمول، تأكد من أنه يستخدم بطاقة الرسومات الأسرع.",
- "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها"
+ "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها",
+ "Paste": "لصق",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "تحريك إلى اليسار",
+ "Move Right": "تحريك إلى اليمين",
+ "Nothing to paste.": "لا يوجد شيء للصقه."
 }

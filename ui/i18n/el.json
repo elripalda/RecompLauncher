@@ -4208,5 +4208,11 @@
  "Your graphics driver can't run it": "Ο driver γραφικών σου δεν μπορεί να το τρέξει",
  "It couldn't be sent right now. Try again in a bit.": "Δεν μπόρεσε να σταλεί αυτή τη στιγμή. Δοκίμασε ξανά σε λίγο.",
  "Its setup step stopped answering: it printed nothing for an hour.": "Το βήμα ρύθμισης σταμάτησε να αποκρίνεται: δεν έγραψε τίποτα για μία ώρα.",
- "Screenshots come to Linux in a later build.": "Τα στιγμιότυπα οθόνης θα έρθουν στο Linux σε επόμενη έκδοση."
+ "Screenshots come to Linux in a later build.": "Τα στιγμιότυπα οθόνης θα έρθουν στο Linux σε επόμενη έκδοση.",
+ "Paste": "Επικόλληση",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Μετακίνηση αριστερά",
+ "Move Right": "Μετακίνηση δεξιά",
+ "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση."
 }

@@ -4455,5 +4455,11 @@
  "The report couldn't be sent right now.": "Chưa gửi được báo cáo lúc này.",
  "The website didn't take the request. Try again later.": "Trang web không chấp nhận yêu cầu. Hãy thử lại sau.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan không khởi động được với những gì trò chơi này cần. Hãy cập nhật driver đồ họa NVIDIA, AMD hoặc Intel; trên laptop, hãy chắc chắn máy dùng card đồ họa nhanh hơn.",
- "Your graphics driver can't run it": "Driver đồ họa của bạn không chạy được trò chơi"
+ "Your graphics driver can't run it": "Driver đồ họa của bạn không chạy được trò chơi",
+ "Paste": "Dán",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Sang trái",
+ "Move Right": "Sang phải",
+ "Nothing to paste.": "Không có gì để dán."
 }

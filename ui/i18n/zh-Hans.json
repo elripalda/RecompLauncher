@@ -4455,5 +4455,11 @@
  "The report couldn't be sent right now.": "暂时无法发送报告。",
  "The website didn't take the request. Try again later.": "网站没有接受这个请求。请稍后再试。",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan 无法以这款游戏所需的功能启动。请更新 NVIDIA、AMD 或 Intel 的显卡驱动；如果是笔记本电脑，请确认它使用的是更快的显卡。",
- "Your graphics driver can't run it": "你的显卡驱动无法运行它"
+ "Your graphics driver can't run it": "你的显卡驱动无法运行它",
+ "Paste": "粘贴",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "左移",
+ "Move Right": "右移",
+ "Nothing to paste.": "没有可粘贴的内容。"
 }
