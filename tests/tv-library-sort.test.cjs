@@ -1,5 +1,5 @@
 // Big Picture's Library comes in the order the player picked for the Library on the desktop (#271):
-// tv.js pageLibrary with app.js's own sorting.
+// tv.js pageLibrary with app.js's own sorting and measuring.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -60,4 +60,103 @@ test('See all on Home sorts the desktop\'s Library by last played for one visit,
 
 test('games saved for later still come after the installed ones', () => {
   assert.deepEqual(bigPicture('az').slice(3), ['bay', 'zed']);
+});
+
+// Sorted by size, with Big Picture's own draw() over a page that is only its text. `sizes`: what the
+// core answers, in bytes, once arrive() is called. `known`: the sizes from an earlier look.
+function sizedPage({ sizes = {}, known = null, view = 'library' } = {}) {
+  const library = Object.fromEntries(Object.entries(PLAYED).map(([id, g]) => [id, { id, path: '/games/' + id, ...g }]));
+  const asked = [], drawn = [], scrolled = [], answers = [];
+  const page = { html: '', on: null };
+  const el = (key) => ({ dataset: { key } });
+  const has = (key) => page.html.includes(`[${key}]`);
+  const c = vm.createContext({
+    S: { view: 'home', library, disk: known, lib: { sort: 'size' }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: 'size' } } },
+    TV: { on: true, booting: false, flying: false, view, scrollY: 0, sheet: null },
+    byId: (id) => GAMES[id], libApp: (g) => GAMES[g.id], libRecs: () => Object.values(library), parentId: (id) => id,
+    invoke: (cmd) => { asked.push(cmd); return new Promise((ok, no) => answers.push({ ok, no })); },
+    backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => list.map((a) => `[L:${a.id}]`).join(' '),
+    VIEWS: {}, pageHome: () => '[home]', GAMEVIEWS: [], root: {}, CSS: { escape: String }, performance: { now: () => 0 }, clearTimeout: () => {}, requestAnimationFrame: () => {},
+    document: { createElement: () => ({ append: () => {}, set innerHTML(html) { page.html = html.trim(); drawn.push(page.html); } }) },
+    stage: () => ({ replaceWith: () => {} }), $$: () => [], $: (q) => { const key = (q.match(/data-key="(L:\w+)"\]$/) || [])[1]; return key && has(key) ? el(key) : null; },
+    focused: () => page.on && el(page.on), focus: (e) => { page.on = e.dataset.key; }, setScroll: (y) => scrolled.push(y),
+    android: () => false, calm: () => true, entranceOf: () => '', libTone: () => null, sponsWatch: () => {},
+    ...Object.fromEntries(['expandLib', 'ambient', 'fit', 'fitAll', 'movePill', 'moveTabPill', 'setTone'].map((n) => [n, () => {}])),
+  });
+  c.window = c;
+  const appCode = [line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
+  const tvCode = [line(tv, 'installed'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), (tv.match(/^ *window\.tvMeasured = .*$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
+  vm.runInContext([...appCode, ...tvCode].join('\n'), c);
+  c.draw();
+  const settled = () => new Promise(setImmediate);
+  return {
+    c, page, asked, drawn, scrolled, order: () => page.html.replace(/\[L:(\w+)\]/g, '$1').split(' '),
+    arrive: () => { answers.shift().ok({ sizes }); return settled(); },
+    fail: () => { answers.shift().no(new Error('no')); return settled(); },
+  };
+}
+const SIZES = { wit: 5, ash: 1, mon: 9 };
+
+test('sorted by size with the sizes known, the biggest game comes first and the ones saved for later last', () => {
+  assert.deepEqual(sizedPage({ known: SIZES }).order(), ['mon', 'wit', 'ash', 'bay', 'zed']);
+});
+
+test('the page is there before the sizes are, and puts itself in order once when they arrive', async () => {
+  const p = sizedPage({ sizes: SIZES });
+  assert.deepEqual(p.asked, ['game_sizes']);
+  assert.deepEqual(p.order(), ['ash', 'mon', 'wit', 'bay', 'zed']);
+  await p.arrive();
+  assert.deepEqual(p.order(), ['mon', 'wit', 'ash', 'bay', 'zed']);
+  assert.equal(p.drawn.length, 2);
+  assert.equal(p.asked.length, 1);
+});
+
+test('the game the player is on and the scroll position stay when the sizes arrive', async () => {
+  const p = sizedPage({ sizes: SIZES });
+  p.page.on = 'L:wit';
+  p.c.TV.scrollY = 140;
+  await p.arrive();
+  assert.equal(p.order()[0], 'mon');
+  assert.equal(p.page.on, 'L:wit');
+  assert.deepEqual(p.scrolled, [140]);
+});
+
+test('a game whose size can\'t be read comes after the others, still before the ones saved for later', async () => {
+  const p = sizedPage({ sizes: { wit: 5, mon: 9 } });
+  await p.arrive();
+  assert.deepEqual(p.order(), ['mon', 'wit', 'ash', 'bay', 'zed']);
+});
+
+test('when nothing can be measured the page still has every game', async () => {
+  const p = sizedPage();
+  await p.fail();
+  assert.deepEqual(p.order(), ['ash', 'mon', 'wit', 'bay', 'zed']);
+});
+
+test('sizes that arrive on another page leave it alone, and the Library is in order on the way back', async () => {
+  const p = sizedPage({ sizes: SIZES });
+  p.c.TV.view = 'home';
+  p.c.draw();
+  await p.arrive();
+  assert.equal(p.drawn.length, 2);
+  assert.equal(p.page.html, '[home]');
+  p.c.TV.view = 'library';
+  p.c.draw();
+  assert.deepEqual(p.order(), ['mon', 'wit', 'ash', 'bay', 'zed']);
+  assert.equal(p.asked.length, 1);
+});
+
+test('sizes that arrive after Big Picture was left draw nothing in it', async () => {
+  const p = sizedPage({ sizes: SIZES });
+  p.c.TV.on = false;
+  await p.arrive();
+  assert.equal(p.drawn.length, 1);
+});
+
+test('sorted any other way nothing is measured', () => {
+  const p = sizedPage({ view: 'home' });
+  p.c.S.settings.ui.lib_sort = 'az';
+  p.c.TV.view = 'library';
+  p.c.draw();
+  assert.equal(p.asked.length, 0);
 });

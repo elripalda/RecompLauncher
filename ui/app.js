@@ -3175,6 +3175,7 @@ async function measureGames() {
   S.disk = sizes;
   MEASURE.busy = false;
   if (S.view === 'library') updateLibrary();
+  if (window.tvMeasured) window.tvMeasured();
 }
 // The most room first: a tile's versions together, a folder they share once. Those that can't be
 // measured (their drive isn't connected) and the ones not installed go last.
@@ -3199,7 +3200,9 @@ function sortByConsole(list) {
   return list.sort((x, y) => !cons.get(x) - !cons.get(y) || cons.get(x).localeCompare(cons.get(y)) || x.a.name.localeCompare(y.a.name));
 }
 // The Library in the order the player picked for it (Sort), on the desktop and in Big Picture.
-function sortLib(list, by = S.lib.sort) {
+// `all`: every installed version, where `list` has one tile for several of them (their sizes add up).
+function sortLib(list, by = S.lib.sort, all = list) {
+  if (by === 'size') return sortBySize(list, all);
   if (by === 'console') return sortByConsole(list);
   if (by === 'az') return list.sort((x, y) => x.a.name.localeCompare(y.a.name));
   // By the game each recomp is of (a recomp with its own name sorts under its game), then by the recomp's own name.
@@ -3223,8 +3226,8 @@ function libList() {
   if (S.lib.filter === 'fav') list = list.filter((x) => favs().includes(x.g.id));
   if (S.lib.origin) list = list.filter((x) => onConsole(x.a, S.lib.origin));
   if (q) list = list.filter((x) => sMatch([x.a.name, x.a.game].join(' '), q));
-  const byConsole = S.lib.sort === 'console';
-  sortLib(list, byConsole ? 'played' : S.lib.sort);
+  const byTile = ['console', 'size'].includes(S.lib.sort);
+  sortLib(list, byTile ? 'played' : S.lib.sort);
   // More than one version of a game installed: one tile, the one played last, with how many.
   const T = index().titles, seen = new Map(), out = [];
   for (const x of list) {
@@ -3235,9 +3238,9 @@ function libList() {
     const item = Object.assign({}, lead, { n: 1 });
     seen.set(k, item); out.push(item);
   }
-  if (S.lib.sort === 'size') return sortBySize(out, list);
   // Only now: the versions behind one tile can be for different consoles, and the tile names one.
-  return byConsole ? sortLib(out) : out;
+  // Their sizes count together.
+  return byTile ? sortLib(out, S.lib.sort, list) : out;
 }
 
 function pageLibrary() {

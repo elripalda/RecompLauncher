@@ -26,7 +26,7 @@ function library(games, sort = 'size') {
     index: () => ({ titles: new Map(games.filter((g) => g.title).map((g) => [g.title, {}])) }),
     savedItems: () => games.filter((g) => g.saved).map((g) => ({ g: { id: g.id }, a: ids.get(g.id), saved: true })),
     tile: (a, o) => { drawn.at(-1).push(`${a.name}: ${o.sub}`); return ''; },
-    invoke: async (cmd) => { asked.push(cmd); return { sizes }; },
+    invoke: async (cmd) => { asked.push(cmd); return { sizes }; }, window: {},
   });
   c.updateLibrary = () => { drawn.push([]); c.libraryGrid(); };
   vm.runInContext([line('SIZE_UNITS'), line('fmtB'), line('MEASURE'), fn('measureGames'), fn('sortBySize'), fn('sizeLine'), fn('libFilterOk'), fn('sortLib'), fn('libList'), fn('libraryGrid')].join('\n'), c);
