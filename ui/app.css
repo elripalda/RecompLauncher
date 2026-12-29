@@ -1366,6 +1366,10 @@ body.isl-on .set-nav{max-height:calc(100vh - 248px)}
 .set-group>.card{padding:6px 22px}
 .set-group>.card>.set-row:first-child{padding-top:16px}.set-group>.card>.set-row:last-child{padding-bottom:16px}
 .set-note{margin:16px 0 4px;color:var(--muted);font-size:14px}
+.set-row .k .set-note{margin:8px 0 0}
+/* A sign in front of a line, Big Picture's panel too: a second line of text stands under the text. */
+.sign-line{display:flex;gap:.5em}
+.sign-line svg{flex:none;width:1.2em;height:1.2em;margin-top:.15em;color:var(--warn)}
 .set-empty{margin:16px 0;color:var(--muted)}
 .set-foot{margin:4px 0 16px}
 .set-tip{margin:0;color:var(--dim);font-size:13.5px}
