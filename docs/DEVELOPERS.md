@@ -1635,10 +1635,11 @@ picked as in [`start`](#start): the first one made for the player's system.
 - **Every new release builds again.** When a player installs a new release of your game (or goes
   back to an older one), the step runs again before it plays: you have nothing to bump. The game's
   page keeps its Play button. The next Play says "Starting…" and runs your step (from what the step
-  kept, with `keeps_copy`, or from the player's files) without asking anything. When there's nothing to build, the game starts and the player saw
-  no window. When it's a real build, a window with its progress opens by itself, with Cancel and
-  Minimize, and the game starts when it's done. An option the update added (`prepare.options`) is
-  asked about first, and a step that fails opens the window with your reason.
+  kept, with `keeps_copy`, or from the player's files) without asking anything. When there's
+  nothing to build, the game starts and the player saw no window. When it's a real build, a window
+  with its progress opens by itself, with Cancel and Minimize, and the game starts when it's done.
+  An option the update added (`prepare.options`) is asked about first, and a step that fails opens
+  the window with your reason.
   How the launcher tells a check from a build: a check stays on one number, like
   `progress 0.01 Checking your copy`, and then says `progress 1 Already built`. Once your step has
   printed two different numbers between 0 and 1, it's building, and the window opens (never in the
