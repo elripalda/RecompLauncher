@@ -73,6 +73,7 @@ mod webkit_pads;
 mod repick;
 pub mod ghinfo;
 pub mod ping;
+pub mod plugin_games;
 pub mod plugins;
 pub mod push;
 pub mod prof;
@@ -1196,6 +1197,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         ours_file: None,
         unpacked: prev.as_ref().map(|p| p.unpacked).unwrap_or(false),
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
+        // A plugin's game is never installed from a release (`local`, refused above).
+        added_by: None,
         input_checks: prev.as_ref().map(|p| p.input_checks.clone()).unwrap_or_default(),
     };
     if prev.as_ref().is_some_and(|p| build_os(p) != os) {
@@ -2005,10 +2008,13 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         return Err(Error::Msg(format!("{} is still open. Close it, then uninstall it.", g.name)));
     }
     // A local build's folder is the developer's: it only leaves the Library. Unless the launcher
-    // unpacked the player's AppImage into it: that folder is the launcher's own.
-    let delete_files = delete_files && (!g.local || g.unpacked);
+    // unpacked the player's AppImage into it, or made it for a plugin's download: that folder is
+    // the launcher's own.
+    let asked = delete_files;
+    let delete_files = asked && (!g.local || g.unpacked || plugin_games::folder_is_ours(st, &g));
     let mut left: Vec<String> = vec![];
-    let mut kept = false;
+    // Asked to go, but it isn't the launcher's to delete (any more): the player is told it's still there.
+    let mut kept = asked && !delete_files && g.path.is_dir();
     let mut kept_copy: Option<PathBuf> = None;
     let mut copy_stuck = false;
     let mut saves_kept = false;
@@ -14762,6 +14768,7 @@ pub fn run() {
             plugins::plugin_store_set,
             plugins::plugin_library,
             plugins::plugin_add_folder,
+            plugin_games::plugin_game_folder,
             plugins::plugin_install_zip,
             plugins::plugin_game_files,
             locate_game,

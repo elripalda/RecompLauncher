@@ -571,6 +571,8 @@ body.light .tv-brand svg,body.light .tv-wm,body.light .tv-about-l svg,body.light
 .tv-runs.none b{font-size:19px;color:var(--tvsoft,#c9d3e0)}
 .tv-runs .rbar{height:12px}
 .tv-g-chips span{display:inline-flex;align-items:center;gap:8px}
+.tv-g-chips .plug-mark{max-width:520px}
+.tv-g-chips .plug-mark img,.tv-g-chips .plug-mark svg{width:24px;height:24px}
 .tv-dev-pic{width:26px;height:26px;border-radius:50%;object-fit:cover;margin-left:-8px}
 /* Who made it, right under "Based on": that line's bottom margin goes, the column's gap is enough */
 .tv-based + .tv-by{margin-top:-1em}
