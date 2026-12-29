@@ -33,8 +33,8 @@ const NOT_SAVES: [&str; 20] = [
     ".cso", ".wad", ".xex", ".xbe", ".elf", ".rpx", ".exe", ".dll", ".so", ".pdb", ".msi", ".zip", ".7z", ".rar", ".appimage",
     ".log", ".tmp", ".dmp", ".mp4", ".mkv",
 ];
-/// Amiga disks: ROM files too, but Amiga games write their saves on them.
-const DISKS_WITH_SAVES: [&str; 2] = ["adf", "hdf"];
+/// Amiga and Famicom disks: ROM files too, but their games write their saves on them.
+const DISKS_WITH_SAVES: [&str; 3] = ["adf", "hdf", "fds"];
 /// Folders that are never saves: a game's caches (`{data}/cache`) and temp folders, and the
 /// launcher's own work folders in a game's folder (its setup temp folder, the old release an update
 /// sets aside), which a save place around them would otherwise take in.
@@ -2707,8 +2707,9 @@ mod tests {
     }
 
     #[test]
-    fn an_amiga_disk_with_saves_on_it_is_copied() {
+    fn a_disk_with_saves_on_it_is_copied() {
         assert!(is_save_file("Saves.adf", 901_120));
+        assert!(is_save_file("Game.fds", 65_500));
     }
 
     #[test]
