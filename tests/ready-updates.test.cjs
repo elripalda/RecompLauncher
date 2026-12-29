@@ -32,6 +32,36 @@ test('a paused update is not counted as ready', () => {
   assert.deepEqual([...page({ paused: { pack: {} } }).readyUpdates()], []);
 });
 
+// The side bar's Downloads number after the page's own renderSide draws it.
+function sideBadge(more) {
+  const c = page({ view: 'home', settings: { ui: {} }, buildQ: [], ...more });
+  const els = {};
+  const el = () => ({ dataset: {}, style: {}, textContent: '', title: '', classList: { toggle() {} }, getAttribute: () => '', setAttribute() {} });
+  Object.assign(c, { window: {}, innerWidth: 1400, document: { body: el() }, $: (q) => (els[q] = els[q] || el()), $$: () => [],
+    applySide() {}, paintStarCta() {}, paintTheme() {}, paintMacZoom() {}, buildsNow: () => [], pins: () => [],
+    t: (s) => s, tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n) });
+  vm.runInContext(appFn('renderSide'), c);
+  c.renderSide();
+  return { text: String(els['#n-dl'].textContent), title: els['#n-dl'].title };
+}
+
 test('the side bar counts the updates that are ready', () => {
-  assert.match(app, /const nu = readyUpdates\(\)\.length;/);
+  assert.deepEqual(sideBadge(), { text: '1', title: '1 update ready' });
+});
+
+test('the side bar leaves a paused update out', () => {
+  assert.deepEqual(sideBadge({ paused: { pack: {} } }), { text: '', title: '' });
+});
+
+// The Library's Update ready filter, on, as libFilterOk leaves it.
+function filterKept(more) {
+  const c = page({ lib: { filter: 'update', origin: '' }, ...more });
+  vm.runInContext(appFn('libFilterOk'), c);
+  c.libFilterOk();
+  return c.S.lib.filter;
+}
+
+test('the Library goes back to All when its only update is paused', () => {
+  assert.equal(filterKept(), 'update');
+  assert.equal(filterKept({ paused: { pack: {} } }), 'all');
 });

@@ -43,6 +43,10 @@ test('Update All says how many games it starts: one that is downloading or runni
   assert.match(row, /Update All \(2\)/);
 });
 
+test('a paused update is not in the Update ready chip', () => {
+  assert.doesNotMatch(chips(library({ game: 'v2' }, { paused: { game: {} } })), /data-f="update"/);
+});
+
 test('an update adds its Update ready chip next to All', () => {
   const row = chips(library({ game: {} }));
   assert.match(row, /data-f="all">All <b>1<\/b>/);
