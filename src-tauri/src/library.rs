@@ -500,6 +500,11 @@ pub struct Settings {
     /// there while this is on is on the window's list `ui.mods_auto_skip`. Off by default.
     #[serde(default)]
     pub mods_auto_all: bool,
+    /// Settings → Build All Games Again After Updates: a new release that has to be built again builds
+    /// right after it downloads, like each game's own Build Again After Updates. A game turned off
+    /// there while this is on is on the window's list `ui.rebuild_after_update_skip`. Off by default.
+    #[serde(default)]
+    pub rebuild_after_update_all: bool,
     /// Settings → Plugins → Update Plugins Automatically: a plugin takes a new version from the signed
     /// list on its own, unless it asks to do more (get_plugins.rs). Off by default.
     #[serde(default)]
@@ -566,6 +571,7 @@ impl Default for Settings {
             auto_install: true,
             auto_update_all: false,
             mods_auto_all: false,
+            rebuild_after_update_all: false,
             plugins_auto: false,
         }
     }
@@ -929,8 +935,9 @@ impl Library {
     /// A game out of the Library: keep its pictures and play history.
     pub fn forget(&mut self, id: &str) -> Option<Installed> {
         let g = self.installed.remove(id)?;
-        // Installed again, its mods go by Settings again.
+        // Installed again, its mods and its builds go by Settings again.
         drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
+        drop_from_list(&mut self.settings.ui, "rebuild_after_update_skip", id);
         drop_switches(&mut self.settings.ui, id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
@@ -1393,6 +1400,20 @@ mod tests {
     }
 
     #[test]
+    fn build_all_games_again_after_updates_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().rebuild_after_update_all);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(!settings.rebuild_after_update_all);
+    }
+
+    #[test]
+    fn build_all_games_again_after_updates_turned_on_stays_on() {
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","rebuild_after_update_all":true}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(restored.rebuild_after_update_all);
+    }
+
+    #[test]
     fn update_plugins_automatically_is_off_by_default_and_for_settings_saved_before_it() {
         assert!(!super::Settings::default().plugins_auto);
         let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
@@ -1555,6 +1576,15 @@ mod tests {
         l.put("x", Installed { id: "x".into(), ..Default::default() });
         assert_eq!(l.installed["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
         assert!(l.arts.is_empty());
+    }
+
+    #[test]
+    fn an_uninstalled_game_leaves_the_list_of_games_that_build_on_play() {
+        let mut l = Library::default();
+        l.settings.ui = serde_json::json!({ "rebuild_after_update_skip": ["x", "y"] });
+        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
+        l.forget("x");
+        assert_eq!(l.settings.ui["rebuild_after_update_skip"], serde_json::json!(["y"]));
     }
 
     #[test]

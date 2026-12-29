@@ -112,17 +112,17 @@ test('Big Picture: Play says it in the menu, and builds on its own setup screen'
 });
 
 // Build Again After Updates in the window: the game's own setting, read for the recomp a game is in.
-const autoRow = (S) => new Function('S', 't', 'esc', 'parentId', `${line(app, 'buildsAfterUpdate')} ${fn(upd, 'updAutoRow')} return updAutoRow;`)(S, (s) => s, esc, (id) => (id === 'pack:g2' ? 'pack' : id));
+const autoRow = (S) => new Function('S', 't', 'esc', 'parentId', `${line(app, 'rebuildAll')} ${line(app, 'rebuildSkipped')} ${fn(app, 'buildsAfterUpdate')} ${fn(upd, 'updAutoRow')} return updAutoRow;`)(S, (s) => s, esc, (id) => (id === 'pack:g2' ? 'pack' : id));
 
 test('the window\'s Build Again After Updates switch shows only for a game whose releases are built again', () => {
-  assert.equal(autoRow({ library: { g: { rebuild_after_update: true } } })('g', { rebuilds: false }), '');
+  assert.equal(autoRow({ settings: {}, library: { g: { rebuild_after_update: true } } })('g', { rebuilds: false }), '');
 });
 
 test('the window\'s switch shows the setting of the recomp a game is in', () => {
-  const row = autoRow({ library: { pack: { rebuild_after_update: true } } })('pack:g2', { rebuilds: true });
+  const row = autoRow({ settings: {}, library: { pack: { rebuild_after_update: true } } })('pack:g2', { rebuilds: true });
   assert.match(row, /aria-checked="true"/);
   assert.match(row, /data-up="auto"/);
-  assert.match(autoRow({ library: { pack: {} } })('pack:g2', { rebuilds: true }), /aria-checked="false"/);
+  assert.match(autoRow({ settings: {}, library: { pack: {} } })('pack:g2', { rebuilds: true }), /aria-checked="false"/);
 });
 
 test('the window\'s switch flips the recomp\'s setting and draws the window again', () => {

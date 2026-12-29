@@ -11,6 +11,7 @@ const autoInstallSrc = app.match(/^const autoInstall = .*$/m)[0];
 // The Updates page also draws Update All Games Automatically.
 const autoUpdateAllSrc = app.match(/^const autoUpdateAll = .*$/m)[0];
 const modsAutoAllSrc = app.match(/^const modsAutoAll = .*$/m)[0];
+const rebuildAllSrc = app.match(/^const rebuildAll = .*$/m)[0];
 // The part of the download-finished handler that decides what opens next.
 const doneHandler = app.slice(app.indexOf("onInstall(({ payload: p })"), app.indexOf("T.event.listen('game'"));
 
@@ -31,7 +32,7 @@ function settingsContext(settings, setTab = 'updates') {
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => '';
-  vm.runInContext(autoInstallSrc + '\n' + autoUpdateAllSrc + '\n' + modsAutoAllSrc, c);
+  vm.runInContext(autoInstallSrc + '\n' + autoUpdateAllSrc + '\n' + modsAutoAllSrc + '\n' + rebuildAllSrc, c);
   return c;
 }
 

@@ -7,8 +7,8 @@ const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
-const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m]
-  .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'toggleAutoUpdate');
+const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m, /^const rebuildAll = .*$/m, /^const rebuildSkipped = .*$/m]
+  .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'toggleAutoUpdate') + '\n' + fn(app, 'buildsAfterUpdate') + '\n' + fn(app, 'toggleRebuildAfterUpdate');
 
 function settingsContext(settings) {
   const c = vm.createContext({ sponsAccountOff: () => false,
@@ -41,7 +41,7 @@ function switchContext(settings, library) {
   c.calls = [];
   c.invoke = async (command, args) => { c.calls.push({ command, autoUpdate: args.autoUpdate }); return { ...library[args.id], auto_update: args.autoUpdate }; };
   c.saveUi = async (patch) => { c.calls.push({ ui: patch }); c.S.settings.ui = { ...(c.S.settings.ui || {}), ...patch }; };
-  c.toast = () => {}; c.render = () => {};
+  c.toast = () => {}; c.render = () => {}; c.parentId = (id) => id;
   c.fail = (error) => { throw error; };
   return c;
 }
@@ -232,4 +232,115 @@ test('an update waiting its turn doesn\'t start for a game that\'s being uninsta
   const c = updateCheckContext(['a']);
   await c.updateGame('a');
   assert.deepEqual(plain(c.started), []);
+});
+
+// Build All Games Again After Updates: a library of games Easy Setup sets up, and what a game's
+// own switch saves.
+function buildContext(settings, library) {
+  const c = switchContext(settings, library);
+  c.S.easy = new Set(Object.keys(library));
+  c.invoke = async (command, args) => { c.calls.push({ command, rebuild: args.rebuildAfterUpdate }); return { ...library[args.id], rebuild_after_update: args.rebuildAfterUpdate }; };
+  return c;
+}
+
+test('Settings shows Build All Games Again After Updates, off until the player turns it on', () => {
+  const c = settingsContext({});
+  vm.runInContext(fn(app, 'pageSettings'), c);
+  assert.match(c.pageSettings(), /aria-checked="false" aria-label="Build All Games Again After Updates" data-act="toggle" data-k="rebuild_after_update_all"/);
+  c.S.settings.rebuild_after_update_all = true;
+  assert.match(c.pageSettings(), /aria-checked="true" aria-label="Build All Games Again After Updates"/);
+});
+
+test('Big Picture shows the same Build All Games Again After Updates switch', () => {
+  const c = settingsContext({ rebuild_after_update_all: true });
+  vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+  assert.match(c.pageSettings(), /data-toggle="rebuild_after_update_all" data-sw="1"><span class="k">Build All Games Again After Updates/);
+});
+
+test('with both build switches off, a game builds on Play', () => {
+  assert.equal(buildContext({}, { a: {} }).buildsAfterUpdate('a'), false);
+});
+
+test('a game builds after its update with only its own switch on', () => {
+  assert.equal(buildContext({}, { a: { rebuild_after_update: true } }).buildsAfterUpdate('a'), true);
+});
+
+test('every game builds after its update with the Settings switch on', () => {
+  assert.equal(buildContext({ rebuild_after_update_all: true }, { a: {} }).buildsAfterUpdate('a'), true);
+});
+
+test('a game turned off in its Manage tab builds on Play, even with the Settings switch on', () => {
+  const c = buildContext({ rebuild_after_update_all: true, ui: { rebuild_after_update_skip: ['a'] } }, { a: {} });
+  assert.equal(c.buildsAfterUpdate('a'), false);
+});
+
+test('the Settings switch leaves a game Easy Setup doesn\'t set up alone', () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: {} });
+  c.S.easy = new Set();
+  assert.equal(c.buildsAfterUpdate('a'), false);
+});
+
+test('with the Settings switch on, a game\'s own build switch goes on the skip list and off it again', async () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: {} });
+  await c.toggleRebuildAfterUpdate('a');
+  assert.equal(c.buildsAfterUpdate('a'), false);
+  await c.toggleRebuildAfterUpdate('a');
+  assert.equal(c.buildsAfterUpdate('a'), true);
+  assert.deepEqual(plain(c.calls), [{ ui: { rebuild_after_update_skip: ['a'] } }, { ui: { rebuild_after_update_skip: [] } }]);
+});
+
+test('with the Settings switch on, turning off a game that had its own build switch on clears that too', async () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: { rebuild_after_update: true } });
+  await c.toggleRebuildAfterUpdate('a');
+  assert.equal(c.buildsAfterUpdate('a'), false);
+});
+
+test('with the Settings switch off, a game\'s own build switch saves only the game', async () => {
+  const c = buildContext({}, { a: {} });
+  await c.toggleRebuildAfterUpdate('a');
+  assert.deepEqual(plain(c.calls), [{ command: 'set_game_options', rebuild: true }]);
+});
+
+test('with the Settings switch on, the Manage tab shows the game\'s build switch on and says why', () => {
+  const html = manageUpdates({ rebuild_after_update_all: true }, { rebuilds: true });
+  assert.match(html, /On for every game in Settings\. Off here: this game builds when you press Play\./);
+  assert.match(html, /aria-checked="true" aria-label="Build Again After Updates" data-act="rebuild-up"/);
+});
+
+// Build Again After Updates in a game's Options in Big Picture, for one game that builds.
+function buildAgain(settings, rebuilds) {
+  const c = buildContext(settings, { a: {} });
+  c.S.setup = { a: { rebuilds } };
+  c.draw = () => {};
+  vm.runInContext(fn(tv, 'buildAgainItem', '  '), c);
+  return c;
+}
+
+test('Big Picture\'s game options have Build Again After Updates for a game that builds', () => {
+  const [item] = buildAgain({}, true).buildAgainItem('a');
+  assert.equal(item.label, 'Build Again After Updates');
+  assert.equal(item.sub, 'Builds in the background after an update');
+});
+
+test('Big Picture\'s game options leave it out for a game that never builds', () => {
+  assert.equal(buildAgain({}, false).buildAgainItem('a').length, 0);
+});
+
+test('Big Picture\'s game options turn it off for one game while Settings has it on', async () => {
+  const c = buildAgain({ rebuild_after_update_all: true }, true);
+  assert.equal(c.buildAgainItem('a')[0].label, 'Turn Off Building After Updates');
+  await c.buildAgainItem('a')[0].run();
+  assert.equal(c.buildAgainItem('a')[0].label, 'Build Again After Updates');
+});
+
+test('two games\' build switches turned off at once both stay off', async () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: { rebuild_after_update: true }, b: { rebuild_after_update: true } });
+  let saveA;
+  c.invoke = (command, args) => (args.id === 'a' ? new Promise((done) => { saveA = () => done({}); }) : Promise.resolve({}));
+  const first = c.toggleRebuildAfterUpdate('a');
+  await c.toggleRebuildAfterUpdate('b');
+  saveA();
+  await first;
+  assert.equal(c.buildsAfterUpdate('a'), false);
+  assert.equal(c.buildsAfterUpdate('b'), false);
 });

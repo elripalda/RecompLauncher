@@ -1975,6 +1975,7 @@
           ${sw('notify', t('Notifications'), t('RecompLauncher updates, developers you follow, games you saved'))}
           ${S.settings.notify ? sw('notify_owned', t('New Recomps for Your Games'), t('When a new recomp comes out for a game you own')) : ''}
           ${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
+          ${sw('rebuild_after_update_all', t('Build All Games Again After Updates'), t('When a new release has to be built again before it plays, it builds in the background right after the update downloads.'))}
           ${sw('mods_auto_all', t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'))}
           ${sw('backup_before_update', t('Back up saves before updates'), t('The newest five copies of each game\'s saves'))}
           ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}
@@ -2728,10 +2729,12 @@
     sfx('open');
     const builds = loadBuilds(id);
     const soon = new Promise((done) => setTimeout(done, 400));
+    // Opened from Home, the game's setup may not be read yet: it says whether its releases build.
+    const setup = S.easy.has(id) && S.library[id] && S.setup[id] === undefined ? loadSetup(id) : null;
     const at = [TV.view, TV.arg].join('@');
     // Back pressed in the meantime: no sheet over another page.
     const here = () => TV.on && !TV.sheet && [TV.view, TV.arg].join('@') === at;
-    return Promise.all([loadStartWith(id), Promise.race([builds, soon])]).then(() => {
+    return Promise.all([loadStartWith(id), Promise.race([builds, soon]), Promise.race([setup, soon])]).then(() => {
       if (!here()) return;
       gameSheet(id);
       builds.then(() => addChangeBuild(id));
@@ -2757,6 +2760,16 @@
     const { title, items, head } = gameSheetParts(id);
     sheet(title, items, 'tv-gsheet', head);
     TV.sheet.game = id;
+  }
+  // Build Again After Updates in a game's Options: the same switch, for the same games, as its
+  // Manage tab on the desktop. Like the automatic updates one, it's named after what pressing it does.
+  function buildAgainItem(id) {
+    if (!S.easy.has(id) || !(S.setup[id] || {}).rebuilds) return [];
+    const on = buildsAfterUpdate(id);
+    const label = on ? t('Turn Off Building After Updates') : t('Build Again After Updates');
+    const sub = on ? t('Builds when you press Play') : t('Builds in the background after an update');
+    const run = async () => { await toggleRebuildAfterUpdate(id); draw(true); };
+    return [{ label, sub, icon: 'refresh', run }];
   }
   function gameSheetParts(id) {
     const a = libAppOf(id), g = S.library[id];
@@ -2794,6 +2807,7 @@
         ...(window.tvBetaItem && window.tvBetaItem(id) ? [window.tvBetaItem(id)] : []),
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
         ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
+        ...buildAgainItem(id),
         ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? ((S.held || {})[id] ? tf('{v} is out', { v: S.held[id] }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
         ...(twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
