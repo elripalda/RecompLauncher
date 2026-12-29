@@ -418,3 +418,19 @@ fn the_news_shows_the_releases_of_the_project_a_game_moved_to() {
     let tags: Vec<&str> = news.iter().map(|n| n.tag.as_str()).collect();
     assert_eq!(tags, ["v2.3.2"]);
 }
+
+/// Wii U's common key, which only one format of the copy needs: Play leaves it out too.
+#[test]
+fn play_asks_for_no_shared_key_the_gone_copy_may_not_have_needed() {
+    let p: profile::Profile = serde_json::from_value(json!({
+        "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["wud"], "requires": ["key"] }] },
+            { "id": "key", "label": "Common key", "role": "key", "shared": "wiiu.common-key" }
+        ],
+        "start": { "program": ["game"] }
+    })).unwrap();
+    let dir = std::env::temp_dir().join(format!("rl-play-shared-key-{}", std::process::id()));
+    let g = Installed { path: dir.join("game"), ..Default::default() };
+    let now = play_profile(&p, &g, &dir).unwrap();
+    assert_eq!(inputs::resolve(&now, &g, &dir), Ok(BTreeMap::new()));
+}

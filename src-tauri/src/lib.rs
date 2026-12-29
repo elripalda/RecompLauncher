@@ -4576,8 +4576,7 @@ fn start_game_with_monitor_context(
             trail::note(format!("Play {id}: its build is already on this PC, no copy needed"));
         }
         // Built: the files it no longer reads may be gone (Free Up Space), and aren't placed.
-        let rows = inputs::rows(p, &g, &st.dir).map_err(Error::Msg)?;
-        let now = without_freed(p, &rows);
+        let now = play_profile(p, &g, &st.dir).map_err(Error::Msg)?;
         let mut staged = g.clone();
         inputs::stage(&now, &mut staged, &st.dir).map_err(Error::Msg)?;
         // DLSS wanted but not fetched yet (setup ran offline, or it was removed): fetched in the
@@ -8132,6 +8131,14 @@ fn without_freed(p: &profile::Profile, rows: &[inputs::Row]) -> profile::Profile
     now
 }
 
+/// The profile Play places a built game's files with: without the ones gone since, or that its copy,
+/// gone too, may never have needed.
+fn play_profile(p: &profile::Profile, g: &Installed, dir: &Path) -> Result<profile::Profile, String> {
+    let mut now = without_freed(p, &inputs::rows(p, g, dir)?);
+    inputs::leave_out_unasked(&mut now, p, g, dir)?;
+    Ok(now)
+}
+
 /// The files the player picks that aren't optional and have no file now.
 fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
     let has = |id: &str| rows.iter().any(|r| r.id == id && r.path.is_some());
@@ -8141,10 +8148,11 @@ fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
 /// Check the same inputs before an automatic update and when setup runs. Leaving out the
 /// original copy can change which other files are required, so resolve the remaining inputs last.
 fn setup_run_profile(p: &profile::Profile, g: &Installed, dir: &Path, from_kept: bool) -> Result<profile::Profile, String> {
-    let run = match p.main_input().filter(|_| from_kept) {
-        Some(m) => from_kept_run(p, g, &inputs::rows(p, g, dir)?, &m.id),
-        None => p.clone(),
-    };
+    let mut run = p.clone();
+    if let Some(m) = p.main_input().filter(|_| from_kept) {
+        run = from_kept_run(p, g, &inputs::rows(p, g, dir)?, &m.id);
+        inputs::leave_out_unasked(&mut run, p, g, dir)?;
+    }
     inputs::resolve(&run, g, dir)?;
     Ok(run)
 }
@@ -15677,6 +15685,62 @@ mod tests {
         let now = super::from_kept_run(&p, &g, &rows, "game");
         assert!(!now.skipped_inputs.contains(&"prod-keys".to_string()));
         assert_eq!(crate::inputs::resolve(&now, &g, &dir), Err("Choose prod.keys before continuing.".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A Switch game whose .xci needs prod.keys, and whose .nsp title.keys too. Its copy is gone and
+    /// prod.keys is still picked; title.keys never was.
+    fn switch_game_without_title_keys(test: &str) -> (profile::Profile, Installed, PathBuf) {
+        let p: profile::Profile = serde_json::from_value(json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Your game", "formats": [
+                    { "type": "file", "extensions": ["xci"], "requires": ["prod-keys"] },
+                    { "type": "file", "extensions": ["nsp"], "requires": ["prod-keys", "title-keys"] }
+                ] },
+                { "id": "prod-keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+                { "id": "title-keys", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+            ],
+            "prepare": { "program": ["build.sh"], "args": ["--game={input:game}", "--keys={input:prod-keys}", "--title={input:title-keys}"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] }
+        }))
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("rl-title-keys-{test}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("prod.keys"), b"keys").unwrap();
+        let mut g = Installed { path: dir.join("install"), ..Default::default() };
+        g.setup_inputs.insert("prod-keys".into(), dir.join("prod.keys"));
+        (p, g, dir)
+    }
+
+    /// The setup step's arguments for a build from what it kept, or what it asks for.
+    fn kept_run_args(p: &profile::Profile, g: &Installed, dir: &Path) -> Result<Vec<String>, String> {
+        let run = super::setup_run_profile(p, g, dir, true)?;
+        let files = crate::inputs::resolve(&run, g, dir)?;
+        Ok(crate::inputs::arguments(&run.prepare.unwrap().args, &files, false))
+    }
+
+    #[test]
+    fn a_rebuild_after_free_up_space_asks_for_no_key_the_copy_may_not_have_needed() {
+        let (p, mut g, dir) = switch_game_without_title_keys("freed");
+        g.freed_inputs.insert("game".into());
+        assert_eq!(kept_run_args(&p, &g, &dir), Ok(vec![format!("--keys={}", dir.join("prod.keys").display())]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_with_the_xci_deleted_asks_for_no_key_only_an_nsp_needs() {
+        let (p, mut g, dir) = switch_game_without_title_keys("xci");
+        g.setup_inputs.insert("game".into(), dir.join("gone.xci"));
+        assert_eq!(kept_run_args(&p, &g, &dir), Ok(vec![format!("--keys={}", dir.join("prod.keys").display())]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_with_the_nsp_deleted_still_asks_for_the_key_an_nsp_needs() {
+        let (p, mut g, dir) = switch_game_without_title_keys("nsp");
+        g.setup_inputs.insert("game".into(), dir.join("gone.nsp"));
+        assert_eq!(kept_run_args(&p, &g, &dir), Err("Choose title.keys before continuing.".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

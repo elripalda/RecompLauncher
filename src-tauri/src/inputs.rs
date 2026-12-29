@@ -501,16 +501,50 @@ fn goes_round(p: &Profile) -> bool {
 /// that always count, outward, so a file left picked in an input nothing asks for any more asks
 /// for nothing either. validate refuses cycles, so this ends.
 fn counted<'a>(p: &'a Profile, g: &Installed) -> BTreeSet<&'a str> {
+    counted_with(p, &|i| picked_formats(i, g))
+}
+
+/// The formats of an input its picked file is.
+fn picked_formats<'a>(i: &'a Input, g: &Installed) -> Vec<&'a Format> {
+    let Some(path) = selected(i, g) else { return vec![] };
+    i.formats.iter().filter(|f| matches(f, path)).collect()
+}
+
+/// counted, with what each input's file is given by `formats`.
+fn counted_with<'a>(p: &'a Profile, formats: &dyn Fn(&'a Input) -> Vec<&'a Format>) -> BTreeSet<&'a str> {
     let referenced: BTreeSet<&str> = p.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
     let mut counted: BTreeSet<&str> = p.inputs.iter().map(|i| i.id.as_str()).filter(|id| !referenced.contains(id)).collect();
     loop {
         let sources = p.inputs.iter().filter(|i| counted.contains(i.id.as_str()));
-        let picks = sources.filter_map(|i| selected(i, g).map(|path| (i, path)));
-        let asked: Vec<&str> = picks.flat_map(|(i, path)| i.formats.iter().filter(move |f| matches(f, path)).flat_map(|f| f.requires.iter().map(String::as_str))).collect();
+        let asked: Vec<&str> = sources.flat_map(|i| formats(i)).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
         let before = counted.len();
         counted.extend(asked);
         if counted.len() == before { return counted; }
     }
+}
+
+/// The inputs that count once the game's copy (`main`) is gone. Which ones it asked for went by its
+/// format, now told only by the name still picked, or not at all (Free Up Space forgets it): an
+/// input counts when every format the copy can have had asks for it.
+fn counted_without_copy<'a>(p: &'a Profile, g: &Installed, main: &'a Input) -> BTreeSet<&'a str> {
+    let name = g.setup_inputs.get(&main.id);
+    let named: Vec<&Format> = main.formats.iter().filter(|f| !f.extensions.is_empty() && name.is_some_and(|n| file_named(f, n))).collect();
+    let possible = if named.is_empty() { main.formats.iter().collect() } else { named };
+    let with = |copy: &'a Format| counted_with(p, &|i| if i.id == main.id { vec![copy] } else { picked_formats(i, g) });
+    possible.into_iter().map(with).reduce(|a, b| &a & &b).unwrap_or_default()
+}
+
+/// Takes out of `run`, the profile without the game's copy, the files that are missing and that the
+/// copy may never have asked for (title.keys, which only an .nsp needs). With the copy gone nothing
+/// names them in `requires` any more, so they'd be asked for as if every copy needed them. `p` is
+/// the whole profile. With the copy there, nothing is taken out.
+pub fn leave_out_unasked(run: &mut Profile, p: &Profile, g: &Installed, dir: &Path) -> Result<(), String> {
+    let Some(main) = p.main_input().filter(|_| main_path(p, g).is_none()) else { return Ok(()) };
+    let asked = counted_without_copy(p, g, main);
+    let missing = rows(run, g, dir)?.into_iter().filter(|r| r.path.is_none() && !r.runtime);
+    let unasked: Vec<String> = missing.map(|r| r.id).filter(|id| !asked.contains(id.as_str())).collect();
+    leave_out(run, &unasked);
+    Ok(())
 }
 
 pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> {
