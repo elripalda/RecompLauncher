@@ -66,6 +66,15 @@ test('with Steam open and Later picked, nothing is restarted', async () => {
   assert.deepEqual(calls, [false]);
 });
 
+test('while Steam is being synced already, Sync Now says so', async () => {
+  const c = context(true);
+  const said = [];
+  c.toast = (text) => said.push(text);
+  c.invoke = async () => 'busy';
+  await c.steamSync(false);
+  assert.deepEqual(said, ['Steam is being synced right now. Try again in a moment.']);
+});
+
 test('Remove from Steam shows with sync off, counting the launcher\'s games', () => {
   const c = context(false, { steam: true, ours: 4, launcher: false });
   const html = c.steamSyncGroup(c.group, c.row, c.sw);
