@@ -1263,11 +1263,8 @@ fn os_for(st: &App, entry: &Value, id: &str) -> &'static str {
     // the versions list, whatever the list says the recomp is for (it may not know about the
     // Linux build yet).
     if let Some(g) = l.installed.get(id) {
-        if g.proton {
-            return "windows";
-        }
-        if looks_linux(&g.asset) {
-            return "linux";
+        if g.proton || is_linux_build(g) {
+            return build_os(g);
         }
     }
     first_build_os(here, l.settings.proton, entry)
@@ -1296,10 +1293,10 @@ fn is_windows_build(g: &Installed) -> bool {
     crate::boot::windows_build(g.proton)
 }
 
-/// A release file that says it's for Linux (its name, or an AppImage).
-fn looks_linux(asset: &str) -> bool {
-    let n = asset.to_lowercase();
-    !n.is_empty() && (n.contains("linux") || n.ends_with(".appimage") || n.ends_with(".flatpak"))
+/// Whether an installed game is a Linux build: the program it starts isn't a Windows one, or its
+/// release file says so. A game brought in from a folder has no release file, only its program.
+fn is_linux_build(g: &Installed) -> bool {
+    g.exe.as_deref().is_some_and(|e| !proton::is_windows_program(e)) || assets::says_os(&g.asset, "linux")
 }
 
 /// A folder in `dir` (or `dir` itself), up to `depth` levels down, that has every one of `want`
@@ -19389,6 +19386,34 @@ mod tests {
         let installs = pick_build(&st, &entry, &rel, "game", None).unwrap();
         assert_eq!((installs.os, installs.asset.name.as_str()), ("windows", "Game-2.0.zip"));
         assert!(fits_update(&g, Some(&entry), &rel, os_for(&st, &entry, "game")));
+    }
+
+    /// The system an update goes by for `g`, with Proton on and a list that has the game for Windows only.
+    #[cfg(target_os = "linux")]
+    fn update_system(g: Installed) -> &'static str {
+        let mut lib = Library::default();
+        lib.settings.proton = true;
+        lib.installed.insert("game".into(), g);
+        let st = app_in(&std::env::temp_dir(), lib);
+        os_for(&st, &json!({ "id": "game", "systems": ["windows"] }), "game")
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_build_for_ubuntu_stays_a_linux_one_when_it_updates() {
+        assert_eq!(update_system(Installed { asset: "Game-ubuntu-x64.tar.gz".into(), ..Default::default() }), "linux");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_game_brought_in_from_a_folder_stays_a_linux_one_when_it_updates() {
+        assert_eq!(update_system(Installed { exe: Some("game.x86_64".into()), ..Default::default() }), "linux");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_game_brought_in_from_a_folder_updates_to_the_windows_build() {
+        assert_eq!(update_system(Installed { exe: Some("Game.exe".into()), ..Default::default() }), "windows");
     }
 
     #[test]
