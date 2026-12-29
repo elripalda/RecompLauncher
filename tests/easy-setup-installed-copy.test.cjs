@@ -54,8 +54,8 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {}, modsFreeAgain: () => {},
   });
   vm.runInContext(games, c);
-  vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupOpen'), 'let SUPPORT_READS = 0;',
-    ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'settingUp', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
+  vm.runInContext([line('autoInstall'), line('rebuildAll'), line('rebuildSkipped'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupOpen'), 'let SUPPORT_READS = 0;',
+    ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'settingUp', 'updateChainBusy', 'pumpUpdates', 'buildsAfterUpdate', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
     'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvMain, tvItem, installHandler].join('\n'), c);
   const run = (code) => vm.runInContext(code, c);
   await run('refreshState()');

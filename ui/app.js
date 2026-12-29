@@ -4101,11 +4101,12 @@ function manageUpdateRows(id, inst) {
   const what = inst.asset ? `${esc(inst.tag)} · ${esc(inst.asset)}${inst.size ? ' · ' + fmtB(inst.size) : ''} · ${esc(checked)}` : esc(inst.tag || t('Not known. Updating puts the newest one in its folder.'));
   const held = heldIds().has(id);
   const autoSub = autoUpdateAll() ? t('Settings → Updates turns this on for every game. Off here: this game waits for you.') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.');
+  const rebuildSub = rebuildAll() ? t('On for every game in Settings. Off here: this game builds when you press Play.') : t('A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.');
   const change = twoBuilds(id) ? `<button type="button" class="btn" data-act="build" data-id="${esc(id)}">${esc(t('Change Build…'))}</button>` : '';
   return [
     `<div class="set-row"><div class="k"><b>${esc(t('Installed version'))}</b><span>${what}</span></div>${change}</div>`,
     `<div class="set-row"><div class="k"><b>${esc(t('Update automatically'))}</b><span>${esc(autoSub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${autoUpdates(id)}" aria-label="${esc(t('Update automatically'))}" data-act="auto-up" data-id="${esc(id)}"></button></div>`,
-    ...(S.easy.has(id) && (S.setup[id] || {}).rebuilds ? [`<div class="set-row"><div class="k"><b>${esc(t('Build Again After Updates'))}</b><span>${esc(t('A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!inst.rebuild_after_update}" aria-label="${esc(t('Build Again After Updates'))}" data-act="rebuild-up" data-id="${esc(id)}"></button></div>`] : []),
+    ...(S.easy.has(id) && (S.setup[id] || {}).rebuilds ? [`<div class="set-row"><div class="k"><b>${esc(t('Build Again After Updates'))}</b><span>${esc(rebuildSub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${buildsAfterUpdate(id)}" aria-label="${esc(t('Build Again After Updates'))}" data-act="rebuild-up" data-id="${esc(id)}"></button></div>`] : []),
     `<div class="set-row"><div class="k"><b>${esc(t('Pause Updates'))}</b><span>${esc(t('It stays on the version it has until you turn this off.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${held}" aria-label="${esc(t('Pause Updates'))}" data-act="hold-up" data-id="${esc(id)}"></button></div>`,
     project,
   ];
@@ -5034,7 +5035,27 @@ S.building = null;
 S.updQ = [];
 S.updStarting = new Set();
 S.afterUpd = new Set();
-const buildsAfterUpdate = (id) => !!(S.library[parentId(id)] || {}).rebuild_after_update;
+// Settings → Build All Games Again After Updates, or the game's own switch: the same rules as
+// autoUpdates, with a skip list of its own (ui.rebuild_after_update_skip). Only a game Easy Setup
+// sets up is ever built, so Settings leaves the others' downloads as they were.
+const rebuildAll = () => !!S.settings.rebuild_after_update_all;
+// Both on for every game: an update nobody started can bring a long build with it. The line that says
+// so at the switch in Settings, the desktop's and Big Picture's, or nothing. It names the other of the
+// two: `atUpdates` is the line for the updates switch.
+function buildsAloneNote(atUpdates) {
+  if (!autoUpdateAll() || !rebuildAll()) return '';
+  if (atUpdates) return t('Build All Games Again After Updates is on too, so a big build can start by itself while you\'re doing something else.');
+  return t('Update All Games Automatically is on too, so a big build can start by itself while you\'re doing something else.');
+}
+// How that line is drawn, with the warning sign in front of it.
+const aloneLine = (text) => `<p class="set-note sign-line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TS_ICON.warn}</svg>${esc(text)}</p>`;
+const rebuildSkipped = () => new Set(((S.settings.ui || {}).rebuild_after_update_skip || []).filter((x) => typeof x === 'string'));
+function buildsAfterUpdate(id) {
+  const pid = parentId(id), g = S.library[pid];
+  if (!g) return false;
+  if (g.rebuild_after_update) return true;
+  return rebuildAll() && S.easy.has(pid) && !rebuildSkipped().has(pid);
+}
 // It's being set up, or one of its games is: the core turns its update down until that ends.
 function settingUp(id) {
   return Object.keys(S.setupJobs || {}).some((x) => parentId(x) === id);
@@ -5156,7 +5177,7 @@ async function startNextBuild() {
 // when the player next presses Play.
 async function afterUpdate(id, name) {
   toast(tf('{name} is updated.', { name }));
-  if (!(S.library[id] || {}).rebuild_after_update) return;
+  if (!buildsAfterUpdate(id)) return;
   // Still its turn while it's read: the next update's download waits for its build.
   S.afterUpd.add(id);
   try {
@@ -5187,9 +5208,20 @@ async function cancelSetup(id) {
   }
   nextInLine();
 }
+// The way toggleAutoUpdate works for updates.
 async function toggleRebuildAfterUpdate(id) {
-  const on = !(S.library[id] || {}).rebuild_after_update;
-  try { S.library[id] = await invoke('set_game_options', { id, args: null, autoUpdate: null, rebuildAfterUpdate: on }); } catch (err) { return fail(err); }
+  const g = S.library[id];
+  if (!g) return;
+  const on = !buildsAfterUpdate(id);
+  const all = rebuildAll();
+  const setOwn = on ? !all : !!g.rebuild_after_update;
+  try {
+    if (setOwn) S.library[id] = await invoke('set_game_options', { id, args: null, autoUpdate: null, rebuildAfterUpdate: on });
+    // The list is read only now: another game's switch may have changed it while this one saved.
+    const skip = rebuildSkipped();
+    if (on) skip.delete(id); else skip.add(id);
+    if (all) await saveUi({ rebuild_after_update_skip: [...skip] }, true);
+  } catch (err) { return fail(err); }
   render(true);
 }
 const SU_ORDER = ['read', 'verify', 'extras', 'setup', 'done'];
@@ -7207,7 +7239,7 @@ function pageSettings() {
   const libs = S.libs.length ? S.libs : [{ path: st.library_dir, default: true, games: Object.keys(S.library).length }];
   const pc = S.pc, ok = (v) => okMark(!!v);
   const nOwned = ownedGames().length;
-  const row = (b, s, ctl) => `<div class="set-row"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span></div>${ctl}</div>`;
+  const row = (b, s, ctl, note = '') => `<div class="set-row"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? aloneLine(note) : ''}</div>${ctl}</div>`;
   const group = (title, inner, extra = '') => `<section class="set-group"><div class="set-gh"><h3>${esc(title)}</h3>${extra}</div><div class="card">${inner}</div></section>`;
   // Keep downloaded files: with it on, Open goes to the kept zips, which sit in a hidden folder
   // players wouldn't find on their own. Each library keeps its own games' zips, so every library
@@ -7307,6 +7339,7 @@ function pageSettings() {
         + group(t('Game Updates'), row(t('Check for Game Updates'), t('Asks each installed game\'s GitHub for a newer release now.'), `<button type="button" class="btn sm" data-act="check-upd">${esc(t('Check now'))}</button>`)
           + row(t('Look for updates when the launcher opens'), t('Asks each installed game\'s GitHub for a newer release. Turn on Update automatically for a game in its Manage tab.'), sw('check_updates', st.check_updates, t('Look for updates')))
           + row(t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one, with your saves backed up first. To keep one game waiting for you, turn off Update automatically in its Manage tab.'), sw('auto_update_all', autoUpdateAll(), t('Update All Games Automatically')))
+          + row(t('Build All Games Again After Updates'), t('When a new release has to be built again before it plays, it builds in the background right after the update downloads. To keep one game waiting for Play, turn off Build Again After Updates in its Manage tab.'), sw('rebuild_after_update_all', rebuildAll(), t('Build All Games Again After Updates')), buildsAloneNote())
           + row(t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'), sw('mods_auto_all', modsAutoAll(), t('Update Every Game\'s Mods Automatically')))
           + row(t('Back up saves before updates'), t('Keeps the newest five copies of the saves in each game\'s folder.'), sw('backup_before_update', st.backup_before_update, t('Back up before updates')))
           + row(t('Auto-Install'), t('When an Easy Setup game finishes downloading, its setup opens right away. Off: it waits until you press Easy Setup on its page.'), sw('auto_install', autoInstall(), t('Auto-Install'))))

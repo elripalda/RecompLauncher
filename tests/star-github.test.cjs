@@ -143,7 +143,7 @@ test('Big Picture has Star on GitHub in Settings > About, reachable with the pad
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     homePinned: () => false, bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
-    monitorPicked: () => '', monitorName: () => '', touchHere: () => false, sfx: () => {},
+    monitorPicked: () => '', monitorName: () => '', buildsAloneNote: () => '', touchHere: () => false, sfx: () => {},
     starSheet: () => { opened++; },
   });
   c.window = c;
