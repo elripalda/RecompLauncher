@@ -5051,6 +5051,8 @@ function buildsAloneNote(atUpdates) {
   if (atUpdates) return t('Build All Games Again After Updates is on too, so a big build can start by itself while you\'re doing something else.');
   return t('Update All Games Automatically is on too, so a big build can start by itself while you\'re doing something else.');
 }
+// How that line is drawn, with the warning sign in front of it.
+const aloneLine = (text) => `<p class="set-note sign-line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TS_ICON.warn}</svg>${esc(text)}</p>`;
 const rebuildSkipped = () => new Set(((S.settings.ui || {}).rebuild_after_update_skip || []).filter((x) => typeof x === 'string'));
 function buildsAfterUpdate(id) {
   const pid = parentId(id), g = S.library[pid];
@@ -7203,7 +7205,7 @@ function pageSettings() {
   const libs = S.libs.length ? S.libs : [{ path: st.library_dir, default: true, games: Object.keys(S.library).length }];
   const pc = S.pc, ok = (v) => okMark(!!v);
   const nOwned = ownedGames().length;
-  const row = (b, s, ctl, note = '') => `<div class="set-row"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? `<p class="set-note">${esc(note)}</p>` : ''}</div>${ctl}</div>`;
+  const row = (b, s, ctl, note = '') => `<div class="set-row"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? aloneLine(note) : ''}</div>${ctl}</div>`;
   const group = (title, inner, extra = '') => `<section class="set-group"><div class="set-gh"><h3>${esc(title)}</h3>${extra}</div><div class="card">${inner}</div></section>`;
   // Keep downloaded files: with it on, Open goes to the kept zips, which sit in a hidden folder
   // players wouldn't find on their own. Each library keeps its own games' zips, so every library
