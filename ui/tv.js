@@ -1022,7 +1022,10 @@
       return part(covers(0, list.length));
     }
     const size = cols * 3, count = Math.ceil(list.length / size);
-    const shown = Math.min(count, Math.max(3, Math.ceil((TV.gridShown[sig] || 0) / size)));
+    // In another order now (the sizes arrived, say): as far as the game you're on, wherever it went.
+    const on = TV.backTo || TV.sheet?.prev;
+    const at = list.findIndex((a) => key + ':' + a.id === on);
+    const shown = Math.min(count, Math.max(3, Math.ceil((TV.gridShown[sig] || 0) / size), Math.floor(at / size) + 1));
     TV.gridShown[sig] = shown * size;
     const L = {
       sig, size, count, shown,
@@ -1030,8 +1033,7 @@
       part: (i) => part(L.covers(i)),
       games: (i) => [w, opts.min, opts.cls, ...list.slice(i * size, (i + 1) * size).map((a) => a.id)].join(' '),
     };
-    const at = list.findIndex((a) => key + ':' + a.id === TV.backTo);
-    const tall = (i) => at >= 0 && i !== Math.floor(at / size) && emptied.get(L.games(i));
+    const tall = (i) => TV.backTo && at >= 0 && i !== Math.floor(at / size) && emptied.get(L.games(i));
     const parts = Array.from({ length: shown }, (_, i) => (tall(i) ? part('', tall(i)) : L.part(i))).join('');
     const gid = 'z' + ++lazyN;
     LAZY.set(gid, L);
