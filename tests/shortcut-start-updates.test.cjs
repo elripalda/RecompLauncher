@@ -7,20 +7,22 @@ const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
-// The update check with one game that updates by itself and has a new release. `noWindow`: whether
-// a shortcut started the launcher only to play.
-function check(noWindow) {
+// The update check with games that update by themselves and each have a new release. `noWindow`:
+// whether a shortcut started the launcher only to play.
+function check(noWindow, ids = ['hopper'], setupJobs = {}) {
   const started = [];
+  const library = Object.fromEntries(ids.map((id) => [id, { repo: `Studio/${id}`, path: `C:/Games/${id}`, tag: 'v1' }]));
+  const releases = Object.fromEntries(ids.map((id) => [id, 'v2']));
   const S = {
-    library: { hopper: { repo: 'Studio/Hopper', path: 'C:/Games/Hopper', tag: 'v1' } }, noWindow,
+    library, noWindow, setupJobs,
     settings: { ui: {} }, running: new Set(), jobs: {}, paused: {}, dlArgs: {}, uninstalling: new Set(), view: 'library',
   };
   const c = vm.createContext({
-    S, updateCheckRevision: 0, window: {}, invoke: async () => ({ hopper: 'v2' }),
+    S, updateCheckRevision: 0, window: {}, invoke: async () => releases,
     document: { body: { classList: { contains: () => false } } },
     holdUpdates() {}, renderSide() {}, render() {}, toast() {}, checkModUpdates() {},
     updatingLine: () => '', readyLine: () => '', badVersion: () => false,
-    byId: (id) => ({ id }), parentId: (id) => id, autoUpdates: () => true,
+    byId: (id) => ({ id }), parentId: (id) => id.split('--')[0], autoUpdates: () => true,
     updateGame: (id) => { started.push(id); },
   });
   vm.runInContext(fn('checkUpdates') + '\n' + fn('settingUp') + '\n' + fn('stillChecked'), c);
@@ -43,4 +45,16 @@ test('a launcher opened as usual updates games by itself', async () => {
   const { c, started } = check(false);
   await c.checkUpdates();
   assert.deepEqual(started, ['hopper']);
+});
+
+test('with a window, a recomp being set up is skipped and the others update', async () => {
+  const { c, started } = check(false, ['hopper', 'pogo'], { 'pogo--level': { step: 'extras' } });
+  await c.checkUpdates();
+  assert.deepEqual(started, ['hopper']);
+});
+
+test('with no window, neither a recomp being set up nor any other updates', async () => {
+  const { c, started } = check(true, ['hopper', 'pogo'], { 'pogo--level': { step: 'extras' } });
+  await c.checkUpdates();
+  assert.deepEqual(started, []);
 });
