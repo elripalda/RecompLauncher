@@ -4448,5 +4448,7 @@
  "The report couldn't be sent right now.": "Não foi possível enviar o relatório agora.",
  "The website didn't take the request. Try again later.": "O site não aceitou o pedido. Tenta novamente mais tarde.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "O Vulkan não conseguiu iniciar com aquilo de que este jogo precisa. Atualiza o controlador gráfico da NVIDIA, AMD ou Intel; num portátil, confirma que usa a placa gráfica mais rápida.",
- "Your graphics driver can't run it": "O teu controlador gráfico não o consegue correr"
+ "Your graphics driver can't run it": "O teu controlador gráfico não o consegue correr",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} não é o ficheiro que {plugin} esperava, por isso nada foi instalado.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "O plugin deu uma soma de verificação que não é um SHA-256, por isso nada foi transferido."
 }
