@@ -9448,6 +9448,18 @@ impl Check {
     }
 }
 
+/// What the problem check says about a copy that's gone and that Play doesn't ask for: the game is
+/// built, or is built again from what its setup step kept. None when Play needs the copy.
+fn copy_not_needed(status: &setup_state::Status) -> Option<Check> {
+    let from_kept = "Your copy isn't needed: it's built again from what it kept last time.";
+    match (status.reason, status.detail.as_str()) {
+        ("built", _) => Some(check("ok", "The game's files are in its folder", "The game was built from your copy and plays without it.", "")),
+        ("rebuild", "kept") if status.changed => Some(check("warn", "Needs a new build after the update", from_kept, "")),
+        ("rebuild", "kept") => Some(check("bad", "The game built from your copy isn't there anymore", from_kept, "")),
+        _ => None,
+    }
+}
+
 /// Starts that skip the player's Look and launch options, once each (Troubleshoot's Clean Start).
 static CLEAN_START: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -9716,8 +9728,12 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         out.push(check("warn", "Your graphics driver doesn't have Vulkan", "Many recomps draw with Vulkan. Updating the graphics driver adds it.", "driver"));
     }
     // The player's copy of the game.
-    if let Some((need, main)) = prof.as_ref().and_then(|p| Some((p.main_copy()?, p.main_input()?.id.clone()))) {
+    if let Some((p, need, main)) = prof.as_ref().and_then(|p| Some((p, p.main_copy()?, p.main_input()?.id.clone()))) {
+        // Gone, but Play may not need it: the same answer Play gives.
+        let gone = inputs::picked(&g, &main).is_none();
+        let not_needed = gone.then(|| copy_not_needed(&game_status(st, &g, p, None))).flatten();
         match g.setup_inputs.get(&main) {
+            _ if not_needed.is_some() => out.extend(not_needed),
             Some(c) if !c.exists() => out.push(check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy")),
             Some(c) => match copy_ok(&need, c, &g.path, false) {
                 Ok(()) if profile::odd_snes_size(c) => out.push(check("warn", "Your copy of the game may be incomplete", "Its size isn't one a full dump of the cartridge has. If the game won't start, try another copy of your own cartridge.", "copy")),
