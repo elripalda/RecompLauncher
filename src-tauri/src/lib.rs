@@ -1083,7 +1083,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // Keep the program the player picked, unless the update replaced it with a differently named one
     // (an AppImage carries its version in its name). Worked out before the files move, while the old
     // one is still there to follow.
-    let names = [str_of(&entry, "name"), repo.rsplit(['/', ':']).next().unwrap_or(""), str_of(&entry, "game")];
+    let names = catalog::names_of(&entry);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
     let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
     let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
@@ -9621,7 +9622,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // A program in a setup's working folder (temp\…\build) or one of the game's tools: what it
     // starts is probably not the finished game.
     let rel = exe.strip_prefix(&g.path).map(Path::to_path_buf).unwrap_or_else(|_| PathBuf::from(&name));
-    let names: Vec<&str> = [g.name.as_str(), g.repo.rsplit(['/', ':']).next().unwrap_or("")].into_iter().filter(|n| !n.is_empty()).collect();
+    let names = repick::names(&st.dir, &g);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     if install::system_program(&exe) {
         out.push(check("bad", "It starts {name}, which isn't the game", "That's a program from Windows or another app ({folder}), not this game's. Choose the game's own program.", "setexe").with("name", &name).with("folder", exe.parent().map(|d| d.display().to_string()).unwrap_or_default()));
     } else if install::looks_like_tool(&rel, &names) {
@@ -12216,7 +12218,7 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
 #[tauri::command(async)]
 fn game_programs(st: State<'_, App>, id: String) -> Res<Vec<String>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    Ok(programs_in(&g))
+    Ok(programs_in(&st.dir, &g))
 }
 
 /// Start With, in the game's "…" menu and Big Picture's Options sheet: the program Play starts by
@@ -12229,44 +12231,15 @@ fn start_with_programs(st: State<'_, App>, id: String) -> Res<Vec<String>> {
     // one the launcher found for itself: that can be the bare game a start script wraps.
     let picked = g.exe.as_ref().filter(|_| g.exe_rules == u8::MAX).map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) });
     let named = profile_of(&st, &id, &g).and_then(|p| p.start_with(&g.path, picked.as_deref()));
-    Ok(named.unwrap_or_else(|| programs_in(&g)))
+    Ok(named.unwrap_or_else(|| programs_in(&st.dir, &g)))
 }
 
-/// Every program in a game's folder, three folders down at most, relative to it, and a Windows
-/// game's own start scripts (PLAY.bat), which Play starts like a program.
-fn programs_in(g: &Installed) -> Vec<String> {
-    let os = if g.proton { "windows" } else { assets::os_now() };
-    let mut out = vec![];
-    let mut stack = vec![(g.path.clone(), 0usize)];
-    while let Some((d, depth)) = stack.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if e.file_type().map(|t| t.is_symlink()).unwrap_or(true) {
-                continue;
-            }
-            if p.is_dir() {
-                if os == "macos" && macos::is_bundle(&p) {
-                    if let Some(exe) = macos::bundle_executable(&p, assets::arch_now()) {
-                        if let Ok(rel) = exe.strip_prefix(&g.path) {
-                            out.push(rel.to_string_lossy().to_string());
-                        }
-                    }
-                    continue;
-                }
-                if depth < 3 {
-                    stack.push((p, depth + 1));
-                }
-            } else if let Ok(rel) = p.strip_prefix(&g.path) {
-                if install::is_program(&p, os) || (os == "windows" && install::is_start_script(rel, &g.name)) {
-                    out.push(rel.to_string_lossy().to_string());
-                }
-            }
-            if out.len() >= 60 {
-                return out;
-            }
-        }
-    }
-    out
+/// The programs in a game's folder the player picks from, relative to it: likeliest first, 60 at most.
+fn programs_in(dir: &Path, g: &Installed) -> Vec<String> {
+    let names = repick::names(dir, g);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let list = install::programs_to_pick(&g.path, build_os(g), &names);
+    list.into_iter().take(60).map(|p| p.to_string_lossy().to_string()).collect()
 }
 
 /// The folder with the game's files, from the one the player picked: that folder, or the one
@@ -17001,7 +16974,8 @@ mod tests {
     }
 
     /// What the lists the player picks a program from hold, for a Windows game with these files.
-    fn listed_programs(tag: &str, files: &[&str]) -> Vec<String> {
+    /// In the order the player sees them.
+    fn offered_programs(tag: &str, files: &[&str]) -> Vec<String> {
         let d = std::env::temp_dir().join(format!("rl-listed-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         for f in files {
@@ -17010,10 +16984,36 @@ mod tests {
         }
         // Through Proton, so it's a Windows game on any PC the test runs on.
         let g = crate::library::Installed { name: "Hopper".into(), proton: true, ..installed_at(&d) };
-        let mut out: Vec<String> = super::programs_in(&g).into_iter().map(|p| p.replace('\\', "/")).collect();
+        let out = super::programs_in(&d, &g).into_iter().map(|p| p.replace('\\', "/")).collect();
         let _ = std::fs::remove_dir_all(&d);
+        out
+    }
+
+    fn listed_programs(tag: &str, files: &[&str]) -> Vec<String> {
+        let mut out = offered_programs(tag, files);
         out.sort();
         out
+    }
+
+    #[test]
+    fn a_tool_is_offered_after_the_programs_that_could_be_the_game() {
+        assert_eq!(offered_programs("tools-last", &["7z.exe", "Dispatch.exe"]), ["Dispatch.exe", "7z.exe"]);
+    }
+
+    #[test]
+    fn an_uninstaller_is_not_offered() {
+        assert_eq!(listed_programs("unins", &["Hopper.exe", "unins000.exe"]), ["Hopper.exe"]);
+    }
+
+    #[test]
+    fn the_program_install_finds_four_folders_down_is_offered() {
+        assert_eq!(listed_programs("deep", &["a/b/c/d/Hopper.exe"]), ["a/b/c/d/Hopper.exe"]);
+    }
+
+    #[test]
+    fn the_old_release_left_by_an_update_is_not_offered() {
+        let old = format!("{}/old/Hopper.exe", crate::swap::FOLDER);
+        assert_eq!(listed_programs("leftover", &["Hopper.exe", &old]), ["Hopper.exe"]);
     }
 
     #[test]
@@ -17030,8 +17030,8 @@ mod tests {
 
     #[test]
     fn a_games_own_name_doesnt_hide_its_start_script() {
-        assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), "Night Cleaner"));
-        assert!(crate::install::is_start_script(std::path::Path::new("Play Test Drive.bat"), "Test Drive"));
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), &["Night Cleaner"]));
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Test Drive.bat"), &["Test Drive"]));
     }
 
     #[test]

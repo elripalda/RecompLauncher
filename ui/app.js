@@ -9970,7 +9970,7 @@ async function playGame2(id, program) {
 async function askProgram(id) {
   const g = S.library[id] || {};
   let list = [];
-  try { list = ((await invoke('game_programs', { id })) || []).filter((p) => !/unins/i.test(p)).slice(0, 8); } catch (e) { /* none */ }
+  try { list = ((await invoke('game_programs', { id })) || []).slice(0, 8); } catch (e) { /* none */ }
   const sep = String(g.path || '').includes('\\') ? '\\' : '/';
   const full = list.map((p) => `${String(g.path).replace(/[\\/]$/, '')}${sep}${p}`);
   if (!full.length) { S.nextTab = 'installed'; go('game', id); return toast(t('The launcher couldn\'t tell which program starts the game. Pick it in the game\'s settings.'), true); }
@@ -9988,7 +9988,7 @@ async function loadStartWith(id) {
   if (!startWithOffered(id)) return [];
   let list = [];
   try { list = (await invoke('start_with_programs', { id })) || []; } catch (e) { /* none */ }
-  START_WITH[id] = list.filter((p) => !/unins/i.test(p)).slice(0, 12);
+  START_WITH[id] = list.slice(0, 12);
   return START_WITH[id];
 }
 // With one program there's nothing to pick: Play already starts it.
@@ -13484,13 +13484,10 @@ function starBanner() {
 // Which program starts the game, when the launcher couldn't tell: its download's programs, the
 // likeliest first. Pick Another for anything else.
 function confirmProgram(id, name, list) {
+  // The core puts the likeliest game first: that one is picked already.
   let sel = 0;
   const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, '');
   const fileOf = (p) => p.split(/[\\/]/).pop();
-  // Programs named like tools (a translator, a patcher, a builder) go below the rest, so the first
-  // one, picked already, is the likeliest game.
-  const tool = (p) => (/xlate|translat|tool|patch|setup|install|extract|unpack|build|convert|config|crash|unins|redist|shader|compil|deps|server/i.test(fileOf(p)) || /[\\/](deps|tools?|temp|tmp|compilers?|sdk)[\\/]/i.test(p) ? 1 : 0);
-  list = [...list].sort((x, y) => tool(x) - tool(y));
   const m = modal(`<h2>${esc(tf('Which Program Starts {name}?', { name }))}</h2><p>${esc(t('Its download has more than one program, and the ones the launcher would pick look like tools. Choose the game, and Play starts it from then on.'))}</p>
     <div class="cp-list" role="radiogroup">${list.map((p, i) => `<button type="button" class="cp-it${i === 0 ? ' on' : ''}" role="radio" aria-checked="${i === 0}" data-x="cp" data-i="${i}"><b>${esc(fileOf(p))}</b><small dir="ltr">${esc(dirOf(p))}</small></button>`).join('')}</div>
     <div class="acts grid2"><button type="button" class="btn" data-x="other">${esc(t('Pick Another…'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Play Starts This One'))}</button></div>`, async (x, close) => {

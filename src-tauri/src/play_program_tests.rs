@@ -562,3 +562,20 @@ fn a_new_shortcut_goes_through_the_launcher_by_default() {
 fn a_new_shortcut_starts_the_game_directly_when_the_player_chose_that() {
     assert_eq!(new_shortcut_starts("shortcut-direct", json!({ "shortcut_direct": true })), Some(NATIVE.into()));
 }
+
+/// A recomp whose own name says nothing about its game: install knew the game's name, and so does
+/// every look after it (Use Default).
+#[test]
+fn the_program_named_for_the_game_is_found_again() {
+    let d = folder("game-name", &["HarborRacer.exe", "gfxhost.exe"]);
+    std::fs::create_dir_all(d.join("cache")).unwrap();
+    let list = json!({ "apps": [{ "id": "hopper", "name": "Hopper", "repo": "me/hopper", "game": "Harbor Racer" }] });
+    std::fs::write(d.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+    let g = Installed { proton: true, exe_rules: 0, ..game(&d, None) };
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    repick::look_again(&st, "hopper", &g);
+    assert_eq!(st.lib.lock().unwrap().installed["hopper"].exe, Some(PathBuf::from("HarborRacer.exe")));
+    let _ = std::fs::remove_dir_all(&d);
+}

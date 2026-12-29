@@ -1618,11 +1618,11 @@ const CLEANS_UP: [&str; 2] = ["cleanup", "cleaner"];
 /// A Windows script the player can start the game with ("PLAY.bat"), for the lists they pick a
 /// program from: named to start it, by find_exe's own words, so the ones that install, build or
 /// update something stay out. `rel`: from the game's folder.
-pub fn is_start_script(rel: &Path, name: &str) -> bool {
+pub fn is_start_script(rel: &Path, names: &[&str]) -> bool {
     let t = tokens(rel.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
-    let want = tokens(name);
+    let want: Vec<String> = names.iter().flat_map(|n| tokens(n)).collect();
     let cleans_up = t.iter().any(|x| CLEANS_UP.contains(&x.as_str()) && !want.contains(x));
-    is_script(rel) && !mac_metadata(rel) && named_to_start(&t, &want) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, &[name])
+    is_script(rel) && !mac_metadata(rel) && named_to_start(&t, &want) && !cleans_up && !not_the_game(&t, &want) && !looks_like_tool(rel, names)
 }
 
 /// A Linux start script ("run.sh", "launcher.sh", "Play.sh"): the release's own way in, which sets
@@ -1683,7 +1683,7 @@ pub fn is_installer_file(p: &Path) -> bool {
     let program = is_program(p, "windows") || is_program(p, crate::assets::os_now());
     let t = tokens(program_name(p));
     let named_setup = t.iter().any(|x| SETUP_WORDS.contains(&x.as_str()));
-    let not_ours = t.iter().any(|x| NOT_A_SETUP.iter().any(|n| x == n || x.starts_with("unins")));
+    let not_ours = t.iter().any(|x| NOT_A_SETUP.contains(&x.as_str())) || is_uninstaller(p);
     program && named_setup && !not_ours
 }
 
@@ -1815,6 +1815,62 @@ fn best(list: &[Candidate]) -> Option<&Candidate> {
     top
 }
 
+/// A program in a game's folder, or a Windows script, and how many folders down it is.
+struct Found {
+    path: PathBuf,
+    depth: usize,
+    /// The name of the Mac app it starts.
+    bundle_name: Option<String>,
+}
+
+/// Every program in a game's folder, four folders down at most, and a Windows game's scripts. What
+/// Install picks from and what the player picks from both come from here.
+fn program_files(dir: &Path, os: &str) -> Vec<Found> {
+    let mut out = vec![];
+    let mut stack = vec![(dir.to_path_buf(), 0usize)];
+    while let Some((d, depth)) = stack.pop() {
+        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+            let mut path = e.path();
+            // The old release's program waits there while an update goes in: never the game.
+            if e.file_type().map(|t| t.is_symlink()).unwrap_or(true) || e.file_name() == crate::swap::FOLDER {
+                continue;
+            }
+            let bundle_name = if os == "macos" && crate::macos::is_bundle(&path) {
+                let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
+                let Some(exe) = crate::macos::bundle_executable(&path, crate::assets::arch_now()) else { continue };
+                path = exe;
+                Some(name)
+            } else { None };
+            if path.is_dir() {
+                if depth < 4 {
+                    stack.push((path, depth + 1));
+                }
+                continue;
+            }
+            let windows_script = os == "windows" && is_script(&path) && !mac_metadata(&path);
+            if windows_script || is_program(&path, os) {
+                out.push(Found { path, depth, bundle_name });
+            }
+        }
+    }
+    out
+}
+
+/// The programs the player can pick from, relative to the game's folder, and a Windows game's own
+/// start scripts (PLAY.bat), which Play starts like a program. The ones that are never the game
+/// come last, so the first is the likeliest. Uninstallers are left out.
+pub fn programs_to_pick(dir: &Path, os: &str, names: &[&str]) -> Vec<PathBuf> {
+    let found = program_files(dir, os).into_iter().filter_map(|f| f.path.strip_prefix(dir).ok().map(Path::to_path_buf));
+    let mut list: Vec<PathBuf> = found.filter(|p| !is_uninstaller(p) && (!is_script(p) || is_start_script(p, names))).collect();
+    list.sort_by_key(|p| never_the_game(p, names));
+    list
+}
+
+/// An uninstaller, by its name (unins000.exe).
+fn is_uninstaller(p: &Path) -> bool {
+    tokens(program_name(p)).iter().any(|x| x.starts_with("unins"))
+}
+
 fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
     // A Mac app that is the game's folder itself: the program its Info.plist names, never a helper
     // inside it, and nothing when that program is missing or not for this Mac.
@@ -1853,98 +1909,75 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
     want.sort();
     want.dedup();
     let mut list: Vec<Candidate> = vec![];
-    let mut stack = vec![(dir.to_path_buf(), 0usize)];
-    while let Some((d, depth)) = stack.pop() {
-        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
-            let mut p = e.path();
-            // The old release's program waits there while an update goes in: never the game.
-            if e.file_type().map(|t| t.is_symlink()).unwrap_or(true) || e.file_name() == crate::swap::FOLDER {
-                continue;
-            }
-            let bundle_name = if os == "macos" && crate::macos::is_bundle(&p) {
-                let name = p.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
-                let Some(exe) = crate::macos::bundle_executable(&p, crate::assets::arch_now()) else { continue };
-                p = exe;
-                Some(name)
-            } else { None };
-            if p.is_dir() {
-                if depth < 4 {
-                    stack.push((p, depth + 1));
-                }
-                continue;
-            }
-            let windows_script = os == "windows" && is_script(&p) && !mac_metadata(&p);
-            if !windows_script && !is_program(&p, os) {
-                continue;
-            }
-            let stem = bundle_name.as_deref().unwrap_or_else(|| program_name(&p));
-            let t = tokens(stem);
-            if not_the_game(&t, &want) {
-                continue;
-            }
-            // Words of the game's names in this one's name, also run together (BotWLauncher).
-            let squashed: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
-            let named = want.iter().filter(|w| t.iter().any(|x| x == *w || (x.len() > 3 && w.starts_with(x.as_str())) || (w.len() > 3 && x.starts_with(w.as_str()))) || (w.len() >= 4 && squashed.contains(w.as_str()))).count() as i64;
-            let launch = t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str()));
-            // A Linux start script ("run.sh") is the release's way in, like a Windows launch script.
-            let linux_script = os == "linux" && is_linux_script(&p) && launch;
-            let script = windows_script || linux_script;
-            let mut s;
-            if script {
-                // A script the release starts the game with, named for it ("Launch Madden NFL
-                // 08.bat"): it passes the options the game needs, so it goes ahead of the program.
-                if !named_to_start(&t, &[]) {
-                    continue;
-                }
-                // A Windows launch script has to be named for the game; a Linux one doesn't:
-                // "run.sh" and "start.sh" set the runtime (.NET's DOTNET_ROOT) or the libraries the
-                // program needs before starting it, so they go ahead of the program they start.
-                let generic_linux = os == "linux";
-                if !generic_linux && named == 0 {
-                    continue;
-                }
-                s = if generic_linux {
-                    130 - depth as i64 * 12 + named * 30
-                } else {
-                    44 - depth as i64 * 12 + named * 30 + 40
-                };
-            } else {
-                let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
-                s = (size.max(1) as f64).log2() as i64 * 2 - depth as i64 * 12 + named * 30;
-                // The game's own launcher (BotWLauncher.exe) sets things up and starts the engine,
-                // so it goes ahead of the engine. A bare Launcher.exe doesn't, and neither does a
-                // quick-play program ("Play inFAMOUS Second Son.exe" skips the launcher it needs).
-                if named > 0 && t.iter().any(|x| x == "launcher" || x == "launch") {
-                    s += 40;
-                }
-                // Of two alike, the plain name is the game: Harbor, not Harbor.Desktop.
-                if os == "linux" && dotted_linux_name(&p) {
-                    s -= 1;
-                }
-                // The old version kept beside the new one.
-                if t.iter().any(|x| OLD_WORDS.contains(&x.as_str())) {
-                    s -= 15;
-                }
-                if t.first().map(|x| QUICK_WORDS.contains(&x.as_str())).unwrap_or(false) {
-                    s -= 10;
-                }
-                // A command-line build beside the windowed one (eden-cli.exe next to eden.exe):
-                // it needs options the player would have to type, so the windowed one goes first.
-                if t.last().map(|x| x == "cli" || x == "cmd" || x == "console").unwrap_or(false) {
-                    s -= 25;
-                }
-            }
-            if t.iter().any(|x| x == "recompiled" || x == "recomp") {
-                s += 10;
-            }
-            let Ok(rel) = p.strip_prefix(dir).map(Path::to_path_buf) else { continue };
-            // One of its tools: behind every program that isn't.
-            let tool = looks_like_tool(&rel, names);
-            if tool {
-                s -= 1000;
-            }
-            list.push(Candidate { rel, score: s, named: named > 0, script, tool });
+    for Found { path: p, depth, bundle_name } in program_files(dir, os) {
+        let windows_script = os == "windows" && is_script(&p);
+        let stem = bundle_name.as_deref().unwrap_or_else(|| program_name(&p));
+        let t = tokens(stem);
+        if not_the_game(&t, &want) {
+            continue;
         }
+        // Words of the game's names in this one's name, also run together (BotWLauncher).
+        let squashed: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+        let named = want.iter().filter(|w| t.iter().any(|x| x == *w || (x.len() > 3 && w.starts_with(x.as_str())) || (w.len() > 3 && x.starts_with(w.as_str()))) || (w.len() >= 4 && squashed.contains(w.as_str()))).count() as i64;
+        let launch = t.iter().any(|x| LAUNCH_WORDS.contains(&x.as_str()));
+        // A Linux start script ("run.sh") is the release's way in, like a Windows launch script.
+        let linux_script = os == "linux" && is_linux_script(&p) && launch;
+        let script = windows_script || linux_script;
+        let mut s;
+        if script {
+            // A script the release starts the game with, named for it ("Launch Madden NFL
+            // 08.bat"): it passes the options the game needs, so it goes ahead of the program.
+            if !named_to_start(&t, &[]) {
+                continue;
+            }
+            // A Windows launch script has to be named for the game; a Linux one doesn't:
+            // "run.sh" and "start.sh" set the runtime (.NET's DOTNET_ROOT) or the libraries the
+            // program needs before starting it, so they go ahead of the program they start.
+            let generic_linux = os == "linux";
+            if !generic_linux && named == 0 {
+                continue;
+            }
+            s = if generic_linux {
+                130 - depth as i64 * 12 + named * 30
+            } else {
+                44 - depth as i64 * 12 + named * 30 + 40
+            };
+        } else {
+            let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            s = (size.max(1) as f64).log2() as i64 * 2 - depth as i64 * 12 + named * 30;
+            // The game's own launcher (BotWLauncher.exe) sets things up and starts the engine,
+            // so it goes ahead of the engine. A bare Launcher.exe doesn't, and neither does a
+            // quick-play program ("Play inFAMOUS Second Son.exe" skips the launcher it needs).
+            if named > 0 && t.iter().any(|x| x == "launcher" || x == "launch") {
+                s += 40;
+            }
+            // Of two alike, the plain name is the game: Harbor, not Harbor.Desktop.
+            if os == "linux" && dotted_linux_name(&p) {
+                s -= 1;
+            }
+            // The old version kept beside the new one.
+            if t.iter().any(|x| OLD_WORDS.contains(&x.as_str())) {
+                s -= 15;
+            }
+            if t.first().map(|x| QUICK_WORDS.contains(&x.as_str())).unwrap_or(false) {
+                s -= 10;
+            }
+            // A command-line build beside the windowed one (eden-cli.exe next to eden.exe):
+            // it needs options the player would have to type, so the windowed one goes first.
+            if t.last().map(|x| x == "cli" || x == "cmd" || x == "console").unwrap_or(false) {
+                s -= 25;
+            }
+        }
+        if t.iter().any(|x| x == "recompiled" || x == "recomp") {
+            s += 10;
+        }
+        let Ok(rel) = p.strip_prefix(dir).map(Path::to_path_buf) else { continue };
+        // One of its tools: behind every program that isn't.
+        let tool = looks_like_tool(&rel, names);
+        if tool {
+            s -= 1000;
+        }
+        list.push(Candidate { rel, score: s, named: named > 0, script, tool });
     }
     Programs::Weighed(list)
 }
