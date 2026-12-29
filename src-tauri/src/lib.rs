@@ -21604,7 +21604,7 @@ mod beta54_tests {
         let run = setup_run_profile(&p, &g, &d, true).unwrap();
         let files = inputs::resolve(&run, &g, &d).unwrap();
         let args = inputs::arguments(&run.prepare.unwrap().args, &files, false);
-        assert_eq!(args, [format!("--rpcs3={}", d.join("mine/rpcs3.exe").display())]);
+        assert_eq!(args, [format!("--rpcs3={}", d.join("mine").join("rpcs3.exe").display())]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
