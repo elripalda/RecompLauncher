@@ -4209,5 +4209,7 @@
  "Your graphics driver can't run it": "Ο driver γραφικών σου δεν μπορεί να το τρέξει",
  "It couldn't be sent right now. Try again in a bit.": "Δεν μπόρεσε να σταλεί αυτή τη στιγμή. Δοκίμασε ξανά σε λίγο.",
  "Its setup step stopped answering: it printed nothing for an hour.": "Το βήμα ρύθμισης σταμάτησε να αποκρίνεται: δεν έγραψε τίποτα για μία ώρα.",
- "Screenshots come to Linux in a later build.": "Τα στιγμιότυπα οθόνης θα έρθουν στο Linux σε επόμενη έκδοση."
+ "Screenshots come to Linux in a later build.": "Τα στιγμιότυπα οθόνης θα έρθουν στο Linux σε επόμενη έκδοση.",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "Το {file} δεν είναι το αρχείο που περίμενε το {plugin}, οπότε δεν εγκαταστάθηκε τίποτα.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Το πρόσθετο έδωσε ένα άθροισμα ελέγχου που δεν είναι SHA-256, οπότε δεν έγινε λήψη."
 }

@@ -116,7 +116,7 @@ function updateCheck() {
   const read = [];
   const c = vm.createContext({
     S: { library: {}, settings: {}, updates: {}, running: new Set(), jobs: {}, uninstalling: new Set(), view: 'downloads' },
-    invoke: async () => ({}), window: {}, document: { body: { classList: { contains: () => false } } },
+    invoke: async () => ({ updates: {}, needs_files: [] }), window: {}, document: { body: { classList: { contains: () => false } } },
     stillChecked: () => true, holdUpdates: () => {}, renderSide: () => {}, checkModUpdates: () => {}, render: () => {}, fail: () => {}, toast: () => {},
     loadCatalog: async (force) => { read.push(force); }, anotherList: () => false, loadEasy: async () => {},
   });
