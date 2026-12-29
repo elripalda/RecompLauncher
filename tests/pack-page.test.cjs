@@ -17,6 +17,7 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     canSetUpAgain: () => false, newPrepOpts: () => [], wantTag: () => '', wantCount: () => 0,
     isPackPage: () => pack, isSaved: () => false, turnkey: () => false,
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => [],
+    startingAttrs: () => '', playInside: (icon, word) => word,
     withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
     MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
