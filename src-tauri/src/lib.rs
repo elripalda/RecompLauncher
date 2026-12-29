@@ -2028,9 +2028,9 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         let in_lib = g.path.parent().map(|p| libs.iter().any(|l| library::same_path(l, p))).unwrap_or(false);
         let made_here = !g.asset.is_empty() && g.path.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case(&library::folder_name(&id))).unwrap_or(false);
         let ok = (in_lib || made_here) && !library::shared_folder(&g.path, &libs) && g.path.is_dir();
-        // The player's own files (their copy of the game, its update) kept inside the game's
-        // folder are theirs: moved out to "Game Copies" beside it first, and if one can't be, the
-        // folder stays. Only files: a folder there is the launcher's unpack of their disc.
+        // The player's own files and folders (their copy of the game, its update) kept inside the
+        // game's folder are theirs: moved out to "Game Copies" beside it first, and if one can't
+        // be, the folder stays. What the launcher unpacked from their disc goes with the game.
         let mut keep_failed = false;
         // Its saves inside the folder ({data}/saves, say): a copy beside the library first, which
         // uninstalling leaves and the Saves tab puts back after a reinstall. Asked for unless the
@@ -2046,8 +2046,9 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
             }
         }
         if ok && !keep_failed {
-            for c in g.setup_inputs.values() {
-                if !(library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+            let prof = profile_of(st, &id, &g);
+            for (input, c) in &g.setup_inputs {
+                if !players_own_inside(prof.as_ref(), &g, input, c) {
                     continue;
                 }
                 match save_copy_out(&g.path, &id, c) {
@@ -2172,6 +2173,20 @@ fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed
 /// {data}/saves on a game whose data is its folder, other letter case on Windows) match.
 fn same_file(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// A file or folder the player picked that's really inside the game's folder, so it would go with
+/// it. Not a link, or something behind one: only the link goes. Nor what the launcher unpacked.
+fn players_own_inside(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
+    let there = (pick.is_file() || pick.is_dir()) && !pick.is_symlink();
+    there && library::inside(&same_file(pick), &same_file(&g.path)) && !unpacked_by_launcher(p, g, input, pick)
+}
+
+/// A folder the launcher unpacked a disc image to (unpack_picked). Without the game's profile it
+/// can't be told from one of the player's, so it isn't taken for the launcher's.
+fn unpacked_by_launcher(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
+    let unpacks = p.and_then(|p| p.inputs.iter().find(|i| i.id == input && !i.extract.is_empty()));
+    g.unpacked_from.contains_key(input) && unpacks.is_some_and(|i| same_file(pick) == same_file(&unpack_folder(i, &g.path)))
 }
 
 /// Move the player's copy out of a game folder that's about to go, to "Game Copies/<id>" beside
@@ -5752,6 +5767,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     // An edition set up: the player plays it from now on, so its game's other editions give up
     // their setup (edition_pick only kept the pick, so a switch looked at and left costs nothing).
     let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
+    let whole = job.sub.and_then(|_| profile_of(&st, job.rid, g));
     let mut l = st.lib.lock().unwrap();
     let x = l.installed.get_mut(job.rid).ok_or("The game was removed during setup.")?;
     // Checked before anything is written: a run that lost its release leaves the new one's record
@@ -5767,7 +5783,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
             own.build_cut = false;
             if games::is_edition(&all, s) {
                 x.editions.insert(games::lead(all.iter().find(|e| e.id == s).unwrap()).to_string(), s.to_string());
-                for to in drop_editions(x, &all, s) {
+                for to in drop_editions(x, whole.as_ref(), &all, s) {
                     trail::note(format!("Edition of {}: kept the player's file in {}", job.rid, to.display()));
                 }
             }
@@ -8007,7 +8023,7 @@ fn edition_pick(st: State<'_, App>, id: String) -> Res<()> {
 /// copy, which nothing would know of any more (uninstall finds them through the links), so it's
 /// moved out to Game Copies first, as uninstall does; if it can't be, its link stays. Gives where
 /// each one went.
-fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
+fn drop_editions(g: &mut Installed, p: Option<&profile::Profile>, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
     let mut moved = vec![];
     let Some(game) = all.iter().find(|x| x.id == keep) else { return moved };
     for other in games::group(all, games::lead(game)).into_iter().filter(|x| x.id != keep) {
@@ -8017,7 +8033,7 @@ fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<Path
         }
         // Only the files no other game asks for: a shared one (an update both read) stays.
         for input in other.inputs.iter().filter(|i| !all.iter().any(|x| x.id != other.id && x.inputs.contains(i))) {
-            if let Some(c) = g.setup_inputs.get(input).filter(|c| library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+            if let Some(c) = g.setup_inputs.get(input).filter(|c| players_own_inside(p, g, input, c)) {
                 match save_copy_out(&g.path, &g.id, c) {
                     Some(to) => moved.push(to),
                     None => continue,
@@ -8553,7 +8569,6 @@ fn forget_files(st: &App, id: &str, gone: &[PathBuf]) {
 fn forget_picks(x: &mut Installed, gone: &[PathBuf]) {
     let freed: Vec<String> = x.setup_inputs.iter().filter(|(_, v)| gone.contains(v)).map(|(k, _)| k.clone()).collect();
     x.setup_inputs.retain(|_, v| !gone.contains(v));
-    x.unpacked_from.retain(|_, v| !gone.contains(v));
     x.freed_inputs.extend(freed);
 }
 
@@ -18819,6 +18834,122 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// An installed game that asks for a disc it unpacks into its `data` folder, and two folders of
+    /// the player's. `picks`: input id and the folder picked, inside the library folder `d`.
+    fn game_with_folders(test: &str, picks: &[(&str, &str)]) -> (PathBuf, App) {
+        let (d, st) = one_game(test);
+        let file = json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Disc", "formats": [{ "type": "file" }, { "type": "folder" }], "into": "data", "extract": "xdvdfs" },
+                { "id": "firmware", "label": "Firmware", "role": "other", "formats": [{ "type": "folder" }] },
+                { "id": "dlc", "label": "DLC", "role": "dlc", "formats": [{ "type": "folder" }] }
+            ],
+            "start": { "program": ["game"] }
+        });
+        std::fs::write(d.join("g/recomplauncher.json"), file.to_string()).unwrap();
+        let mut l = st.lib.lock().unwrap();
+        l.settings.library_dir = d.clone();
+        let g = l.installed.get_mut("g").unwrap();
+        g.local = false;
+        for (input, folder) in picks {
+            std::fs::create_dir_all(d.join(folder)).unwrap();
+            std::fs::write(d.join(folder).join("file.bin"), input.as_bytes()).unwrap();
+            g.setup_inputs.insert(input.to_string(), d.join(folder));
+        }
+        drop(l);
+        (d, st)
+    }
+
+    /// What's in a folder kept in Game Copies ("" when it isn't there).
+    fn kept_file(d: &Path, folder: &str) -> String {
+        std::fs::read_to_string(d.join(library::GAME_COPIES).join("g").join(folder).join("file.bin")).unwrap_or_default()
+    }
+
+    #[test]
+    fn uninstalling_moves_a_picked_folder_out_of_the_games_folder() {
+        let (d, st) = game_with_folders("folder-in", &[("firmware", "g/firmware")]);
+        let said = uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists());
+        assert_eq!(kept_file(&d, "firmware"), "firmware");
+        assert_eq!(said["kept_copy"], json!(d.join(library::GAME_COPIES).join("g/firmware")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_leaves_a_picked_folder_outside_the_games_folder_where_it_is() {
+        let (d, st) = game_with_folders("folder-out", &[("firmware", "mine/firmware")]);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        assert!(d.join("mine/firmware/file.bin").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_the_launcher_unpacked_goes_with_the_game() {
+        let (d, st) = game_with_folders("folder-unpacked", &[("game", "g/data")]);
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().unpacked_from.insert("game".into(), d.join("disc.iso"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_the_launcher_unpacked_goes_with_the_game_after_free_up_space_too() {
+        let (d, st) = game_with_folders("folder-freed", &[("game", "g/data")]);
+        {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.unpacked_from.insert("game".into(), d.join("disc.iso"));
+            forget_picks(g, &[d.join("disc.iso")]);
+        }
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A disc was unpacked once, then the player picked a folder of their own for the same input.
+    #[test]
+    fn the_players_folder_picked_after_an_unpacked_disc_is_kept() {
+        let (d, st) = game_with_folders("folder-instead", &[("game", "g/my dump")]);
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().unpacked_from.insert("game".into(), d.join("disc.iso"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert_eq!(kept_file(&d, "my dump"), "game");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_picked_folders_with_the_same_name_are_both_kept() {
+        let (d, st) = game_with_folders("folder-twice", &[("dlc", "g/a/romfs"), ("firmware", "g/b/romfs")]);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists());
+        assert_eq!([kept_file(&d, "romfs"), kept_file(&d, "romfs (2)")], ["dlc", "firmware"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nothing_is_deleted_when_a_picked_folder_cant_be_moved_out() {
+        let (d, st) = game_with_folders("folder-stuck", &[("dlc", "g/dlc"), ("firmware", "g/firmware")]);
+        // A file where the Game Copies folder has to go.
+        std::fs::write(d.join(library::GAME_COPIES), b"in the way").unwrap();
+        let said = uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(d.join("g/dlc/file.bin").is_file() && d.join("g/firmware/file.bin").is_file());
+        assert_eq!((&said["kept"], &said["copy_stuck"]), (&json!(true), &json!(true)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Picked through a link in the game's folder: deleting the game takes only the link.
+    #[cfg(unix)]
+    #[test]
+    fn a_picked_folder_behind_a_link_stays_where_it_really_is() {
+        let (d, st) = game_with_folders("folder-link", &[("firmware", "mine/dump/firmware")]);
+        std::os::unix::fs::symlink(d.join("mine/dump"), d.join("g/dump")).unwrap();
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().setup_inputs.insert("firmware".into(), d.join("g/dump/firmware"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && d.join("mine/dump/firmware/file.bin").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_game_whose_folder_cant_be_reached_keeps_shortcuts_the_launcher_didnt_make() {
         // An unplugged drive: the game's folder isn't there, but its own shortcuts into it are fine.
@@ -21251,7 +21382,7 @@ mod set_up_marks_tests {
         assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("switch"));
         // PS4 never set up: the release's mark doesn't make it so.
         assert!(!edition_status(&scoped(1), &g, "ps4", &dir).ready);
-        let moved = drop_editions(&mut g, &all, "ps4");
+        let moved = drop_editions(&mut g, Some(&whole), &all, "ps4");
         g.editions.insert("switch".into(), "ps4".into());
         assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("ps4"));
         let s = edition_status(&scoped(0), &g, "switch", &dir);
@@ -21283,8 +21414,22 @@ mod set_up_marks_tests {
         let (_, all) = two_editions();
         let mut g = Installed { id: "nsd3".into(), path: game.clone(), ..Default::default() };
         g.setup_inputs.insert("sw".into(), sw.clone());
-        assert!(drop_editions(&mut g, &all, "ps4").is_empty());
+        assert!(drop_editions(&mut g, None, &all, "ps4").is_empty());
         assert!(g.setup_inputs.get("sw").is_none() && sw.is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// A folder picked for the dropped edition is moved out as a file is.
+    #[test]
+    fn a_dropped_editions_folder_inside_the_game_folder_is_moved_out() {
+        let base = std::env::temp_dir().join(format!("recomp-editions-folder-{}", std::process::id()));
+        let (whole, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), path: base.join("game"), ..Default::default() };
+        std::fs::create_dir_all(g.path.join("dump")).unwrap();
+        std::fs::write(g.path.join("dump/a.bin"), b"mine").unwrap();
+        g.setup_inputs.insert("sw".into(), g.path.join("dump"));
+        let moved = drop_editions(&mut g, Some(&whole), &all, "ps4");
+        assert_eq!(moved, [base.join(library::GAME_COPIES).join("nsd3/dump")]);
+        assert_eq!(std::fs::read(moved[0].join("a.bin")).unwrap(), b"mine");
         let _ = std::fs::remove_dir_all(&base);
     }
     /// Play by the release's own id (a shortcut or link from before it had editions): the edition
