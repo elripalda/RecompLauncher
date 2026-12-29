@@ -4171,37 +4171,67 @@ function askUpdInfo(id) {
   S.updInfo = S.updInfo || {};
   const asked = S.updInfo;
   asked[id] = null;
-  invoke('update_info', { id }).then((v) => {
+  return invoke('update_info', { id }).then((v) => {
     if (asked !== S.updInfo) return;
     asked[id] = v;
     if (S.view === 'game' && S.arg === id && S.tab === 'updates') showTab('updates');
   }).catch(() => { asked[id] = false; });
 }
-// What each release in the Updates tab offers, by the same rule as the Library's badge and
-// Settings > Check (update_info): the update on offer, releases the store is still checking,
-// and releases with no build for this system. Any other release says which way it goes from the
-// installed one: the list is newest first, so a release above it is an update, below a downgrade.
-function relState(id, inst, list, x) {
-  if (!inst) return '';
-  if (inst.tag === x.tag_name) return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+// What a release offers a game that's installed, in the desktop's Updates tab and Big Picture's Older
+// Releases, by the same rule as the Library's badge and Settings > Check (update_info): the update on
+// offer, releases the store is still checking, and releases with no build for this system. Any other
+// release says which way it goes from the installed one: the list is newest first, so a release above
+// it is an update, below a downgrade.
+// `why`: what's special about it. `label`: what installing it is called, none when it can't be.
+function relOffer(id, inst, list, x) {
+  if (inst.tag === x.tag_name) return { why: 'have' };
   const info = (S.updInfo || {})[id];
   if (info === undefined) askUpdInfo(id);
-  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return `<span class="pre">${esc(t('No build for your system'))}</span>`;
-  const pill = scanPill(nextFile(id, x.tag_name));
-  if (S.jobs[id] || S.running.has(id)) return pill;
-  const btn = (label, main) => `${pill}<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
-  // The update the page's own Update button installs: the tab takes the player to that button, so
-  // an update always starts one way (asked about a crashing release, waiting for another build).
-  const pageUpdate = info && info.offered === x.tag_name && (S.updates || {})[id] === x.tag_name;
-  if (pageUpdate) return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
-  if (info && info.offered === x.tag_name) return btn(t('Update'), true);
-  const ci = info && info.checked ? list.findIndex((y) => y.tag_name.replace(/^v/i, '').toLowerCase() === info.checked.replace(/^v/i, '').toLowerCase()) : -1;
+  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return { why: 'nobuild' };
+  if (relBusy(id)) return { why: 'busy' };
+  // The update the page's own Update button installs.
+  if (info && info.offered === x.tag_name) return { why: (S.updates || {})[parentId(id)] === x.tag_name ? 'update' : '', label: t('Update'), main: true };
+  const ci = info && info.checked ? list.findIndex((y) => relKey(y.tag_name) === relKey(info.checked)) : -1;
   const li = list.indexOf(x);
-  if (ci > 0 && li < ci) return `<span class="pre">${esc(t('Still being checked'))}</span>${btn(t('Install Anyway'))}`;
+  if (ci > 0 && li < ci) return { why: 'checking', label: t('Install Anyway') };
   const ii = list.findIndex((y) => relKey(y.tag_name) === relKey(inst.tag));
   // The installed version isn't in the list (a local build, or a release since taken down).
-  if (ii < 0) return btn(t('Install this one'));
-  return btn(li < ii ? t('Update') : t('Downgrade'));
+  if (ii < 0) return { why: '', label: t('Install this one') };
+  return { why: '', label: li < ii ? t('Update') : t('Downgrade') };
+}
+// No other release goes in while one downloads or the game runs.
+const relBusy = (id) => !!S.jobs[parentId(id)] || S.running.has(id);
+// The offer in the Updates tab: the tab takes the player to the page's own Update button, so an
+// update always starts one way (asked about a crashing release, waiting for another build).
+function relState(id, inst, list, x) {
+  if (!inst) return '';
+  const o = relOffer(id, inst, list, x);
+  if (o.why === 'have') return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+  if (o.why === 'nobuild') return `<span class="pre">${esc(t('No build for your system'))}</span>`;
+  const pill = scanPill(nextFile(id, x.tag_name));
+  if (!o.label) return pill;
+  if (o.why === 'update') return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(o.label)}</button>`;
+  const checking = o.why === 'checking' ? `<span class="pre">${esc(t('Still being checked'))}</span>` : '';
+  return `${checking}${pill}<button type="button" class="btn sm${o.main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(o.label)}</button>`;
+}
+// Android puts an older version of an app on only after the newer one is uninstalled: asked, and
+// uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` isn't
+// older than the version installed.
+async function clearNewerApk(id, tag) {
+  const g = S.library[id];
+  if (S.os !== 'android' || !g || !g.tag || !tag) return true;
+  const repo = (byId(id) || g).repo;
+  await relsFor(repo).wait;
+  const at = (v) => relsFor(repo).list.findIndex((x) => relKey(x.tag_name) === relKey(v));
+  if (at(g.tag) < 0 || at(tag) <= at(g.tag)) return true;
+  const title = tf('Go back to {v}?', { v: tag });
+  const why = esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'));
+  const v = await ask(title, `<p>${why}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Uninstall, then install'), icon: 'down', v: 'go' }], false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${why}</p>`);
+  if (v !== 'go') return false;
+  // Android's own uninstall question comes first.
+  try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { fail(e); return false; }
+  await refreshState();
+  return true;
 }
 // The release the game page's Latest version names (the store's version), so the pill and that
 // line agree; when no tag matches it, the newest release that isn't a pre-release, as GitHub does.
@@ -9737,6 +9767,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
+  if (!(await clearNewerApk(id, tag))) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
   dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);

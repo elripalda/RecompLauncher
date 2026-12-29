@@ -23,6 +23,7 @@ function updatesTab(info) {
   const c = vm.createContext({
     S: { library: {}, rels: {}, updInfo: {}, jobs: {}, running: new Set(), view: 'game', arg: id, tab: 'updates' },
     t: (x) => x,
+    parentId: (x) => x,
     esc: (x) => String(x),
     $$: () => [],
     refreshGame: () => {},
@@ -32,13 +33,14 @@ function updatesTab(info) {
     invoke: async (cmd) => (cmd === 'get_releases' ? { data: newer } : info()),
   });
   vm.runInContext(scanCode, c);
-  for (const name of ['loadRels', 'relsKey', 'askUpdInfo', 'relState', 'latestRel', 'storeTag']) {
+  for (const name of ['loadRels', 'relsKey', 'askUpdInfo', 'relOffer', 'relState', 'latestRel', 'storeTag']) {
     if (app.includes(`function ${name}(`)) vm.runInContext(fn(name), c);
   }
   // relState and latestRel compare tags with relKey, a const rather than a function; vm keeps a
   // const in its own script, so it goes on the context as a plain global.
   vm.runInContext(app.match(/^const relKey = .*$/m)[0].replace(/^const /, 'globalThis.'), c);
   vm.runInContext(app.match(/^const viaPx = .*$/m)[0].replace(/^const /, 'globalThis.'), c);
+  vm.runInContext(app.match(/^const relBusy = .*$/m)[0], c);
   return c;
 }
 

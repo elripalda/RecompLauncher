@@ -11470,15 +11470,11 @@ fn version_key(s: &str) -> (u64, u64, u64, u64, u64, u64, u64, u64) {
     (a, b, c, d, 0, prerelease_stage(pre), nums.next().unwrap_or(0), nums.next().unwrap_or(0))
 }
 
-/// A game's releases that have a version for this PC, newest first: for going back to an older
-/// one (or forward again).
+/// A game's release that has a version for this PC: for finding its newest test build.
 #[derive(Serialize)]
 struct Version {
     tag: String,
-    name: String,
-    date: String,
     pre: bool,
-    newest: bool,
 }
 
 #[tauri::command]
@@ -11488,7 +11484,6 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
     let repo = str_of(&entry, "repo").to_string();
     let repo = if repo.is_empty() { st.lib.lock().unwrap().installed.get(&id).map(|g| g.repo.clone()).unwrap_or_default() } else { repo };
     let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, &repo, false).await?.data)?;
-    let newest = catalog::latest(&rels).map(|r| r.tag_name.clone()).unwrap_or_default();
     let os = os_for(&st, &entry, &id);
     Ok(rels
         .iter()
@@ -11496,10 +11491,7 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
         .take(15)
         .map(|r| Version {
             tag: r.tag_name.clone(),
-            name: r.name.clone().unwrap_or_default(),
-            date: r.published_at.clone().unwrap_or_default(),
             pre: r.prerelease,
-            newest: r.tag_name == newest,
         })
         .collect())
 }

@@ -7,25 +7,28 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
-const phone = read('ui/phone.js');
+const app = read('ui/app.js');
 const kt = read('src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ApkPlugin.kt');
 const STILL = 'It\'s still installed, so nothing changed.';
 
-// Go Back to This Version, with Android's answer (`uninstall`) given by the test.
-async function goBack(uninstall) {
-  const said = [], installs = [];
-  const S = { library: { 'mkw-recomp': { tag: 'v0.2.0' } } };
+const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+
+// An older version picked over v0.2.0, with the player's answer (`picks`) and Android's (`uninstall`)
+// given by the test. The real startInstall, whichever page it was picked on.
+async function goBack(uninstall, { tag = 'v0.1.11', os = 'android', picks = 'go' } = {}) {
+  const said = [], installs = [], asked = [];
+  const S = { os, library: { 'mkw-recomp': { tag: 'v0.2.0', repo: 'x/mkw' } }, updates: {}, jobs: {}, running: new Set(), settings: { asked_location: true } };
+  const rels = { list: ['v0.3.0', 'v0.2.0', 'v0.1.11'].map((tag_name) => ({ tag_name })) };
   const c = vm.createContext({
-    S, P: {}, t: String, tf: (x, o) => x.replace('{v}', o.v), refresh: () => {},
-    invoke: async (cmd) => { assert.equal(cmd, 'uninstall'); await uninstall(S); },
-    refreshState: async () => {}, androidSync: async () => {},
-    fail: (e) => said.push(String(e)), toast: (x) => said.push(x),
-    startInstall: async (id, dir, tag) => { installs.push([id, tag, !!S.library[id]]); },
+    S, window: {}, t: String, tf: (x, o) => x.replace('{v}', o.v), esc: String, render: () => {}, dlArgs: () => {},
+    parentId: (id) => id, subOf: () => false, byId: () => ({ repo: 'x/mkw' }), gamesOf: () => [], hasGames: () => false, relsFor: () => rels,
+    ask: async (title) => { asked.push(title); return picks; },
+    invoke: async (cmd, x) => { if (cmd === 'uninstall') return uninstall(S); installs.push([x.id, x.tag, !!S.library[x.id]]); },
+    refreshState: async () => {}, fail: (e) => said.push(String(e)), toast: (x) => said.push(x),
   });
-  const from = phone.indexOf('  async function downGo(');
-  vm.runInContext(phone.slice(from, phone.indexOf('\n  }\n', from) + 4), c);
-  await c.downGo('mkw-recomp', 'v0.1.11');
-  return { said, installs };
+  vm.runInContext([app.match(/^const relKey = .*$/m)[0], fn('clearNewerApk'), fn('startInstall')].join('\n'), c);
+  await c.startInstall('mkw-recomp', undefined, tag);
+  return { said, installs, asked };
 }
 
 test('a yes installs the older version, once the newer one is gone', async () => {
@@ -37,6 +40,24 @@ test('a no installs nothing and says so', async () => {
   const { said, installs } = await goBack(async () => { throw STILL; });
   assert.deepEqual(installs, []);
   assert.deepEqual(said, [STILL]);
+});
+
+test('Cancel keeps the newer one and installs nothing', async () => {
+  const { asked, installs } = await goBack(async () => { throw new Error('not asked for'); }, { picks: null });
+  assert.deepEqual(asked, ['Go back to v0.1.11?']);
+  assert.deepEqual(installs, []);
+});
+
+test('a newer version goes over the one installed, with nothing asked', async () => {
+  const { asked, installs } = await goBack(async () => {}, { tag: 'v0.3.0' });
+  assert.deepEqual(asked, []);
+  assert.deepEqual(installs, [['mkw-recomp', 'v0.3.0', true]]);
+});
+
+test('a PC installs an older version over a newer one, with nothing asked', async () => {
+  const { asked, installs } = await goBack(async () => {}, { os: 'windows' });
+  assert.deepEqual(asked, []);
+  assert.deepEqual(installs, [['mkw-recomp', 'v0.1.11', true]]);
 });
 
 test('Android\'s question is answered when it is over, by whether the game is still there', () => {

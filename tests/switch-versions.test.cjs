@@ -43,7 +43,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', clo
     running: new Set(), jobs: {}, updates: {}, uninstalling: new Set(), os: 'windows',
   };
   const c = vm.createContext({
-    S, calls, asked, toasts,
+    S, calls, asked, toasts, clearNewerApk: async () => true,
     t: (x) => x, N_: (x) => x,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     esc: (x) => String(x),
