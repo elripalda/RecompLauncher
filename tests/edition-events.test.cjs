@@ -30,6 +30,7 @@ function page(extra = {}) {
   }, extra));
   for (const name of ['noteBuilt', 'buildLeft', 'nextInLine', 'onSetupFinished', 'paintSetupProgress', 'paintBuildRow', 'buildsChanged', 'suPump', 'loadSaveStatus', 'loadSaves', 'loadSavesAll', 'paintSaveBadges', 'refreshSavesTab', 'load', 'tsPump']) c[name] = say(name);
   c.modsFreeAgain = () => {};
+  c.setupShownId = () => (c.SU && c.SU.el ? c.SU.id : null);
   vm.runInContext(read('games.js'), c);
   c.hear = (file, name) => {
     const src = read(file);
