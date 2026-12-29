@@ -172,3 +172,59 @@ test('a folder that was to go but isn\'t the launcher\'s to delete any more is s
   const said = await bigPictureSays('Uninstall and delete its folder', { kept: true, path: '/games/Hopper' });
   assert.deepEqual(said, ['Hopper is uninstalled.', 'Its folder stays where it is: /games/Hopper']);
 });
+
+// What the website said about a game: on its page like a catalog game's.
+const info = { summary: 'Boats and marbles.', released: '2003', origin: 'ps2', url: 'https://www.igdb.com/g/sc' };
+function asApp(g) {
+  const c = vm.createContext({ S: { settings: { ui: {} }, os: 'linux' }, byId: () => null });
+  return vm.runInContext(`${line('plugInfo')}\n${line('libApp')}\nlibApp`, c)(g);
+}
+
+test('a plugin\'s game has the info, console and cover the website gave', () => {
+  const a = asApp(Object.assign(engine({ info }), { cover_file: '/covers/hopper.jpg' }));
+  assert.deepEqual([a.about, a.origin, a.cover], [info, 'ps2', 'local:/covers/hopper.jpg']);
+});
+
+test('a game with no answer yet, or of the player\'s own, has no info', () => {
+  assert.equal(asApp(engine()).about, undefined);
+  assert.equal(asApp(mine).about, undefined);
+});
+
+test('its page tells about the game and says the info is from IGDB', () => {
+  const c = vm.createContext({ t: (s) => s, esc, S: { info: {} }, date: String, factGrid: (facts) => facts.map((f) => f.join(': ')).join() });
+  vm.runInContext(['aboutSource', 'aboutFacts', 'igdbCard', 'aboutCard'].map((n) => fn(n)).join('\n'), c);
+  const html = c.aboutCard(asApp(engine({ info })));
+  assert.match(html, /Boats and marbles\./);
+  assert.match(html, /Released: 2003/);
+  assert.match(html, /data-url="https:\/\/www\.igdb\.com\/g\/sc">Game info from IGDB/);
+});
+
+// What reaches the core when a plugin's page calls the SDK: the SDK and plugins.js as they are.
+async function sdkCall(use) {
+  const asked = [], sent = [];
+  const page = { addEventListener() {}, setTimeout, parent: { postMessage: (d) => sent.push(d) } };
+  page.window = page;
+  const sdk = read('../src-tauri/src/plugins.rs').match(/pub const SDK: &str = r#"([^]*?)"#;/)[1];
+  vm.runInNewContext(sdk, page);
+  use(page.rl);
+  const S = { os: 'linux', view: 'home', settings: { ui: { plug_noask: { 'ps2-engine': true } }, library_dir: '/games' }, library: {} };
+  const c = vm.createContext({
+    S, window: {}, t: String, tf: say, esc, N_: String, toast() {}, refreshState: async () => {}, URL, setTimeout, addEventListener() {},
+    invoke: async (cmd, args) => { asked.push([cmd, args]); return cmd === 'plugin_list' ? new Promise(() => {}) : { id: 'own-hopper', name: 'Hopper' }; },
+    MutationObserver: class { observe() {} }, document: { addEventListener() {}, getElementsByClassName: () => [] }, T: { event: { listen() {} } },
+  });
+  vm.runInContext(read('plugins.js'), c);
+  c.plugAsk = async () => 'yes';
+  const { call, args } = sent.at(-1);
+  await vm.runInContext('PLUG_CALLS', c)[call]({ id: 'ps2-engine', name: 'PS2 Engine', permissions: ['install', 'library.add'] }, args);
+  return asked.find(([cmd]) => /^plugin_(add_folder|install_zip)$/.test(cmd))[1];
+}
+
+test('the game\'s number on IGDB goes from the plugin to the core', async () => {
+  assert.equal((await sdkCall((rl) => rl.library.addFolder('/games/Hopper', 'Hopper', { igdb: 1020 }))).igdb, 1020);
+  assert.equal((await sdkCall((rl) => rl.install.zip('https://example.com/a.zip', 'Hopper', { igdb: 1020 }))).igdb, 1020);
+});
+
+test('a plugin that gives no number works as before', async () => {
+  assert.equal((await sdkCall((rl) => rl.library.addFolder('/games/Hopper', 'Hopper'))).igdb, null);
+});

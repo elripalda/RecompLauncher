@@ -215,7 +215,7 @@ const PLUG_CALLS = {
       buttons: [['no', t('Cancel')], ['yes', t('Add to Library'), true]],
     }));
     if (ans !== 'yes') throw new Error(t('You said no.'));
-    const g = await invoke('plugin_add_folder', { id: m.id, folder, name: name || null });
+    const g = await invoke('plugin_add_folder', { id: m.id, folder, name: name || null, igdb: a.igdb || null });
     await refreshState();
     return { id: g.id, name: g.name };
   },
@@ -250,7 +250,7 @@ const PLUG_CALLS = {
     await invoke('plugin_allow_site', { id: m.id, host, always: false });
     toast(tf('Downloading {name}…', { name }));
     let g;
-    try { g = await withSites(m, 'plugin_install_zip', { id: m.id, url, name, headers: a.headers && typeof a.headers === 'object' ? a.headers : null, game: gid || null, into: into || null, dir: game ? null : (dir || null) }); }
+    try { g = await withSites(m, 'plugin_install_zip', { id: m.id, url, name, headers: a.headers && typeof a.headers === 'object' ? a.headers : null, game: gid || null, into: into || null, dir: game ? null : (dir || null), igdb: a.igdb || null }); }
     catch (e) { if (/^cancell?ed$/i.test(String(e && e.message ? e.message : e))) throw new Error(t('Cancelled.')); throw e; }
     await refreshState();
     toast(game ? tf('{name} is added to {game}.', { name, game: gname }) : tf('{name} is in your Library.', { name: g.name }));
