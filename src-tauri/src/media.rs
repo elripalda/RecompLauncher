@@ -127,7 +127,7 @@ pub fn clipboard_text() -> Result<String, String> {
 /// Android: the window reads it itself.
 #[cfg(mobile)]
 pub fn clipboard_text() -> Result<String, String> {
-    Err("The window reads the clipboard on Android.".into())
+    Err("no clipboard".into())
 }
 
 #[cfg(test)]

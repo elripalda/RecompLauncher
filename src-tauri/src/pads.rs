@@ -4,9 +4,9 @@
 //! They're read even while a game has focus, so the in-game combos work:
 //! View + RB (Create + R1) takes a screenshot, holding View (Create) opens the quick menu. Otherwise buttons go to the launcher's window as `pad` events
 //! (while a game runs, only once the player has come back to that window: see `CAME_BACK`):
+//! {"b": a | b | x | y | lb | rb | lt | rt | ls | rs | view | menu | guide | up | down | left | right, "kind": xbox | ps | nintendo | steam}.
 //! The on-screen keyboard also hears a held X, LB or RB again and again (`pad-held`) and LT being let go
 //! (`pad-up`); nothing else listens for those two.
-//! {"b": a | b | x | y | lb | rb | lt | rt | ls | rs | view | menu | guide | up | down | left | right, "kind": xbox | ps | nintendo | steam}.
 //!
 //! SDL runs on one thread of its own, which starts it and makes every SDL call: SDL takes the
 //! thread that starts its events for its main thread.
