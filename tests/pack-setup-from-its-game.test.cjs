@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
-const app = read('app.js'), tv = read('tv.js'), upd = read('update-build.js');
+const app = read('app.js'), tv = read('tv.js');
 const fn = (name, src = app) => src.match(new RegExp(`^( *)(?:async )?function ${name}\\([^]*?^\\1}`, 'm'))[0];
 const line = (name, src = app) => src.match(new RegExp(`^ *const ${name} = .*$`, 'm'))[0];
 
@@ -26,14 +26,14 @@ function whileRunning(setupJobs) {
     canSetUpAgain: () => false, isPackPage: () => false, newPrepOpts: () => [], startWithItem: () => [], pins: () => [], favs: () => [],
     projectItem: () => [], isSaved: () => true, isHidden: () => false, wantTag: none, wantCount: none,
     // The parts of setupModal that #1862 and #1864 give a function of their own.
-    setupWindow() {}, stepsFromKept: () => false,
+    setupWindow() {}, stepsFromKept: () => false, inTV: () => false, rereadSetup: async () => {},
     saved: () => ({ pack: 1 }), refreshState: async () => {}, render() {}, refreshGame() {}, loadSetup: async () => {},
   });
   c.window = c;
   const src = [
     line('SU'), line('TS', tv), 'const SETUP_READS = {}, SETUP_READ_NO = {};',
     ...['setupRunOf', 'setupModal', 'status', 'setupProg', 'actions', 'gameMenu', 'forgetSetup', 'onSetupFinished'].map((n) => fn(n)),
-    fn('tvSetup', tv), fn('updateBuildModal', upd),
+    fn('tvSetup', tv), read('update-build.js'),
   ].join('\n');
   vm.runInContext(`${src}\nObject.assign(this, { SU, TS });`, c);
   return c;
@@ -71,7 +71,7 @@ test('Cancel Setup in a game\'s menu cancels the pack\'s setup', () => {
 
 test('Play on one of its games while the pack builds after an update shows that build', async () => {
   const c = packRuns();
-  await c.updateBuildModal('pack--one');
+  assert.equal(await c.finishUpdate('pack--one'), false);
   assert.deepEqual([c.SU.id, c.SU.stage], ['pack', 'run']);
 });
 

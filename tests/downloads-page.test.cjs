@@ -244,7 +244,7 @@ test("a first Easy Setup build has no pill: it isn't an update", () => {
   assert.match(html, /<div class="dl-name"><b>Odyssey Recomp<\/b><\/div>/);
 });
 
-test("Finish the Update's build has the pill of the version it builds", () => {
+test("An update's build has the pill of the version it builds", () => {
   const html = desktopPage([], { odyssey: { tag: 'v3' } }, { setupJobs: { odyssey: { step: 'extras', extras: true } }, due: ['odyssey'] });
   assert.match(html, /<div class="dl-name"><b>Odyssey Recomp<\/b>\[safe v3\]<\/div>/);
 });

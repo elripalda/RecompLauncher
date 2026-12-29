@@ -89,19 +89,16 @@ test('built from what it kept: no copy, and the read step keeps its own line', a
   assert.equal(c.suLines().sub.read, 'What it kept from your copy');
 });
 
-test('Finish the Update opened again mid-build: the same lines', () => {
-  const upd = read('ui/update-build.js');
+test('an update\'s build opened again: the same lines', () => {
   const c = reopen(translating);
-  Object.assign(c, { CHECK: '', newPrepOpts: () => [], updDraw() {}, $: () => null });
-  const src = [upd.match(/^function updRun\([^]*?^}/m)[0], upd.match(/^async function updateBuildModal\(id\) \{[^]*?^}/m)[0]].join('\n');
-  vm.runInContext(`${src}\nthis.updateBuildModal = updateBuildModal; this.updRun = updRun;`, c);
+  Object.assign(c, { CHECK: '', XMARK: '', MINMARK: '', inTV: () => false, byId: () => null, verText: String, gameMediaHtml: () => '', suPump() {} });
+  vm.runInContext(read('ui/update-build.js'), c);
   c.S.setup['poko-game'] = {};
-  return c.updateBuildModal('poko-game').then(() => {
-    const html = c.updRun({}, {});
-    assert.match(html, /<b>Reading your copy<\/b><span>Pokopia\.nup<\/span>/);
-    assert.match(html, /<b>Checking your copy<\/b><span>Files selected\.<\/span>/);
-    assert.equal(html.match(/Translating/g).length, 1);
-  });
+  c.updWindow('poko-game');
+  const html = c.updRun({}, {});
+  assert.match(html, /<b>Reading your copy<\/b><span>Pokopia\.nup<\/span>/);
+  assert.match(html, /<b>Checking your copy<\/b><span>Files selected\.<\/span>/);
+  assert.equal(html.match(/Translating/g).length, 1);
 });
 
 // Try Again after a failure goes back to the steps with what the window has (SU.named), so that has

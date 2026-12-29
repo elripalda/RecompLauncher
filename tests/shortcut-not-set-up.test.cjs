@@ -5,8 +5,8 @@ const test = require('node:test');
 const { runInNewContext } = require('node:vm');
 
 // A shortcut to a game that isn't set up: the launcher opens the game's page and presses Play there
-// (play_in_window in lib.rs), so the player gets Easy Setup or Finish the Update, not a window with
-// only OK.
+// (play_in_window in lib.rs), so the player gets Easy Setup or the build it needs, not a window
+// with only OK.
 const app = readFileSync(join(__dirname, '../ui/app.js'), 'utf8');
 const between = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
 const fromShortcut = between('function newOptsFromShortcut(', 'T.event.listen(\'options-new\'');
@@ -26,7 +26,7 @@ async function shortcutTo(id, answer, { tv = false, updateDue = false, startsFor
     forgetSetup: () => {},
     loadSetup: async () => {},
     updateBuildDue: () => updateDue,
-    updateBuildModal: note('finish the update'),
+    finishUpdate: note('finish the update'),
     setupModal: note('easy setup'),
     fail: note('fail'),
     blocked: () => false,
@@ -51,7 +51,7 @@ test('in Big Picture it opens the game\'s page there and Easy Setup', async () =
   assert.deepEqual(await shortcutTo('hopper', 'NEED_COPY|Game disc', { tv: true }), [['tvGoto', 'game', 'hopper'], ['easy setup', 'hopper']]);
 });
 
-test('an update that needs a new build opens Finish the Update', async () => {
+test('an update that needs a new build gets that build', async () => {
   assert.deepEqual(await shortcutTo('hopper', 'NEED_REBUILD|', { updateDue: true }), [['go', 'game', 'hopper'], ['finish the update', 'hopper']]);
 });
 

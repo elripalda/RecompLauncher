@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { stepsContext, read, setupReads } = require('./steps-context.cjs');
+const { stepsContext, read } = require('./steps-context.cjs');
 
 const OLD = { needs: 'Your game', kind: 'iso', copy: null, inputs: [], prepare_options: [], which: 'old' };
 const NEW = { ...OLD, which: 'new' };
@@ -50,21 +50,17 @@ test('a copy sent from the setup steps while an update came in keeps the new cop
   assert.equal(c.S.setup.g.which, 'new');
 });
 
-test('Big Picture\'s update build goes by the new copy\'s status, not one read before the update', async () => {
-  const tvUpdateBuild = read('tv.js').replace(/\r\n/g, '\n').match(/^ {2}async function tvUpdateBuild\([^]*?^ {2}\}/m)[0];
+test('Play after an update goes by the new copy\'s status, not one read before the update', async () => {
   const core = heldCore();
   const seen = [];
-  const c = vm.createContext({
-    S: { setup: {}, library: {} }, TS: {}, window: { tvAsk: async () => null }, invoke: core.invoke, refreshGame() {},
-    parentId: (id) => id, byId: () => ({ name: 'Game' }), newPrepOpts: (su) => { seen.push(su.which); return []; },
-    t: (s) => s, tf: (s) => s, esc: String, updLead: () => '', buildsAfterUpdate: () => false, toast() {}, fail: (e) => { throw e; },
-  });
-  vm.runInContext(`${setupReads()}\n${tvUpdateBuild}`, c);
-  const opened = c.tvUpdateBuild('g');
+  const c = stepsContext({}, { invoke: core.invoke, inTV: () => false, SU: {}, setupRunOf: (id) => id, updateNext: (id) => { seen.push(c.S.setup[id].which); return ''; } });
+  const app = read('app.js').replace(/\r\n/g, '\n');
+  vm.runInContext(`${app.match(/^function rereadSetup\([^]*?^}/m)[0]}\n${read('update-build.js')}`, c);
+  const pressed = c.finishUpdate('g');
   await settle();
   await updateCameIn(c, core);
   core.held[0](OLD);
-  await opened;
-  assert.deepEqual(seen, ['new']);
+  assert.equal(await pressed, true);
+  assert.deepEqual([...new Set(seen)], ['new']);
   assert.equal(c.S.setup.g.which, 'new');
 });

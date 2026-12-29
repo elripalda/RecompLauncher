@@ -278,8 +278,9 @@ const hasSettings = (id) => { const su = S.setup[id]; return !!su && su !== 'loa
 // An Easy Setup game that isn't set up: its main button is Set up instead of Play.
 // One game of several is set up as its recomp is (feedsCopy), with its own status.
 const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && !!st && !st.ready && !st.changed; };
-// Its update changed how it's built (prepare.version): it's set up, and needs a new build to finish
-// the update. Play stays Play, with a line under it, and opens the update window (update-build.js).
+// A new release came in since it was set up: its setup step runs again before it plays, and only that
+// step knows if there's anything to build. Play stays Play, with a line under it, and runs the step on
+// the way (finishUpdate, update-build.js).
 // The core's status alone says it: a game the player sets up their own way is never `changed`.
 const updateBuildDue = (id) => { const st = setupStatus(id); return !!st && !st.ready && !!st.changed; };
 // Built from the player's copy, which isn't where it was anymore: the core says the game plays
@@ -1320,7 +1321,8 @@ function status(a) {
   const id = a.id, rid = parentId(id), job = S.jobs[rid], inst = S.library[id];
   if (S.running.has(id)) return 'running';
   if (S.uninstalling.has(rid)) return 'uninstalling';
-  if (S.setupJobs && (S.setupJobs[id] || S.setupJobs[rid])) return 'settingup';
+  const setup = S.setupJobs && (S.setupJobs[id] || S.setupJobs[rid]);
+  if (setup && !setup.quiet) return 'settingup';
   if (job) return 'busy';
   if ((S.paused || {})[rid]) return 'paused';
   if (inst && S.updates[rid]) return 'update';
@@ -4567,6 +4569,8 @@ function needsCopySetup(g) {
 }
 // ---------- setting a game up with the player's copy ----------
 const SU = { id: null, el: null, stage: 'steps', step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '' };
+// The setups Play runs with no window yet, by game (quietBuild in update-build.js).
+const QUIET = new Map();
 const suDrive = createSetupDriveLight();
 // Easy Setup's window opened or closed: while it's open the core keeps how the game was set up, and
 // puts that back when it closes without a setup that worked (picks made in it, a run that failed).
@@ -4813,7 +4817,7 @@ async function closeSetup(quiet) {
   const upd = SU.upd;
   SU.upd = false;
   // The update window closed while another file was chosen: that pick is dropped (setup_end), so the
-  // setup is read again after it, and the next Play has the window as it was.
+  // setup is read again after it, and the next Play starts from how it was.
   if (!quiet && upd && closingStage === 'steps') setupClosing.then(() => { forgetSetup(closingId); loadSetup(closingId); });
   if (!quiet && closingStage !== 'steps' && closingId) { forgetSetup(closingId); loadSetup(closingId); }
 }
@@ -4922,6 +4926,35 @@ function canSetUpAgain(id) {
   const su = S.setup[id];
   return S.easy.has(id) && !!su && su !== 'loading' && !!su.needs && !!(su.copy || su.inputs_ready);
 }
+// Asks about each of these options, on the desktop and in Big Picture, and keeps the answers: { id: on },
+// or null when the player closed the question. building: its setup step runs right after, whatever
+// the answers are, so turning one on costs no extra setup.
+async function askOpts(id, list, building) {
+  const name = (byId(id) || S.library[id] || {}).name || id;
+  const again = building ? '' : `<p class="muted">${esc(t('Turning it on sets the game up again from your copy.'))}</p>`;
+  const answers = {};
+  for (const o of list) {
+    const link = o.license && o.license.url ? `<a href="#" data-url="${esc(o.license.url)}">${esc(o.license.name || o.license.url)}</a>` : '';
+    const accepts = link ? `<p>${htmlFill(t('Turning it on accepts the {license}.'), { license: link })}</p>` : '';
+    const text = `${o.note ? `<p>${esc(o.note)}</p>` : ''}${accepts}${o.required ? `<p>${esc(prepReq())}</p>` : ''}${again}`;
+    const licensed = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : '';
+    const off = { label: t('Not now'), sub: building ? '' : t('Play as it is'), icon: 'play', v: 'off', focus: !o.on };
+    const on = { label: t('Turn on'), sub: licensed || (building ? '' : t('Sets the game up again from your copy')), icon: 'check', v: 'on', main: true, focus: !!o.on };
+    // The option's name is in the title: Big Picture shows the title and the buttons only.
+    const v = await ask(tf('New in {name}: {option}', { name, option: o.label }), text, [off, on]);
+    if (v === null) return null;
+    answers[o.id] = v === 'on';
+  }
+  try { await invoke('set_prepare_opts', { id, opts: answers }); } catch (e) { fail(e); return null; }
+  for (const o of (S.setup[id] || {}).prepare_options || []) {
+    if (!(o.id in answers)) continue;
+    o.on = answers[o.id];
+    o.new = false;
+  }
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+  return answers;
+}
 // Before it plays: each new option is asked about once. Turn on keeps the tick and opens Set Up
 // Again; Not now keeps it off and the game starts as it is. True when it shouldn't start now.
 async function askNewOpts(id) {
@@ -4932,29 +4965,12 @@ async function askNewOpts(id) {
     su = S.setup[id];
     if (SETUP_ERRORS[id]) return false;
   }
-  // A new build is due anyway: the update window asks about them with it.
+  // Its setup step runs again anyway: finishUpdate asks about them before it does.
   if (updateBuildDue(id)) return false;
   const list = newPrepOpts(su);
   if (!list.length) return false;
-  const name = (S.library[id] || {}).name || id;
-  const answers = {};
-  for (const o of list) {
-    const link = o.license && o.license.url ? `<a href="#" data-url="${esc(o.license.url)}">${esc(o.license.name || o.license.url)}</a>` : '';
-    const text = `${o.note ? `<p>${esc(o.note)}</p>` : ''}${link ? `<p>${htmlFill(t('Turning it on accepts the {license}.'), { license: link })}</p>` : ''}<p class="muted">${esc(t('Turning it on sets the game up again from your copy.'))}</p>`;
-    const sub = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : t('Sets the game up again from your copy');
-    // The option's name is in the title: Big Picture shows the title and the buttons only.
-    const v = await ask(tf('New in {name}: {option}', { name, option: o.label }), text, [{ label: t('Not now'), sub: t('Play as it is'), icon: 'play', v: 'off', focus: true }, { label: t('Turn on'), sub, icon: 'check', v: 'on', main: true }]);
-    if (v === null) return true;
-    answers[o.id] = v === 'on';
-  }
-  try { await invoke('set_prepare_opts', { id, opts: answers }); } catch (e) { fail(e); return true; }
-  for (const o of su.prepare_options) {
-    if (!(o.id in answers)) continue;
-    o.on = answers[o.id];
-    o.new = false;
-  }
-  render(true);
-  if (window.tvRefresh) window.tvRefresh();
+  const answers = await askOpts(id, list);
+  if (!answers) return true;
   if (!Object.values(answers).some(Boolean)) return false;
   setupModal(id);
   return true;
@@ -5024,8 +5040,8 @@ async function suBegin(path, anyway) {
 // Builds after an update: a game whose new release builds again. Each one waits in a queue and
 // builds in the background, one at a time (two builds at once would fight over the drive and the
 // processor), when nothing has to be asked: its files are still there (or it builds from what it
-// kept), and the update added no option to answer. Any other game builds on the next Play, in its
-// Finish the Update window.
+// kept), and the update added no option to answer. Any other game builds on the next Play
+// (finishUpdate).
 S.buildQ = [];
 S.building = null;
 // Their downloads take turns the same way: the next such update starts downloading only once the
@@ -5100,12 +5116,23 @@ function cancelDownload(id) {
   if ((S.paused || {})[id]) { delete S.paused[id]; render(true); }
   return invoke('cancel', { id });
 }
-// Built in the background as it is: nothing to ask the player first.
-function buildsQuietly(id) {
+// What comes next for a game that was updated, for Play (finishUpdate, on the desktop and in Big
+// Picture) and for the builds in the background: '' (nothing is due), 'ask' (options only the
+// player can answer), 'easy' (Easy Setup: a file is missing) or 'quiet' (its setup step runs as it is).
+function updateNext(id) {
   const su = S.setup[id];
-  if (!su || su === 'loading' || !updateBuildDue(id) || prepBlocked(su) || newPrepOpts(su).length) return false;
+  if (!su || su === 'loading' || !updateBuildDue(id)) return '';
+  if (prepBlocked(su) || newPrepOpts(su).length) return 'ask';
   const missing = (su.inputs || []).some((r) => r.active && !r.optional && !r.runtime && !r.path && !r.included);
-  return !missing && !!(su.kept || su.copy);
+  return !missing && (su.kept || su.copy) ? 'quiet' : 'easy';
+}
+// Built in the background as it is: nothing to ask the player first.
+const buildsQuietly = (id) => updateNext(id) === 'quiet';
+// Runs its setup again from the files it was set up with, or from what it kept.
+function buildAgain(id) {
+  const su = S.setup[id];
+  const named = (su.inputs || []).length > 0;
+  return named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
 }
 // A build after an update finished: remembered per game with the version it built, so its row
 // in Recent says Built.
@@ -5130,7 +5157,7 @@ function buildLeft(id) {
 const buildWaits = (id) => S.building === id || S.buildQ.includes(id);
 function queueBuild(id) {
   if (buildWaits(id)) return;
-  // Its build already started another way (Finish the Update, Build Now on its page): that one is
+  // Its build already started another way (Play, Easy Setup): that one is
   // the build after the update, shown building on Downloads, not queued behind itself.
   if ((S.setupJobs || {})[id]) {
     if (!S.building) S.building = id;
@@ -5159,10 +5186,7 @@ async function startNextBuild() {
     if (S.running.has(id) || !buildsQuietly(id)) continue;
     S.building = id;
     if (S.view === 'downloads') render(true);
-    const su = S.setup[id];
-    const named = (su.inputs || []).length > 0;
-    const run = named ? invoke('setup_inputs_run', { id, copy: null }) : invoke('setup_copy', { id, path: su.kept ? '' : su.copy });
-    try { await run; } catch (e) {
+    try { await buildAgain(id); } catch (e) {
       S.building = null;
       toast(tf('{name}: {msg}', { name: (byId(id) || { name: id }).name, msg: cleanMsg(String(e && e.message ? e.message : e)) }), true);
       continue;
@@ -5396,7 +5420,8 @@ function suPump() {
   suDraw();
 }
 T.event.listen('setup', ({ payload }) => {
-  const p = Object.assign({}, payload, { id: idOnPage(payload.id) });
+  const id = idOnPage(payload.id), quiet = QUIET.has(id);
+  const p = Object.assign({}, payload, { id, quiet });
   if (!S.setupJobs) S.setupJobs = {};
   if (p.step === 'done') {
     // A build after an update: building in the background, or one that was due (its setup isn't
@@ -5406,13 +5431,16 @@ T.event.listen('setup', ({ payload }) => {
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    onSetupFinished(p.id, !!(SU.el && SU.id === p.id) || !!document.querySelector('.tv-setup:not(.out)'));
+    onSetupFinished(p.id, quiet || !!(SU.el && SU.id === p.id) || !!document.querySelector('.tv-setup:not(.out)'));
+    if (quiet) quietDone(p.id);
   } else if (p.step === 'error') {
+    // Its window opens with the error, which says enough: no message beside it.
+    if (quiet) quietShow(p.id, p);
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    if (!SU.el || SU.id !== p.id) {
+    if (!quiet && (!SU.el || SU.id !== p.id)) {
       toast(p.text ? setupFailShort(p.text) : t("Setup didn't finish."), true);
       render(true);
       if (S.view === 'game') refreshGame();
@@ -5423,7 +5451,8 @@ T.event.listen('setup', ({ payload }) => {
     paintSetupProgress(p.id);
     paintBuildRow(p.id);
     // A new build: a row on Downloads and one more in the sidebar's count.
-    if (started) buildsChanged();
+    if (started && !quiet) buildsChanged();
+    if (quiet) quietHeard(p);
   }
   if (SU.el && p.id === SU.id && SU.stage === 'run') {
     SU.q.push(p);
@@ -6687,14 +6716,15 @@ function buildPct(id) {
   return ev.step === 'extras' ? Math.round((ev.pct || 0) * 100) : 0;
 }
 // Every build running now: the one after an update, and any started from a game's page (Easy
-// Setup's Set Up, Finish the Update's Build Now), watched in its window or hidden. Downloads lists
+// Setup's Set Up, Play after an update), watched in its window or hidden. Downloads lists
 // them and the sidebar counts them. A game still downloading shows as its download.
 function buildsNow() {
   const jobs = S.setupJobs || {};
   // Downloads shows downloads and builds only: a setup with no build step of its own (it reads and
   // checks the copy, and sets the game up) stays off it. A build after an update that hasn't sent
   // its first step yet counts.
-  const isBuild = (id) => !jobs[id] || !!jobs[id].extras;
+  // Nor one that only looks if there's anything to build, on the way from Play (quietBuild).
+  const isBuild = (id) => !jobs[id] || (!!jobs[id].extras && !jobs[id].quiet);
   const ids = [S.building, ...Object.keys(jobs)];
   return [...new Set(ids)].filter((id) => id && !S.jobs[id] && isBuild(id));
 }
@@ -6835,8 +6865,8 @@ function scanPill(h) {
 }
 // A Completed row's way to its patch notes: a quiet "i", so the list stays calm.
 const INFO_I = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
-// Recent's Built pill: the build after that update finished (Build Again After Updates, or Finish
-// the Update). Its own colour, apart from the store's Safe pill.
+// Recent's Built pill: the build after that update finished (Build Again After Updates, or the next
+// Play). Its own colour, apart from the store's Safe pill.
 const BUILT_I = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
 const BUILT_TIP = N_("Built again after this update, so it's ready to play.");
 // A building row's Open: its game's page, with the build's window on top.
@@ -8131,7 +8161,7 @@ async function refreshState() {
   for (const id of Object.keys(S.jobs)) if (!live.has(id) && !S.jobs[id].held && now - (S.jobs[id].at || 0) > 5000) delete S.jobs[id];
   for (const id of live) if (!S.jobs[id] && !(now - (ENDED[id] || 0) < 5000)) S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: now };
   // Setups running in the background come with the state, so this is one call, not two.
-  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), ev]));
+  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), Object.assign({}, ev, { quiet: QUIET.has(idOnPage(id)) })]));
   await renewSupport();
 }
 const ENDED = {};
@@ -9896,12 +9926,12 @@ async function playGame(id, program) {
   if (S.missing && S.missing.has(parentId(id))) return missingModal(parentId(id));
   // Another game of the same recomp is running: one at a time, since they share one install.
   if (subOf(id) && S.running.has(parentId(id)) && !S.running.has(id)) return toast(tf('{name} is running. Close it first to play another of its games.', { name: (S.library[parentId(id)] || {}).name || '' }), true);
-  // Its update needs a new build first: the update window builds it, then starts the game.
-  if (updateBuildDue(id)) return updateBuildModal(id);
   // A second press while this one is still on its way (saving a look, the cloud check, ReShade)
   // does nothing.
   if (STARTING.has(id) || S.running.has(id)) return;
   return whileStarting(id, async () => {
+    // It was updated: its setup step runs again first, and may have something to build.
+    if (updateBuildDue(id) && !(await finishUpdate(id))) return;
     // New setup options its project added: asked first, so Not now can still play right away.
     if (await askNewOpts(id)) return;
     await playGame2(id, program);
@@ -9928,11 +9958,11 @@ async function playGame2(id, program) {
       if (gone) S.setupNote = { id, text: tf(BUILD_GONE, { folder: gone[1] }) };
       // Its developer changed how it's built (prepare.version) since it was set up: built again.
       const rebuild = /^NEED_REBUILD\|/.test(String(err && err.message ? err.message : err));
-      // An update did that: the update window, not Easy Setup (its status may not have been read yet).
+      // An update did that (its status wasn't read yet when Play was pressed): as playGame does.
       if (rebuild) {
         forgetSetup(id);
         await loadSetup(id);
-        if (updateBuildDue(id)) return updateBuildModal(id);
+        if (updateBuildDue(id)) return (await finishUpdate(id)) ? go2(replace) : undefined;
       }
       if (rebuild) S.setupNote = { id, text: t(SETUP_CHANGED) };
       // Its last build was stopped partway (Cancel, the launcher closing, a crash): said as that.
@@ -13637,8 +13667,8 @@ T.event.listen('unpacked', async ({ payload }) => {
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
 // A shortcut asked to play a game that isn't set up, whose project added setup options, or whose
-// switch from another version waits for its first start: its page, then Play (which opens Easy Setup
-// or Finish the Update, asks, or switches).
+// switch from another version waits for its first start: its page, then Play (which opens Easy Setup,
+// builds, asks, or switches).
 function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   // Big Picture still starting up draws its first page over anything opened before it.

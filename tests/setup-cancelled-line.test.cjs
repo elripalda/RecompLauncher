@@ -13,7 +13,7 @@ const cancelSetup = app.match(/^(?:async )?function cancelSetup\([^]*?^}/m)[0];
 // Game g is being set up. line(): a progress line of it. answer(): the core has cancelled it.
 function page() {
   const c = vm.createContext({
-    S: { setupJobs: { g: { id: 'g', step: 'setup' } }, building: null, view: 'library' }, SU: {}, drawn: 0, lists: [], waiting: [],
+    S: { setupJobs: { g: { id: 'g', step: 'setup' } }, building: null, view: 'library' }, SU: {}, QUIET: new Map(), drawn: 0, lists: [], waiting: [],
     idOnPage: (id) => id, paintSetupProgress() {}, paintBuildRow() {}, setTimeout,
   });
   c.render = () => { c.drawn++; };

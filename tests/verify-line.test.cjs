@@ -34,7 +34,7 @@ test('the bar counts a step finished by its own flag, not by the bytes a read ha
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../ui/update-build.js'), 'utf8'), /s && s\.done\)/);
 });
 
-test('Easy Setup, Finish the Update and Big Picture all use it', () => {
+test('Easy Setup, the update window and Big Picture all use it', () => {
   for (const f of ['ui/app.js', 'ui/update-build.js', 'ui/tv.js']) {
     assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /verify: verifyLine\(/, f);
   }

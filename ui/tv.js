@@ -2698,7 +2698,7 @@
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
     el.innerHTML = sheetHTML(items, head || `<h3>${esc(title)}</h3>`);
     stage().append(el);
-    // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
+    // The item marked focus starts focused, else the first.
     const at = Math.max(0, items.findIndex((x) => x.focus));
     focus($(`[data-sheet="${at}"]`, el), true);
     sfx('open');
@@ -3420,53 +3420,13 @@
     const el = $(`.tv-sheet:not(.out) [data-sheet="${Math.max(0, at)}"]`, root);
     if (el) focus(el, true);
   }
-  // An update that needs a new build (update-build.js on the desktop): the options it added and
-  // Build Now asked first, then the build on this screen, and the game starts when it's done.
-  async function tvUpdateBuild(id) {
-    if (S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)])) return tvSetup(id);
-    if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
-    let su = S.setup[id];
-    if (su === undefined || su === 'loading') {
-      await loadSetup(id);
-      su = S.setup[id];
-      if (SETUP_ERRORS[id]) return fail(SETUP_ERRORS[id]);
-    }
-    const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    const answers = {};
-    for (const o of newPrepOpts(su)) {
-      const sub = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : '';
-      // The option's name is in the title: Big Picture shows the title and the buttons only.
-      const v = await ask(tf('New in {name}: {option}', { name: a.name, option: o.label }), o.note ? `<p>${esc(o.note)}</p>` : '',
-        [{ label: t('Not now'), v: 'off', focus: true }, { label: t('Turn on'), sub, icon: 'check', v: 'on', main: true }]);
-      if (v === null) return;
-      answers[o.id] = v === 'on';
-    }
-    // Build Again After Updates, as on the desktop: the same switch as the game's settings. Its
-    // choice flips it and asks again, so the sheet shows the new state. After a flip the focus stays
-    // on it, so a second A flips it back instead of starting the build.
-    let go = 'auto', flipped = false;
-    // What the desktop window says, over the choices.
-    const head = `<h3>${esc(t('Finish the Update'))}</h3><p class="tv-sreq-p">${esc(updLead(a, su, S.library[id] || {}))}</p><p class="tv-sreq-p">${esc(t('Your saves and settings stay as they are.'))}</p>`;
-    while (go === 'auto') {
-      const auto = su.rebuilds ? [{ label: t('Build Again After Updates'), sub: t('Next time, it builds in the background right after the update downloads.'), tag: buildsAfterUpdate(id) ? t('On') : t('Off'), v: 'auto', focus: flipped }] : [];
-      const list = [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build' }, ...auto, { label: t('Not now'), v: null }];
-      const i = await window.tvAsk(t('Finish the Update'), list, head);
-      go = i == null || i < 0 ? null : list[i].v;
-      if (go === 'auto') { await toggleRebuildAfterUpdate(parentId(id)); flipped = true; }
-    }
-    if (go !== 'build') return;
-    if (Object.keys(answers).length) {
-      TS.optsSaving = invoke('set_prepare_opts', { id, opts: answers }).catch(fail);
-      for (const o of su.prepare_options || []) if (o.id in answers) { o.on = answers[o.id]; o.new = false; }
-    }
-    if (prepBlocked(su)) return toast(prepReq());
-    if (TS.id !== id) setupOpened(id);
+  // The build after an update, on this screen (updWindow in update-build.js, which decides when).
+  window.tvUpdateRun = (run) => {
     if (TV.sheet) closeSheet();
-    Object.assign(TS, { id, upd: true, stage: 'run', named: { at: 0 }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '' });
+    Object.assign(TS, run, { uerr: '' });
     sfx('open');
-    tsBegin(su.kept ? '' : (su.copy || ''), true);
-  }
-  window.tvUpdateBuild = tvUpdateBuild;
+    tsPump();
+  };
   function tsDraw() {
     const st = stage();
     if (!st || !TS.id) return;
@@ -3757,6 +3717,7 @@
   T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && idOnPage(p.id) === TS.id && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
   window.tvSetup = tvSetup;
   window.tvSetupBusy = () => !!(TV.on && TS.id);
+  window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
   async function versionsSheet(id) {
     let list = [];
