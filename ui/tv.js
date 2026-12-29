@@ -1536,8 +1536,10 @@
     setTimeout(done, Math.round(D * 1.2) + 40);
   }
   function pageLibrary() {
+    // The order the player saved: S.lib.sort can be another one for a single visit (Home's See all).
+    const by = (S.settings.ui || {}).lib_sort || 'played';
     // Installed games first, then the ones added to the Library but not installed yet.
-    const list = installed().map((x) => x.a).concat(Object.keys(saved()).filter((id) => !S.library[id] && byId(id)).map((id) => byId(id)));
+    const list = [...sortLib(installed(), by), ...sortLib(savedItems(), by)].map((x) => x.a);
     const flow = (S.settings.ui || {}).tv_view === 'flow';
     return `${backdrop(null, flow ? 'flowbg' : '')}${bar()}
       ${region(list.length ? libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}
@@ -3994,8 +3996,11 @@
     let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(dlTo) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || (dlNext.length ? null : first);
     TV.parked = false;
     if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = !dlNext.length; }
+    // Lit by the page itself, on its first item: the player hasn't picked anything yet.
+    const unmoved = keep ? TV.unmoved : want === first && !TV.focusKey && !lastOn;
     TV.focusKey = null;
     if (want) focus(want, true);
+    TV.unmoved = unmoved;
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
   }
@@ -4011,6 +4016,16 @@
     if (el.className !== cls || el.dataset.pic !== pic) { el.className = cls; el.dataset.pic = pic; el.innerHTML = m === 'pic' ? `<i class="pic" style="background-image:url('${cssUrl(media('local:' + pic))}')"></i>` : m === 'grid' ? '<i class="sky"></i><i class="sun"></i><i class="floor"></i>' : m === 'drift' ? '<i class="d1"></i><i class="d2"></i><i class="d3"></i>' : '<i class="a1"></i><i class="a2"></i><i class="a3"></i>'; }
   }
   window.tvRefresh = () => soon();
+  // The games were measured (app.js measureGames): the Library sorted by size puts itself in order.
+  // A player who hasn't moved yet stays at the top, on the new first game, instead of following the old one down.
+  window.tvMeasured = () => {
+    if (!TV.on || TV.view !== 'library') return;
+    if (TV.unmoved && !TV.flying && !TV.scrollY) {
+      focused()?.classList.remove('f');
+      TV.flowId = TV.listId = null;
+    }
+    draw(true);
+  };
   // Drawn now, so a page that can't be drawn says so to whoever asked (refresh.js).
   window.tvRedraw = () => { if (!$('.tv-boot', root)) draw(true); };
   // A game moved to another id (one added by link, now on the official list): the page on and
@@ -4035,6 +4050,7 @@
 
   function focus(el, instant) {
     if (!el) return;
+    TV.unmoved = false;
     const old = focused();
     if (old && old !== el) old.classList.remove('f');
     el.classList.add('f');
