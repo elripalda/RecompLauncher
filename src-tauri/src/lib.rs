@@ -74,6 +74,7 @@ mod repick;
 pub mod ghinfo;
 pub mod ping;
 pub mod plugin_games;
+pub mod plugin_info;
 pub mod plugins;
 pub mod push;
 pub mod prof;
@@ -14585,6 +14586,8 @@ pub fn run() {
                     cloud::upload_pending(&h).await;
                 });
             }
+            // Games a plugin added whose name and cover couldn't be asked for yet.
+            plugin_info::ask_waiting(app.handle());
             // Covers and backgrounds the player picked, wherever the launcher keeps its data (the
             // portable data folder too, which the usual app data rule doesn't reach).
             {
