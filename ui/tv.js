@@ -1771,7 +1771,7 @@
       .filter((a) => !org || onConsole(a, org))
       .filter((a) => !TV.dtag || tagsOf(a).includes(TV.dtag))
       .filter((a) => showOk(a, TV.dshow) && (!TV.dgreat || playsGreat(a)) && (!TV.ddeck || !onHandheld() || greatOnDeck(a)) && runsFits(a, runsNow()))
-      .filter((a) => !q || window.sMatch(`${shownName(a)} ${recompName(a)} ${a.game || ''} ${a.parentName || ''} ${a.author || ''} ${tagsOf(a).join(' ')}`, q))
+      .filter((a) => !q || window.sMatch(searchText(a), q))
       .filter((a) => (ended ? isEnded(a) : !TV.dended || !isEnded(a)));
     const byOrder = (l) => l.sort((x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0) || order(x, y));
     const each = byOrder(chain(false));
@@ -1942,7 +1942,9 @@
   function pageSettings() {
     // Android: no desktop view to leave for, and none of the PC-only settings.
     const droid = S.os === 'android';
-    const sw = (k, label, sub, on = !!S.settings[k]) => `<button type="button" class="tv-item" data-f data-key="s:${k}" data-toggle="${k}" data-sw="${on ? 1 : 0}"><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
+    // `note`: a line the panel on the right adds to what the switch does (setPanel). In the list it could
+    // end up under the bottom edge, where nothing takes the focus to bring it into view.
+    const sw = (k, label, sub, on = !!S.settings[k], note = '') => `<button type="button" class="tv-item" data-f data-key="s:${k}" data-toggle="${k}" data-sw="${on ? 1 : 0}"${note ? ` data-note="${esc(note)}"` : ''}><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
     const head = (n) => `<h3 class="tv-lh">${esc(n)}</h3>`;
     return `${backdrop(null)}${bar()}
       ${region(`${pageHead(t('Settings'), droid ? '' : t('Folders, updates and the rest are in the desktop view.'))}
@@ -1974,7 +1976,8 @@
           ${head(t('Games and updates'))}
           ${sw('notify', t('Notifications'), t('RecompLauncher updates, developers you follow, games you saved'))}
           ${S.settings.notify ? sw('notify_owned', t('New Recomps for Your Games'), t('When a new recomp comes out for a game you own')) : ''}
-          ${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
+          ${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'), undefined, droid ? '' : buildsAloneNote(true))}
+          ${droid ? '' : sw('rebuild_after_update_all', t('Build All Games Again After Updates'), t('When a new release has to be built again before it plays, it builds in the background right after the update downloads.'), undefined, buildsAloneNote())}
           ${sw('mods_auto_all', t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'))}
           ${sw('backup_before_update', t('Back up saves before updates'), t('The newest five copies of each game\'s saves'))}
           ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}
@@ -2728,10 +2731,12 @@
     sfx('open');
     const builds = loadBuilds(id);
     const soon = new Promise((done) => setTimeout(done, 400));
+    // Opened from Home, the game's setup may not be read yet: it says whether its releases build.
+    const setup = S.easy.has(id) && S.library[id] && S.setup[id] === undefined ? loadSetup(id) : null;
     const at = [TV.view, TV.arg].join('@');
     // Back pressed in the meantime: no sheet over another page.
     const here = () => TV.on && !TV.sheet && [TV.view, TV.arg].join('@') === at;
-    return Promise.all([loadStartWith(id), Promise.race([builds, soon])]).then(() => {
+    return Promise.all([loadStartWith(id), Promise.race([builds, soon]), Promise.race([setup, soon])]).then(() => {
       if (!here()) return;
       gameSheet(id);
       builds.then(() => addChangeBuild(id));
@@ -2757,6 +2762,16 @@
     const { title, items, head } = gameSheetParts(id);
     sheet(title, items, 'tv-gsheet', head);
     TV.sheet.game = id;
+  }
+  // Build Again After Updates in a game's Options: the same switch, for the same games, as its
+  // Manage tab on the desktop. Like the automatic updates one, it's named after what pressing it does.
+  function buildAgainItem(id) {
+    if (!S.easy.has(id) || !(S.setup[id] || {}).rebuilds) return [];
+    const on = buildsAfterUpdate(id);
+    const label = on ? t('Turn Off Building After Updates') : t('Build Again After Updates');
+    const sub = on ? t('Builds when you press Play') : t('Builds in the background after an update');
+    const run = async () => { await toggleRebuildAfterUpdate(id); draw(true); };
+    return [{ label, sub, icon: 'refresh', run }];
   }
   function gameSheetParts(id) {
     const a = libAppOf(id), g = S.library[id];
@@ -2794,6 +2809,7 @@
         ...(window.tvBetaItem && window.tvBetaItem(id) ? [window.tvBetaItem(id)] : []),
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
         ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
+        ...buildAgainItem(id),
         ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? ((S.held || {})[id] ? tf('{v} is out', { v: S.held[id] }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
         ...(twoBuilds(id) ? [{ changeBuild: true, label: t('Change Build…'), sub: t('The Linux build, or the Windows one through Proton'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => changeBuild(id), 250); } }] : []),
@@ -3330,6 +3346,7 @@
   // ---------- setting a game up with the player's copy, full screen ----------
   const TS = { id: null, stage: 'steps', step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '' };
   async function tvSetup(id) {
+    id = setupRunOf(id);
     if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
     if (TS.id !== id) setupOpened(id);
     const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
@@ -3346,6 +3363,7 @@
         q: [],
         at: Date.now(),
         path: activeJob.copy || '',
+        kept: stepsFromKept(id, activeJob.copy),
         extras: !!activeJob.extras,
         result: null,
         err: '',
@@ -3507,7 +3525,7 @@
         <div class="track" style="grid-template-columns:minmax(0,1fr)"><div class="tk now"><i><u style="width:${pct}%"></u></i><b>${esc(far)}</b><span>${esc(t('Your own file stays as it is. Setup goes on with the plain copy when it\'s done.'))}</span></div></div>
         <div class="two" style="grid-template-columns:1fr;width:520px"><button type="button" class="tv-btn" data-f data-key="ts:0" data-sheet="0"><span>${esc(t('Stop'))}</span></button></div>`;
     } else if (/^CONVERT\|/.test(TS.err || '')) {
-      items = [{ run: tsConvert }, { run: tsAgain }];
+      items = [{ run: () => setupConvert(TS, tsDraw, tsBegin) }, { run: tsAgain }];
       body = `${med('ghost')}<div class="tt"><h2>${esc(t('Make a Plain Copy?'))}</h2><p>${esc(stepsSaid(TS.err))} ${esc(t('The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.'))}</p></div>
         <div class="two" style="width:1240px"><button type="button" class="tv-btn main" data-f data-key="ts:0" data-sheet="0">${glyph('a', 'tv-keyg')}<span>${esc(t('Make a Plain Copy'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Try another copy'))}</span></button></div>`;
     } else {
@@ -3630,7 +3648,7 @@
     if (r === 'skip') { closeSheet(); return skipEasyHere(id); }
     if (r !== 'run') return tsDraw();
     const go = await stepsRun(id, ns, TS.optsSaving);
-    if (TS.id !== id) return;
+    if (!TS.id || TS.named !== ns || TS.stage !== 'steps') return;
     if (!go) { sfx('back'); return tsDraw(); }
     if (go.ready) { TS.stage = 'ready'; TS.result = { text: go.ready }; sfx('select'); return tsDraw(); }
     if (go.kept) return tsBegin('', true);
@@ -3641,17 +3659,21 @@
   }
   async function tsBegin(path, anyway) {
     if (prepBlocked(S.setup[TS.id])) { toast(prepReq()); TS.stage = 'steps'; return tsDraw(); }
+    // As on the desktop (suBegin): pressed twice, or the screen closed while it looks at the copy.
+    const ns = TS.named;
+    if (ns.busy) return;
+    ns.busy = true;
     await TS.optsSaving;
+    let w = null;
     if (!anyway) {
-      let w = null;
       try { w = await invoke('copy_check', { id: TS.id, path }); } catch (e) { /* can't tell: go ahead */ }
-      if (!TS.id) return;
-      if (w) { Object.assign(TS, { stage: 'wrong', path, wrong: w }); return tsDraw(); }
     }
+    ns.busy = false;
+    if (!TS.id || TS.named !== ns) return;
+    if (w) { Object.assign(TS, { stage: 'wrong', path, wrong: w }); return tsDraw(); }
     // setup_copy turns away a game with named inputs too: those set up with the copy instead.
     const named = ((S.setup[TS.id] || {}).inputs || []).length > 0;
-    // No path: built again from what it kept, so there's no copy to read or check.
-    Object.assign(TS, { stage: 'run', path, kept: !path && !named, step: 'read', steps: {}, q: [], at: Date.now(), extras: false });
+    Object.assign(TS, { stage: 'run', path, kept: stepsFromKept(TS.id, path), step: 'read', steps: {}, q: [], at: Date.now(), extras: false });
     tsDraw();
     const run = named ? invoke('setup_inputs_run', { id: TS.id, copy: path || null }) : invoke('setup_copy', { id: TS.id, path });
     try { await run; } catch (e) { setupFailed(TS, e); tsDraw(); }
@@ -3662,35 +3684,6 @@
     TS.err = '';
     TS.named = Object.assign({}, TS.named, { copy: '', busy: false });
     setTimeout(tsDraw, 0);
-  }
-  // A compressed image for a recomp that reads plain files, as on the desktop (suConvert): the
-  // launcher makes the plain copy beside it, then sets the game up with that.
-  async function tsConvert() {
-    // Pressed twice: the first press is still working out where the copy goes.
-    if (TS.stage !== 'error') return;
-    const id = TS.id, src = TS.path, job = {};
-    TS.job = job;
-    // False once the player left the screen, chose something else on it or started another meanwhile.
-    const at = (stage) => TS.job === job && TS.id === id && TS.stage === stage;
-    TS.stage = 'plan';
-    const plan = await invoke('convert_plan', { path: src }).catch((e) => ({ failed: e }));
-    if (!at('plan')) return;
-    if (plan.failed) { setupFailed(TS, plan.failed); return tsDraw(); }
-    // Made before: used as it is.
-    if (plan.exists) return tsBegin(plan.dest);
-    Object.assign(TS, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
-    tsDraw();
-    try {
-      const out = await invoke('convert_copy', { path: src });
-      if (!at('convert')) return;
-      toast(t('The plain copy is ready. Setting the game up with it.'));
-      return tsBegin(out);
-    } catch (e) {
-      if (!at('convert')) return;
-      setupFailed(TS, e);
-      if (/^Stopped\.?$/.test(TS.err)) Object.assign(TS, { stage: 'steps', err: '' });
-      tsDraw();
-    }
   }
   // Big Picture is left without closing the screen first (F11, a controller gone): the plain copy
   // stops, or it would start the setup later. A setup that's running goes on.
@@ -4172,7 +4165,7 @@
       const kEl = $('.k', el), on = el.dataset.sw;
       const val = on != null ? (on === '1' ? t('On') : t('Off')) : el.dataset.val || '';
       const segs = el.dataset.seg ? $$('.tv-seg > span', el) : [];
-      html = `<span class="k">${esc(t('Setting'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3>${segs.length ? `<div class="val">${svg('chevL', 34)}<b>${esc(val)}</b>${svg('chevR', 34)}</div><div class="dots">${segs.map((x) => `<i class="${x.classList.contains('on') ? 'on' : ''}"></i>`).join('')}</div>` : val ? `<div class="val solo"><b>${esc(val)}</b></div>` : ''}<p>${esc(($('small', el) || {}).textContent || '')}</p>`;
+      html = `<span class="k">${esc(t('Setting'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3>${segs.length ? `<div class="val">${svg('chevL', 34)}<b>${esc(val)}</b>${svg('chevR', 34)}</div><div class="dots">${segs.map((x) => `<i class="${x.classList.contains('on') ? 'on' : ''}"></i>`).join('')}</div>` : val ? `<div class="val solo"><b>${esc(val)}</b></div>` : ''}<p>${esc(($('small', el) || {}).textContent || '')}</p>${el.dataset.note ? aloneLine(el.dataset.note) : ''}`;
     } else {
       const kEl = $('.k', el);
       html = `<span class="k">${esc(t('Button'))}</span><h3>${esc(kEl ? kEl.firstChild.textContent : '')}</h3><p>${esc(($('small', el) || {}).textContent || '')}</p>`;
