@@ -18,7 +18,7 @@ function check(noWindow, ids = ['hopper'], setupJobs = {}) {
     settings: { ui: {} }, running: new Set(), jobs: {}, paused: {}, dlArgs: {}, uninstalling: new Set(), view: 'library',
   };
   const c = vm.createContext({
-    S, updateCheckRevision: 0, window: {}, invoke: async () => releases,
+    S, updateCheckRevision: 0, window: {}, invoke: async () => ({ updates: releases, needs_files: [] }),
     document: { body: { classList: { contains: () => false } } },
     holdUpdates() {}, renderSide() {}, render() {}, toast() {}, checkModUpdates() {},
     updatingLine: () => '', readyLine: () => '', badVersion: () => false,
