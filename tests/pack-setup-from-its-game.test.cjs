@@ -17,7 +17,7 @@ function whileRunning(setupJobs) {
   const none = () => '';
   const el = { addEventListener() {} };
   const c = vm.createContext({
-    S: { setupJobs, jobs: {}, setup: {}, library: {}, updates: {}, settings: { ui: {} }, os: 'macos', running: new Set(), uninstalling: new Set() },
+    QUIET: new Map(), S: { setupJobs, jobs: {}, setup: {}, library: {}, updates: {}, settings: { ui: {} }, os: 'macos', running: new Set(), uninstalling: new Set() },
     TV: {}, MORE: '', XS: '',
     document: { body: { classList: { contains: () => false }, append() {} }, createElement: () => el },
     $: () => null, t: same, tf: same, esc: String, byId: (id) => ({ id, name: id }),

@@ -16,7 +16,7 @@ function reopen(job) {
   const heard = {};
   const el = { classList: { contains: () => false }, addEventListener: (name, f) => { heard[name] = f; }, set innerHTML(v) {} };
   const c = vm.createContext({
-    S: { setupJobs: { 'poko-game': job }, setup: {}, library: {} },
+    QUIET: new Map(), S: { setupJobs: { 'poko-game': job }, setup: {}, library: {} },
     document: { body: { classList: { contains: () => false }, append() {} }, createElement: () => el },
     parentId: (id) => id.split('--')[0],
     t: (s) => s,
