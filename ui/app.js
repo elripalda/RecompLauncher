@@ -6119,7 +6119,8 @@ async function updateMod(id, full) {
 // player's yes, so a mod another mod needs isn't asked about. A GameBanana mod with several newer
 // files waits for the player to pick one. Nothing while the game runs, installs or sets up, or
 // another mod of it is busy: the next answer tries again. A failed update keeps the older copy and
-// its Update button, and that version isn't tried again until the next update check.
+// its Update button, and that version isn't tried again until the next update check. None go in
+// with no window either, as in checkUpdates.
 const modAutoRuns = {};
 const modAutoTried = new Set();
 const autoModKey = (id, full) => `${id} ${full} ${((S.modUpd[id] || {})[full] || {}).version}`;
@@ -6128,7 +6129,7 @@ const autoModKey = (id, full) => `${id} ${full} ${((S.modUpd[id] || {})[full] ||
 // that version. Each try downloads the whole archive again and holds Play while it does.
 const modNeedsPlayer = new Set();
 async function autoUpdateMods(id) {
-  if (!modsAuto(id) || modAutoRuns[id]) return;
+  if (S.noWindow || !modsAuto(id) || modAutoRuns[id]) return;
   modAutoRuns[id] = true;
   let done = [];
   try { done = await autoModRun(id); } finally { delete modAutoRuns[id]; }
@@ -8476,7 +8477,9 @@ async function checkUpdates(loud, byButton) {
   if (S.view === 'downloads') render(true);
   // Never on its own to a version the site found crashing for a lot of players, nor into a game
   // that's being uninstalled or set up (the core turns that down: the next check updates it).
-  const auto = Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
+  // Nor with no window: a shortcut started the launcher only to play, so an update would take the PC
+  // from the game and be cut off when the launcher closes with it.
+  const auto = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
