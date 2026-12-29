@@ -6117,7 +6117,8 @@ async function updateMod(id, full) {
 // player's yes, so a mod another mod needs isn't asked about. A GameBanana mod with several newer
 // files waits for the player to pick one. Nothing while the game runs, installs or sets up, or
 // another mod of it is busy: the next answer tries again. A failed update keeps the older copy and
-// its Update button, and that version isn't tried again until the next update check.
+// its Update button, and that version isn't tried again until the next update check. None go in
+// with no window either, as in checkUpdates.
 const modAutoRuns = {};
 const modAutoTried = new Set();
 const autoModKey = (id, full) => `${id} ${full} ${((S.modUpd[id] || {})[full] || {}).version}`;
@@ -6126,7 +6127,7 @@ const autoModKey = (id, full) => `${id} ${full} ${((S.modUpd[id] || {})[full] ||
 // that version. Each try downloads the whole archive again and holds Play while it does.
 const modNeedsPlayer = new Set();
 async function autoUpdateMods(id) {
-  if (!modsAuto(id) || modAutoRuns[id]) return;
+  if (S.noWindow || !modsAuto(id) || modAutoRuns[id]) return;
   modAutoRuns[id] = true;
   let done = [];
   try { done = await autoModRun(id); } finally { delete modAutoRuns[id]; }
@@ -7238,7 +7239,7 @@ function pageSettings() {
   const libs = S.libs.length ? S.libs : [{ path: st.library_dir, default: true, games: Object.keys(S.library).length }];
   const pc = S.pc, ok = (v) => okMark(!!v);
   const nOwned = ownedGames().length;
-  const row = (b, s, ctl, note = '') => `<div class="set-row"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? aloneLine(note) : ''}</div>${ctl}</div>`;
+  const row = (b, s, ctl, note = '', na = false) => `<div class="set-row${na ? ' na' : ''}"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? aloneLine(note) : ''}</div>${ctl}</div>`;
   const group = (title, inner, extra = '') => `<section class="set-group"><div class="set-gh"><h3>${esc(title)}</h3>${extra}</div><div class="card">${inner}</div></section>`;
   // Keep downloaded files: with it on, Open goes to the kept zips, which sit in a hidden folder
   // players wouldn't find on their own. Each library keeps its own games' zips, so every library
@@ -7389,7 +7390,7 @@ function pageSettings() {
           + `<div class="set-row"><div class="k"><b>${esc(t('Size'))}</b><span>${esc(t('Smaller fits more on a big screen; larger is easier to read from the couch or on a handheld.'))}</span></div>
             <div class="seg" role="radiogroup" aria-label="${esc(t('Big Picture mode size'))}">${[['', t('Auto')], ['small', t('Smaller')], ['medium', t('Medium')], ['large', t('Larger')]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(st.tv_size || '') === k}" data-act="tvsize" data-k="${k}">${esc(n)}</button>`).join('')}</div></div>`
           + row(t('Show the Button in the Sidebar'), t('The Big Picture mode button at the bottom of the sidebar. Off: it\'s hidden and only the button below here opens it (or hold Menu on your controller).'), sw('hide_tv_btn', !ui.hide_tv_btn, t('Show the Button in the Sidebar'), 'ui-toggle'))
-          + row(t('Sounds'), t('The start-up sound and a soft click as you move around.'), sw('sounds', st.sounds, t('Sounds in Big Picture mode')))
+          + row(t('Sounds'), S.noSound ? t('Sounds can\'t play: GStreamer\'s base plugins are missing.') : t('The start-up sound and a soft click as you move around.'), sw('sounds', st.sounds, t('Sounds in Big Picture mode'), 'toggle', S.noSound), '', S.noSound)
           + (S.steam ? row(t('RecompLauncher in Steam'), S.deck ? t('Puts it in your Steam library, so it\'s there in Gaming Mode and opens in Big Picture mode.') : t('Puts it in your Steam library, opening in Big Picture mode. Handy from Steam\'s own Big Picture.'), `<button type="button" class="btn sm" data-act="self-steam">${esc((st.ui || {}).in_steam ? t('Add it again') : t('Add to Steam'))}</button>`) : ''),
         `<button type="button" class="btn sm main" data-act="tv">${esc(t('Open Big Picture mode'))}</button>`)
         + `<p class="set-tip">${esc(t('Hold Menu on your controller to switch to Big Picture mode.'))}</p>`;
@@ -8474,7 +8475,9 @@ async function checkUpdates(loud, byButton) {
   if (S.view === 'downloads') render(true);
   // Never on its own to a version the site found crashing for a lot of players, nor into a game
   // that's being uninstalled or set up (the core turns that down: the next check updates it).
-  const auto = Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
+  // Nor with no window: a shortcut started the launcher only to play, so an update would take the PC
+  // from the game and be cut off when the launcher closes with it.
+  const auto = S.noWindow ? [] : Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));

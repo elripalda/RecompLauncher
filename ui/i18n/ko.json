@@ -1366,6 +1366,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "라이브러리 오른쪽 아래의 슬라이더로, 커버 크기를 조절하고 와이드 타일로 바꿀 수 있습니다.",
  "The start-up sound and a soft click as you move around": "시작 소리와 이동할 때의 부드러운 클릭 소리",
  "The start-up sound and a soft click as you move around.": "시작 소리와 이동할 때의 부드러운 클릭 소리.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "소리를 재생할 수 없습니다. GStreamer 기본 플러그인이 없습니다.",
  "The website didn't answer properly. Try again in a moment.": "웹사이트가 제대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
  "Theme": "테마",
  "Then paste it into another folder": "그다음 다른 폴더에 붙여 넣으세요",

@@ -256,7 +256,7 @@ test('a page out of sight, with no height, is left as it is', () => {
 
 test('the start-up screen draws a Japanese character, so its font is ready for the Catalog', () => {
   const root = {};
-  const c = vm.createContext({ root, sfx() {}, esc: String, t: String, fit() {}, S: { news: [] }, setTimeout() {} });
+  const c = vm.createContext({ root, sfx() {}, esc: String, t: String, fit() {}, S: { news: [] }, TV: {}, performance, $: () => ({ isConnected: false }) });
   vm.runInContext(fn('boot'), c);
   c.boot();
   assert.match(root.innerHTML, /<span class="fontload" aria-hidden="true">[\u4e00-\u9fff]<\/span>/);
