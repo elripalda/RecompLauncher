@@ -85,6 +85,13 @@ test('while it checks, the button is disabled and says Checking…', () => {
   assert.equal(shown(c.checkAllBtn()), 'Checking…');
 });
 
+test('while it checks, a spinner takes the icon\'s place', () => {
+  const c = page();
+  c.S.updBtn = { busy: true };
+  assert.match(c.checkAllBtn(), /<span class="spinr" aria-hidden="true"><\/span>/);
+  assert.doesNotMatch(c.checkAllBtn(), /<svg/);
+});
+
 test('under the button: when the games were last looked at', () => {
   const c = page();
   assert.equal(c.checkedAgo(), '');

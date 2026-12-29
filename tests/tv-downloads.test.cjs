@@ -104,7 +104,7 @@ test('Big Picture Downloads says what the check is doing and what it found', () 
   const c = downloadsContext(null);
   c.S.updLookedAt = Date.now();
   c.S.updBtn = { busy: true };
-  assert.match(line(c.pageDownloads()), /^<div class="tv-chk is-busy"><svg [^>]+>.*<\/svg><b>Checking…<\/b><span>Checked just now<\/span><\/div>$/);
+  assert.match(line(c.pageDownloads()), /^<div class="tv-chk is-busy"><span class="spinr" aria-hidden="true"><\/span><b>Checking…<\/b><span>Checked just now<\/span><\/div>$/);
   c.S.updBtn = { found: 2 };
   assert.match(line(c.pageDownloads()), /class="tv-chk is-found".*<b>2 Updates Found<\/b>/);
   c.S.updBtn = { found: 0 };

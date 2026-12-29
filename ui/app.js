@@ -6845,15 +6845,14 @@ function checkAllState() {
   if (st.found === 0) return { look: 'ok', label: t('Up to Date') };
   return { look: '', label: t('Check for Updates') };
 }
-// Its icon for each look: refresh (spinning while busy), a warning, a download arrow, a tick.
+// Its icon for each look: refresh, a warning, a download arrow, a tick. A spinner while it checks.
 const CHECK_ALL_P = {
   '': '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
-  busy: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   bad: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>',
   found: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 };
-const checkAllIcon = (look, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_ALL_P[look]}</svg>`;
+const checkAllIcon = (look, size = 16) => look === 'busy' ? '<span class="spinr" aria-hidden="true"></span>' : `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_ALL_P[look]}</svg>`;
 // The desktop's button, in the Downloads header.
 function checkAllBtn() {
   const { look, label } = checkAllState();
