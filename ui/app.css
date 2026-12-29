@@ -1423,6 +1423,8 @@ body.pad-nav .pl-row .acts,body.tv-on .pl-row .acts{opacity:1;pointer-events:aut
 /* .poster: a tile's own picture rule (it fills the cover) doesn't count for the icon on it. */
 .plug-mark img,.plug-mark svg,.poster .plug-mark img{position:static;flex:none;width:16px;height:16px;object-fit:contain;opacity:1}
 .badge.plug-mark{max-width:calc(100% - 18px);padding:0 9px 0 6px}
+/* Beside a label on the right (Starting…, Playing, Missing) it keeps to its half. */
+.poster:has(>.badge.tr) .badge.plug-mark,.tile:has(.qp[aria-disabled="true"]) .badge.plug-mark{max-width:50%}
 .badge.plug-mark img{filter:drop-shadow(0 0 .6px #F4F8FC) drop-shadow(0 0 .6px #F4F8FC)}
 .tag.plug-mark{max-width:min(100%,320px)}
 .tag.plug-mark img{filter:drop-shadow(0 0 .6px var(--ink)) drop-shadow(0 0 .6px var(--ink))}
