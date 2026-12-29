@@ -1113,16 +1113,8 @@ pub fn plugin_library(st: State<'_, App>, id: String) -> Res<Value> {
 /// A folder the player confirmed, added to the Library for a plugin (with "library.add").
 #[tauri::command(async)]
 pub fn plugin_add_folder(st: State<'_, App>, id: String, folder: String, name: Option<String>) -> Res<Installed> {
-    allowed(&st.dir, &id, "library.add")?;
-    let mut g = crate::devtools::add_folder(&st, folder, None, "own")?;
-    if let Some(n) = name.map(|n| n.trim().chars().take(80).collect::<String>()).filter(|n| !n.is_empty()) {
-        if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&g.id) {
-            x.name = n.clone();
-        }
-        g.name = n;
-        st.save();
-    }
-    Ok(g)
+    let m = allowed(&st.dir, &id, "library.add")?;
+    crate::plugin_games::add(&st, &m, Path::new(&folder), &name.unwrap_or_default(), false)
 }
 
 /// What's in an installed game's folder (or a folder inside it), one level: names, sizes, folders.
@@ -1270,13 +1262,7 @@ async fn install_zip(
     let t2 = target.clone();
     tokio::task::spawn_blocking(move || crate::install::unpack(&file, &t2, &staging)).await.map_err(|e| Error::Msg(e.to_string()))??;
     let _ = std::fs::remove_file(&got.file);
-    let mut g = crate::devtools::add_folder(st, target.to_string_lossy().to_string(), None, "own")?;
-    if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&g.id) {
-        x.name = name.to_string();
-    }
-    g.name = name.to_string();
-    st.save();
-    Ok(g)
+    crate::plugin_games::add(st, m, &target, name, true)
 }
 
 // ---------- serving a plugin's files ----------
@@ -1359,6 +1345,16 @@ fn mime(p: &Path) -> &'static str {
     }
 }
 
+/// A file in a plugin's own folder, never one a link leads to outside it.
+pub(crate) fn plugin_file(dir: &Path, id: &str, rel: &str) -> Option<PathBuf> {
+    if !good_id(id) || !good_rel(rel) {
+        return None;
+    }
+    let base = root(dir).join(id).canonicalize().ok()?;
+    let file = base.join(rel).canonicalize().ok()?;
+    (file.starts_with(&base) && file.is_file()).then_some(file)
+}
+
 /// rlplug://localhost/<plugin>/<file>: a file of a plugin that's on.
 pub fn serve(dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
     let bad = || tauri::http::Response::builder().status(404).body(Vec::new()).unwrap();
@@ -1367,15 +1363,10 @@ pub fn serve(dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
         return tauri::http::Response::builder().header("Content-Type", "text/javascript; charset=utf-8").header("Cache-Control", "no-store").body(SDK.as_bytes().to_vec()).unwrap();
     }
     let Some((id, rel)) = path.split_once('/') else { return bad() };
-    if !good_rel(rel) || allowed(dir, id, "").is_err() {
+    if allowed(dir, id, "").is_err() {
         return bad();
     }
-    let base = root(dir).join(id);
-    let file = base.join(rel);
-    let (Ok(b), Ok(f)) = (base.canonicalize(), file.canonicalize()) else { return bad() };
-    if !f.starts_with(&b) || !f.is_file() {
-        return bad();
-    }
+    let Some(f) = plugin_file(dir, id, rel) else { return bad() };
     let Ok(bytes) = std::fs::read(&f) else { return bad() };
     tauri::http::Response::builder()
         .header("Content-Type", mime(&f))

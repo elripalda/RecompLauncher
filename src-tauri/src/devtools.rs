@@ -237,6 +237,11 @@ fn add_image_record(st: &App, image: &Path) -> Res<String> {
 
 /// `tag`: "local" for a developer's build, "own" for a game the player added themselves.
 pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag: &str) -> Res<Installed> {
+    add_folder_as(st, path, exe_pick, tag, |_| {})
+}
+
+/// `more`: what else to write on it, when it's new. A folder that's in the Library stays as it is.
+pub(crate) fn add_folder_as(st: &App, path: String, exe_pick: Option<PathBuf>, tag: &str, more: impl FnOnce(&mut Installed)) -> Res<Installed> {
     let dir = PathBuf::from(&path);
     if !dir.is_dir() {
         return Err(Error::Msg("That folder isn't there.".into()));
@@ -260,7 +265,7 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
     }
     // Easy Setup stays on for a developer's build, whatever Settings says: they're trying it out.
     let mode = if tag == "own" { crate::brought_in_mode(&l.settings.ui, &id) } else { SetupMode::Easy };
-    let g = Installed {
+    let mut g = Installed {
         id: id.clone(),
         name,
         game,
@@ -276,6 +281,7 @@ pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag:
         mode,
         ..Default::default()
     };
+    more(&mut g);
     l.put(&id, g);
     let g = l.installed[&id].clone();
     drop(l);
