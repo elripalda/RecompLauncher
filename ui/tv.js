@@ -1970,7 +1970,7 @@
     const url = window.reqUrl(typed);
     const known = window.listedFor(url);
     if (known) { toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
-    const note = await window.tvType({ title: t('Note'), ask: t('Anything to add? Which game it is, or why you\'d like it (optional)'), max: 500 });
+    const note = await window.tvType({ title: t('Note'), ask: t('Anything to add? Which game it is, or why you\'d like it (optional)'), max: 500, about: url });
     if (note == null) return;
     try {
       await invoke('recomp_request', { url, note: note || null });

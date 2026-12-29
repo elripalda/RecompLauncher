@@ -54,6 +54,19 @@ test('Request a Recomp keeps the link when it is closed and opened again', async
   assert.deepEqual(p.sent, []);
 });
 
+test('a note for one project isn\'t shown for another', async () => {
+  const p = place(inTv('tvRequest'), REQUEST);
+  await p.run('tvRequest()');
+  p.type('github.com/demo/one');
+  await p.press('rt');
+  p.type('about one');
+  await p.press('b');
+  await p.run('tvRequest()');
+  p.type('github.com/demo/two');
+  await p.press('rt');
+  assert.equal(p.kb.text, '');
+});
+
 test('This PC\'s Name starts with the name it has and saves the new one', async () => {
   const p = place(inTv('tvDevName'), { S: { settings: { ui: { device_name: 'Living Room' } } } });
   await p.run('tvDevName()');

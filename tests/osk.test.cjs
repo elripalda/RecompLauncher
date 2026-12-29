@@ -218,12 +218,47 @@ test('the text stops at the most letters it may have', () => {
   assert.equal(kb.text, 'abc');
 });
 
+test('LB steps over a whole emoji', () => {
+  const kb = keyboard();
+  kb.open({ start: 'A😀B' });
+  press(kb, 'lb', 'lb', 'x');
+  assert.equal(kb.text, '😀B');
+});
+
+const onKey = (y, x) => ({ button: 0, detail: 1, stopPropagation() {}, target: { closest: (s) => (s === '.osk-key' ? { dataset: { y, x } } : null) } });
+const PASTE = onKey(4, 0);
+
+test('Paste leaves out an emoji there is only half the room for', async () => {
+  const kb = keyboard({ clipboard: 'a😀' });
+  kb.open({ max: 2 });
+  kb.root.el.on.pointerdown(PASTE);
+  await new Promise(setImmediate);
+  assert.equal(kb.text, 'a');
+});
+
+test('Paste that comes after the keyboard asks something else is left out', async () => {
+  const kb = keyboard({ clipboard: 'late' });
+  kb.open();
+  kb.root.el.on.pointerdown(PASTE);
+  press(kb, 'b');
+  kb.open({ title: 'Another' });
+  await new Promise(setImmediate);
+  assert.equal(kb.text, '');
+});
+
+test('Enter sends after a paste from the PC', async () => {
+  const kb = keyboard();
+  const answer = kb.open();
+  kb.field.setRangeText('pasted', 0, 0);
+  kb.field.on.input();
+  hit(kb, 'Enter');
+  assert.equal(await answer, 'pasted');
+});
+
 test('Paste puts the clipboard in at the cursor, on one line', async () => {
   const kb = keyboard({ clipboard: 'one\ntwo' });
   kb.open();
-  const y = 4;
-  const click = { button: 0, detail: 1, stopPropagation() {}, target: { closest: (s) => (s === '.osk-key' ? { dataset: { y, x: 0 } } : null) } };
-  kb.root.el.on.pointerdown(click);
+  kb.root.el.on.pointerdown(PASTE);
   await new Promise(setImmediate);
   assert.equal(kb.text, 'one two');
 });
@@ -233,7 +268,7 @@ test('a tap on the last key answers when the finger lifts, not before', () => {
   const kb = keyboard();
   kb.open({ start: 'text' });
   const x = kb.osk.rowsFor({ lang: 'en', ok: '' })[2].findIndex((k) => k.act === 'done');
-  const tap = { button: 0, detail: 1, stopPropagation() {}, target: { closest: (s) => (s === '.osk-key' ? { dataset: { y: 2, x } } : null) } };
+  const tap = onKey(2, x);
   kb.root.el.on.pointerdown(tap);
   assert.ok(kb.osk.isOpen());
   kb.root.el.on.click(tap);
@@ -322,6 +357,34 @@ test('B keeps what was typed in a window\'s field', async () => {
   const answer = kb.open({ stays: true, start: 'a note' });
   press(kb, 'b');
   assert.equal(await answer, 'a note');
+});
+
+test('Done gives a window\'s field its spaces back', async () => {
+  const kb = keyboard();
+  const answer = kb.open({ stays: true, start: ' pass ' });
+  press(kb, 'rt');
+  assert.equal(await answer, ' pass ');
+});
+
+// A drop-down's menu open with its search (drops.js), and what a click or a scroll at `at` does to it.
+function menuStays(type, at) {
+  const drops = fs.readFileSync(path.join(__dirname, '../ui/drops.js'), 'utf8').replace(/\r\n/g, '\n');
+  const on = {};
+  const c = vm.createContext({ document: { addEventListener: (n, f) => { on[n] = f; } }, addEventListener() {} });
+  const code = drops.slice(drops.indexOf('  const onKeys = '), drops.indexOf('  // Selects added by any render'));
+  vm.runInContext(`let open = { menu: { contains: () => false } };\nfunction close() { open = null; }\n${code}`, c);
+  on[type]({ target: { closest: (s) => (s === at ? {} : null) } });
+  return vm.runInContext('!!open', c);
+}
+
+test('a click on the keyboard leaves the drop-down it types for open', () => {
+  assert.equal(menuStays('click', '.tv-osk'), true);
+  assert.equal(menuStays('click', '.page'), false);
+});
+
+test('a long text that scrolls in the keyboard leaves the drop-down open', () => {
+  assert.equal(menuStays('scroll', '.tv-osk'), true);
+  assert.equal(menuStays('scroll', '.page'), false);
 });
 
 test('a password is typed as dots, a note with its line breaks', async () => {

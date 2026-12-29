@@ -144,7 +144,8 @@
     const text = O.field.value.trim();
     if (text.length < O.min) { O.sfx('back'); toast(tf('A few more words, please: at least {n} letters.', { n: O.min })); return; }
     O.sfx('select');
-    shut(text);
+    // A field's own text goes back as it is: a space at its end can be part of a password.
+    shut(O.stays ? O.field.value : text);
   }
 
   // As big as the page behind it is drawn (tv.js's stage).
@@ -221,8 +222,14 @@
     const room = O.max - (f.value.length - picked);
     if (MARK.test(s) && !picked) return join(s);
     if (room <= 0) return O.sfx('back');
-    f.setRangeText(s.slice(0, room), f.selectionStart, f.selectionEnd, 'end');
+    f.setRangeText(whole(s, room), f.selectionStart, f.selectionEnd, 'end');
     changed();
+  }
+  // As much of a text as there's room for, without half a character (an emoji counts as two).
+  function whole(s, room) {
+    let out = '';
+    for (const c of s) { if (out.length + c.length > room) break; out += c; }
+    return out;
   }
   // An accent goes on the letter before it: a and ´ make á, one letter, as a PC keyboard types it.
   function join(mark) {
@@ -245,13 +252,15 @@
     // The arrow's own way on the screen: in Arabic text, left goes on.
     const step = getComputedStyle(O.field).direction === 'rtl' ? -arrow : arrow;
     const f = O.field, a = f.selectionStart, b = f.selectionEnd;
-    const to = a !== b ? (step < 0 ? a : b) : Math.max(0, Math.min(f.value.length, a + step));
+    const next = step < 0 ? [...f.value.slice(0, a)].pop() : [...f.value.slice(a)][0];
+    const to = a !== b ? (step < 0 ? a : b) : a + step * (next || '').length;
     f.setSelectionRange(to, to);
   }
   function setShift(v) { if (O.shift !== v) { O.shift = v; drawKeys(); } }
   async function paste() {
-    const text = await O.clip().catch(() => '');
-    if (!O) return;
+    const o = O;
+    const text = await o.clip().catch(() => '');
+    if (O !== o) return; // closed meanwhile, or asking something else
     if (!text) { toast(t('Nothing to paste.')); return; }
     put(O.lines ? text : text.replace(/\s+/g, ' '));
   }
@@ -379,7 +388,8 @@
   // ---------- a mouse or a finger ----------
   let holding = 0;
   function wire(el) {
-    O.field.addEventListener('input', () => changed());
+    // Pasted or typed from the PC: Enter sends now, as after a typed letter.
+    O.field.addEventListener('input', () => { byKeys(true); changed(); });
     el.addEventListener('pointerdown', (e) => {
       const b = e.button === 0 && e.target.closest('.osk-key');
       if (!b) return;
