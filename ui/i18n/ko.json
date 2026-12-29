@@ -3400,6 +3400,7 @@
  "the version it has": "지금 버전",
  "updates paused": "업데이트 일시 중지됨",
  "{file} goes to the {bin}. You can put it back from there.": "{file}이(가) {bin}(으)로 이동합니다. 거기서 복원할 수 있습니다.",
+ "These files go to the {bin}. You can put them back from there.": "이 파일들이 {bin}(으)로 이동합니다. 거기서 복원할 수 있습니다.",
  "{name} gets updates again.": "{name}이(가) 다시 업데이트를 받습니다.",
  "{name} plays from {path} now.": "{name}이(가) 이제 {path}에서 실행됩니다.",
  "{name} stays on the version it has.": "{name}이(가) 지금 버전에 머뭅니다.",

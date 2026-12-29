@@ -3400,6 +3400,7 @@
  "the version it has": "เวอร์ชันที่มี",
  "updates paused": "หยุดอัปเดตชั่วคราวแล้ว",
  "{file} goes to the {bin}. You can put it back from there.": "{file} จะไปที่: {bin} คุณกู้คืนจากที่นั่นได้",
+ "These files go to the {bin}. You can put them back from there.": "ไฟล์เหล่านี้จะไปที่: {bin} คุณกู้คืนจากที่นั่นได้",
  "{name} gets updates again.": "{name} กลับมารับอัปเดตแล้ว",
  "{name} plays from {path} now.": "{name} เปิดจาก {path} แล้ว",
  "{name} stays on the version it has.": "{name} อยู่ที่เวอร์ชันที่มี",

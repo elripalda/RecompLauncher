@@ -8312,7 +8312,10 @@ async function freeUpSpace(id) {
   if (!sp) return;
   // A setup step that kept what it needs (prepare.keeps_copy) builds updates from that, not the copy.
   const again = su.kept ? t('Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.') : t('Setting the game up again, or an update that builds it again, asks for your copy again.');
-  const v = await ask(t('Free Up Space?'), `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p><p class="muted">${esc(again)}</p>`,
+  const files = [sp.path, ...(sp.more || [])];
+  const one = () => `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p>`;
+  const several = () => `<p>${esc(tf('These files go to the {bin}. You can put them back from there.', { bin: binName() }))}</p><ul>${files.map((f) => `<li class="path" dir="auto">${esc(f)}</li>`).join('')}</ul>`;
+  const v = await ask(t('Free Up Space?'), `${files.length > 1 ? several() : one()}<p class="muted">${esc(again)}</p>`,
     [{ label: tf('Move to the {bin}', { bin: binName() }), icon: 'bin', v: 'yes', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
   if (v !== 'yes') return;
   try {

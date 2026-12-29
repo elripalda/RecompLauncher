@@ -3396,6 +3396,7 @@
  "the version it has": "a versão que tem",
  "updates paused": "atualizações pausadas",
  "{file} goes to the {bin}. You can put it back from there.": "{file} vai para: {bin}. Você pode recuperá-lo de lá.",
+ "These files go to the {bin}. You can put them back from there.": "Estes arquivos vão para: {bin}. Você pode recuperá-los de lá.",
  "{name} gets updates again.": "{name} volta a receber atualizações.",
  "{name} plays from {path} now.": "{name} abre agora a partir de {path}.",
  "{name} stays on the version it has.": "{name} fica na versão que tem.",

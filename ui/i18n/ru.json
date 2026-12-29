@@ -3400,6 +3400,7 @@
  "the version it has": "свою версию",
  "updates paused": "обновления приостановлены",
  "{file} goes to the {bin}. You can put it back from there.": "{file} отправится сюда: {bin}. Оттуда его можно вернуть.",
+ "These files go to the {bin}. You can put them back from there.": "Эти файлы отправятся сюда: {bin}. Оттуда их можно вернуть.",
  "{name} gets updates again.": "{name} снова получает обновления.",
  "{name} plays from {path} now.": "{name} теперь запускается из {path}.",
  "{name} stays on the version it has.": "{name} остаётся на своей версии.",

@@ -3400,6 +3400,7 @@
  "the version it has": "versi yang dimilikinya",
  "updates paused": "pembaruan dijeda",
  "{file} goes to the {bin}. You can put it back from there.": "{file} masuk ke: {bin}. Kamu bisa mengembalikannya dari sana.",
+ "These files go to the {bin}. You can put them back from there.": "File-file ini masuk ke: {bin}. Kamu bisa mengembalikannya dari sana.",
  "{name} gets updates again.": "{name} mendapat pembaruan lagi.",
  "{name} plays from {path} now.": "{name} sekarang berjalan dari {path}.",
  "{name} stays on the version it has.": "{name} tetap di versi yang dimilikinya.",

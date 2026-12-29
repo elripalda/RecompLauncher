@@ -3706,6 +3706,7 @@
  "{error}. Games often can't save or set up in protected folders like Program Files.": "{error}. Τα παιχνίδια συχνά δεν μπορούν να αποθηκεύσουν ή να ρυθμιστούν σε προστατευμένους φακέλους όπως το Program Files.",
  "{files}: the game uses these instead of Windows' newer ones, and may close with \"a DLL it needs is too old\". Moving them aside fixes that.": "{files}: το παιχνίδι χρησιμοποιεί αυτά αντί για τα νεότερα των Windows και μπορεί να κλείσει με «ένα DLL που χρειάζεται είναι πολύ παλιό». Αν τα μετακινήσεις στην άκρη, διορθώνεται.",
  "{file} goes to the {bin}. You can put it back from there.": "Το {file} πηγαίνει στον {bin}. Μπορείς να το επαναφέρεις από εκεί.",
+ "These files go to the {bin}. You can put them back from there.": "Αυτά τα αρχεία πηγαίνουν στον {bin}. Μπορείς να τα επαναφέρεις από εκεί.",
  "{file} isn't in that folder or the ones inside it. Pick the folder with your copy of the game.": "Το {file} δεν είναι σε αυτόν τον φάκελο ή στους υποφακέλους του. Διάλεξε τον φάκελο με το αντίγραφό σου του παιχνιδιού.",
  "{file} isn't used for this game anymore.": "Το {file} δεν χρησιμοποιείται πια γι' αυτό το παιχνίδι.",
  "{free} free": "{free} ελεύθερα",

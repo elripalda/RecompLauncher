@@ -3400,6 +3400,7 @@
  "the version it has": "الإصدار الذي لديها",
  "updates paused": "التحديثات متوقفة مؤقتًا",
  "{file} goes to the {bin}. You can put it back from there.": "يُنقل {file} إلى: {bin}. يمكنك استعادته من هناك.",
+ "These files go to the {bin}. You can put them back from there.": "تُنقل هذه الملفات إلى: {bin}. يمكنك استعادتها من هناك.",
  "{name} gets updates again.": "تحصل {name} على التحديثات من جديد.",
  "{name} plays from {path} now.": "تبدأ {name} الآن من {path}.",
  "{name} stays on the version it has.": "تبقى {name} على الإصدار الذي لديها.",
