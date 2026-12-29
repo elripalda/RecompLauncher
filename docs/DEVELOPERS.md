@@ -274,14 +274,16 @@ Keep `recomplauncher.json` in your repo all the same, and have your release work
 script copy it into every release: at the top of the zip, and at the AppImage root. Don't add it to
 the archive by hand each time. A release made by hand forgets the file or ships an old copy.
 
-For a game whose project won't ship a file (it declined, or it no longer updates), the store can
-turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
-release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
-never anything you wrote. Launcher Support marks those parts as RecompLauncher's. Its mods part
-(`mods`, and where mods go in `folders.mods`) is the game's, not one build's, so a player on another
-release keeps the Mods tab; the rest of it stays with its release. Ours' mods folder comes only
-with ours' `mods`: when your file has `mods` of its own, your loader decides where mods go. If a
-release of yours can't load mods, say so in its own file, and ours stays out of that release:
+The file is your choice: without one, your game stays in the store as it is, and players set it up
+the way your README says. The store adds no profiles for active projects. Only for a project that
+is stale or abandoned, and only when it's critical, can it turn on a profile of its own, by hand.
+It's tied to one release, and when your release does have a file, ours only fills in a part yours
+leaves out entirely (a save folder, say), never anything you wrote. Launcher Support marks those
+parts as RecompLauncher's. Its mods part (`mods`, and where mods go in `folders.mods`) is the
+game's, not one build's, so a player on another release keeps the Mods tab; the rest of it stays
+with its release. Ours' mods folder comes only with ours' `mods`: when your file has `mods` of its
+own, your loader decides where mods go. If a release of yours can't load mods, say so in its own
+file, and ours stays out of that release:
 
 ```json
 { "format": 1, "mods": false }

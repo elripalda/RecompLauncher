@@ -1675,6 +1675,52 @@ async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<O
     tokio::time::timeout(left, f).await.ok()
 }
 
+/// How long Play waits for a site that hasn't been answering (net::silent). Not nothing: the
+/// Offline mark can stay for five minutes after the site is back, and a start that didn't ask would
+/// miss a newer save from another PC. A site that's back answers in time on nearly every connection.
+const SILENT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// `SILENT_WAIT`, or None for a recomp with several games: Play then waits as long as ever, for the
+/// recomp and for any one of them. Its own menu can start the others too, and their saves are only
+/// looked at when the site answers about the one pressed (`pull_pack_saves`).
+fn silent_wait(st: &App, id: &str, g: &Installed) -> Option<std::time::Duration> {
+    let games = crate::games_of(st, &crate::recomp_of(st, id), g);
+    games.is_empty().then_some(SILENT_WAIT)
+}
+
+/// The site's answer about a game's saves. None: not in time. `by`: when it has to be there, if
+/// whoever asks can't wait for all of it. `silent`: how long Play waits instead when the site hasn't
+/// been answering (`silent_wait`). `saves_here`: whether this PC has saves of the game (`has_saves`).
+/// If not, the cloud's may be the only one, so Play waits as long as for any other answer: starting
+/// over could send the new save up over it.
+async fn waited_for<T: Send + 'static>(
+    by: Option<std::time::Instant>,
+    silent: Option<std::time::Duration>,
+    ask: impl std::future::Future<Output = T> + Send + 'static,
+    saves_here: impl std::future::Future<Output = bool>,
+) -> Option<T> {
+    let Some(wait) = silent else { return within(by, ask).await };
+    // On its own, so an answer that comes after the game started still ends Offline.
+    let answer = tokio::spawn(ask);
+    let waited_enough = async {
+        tokio::time::sleep(wait).await;
+        saves_here.await
+    };
+    tokio::select! {
+        said = answer => said.ok(),
+        true = waited_enough => None,
+    }
+}
+
+/// Whether this PC surely has saves of the game now. Behind a save door that isn't known: what's
+/// here is the launcher's copy from the last look, and the game's storage may be cleared since. The
+/// copy isn't brought up to date for this: when the site answers meanwhile, `reach` does that, and
+/// two at once would write the same files.
+fn has_saves(spots: &[Spot], g: &Installed) -> bool {
+    let behind_a_door = spots.iter().any(|s| crate::door::is_door(&s.template));
+    !behind_a_door && !saves::collect(spots, g).is_empty()
+}
+
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
@@ -1883,9 +1929,19 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     let _busy = busy_for(left_until(clean_by, BUSY_WAIT)).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
-    let Some(listed) = within(clean_by, cloud_list(&app, &id)).await else {
-        crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: no time left"));
-        return Ok(json!({"action": "play"}));
+    let ask = {
+        let (app, id) = (app.clone(), id.clone());
+        async move { cloud_list(&app, &id).await }
+    };
+    let saves_here = async {
+        let (spots, g) = (spots_of(&st, &id, &g), g.clone());
+        blocking(move || has_saves(&spots, &g)).await.unwrap_or(false)
+    };
+    let hurry = how == Check::Play && crate::net::silent();
+    let silent = if hurry { silent_wait(&st, &id, &g) } else { None };
+    let Some(listed) = waited_for(clean_by, silent, ask, saves_here).await else {
+        crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: the site didn't answer in time"));
+        return Ok(json!({"action": "offline"}));
     };
     let (list, _) = match listed {
         Ok(x) => x,
@@ -3359,6 +3415,28 @@ mod child_retry_tests {
         ])
     }
 
+    /// How long Play of `id` waits while the site gives no answer.
+    fn short_wait(games: Value, id: &str) -> Option<std::time::Duration> {
+        let fixture = Fixture::new(games);
+        let g = game(&fixture.0, id).unwrap();
+        silent_wait(&fixture.0, id, &g)
+    }
+
+    #[test]
+    fn a_recomps_only_game_gets_the_short_wait() {
+        assert_eq!(short_wait(json!([]), "series"), Some(SILENT_WAIT));
+    }
+
+    #[test]
+    fn a_recomp_with_several_games_gets_no_short_wait() {
+        assert_eq!(short_wait(games(), "series"), None);
+    }
+
+    #[test]
+    fn one_game_of_several_gets_no_short_wait() {
+        assert_eq!(short_wait(games(), "series--first"), None);
+    }
+
     #[test]
     fn a_sync_is_refused_while_the_game_is_being_uninstalled() {
         let fixture = Fixture::new(games());
@@ -4241,6 +4319,86 @@ mod deadline_tests {
         let by = Instant::now() + Duration::from_secs(5);
         let done = rt.block_on(async { within(Some(by), async { 7 }).await });
         assert_eq!(done, Some(7));
+    }
+}
+
+/// Play while the site hasn't been answering. None: the game starts with this PC's save.
+#[cfg(test)]
+mod silent_site_tests {
+    use super::*;
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+    use tokio::time::timeout;
+
+    const MOMENT: Duration = Duration::from_millis(10);
+    const LONG: Duration = Duration::from_secs(10);
+
+    #[tokio::test]
+    async fn play_goes_on_when_the_site_stays_silent() {
+        let ask = std::future::pending::<u8>();
+        let play = waited_for(None, Some(MOMENT), ask, async { true });
+        assert_eq!(timeout(LONG, play).await, Ok(None));
+    }
+
+    #[tokio::test]
+    async fn an_answer_after_play_went_on_is_still_heard() {
+        let (answers, site) = oneshot::channel::<()>();
+        let (hears, heard) = oneshot::channel::<()>();
+        let ask = async move {
+            let _ = site.await;
+            let _ = hears.send(());
+        };
+        let play = waited_for(None, Some(MOMENT), ask, async { true });
+        assert_eq!(timeout(LONG, play).await, Ok(None));
+        answers.send(()).unwrap();
+        assert_eq!(timeout(LONG, heard).await, Ok(Ok(())));
+    }
+
+    #[tokio::test]
+    async fn a_site_thats_back_is_heard_before_play() {
+        let ask = async {
+            tokio::time::sleep(MOMENT).await;
+            7
+        };
+        assert_eq!(waited_for(None, Some(LONG), ask, async { true }).await, Some(7));
+    }
+
+    #[tokio::test]
+    async fn without_a_save_here_play_waits_for_the_clouds() {
+        let ask = async {
+            tokio::time::sleep(MOMENT * 20).await;
+            7
+        };
+        assert_eq!(waited_for(None, Some(MOMENT), ask, async { false }).await, Some(7));
+    }
+
+    /// A game with one save file in the only place it keeps saves.
+    fn game_with_a_save(name: &str, place: &str) -> (Installed, Vec<Spot>) {
+        let path = std::env::temp_dir().join(format!("rl-silent-site-{name}-{}", std::process::id()));
+        let g = Installed { id: "g".into(), path, ..Default::default() };
+        let spots = vec![Spot { template: place.into(), from: "developer" }];
+        let folder = saves::resolve_for(place, &g);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("slot.sav"), "a save").unwrap();
+        (g, spots)
+    }
+
+    #[test]
+    fn saves_in_a_folder_count_as_here() {
+        let (g, spots) = game_with_a_save("folder", "{install}/save");
+        let here = has_saves(&spots, &g);
+        std::fs::remove_dir_all(&g.path).unwrap();
+        assert!(here);
+    }
+
+    #[test]
+    fn an_old_copy_of_saves_behind_a_door_doesnt_count_as_here() {
+        let (g, spots) = game_with_a_save("door", "{door}/0");
+        let copied = saves::collect(&spots, &g).len();
+        let here = has_saves(&spots, &g);
+        std::fs::remove_dir_all(&g.path).unwrap();
+        assert_eq!(copied, 1);
+        assert!(!here);
     }
 }
 

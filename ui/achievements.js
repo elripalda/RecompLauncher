@@ -303,7 +303,7 @@ function achConsole(c) {
       let r;
       try { r = await invoke('ach_report', { game, id: aid, kind, note }); } catch (e) { r = { error: String((e && e.message) || e) }; }
       delete s.dataset.busy; x.disabled = false; x.textContent = t('Send Report');
-      if (r && r.error) { err.textContent = String(r.error); return; }
+      if (r && r.error) { err.textContent = t(String(r.error)); return; }
       close();
       A.reportedNow[`${game}:${aid}`] = 'open';
       toast(t('Thanks. Your report is in.'));
@@ -872,7 +872,7 @@ Your account's Terms and Privacy still apply.`;
         <div class="cz-left">
           <div class="cz-pv">${preview}</div>
           <div class="card cz-wears">${wear}</div>
-          ${cz.err ? `<p class="achp-err" role="alert">${esc(cz.err)}</p>` : ''}
+          ${cz.err ? `<p class="achp-err" role="alert">${esc(t(cz.err))}</p>` : ''}
           <div class="acts grid2"><button type="button" class="btn" data-ach="cz-undo"${dirty && !cz.busy ? '' : ' disabled'}>${esc(t('Reset'))}</button><button type="button" class="btn main" data-ach="cz-save"${dirty && !cz.busy ? '' : ' disabled'}>${esc(cz.busy ? t('Saving…') : t('Save'))}</button></div>
           <p class="muted cz-hint">${esc(t('Changes show everywhere once you save.'))}</p>
         </div>
@@ -899,7 +899,7 @@ Your account's Terms and Privacy still apply.`;
     const empty = (h, p, btn) => `<div class="achp-pane"><div class="card achp-pl-empty"><strong>${esc(h)}</strong><span>${esc(p)}</span>${btn || ''}</div></div>`;
     if (!u.username) return empty(t('Pick a Username First'), t('Your profile goes by your username. Pick one on your account page, then come back.'));
     if (!cz) { loadCz(); return `<div class="achp-pane"><p class="muted achp-pl-wait">${esc(t('Loading…'))}</p></div>`; }
-    if (!cz.L) return empty(t('That Didn\'t Load'), cz.loadErr || t('Can\'t reach recomplauncher.com right now. Try again in a bit.'), `<button type="button" class="btn sm" data-ach="cz-again">${esc(t('Try Again'))}</button>`);
+    if (!cz.L) return empty(t('That Didn\'t Load'), t(cz.loadErr) || t('Can\'t reach recomplauncher.com right now. Try again in a bit.'), `<button type="button" class="btn sm" data-ach="cz-again">${esc(t('Try Again'))}</button>`);
     return czHtml(cz, u, A.places);
   }
   // Sends what changed, one after the other; what went through isn't sent again if a later one is refused.
@@ -1014,7 +1014,7 @@ Your account's Terms and Privacy still apply.`;
         <label class="full">${esc(t('Why You Want to Test (Optional)'))}<textarea class="field" data-af="why" maxlength="600" rows="3" placeholder="${esc(t('Anything you\'d like us to know'))}">${esc(f.why)}</textarea></label>
         <details class="full achp-terms"${f.terms ? ' open' : ''}><summary>${esc(t('Tester Terms'))}</summary><div>${TERMS.split('\n').map((l) => `<p>${esc(l)}</p>`).join('')}</div></details>
         <label class="full achp-check sw-row"><span>${esc(t('I\'ve read the tester terms and agree to them.'))}</span><input type="checkbox" class="sw" role="switch" data-af="agree"${f.agree ? ' checked' : ''}></label>
-        <div class="full achp-send"><button type="button" class="btn main" data-ach="apply"${f.agree && !f.busy ? '' : ' disabled'}>${esc(f.busy ? t('Sending…') : t('Apply'))}</button>${f.error ? `<span class="achp-err" role="alert">${esc(f.error)}</span>` : ''}</div>
+        <div class="full achp-send"><button type="button" class="btn main" data-ach="apply"${f.agree && !f.busy ? '' : ' disabled'}>${esc(f.busy ? t('Sending…') : t('Apply'))}</button>${f.error ? `<span class="achp-err" role="alert">${esc(t(f.error))}</span>` : ''}</div>
       </div></section>`;
   }
 

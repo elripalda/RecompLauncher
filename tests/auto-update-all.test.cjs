@@ -207,12 +207,23 @@ function updateCheckContext(uninstalling) {
   c.started = [];
   c.startInstall = async (id) => { c.started.push(id); };
   c.buildsAfterUpdate = () => false;
-  vm.runInContext(fn(app, 'checkUpdates') + '\n' + fn(app, 'stillChecked') + '\n' + fn(app, 'updateGame'), c);
+  vm.runInContext(fn(app, 'checkUpdates') + '\n' + fn(app, 'settingUp') + '\n' + fn(app, 'stillChecked') + '\n' + fn(app, 'updateGame'), c);
   return c;
 }
 
 test('the update check leaves a game that\'s being uninstalled alone', async () => {
   const c = updateCheckContext(['b']);
+  await c.checkUpdates();
+  assert.deepEqual(plain(c.started), ['a']);
+});
+
+// Recomp b carries the games b--one and b--two.
+const recompOf = (id) => id.split('--')[0];
+
+test('the update check leaves a recomp alone while one of its games is being set up', async () => {
+  const c = updateCheckContext([]);
+  c.parentId = recompOf;
+  c.S.setupJobs = { 'b--two': { step: 'extras' } };
   await c.checkUpdates();
   assert.deepEqual(plain(c.started), ['a']);
 });

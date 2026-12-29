@@ -23,7 +23,7 @@ function check(noWindow) {
     byId: (id) => ({ id }), parentId: (id) => id, autoUpdates: () => true,
     updateGame: (id) => { started.push(id); },
   });
-  vm.runInContext(fn('checkUpdates') + '\n' + fn('stillChecked'), c);
+  vm.runInContext(fn('checkUpdates') + '\n' + fn('settingUp') + '\n' + fn('stillChecked'), c);
   return { c, S, started };
 }
 
