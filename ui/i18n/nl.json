@@ -4448,5 +4448,7 @@
  "The report couldn't be sent right now.": "De melding kon nu niet worden verstuurd.",
  "The website didn't take the request. Try again later.": "De website nam het verzoek niet aan. Probeer het later opnieuw.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan kon niet starten met wat deze game nodig heeft. Werk je grafische driver van NVIDIA, AMD of Intel bij; zorg er op een laptop voor dat hij de snellere videokaart gebruikt.",
- "Your graphics driver can't run it": "Je grafische driver kan het niet draaien"
+ "Your graphics driver can't run it": "Je grafische driver kan het niet draaien",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} is niet het bestand dat {plugin} verwachtte, dus er is niets geïnstalleerd.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "De plug-in gaf een controlesom op die geen SHA-256 is, dus er is niets gedownload."
 }

@@ -4448,5 +4448,7 @@
  "The report couldn't be sent right now.": "تعذّر إرسال البلاغ الآن.",
  "The website didn't take the request. Try again later.": "لم يقبل الموقع الطلب. حاول مرة أخرى لاحقًا.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "تعذّر بدء Vulkan بما تحتاج إليه هذه اللعبة. حدّث برنامج تشغيل الرسومات من NVIDIA أو AMD أو Intel؛ وعلى الحاسوب المحمول، تأكد من أنه يستخدم بطاقة الرسومات الأسرع.",
- "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها"
+ "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} ليس الملف الذي توقعته {plugin}، لذلك لم يُثبَّت أي شيء.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "أعطت الإضافة مجموعًا اختباريًا ليس SHA-256، لذلك لم يُنزَّل أي شيء."
 }
