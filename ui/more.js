@@ -461,7 +461,7 @@ function reviewDialog({ id, g, secs, auto, pre, specsLine, send, prev }) {
       if (sn != null) { delete s.dataset.busy; close(); return signInToReport(); }
       // The site's own words when it turns the review down.
       busy = false;
-      err.textContent = String(ex && ex.message ? ex.message : ex);
+      err.textContent = t(String(ex && ex.message ? ex.message : ex));
       err.hidden = false;
       $$('.acts .btn, .rv-foot .btn, .rv-x', box).forEach((b) => { b.disabled = false; });
       wire();

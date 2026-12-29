@@ -9,8 +9,8 @@
                                               and texts the launcher no longer uses
 
 The English comes from t('…'), tf('…'), tn(n, '…', '…') and N_('…') in ui/*.js, elements marked
-data-t in ui/*.html, the looks in ui/looks.json and the fixed messages the core shows (Rust string
-literals given back as errors). A translation goes in ui/i18n/<code>.json as {"English": "text"}.
+data-t in ui/*.html, the looks in ui/looks.json and the fixed messages the core shows (whole sentences
+in src-tauri/src). A translation goes in ui/i18n/<code>.json as {"English": "text"}.
 Texts with {n} in them take one form per count in Polish, Russian and Ukrainian
 ("one|few|many") and Arabic ("two|few|many|other"); other languages give a single form. Polish,
 Russian and Ukrainian give a single form only for the texts in tools/i18n-single-form.json: labels
@@ -81,14 +81,35 @@ class Marked(html.parser.HTMLParser):
             self.out.add(data.strip())
 
 
-def rust(text, out):
-    for m in re.finditer(r'"([A-Z][^"{}\\]{6,}[.?!…])"\s*\.(?:into|to_string|to_owned)\(\)', text):
-        out.add(m.group(1))
-    for m in re.finditer(r'(?:Err|ok_or|map_err\(\|_\|)\(?\s*"([A-Z][^"{}\\]{6,}[.?!…])"', text):
-        out.add(m.group(1))
-    # A message kept in a const, because it's shown or compared in more than one place.
-    for m in re.finditer(r'const [A-Z_]+: &str = "([A-Z][^"{}\\]{6,}[.?!…])"', text):
-        out.add(m.group(1))
+# Files whose texts stay English, but for the errors they give back: the Developer tab's checks, and
+# what's said once the page itself crashed, with nothing left to translate it.
+ENGLISH_FILES = {'devtools.rs', 'webview_crash.rs'}
+# A text that isn't shown by itself: for the launcher's trail, a system notification or a file, the
+# reason inside another message (io::Error), or one only developers read (String::from).
+NOT_SHOWN = re.compile(r'\b(?:trail::note|notify|fs::write|io::Error::other|io::Error::new|String::from)\(')
+RUST_TESTS = re.compile(r'^#\[cfg\((?:all\()?test\b[^\n]*\n[^\n;]*\{\n.*?^\}', re.M | re.S)
+# A string, or something else that can have a quote in it: a comment, a raw string, a character.
+RUST_STRING = re.compile(r'''//[^\n]*|r(#*)".*?"\1|'(?:[^'\\]|\\[^\n]*?)'|("(?:[^"\\]|\\.)*")''', re.S)
+
+
+def rust(text, out, english=False):
+    """The whole sentences in the core's code, however it gives them back."""
+    text = RUST_TESTS.sub('', text)
+    for m in RUST_STRING.finditer(text):
+        if not m.group(2):
+            continue
+        before = text[:m.start()]
+        line = before[before.rfind('\n') + 1:]
+        # What format! fills in is another text by the time it's shown.
+        filled = before.rstrip().endswith('!(')
+        if filled or NOT_SHOWN.search(line) or english and not line.endswith('Error::Msg('):
+            continue
+        said = unquote(m.group(2))
+        if re.fullmatch(r'[A-Z{][^\n]{6,}[.?!…]', said):
+            out.add(said)
+    # Troubleshoot's titles have no full stop.
+    for m in re.finditer(r'\bcheck\("\w+", ("(?:[^"\\]|\\.)*")', text):
+        out.add(unquote(m.group(1)))
 
 
 def strings():
@@ -110,8 +131,8 @@ def strings():
                 out.add(k[field])
     src = os.path.join(ROOT, 'src-tauri', 'src')
     for f in sorted(os.listdir(src)):
-        if f.endswith('.rs'):
-            rust(open(os.path.join(src, f), encoding='utf-8').read(), out)
+        if f.endswith('.rs') and not f.endswith('_tests.rs'):
+            rust(open(os.path.join(src, f), encoding='utf-8').read(), out, f in ENGLISH_FILES)
     out.discard('')
     # Any text with a count in it can take plural forms: tf() and tn() pick the form by {n}.
     plural |= {x for x in out if '{n}' in x}
