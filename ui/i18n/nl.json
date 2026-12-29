@@ -1360,6 +1360,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "De schuifregelaar rechtsonder in de bibliotheek, voor de grootte van de covers en om naar brede tegels te wisselen.",
  "The start-up sound and a soft click as you move around": "Het opstartgeluid en een zachte klik als je navigeert",
  "The start-up sound and a soft click as you move around.": "Het opstartgeluid en een zachte klik als je navigeert.",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "Hier kunnen geen geluiden worden afgespeeld: de appsink-plug-in van GStreamer (uit de basisplug-ins) ontbreekt.",
  "The website didn't answer properly. Try again in a moment.": "De website gaf geen goed antwoord. Probeer het zo opnieuw.",
  "Theme": "Thema",
  "Then paste it into another folder": "Plak het daarna in een andere map",

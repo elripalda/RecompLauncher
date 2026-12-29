@@ -1360,6 +1360,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Suwak w prawym dolnym rogu Biblioteki, do zmiany rozmiaru okładek i przełączania na szerokie kafelki.",
  "The start-up sound and a soft click as you move around": "Dźwięk uruchamiania i delikatne kliknięcie przy poruszaniu się",
  "The start-up sound and a soft click as you move around.": "Dźwięk uruchamiania i delikatne kliknięcie przy poruszaniu się.",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "Nie można tu odtwarzać dźwięków: brakuje wtyczki appsink z GStreamera (z zestawu wtyczek podstawowych).",
  "The website didn't answer properly. Try again in a moment.": "Strona nie odpowiedziała poprawnie. Spróbuj ponownie za chwilę.",
  "Theme": "Motyw",
  "Then paste it into another folder": "Potem wklej w innym folderze",

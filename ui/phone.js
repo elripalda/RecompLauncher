@@ -3592,7 +3592,7 @@
   function bpSettings(custom) {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const head = (k, title) => `<h3 class="ph-bph3" data-key="sh:${k}">${esc(title)}</h3>`;
-    const row = (title, sub, key, on, off) => `<div class="ph-bprow set"><span class="ph-col ph-grow"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${sw(key, on, off)}</div>`;
+    const row = (title, sub, key, on, off, grey) => `<div class="ph-bprow set${grey ? ' off' : ''}"><span class="ph-col ph-grow"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${sw(key, on, off)}</div>`;
     const go = (icon, title, sub, attr, val = '') => `<button type="button" class="ph-bprow ph-press" ${attr}>${ic(icon, 's')}<span class="ph-col ph-grow"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${val ? `<b class="val">${esc(val)}</b>` : ''}</button>`;
     const g = GLYPHS.find(([k]) => k === (ui().tv_glyphs || '')) || GLYPHS[0];
     const lang = (LANGS.find((l) => l[0] === ui().lang) || [])[1] || t('Same as Your Phone');
@@ -3627,7 +3627,7 @@
       ${go('pad', t('Controller Test'), t('The last buttons you pressed, and any press that came in twice'), 'data-bp="padtest" data-key="s-padtest"')}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
-      ${S.noSound ? '' : row(t('Sounds'), t('The start-up sound and a soft click as you move around'), 'sounds', S.settings.sounds !== false)}
+      ${row(t('Sounds'), S.noSound ? t('Sounds can\'t play here: GStreamer\'s appsink plugin (in its base plugins) is missing.') : t('The start-up sound and a soft click as you move around'), 'sounds', !S.noSound && S.settings.sounds !== false, S.noSound, S.noSound)}
       ${window.secondHere && window.secondHere() ? row(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), 'second', ui().second_screen !== 'off') : ''}
       ${head('cat', t('Catalog and Updates'))}
       ${row(t('Hide AI-assisted Recomps'), t('They won\'t show in the Catalog'), 'hideai', !!S.settings.hide_ai)}

@@ -2962,6 +2962,7 @@
  "The sponsored spot on Home, and a card on some game pages with the price of the original game at a partner store. Using them supports the launcher.": "Η χορηγούμενη θέση στην Αρχική, και μια κάρτα σε κάποιες σελίδες παιχνιδιών με την τιμή του αρχικού παιχνιδιού σε συνεργαζόμενο κατάστημα. Χρησιμοποιώντας τα στηρίζεις τον launcher.",
  "The start-up sound and a soft click as you move around": "Ο ήχος εκκίνησης και ένα απαλό κλικ καθώς κινείσαι",
  "The start-up sound and a soft click as you move around.": "Ο ήχος εκκίνησης και ένα απαλό κλικ καθώς κινείσαι.",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "Οι ήχοι δεν μπορούν να αναπαραχθούν εδώ: λείπει το πρόσθετο appsink του GStreamer (από τα βασικά πρόσθετα).",
  "The tag on game pages. What the developer used AI for is always in the game's Overview.": "Η ετικέτα στις σελίδες παιχνιδιών. Για τι χρησιμοποίησε AI ο developer είναι πάντα στην Επισκόπηση του παιχνιδιού.",
  "The website can't be reached right now. Your save is safe here and goes up by itself when it can.": "Ο ιστότοπος δεν είναι προσβάσιμος αυτή τη στιγμή. Η αποθήκευσή σου είναι ασφαλής εδώ και ανεβαίνει μόνη της όταν μπορέσει.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Ο ιστότοπος δεν ήταν προσβάσιμος, οπότε δεν έγινε επαναφορά. Δοκίμασε ξανά σε λίγο.",

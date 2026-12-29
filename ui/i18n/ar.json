@@ -1360,6 +1360,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "الشريط في أسفل يمين المكتبة، لتغيير حجم الأغلفة والتبديل إلى المربعات العريضة.",
  "The start-up sound and a soft click as you move around": "صوت البدء ونقرة ناعمة أثناء التنقل",
  "The start-up sound and a soft click as you move around.": "صوت البدء ونقرة ناعمة أثناء التنقل.",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "تعذّر تشغيل الأصوات هنا: إضافة appsink من GStreamer (ضمن إضافاته الأساسية) مفقودة.",
  "The website didn't answer properly. Try again in a moment.": "لم يستجب الموقع بشكل صحيح. حاول مرة أخرى بعد قليل.",
  "Theme": "السمة",
  "Then paste it into another folder": "ثم ألصقه في مجلد آخر",

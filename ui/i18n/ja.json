@@ -1360,6 +1360,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "ライブラリ右下のスライダーで、カバーのサイズ変更やワイドタイルへの切り替えができます。",
  "The start-up sound and a soft click as you move around": "起動音と、移動時のやわらかなクリック音",
  "The start-up sound and a soft click as you move around.": "起動音と、移動時のやわらかなクリック音。",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "ここではサウンドを再生できません：GStreamer の appsink プラグイン（base プラグインに含まれます）がありません。",
  "The website didn't answer properly. Try again in a moment.": "Web サイトから正しい応答がありませんでした。少ししてからもう一度お試しください。",
  "Theme": "テーマ",
  "Then paste it into another folder": "あとで別のフォルダーに貼り付けます",

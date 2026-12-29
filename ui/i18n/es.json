@@ -1360,6 +1360,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "El control deslizante abajo a la derecha de la biblioteca, para el tamaño de las portadas y para pasar a mosaicos anchos.",
  "The start-up sound and a soft click as you move around": "El sonido de inicio y un clic suave al moverte",
  "The start-up sound and a soft click as you move around.": "El sonido de inicio y un clic suave al moverte.",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "Aquí no se pueden reproducir sonidos: falta el complemento appsink de GStreamer (de sus complementos base).",
  "The website didn't answer properly. Try again in a moment.": "La web no ha respondido bien. Vuelve a intentarlo en un momento.",
  "Theme": "Tema",
  "Then paste it into another folder": "Luego pégalo en otra carpeta",

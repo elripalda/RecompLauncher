@@ -1360,6 +1360,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "แถบเลื่อนที่มุมขวาล่างของคลัง สำหรับปรับขนาดหน้าปกและสลับเป็นไทล์แบบกว้าง",
  "The start-up sound and a soft click as you move around": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
  "The start-up sound and a soft click as you move around.": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "เล่นเสียงที่นี่ไม่ได้: ไม่มีปลั๊กอิน appsink ของ GStreamer (อยู่ในชุดปลั๊กอินพื้นฐาน)",
  "The website didn't answer properly. Try again in a moment.": "เว็บไซต์ตอบกลับไม่ถูกต้อง ลองอีกครั้งในอีกสักครู่",
  "Theme": "ธีม",
  "Then paste it into another folder": "แล้ววางในโฟลเดอร์อื่น",

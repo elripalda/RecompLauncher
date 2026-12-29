@@ -1360,6 +1360,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Повзунок у правому нижньому куті бібліотеки: розмір обкладинок і перемикання на широкі плитки.",
  "The start-up sound and a soft click as you move around": "Звук під час запуску й м'яке клацання під час переміщення",
  "The start-up sound and a soft click as you move around.": "Звук під час запуску й м'яке клацання під час переміщення.",
+ "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "Тут неможливо відтворити звуки: бракує модуля appsink з GStreamer (з набору базових модулів).",
  "The website didn't answer properly. Try again in a moment.": "Сайт відповів неправильно. Спробуй ще раз трохи згодом.",
  "Theme": "Тема",
  "Then paste it into another folder": "Потім вставте в іншу папку",
