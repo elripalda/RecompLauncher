@@ -20,6 +20,7 @@ function page(regionH, pageH, view = 'library', panel = null) {
   const sc = { scrollHeight: pageH, parentElement: reg, style: {} };
   const c = vm.createContext({
     TV: { view }, heldMax: null, root: {},
+    keepNearbyCovers: () => {},
     $: (sel) => (sel.includes('#tv-scroll') ? sc : sel === ':scope > .tv-rail' ? railMade : panel && sel.split(', ').includes('#' + panel.id) ? panel : null),
     document: { createElement: () => Object.assign(rail, { setAttribute() {}, set innerHTML(v) {} }) },
     requestAnimationFrame: () => {},
