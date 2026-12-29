@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
 const app = read('app.js'), tv = read('tv.js');
 const fn = (src, name) => src.match(new RegExp(`^( *)(?:async )?function ${name}\\([^]*?^\\1}`, 'm'))[0];
@@ -31,6 +32,7 @@ function sheetWith(list) {
     $: (sel, el) => (sel === '.tv-pack' && el === box ? list : null), saverClose: () => false, focused: () => at.cur,
     move: (dir) => { at.moves.push(dir); if (dir === 'down') at.cur = install; }, sfx: none, railFor: none,
   });
+  withKeyboard(c);
   vm.runInContext([fn(app, 'listScroll'), fn(tv, 'packStop'), fn(tv, 'listEdge'), fn(tv, 'press')].join('\n'), c);
   c.box = box;
   vm.runInContext('packStop(box)', c);

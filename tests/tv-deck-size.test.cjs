@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
@@ -25,6 +26,7 @@ function screenOf(w, h, { dpr = 1, size, droid = false } = {}) {
     android: () => droid, zoomed: () => false, stage: () => st,
     setTimeout, clearTimeout,
   });
+  withKeyboard(c);
   vm.runInContext(line('const SIZES =') + line('const PHONE =') + line('const PHONE_SIZES =') + line('const smallScreen =') + fn('stageSize') + fn('fit'), c);
   c.fit();
   return { size: JSON.parse(JSON.stringify(vm.runInContext('stageSize()', c))), k: c.TV.k, W: c.TV.w, H: c.TV.h, classes };
