@@ -8286,10 +8286,10 @@ struct Setup {
 struct SpareCopy {
     /// The first of them, for the card.
     path: PathBuf,
-    /// The rest: every file goes or none does, since a rebuild without one of them can't work.
+    /// The rest: every copy goes or none does, since a rebuild without one of them can't work.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     more: Vec<PathBuf>,
-    /// Their size in bytes (folders aren't added up just to show the card).
+    /// Their size in bytes, 0 when one is a folder (not added up just to show the card).
     size: u64,
     /// "built": the game was built from them, starts without them, and its setup step keeps what
     /// it needs to build again (prepare.keeps_copy). "unpacked": the launcher unpacked the disc
@@ -8297,11 +8297,12 @@ struct SpareCopy {
     why: &'static str,
 }
 
-/// Free Up Space: the player's files, when a new release can build the game again without them.
+/// Free Up Space: the player's copies of the game (Input::is_game_copy), when a new release can
+/// build it again without them. What else they picked, like a key or a program, stays picked.
 /// Every release builds again, so only a game whose setup step keeps what it needs
 /// (prepare.keeps_copy), set up on the release installed and not reading the files when it
 /// starts, or a disc image the launcher unpacked into the game's folder, offers it. Never a file
-/// another game, or the game's own folder, uses.
+/// another game, the game's own folder or a pick that stays uses.
 fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Option<SpareCopy> {
     if g.local || p.start.is_none() {
         return None;
@@ -8310,7 +8311,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     let built = keeps && g.set_up == g.tag && p.build_done(&g.path) == Some(true);
     let (files, why): (Vec<PathBuf>, &'static str) = if built {
         let mut picked = vec![];
-        for i in p.inputs.iter().filter(|i| i.picked()) {
+        for i in p.inputs.iter().filter(|i| i.is_game_copy()) {
             let Some(path) = inputs::picked(g, &i.id) else { continue };
             // One the game reads when it starts can't go, and the rest are kept with it.
             if setup_state::start_needs(p, &i.id) {
@@ -8324,7 +8325,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
         let unpacked = |id: &str| {
             let folder = inputs::picked(g, id).filter(|f| f.is_dir() && std::fs::read_dir(f).is_ok_and(|mut d| d.next().is_some()));
             let input = p.inputs.iter().find(|i| i.id == id);
-            folder.is_some() && input.is_some_and(|i| profile::missing_in(&i.as_copy(), &g.path).is_empty())
+            folder.is_some() && input.is_some_and(|i| i.is_game_copy() && profile::missing_in(&i.as_copy(), &g.path).is_empty())
         };
         let images: Vec<PathBuf> = g.unpacked_from.iter().filter(|(id, _)| unpacked(id)).map(|(_, x)| x.clone()).filter(|x| x.is_file()).collect();
         (images, "unpacked")
@@ -8337,11 +8338,17 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     if ours(&g.path) {
         return None;
     }
+    // A key or a program picked from inside a copy's folder would go with it.
+    let mut staying = p.inputs.iter().filter(|i| !i.is_game_copy()).filter_map(|i| inputs::picked(g, &i.id));
+    if staying.any(|x| files.iter().any(|f| x.starts_with(f))) {
+        return None;
+    }
     let used_elsewhere = others.iter().filter(|o| o.id != g.id).any(|o| o.setup_inputs.values().chain(o.unpacked_from.values()).chain(std::iter::once(&o.path)).any(|x| ours(x)));
     if used_elsewhere {
         return None;
     }
-    let size = files.iter().map(|f| std::fs::metadata(f).map(|m| if m.is_file() { m.len() } else { 0 }).unwrap_or(0)).sum();
+    let file_size = |f: &PathBuf| std::fs::metadata(f).ok().filter(|m| m.is_file()).map(|m| m.len());
+    let size = files.iter().map(file_size).sum::<Option<u64>>().unwrap_or(0);
     let mut files = files.into_iter();
     let path = files.next()?;
     Some(SpareCopy { path, more: files.collect(), size, why })
@@ -8511,7 +8518,7 @@ fn install_room(st: State<'_, App>, id: String) -> Option<Room> {
     Some(Room { free, drive: manage::drive_of(&place) })
 }
 
-/// Free Up Space: the player's files go to the Recycle Bin (the trash on Linux and macOS), once
+/// Free Up Space: the player's copies go to the Recycle Bin (the trash on Linux and macOS), once
 /// it's checked again that a new release can build the game without them. Every one goes or none
 /// does. Gives back what it freed, in bytes.
 #[tauri::command]
@@ -21438,6 +21445,119 @@ mod beta54_tests {
         // Not unpacked (its files aren't in the game's folder): the game still reads the image.
         std::fs::remove_file(install.join("data/default.xex")).unwrap();
         assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A game built from the files picked (id, role, file name), by a setup step that kept what it
+    /// needs. Each file is 100 bytes.
+    fn built_from(test: &str, picks: &[(&str, &str, &str)]) -> (PathBuf, profile::Profile, Installed) {
+        let d = tmp(test);
+        let install = d.join("games/hopper");
+        std::fs::create_dir_all(install.join("build")).unwrap();
+        std::fs::write(install.join("build/game.pak"), b"built").unwrap();
+        let mut g = Installed { id: "hopper".into(), path: install, tag: "v1".into(), set_up: "v1".into(), ..Default::default() };
+        for (id, _, file) in picks {
+            let file = d.join("mine").join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, [0u8; 100]).unwrap();
+            g.setup_inputs.insert(id.to_string(), file);
+        }
+        let inputs: Vec<Value> = picks.iter().map(|(id, role, _)| json!({ "id": id, "label": id, "role": role, "formats": [{ "type": "file" }, { "type": "folder" }] })).collect();
+        let args: Vec<String> = picks.iter().map(|(id, _, _)| format!("--{id}={{input:{id}}}")).collect();
+        let p = serde_json::from_value(json!({
+            "format": 1,
+            "inputs": inputs,
+            "prepare": { "program": ["build.sh"], "args": args, "done": ["{install}/build/game.pak"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] },
+            "folders": { "game": [{ "path": "{install}/build" }] }
+        }))
+        .unwrap();
+        (d, p, g)
+    }
+
+    fn spare_files(g: &Installed, p: &profile::Profile) -> Vec<PathBuf> {
+        let Some(spare) = spare_copy(g, p, std::slice::from_ref(g)) else { return vec![] };
+        std::iter::once(spare.path).chain(spare.more).collect()
+    }
+
+    const COPY: (&str, &str, &str) = ("game", "game", "Hopper.iso");
+    const PROGRAM: (&str, &str, &str) = ("rpcs3", "other", "rpcs3.exe");
+
+    #[test]
+    fn free_up_space_offers_the_copy_and_not_the_program_picked_beside_it() {
+        let (d, p, g) = built_from("copy-program", &[COPY, PROGRAM]);
+        assert_eq!(spare_files(&g, &p), [d.join("mine/Hopper.iso")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_never_offers_a_key() {
+        let (d, p, g) = built_from("copy-key", &[COPY, ("prod-keys", "key", "prod.keys")]);
+        assert_eq!(spare_files(&g, &p), [d.join("mine/Hopper.iso")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_offers_nothing_for_a_program_alone() {
+        let (d, p, g) = built_from("program", &[PROGRAM]);
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_names_the_copy_the_update_and_the_dlc_with_their_size() {
+        let (d, p, g) = built_from("copies", &[COPY, ("update", "update", "Update.pkg"), ("dlc", "dlc", "Extra.pkg"), PROGRAM]);
+        assert_eq!(spare_files(&g, &p), ["Hopper.iso", "Update.pkg", "Extra.pkg"].map(|f| d.join("mine").join(f)));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)).unwrap().size, 300);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_gives_no_size_when_a_folder_is_one_of_the_copies() {
+        let (d, p, mut g) = built_from("folder", &[COPY, ("update", "update", "Update.pkg")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)).unwrap().size, 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_keeps_a_copy_folder_the_program_was_picked_from() {
+        let (d, p, mut g) = built_from("inside", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The game with its copy freed, as free_up_space leaves it.
+    fn with_copies_freed(p: &profile::Profile, mut g: Installed) -> Installed {
+        let gone = spare_files(&g, p);
+        gone.iter().for_each(|f| std::fs::remove_file(f).unwrap());
+        forget_picks(&mut g, &gone);
+        g
+    }
+
+    #[test]
+    fn a_game_whose_copy_was_freed_still_plays_with_its_program_picked() {
+        let (d, p, g) = built_from("plays", &[COPY, PROGRAM]);
+        let g = with_copies_freed(&p, g);
+        assert_eq!(g.setup_inputs, BTreeMap::from([("rpcs3".to_string(), d.join("mine/rpcs3.exe"))]));
+        let rows = inputs::rows(&p, &g, &d).unwrap();
+        let status = setup_state::of(&setup_state::Facts { profile: &p, game: &g, rows: &rows, set_up: &g.set_up, cut: false, own_program: false, skipped: false });
+        assert_eq!((status.ready, status.reason), (true, "built"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_next_build_after_free_up_space_still_gets_the_program() {
+        let (d, p, g) = built_from("rebuild", &[COPY, PROGRAM]);
+        let mut g = with_copies_freed(&p, g);
+        g.tag = "v2".into();
+        assert!(setup_state::builds_from_kept(&p, &g, &g.set_up));
+        let run = setup_run_profile(&p, &g, &d, true).unwrap();
+        let files = inputs::resolve(&run, &g, &d).unwrap();
+        let args = inputs::arguments(&run.prepare.unwrap().args, &files, false);
+        assert_eq!(args, [format!("--rpcs3={}", d.join("mine/rpcs3.exe").display())]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
