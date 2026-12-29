@@ -199,6 +199,20 @@ test('its page tells about the game and says the info is from IGDB', () => {
   assert.match(html, /data-url="https:\/\/www\.igdb\.com\/g\/sc">Game info from IGDB/);
 });
 
+// The open game page (`open`) as the window leaves it for render(), once the info of `came` is in.
+async function pageAfterInfo(open, came) {
+  const page = { dataset: { gp: open } }, drawn = [];
+  const c = vm.createContext({ T: { event: { listen: (_, f) => { c.heard = f; } } }, $: () => page, window: {}, refreshState: async () => {}, render: () => drawn.push(page.dataset.gp) });
+  vm.runInContext(app.match(/^T\.event\.listen\('plugin-game-info'[^]*?^}\);/m)[0], c);
+  await c.heard({ payload: came });
+  return drawn;
+}
+
+test('the open page of the game is drawn whole when its name and cover come, another game\'s isn\'t', async () => {
+  assert.deepEqual(await pageAfterInfo('own-hopper', 'own-hopper'), ['']);
+  assert.deepEqual(await pageAfterInfo('own-mine', 'own-hopper'), ['own-mine']);
+});
+
 // What reaches the core when a plugin's page calls the SDK: the SDK and plugins.js as they are.
 async function sdkCall(use) {
   const asked = [], sent = [];

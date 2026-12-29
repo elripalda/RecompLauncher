@@ -13677,8 +13677,11 @@ function unpackedText(b) {
   return b.own ? `${where} ${t('To update it, bring in its newer AppImage the same way.')}` : where;
 }
 // The name and cover of a plugin's game came (plugin_info.rs).
-T.event.listen('plugin-game-info', async () => {
+T.event.listen('plugin-game-info', async ({ payload }) => {
   try { await refreshState(); } catch (e) { return; }
+  // Its open page is drawn whole: refreshGame leaves the name and the art at the top as they were.
+  const page = $('.gp');
+  if (page && page.dataset.gp === payload) page.dataset.gp = '';
   render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
