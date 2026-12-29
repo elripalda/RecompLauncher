@@ -61,14 +61,21 @@ fn keep_icon(dir: &Path, m: &Manifest) -> Option<PathBuf> {
 /// (or a file another game was set up from) in it or around it.
 pub(crate) fn folder_is_ours(st: &App, g: &Installed) -> bool {
     let Some(made) = g.added_by.as_ref().and_then(|by| by.folder.as_ref()) else { return false };
-    let l = st.lib.lock().unwrap();
-    let libs = l.settings.all_libraries();
-    let in_library = made.parent().is_some_and(|parent| libs.iter().any(|lib| same_path(lib, parent)));
+    let (libs, others) = {
+        let l = st.lib.lock().unwrap();
+        let others: Vec<Installed> = l.installed.values().filter(|o| o.id != g.id).cloned().collect();
+        (l.settings.all_libraries(), others)
+    };
+    // Compared as the system finds them: on Linux Games and games are two folders, and a link leads
+    // to the folder it stands for.
+    let (Ok(real), Some(Ok(parent))) = (made.canonicalize(), made.parent().map(Path::canonicalize)) else { return false };
+    let in_library = libs.iter().any(|lib| lib.canonicalize().is_ok_and(|lib| lib == parent));
     // Asked of the name itself, so a link to a folder isn't one.
     let real_folder = made.symlink_metadata().is_ok_and(|m| m.is_dir());
-    let touches = |p: &Path| same_path(p, made) || inside(p, made) || inside(made, p);
-    let mut others = l.installed.values().filter(|o| o.id != g.id);
-    let shared = others.any(|o| touches(&o.path) || o.setup_inputs.values().chain(o.unpacked_from.values()).any(|p| touches(p)));
+    let around = |p: &Path, folder: &Path| same_path(p, folder) || inside(p, folder) || inside(folder, p);
+    // One that can't be found now (an unplugged drive) goes by its name.
+    let touches = |p: &Path| around(p, made) || p.canonicalize().is_ok_and(|p| around(&p, &real));
+    let shared = others.iter().any(|o| touches(&o.path) || o.setup_inputs.values().chain(o.unpacked_from.values()).any(|p| touches(p)));
     *made == g.path && in_library && real_folder && !shared && !shared_folder(made, &libs)
 }
 
@@ -78,7 +85,7 @@ pub(crate) fn folder_is_ours(st: &App, g: &Installed) -> bool {
 fn picks_inside(g: &Installed) -> Vec<PathBuf> {
     let folders = g.setup_inputs.iter().filter(|(id, p)| p.is_dir() && !g.unpacked_from.contains_key(*id)).map(|(_, p)| p);
     let images = g.unpacked_from.values().filter(|p| p.exists());
-    folders.chain(images).filter(|p| inside(p, &g.path)).cloned().collect()
+    folders.chain(images).filter(|p| same_path(p, &g.path) || inside(p, &g.path)).cloned().collect()
 }
 
 /// For the uninstall window of a plugin's game: the player's picks that would go with its folder.

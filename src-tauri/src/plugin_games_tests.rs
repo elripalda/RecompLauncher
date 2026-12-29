@@ -170,6 +170,43 @@ fn a_link_in_the_folders_place_stays_and_so_does_what_it_leads_to() {
     assert!(g.path.is_symlink() && real.join("engine").is_file());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_another_game_uses_through_a_link_stays() {
+    let f = Fixture::new("alias");
+    let g = f.downloaded("games/Hopper");
+    let alias = f.0.dir.join("alias");
+    std::os::unix::fs::symlink(&g.path, &alias).unwrap();
+    let other = f.downloaded("games/Other");
+    f.change(&other.id, |o| o.path = alias);
+    f.uninstall(&g.id);
+    assert!(g.path.join("engine").is_file());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_beside_the_library_with_other_capitals_stays() {
+    let f = Fixture::new("capitals");
+    let g = f.downloaded("Games/Hopper");
+    f.uninstall(&g.id);
+    assert!(g.path.join("engine").is_file());
+}
+
+#[test]
+fn a_folder_that_was_to_go_but_stays_is_said() {
+    let f = Fixture::new("said");
+    let g = add(&f.0, &engine(), &f.folder("games/Hopper"), "Hopper", false).unwrap();
+    assert_eq!(f.uninstall(&g.id)["kept"], true);
+}
+
+#[test]
+fn a_pick_that_is_the_games_own_folder_is_named() {
+    let f = Fixture::new("whole");
+    let mut g = f.downloaded("games/Hopper");
+    g.setup_inputs.insert("dump".into(), g.path.clone());
+    assert_eq!(picks_inside(&g), [g.path.clone()]);
+}
+
 #[test]
 fn a_disc_picked_in_the_folder_is_moved_out_before_it_goes() {
     let f = Fixture::new("picked");

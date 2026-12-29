@@ -2010,9 +2010,11 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     // A local build's folder is the developer's: it only leaves the Library. Unless the launcher
     // unpacked the player's AppImage into it, or made it for a plugin's download: that folder is
     // the launcher's own.
-    let delete_files = delete_files && (!g.local || g.unpacked || plugin_games::folder_is_ours(st, &g));
+    let asked = delete_files;
+    let delete_files = asked && (!g.local || g.unpacked || plugin_games::folder_is_ours(st, &g));
     let mut left: Vec<String> = vec![];
-    let mut kept = false;
+    // Asked to go, but it isn't the launcher's to delete (any more): the player is told it's still there.
+    let mut kept = asked && !delete_files && g.path.is_dir();
     let mut kept_copy: Option<PathBuf> = None;
     let mut copy_stuck = false;
     let mut saves_kept = false;
