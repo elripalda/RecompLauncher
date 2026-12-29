@@ -2894,13 +2894,14 @@
     // Options goes first instead (as in the desktop's "…" menu), marked while there's a new option.
     const fresh = g && canSetUpAgain(id) ? newPrepOpts(S.setup[id]).length : 0;
     const setupItem = g && canSetUpAgain(id) ? [{ label: t('Setup Options'), sub: t('Your copy and its options'), tag: fresh ? t('New option') : '', icon: 'disc', run: () => { closeSheet(); setTimeout(() => tvSetup(id), 250); } }] : [];
+    const offered = S.updates[id];
     const items = [
       ...(m && !m.play ? [m] : []),
       ...setupItem,
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
-      ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: S.updates[id], icon: 'chevR', run: () => skipUpdate(id) }] : []),
+      ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: offered, icon: 'chevR', run: () => skipUpdate(id, offered) }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },

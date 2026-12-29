@@ -6867,13 +6867,14 @@ async function downloadAgain(id) {
   if (S.running.has(id)) return toast(t('Close the game first.'), true);
   return resumeDl(id);
 }
-// Skip This Version: the update that failed isn't offered again, the next one is.
-const canSkipUpdate = (id) => !!(S.library[id] && S.updates[id]) && failedDownloads().some((r) => r.id === id);
-async function skipUpdate(id) {
-  const tag = S.updates[id];
-  if (!tag) return;
-  await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
-  delete S.updates[id];
+// Skip This Version: the update that failed isn't offered again, the next one is. Only while that
+// one is on offer: a failed older version the player picked says nothing about the update.
+const canSkipUpdate = (id) => !!(S.library[id] && S.updates[id]) && failedDownloads().some((r) => r.id === id && r.update === S.updates[id]);
+// tag: the version the player saw as they chose to skip it. Another can be on offer by now.
+async function skipUpdate(id, tag) {
+  const saved = await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
+  if (!saved) return;
+  if (S.updates[id] === tag) delete S.updates[id];
   S.recent = S.recent.filter((r) => r.id !== id);
   toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
   renderSide();
@@ -6976,7 +6977,7 @@ function pageDownloads() {
     // The pill is the new version's check, so the player sees it before they download it.
     return `<div class="dl-row link" data-act="open" data-id="${esc(id)}">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to')}</span>${pillOf(id, S.updates[id])}</span></div><button type="button" class="btn main sm" data-act="install" data-id="${esc(id)}">${DOWN}${esc(t('Update'))}</button></div>`; }).join('');
   const failRows = fails.map((r) => { const a = appOf(r.id);
-    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${canSkipUpdate(r.id) ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="dl-again" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
+    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${canSkipUpdate(r.id) ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}" data-tag="${esc(r.update)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="dl-again" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
   // Recent: each game once, with its newest install or update, under the day it happened. Its
   // older downloads aren't listed (its Updates tab has every release).
   const ui = S.settings.ui || {};
@@ -8616,6 +8617,7 @@ function startAtLoginNote() {
   return t('RecompLauncher starts when you sign in and waits by the clock. It also shows in your system\'s startup apps.');
 }
 
+// Says whether they were written: a failed write is told to the player here, and never thrown.
 function saveSettings(patch, quiet) {
   const gameNamesWas = !!(S.settings.ui || {}).game_names;
   S.settings = Object.assign({}, S.settings, patch);
@@ -8624,8 +8626,14 @@ function saveSettings(patch, quiet) {
   // view the player picked by hand (byGame).
   if (!!(S.settings.ui || {}).game_names !== gameNamesWas) S.discBy = null;
   setClock((S.settings.ui || {}).clock);
-  settingsSaving = settingsSaving.then(() => (S.settingsMissing ? null : invoke('save_settings', { settings: S.settings }))).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
-  return settingsSaving;
+  let saved = false;
+  const write = async () => {
+    if (S.settingsMissing) return;
+    await invoke('save_settings', { settings: S.settings });
+    saved = true;
+  };
+  settingsSaving = settingsSaving.then(write).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
+  return settingsSaving.then(() => saved);
 }
 
 // ---------- picking a file or folder: the launcher's own browser ----------
@@ -9690,7 +9698,8 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // once, before where it goes, for a chosen release too. An update (it's installed) never asks.
   if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id, null, tag))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
-  const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
+  const offered = (S.library[id] && S.updates[id]) || '';
+  const updating = !tag || tag === offered ? offered : '';
   // An update of a recomp with several games: all of them get it.
   if (updating && hasGames(id)) toast(tf('Updating {name} updates all {n} of its games.', { name: S.library[id].name, n: gamesOf(id, null).length }));
   // Asked where it goes: the first time, with more than one library, or always when the player
@@ -9756,8 +9765,8 @@ function updateAllGames() {
   return ids;
 }
 // What each download was started with, so Resume and Try again go on with the same version and folder.
-// update: it's the update on offer, not a version or a build the player picked.
-function dlArgs(id, args, update = false) { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
+// update: the version on offer when this is that update, '' for a version or a build the player picked.
+function dlArgs(id, args, update = '') { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
 // Carries on a paused download from where it stopped (the part file is still there).
 function resumeDl(id) {
   const args = (S.dlArgs || {})[id] || { id, dir: null, tag: null };
@@ -12441,7 +12450,7 @@ async function act(el, e) {
     case 'hidden-list': return hiddenModal();
     case 'ig-go': return igGo(el.dataset.id);
     case 'sp-go': return invoke('open_url', { url: `${SITE}/api/spons.php?go=${encodeURIComponent(el.dataset.id)}` }).catch(fail);
-    case 'skip-ver': return skipUpdate(id);
+    case 'skip-ver': return skipUpdate(id, el.dataset.tag);
     case 'ui-toggle':
       return saveUi({ [el.dataset.k]: !(S.settings.ui || {})[el.dataset.k] });
     // Easy Setup in Settings, for new games (stored the other way round, as easy_skip_all). Turning
@@ -13305,7 +13314,7 @@ onInstall(({ payload: p }) => {
     // The library isn't refreshed yet, so this still says whether it was here before this download.
     const wasInstalled = !!S.library[id];
     // Asked as it started: another version can be on offer by now (Downloads' Try again).
-    p.update = !!(S.dlUpdate || {})[id];
+    p.update = (S.dlUpdate || {})[id] || '';
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       // How to reach the saves it keeps to itself is only known after a look at what's installed,

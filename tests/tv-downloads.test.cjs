@@ -253,12 +253,19 @@ function startsOn(html) {
 }
 
 // Zelda's download stopped with an error. picked: what it was started with, when the player picked it.
-function failedZelda({ update = false, picked = null } = {}) {
+function failedZelda({ update = '', picked = null } = {}) {
   const c = twoReady();
   c.S.recent = [{ id: 'zelda', phase: 'error', msg: 'The download stopped.', update }];
   c.S.dlArgs = picked ? { zelda: picked } : {};
   c.resumeDl = (id) => { c.calls.push(`${id} as picked`); };
   return c;
+}
+
+// Its update to v6 failed. written: whether the settings can be saved.
+function skipZelda(written = true) {
+  const c = failedZelda({ update: 'v6' });
+  const toasts = [];
+  return Object.assign(c, { saveUi: async (ui) => { c.saved = ui; return written; }, toasts, toast: (m) => toasts.push(m), renderSide() {}, render() {}, window: {} });
 }
 
 test('A on a download that failed tries it again', async () => {
@@ -268,7 +275,7 @@ test('A on a download that failed tries it again', async () => {
 });
 
 test('A on an update that failed gets the one on offer', async () => {
-  const c = failedZelda({ update: true, picked: { id: 'zelda', dir: null, tag: 'v5' } });
+  const c = failedZelda({ update: 'v5', picked: { id: 'zelda', dir: null, tag: 'v5' } });
   await pressA(c, 'r:zelda');
   assert.deepEqual(c.calls, ['zelda v6']);
 });
@@ -279,13 +286,33 @@ test('a download that failed says what A does', () => {
 });
 
 test('an update that failed can be skipped, and is gone from the page', async () => {
-  const c = failedZelda({ update: true });
-  Object.assign(c, { saveUi: async (ui) => { c.saved = ui; }, toast() {}, renderSide() {}, render() {}, window: {} });
+  const c = skipZelda();
   assert.equal(vm.runInContext("canSkipUpdate('zelda')", c), true);
   assert.equal(vm.runInContext("canSkipUpdate('prime')", c), false, 'nothing of it failed');
-  await c.skipUpdate('zelda');
+  await c.skipUpdate('zelda', 'v6');
   assert.deepEqual(JSON.parse(JSON.stringify(c.saved)), { skip_ver: { zelda: 'v6' } });
   assert.doesNotMatch(c.pageDownloads(), /zelda/);
+});
+
+test('an update that came on offer after the one that failed is not the one to skip', () => {
+  const c = skipZelda();
+  c.S.updates.zelda = 'v7';
+  assert.equal(vm.runInContext("canSkipUpdate('zelda')", c), false);
+});
+
+test('a skip that could not be saved says nothing and stays to try again', async () => {
+  const c = skipZelda(false);
+  await c.skipUpdate('zelda', 'v6');
+  assert.deepEqual(c.toasts, []);
+  assert.equal(vm.runInContext("canSkipUpdate('zelda')", c), true);
+});
+
+test('skipping the version shown leaves a newer one that came on offer meanwhile', async () => {
+  const c = skipZelda();
+  c.S.updates.zelda = 'v7';
+  await c.skipUpdate('zelda', 'v6');
+  assert.deepEqual(JSON.parse(JSON.stringify(c.saved)), { skip_ver: { zelda: 'v6' } });
+  assert.equal(c.S.updates.zelda, 'v7');
 });
 
 test('a cleared history stays cleared', () => {

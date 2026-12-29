@@ -71,6 +71,16 @@ test('Try again on an older version the player picked installs that version, not
   assert.deepEqual(plain(d.sent), [['install', { id: 'example', dir: null, tag: 'v2' }]]);
 });
 
+test('Skip This Version is there for the update that failed, not for an older version the player picked', async () => {
+  const d = downloads({ library: { example: { tag: 'v3' } }, updates: { example: 'v4' } });
+  await d.c.startInstall('example', undefined, 'v2');
+  d.failed('example');
+  assert.doesNotMatch(d.c.pageDownloads(), /skip-ver/);
+  await d.c.updateGame('example');
+  d.failed('example');
+  assert.match(d.c.pageDownloads(), /data-act="skip-ver" data-id="example" data-tag="v4"/);
+});
+
 test('Try again on a build the player picked keeps the build', async () => {
   const d = downloads({ library: { example: { tag: 'v3' } } });
   const picked = { id: 'example', dir: null, tag: 'v3', system: 'windows' };
