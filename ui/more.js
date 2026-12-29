@@ -81,7 +81,7 @@ function whatsNewCard(v, from) {
     const b = e.target.closest('button[data-x]');
     if (!b) return;
     close();
-    if (b.dataset.x === 'open') setSection('changelog');
+    if (b.dataset.x === 'open') openSettings('changelog');
   });
   arm();
 }

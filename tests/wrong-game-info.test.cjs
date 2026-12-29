@@ -16,7 +16,7 @@ function page() {
   const c = vm.createContext({
     S: { library: { esr: { id: 'esr', name: 'Eternal Sonata' }, 'esr--ps3': { id: 'esr--ps3', name: 'Eternal Sonata (PS3)', _sub: true } }, account: { signedIn: true, user: { username: 'player1' } } },
     t: (s) => s, tf: (s) => s, N_: (s) => s, esc: (s) => String(s), verName: (v) => v, discordUrl: () => 'https://discord.gg/x',
-    toast: () => {}, setSection: () => {},
+    toast: () => {}, openSettings: () => {},
     invoke: async (cmd, args) => { sent.push({ cmd, args }); return 'ok'; },
     document: {
       addEventListener: (k, f) => { listeners[k] = f; },

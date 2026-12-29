@@ -228,8 +228,8 @@ function migWelcome(g) {
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Not Now'))}</button><button type="button" class="btn" data-x="see">${esc(t('See Them First'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Bring Them Over'))}</button></div>`, async (x, close) => {
     if (x.dataset.x === 'no') return close();
     close();
-    if (x.dataset.x === 'see') { S.setTab = 'bring'; return go('settings'); }
-    S.setTab = 'bring'; go('settings');
+    if (x.dataset.x === 'see') return openSettings('bring');
+    openSettings('bring');
     await migAddReady();
     await migAway();
     if (migGroups().look.length) migLook();

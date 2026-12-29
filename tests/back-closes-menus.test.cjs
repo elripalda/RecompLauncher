@@ -14,6 +14,7 @@ function page() {
   const menus = [{ removed: false, remove() { this.removed = true; } }];
   const main = { firstElementChild: null, scrollTop: 0 };
   const c = vm.createContext({
+    inTV: () => false,
     S: { view: 'game', arg: 'gow-a', tab: 'overview', back: [{ view: 'roms', arg: undefined, tab: 'overview', scroll: 0 }] },
     $: (q) => (q === '#main' ? main : null),
     $$: (q) => (q === '.menu' ? menus : []),
@@ -47,6 +48,7 @@ function goPage() {
   const menus = [{ removed: false, remove() { this.removed = true; } }];
   const main = { scrollTop: 0 };
   const c = vm.createContext({
+    inTV: () => false,
     S: { os: 'linux', view: 'game', arg: 'gow-a', tab: 'overview', back: [] },
     $: (q) => (q === '#main' ? main : null),
     $$: (q) => (q === '.menu' ? menus : []),

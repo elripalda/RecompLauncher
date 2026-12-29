@@ -924,6 +924,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "สไลด์โชว์รีคอมป์ที่ด้านบนของหน้าแรก ปิดไว้แล้วหน้าแรกจะเริ่มที่ \"กลับไปเล่นต่อ\"",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "เปิดแบบเต็มจอ พร้อมสำหรับคอนโทรลเลอร์ เหมาะกับทีวีหรือเครื่องพกพา",
  "Opens it from the desktop view.": "เปิดจากมุมมองเดสก์ท็อป",
+ "That page is in the desktop view.": "หน้านั้นอยู่ในมุมมองเดสก์ท็อป",
  "Opens, picks and changes things, or goes back.": "เปิด เลือก และเปลี่ยนสิ่งต่างๆ หรือย้อนกลับ",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "ไม่บังคับ ถ้าใช้คีย์ฟรีของคุณเองจาก steamgriddb.com (Preferences → API) เกมที่เพิ่มจาก GitHub จะได้หน้าปก พื้นหลัง และโลโก้",
  "Options": "ตัวเลือก",

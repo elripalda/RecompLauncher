@@ -124,9 +124,8 @@
     const id = typeof bar.game === 'string' ? bar.game : '';
     if (id && byId(id)) {
       const m = mode();
-      if (m === 'tv' && window.tvGame) return window.tvGame(id);
       if (m === 'phone' && window.phoneGame) return window.phoneGame(id);
-      if (m === 'desk') return go('game', id);
+      return go('game', id);
     }
     const url = httpsOnly(bar.link);
     if (url) invoke('open_url', { url }).catch(fail);

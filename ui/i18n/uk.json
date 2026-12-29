@@ -924,6 +924,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "Слайд-шоу рекомпів угорі головної сторінки. Вимкніть його, і головна почнеться з розділу «Повернутися до гри».",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "Відкривається на весь екран, готовий до гри з контролером. Підходить для телевізора чи портативного ПК.",
  "Opens it from the desktop view.": "Відкриває його зі звичайного режиму.",
+ "That page is in the desktop view.": "Ця сторінка є у звичайному режимі.",
  "Opens, picks and changes things, or goes back.": "Відкриває, вибирає й змінює або повертає назад.",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "Необов'язково. З власним безкоштовним ключем із steamgriddb.com (Preferences → API) ігри, додані з GitHub, отримають обкладинки, фони й логотипи.",
  "Options": "Параметри",

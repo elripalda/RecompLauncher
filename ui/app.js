@@ -4332,6 +4332,7 @@ function openTab(k) {
 }
 // Switching tabs redraws only the part below them: the banner and cover stay where they are.
 function showTab(k) {
+  if (inTV()) { S.nextTab = k; return go('game', S.arg); }
   const id = S.arg, a = byId(id) || (S.library[id] && libApp(S.library[id]));
   S.tab = k;
   const body = $('#g-body');
@@ -8001,6 +8002,12 @@ function toggleSide() {
 }
 
 function go(view, arg, fromEl) {
+  // Big Picture covers the desktop's pages, so the page opens there.
+  if (inTV()) {
+    const tab = S.nextTab;
+    S.nextTab = null;
+    return window.tvGoto(view, view === 'shots' ? S.shotsGame : arg, tab);
+  }
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
   if (view === 'support' || (view === 'settings' && S.setTab === 'support')) supportOpen();
@@ -8540,6 +8547,11 @@ async function setLanguage(code) {
 window.setLanguage = setLanguage;
 // Another section of Settings: only the right side changes, with a short fade. The list on the
 // left and the page around it stay as they are.
+// A part of Settings, from a window that can be open over any page and over Big Picture.
+function openSettings(k) {
+  if (inTV()) return window.tvGoto('settings', null, k);
+  return setSection(k);
+}
 function setSection(k, fade = true) {
   if (S.view !== 'settings') { S.setTab = k; return go('settings'); }
   // Your Reviews opened again: what's new is worked out afresh, and it shows the first ones only.
@@ -11942,7 +11954,7 @@ const TS_FIX = {
   quiet: [N_('Turn It Back On'), async (id) => { const q = Object.assign({}, (S.settings.ui || {}).quiet_exits || {}); delete q[id]; await saveUi({ quiet_exits: q }, true); toast(t('The crash window shows for it again.')); }],
   setexe: [N_('Set Game Executable…'), (id) => actOn(id, 'setexe')],
   reinstall: [N_('Reinstall'), (id) => actOn(id, 'versions')],
-  proton: [N_('Open Settings'), () => { S.setTab = 'pc'; go('settings'); }],
+  proton: [N_('Open Settings'), () => openSettings('pc')],
   unblock: [N_('Unblock'), async (id) => { const n = await invoke('unblock_game', { id }); toast(tn(n, 'Unblocked 1 file.', 'Unblocked {n} files.')); }],
   vcredist: [N_('Install It'), () => installVcredist()],
   copy: [N_('Pick Your Copy'), (id) => setupModal(id)],
@@ -12183,7 +12195,7 @@ async function troubleshootModal(id, lastCode) {
       S.betaFb = Object.assign({ kind: 'bug', area: 'Playing a game', mood: '', text: '', contact: '', attach: true, sent: false, busy: false, game: '' }, S.betaFb || {}, { kind: 'bug', area: 'Playing a game', sent: false, text: (t('It won\'t start. Troubleshoot found:') + '\n' + text).slice(0, 1800) });
       S.reportGame = id;
       close();
-      return setSection('report');
+      return openSettings('report');
     }
   }, tf('Troubleshoot {name}', { name }));
   m.querySelector('.modal').classList.add('ts');
@@ -12654,8 +12666,8 @@ async function act(el, e) {
     case 'spt-again': return supportAgain();
     case 'star-hide': return starHide();
     case 'vcredist': return installVcredist();
-    case 'report': S.reportGame = id; return setSection('report');
-    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return setSection('report');
+    case 'report': S.reportGame = id; return openSettings('report');
+    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return openSettings('report');
     case 'portable-open': return invoke('open_folder', { id: null, path: (S.portableInfo || {}).data }).catch(fail);
     case 'portable-make': {
       const f = await pickFile({ title: t('Where to put the portable copy'), directory: true }).catch(fail);
@@ -13420,7 +13432,7 @@ async function enjoyAsk(why) {
       return;
     }
     if (k === 'star') { starOpen(); return close(); }
-    if (k === 'tell') { close(); S.setTab = 'beta'; return go('settings'); }
+    if (k === 'tell') { close(); return openSettings('beta'); }
     return close();
   });
 }
@@ -13510,7 +13522,6 @@ function confirmProgram(id, name, list) {
 T.event.listen('move', ({ payload: p }) => { if (S.moveWatch) S.moveWatch(p); });
 // From the quick menu: the game's screenshots, with the game still running.
 T.event.listen('goto', ({ payload: p }) => {
-  if (window.tvGoto && document.body.classList.contains('tv-on')) return window.tvGoto(p.view, p.id);
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => fail(payload));
@@ -13592,7 +13603,6 @@ function openLinkedGame(link) {
   const tryOpen = async () => {
     const ready = S.cat && S.cat.apps && S.cat.apps.length && !document.querySelector('.oob');
     if (!ready && Date.now() - started < 120000) { linkWait = setTimeout(tryOpen, 400); return; }
-    const tv = document.body.classList.contains('tv-on') && window.tvGoto;
     const known = () => (S.cat && byId(id)) || S.library[id];
     // Not in the list on disk: it may be newer than that list. Asked for once, then looked at again.
     if (!known() && !asked) {
@@ -13605,11 +13615,11 @@ function openLinkedGame(link) {
     // Another link's question went up while this one waited: that one stays alone.
     if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
     if (known()) {
-      if (tv) window.tvGoto('game', id); else go('game', id);
+      go('game', id);
       if (action !== 'open') linkAsk(action, id);
       return;
     }
-    if (tv) window.tvGoto('discover'); else go('discover');
+    go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
   tryOpen();
@@ -13649,8 +13659,7 @@ function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   // Big Picture still starting up draws its first page over anything opened before it.
   if (window.tvWhere && window.tvWhere().starting) return setTimeout(() => newOptsFromShortcut(id), 200);
-  if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);
-  else go('game', id);
+  go('game', id);
   forgetSetup(id);
   playGame(id);
 }
@@ -13667,7 +13676,6 @@ T.event.listen('tray', ({ payload: p }) => {
   if (p === 'bp') { if (!tv && window.enterTV) window.enterTV(); return; }
   const view = { 'go:library': 'library', 'go:discover': 'discover', 'go:shots': 'shots', 'go:settings': 'settings' }[p];
   if (!view) return;
-  if (tv && window.tvGoto) return window.tvGoto(view);
   if (view === 'shots') S.shotsGame = '';
   go(view);
 });

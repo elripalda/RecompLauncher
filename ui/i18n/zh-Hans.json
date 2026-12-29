@@ -924,6 +924,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "主页顶部的重制作品轮播。关闭后，主页从“继续玩”开始。",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "全屏打开，适合手柄操作。适合电视或掌机。",
  "Opens it from the desktop view.": "从桌面视图打开它。",
+ "That page is in the desktop view.": "该页面在桌面视图中。",
  "Opens, picks and changes things, or goes back.": "打开、选择和更改，或返回。",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "可选。填入你在 steamgriddb.com 免费获取的密钥（Preferences → API）后，从 GitHub 添加的游戏就会有封面、背景和标志。",
  "Options": "选项",

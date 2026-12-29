@@ -13,13 +13,13 @@ const fromShortcut = between('function newOptsFromShortcut(', 'T.event.listen(\'
 const play = between('async function playGame2(', 'async function askProgram(');
 
 // The page, with the launcher answering Play with `answer`. -> what it did, in order.
-async function shortcutTo(id, answer, { tv = false, updateDue = false, startsFor = 0 } = {}) {
+async function shortcutTo(id, answer, { updateDue = false, startsFor = 0 } = {}) {
   const did = [];
   const note = (what) => (...args) => { did.push([what, ...args]); };
   const page = {
     S: { running: new Set(), library: {} },
-    document: { body: { classList: { contains: (c) => tv && c === 'tv-on' } } },
-    window: { tvGoto: note('tvGoto'), tvWhere: () => ({ starting: startsFor-- > 0 }) },
+    document: { body: { classList: { contains: () => false } } },
+    window: { tvWhere: () => ({ starting: startsFor-- > 0 }) },
     setTimeout: (f) => { did.push(['wait']); f(); },
     go: note('go'),
     invoke: async (cmd) => { if (cmd === 'play') throw answer; },
@@ -43,12 +43,8 @@ async function shortcutTo(id, answer, { tv = false, updateDue = false, startsFor
   return did;
 }
 
-test('on the desktop it opens the game\'s page and Easy Setup', async () => {
+test('it opens the game\'s page and Easy Setup', async () => {
   assert.deepEqual(await shortcutTo('hopper', 'NEED_COPY|Game disc'), [['go', 'game', 'hopper'], ['easy setup', 'hopper']]);
-});
-
-test('in Big Picture it opens the game\'s page there and Easy Setup', async () => {
-  assert.deepEqual(await shortcutTo('hopper', 'NEED_COPY|Game disc', { tv: true }), [['tvGoto', 'game', 'hopper'], ['easy setup', 'hopper']]);
 });
 
 test('an update that needs a new build opens Finish the Update', async () => {
@@ -60,5 +56,5 @@ test('one game of several opens as itself, not as the whole pack', async () => {
 });
 
 test('while Big Picture starts up it waits, or its first page would be drawn over Easy Setup', async () => {
-  assert.deepEqual(await shortcutTo('hopper', 'NEED_COPY|Game disc', { tv: true, startsFor: 2 }), [['wait'], ['wait'], ['tvGoto', 'game', 'hopper'], ['easy setup', 'hopper']]);
+  assert.deepEqual(await shortcutTo('hopper', 'NEED_COPY|Game disc', { startsFor: 2 }), [['wait'], ['wait'], ['go', 'game', 'hopper'], ['easy setup', 'hopper']]);
 });

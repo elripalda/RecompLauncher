@@ -924,6 +924,7 @@
  "The slideshow of recomps at the top of Home. Turn it off and Home starts with Jump back in.": "ホーム上部のリコンプのスライドショー。オフにすると、ホームは「すぐに再開」から始まります。",
  "Opens full screen, ready for a controller. Good for a TV or a handheld.": "フルスクリーンで開き、コントローラーですぐ操作できます。テレビや携帯ゲーム機に最適です。",
  "Opens it from the desktop view.": "デスクトップ表示から開きます。",
+ "That page is in the desktop view.": "そのページはデスクトップ表示にあります。",
  "Opens, picks and changes things, or goes back.": "開く、選ぶ、変更する、または戻ります。",
  "Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.": "任意。steamgriddb.com で無料で取得できる自分のキー（Preferences → API）を入れると、GitHub から追加したゲームにカバー、背景、ロゴが付きます。",
  "Options": "オプション",
