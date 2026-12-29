@@ -335,13 +335,18 @@ fn umu_runtime_broken(dir: &Path, version: Option<(u32, u32, u32)>) -> bool {
     has_files && !dir.join("umu").exists() && !original_entry
 }
 
-/// umu-run's Steam runtime folder when it's half there (a download that failed its checksum,
-/// parts missing): Settings offers to repair it. None when umu-run isn't used or the runtime is fine.
+/// Whether nothing starts through umu-run with this runtime of its: half there (a download that
+/// failed its checksum, or parts missing). Settings and Play both ask this.
+fn umu_cant_use(dir: &Path, version: Option<(u32, u32, u32)>) -> bool {
+    umu_runtime_broken(dir, version) || has_bad_download(dir)
+}
+
+/// umu-run's Steam runtime folder when it's half there: Settings offers to repair it. None when umu-run isn't used or the runtime is fine.
 pub fn umu_broken_runtime() -> Option<PathBuf> {
     let umu = on_path("umu-run")?;
     let version = umu_version(&umu);
     let base = dirs::data_dir()?.join("umu");
-    ["steamrt4", "steamrt3"].into_iter().map(|n| base.join(n)).find(|d| umu_runtime_broken(d, version) || has_bad_download(d))
+    ["steamrt4", "steamrt3"].into_iter().map(|n| base.join(n)).find(|d| umu_cant_use(d, version))
 }
 
 /// A download umu-run gave up on leaves its archive next to the runtime (a "Digest mismatched"):
@@ -370,13 +375,9 @@ pub fn runner() -> Option<Runner> {
         // match … with a container runtime"): that Proton runs on its own instead.
         let newer = proton.as_ref().map(|p| newer_runtime(&p.0)).unwrap_or(false);
         let old = newer && umu_version(&umu).map(|v| v < (1, 4, 0)).unwrap_or(false);
-        // Its Steam runtime half there (a download that failed its checksum, or parts missing):
-        // nothing starts through it, so a Proton of the PC's own runs on its own instead.
-        // Only before umu-launcher 1.4: newer ones start through _v2-entry-point when umu isn't
-        // there, and every umu-run puts a missing umu-shim back itself.
+        // Its Steam runtime half there: a Proton of the PC's own runs on its own instead.
         let broken = proton.is_some()
-            && umu_version(&umu).map(|v| v < (1, 4, 0)).unwrap_or(false)
-            && dirs::data_dir().map(|d| umu_runtime_broken(&d.join("umu").join(if newer { "steamrt4" } else { "steamrt3" }), umu_version(&umu))).unwrap_or(false);
+            && dirs::data_dir().map(|d| umu_cant_use(&d.join("umu").join(if newer { "steamrt4" } else { "steamrt3" }), umu_version(&umu))).unwrap_or(false);
         if !old && !broken {
             return Some(Runner::Umu(umu, proton.map(|p| p.0)));
         }
@@ -614,6 +615,19 @@ printf '%s\n' 'umu-launcher version 1.3.0'
         std::fs::write(rt.join("umu"), b"").unwrap();
         assert!(!super::umu_runtime_broken(&rt, Some((1, 3, 0))));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_runtime_whose_download_failed_its_check_cant_be_used() {
+        let d = std::env::temp_dir().join(format!("rl-umu-digest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("SteamLinuxRuntime_4.tar.xz"), b"half").unwrap();
+        std::fs::write(d.join("umu"), b"").unwrap();
+        assert!(super::umu_cant_use(&d, Some((1, 4, 0))));
+        std::fs::write(d.join("_v2-entry-point"), b"").unwrap();
+        assert!(!super::umu_cant_use(&d, Some((1, 4, 0))));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
