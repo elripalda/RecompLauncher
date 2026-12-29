@@ -125,6 +125,7 @@ mod webview_end;
 mod wrong_info;
 pub mod win;
 pub mod autostart;
+mod awake;
 #[cfg(windows)]
 mod game_window;
 
@@ -2078,15 +2079,55 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
 /// A copy of the saves a game keeps inside its own folder, for it and each of its games with saves
 /// of their own, made before the folder is deleted. Copies go beside the library (or to the
 /// player's chosen folder), never inside the game's folder. How many games had saves to keep.
+/// An error when nobody has said where one of them saves: its saves may be in the folder, so
+/// deleting it can't count as having kept them. The ones that are known are copied all the same.
 fn keep_saves_inside(st: &App, g: &Installed) -> Result<usize, Error> {
+    let places = save_places(st, g);
+    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own)?;
+    if !places.all_known() {
+        return Err(Error::Msg("nobody has said where all of it saves".into()));
+    }
+    Ok(kept)
+}
+
+/// Where a recomp and its games save.
+struct SavePlaces {
+    recomp: Vec<saves::Spot>,
+    /// Each of its games with saves of their own, by its full id.
+    own: Vec<(String, Vec<saves::Spot>)>,
+    /// Some game saves in the recomp's own places: it's the only one, or it has none of its own.
+    shared: bool,
+}
+
+impl SavePlaces {
+    fn all_known(&self) -> bool {
+        (!self.shared || !self.recomp.is_empty()) && self.own.iter().all(|(_, spots)| !spots.is_empty())
+    }
+
+    fn any_known(&self) -> bool {
+        !self.recomp.is_empty() || self.own.iter().any(|(_, spots)| !spots.is_empty())
+    }
+}
+
+fn save_places(st: &App, g: &Installed) -> SavePlaces {
+    let games = games_of(st, &g.id, g);
     let mut own: Vec<(String, Vec<saves::Spot>)> = vec![];
-    for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
+    for game in games.iter().filter(|x| !x.saves.is_empty()) {
         let id = games::full(&g.id, &game.id);
         let spots = cloud::spots_of(st, &id, g);
         own.push((id, spots));
     }
-    let recomp = cloud::spots_of(st, &g.id, g);
-    keep_saves_of(&st.dir, g, &recomp, &own)
+    let shared = own.is_empty() || own.len() < games.len();
+    SavePlaces { recomp: cloud::spots_of(st, &g.id, g), own, shared }
+}
+
+/// Whether uninstalling a game could keep a copy of its saves: false when nobody has said where any
+/// of it saves. Asked before the question, which offers the copy only when there can be one. With
+/// some of it known the copy is offered, and the folder stays (keep_saves_inside).
+#[tauri::command(async)]
+fn uninstall_keeps_saves(st: State<'_, App>, id: String) -> Res<bool> {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    Ok(save_places(&st, &g).any_known())
 }
 
 /// `keep_saves_inside` once the save places are known: each game with saves of its own first, then
@@ -5635,6 +5676,8 @@ struct SetupJob<'a> {
 /// The run itself (setup_run). Ok: the known dump it matched, and what its last step says.
 fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, String), SetupFail> {
     let (p, st) = (job.p, job.app.state::<App>());
+    // Held until this setup ends, however it ends. One that waits in line isn't here yet.
+    let _awake = awake::hold(&g.name);
     let kept_text = if job.from_kept { "What it kept from your copy" } else { "" };
     emit(SetupEv { step: "read".into(), text: kept_text.into(), ..Default::default() });
     // 1. Each file with known good dumps, read whole and compared with them. A game on several
@@ -7437,8 +7480,14 @@ async fn look_picture(path: String) -> Res<String> {
 }
 
 pub(crate) fn cached_catalog(st: &App) -> Value {
+    #[cfg(test)]
+    LIST_COPIES.with(|n| n.set(n.get() + 1));
     catalog::with_mine(&st.dir, catalog_on_disk(&st.dir.join("cache/pc-catalog.json")))
 }
+
+// How many copies of the whole list this thread made, for the tests.
+#[cfg(test)]
+thread_local!(static LIST_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 
 /// The list on disk, read again only when the file changed (its size or time): a game page, the
 /// Library and the scans as the window opens each ask for it, and it's a big file.
@@ -7464,8 +7513,11 @@ fn look_in_catalog<T>(file: &Path, look: impl FnOnce(&Value) -> T) -> T {
 }
 
 /// One recomp's entry as `cached_catalog` has it (Null when it isn't listed), without copying the
-/// whole list: a page of labels asks for one entry each.
-fn cached_entry(dir: &Path, id: &str) -> Value {
+/// whole list: a page of labels asks for one entry each, and the page asks for every installed
+/// game's games and setup after each install. The list is some 20 MB, and a copy of it also looks
+/// for a file per listed game (github_archived_on_disk), so a copy per installed game took many
+/// seconds in a big Library.
+pub(crate) fn cached_entry(dir: &Path, id: &str) -> Value {
     let listed = look_in_catalog(&dir.join("cache/pc-catalog.json"), |list| catalog::app_in_list(list, id).cloned());
     let one = catalog::with_mine(dir, json!({ "apps": Vec::from_iter(listed) }));
     catalog::app(&one, id).cloned().unwrap_or(Value::Null)
@@ -7729,8 +7781,7 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
 /// A recomp's games (games.rs): its developer's list (the file in its release, or the catalog's
 /// copy of it), else the catalog entry's. Fewer than two: none.
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
-    let cat = cached_catalog(st);
-    installed_games(g, catalog::app(&cat, id).unwrap_or(&Value::Null))
+    installed_games(g, &cached_entry(&st.dir, id))
 }
 
 fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
@@ -7878,8 +7929,11 @@ struct GameSet {
 
 #[tauri::command(async)]
 fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSet> {
+    game_sets(&st)
+}
+fn game_sets(st: &App) -> std::collections::BTreeMap<String, GameSet> {
     let list: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    list.into_iter().filter_map(|(id, g)| Some((id.clone(), game_set(&st, &id, &g)?))).collect()
+    list.into_iter().filter_map(|(id, g)| Some((id.clone(), game_set(st, &id, &g)?))).collect()
 }
 
 /// One installed recomp's games, or None when it carries one.
@@ -7985,9 +8039,7 @@ fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
 
 /// An installed game's profile, also when it's only ours' mods parts: for its mods.
 fn profile_with_mods(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
-    let cat = cached_catalog(st);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    profile::find_for(g, &entry).map(|mut p| {
+    profile::find_for(g, &cached_entry(&st.dir, id)).map(|mut p| {
         p.windows_build = Some(is_windows_build(g));
         if let Some(pr) = p.prepare.as_mut() {
             pr.windows_build = p.windows_build;
@@ -14199,6 +14251,12 @@ pub fn run() {
         .plugin(single_instance().callback(|app, argv, _cwd| second_launch(app, argv)).build())
         // F12 screenshots and the quick menu while a game runs (ingame.rs).
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(closing::mac_menu).on_menu_event(|app, ev| {
+        if ev.id().as_ref() == closing::MAC_QUIT {
+            closing::asked(app, closing::Way::Quit);
+        }
+    });
     builder
         .on_window_event(|w, ev| {
             if w.label() != "main" {
@@ -14705,12 +14763,12 @@ pub fn run() {
             forget_game,
             remove_github,
             take_options_asked,
-            get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
+            get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, uninstall_keeps_saves, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
-            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
+            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
             convert_plan,
@@ -14719,7 +14777,7 @@ pub fn run() {
             reset_settings, top_rated, tray::tray_words, tray::quit_launcher,
             #[cfg(desktop)] closing::closing_shown, #[cfg(desktop)] closing::closing_close, #[cfg(desktop)] closing::closing_tray, unfinished::closing_work,
             ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
-            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_cloud_delete_older, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
+            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_cloud_delete_older, cloud::saves_share, cloud::saves_switch, cloud::saves_switch_fit, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_install
         ])
         .build(tauri::generate_context!())
@@ -18386,6 +18444,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// What the page asks for after every install: with a copy of the whole list per game, a big
+    /// Library's pages showed an install as done many seconds late.
+    #[test]
+    fn the_librarys_games_are_read_without_copying_the_whole_list() {
+        let d = std::env::temp_dir().join(format!("rl-sets-no-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let two = json!([{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }]);
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "pack", "repo": "me/pack", "games": two }, { "id": "solo", "repo": "me/solo" }] }).to_string()).unwrap();
+        let mut lib = Library::default();
+        for id in ["pack", "solo"] {
+            std::fs::create_dir_all(d.join(id)).unwrap();
+            lib.installed.insert(id.into(), Installed { id: id.into(), name: id.into(), path: d.join(id), ..Default::default() });
+        }
+        let st = app_in(&d, lib);
+        let before = LIST_COPIES.with(|n| n.get());
+        let sets = game_sets(&st);
+        assert_eq!(sets.keys().collect::<Vec<_>>(), ["pack"]);
+        assert_eq!(sets["pack"].games.len(), 2);
+        assert_eq!(LIST_COPIES.with(|n| n.get()), before);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// A data folder whose games list on disk has one game in `apps` and two in `apps_min`: one in
     /// a group for this launcher's version, one in a group for a later launcher.
     fn grouped_list(name: &str) -> PathBuf {
@@ -18670,10 +18751,54 @@ mod tests {
         }
         let direct = shortcuts::write_for_test(&d.join("G"), &folder.join("g"), true);
         st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
-        uninstall_game(&st, "g".into(), true, None).unwrap();
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
         assert!(!folder.exists());
         assert!(!direct.file.exists());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_whose_saves_nobody_knows_stays_unless_the_player_lets_them_go() {
+        let (d, st) = one_game("unknown-saves");
+        let folder = d.join(library::folder_name("g"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("slot.sav"), b"progress").unwrap();
+        let game = {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.local = false;
+            g.asset = "g.zip".into();
+            g.path = folder.clone();
+            g.clone()
+        };
+        let r = uninstall_game(&st, "g".into(), true, Some(true)).unwrap();
+        assert_eq!(r["saves_stuck"], true);
+        assert_eq!(std::fs::read(folder.join("slot.sav")).unwrap(), b"progress");
+        // Told that they go with it, the player uninstalls anyway.
+        st.lib.lock().unwrap().installed.insert("g".into(), game);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!folder.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn all_of_a_recomps_saves_are_known_only_with_a_place_for_each_game() {
+        let g = Installed { path: PathBuf::from("/games/g"), ..Default::default() };
+        let known = || saves::spots(&["{install}/saves".to_string()], &[], &g);
+        assert_eq!(known().len(), 1);
+        let places = |recomp: bool, own: &[bool], shared: bool| SavePlaces {
+            recomp: if recomp { known() } else { vec![] },
+            own: own.iter().enumerate().map(|(i, on)| (format!("g--{i}"), if *on { known() } else { vec![] })).collect(),
+            shared,
+        };
+        // One game: its own places, or none.
+        assert!(places(true, &[], true).all_known());
+        assert!(!places(false, &[], true).all_known() && !places(false, &[], true).any_known());
+        // Several, each with places of its own: the recomp needs none.
+        assert!(places(false, &[true, true], false).all_known());
+        // One of them unknown, or one that saves in the recomp's places when those are unknown.
+        assert!(!places(true, &[true, false], false).all_known() && places(true, &[true, false], false).any_known());
+        assert!(!places(false, &[true], true).all_known() && places(false, &[true], true).any_known());
     }
 
     #[test]

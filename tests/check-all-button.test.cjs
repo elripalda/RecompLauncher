@@ -9,7 +9,7 @@ const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^
 // The look, label and icon both Downloads pages share.
 const looks = [fn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 // The label the button shows: the one of its stacked labels that isn't hidden.
-const shown = (html) => html.match(/<span>([^<]*)<\/span>/)[1];
+const shown = (html) => html.match(/<span class="w">([^<]*)<\/span>/)[1];
 
 // Downloads' Check for Updates with the game check and the launcher check answered by the test.
 function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {}) {
@@ -29,11 +29,12 @@ function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {
   return c;
 }
 
-test('the button counts the game updates it found', async () => {
+test('with updates found, the button is Check for Updates again', async () => {
   const c = page({ games: { a: 'v2', b: 'v2' } });
+  const before = c.checkAllBtn();
   await c.checkAll();
-  assert.match(c.checkAllBtn(), /class="btn sm main"/);
-  assert.equal(shown(c.checkAllBtn()), '2 Updates Found');
+  // The same button as before the press, but for the line under it.
+  assert.equal(c.checkAllBtn().replace('Checked just now', ''), before);
 });
 
 test('a new RecompLauncher alone leaves the button at Up to Date', async () => {
@@ -83,6 +84,13 @@ test('while it checks, the button is disabled and says Checking…', () => {
   c.S.updBtn = { busy: true };
   assert.match(c.checkAllBtn(), / disabled>/);
   assert.equal(shown(c.checkAllBtn()), 'Checking…');
+});
+
+test('while it checks, a spinner takes the icon\'s place', () => {
+  const c = page();
+  c.S.updBtn = { busy: true };
+  assert.match(c.checkAllBtn(), /<span class="spinr" aria-hidden="true"><\/span>/);
+  assert.doesNotMatch(c.checkAllBtn(), /<svg/);
 });
 
 test('under the button: when the games were last looked at', () => {
@@ -149,11 +157,11 @@ test('the line under the button stays while it checks, so the button does not mo
 
 test('every state carries all labels, so the button keeps one width', () => {
   const c = page();
-  const count = (html) => html.match(/<span( class="ghost" aria-hidden="true")?>[^<]*<\/span>/g).length;
+  const count = (html) => html.match(/<span class="(w|ghost)"[^>]*>[^<]*<\/span>/g).length;
   const idle = c.checkAllBtn();
   c.S.updBtn = { busy: true };
   assert.equal(count(c.checkAllBtn()), count(idle));
-  assert.equal(count(idle), 5);
+  assert.equal(count(idle), 4);
 });
 
 test('a check also redraws Big Picture, so its Downloads line follows the same check', async () => {
@@ -168,12 +176,12 @@ test('a check also redraws Big Picture, so its Downloads line follows the same c
 test('a game check overtaken by a newer one answers stale, not failed', async () => {
   const g = gameCheck({ a: 'v2' });
   // A release picked while this check waited starts a newer one.
-  g.c.invoke = async () => { g.c.updateCheckRevision += 1; return { a: 'v2' }; };
+  g.c.invoke = async () => { g.c.updateCheckRevision += 1; return { updates: { a: 'v2' }, needs_files: [] }; };
   assert.equal(await g.c.checkUpdates(true, true), 'stale');
 });
 
 test('an overtaken game check does not make the button say Couldn\'t Check', async () => {
   const c = page({ games: { a: 'v2' }, gamesOk: 'stale' });
   await c.checkAll();
-  assert.equal(shown(c.checkAllBtn()), '1 Update Found');
+  assert.equal(shown(c.checkAllBtn()), 'Check for Updates');
 });

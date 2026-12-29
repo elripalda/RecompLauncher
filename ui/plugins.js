@@ -445,9 +445,11 @@ function installedCard(p) {
   const m = p.manifest;
   const sites = (p.sites || []).map((h) => `<span class="plug-chip">${esc(h)}<button type="button" class="chip-x" data-act="plug-forget" data-id="${esc(m.id)}" data-k="${esc(h)}" aria-label="${esc(tf('Stop always allowing {site}', { site: h }))}">×</button></span>`).join('');
   const on = p.enabled && !S.plugins.all_off;
+  const r = catRow(m.id);
+  const update = r && r.update && !r.needs_newer ? getButton(r) : '';
   return `<div class="set-row plug-row"><div class="plug-ic-big">${plugIcon(m, m.icon)}</div><div class="k"><b>${esc(m.name)}</b><span>${esc(whoLine(m.version, m.author, p.ours, p.checked))}</span>${m.description ? `<span>${esc(m.description)}</span>` : ''}
       ${plugCanFold(m)}${plugNotes(p)}${sites ? `<div class="plug-sites"><span>${esc(t('Always allowed:'))}</span>${sites}</div>` : ''}${plugCan(m, 'install') ? `<div class="plug-dl"><span>${esc(tf('Downloads go to {folder}', { folder: plugPrefs(m).folder }))}</span><button type="button" class="btn sm" data-act="plug-dir" data-id="${esc(m.id)}">${esc(t('Change…'))}</button><button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button></div>` : ''}</div>
-    <span class="acts">${m.settings && on ? `<button type="button" class="btn sm" data-act="plug-settings" data-id="${esc(m.id)}">${esc(t('Settings'))}</button>` : ''}${m.page && on ? `<button type="button" class="btn sm" data-go="plug:${esc(m.id)}">${esc(t('Open'))}</button>` : ''}
+    <span class="acts">${update}${m.settings && on ? `<button type="button" class="btn sm" data-act="plug-settings" data-id="${esc(m.id)}">${esc(t('Settings'))}</button>` : ''}${m.page && on ? `<button type="button" class="btn sm" data-go="plug:${esc(m.id)}">${esc(t('Open'))}</button>` : ''}
       <button type="button" class="icon-btn red-bin" data-act="plug-remove" data-id="${esc(m.id)}" aria-label="${esc(tf('Uninstall {name}', { name: m.name }))}" title="${esc(t('Uninstall'))}">${BIN}</button>
       <button type="button" class="switch" role="switch" aria-checked="${!!p.enabled}" aria-label="${esc(tf('Turn on {name}', { name: m.name }))}" data-act="plug-enable" data-id="${esc(m.id)}"${p.here ? '' : ' disabled'}></button></span></div>`;
 }

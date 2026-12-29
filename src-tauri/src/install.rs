@@ -763,7 +763,6 @@ pub(crate) fn in_use(e: &io::Error) -> bool {
 /// Files unpacked in staging moved into `to`, also in staging, each replacing what has its name (an
 /// AppImage's own recomplauncher.json wins over one beside it in a zip, as its manifest does).
 /// Folders on both sides merge, except a Mac app: one signed unit, replaced whole.
-#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn merge_into(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for e in fs::read_dir(from)? {
@@ -1073,8 +1072,7 @@ fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Er
         mark_linux_programs(staging);
     }
     let from = if strip_top { root(staging) } else { staging.to_path_buf() };
-    #[cfg(target_os = "macos")]
-    let from = if strip_top { unwrap_mac_zip(from, staging)? } else { from };
+    let from = if strip_top { unwrap_inner_archive(from, staging, std::env::consts::OS)? } else { from };
     // The archive's own links, before any AppImage in it is unpacked: an AppImage's links are kept
     // as it has them (see appimage::unpack), even one into a /nix/store its AppRun brings along,
     // which points nowhere until the game runs.
@@ -1299,31 +1297,79 @@ fn starts_on_linux(p: &Path) -> bool {
     read.is_ok() && &head == b"#!"
 }
 
-/// A Mac download that is really a ZIP of the game: the one ZIP in the folder, with no application
-/// or program beside it (a readme or a ROM may be). Unpacked in place, up to three layers deep.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn unwrap_mac_zip(mut from: PathBuf, staging: &Path) -> Result<PathBuf, Error> {
+/// Whether a file inside a download can be the game packed a second time on this system. Windows
+/// releases aren't looked into: a ZIP there is taken as it is.
+fn wraps_a_game(name: &str, os: &str) -> bool {
+    match os {
+        "macos" => kind(name) == Some("zip"),
+        "linux" => matches!(kind(name), Some("zip" | "7z" | "tar.gz" | "tar.xz" | "tar.zst")),
+        _ => false,
+    }
+}
+
+/// The one archive in `dir` that wraps the game: the only one at its top, with no application or
+/// program beside it (a readme or a ROM may be).
+fn inner_archive(dir: &Path, os: &str) -> Result<Option<PathBuf>, Error> {
+    let entries = fs::read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
+    let wraps = |e: &fs::DirEntry| e.file_type().is_ok_and(|t| t.is_file()) && wraps_a_game(&e.file_name().to_string_lossy(), os) && !mac_metadata(&e.path());
+    let archives: Vec<PathBuf> = entries.iter().filter(|e| wraps(e)).map(|e| e.path()).collect();
+    let [only] = archives.as_slice() else { return Ok(None) };
+    let has_program = match os {
+        "macos" => entries.iter().any(|e| crate::macos::is_bundle(&e.path()) || crate::macos::is_executable(&e.path(), crate::assets::arch_now())),
+        _ => has_linux_game(dir),
+    };
+    Ok((!has_program).then(|| only.clone()))
+}
+
+/// Whether anything under `dir` can start on Linux, by itself or with Proton.
+fn has_linux_game(dir: &Path) -> bool {
+    let mut files = vec![];
+    list(dir, dir, &mut files);
+    files.iter().map(|f| dir.join(f)).any(|p| !p.is_symlink() && (is_program(&p, "linux") || is_program(&p, "windows")))
+}
+
+/// One archive of a release, unpacked into `to`.
+fn unpack_inner(archive: &Path, to: &Path) -> Result<(), Error> {
+    let name = archive.file_name().unwrap_or_default().to_string_lossy();
+    match kind(&name) {
+        Some("zip") => unzip(archive, to)?,
+        Some("7z") => un7z(archive, to)?,
+        Some(k @ ("tar.gz" | "tar.xz" | "tar.zst")) => untar(archive, to, k)?,
+        _ => return Err(Error::Msg(format!("{name} can't be unpacked"))),
+    }
+    #[cfg(target_os = "linux")]
+    if matches!(kind(&name), Some("zip" | "7z")) {
+        mark_linux_programs(to);
+    }
+    Ok(())
+}
+
+/// A download that is really an archive of the game's own archive: a Mac app zipped twice, or a
+/// Linux build whose .tar.gz (which keeps the run permission) was zipped again by GitHub Actions.
+/// Unpacked in place, up to three layers deep.
+fn unwrap_inner_archive(mut from: PathBuf, staging: &Path, os: &str) -> Result<PathBuf, Error> {
     for depth in 0..=3 {
-        let entries = fs::read_dir(&from)?.collect::<Result<Vec<_>, _>>()?;
-        let zips: Vec<_> = entries.iter().filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false) && kind(&e.file_name().to_string_lossy()) == Some("zip")).collect();
-        let has_program = entries.iter().any(|e| crate::macos::is_bundle(&e.path()) || crate::macos::is_executable(&e.path(), crate::assets::arch_now()));
-        if zips.len() != 1 || has_program {
-            return Ok(from);
-        }
+        let Some(archive) = inner_archive(&from, os)? else { return Ok(from) };
         if depth == 3 {
             return Err(Error::Msg("The download has too many nested ZIP wrappers.".into()));
         }
-        let layer = staging.join(format!(".mac-wrapper-{depth}"));
+        let layer = staging.join(format!(".wrapper-{depth}"));
         fs::create_dir(&layer)?;
-        unzip(&zips[0].path(), &layer)?;
-        if entries.len() == 1 {
-            from = root(&layer);
+        unpack_inner(&archive, &layer)?;
+        let top = root(&layer);
+        // An archive with no program in it is the game's data, or the player's own copy: it stays packed.
+        if os == "linux" && !has_linux_game(&top) && inner_archive(&top, os)?.is_none() {
+            fs::remove_dir_all(&layer)?;
+            return Ok(from);
+        }
+        if fs::read_dir(&from)?.filter_map(Result::ok).filter(|e| e.path() != layer).count() == 1 {
+            from = top;
             continue;
         }
-        // Files beside the ZIP stay with the game it holds.
-        fs::remove_file(zips[0].path())?;
-        merge_into(&root(&layer), &from)?;
-        // The layer can sit inside `from` (a ZIP at the top of the download): not part of the game.
+        // Files beside the archive stay with the game it holds.
+        fs::remove_file(&archive)?;
+        merge_into(&top, &from)?;
+        // The layer can sit inside `from` (an archive at the top of the download): not part of the game.
         let _ = fs::remove_dir_all(&layer);
     }
     unreachable!()
@@ -2342,7 +2388,7 @@ mod tests {
         fs::create_dir_all(&from).unwrap();
         fs::write(from.join("baserom.sfc"), b"rom").unwrap();
         fs::write(from.join("Game.zip"), zip_of(&[("Game.app/Contents/Info.plist", b"info"), ("Game.app/Contents/MacOS/Game", b"program")])).unwrap();
-        let out = unwrap_mac_zip(from.clone(), &d.join("stage")).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &d.join("stage"), "macos").unwrap();
         assert_eq!(out, from);
         assert!(from.join("Game.app/Contents/Info.plist").is_file());
         assert_eq!(fs::read(from.join("baserom.sfc")).unwrap(), b"rom");
@@ -2352,7 +2398,7 @@ mod tests {
         fs::create_dir_all(&stage).unwrap();
         fs::write(stage.join("baserom.sfc"), b"rom").unwrap();
         fs::write(stage.join("Game.zip"), zip_of(&[("Game.app/Contents/Info.plist", b"info")])).unwrap();
-        let out = unwrap_mac_zip(stage.clone(), &stage).unwrap();
+        let out = unwrap_inner_archive(stage.clone(), &stage, "macos").unwrap();
         let mut names: Vec<String> = fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         names.sort();
         assert_eq!(names, vec!["Game.app", "baserom.sfc"]);
@@ -2371,7 +2417,7 @@ mod tests {
         h[12..16].copy_from_slice(&2u32.to_le_bytes());
         fs::write(from.join("game"), h).unwrap();
         fs::write(from.join("data.zip"), zip_of(&[("level.bin", b"level")])).unwrap();
-        let out = unwrap_mac_zip(from.clone(), &d.join("stage")).unwrap();
+        let out = unwrap_inner_archive(from.clone(), &d.join("stage"), "macos").unwrap();
         assert!(out.join("data.zip").is_file());
         assert!(!out.join("level.bin").exists());
         // Two ZIPs and nothing else is no wrapper either.
@@ -2379,7 +2425,81 @@ mod tests {
         fs::create_dir_all(&two).unwrap();
         fs::write(two.join("a.zip"), zip_of(&[("a", b"a")])).unwrap();
         fs::write(two.join("b.zip"), zip_of(&[("b", b"b")])).unwrap();
-        assert!(unwrap_mac_zip(two.clone(), &d.join("stage")).unwrap().join("a.zip").is_file());
+        assert!(unwrap_inner_archive(two.clone(), &d.join("stage"), "macos").unwrap().join("a.zip").is_file());
+    }
+
+    /// A .tar.gz of one runnable file.
+    #[cfg(target_os = "linux")]
+    fn tar_gz_of(name: &str, bytes: &[u8]) -> Vec<u8> {
+        let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut t = tar::Builder::new(gz);
+        let mut h = tar::Header::new_gnu();
+        h.set_size(bytes.len() as u64);
+        h.set_mode(0o755);
+        h.set_cksum();
+        t.append_data(&mut h, name, bytes).unwrap();
+        t.into_inner().unwrap().finish().unwrap()
+    }
+
+    /// A Linux release's zip with `files` in it, staged the way an install does.
+    #[cfg(target_os = "linux")]
+    fn staged_linux_zip(name: &str, files: &[(&str, &[u8])]) -> Staged {
+        let d = tmp(name);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("Game-Linux.zip"), zip_of(files)).unwrap();
+        stage(&d.join("Game-Linux.zip"), &d.join("stage")).unwrap()
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_linux_tarball_inside_the_zip_is_unpacked() {
+        let inner = tar_gz_of("Game", b"#!/bin/sh\n");
+        let staged = staged_linux_zip("wrapped-tar", &[("Game.tar.gz", &inner)]);
+        assert_eq!(staged.files, vec![PathBuf::from("Game")]);
+        assert_eq!(find_exe(&staged.root, "linux", &["Game"]), Some(PathBuf::from("Game")));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_linux_zip_inside_the_zip_is_unpacked_and_can_start() {
+        let inner = zip_of(&[("Game/Game", b"#!/bin/sh\n")]);
+        let staged = staged_linux_zip("wrapped-zip", &[("Game.zip", &inner)]);
+        assert_eq!(find_exe(&staged.root, "linux", &["Game"]), Some(PathBuf::from("Game")));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn files_beside_the_inner_tarball_stay_with_the_game() {
+        let inner = tar_gz_of("Game", b"#!/bin/sh\n");
+        let mut staged = staged_linux_zip("wrapped-beside", &[("README.md", b"read me"), ("Game.tar.gz", &inner)]);
+        staged.files.sort();
+        assert_eq!(staged.files, vec![PathBuf::from("Game"), PathBuf::from("README.md")]);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_archive_beside_a_linux_program_in_a_folder_stays_packed() {
+        let data = zip_of(&[("tool.sh", b"#!/bin/sh\n")]);
+        let staged = staged_linux_zip("wrapped-data", &[("bin/Game", b"#!/bin/sh\n"), ("data.zip", &data)]);
+        assert!(staged.root.join("data.zip").is_file());
+        assert!(!staged.root.join("tool.sh").exists());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_archive_with_no_program_in_it_stays_packed() {
+        let copy = zip_of(&[("game.z64", b"rom")]);
+        let staged = staged_linux_zip("wrapped-rom", &[("copy.zip", &copy)]);
+        assert_eq!(staged.files, vec![PathBuf::from("copy.zip")]);
+    }
+
+    #[test]
+    fn a_windows_release_is_never_unpacked_twice() {
+        let d = tmp("wrapped-windows");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("Game.zip"), zip_of(&[("Game.exe", b"MZ")])).unwrap();
+        let out = unwrap_inner_archive(d.clone(), &d, "windows").unwrap();
+        assert!(out.join("Game.zip").is_file());
     }
 
     fn put(p: &Path, bytes: usize) {

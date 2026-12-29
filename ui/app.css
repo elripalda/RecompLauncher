@@ -121,6 +121,18 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .btn.big{height:54px;border-radius:18px;font-size:16px;padding:0 26px}
 .btn.sm{height:34px;padding:0 13px;border-radius:11px;font-size:13px}
 .btn.sm.icon{width:34px;padding:0}
+/* A Play button, on the desktop and in Big Picture: "Play" and "Starting…" lie on top of each other
+   and one of them shows (playInside in app.js), so its size stays as the game starts. The longer
+   word may use the button's sides, or every Play button would have to be wider for it. */
+.btn.starts,.tv-btn.starts{display:inline-grid;align-content:center;justify-items:center}
+.starts>span{grid-area:1/1;display:inline-flex;align-items:center;gap:inherit}
+.starts>.going{margin-inline:-16px}
+.btn.sm.starts>.going{margin-inline:-8px}
+.tv-btn.starts>.going{margin-inline:-8px -24px}
+.starts>.going,.starts[aria-disabled="true"]>.rest{visibility:hidden}
+.starts[aria-disabled="true"]>.going{visibility:visible}
+.starts[aria-disabled="true"]{opacity:.7;cursor:default}
+.starts[aria-disabled="true"]:is(:hover,:active){filter:none;transform:none}
 .btn.danger{color:var(--bad)}
 .btn:disabled,.btn[disabled]{opacity:.45;cursor:default;filter:none;transform:none}
 .sq{width:54px;height:54px;padding:0;border-radius:18px;flex:none}
@@ -198,6 +210,7 @@ input.sw:disabled{opacity:.45;cursor:default}
 /* The words first and the switch at the end of the row, like the settings rows. */
 .sw-row{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer}
 .sw-row>span{flex:1;min-width:0}
+.modal .u-lost{padding:11px 14px;border-radius:12px;font-size:14px;border:1px solid rgba(245,184,61,.42);background:rgba(245,184,61,.1);color:var(--ink)}
 .toggle{height:42px;padding:0 8px 0 16px;border-radius:21px;display:inline-flex;align-items:center;gap:10px;font:600 13.5px Figtree,sans-serif;background:var(--card);border:1px solid var(--line2);white-space:nowrap;color:var(--muted);transition:color .2s,border-color .2s}
 .toggle:hover{color:var(--ink);border-color:var(--line3)}
 .toggle[aria-checked=true]{color:var(--ink)}
@@ -299,6 +312,11 @@ body.light .con-row.con-hint{border-top-color:rgba(14,22,38,.1)}
 .qp{position:absolute;right:10px;bottom:10px;z-index:3;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--cyan);color:#04161b;box-shadow:0 10px 24px -6px rgba(0,0,0,.7);opacity:0;transform:translateY(6px) scale(.9);transition:opacity .22s var(--ease),transform .22s var(--ease)}
 .tile:hover .qp,.tile:focus-within .qp{opacity:1;transform:none}
 .qp:hover{filter:brightness(1.08)}
+/* Starting from a cover: the word is where Playing comes next, in place of a label that's there. */
+.qpw .badge{display:none}
+.qp[aria-disabled="true"]{cursor:default;filter:none}
+.qp[aria-disabled="true"]+.badge{display:flex}
+.tile:has(.qp[aria-disabled="true"]) .poster>.badge.tr{visibility:hidden}
 .qp.add{background:rgba(11,18,32,.82);color:var(--cyan);border:1.5px solid rgba(52,242,232,.6);backdrop-filter:blur(6px)}
 .badge.tl.lib{color:var(--cyan)}
 
@@ -659,6 +677,8 @@ body.light .known-fix b{color:#127a45}
 .kc:disabled,.kx:disabled{cursor:default;opacity:.6}
 .set-row .acts{flex:none}
 .set-row.off{opacity:.45}
+/* Can't be used on this PC: its name and switch are grey, the line that says why isn't. */
+.set-row.na .k b{opacity:.45}
 .set-row .sel{min-width:170px}
 .set-row .drop{min-width:170px;justify-content:space-between}
 .mark{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none}
@@ -801,6 +821,12 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .menu button.danger{color:var(--bad)}.menu button.danger svg{color:var(--bad)}
 .menu .ck{margin-left:auto;color:var(--cyan)}
 .menu .m-dot{margin-left:auto;flex:none;width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px rgba(52,242,232,.7)}
+/* A button for a page that's gone: its name is greyed, the line saying why stays easy to read. */
+.menu button.m-gone,.btn.has-why,.btn.has-why:disabled{height:auto;min-height:38px;padding-top:7px;padding-bottom:7px;opacity:1;cursor:default;color:color-mix(in srgb,var(--muted) 55%,transparent)}
+.menu button.m-gone:hover{background:none}
+.menu button.m-gone svg,.menu button.m-gone:hover svg{color:var(--dim);opacity:.6}
+.menu button small,.btn.has-why small,.sup-want small{display:block;font:500 12px var(--ff);color:var(--muted);line-height:1.35;text-wrap:balance}
+.sup-want small{margin-top:4px}
 .menu hr{border:0;height:1px;background:var(--line2);margin:5px 6px}
 .scrim,.su-flying{position:fixed;inset:0;z-index:200;background:rgba(var(--shade),.78);display:grid;place-items:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;padding:24px}
 .scrim .modal{animation:modalIn .3s var(--ease)}
@@ -1359,6 +1385,10 @@ body.isl-on .set-nav{max-height:calc(100vh - 248px)}
 .set-group>.card{padding:6px 22px}
 .set-group>.card>.set-row:first-child{padding-top:16px}.set-group>.card>.set-row:last-child{padding-bottom:16px}
 .set-note{margin:16px 0 4px;color:var(--muted);font-size:14px}
+.set-row .k .set-note{margin:8px 0 0}
+/* A sign in front of a line, Big Picture's panel too: a second line of text stands under the text. */
+.sign-line{display:flex;gap:.5em}
+.sign-line svg{flex:none;width:1.2em;height:1.2em;margin-top:.15em;color:var(--warn)}
 .set-empty{margin:16px 0;color:var(--muted)}
 .set-foot{margin:4px 0 16px}
 .set-tip{margin:0;color:var(--dim);font-size:13.5px}
@@ -1440,7 +1470,7 @@ body.away .slide>.bg,body.unfocused .slide>.bg,body.idle .slide>.bg{transition:n
    keeps moving in a window that's merely behind others: held to one round, an install looked stuck
    while the player waited in another app. Not while a game is running, so the launcher draws
    nothing behind it, and not while minimized, where nobody sees it. */
-body:is(.unfocused,.idle):not(.away,.playing) :is(.spinr,.prog .track.busy i,.isl .ln.busy,.dl-checkall .btn.busy svg,.toast.checking .spin,.ghost .ph,.tile.ghost .poster,.waiting .bar,.sb-spin,.sb-bob,.tv-chk.is-busy svg,.tv-boot .load i){animation-iteration-count:infinite!important}
+body:is(.unfocused,.idle):not(.away,.playing) :is(.spinr,.prog .track.busy i,.isl .ln.busy,.toast.checking .spin,.ghost .ph,.tile.ghost .poster,.waiting .bar,.sb-spin,.sb-bob,.tv-boot .load i){animation-iteration-count:infinite!important}
 
 /* ---------- 0.9: account and cloud saves ---------- */
 .acc-pic{display:inline-block;flex:none;border-radius:50%;object-fit:cover;background:var(--card2)}
@@ -1819,10 +1849,15 @@ body.light .acc-lv i::before{background:#D9A21B}
    is always there (empty before any check) so the button never moves when it changes. */
 .dl-checkall{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 .dl-checkall-l{display:grid}
-.dl-checkall-l>span{grid-area:1/1;text-align:center}
-.dl-checkall-l>.ghost{visibility:hidden}
+.dl-checkall-l>span{grid-area:1/1}
+.dl-checkall-l>.now{display:flex;align-items:center;justify-content:center;gap:9px}
+/* The room the icon and its gap take, so the button is as wide as its longest label with them. */
+.dl-checkall-l>.ghost{visibility:hidden;padding-inline-start:25px}
+/* The plain button keeps its icon at the left, with the words centred in the rest: it doesn't move
+   where another state's words are the longer ones. */
+.dl-checkall .btn:not(.busy,.ok,.bad) .w{flex:1;text-align:center}
 .dl-checkall .btn.busy:disabled{opacity:1}
-.dl-checkall .btn.busy svg{animation:spin .9s linear infinite}
+.dl-checkall .spinr{width:16px;height:16px;border-radius:50%;border:2.5px solid rgba(52,242,232,.2);border-top-color:var(--cyan);animation:spin .8s linear infinite;flex:none}
 .dl-checkall .btn.ok{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 40%,transparent)}
 .dl-checkall .btn.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .dl-checkall small{display:block;height:16px;line-height:16px;color:var(--dim);font-size:12px;font-weight:600}
@@ -1920,8 +1955,9 @@ button.dl-notes:hover{background:var(--fill2);color:var(--ink)}
 .inst:not(.on)>.v-ic{box-shadow:0 0 0 2px rgba(61,220,151,.55),0 4px 12px rgba(0,0,0,.28)}
 .v-ic img{width:100%;height:100%;object-fit:cover}
 .v-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.v-n{display:flex;align-items:center;gap:6px;min-width:0}
-.v-n b{font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* The name keeps its room: labels that don't fit beside it go on the next line. */
+.v-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
+.v-n b{font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
 .v-txt small{color:var(--dim);font-size:12.5px}
 .v-dev.ver{color:#9feff0;font-weight:600}
 .vtag{flex:none;height:20px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;letter-spacing:.01em;background:var(--fill2);color:var(--muted)}
@@ -2413,8 +2449,10 @@ button.choice:hover,button.choice:focus-visible{border-color:var(--cyan)}
 .plug-page{position:absolute;inset:0;display:flex}
 .plug-frame{flex:1;width:100%;height:100%;border:0;background:transparent;color-scheme:normal}
 .nav .plug-ic{display:inline-block;width:20px;height:20px;min-width:20px;object-fit:contain;flex:none}
-.plug-row{align-items:flex-start}
-.plug-row .k{flex:1}
+/* The buttons go under the text when there's no room beside it, and onto more lines when they need them. */
+.plug-row{align-items:flex-start;flex-wrap:wrap}
+.plug-row .k{flex:1 1 220px}
+.plug-row .acts{flex:0 1 auto;flex-wrap:wrap}
 .plug-ic-big{width:44px;height:44px;border-radius:12px;background:var(--fill2);display:grid;place-items:center;flex:none;color:var(--muted)}
 .plug-ic-big .plug-ic,.plug-ic-big svg{width:26px;height:26px}
 .plug-perms{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--dim);display:grid;gap:3px}
@@ -2689,7 +2727,7 @@ body.pad-nav .tile-b.pad-focus{outline:none!important}
 body.pad-nav .tile-b.pad-focus .poster{transform:none;box-shadow:0 22px 40px -18px rgba(0,0,0,.9)}
 body.pad-nav .tile-b.pad-focus .poster::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--cyan);z-index:5;pointer-events:none}
 /* The quick buttons on covers are for the mouse: with a controller, the cover is what's picked. */
-body.pad-nav .qpw{display:none}
+body.pad-nav .qp{display:none}
 /* A list in a pill: the pill has the ring, not the list's button inside it. */
 body.pad-nav .pill-sel .pad-focus{outline:none!important}
 body.pad-nav .pill-sel:has(.pad-focus){outline:3px solid var(--cyan)!important;outline-offset:2px}
@@ -3781,3 +3819,81 @@ body.anb-fixed #anbar.anb-phone{padding-right:46px}
 .sr-h.you{color:var(--cyan);border-radius:12px 12px 0 0}
 .sr-v.you.end{border-radius:0 0 12px 12px}
 .sr-notes{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--fill);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+
+/* ---------- Support Us (support.js): the Patreon tiers, Ko-fi and the Thank You wall ---------- */
+:root{--spt-spark:#34F2E8;--spt-boost:#4FA8FF;--spt-overdrive:#FF8A3D;--spt-ultra:#FFC94A;--spt-kofi:#FF5E5B;--patreon:#D92632}
+body.light{--spt-spark:#077570;--spt-boost:#1D63B8;--spt-overdrive:#A8480A;--spt-ultra:#7D5700;--spt-kofi:#B3312E}
+[data-tier=spark]{--tc:var(--spt-spark)}[data-tier=boost]{--tc:var(--spt-boost)}[data-tier=overdrive]{--tc:var(--spt-overdrive)}[data-tier=ultra]{--tc:var(--spt-ultra)}[data-tier=kofi]{--tc:var(--spt-kofi)}
+body.no-support-btn .side-foot .nav[data-go="support"]{display:none}
+.btn.pt-go,.btn.pt-go:hover{border:0;color:#fff;background:var(--patreon)}
+.btn.pt-go:hover{filter:brightness(1.08)}
+.spt-page{max-width:1320px}
+.spt-page .btn svg{width:18px;height:18px}
+.spt-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+.spt-head p{margin:8px 0 0;max-width:640px;color:var(--muted)}
+.spt-head .acts{flex:none;display:flex;gap:10px}
+.spt-me{display:flex;align-items:center;gap:18px}
+.spt-me>img{width:76px;height:76px}
+.spt-me .k{flex:1;min-width:0}
+.spt-me h2{color:var(--tc)}
+.spt-me p{margin:5px 0 0;color:var(--muted);font-size:14px}
+.spt-tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.spt-tier{display:flex;flex-direction:column;overflow:hidden;border-radius:var(--r-l);background:var(--card);border:1px solid var(--line)}
+.spt-tier.mine{border-color:var(--tc)}
+.spt-tier>img{display:block;width:100%;aspect-ratio:460/200;object-fit:cover}
+.spt-body{flex:1;display:flex;flex-direction:column;gap:14px;padding:18px}
+.spt-name{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}
+.spt-name h3{font-size:20px;color:var(--tc)}
+.spt-name b{font-size:15px}
+.spt-tier ul{flex:1;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px;font-size:14px;line-height:1.4;color:var(--muted)}
+.spt-tier li{display:flex;gap:9px}
+.spt-tier li svg{flex:none;width:15px;height:15px;margin-top:2px;color:var(--tc)}
+.spt-tier li.spt-plus{color:var(--ink);font-weight:700}
+.spt-tier .btn{white-space:normal;height:auto;min-height:42px;padding:6px 12px}
+.spt-page .spt-note{align-self:center;text-align:center}
+.spt-note{margin:-14px 0 0;max-width:820px;font-size:14px;color:var(--dim)}
+.spt-sec{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+.spt-sec>.card{width:100%}
+.spt-sec .spt-note{margin:0}
+.spt-lead{margin:-10px 0 0;color:var(--muted)}
+.spt-how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0}
+.spt-how>div{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 28px}
+.spt-how>div+div{border-inline-start:1px solid var(--line)}
+.spt-how .spt-ico{width:26px;height:26px;margin-bottom:6px;color:var(--cyan)}
+.spt-how b{font-size:16px}
+.spt-how span{max-width:300px;font-size:14px;line-height:1.45;color:var(--muted);text-wrap:balance}
+.spt-how span{margin-bottom:12px}
+.spt-how .btn{margin-top:auto}
+.spt-wall{padding:0}
+.spt-row{display:flex;flex-direction:column;align-items:center;gap:16px;padding:24px 28px}
+.spt-row+.spt-row{border-top:1px solid var(--line)}
+.spt-row h3{display:flex;align-items:center;gap:9px;color:var(--tc)}
+.spt-row h3 :is(img,svg){width:28px;height:28px}
+.spt-names{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 28px}
+.spt-who{display:flex;align-items:center;gap:10px;min-width:0;font-weight:600;font-size:14.5px;text-align:left}
+.spt-who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spt-who i{flex:none;width:30px;height:30px;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px;color:var(--tc);background:var(--card2);box-shadow:0 0 0 2px var(--tc)}
+.spt-who i img{width:100%;height:100%;object-fit:cover}
+button.spt-who:hover span{color:var(--tc)}
+.spt-wall>.muted{margin:0;padding:24px}
+.spt-none{display:flex;align-items:center;justify-content:center;gap:14px;padding:24px}.spt-none p{margin:0}
+@media (max-width:1040px){.spt-tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.spt-head{flex-direction:column;align-items:flex-start}.spt-how{grid-template-columns:minmax(0,1fr)}.spt-how>div+div{border-inline-start:0;border-top:1px solid var(--line)}}
+/* The same tiers in Settings, narrower and without the perks. */
+.spt-set{display:contents}
+.spt-set-lead{margin:10px 0 14px}
+.spt-set .spt-tiers{gap:12px;margin-bottom:12px}
+.spt-set .spt-body{gap:12px;padding:14px}
+.spt-set .spt-name{flex-direction:column}
+.spt-set .spt-name h3{font-size:17px}
+.spt-set .spt-name b{font-size:14px}
+.spt-set .btn svg{width:18px;height:18px}
+.modal:has(.spt-ask){width:min(520px,92vw)}
+.spt-ask{display:flex;flex-direction:column;gap:16px;text-align:center}
+.spt-ask p{text-wrap:balance}
+.spt-ask small{font-size:13px;color:var(--dim)}
+.spt-four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.spt-four div{display:flex;flex-direction:column;align-items:center}
+.spt-four img{width:min(80px,100%);margin-bottom:6px}
+.spt-four b{color:var(--tc)}
+.spt-four span{font-size:13px;color:var(--dim);font-weight:600}

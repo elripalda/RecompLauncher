@@ -104,9 +104,10 @@ test('Big Picture Downloads says what the check is doing and what it found', () 
   const c = downloadsContext(null);
   c.S.updLookedAt = Date.now();
   c.S.updBtn = { busy: true };
-  assert.match(line(c.pageDownloads()), /^<div class="tv-chk is-busy"><svg [^>]+>.*<\/svg><b>Checking…<\/b><span>Checked just now<\/span><\/div>$/);
+  assert.match(line(c.pageDownloads()), /^<div class="tv-chk is-busy"><span class="spinr" aria-hidden="true"><\/span><b>Checking…<\/b><span>Checked just now<\/span><\/div>$/);
   c.S.updBtn = { found: 2 };
-  assert.match(line(c.pageDownloads()), /class="tv-chk is-found".*<b>2 Updates Found<\/b>/);
+  // Updates found show in the list below, so the line only says when it looked.
+  assert.equal(line(c.pageDownloads()), '<div class="tv-chk"><span>Checked just now</span></div>');
   c.S.updBtn = { found: 0 };
   assert.match(line(c.pageDownloads()), /class="tv-chk is-ok".*<b>Up to Date<\/b>/);
   c.S.updBtn = { bad: true };
@@ -125,6 +126,7 @@ function pressOn(view) {
   c.$ = () => null; c.root = {}; c.focused = () => null; c.performance = { now: () => 0 };
   c.checks = 0; c.checkAll = () => { c.checks += 1; };
   c.saverClose = () => false; // no screensaver up
+  c.startTook = () => false; // its start scene is over
   vm.runInContext(fn(tv, 'press'), c);
   return c;
 }
@@ -188,6 +190,13 @@ test('Update All counts and starts the same games: one that is running is left o
 test('Update All leaves out a game that is being uninstalled', () => {
   const c = twoReady();
   c.S.uninstalling.add('prime');
+  assert.deepEqual([...c.updatesForAll()], ['zelda']);
+});
+
+test('Update All leaves out a recomp while one of its games is being set up', () => {
+  const c = twoReady();
+  c.parentId = (id) => id.split('--')[0];
+  c.S.setupJobs = { 'prime--one': { step: 'extras' } };
   assert.deepEqual([...c.updatesForAll()], ['zelda']);
 });
 

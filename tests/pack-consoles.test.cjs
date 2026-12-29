@@ -38,6 +38,7 @@ function load(apps, { gameSets = {}, library = {}, ui = {} } = {}) {
   for (const name of ['esc', 'originName', 'originsAZ', 'ART_KINDS']) run(line(app, name));
   run(app.slice(app.indexOf('const CONSOLE_COLORS = '), app.indexOf('const isAI = ')));
   run(fn(app, 'isPackPage'));
+  run(fn(app, 'sortLib'));
   run(games);
   run('addGameApps(ids); for (const a of [...ids.values()]) wearEdition(a);');
   return c;
@@ -129,6 +130,16 @@ test('every console the Library offers keeps when picked, and finds a game', () 
     assert.ok(c.libList().length, o);
     assert.equal(c.S.lib.origin, o);
   }
+});
+
+test('the Library offers the console of a game that is saved but not installed', () => {
+  const c = load([DUO, SOLO], { gameSets: EDITIONS, library: { solo: { id: 'solo' } } });
+  Object.assign(c, { savedItems: () => [{ g: { id: 'duo' }, a: c.byId('duo'), saved: true }], needsCopySetup: () => false, favs: () => [] });
+  c.expandLib();
+  vm.runInContext(['libFilterOk', 'libList'].map((name) => fn(app, name)).join('\n') + line(app, 'libConsoles'), c);
+  assert.deepEqual([...vm.runInContext('libConsoles()', c)].sort(), ['n64', 'ps4', 'switch']);
+  c.S.lib.origin = 'ps4';
+  assert.deepEqual([...c.libList().map((x) => x.a.id)], ['duo']);
 });
 
 test('the phone groups a pack under each of its consoles, with their dots before its count', () => {

@@ -7,8 +7,9 @@ const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
-const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m]
-  .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'toggleAutoUpdate');
+const signSrc = [/^const aloneLine = .*$/m, /^const TS_ICON = .*$/m].map((re) => app.match(re)[0]).join('\n');
+const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m, /^const rebuildAll = .*$/m, /^const rebuildSkipped = .*$/m]
+  .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'buildsAloneNote') + '\n' + signSrc + '\n' + fn(app, 'toggleAutoUpdate') + '\n' + fn(app, 'buildsAfterUpdate') + '\n' + fn(app, 'toggleRebuildAfterUpdate');
 
 function settingsContext(settings) {
   const c = vm.createContext({ sponsAccountOff: () => false,
@@ -41,7 +42,7 @@ function switchContext(settings, library) {
   c.calls = [];
   c.invoke = async (command, args) => { c.calls.push({ command, autoUpdate: args.autoUpdate }); return { ...library[args.id], auto_update: args.autoUpdate }; };
   c.saveUi = async (patch) => { c.calls.push({ ui: patch }); c.S.settings.ui = { ...(c.S.settings.ui || {}), ...patch }; };
-  c.toast = () => {}; c.render = () => {};
+  c.toast = () => {}; c.render = () => {}; c.parentId = (id) => id;
   c.fail = (error) => { throw error; };
   return c;
 }
@@ -207,7 +208,7 @@ function updateCheckContext(uninstalling, needs_files = []) {
   c.started = [];
   c.startInstall = async (id) => { c.started.push(id); };
   c.buildsAfterUpdate = () => false;
-  vm.runInContext(fn(app, 'checkUpdates') + '\n' + fn(app, 'stillChecked') + '\n' + fn(app, 'updateGame'), c);
+  vm.runInContext(fn(app, 'checkUpdates') + '\n' + fn(app, 'settingUp') + '\n' + fn(app, 'stillChecked') + '\n' + fn(app, 'updateGame'), c);
   return c;
 }
 
@@ -237,8 +238,249 @@ test('the update check leaves a game that\'s being uninstalled alone', async () 
   assert.deepEqual(plain(c.started), ['a']);
 });
 
+// Recomp b carries the games b--one and b--two.
+const recompOf = (id) => id.split('--')[0];
+
+test('the update check leaves a recomp alone while one of its games is being set up', async () => {
+  const c = updateCheckContext([]);
+  c.parentId = recompOf;
+  c.S.setupJobs = { 'b--two': { step: 'extras' } };
+  await c.checkUpdates();
+  assert.deepEqual(plain(c.started), ['a']);
+});
+
 test('an update waiting its turn doesn\'t start for a game that\'s being uninstalled', async () => {
   const c = updateCheckContext(['a']);
   await c.updateGame('a');
   assert.deepEqual(plain(c.started), []);
+});
+
+// Build All Games Again After Updates: a library of games Easy Setup sets up, and what a game's
+// own switch saves.
+function buildContext(settings, library) {
+  const c = switchContext(settings, library);
+  c.S.easy = new Set(Object.keys(library));
+  c.invoke = async (command, args) => { c.calls.push({ command, rebuild: args.rebuildAfterUpdate }); return { ...library[args.id], rebuild_after_update: args.rebuildAfterUpdate }; };
+  return c;
+}
+
+test('Settings shows Build All Games Again After Updates, off until the player turns it on', () => {
+  const c = settingsContext({});
+  vm.runInContext(fn(app, 'pageSettings'), c);
+  assert.match(c.pageSettings(), /aria-checked="false" aria-label="Build All Games Again After Updates" data-act="toggle" data-k="rebuild_after_update_all"/);
+  c.S.settings.rebuild_after_update_all = true;
+  assert.match(c.pageSettings(), /aria-checked="true" aria-label="Build All Games Again After Updates"/);
+});
+
+test('Big Picture shows the same Build All Games Again After Updates switch', () => {
+  const c = settingsContext({ rebuild_after_update_all: true });
+  vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+  assert.match(c.pageSettings(), /data-toggle="rebuild_after_update_all" data-sw="1"><span class="k">Build All Games Again After Updates/);
+});
+
+test('with both build switches off, a game builds on Play', () => {
+  assert.equal(buildContext({}, { a: {} }).buildsAfterUpdate('a'), false);
+});
+
+test('a game builds after its update with only its own switch on', () => {
+  assert.equal(buildContext({}, { a: { rebuild_after_update: true } }).buildsAfterUpdate('a'), true);
+});
+
+test('every game builds after its update with the Settings switch on', () => {
+  assert.equal(buildContext({ rebuild_after_update_all: true }, { a: {} }).buildsAfterUpdate('a'), true);
+});
+
+test('a game turned off in its Manage tab builds on Play, even with the Settings switch on', () => {
+  const c = buildContext({ rebuild_after_update_all: true, ui: { rebuild_after_update_skip: ['a'] } }, { a: {} });
+  assert.equal(c.buildsAfterUpdate('a'), false);
+});
+
+test('the Settings switch leaves a game Easy Setup doesn\'t set up alone', () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: {} });
+  c.S.easy = new Set();
+  assert.equal(c.buildsAfterUpdate('a'), false);
+});
+
+test('with the Settings switch on, a game\'s own build switch goes on the skip list and off it again', async () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: {} });
+  await c.toggleRebuildAfterUpdate('a');
+  assert.equal(c.buildsAfterUpdate('a'), false);
+  await c.toggleRebuildAfterUpdate('a');
+  assert.equal(c.buildsAfterUpdate('a'), true);
+  assert.deepEqual(plain(c.calls), [{ ui: { rebuild_after_update_skip: ['a'] } }, { ui: { rebuild_after_update_skip: [] } }]);
+});
+
+test('with the Settings switch on, turning off a game that had its own build switch on clears that too', async () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: { rebuild_after_update: true } });
+  await c.toggleRebuildAfterUpdate('a');
+  assert.equal(c.buildsAfterUpdate('a'), false);
+});
+
+test('with the Settings switch off, a game\'s own build switch saves only the game', async () => {
+  const c = buildContext({}, { a: {} });
+  await c.toggleRebuildAfterUpdate('a');
+  assert.deepEqual(plain(c.calls), [{ command: 'set_game_options', rebuild: true }]);
+});
+
+test('with the Settings switch on, the Manage tab shows the game\'s build switch on and says why', () => {
+  const html = manageUpdates({ rebuild_after_update_all: true }, { rebuilds: true });
+  assert.match(html, /On for every game in Settings\. Off here: this game builds when you press Play\./);
+  assert.match(html, /aria-checked="true" aria-label="Build Again After Updates" data-act="rebuild-up"/);
+});
+
+// Build Again After Updates in a game's Options in Big Picture, for one game that builds.
+function buildAgain(settings, rebuilds) {
+  const c = buildContext(settings, { a: {} });
+  c.S.setup = { a: { rebuilds } };
+  c.draw = () => {};
+  vm.runInContext(fn(tv, 'buildAgainItem', '  '), c);
+  return c;
+}
+
+test('Big Picture\'s game options have Build Again After Updates for a game that builds', () => {
+  const [item] = buildAgain({}, true).buildAgainItem('a');
+  assert.equal(item.label, 'Build Again After Updates');
+  assert.equal(item.sub, 'Builds in the background after an update');
+});
+
+test('Big Picture\'s game options leave it out for a game that never builds', () => {
+  assert.equal(buildAgain({}, false).buildAgainItem('a').length, 0);
+});
+
+test('Big Picture\'s game options turn it off for one game while Settings has it on', async () => {
+  const c = buildAgain({ rebuild_after_update_all: true }, true);
+  assert.equal(c.buildAgainItem('a')[0].label, 'Turn Off Building After Updates');
+  await c.buildAgainItem('a')[0].run();
+  assert.equal(c.buildAgainItem('a')[0].label, 'Build Again After Updates');
+});
+
+test('two games\' build switches turned off at once both stay off', async () => {
+  const c = buildContext({ rebuild_after_update_all: true }, { a: { rebuild_after_update: true }, b: { rebuild_after_update: true } });
+  let saveA;
+  c.invoke = (command, args) => (args.id === 'a' ? new Promise((done) => { saveA = () => done({}); }) : Promise.resolve({}));
+  const first = c.toggleRebuildAfterUpdate('a');
+  await c.toggleRebuildAfterUpdate('b');
+  saveA();
+  await first;
+  assert.equal(c.buildsAfterUpdate('a'), false);
+  assert.equal(c.buildsAfterUpdate('b'), false);
+});
+
+// The line at the Settings switch while both are on. How the desktop and Big Picture draw it.
+const ALONE = 'Update All Games Automatically is on too, so a big build can start by itself while you\'re doing something else.';
+const DESKTOP_LINE = `</svg>${ALONE}</p>`;
+const TV_LINE = `data-note="${ALONE}"`;
+// On the updates switch it names the build one.
+const TV_UPDATES_LINE = TV_LINE.replace('Update All Games Automatically', 'Build All Games Again After Updates');
+const FOUR = [[false, false], [true, false], [false, true], [true, true]];
+
+test('Settings says a build can start by itself only with both switches on', () => {
+  for (const [updates, builds] of FOUR) {
+    const c = settingsContext({ auto_update_all: updates, rebuild_after_update_all: builds });
+    vm.runInContext(fn(app, 'pageSettings'), c);
+    assert.equal(c.pageSettings().includes(DESKTOP_LINE), updates && builds, `updates ${updates}, builds ${builds}`);
+  }
+});
+
+test('Big Picture says a build can start by itself only with both switches on', () => {
+  for (const [updates, builds] of FOUR) {
+    const c = settingsContext({ auto_update_all: updates, rebuild_after_update_all: builds });
+    vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+    assert.equal(c.pageSettings().includes(TV_LINE), updates && builds, `updates ${updates}, builds ${builds}`);
+    assert.equal(c.pageSettings().includes(TV_UPDATES_LINE), updates && builds, `updates ${updates}, builds ${builds}`);
+  }
+});
+
+test('the line stands at the build switch, right after the updates one', () => {
+  const c = settingsContext({ auto_update_all: true, rebuild_after_update_all: true });
+  vm.runInContext(fn(app, 'pageSettings'), c);
+  const order = (html, marks) => marks.map((m) => html.indexOf(m));
+  const desktop = order(c.pageSettings(), ['data-k="auto_update_all"', DESKTOP_LINE, 'data-k="rebuild_after_update_all"', 'data-k="mods_auto_all"']);
+  assert.deepEqual(desktop, [...desktop].sort((a, b) => a - b));
+  vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+  const big = order(c.pageSettings(), ['data-toggle="auto_update_all"', TV_UPDATES_LINE, 'data-toggle="rebuild_after_update_all"', TV_LINE, 'data-toggle="mods_auto_all"']);
+  assert.deepEqual(big, [...big].sort((a, b) => a - b));
+});
+
+// The panel beside Big Picture's settings, for the switch the focus is on.
+function panelFor(note) {
+  const panel = { dataset: {}, classList: { remove() {}, add() {}, toggle() {} }, querySelector: () => null };
+  const label = { firstChild: { textContent: 'Build All Games Again After Updates' } };
+  const el = { dataset: { key: 's:rebuild_after_update_all', sw: '1', ...(note ? { note } : {}) }, closest: () => true };
+  const parts = { '#tv-setpanel': panel, '.k': label, small: { textContent: 'What it does' } };
+  const c = vm.createContext({ $: (sel) => parts[sel] || null, $$: () => [], root: {}, TV: {}, S: { setup: {} }, t: (s) => s, esc: String, svg: () => '', setView: () => true, window: {} });
+  vm.runInContext(signSrc, c);
+  vm.runInContext(fn(tv, 'setPanel', '  '), c);
+  c.setPanel(el);
+  return panel.innerHTML;
+}
+
+test('Big Picture\'s panel shows the line in full after what the switch does', () => {
+  assert.match(panelFor(ALONE), /<p>What it does<\/p><p class="set-note sign-line"><svg/);
+  assert.ok(panelFor(ALONE).endsWith(`</svg>${ALONE}</p>`));
+});
+
+test('the warning sign in front of the line is decoration for screen readers, on the desktop and in Big Picture', () => {
+  const c = settingsContext({ auto_update_all: true, rebuild_after_update_all: true });
+  vm.runInContext(fn(app, 'pageSettings'), c);
+  const sign = /sign-line"><svg [^>]*aria-hidden="true">/;
+  assert.match(c.pageSettings(), sign);
+  assert.match(panelFor(ALONE), sign);
+});
+
+test('Big Picture\'s panel adds nothing to a switch without the line', () => {
+  assert.ok(panelFor('').endsWith('<p>What it does</p>'));
+});
+
+test('Big Picture on Android has no build switch: nothing is built there', () => {
+  const c = settingsContext({ auto_update_all: true, rebuild_after_update_all: true });
+  c.S.os = 'android';
+  c.touchHere = () => false;
+  vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+  const html = c.pageSettings();
+  assert.ok(html.includes('data-toggle="auto_update_all"'));
+  assert.ok(!html.includes('data-toggle="rebuild_after_update_all"'));
+  assert.ok(!html.includes('data-note'));
+});
+
+// The page as drawn after each press, through the real handler that takes the press.
+function pressContext() {
+  const c = settingsContext({});
+  c.invoke = async () => {};
+  c.fail = (error) => { throw error; };
+  c.checkUpdates = () => {}; c.sfx = () => {}; c.TV = {};
+  c.pages = [];
+  c.render = c.draw = () => {};
+  vm.runInContext('let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings'), c);
+  return c;
+}
+const BOTH_ORDERS = [['auto_update_all', 'rebuild_after_update_all'], ['rebuild_after_update_all', 'auto_update_all']];
+
+test('on the desktop the line comes with the second switch and goes with either, in both orders', async () => {
+  for (const [first, second] of BOTH_ORDERS) {
+    const c = pressContext();
+    vm.runInContext(fn(app, 'pageSettings') + fn(app, 'act'), c);
+    c.render = () => c.pages.push(c.pageSettings().includes(DESKTOP_LINE));
+    for (const k of [first, second, first, first, second]) await c.act({ dataset: { act: 'toggle', k } });
+    assert.deepEqual(c.pages, [false, true, false, true, false], `${first} first`);
+  }
+});
+
+test('in Big Picture the line comes with the second switch and goes with either, in both orders', async () => {
+  for (const [first, second] of BOTH_ORDERS) {
+    const c = pressContext();
+    vm.runInContext(fn(tv, 'pageSettings', '  ') + fn(tv, 'activate', '  '), c);
+    c.draw = () => c.pages.push(c.pageSettings().includes(TV_LINE));
+    for (const toggle of [first, second, first, first, second]) await c.activate({ dataset: { toggle }, closest: () => null, matches: () => false });
+    assert.deepEqual(c.pages, [false, true, false, true, false], `${first} first`);
+  }
+});
+
+test('with both Settings switches on, the update check leaves a game being set up alone', async () => {
+  const c = updateCheckContext([]);
+  c.S.settings.rebuild_after_update_all = true;
+  c.S.easy = new Set(['a', 'b']);
+  c.S.setupJobs = { b: { step: 'extras' } };
+  await c.checkUpdates();
+  assert.deepEqual(plain(c.started), ['a']);
 });
