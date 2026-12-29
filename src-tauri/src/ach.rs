@@ -1801,7 +1801,8 @@ fn entry_answered(d: &mut Store, e: &LbEntry, sent: Sent) -> bool {
     if matches!(sent, Sent::Stop | Sent::Later) {
         return false;
     }
-    let same = |x: &&mut LbEntry| x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value;
+    // Two entries can be the same in every way (one board, one value, one second): each answer is for one.
+    let same = |x: &&mut LbEntry| !x.synced && x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value;
     let Some(x) = d.lboards.iter_mut().find(same) else { return false };
     x.synced = true;
     true
@@ -3640,6 +3641,15 @@ mod tests {
         assert!(entry_waits_after(Ok((503, Value::Null))));
         assert!(entry_waits_after(Ok((429, json!({"error": "x"})))));
         assert!(entry_waits_after(Ok((401, json!({"error": "x"})))));
+    }
+
+    #[test]
+    fn two_entries_that_are_the_same_are_each_sent_once() {
+        let mut d = Store { lboards: vec![entry("a"), entry("a")], ..Default::default() };
+        let e = entry("a");
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(sessions_with_unsent(&d).is_empty());
     }
 
     #[test]
