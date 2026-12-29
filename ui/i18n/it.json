@@ -1365,7 +1365,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Il cursore in basso a destra nella libreria, per la dimensione delle copertine e per passare ai riquadri larghi.",
  "The start-up sound and a soft click as you move around": "Il suono di avvio e un leggero clic mentre ti sposti",
  "The start-up sound and a soft click as you move around.": "Il suono di avvio e un leggero clic mentre ti sposti.",
- "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "Qui non è possibile riprodurre suoni: manca il plugin appsink di GStreamer (nei plugin di base).",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Impossibile riprodurre suoni: mancano i plugin di base di GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "Il sito non ha risposto correttamente. Riprova tra un momento.",
  "Theme": "Tema",
  "Then paste it into another folder": "Poi incollalo in un'altra cartella",

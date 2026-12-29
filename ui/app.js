@@ -7238,7 +7238,7 @@ function pageSettings() {
   const libs = S.libs.length ? S.libs : [{ path: st.library_dir, default: true, games: Object.keys(S.library).length }];
   const pc = S.pc, ok = (v) => okMark(!!v);
   const nOwned = ownedGames().length;
-  const row = (b, s, ctl, note = '', off = false) => `<div class="set-row${off ? ' off' : ''}"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? aloneLine(note) : ''}</div>${ctl}</div>`;
+  const row = (b, s, ctl, note = '', na = false) => `<div class="set-row${na ? ' na' : ''}"><div class="k"><b>${esc(b)}</b><span>${esc(s)}</span>${note ? aloneLine(note) : ''}</div>${ctl}</div>`;
   const group = (title, inner, extra = '') => `<section class="set-group"><div class="set-gh"><h3>${esc(title)}</h3>${extra}</div><div class="card">${inner}</div></section>`;
   // Keep downloaded files: with it on, Open goes to the kept zips, which sit in a hidden folder
   // players wouldn't find on their own. Each library keeps its own games' zips, so every library
@@ -7389,7 +7389,7 @@ function pageSettings() {
           + `<div class="set-row"><div class="k"><b>${esc(t('Size'))}</b><span>${esc(t('Smaller fits more on a big screen; larger is easier to read from the couch or on a handheld.'))}</span></div>
             <div class="seg" role="radiogroup" aria-label="${esc(t('Big Picture mode size'))}">${[['', t('Auto')], ['small', t('Smaller')], ['medium', t('Medium')], ['large', t('Larger')]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(st.tv_size || '') === k}" data-act="tvsize" data-k="${k}">${esc(n)}</button>`).join('')}</div></div>`
           + row(t('Show the Button in the Sidebar'), t('The Big Picture mode button at the bottom of the sidebar. Off: it\'s hidden and only the button below here opens it (or hold Menu on your controller).'), sw('hide_tv_btn', !ui.hide_tv_btn, t('Show the Button in the Sidebar'), 'ui-toggle'))
-          + row(t('Sounds'), S.noSound ? t('Sounds can\'t play here: GStreamer\'s appsink plugin (in its base plugins) is missing.') : t('The start-up sound and a soft click as you move around.'), sw('sounds', st.sounds, t('Sounds in Big Picture mode'), 'toggle', S.noSound), '', S.noSound)
+          + row(t('Sounds'), S.noSound ? t('Sounds can\'t play: GStreamer\'s base plugins are missing.') : t('The start-up sound and a soft click as you move around.'), sw('sounds', st.sounds, t('Sounds in Big Picture mode'), 'toggle', S.noSound), '', S.noSound)
           + (S.steam ? row(t('RecompLauncher in Steam'), S.deck ? t('Puts it in your Steam library, so it\'s there in Gaming Mode and opens in Big Picture mode.') : t('Puts it in your Steam library, opening in Big Picture mode. Handy from Steam\'s own Big Picture.'), `<button type="button" class="btn sm" data-act="self-steam">${esc((st.ui || {}).in_steam ? t('Add it again') : t('Add to Steam'))}</button>`) : ''),
         `<button type="button" class="btn sm main" data-act="tv">${esc(t('Open Big Picture mode'))}</button>`)
         + `<p class="set-tip">${esc(t('Hold Menu on your controller to switch to Big Picture mode.'))}</p>`;

@@ -1365,7 +1365,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "游戏库右下角的滑块，用于调整封面大小以及切换到宽幅磁贴。",
  "The start-up sound and a soft click as you move around": "启动音效，以及移动时的轻柔点击声",
  "The start-up sound and a soft click as you move around.": "启动音效，以及移动时的轻柔点击声。",
- "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "这里无法播放声音：缺少 GStreamer 的 appsink 插件（包含在基础插件中）。",
+ "Sounds can't play: GStreamer's base plugins are missing.": "无法播放声音：缺少 GStreamer 的基础插件。",
  "The website didn't answer properly. Try again in a moment.": "网站没有正确响应。请稍后再试。",
  "Theme": "主题",
  "Then paste it into another folder": "然后粘贴到别的文件夹",

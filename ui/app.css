@@ -660,6 +660,8 @@ body.light .known-fix b{color:#127a45}
 .kc:disabled,.kx:disabled{cursor:default;opacity:.6}
 .set-row .acts{flex:none}
 .set-row.off{opacity:.45}
+/* Can't be used on this PC: its name and switch are grey, the line that says why isn't. */
+.set-row.na .k b{opacity:.45}
 .set-row .sel{min-width:170px}
 .set-row .drop{min-width:170px;justify-content:space-between}
 .mark{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none}

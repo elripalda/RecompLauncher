@@ -41,7 +41,8 @@ test('coming into Big Picture plays the start-up sound', () => {
   assert.match(enter, /bpSound\('boot'\)/);
 });
 
-test("tv.js hands its sounds to the phone, and the phone's switch saves them", () => {
+test("tv.js hands its sounds to the phone, and the phone's settings have the Sounds switch", () => {
   assert.match(tv, /window\.tvSfx = sfx;/);
+  assert.match(phone, /row\(t\('Sounds'\), [^\n]*'sounds', S\.settings\.sounds !== false\)/);
   assert.match(phone, /if \(key === 'sounds'\) return saveSettings\(\{ sounds: on \}, true\);/);
 });

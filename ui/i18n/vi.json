@@ -1365,7 +1365,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Thanh trượt ở góc dưới bên phải Thư viện, để chỉnh kích thước ảnh bìa và chuyển sang ô rộng.",
  "The start-up sound and a soft click as you move around": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển",
  "The start-up sound and a soft click as you move around.": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển.",
- "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "Không phát được âm thanh ở đây: thiếu plugin appsink của GStreamer (thuộc các plugin cơ bản).",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Không phát được âm thanh: thiếu các plugin cơ bản của GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "Trang web không phản hồi đúng. Hãy thử lại sau giây lát.",
  "Theme": "Giao diện",
  "Then paste it into another folder": "Rồi dán vào thư mục khác",

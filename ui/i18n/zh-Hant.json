@@ -1365,7 +1365,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "收藏庫右下角的滑桿，用來調整封面大小及切換為寬幅圖塊。",
  "The start-up sound and a soft click as you move around": "啟動音效，以及移動時的輕柔點擊聲",
  "The start-up sound and a soft click as you move around.": "啟動音效，以及移動時的輕柔點擊聲。",
- "Sounds can't play here: GStreamer's appsink plugin (in its base plugins) is missing.": "這裡無法播放聲音：缺少 GStreamer 的 appsink 外掛（包含在基本外掛中）。",
+ "Sounds can't play: GStreamer's base plugins are missing.": "無法播放聲音：缺少 GStreamer 的基本外掛。",
  "The website didn't answer properly. Try again in a moment.": "網站沒有正確回應。請稍後再試。",
  "Theme": "主題",
  "Then paste it into another folder": "然後貼到別的資料夾",

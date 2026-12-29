@@ -1039,8 +1039,6 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bprow .ph-ic{color:var(--mut)}
 .ph-bprow.red,.ph-bprow.red .ph-ic{color:#ff6b6f}
 .ph-bprow.set{padding:10px 18px}
-/* A setting that can't be used now. The row's entry animation holds its opacity, so its words dim instead. */
-.ph-bprow.off>.ph-col{opacity:.45}
 .ph-bprow small{display:block;font:500 12.5px var(--ff);color:var(--mut);margin-top:2px}
 .ph-step.has-why,.ph-bprow.has-why,.ph-btn.sec.has-why{cursor:default;color:var(--dim)}
 .ph-bprow.has-why{padding-top:8px;padding-bottom:8px;text-align:left}
