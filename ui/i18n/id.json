@@ -1358,6 +1358,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Penggeser di kanan bawah Pustaka, untuk ukuran sampul dan untuk beralih ke ubin lebar.",
  "The start-up sound and a soft click as you move around": "Suara pembuka dan klik lembut saat kamu berpindah",
  "The start-up sound and a soft click as you move around.": "Suara pembuka dan klik lembut saat kamu berpindah.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Suara tidak bisa diputar: plugin dasar GStreamer tidak ada.",
  "The website didn't answer properly. Try again in a moment.": "Situs web tidak menjawab dengan benar. Coba lagi sebentar lagi.",
  "Theme": "Tema",
  "Then paste it into another folder": "Lalu tempel di folder lain",

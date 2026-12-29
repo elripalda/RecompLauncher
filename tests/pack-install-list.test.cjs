@@ -28,7 +28,7 @@ function sheetWith(list) {
   const at = { cur: box, moves: [] };
   const c = vm.createContext({
     TV: { on: true, sheet: {}, back: [] }, S: { mods: {} }, root: {}, document: { querySelectorAll: () => [] },
-    $: (sel, el) => (sel === '.tv-pack' && el === box ? list : null), saverClose: () => false, focused: () => at.cur,
+    $: (sel, el) => (sel === '.tv-pack' && el === box ? list : null), saverClose: () => false, startTook: () => false, focused: () => at.cur,
     move: (dir) => { at.moves.push(dir); if (dir === 'down') at.cur = install; }, sfx: none, railFor: none,
   });
   vm.runInContext([fn(app, 'listScroll'), fn(tv, 'packStop'), fn(tv, 'listEdge'), fn(tv, 'press')].join('\n'), c);

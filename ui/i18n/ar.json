@@ -1358,6 +1358,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "الشريط في أسفل يمين المكتبة، لتغيير حجم الأغلفة والتبديل إلى المربعات العريضة.",
  "The start-up sound and a soft click as you move around": "صوت البدء ونقرة ناعمة أثناء التنقل",
  "The start-up sound and a soft click as you move around.": "صوت البدء ونقرة ناعمة أثناء التنقل.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "تعذّر تشغيل الأصوات: إضافات GStreamer الأساسية مفقودة.",
  "The website didn't answer properly. Try again in a moment.": "لم يستجب الموقع بشكل صحيح. حاول مرة أخرى بعد قليل.",
  "Theme": "السمة",
  "Then paste it into another folder": "ثم ألصقه في مجلد آخر",

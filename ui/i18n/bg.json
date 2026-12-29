@@ -3067,6 +3067,7 @@
  "The store hasn't scanned this file. That doesn't mean anything is wrong with it.": "Магазинът не е сканирал този файл. Това не означава, че нещо с него не е наред.",
  "The start-up sound and a soft click as you move around": "Звук при стартиране и тихо щракване при навигация",
  "The start-up sound and a soft click as you move around.": "Звук при стартиране и тихо щракване при навигация.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Звуците не могат да се пуснат: липсват основните приставки на GStreamer.",
  "The tag on game pages. What the developer used AI for is always in the game's Overview.": "Етикет на страниците на игрите. В „Общ преглед“ винаги пише за какво разработчикът е използвал ИИ.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "Двете версии пазят записите си по различен начин, затова записите от старата версия не могат да се прехвърлят в новата.",
  "The website can't be reached right now. Your save is safe here and goes up by itself when it can.": "Сайтът в момента е недостъпен. Записът ти е на сигурно място тук и ще се качи автоматично при първа възможност.",

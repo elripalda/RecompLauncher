@@ -1358,6 +1358,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Kitaplığın sağ altındaki kaydırıcı; kapakların boyutu için ve geniş döşemelere geçmek için.",
  "The start-up sound and a soft click as you move around": "Açılış sesi ve gezinirken yumuşak bir tık",
  "The start-up sound and a soft click as you move around.": "Açılış sesi ve gezinirken yumuşak bir tık.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Sesler çalınamıyor: GStreamer'ın temel eklentileri eksik.",
  "The website didn't answer properly. Try again in a moment.": "Web sitesi düzgün yanıt vermedi. Biraz sonra tekrar deneyin.",
  "Theme": "Tema",
  "Then paste it into another folder": "Sonra başka bir klasöre yapıştır",

@@ -1358,6 +1358,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Le curseur en bas à droite de la bibliothèque, pour la taille des jaquettes et pour passer aux tuiles larges.",
  "The start-up sound and a soft click as you move around": "Le son de démarrage et un léger clic quand vous naviguez",
  "The start-up sound and a soft click as you move around.": "Le son de démarrage et un léger clic quand vous naviguez.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Aucun son possible : les greffons de base de GStreamer sont absents.",
  "The website didn't answer properly. Try again in a moment.": "Le site n'a pas répondu correctement. Réessayez dans un instant.",
  "Theme": "Thème",
  "Then paste it into another folder": "Puis colle-le dans un autre dossier",
