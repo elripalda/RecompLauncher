@@ -430,6 +430,10 @@ body.tv-on .whatsnew h2{margin:0;font-size:28px}
 body.tv-on .whatsnew .md{max-height:62vh;margin:14px 0 20px;padding:2px 12px 2px 0;font-size:19px}
 /* a game's own settings */
 .tv-item.off{opacity:.45}
+/* Can't be used on this PC: its name and switch are grey, the line that says why isn't, and A does nothing. */
+.tv-item.na .k{color:rgba(var(--tvinkrgb,244,248,252),.45)}
+.tv-item.na .switch{opacity:.45}
+.tv-stage:has(.tv-item.na.f)>.tv-hints>span:first-child{display:none}
 .tv-cycle{display:flex;align-items:center;gap:10px;flex:none;padding:6px 8px;border-radius:999px;background:rgba(var(--tvrgb),.5);color:var(--tvmuted,#a7b3c4)}
 .tv-cycle b{min-width:150px;text-align:center;color:var(--tvink,#F4F8FC);font-size:19px;font-weight:700}
 .tv-item.f .tv-cycle{color:#34F2E8}

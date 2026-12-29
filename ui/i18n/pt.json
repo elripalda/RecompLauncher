@@ -1366,6 +1366,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "A barra no canto inferior direito da Biblioteca, para o tamanho das capas e para mudar para mosaicos largos.",
  "The start-up sound and a soft click as you move around": "O som de arranque e um clique suave ao navegares",
  "The start-up sound and a soft click as you move around.": "O som de arranque e um clique suave ao navegares.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Não é possível reproduzir sons: faltam os plugins base do GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "O site não respondeu corretamente. Tenta novamente daqui a pouco.",
  "Theme": "Tema",
  "Then paste it into another folder": "Depois cola-o noutra pasta",
