@@ -573,7 +573,7 @@ pub fn version_ok(spec: &str, tag: &str) -> bool {
     if spec.is_empty() || spec == "*" {
         return true;
     }
-    let have = crate::boot::ver_key(tag);
+    let have = crate::version_key(tag);
     spec.split(|c| c == ',' || c == '|').map(str::trim).filter(|x| !x.is_empty()).any(|alt| {
         alt.split_whitespace().all(|one| {
             let (op, v) = [">=", "<=", ">", "<", "="].iter().find_map(|o| one.strip_prefix(o).map(|r| (*o, r.trim()))).unwrap_or(("=", one));
@@ -582,13 +582,13 @@ pub fn version_ok(spec: &str, tag: &str) -> bool {
                 let parts: Vec<String> = tag.trim().trim_start_matches(['v', 'V']).split(['.', '-']).map(str::to_string).collect();
                 return want.iter().enumerate().all(|(i, w)| matches!(*w, "x" | "X" | "*") || parts.get(i).map(|p| p == w).unwrap_or(false));
             }
-            let want = crate::boot::ver_key(v);
+            let want = crate::version_key(v);
             match op {
                 ">=" => have >= want,
                 "<=" => have <= want,
                 ">" => have > want,
                 "<" => have < want,
-                _ => have[..3] == want[..3],
+                _ => (have.0, have.1, have.2) == (want.0, want.1, want.2),
             }
         })
     })
@@ -4125,6 +4125,13 @@ mod tests {
         assert!(version_ok("1.4.0, 1.4.2", "1.4.2") && !version_ok("1.4.0, 1.4.2", "1.4.1"));
         assert!(version_ok(">=1.2 <2.0", "1.9") && !version_ok(">=1.2 <2.0", "2.0.0"));
         assert!(version_ok("1.0.0 || 2.x", "2.3"));
+    }
+
+    #[test]
+    fn a_list_checked_on_a_beta_counts_for_its_hotfix_and_release_candidate() {
+        assert!(version_ok(">=0.95.0-beta.3", "0.95.0-beta.3.1"));
+        assert!(version_ok(">=0.95.0-beta.3", "0.95.0-rc.1"));
+        assert!(!version_ok(">=0.95.0-rc.1", "0.95.0-beta.3"));
     }
 
     #[test]

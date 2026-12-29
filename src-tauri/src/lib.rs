@@ -19299,6 +19299,13 @@ mod tests {
     }
 
     #[test]
+    fn versions_go_from_a_beta_and_its_hotfix_to_the_next_release() {
+        let in_order = ["0.95.0-beta.3", "0.95.0-beta.3.1", "0.95.0-beta.4", "0.95.0-rc.1", "0.95.0", "0.95.1"];
+        assert!(in_order.windows(2).all(|two| version_key(two[0]) < version_key(two[1])));
+        assert_eq!(version_key("v1.2"), version_key("1.2.0"));
+    }
+
+    #[test]
     fn only_what_the_list_says_runs_here() {
         let linux = json!({"systems": ["linux"], "assets": {"linux": "bbport-*.tar.gz"}});
         assert!(!runs_here(&linux, "windows"));
