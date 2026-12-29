@@ -128,6 +128,7 @@ function pressOn(view) {
   c.checks = 0; c.checkAll = () => { c.checks += 1; };
   c.saverClose = () => false; // no screensaver up
   withKeyboard(c);
+  c.startTook = () => false; // its start scene is over
   vm.runInContext(fn(tv, 'press'), c);
   return c;
 }
