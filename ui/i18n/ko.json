@@ -4457,6 +4457,8 @@
  "The website didn't take the request. Try again later.": "웹사이트가 요청을 받아들이지 않았습니다. 나중에 다시 시도하세요.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "이 게임에 필요한 기능으로 Vulkan을 시작하지 못했습니다. NVIDIA, AMD, Intel 그래픽 드라이버를 업데이트하세요. 노트북이라면 더 빠른 그래픽 카드를 사용하는지 확인하세요.",
  "Your graphics driver can't run it": "그래픽 드라이버가 실행할 수 없습니다",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file}은(는) {plugin}에 필요한 파일이 아니어서 아무것도 설치하지 않았습니다.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "플러그인이 제공한 체크섬이 SHA-256이 아니어서 아무것도 다운로드하지 않았습니다.",
  "Paste": "붙여넣기",
  "Shift": "Shift",
  "Caps": "Caps",

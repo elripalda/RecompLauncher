@@ -4457,6 +4457,8 @@
  "The website didn't take the request. Try again later.": "La web no ha aceptado la solicitud. Vuelve a intentarlo más tarde.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan no pudo iniciarse con lo que necesita este juego. Actualiza el controlador gráfico de NVIDIA, AMD o Intel; en un portátil, comprueba que use su tarjeta gráfica más rápida.",
  "Your graphics driver can't run it": "Tu controlador gráfico no puede ejecutarlo",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} no es el archivo que {plugin} esperaba, así que no se instaló nada.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "El plugin dio una suma de comprobación que no es un SHA-256, así que no se descargó nada.",
  "Paste": "Pegar",
  "Shift": "Mayús",
  "Caps": "Bloq Mayús",

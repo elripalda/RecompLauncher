@@ -4457,6 +4457,8 @@
  "The website didn't take the request. Try again later.": "Web サイトでリクエストが受け付けられませんでした。しばらくしてからもう一度お試しください。",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "このゲームに必要な機能で Vulkan を開始できませんでした。NVIDIA、AMD、Intel のグラフィックドライバーを更新してください。ノート PC では、速いほうのグラフィックカードが使われているか確認してください。",
  "Your graphics driver can't run it": "グラフィックドライバーが対応していません",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} は {plugin} が想定していたファイルではないため、何もインストールされませんでした。",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "プラグインが指定したチェックサムが SHA-256 ではないため、何もダウンロードされませんでした。",
  "Paste": "貼り付け",
  "Shift": "Shift",
  "Caps": "Caps",

@@ -4457,6 +4457,8 @@
  "The website didn't take the request. Try again later.": "Web sitesi isteği kabul etmedi. Daha sonra tekrar dene.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan, bu oyunun ihtiyaç duyduğu özelliklerle başlatılamadı. NVIDIA, AMD ya da Intel ekran sürücünü güncelle; dizüstü bilgisayarda daha hızlı ekran kartının kullanıldığından emin ol.",
  "Your graphics driver can't run it": "Ekran sürücün bunu çalıştıramıyor",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file}, {plugin} eklentisinin beklediği dosya değil, bu yüzden hiçbir şey yüklenmedi.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Eklenti, SHA-256 olmayan bir sağlama toplamı verdi, bu yüzden hiçbir şey indirilmedi.",
  "Paste": "Yapıştır",
  "Shift": "Shift",
  "Caps": "Caps",
