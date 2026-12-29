@@ -73,6 +73,7 @@ mod webkit_pads;
 mod repick;
 pub mod ghinfo;
 pub mod ping;
+pub mod plugin_games;
 pub mod plugins;
 pub mod push;
 pub mod prof;
@@ -1196,6 +1197,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         ours_file: None,
         unpacked: prev.as_ref().map(|p| p.unpacked).unwrap_or(false),
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
+        // A plugin's game is never installed from a release (`local`, refused above).
+        added_by: None,
         input_checks: prev.as_ref().map(|p| p.input_checks.clone()).unwrap_or_default(),
     };
     if prev.as_ref().is_some_and(|p| build_os(p) != os) {
@@ -2005,10 +2008,13 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         return Err(Error::Msg(format!("{} is still open. Close it, then uninstall it.", g.name)));
     }
     // A local build's folder is the developer's: it only leaves the Library. Unless the launcher
-    // unpacked the player's AppImage into it: that folder is the launcher's own.
-    let delete_files = delete_files && (!g.local || g.unpacked);
+    // unpacked the player's AppImage into it, or made it for a plugin's download: that folder is
+    // the launcher's own.
+    let asked = delete_files;
+    let delete_files = asked && (!g.local || g.unpacked || plugin_games::folder_is_ours(st, &g));
     let mut left: Vec<String> = vec![];
-    let mut kept = false;
+    // Asked to go, but it isn't the launcher's to delete (any more): the player is told it's still there.
+    let mut kept = asked && !delete_files && g.path.is_dir();
     let mut kept_copy: Option<PathBuf> = None;
     let mut copy_stuck = false;
     let mut saves_kept = false;
@@ -10435,6 +10441,11 @@ async fn copy_screenshot(path: String) -> Res<()> {
     tokio::task::spawn_blocking(move || media::copy_image(&p)).await.map_err(|e| Error::Msg(e.to_string()))?.map_err(|e| Error::Msg(format!("Couldn't copy it: {e}")))
 }
 
+#[tauri::command]
+async fn clipboard_text() -> Res<String> {
+    tokio::task::spawn_blocking(media::clipboard_text).await.map_err(|e| Error::Msg(e.to_string()))?.map_err(Error::Msg)
+}
+
 #[tauri::command(async)]
 fn show_screenshot(app: AppHandle, path: String) -> Res<()> {
     let p = shot_ok(&path)?;
@@ -14772,6 +14783,7 @@ pub fn run() {
             plugins::plugin_store_set,
             plugins::plugin_library,
             plugins::plugin_add_folder,
+            plugin_games::plugin_game_folder,
             plugins::plugin_install_zip,
             plugins::plugin_game_files,
             locate_game,
@@ -14781,7 +14793,7 @@ pub fn run() {
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, uninstall_keeps_saves, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
-            copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
+            copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,

@@ -598,6 +598,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "開啟畫面風格後，它啟動不久就關閉了。有些遊戲與 ReShade 不相容：請試試不用畫面風格。",
  "It comes off your Home row": "它會從首頁那一排中移除",
  "It comes out of your Library and its files stay": "它會從收藏庫中移除，檔案保留",
+ "From the plugin {plugin}": "來自外掛程式 {plugin}",
+ "From Plugins": "來自外掛程式",
+ "A plugin added this game, so it can't be matched to a project.": "此遊戲由外掛程式加入，因此無法關聯到專案。",
+ "It comes out of your Library.": "它會從您的收藏庫中移除。",
+ "If you delete its folder, these files of yours go too: {files}": "如果刪除它的資料夾，您的這些檔案也會一併刪除：{files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "它會從您的收藏庫中移除。您隨時都能從「目錄」重新安裝。",
  "It couldn't be sent right now. Try again in a bit.": "暫時無法傳送。請稍後再試。",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "在指定的資料夾裡找不到 {file}。選擇存放您遊戲副本的資料夾，啟動器會在裡面找到它。",
@@ -4458,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan 無法以這款遊戲所需的功能啟動。請更新 NVIDIA、AMD 或 Intel 的顯示卡驅動程式；如果是筆記型電腦，請確認它使用的是較快的顯示卡。",
  "Your graphics driver can't run it": "你的顯示卡驅動程式無法執行它",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} 不是 {plugin} 所需的檔案，因此沒有安裝任何內容。",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "外掛程式提供的總和檢查碼不是 SHA-256，因此沒有下載任何內容。"
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "外掛程式提供的總和檢查碼不是 SHA-256，因此沒有下載任何內容。",
+ "Paste": "貼上",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "左移",
+ "Move Right": "右移",
+ "Nothing to paste.": "沒有可貼上的內容。"
 }

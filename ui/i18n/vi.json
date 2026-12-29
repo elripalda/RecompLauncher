@@ -598,6 +598,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "Nó đã đóng ngay sau khi khởi động khi đang bật một Phong cách. Một số trò chơi không hợp với ReShade: hãy thử không dùng Phong cách.",
  "It comes off your Home row": "Nó sẽ rời khỏi hàng Trang chủ",
  "It comes out of your Library and its files stay": "Nó sẽ rời khỏi Thư viện và các tệp vẫn được giữ",
+ "From the plugin {plugin}": "Từ plugin {plugin}",
+ "From Plugins": "Từ plugin",
+ "A plugin added this game, so it can't be matched to a project.": "Một plugin đã thêm game này, nên không thể gắn nó với một dự án.",
+ "It comes out of your Library.": "Trò chơi sẽ bị gỡ khỏi Thư viện.",
+ "If you delete its folder, these files of yours go too: {files}": "Nếu bạn xóa thư mục của nó, các tệp này của bạn cũng bị xóa: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "Trò chơi sẽ bị gỡ khỏi Thư viện. Bạn có thể cài lại từ Danh mục bất cứ lúc nào.",
  "It couldn't be sent right now. Try again in a bit.": "Chưa gửi được lúc này. Hãy thử lại sau ít phút.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "Không tìm thấy {file} trong thư mục được chỉ định. Hãy chọn thư mục chứa bản game của bạn, launcher sẽ tìm bên trong.",
@@ -4458,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan không khởi động được với những gì trò chơi này cần. Hãy cập nhật driver đồ họa NVIDIA, AMD hoặc Intel; trên laptop, hãy chắc chắn máy dùng card đồ họa nhanh hơn.",
  "Your graphics driver can't run it": "Driver đồ họa của bạn không chạy được trò chơi",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} không phải là tệp mà {plugin} chờ đợi, nên không có gì được cài đặt.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Plugin đưa ra một mã kiểm tra không phải là SHA-256, nên không có gì được tải xuống."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Plugin đưa ra một mã kiểm tra không phải là SHA-256, nên không có gì được tải xuống.",
+ "Paste": "Dán",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Sang trái",
+ "Move Right": "Sang phải",
+ "Nothing to paste.": "Không có gì để dán."
 }

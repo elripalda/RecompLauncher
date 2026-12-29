@@ -278,8 +278,8 @@ async function askRun(id, secs, asked_for) {
     const sent = (p) => p.catch((e) => { const s = needSignIn(e); return s != null ? signInToReport() : fail(e); });
     if (verdict === 'runs') return sent(send(verdict));
     // A problem: what happened, typed with the controller, and the game's log along with it.
-    const more = `<p class="tv-kb-note">${esc(t('Your name isn\'t shown with your review.'))}</p>${specsLine ? `<p class="tv-kb-note">${esc(t('This goes with your review'))}: ${esc(specsLine)}</p>` : ''}${pre && pre.log ? `<p class="tv-kb-note">${esc(t('The game\'s log goes too. Only the game\'s developer sees it.'))}</p>` : ''}`;
-    const note = window.tvType ? await window.tvType({ title: t('What happened?'), hint: t('What happened, and when?'), min: 15, more }) : null;
+    const more = `<p class="osk-note">${esc(t('Your name isn\'t shown with your review.'))}</p>${specsLine ? `<p class="osk-note">${esc(t('This goes with your review'))}: ${esc(specsLine)}</p>` : ''}${pre && pre.log ? `<p class="osk-note">${esc(t('The game\'s log goes too. Only the game\'s developer sees it.'))}</p>` : ''}`;
+    const note = window.tvType ? await window.tvType({ title: t('What happened?'), ask: t('What happened, and when?'), min: 15, more, about: id }) : null;
     if (note == null) return;
     return sent(send(verdict, note, !!(pre && pre.log)));
   }

@@ -598,6 +598,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "Bir Görünüm açıkken başladıktan kısa süre sonra kapandı. Bazı oyunlar ReShade ile iyi anlaşmaz: Görünüm olmadan dene.",
  "It comes off your Home row": "Ana sayfa sırandan çıkar",
  "It comes out of your Library and its files stay": "Kitaplığından çıkar, dosyaları kalır",
+ "From the plugin {plugin}": "{plugin} eklentisinden",
+ "From Plugins": "Eklentilerden",
+ "A plugin added this game, so it can't be matched to a project.": "Bu oyunu bir eklenti ekledi, bu yüzden bir projeyle eşleştirilemez.",
+ "It comes out of your Library.": "Kitaplığınızdan çıkarılır.",
+ "If you delete its folder, these files of yours go too: {files}": "Klasörünü silerseniz size ait şu dosyalar da silinir: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "Kitaplığınızdan çıkarılır. İstediğiniz zaman Katalog'dan yeniden yükleyebilirsiniz.",
  "It couldn't be sent right now. Try again in a bit.": "Şu an gönderilemedi. Biraz sonra tekrar deneyin.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "{file} verilen klasörde bulunamadı. Oyun kopyanın olduğu klasörü seç, launcher içinde bulur.",
@@ -4458,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan, bu oyunun ihtiyaç duyduğu özelliklerle başlatılamadı. NVIDIA, AMD ya da Intel ekran sürücünü güncelle; dizüstü bilgisayarda daha hızlı ekran kartının kullanıldığından emin ol.",
  "Your graphics driver can't run it": "Ekran sürücün bunu çalıştıramıyor",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file}, {plugin} eklentisinin beklediği dosya değil, bu yüzden hiçbir şey yüklenmedi.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Eklenti, SHA-256 olmayan bir sağlama toplamı verdi, bu yüzden hiçbir şey indirilmedi."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Eklenti, SHA-256 olmayan bir sağlama toplamı verdi, bu yüzden hiçbir şey indirilmedi.",
+ "Paste": "Yapıştır",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Sola git",
+ "Move Right": "Sağa git",
+ "Nothing to paste.": "Yapıştırılacak bir şey yok."
 }

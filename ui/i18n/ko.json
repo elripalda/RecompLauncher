@@ -598,6 +598,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "스타일을 켠 상태로 시작한 직후 종료되었습니다. 일부 게임은 ReShade와 잘 맞지 않습니다. 스타일 없이 해 보세요.",
  "It comes off your Home row": "홈 줄에서 빠집니다",
  "It comes out of your Library and its files stay": "라이브러리에서 빠지고 파일은 남습니다",
+ "From the plugin {plugin}": "{plugin} 플러그인에서 추가됨",
+ "From Plugins": "플러그인에서",
+ "A plugin added this game, so it can't be matched to a project.": "플러그인이 추가한 게임이라 프로젝트와 연결할 수 없습니다.",
+ "It comes out of your Library.": "라이브러리에서 빠집니다.",
+ "If you delete its folder, these files of yours go too: {files}": "폴더를 삭제하면 내 파일도 함께 삭제됩니다: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "라이브러리에서 빠집니다. 카탈로그에서 언제든 다시 설치할 수 있습니다.",
  "It couldn't be sent right now. Try again in a bit.": "지금은 보내지 못했습니다. 잠시 후 다시 시도하세요.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "지정된 폴더에서 {file}을(를) 찾지 못했습니다. 게임 사본이 있는 폴더를 고르면 런처가 그 안에서 찾습니다.",
@@ -4458,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "이 게임에 필요한 기능으로 Vulkan을 시작하지 못했습니다. NVIDIA, AMD, Intel 그래픽 드라이버를 업데이트하세요. 노트북이라면 더 빠른 그래픽 카드를 사용하는지 확인하세요.",
  "Your graphics driver can't run it": "그래픽 드라이버가 실행할 수 없습니다",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file}은(는) {plugin}에 필요한 파일이 아니어서 아무것도 설치하지 않았습니다.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "플러그인이 제공한 체크섬이 SHA-256이 아니어서 아무것도 다운로드하지 않았습니다."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "플러그인이 제공한 체크섬이 SHA-256이 아니어서 아무것도 다운로드하지 않았습니다.",
+ "Paste": "붙여넣기",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "왼쪽으로 이동",
+ "Move Right": "오른쪽으로 이동",
+ "Nothing to paste.": "붙여넣을 내용이 없습니다."
 }
