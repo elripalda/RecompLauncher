@@ -3182,6 +3182,7 @@ async function measureGames() {
   S.disk = sizes;
   MEASURE.busy = false;
   if (S.view === 'library') updateLibrary();
+  if (window.tvMeasured) window.tvMeasured();
 }
 // The most room first: a tile's versions together, a folder they share once. Those that can't be
 // measured (their drive isn't connected) and the ones not installed go last.
@@ -3205,6 +3206,20 @@ function sortByConsole(list) {
   const cons = new Map(list.map((x) => [x, originName(consolesOf(x.a)[0])]));
   return list.sort((x, y) => !cons.get(x) - !cons.get(y) || cons.get(x).localeCompare(cons.get(y)) || x.a.name.localeCompare(y.a.name));
 }
+// The Library in the order the player picked for it (Sort), on the desktop and in Big Picture.
+// `all`: every installed version, where `list` has one tile for several of them (their sizes add up).
+function sortLib(list, by = S.lib.sort, all = list) {
+  if (by === 'size') return sortBySize(list, all);
+  if (by === 'console') return sortByConsole(list);
+  if (by === 'az') return list.sort((x, y) => x.a.name.localeCompare(y.a.name));
+  // By the game each recomp is of (a recomp with its own name sorts under its game), then by the recomp's own name.
+  if (by === 'game') return list.sort((x, y) => (x.a.game || x.a.name).localeCompare(y.a.game || y.a.name) || x.a.name.localeCompare(y.a.name));
+  if (by === 'time') {
+    const seconds = new Map(list.map(({ a }) => [a.id, gamePlaytime(a)?.played_secs || 0]));
+    return list.sort((x, y) => seconds.get(y.a.id) - seconds.get(x.a.id));
+  }
+  return list.sort((x, y) => (y.g.last_played || 0) - (x.g.last_played || 0) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
+}
 function libList() {
   libFilterOk();
   const q = S.lq.trim();
@@ -3218,14 +3233,8 @@ function libList() {
   if (S.lib.filter === 'fav') list = list.filter((x) => favs().includes(x.g.id));
   if (S.lib.origin) list = list.filter((x) => onConsole(x.a, S.lib.origin));
   if (q) list = list.filter((x) => sMatch(searchText(x.a), q));
-  if (S.lib.sort === 'az') list.sort((x, y) => x.a.name.localeCompare(y.a.name));
-  // By the game each recomp is of (a recomp with its own name sorts under its game), then by the recomp's own name.
-  else if (S.lib.sort === 'game') list.sort((x, y) => (x.a.game || x.a.name).localeCompare(y.a.game || y.a.name) || x.a.name.localeCompare(y.a.name));
-  else if (S.lib.sort === 'time') {
-    const seconds = new Map(list.map(({ a }) => [a.id, gamePlaytime(a)?.played_secs || 0]));
-    list.sort((x, y) => seconds.get(y.a.id) - seconds.get(x.a.id));
-  }
-  else list.sort((x, y) => (y.g.last_played || 0) - (x.g.last_played || 0) || (y.g.updated_at || y.g.installed_at || 0) - (x.g.updated_at || x.g.installed_at || 0));
+  const byTile = ['console', 'size'].includes(S.lib.sort);
+  sortLib(list, byTile ? 'played' : S.lib.sort);
   // More than one version of a game installed: one tile, the one played last, with how many.
   const T = index().titles, seen = new Map(), out = [];
   for (const x of list) {
@@ -3236,9 +3245,9 @@ function libList() {
     const item = Object.assign({}, lead, { n: 1 });
     seen.set(k, item); out.push(item);
   }
-  if (S.lib.sort === 'size') return sortBySize(out, list);
   // Only now: the versions behind one tile can be for different consoles, and the tile names one.
-  return S.lib.sort === 'console' ? sortByConsole(out) : out;
+  // Their sizes count together.
+  return byTile ? sortLib(out, S.lib.sort, list) : out;
 }
 
 function pageLibrary() {

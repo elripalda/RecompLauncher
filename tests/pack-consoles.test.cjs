@@ -38,6 +38,7 @@ function load(apps, { gameSets = {}, library = {}, ui = {} } = {}) {
   for (const name of ['esc', 'originName', 'originsAZ', 'ART_KINDS']) run(line(app, name));
   run(app.slice(app.indexOf('const CONSOLE_COLORS = '), app.indexOf('const isAI = ')));
   run(fn(app, 'isPackPage'));
+  run(fn(app, 'sortLib'));
   run(games);
   run('addGameApps(ids); for (const a of [...ids.values()]) wearEdition(a);');
   return c;
