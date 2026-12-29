@@ -4463,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan เริ่มทำงานด้วยส่วนที่เกมนี้ต้องใช้ไม่ได้ อัปเดตไดรเวอร์การ์ดจอจาก NVIDIA, AMD หรือ Intel ถ้าเป็นแล็ปท็อป ตรวจดูว่าใช้การ์ดจอตัวที่เร็วกว่า",
  "Your graphics driver can't run it": "ไดรเวอร์การ์ดจอของคุณเปิดเกมนี้ไม่ได้",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} ไม่ใช่ไฟล์ที่ {plugin} คาดไว้ จึงไม่ได้ติดตั้งอะไร",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "ปลั๊กอินให้ค่าตรวจสอบที่ไม่ใช่ SHA-256 จึงไม่ได้ดาวน์โหลดอะไร"
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "ปลั๊กอินให้ค่าตรวจสอบที่ไม่ใช่ SHA-256 จึงไม่ได้ดาวน์โหลดอะไร",
+ "Paste": "วาง",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "เลื่อนไปทางซ้าย",
+ "Move Right": "เลื่อนไปทางขวา",
+ "Nothing to paste.": "ไม่มีอะไรให้วาง"
 }

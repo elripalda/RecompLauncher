@@ -28,7 +28,6 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
     filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
-    erase: '<path d="M9 6h11v12H9l-5-6z"/><path d="m12 10 4 4m0-4-4 4"/>',
     wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 1-5-5L9 2l3 3-2 2-3-3L5.3 5.7"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/>',
     user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
@@ -227,6 +226,7 @@
     } else st.style.transform = `translate(-50%, -50%) scale(${k})`;
     TV.k = k;
     TV.w = W;
+    window.osk.fit();
     root.style.setProperty('--k', k);
   }
   addEventListener('resize', () => { fit(); if (TV.on && !TV.booting && !$('.tv-boot', root)) draw(true); });
@@ -267,9 +267,9 @@
     }
   }
   const FIT = [['.tv-h1', 48], ['.tv-card .cap b', 16], ['.tv-name', 15]];
-  function fitAll(scope = root) {
+  function fitAll(scope = root, skip = '') {
     const els = [];
-    for (const [sel, floor] of FIT) for (const el of $$(sel, scope)) els.push([el, floor]);
+    for (const [sel, floor] of FIT) for (const el of $$(sel, scope)) if (!skip || !el.closest(skip)) els.push([el, floor]);
     for (const [el] of els) fitReset(el);
     // One layout for all of them; only the names that don't fit are worked on one at a time.
     const over = els.filter(([el]) => el.clientWidth && el.scrollWidth > el.clientWidth + 0.5);
@@ -407,6 +407,7 @@
     root.innerHTML = `<div class="tv-stage"><div class="tv-boot"><div class="aurora"><i></i><i></i><i></i></div>
       <div class="logo"><svg width="236" height="236" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="tvb" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#tvb)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>
         <img class="word" src="img/wordmark.svg" alt="RecompLauncher"></div>
+      <span class="fontload" aria-hidden="true">侍</span>
       <div class="load"><div>${esc(t('Loading your library'))}<span><i></i><i></i><i></i></span></div><div class="bar"><i></i></div></div>
     </div></div>`;
     fit();
@@ -1041,38 +1042,97 @@
       <div class="tv-acts">${acts}</div>`;
   }
 
-  // Big grids come in a few rows at a time: eight rows at first, and more as you get near the end,
+  // Big grids come in parts of three rows: three parts at first, and more as you get near the end,
   // so a page with hundreds of games opens at once and moving around it stays quick.
-  const LAZY = new Map();
+  const LAZY = new Map(), emptied = new Map();
   let lazyN = 0;
   function grid(list, key, opts = {}) {
     const w = TV.w || stageSize()[0];
     const cols = evenCols(list.length, w - SX * 2, opts.min || 210, opts.gap || 30);
+    const covers = (from, to) => list.slice(from, to).map((a, i) => (opts.item ? opts.item(a, from + i) : poster(a, key + ':' + a.id))).join('');
+    const part = (html, tall) => `<div class="tv-grid ${opts.cls || ''}${tall ? ' still' : ''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))${tall ? ';height:' + tall : ''}">${html}</div>`;
     TV.gridShown = TV.gridShown || {};
-    const sig = `${TV.view}:${key}:${list.length}:${list[0] ? list[0].id : ''}`;
-    const want = Math.max(cols * 8, TV.gridShown[sig] || 0);
-    const first = list.length <= cols * 10 ? list.length : Math.min(list.length, Math.ceil(want / cols) * cols);
-    let lazy = '';
-    if (first < list.length) {
-      const gid = 'z' + ++lazyN;
-      LAZY.set(gid, { list, key, opts, shown: first, cols, sig });
-      lazy = ` data-lazy="${gid}"`;
+    const sig = `${TV.view}:${key}:${list.length}:${list[0]?.id}`;
+    if (list.length <= cols * 10) {
+      TV.gridShown[sig] = list.length;
+      return part(covers(0, list.length));
     }
-    return `<div class="tv-grid ${opts.cls || ''}"${lazy} style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${list.slice(0, first).map((a, i) => (opts.item ? opts.item(a, i) : poster(a, key + ':' + a.id))).join('')}</div>`;
+    const size = cols * 3, count = Math.ceil(list.length / size);
+    // In another order now (the sizes arrived, say): as far as the game you're on, wherever it went.
+    const on = TV.backTo || TV.sheet?.prev;
+    const at = list.findIndex((a) => key + ':' + a.id === on);
+    const shown = Math.min(count, Math.max(3, Math.ceil((TV.gridShown[sig] || 0) / size), Math.floor(at / size) + 1));
+    TV.gridShown[sig] = shown * size;
+    const L = {
+      sig, size, count, shown,
+      covers: (i) => covers(i * size, (i + 1) * size),
+      part: (i) => part(L.covers(i)),
+      games: (i) => [w, opts.min, opts.cls, ...list.slice(i * size, (i + 1) * size).map((a) => a.id)].join(' '),
+    };
+    const tall = (i) => TV.backTo && at >= 0 && i !== Math.floor(at / size) && emptied.get(L.games(i));
+    const parts = Array.from({ length: shown }, (_, i) => (tall(i) ? part('', tall(i)) : L.part(i))).join('');
+    const gid = 'z' + ++lazyN;
+    LAZY.set(gid, L);
+    return `<section class="tv-parts" data-lazy="${gid}">${parts}</section>`;
   }
-  // The next rows of a grid, once the one you're on is within three rows of the end of what's there.
+  // The next rows of a grid, once you're in the last two parts of what's there.
   function growGrid(el) {
-    const g = el && el.closest('.tv-grid[data-lazy]');
-    if (!g) return;
-    const L = LAZY.get(g.dataset.lazy);
-    if (!L) return;
-    const i = [...g.children].findIndex((c) => c.contains(el));
-    if (i < L.shown - L.cols * 3) return;
-    const from = L.shown, next = L.list.slice(from, from + L.cols * 6);
-    L.shown += next.length;
-    TV.gridShown[L.sig] = L.shown;
-    g.insertAdjacentHTML('beforeend', next.map((a, j) => (L.opts.item ? L.opts.item(a, from + j) : poster(a, L.key + ':' + a.id))).join(''));
-    if (L.shown >= L.list.length) { LAZY.delete(g.dataset.lazy); g.removeAttribute('data-lazy'); }
+    const p = el && el.closest('.tv-parts > .tv-grid');
+    const L = p && LAZY.get(p.parentElement.dataset.lazy);
+    if (!L || L.shown >= L.count || [...p.parentElement.children].indexOf(p) < L.shown - 2) return;
+    p.parentElement.insertAdjacentHTML('beforeend', L.part(L.shown));
+    TV.gridShown[L.sig] = ++L.shown * L.size;
+    const added = p.parentElement.lastElementChild;
+    added.classList.add('still');
+    fitAll(added);
+  }
+  function gamesIn(p) {
+    const g = p.parentElement;
+    return LAZY.get(g.dataset.lazy).games([...g.children].indexOf(p));
+  }
+  function emptyParts(parts) {
+    const heights = parts.map((p) => getComputedStyle(p).height);
+    parts.forEach((p, i) => {
+      emptied.set(gamesIn(p), heights[i]);
+      p.style.height = heights[i];
+      p.classList.add('still');
+      p.innerHTML = '';
+    });
+  }
+  function refillPart(p) {
+    const g = p.parentElement;
+    emptied.delete(gamesIn(p));
+    // Loaded now, still out of view: the web view would start a lazy cover only once its row is seen.
+    p.innerHTML = LAZY.get(g.dataset.lazy).covers([...g.children].indexOf(p)).replaceAll(' loading="lazy"', '');
+    p.style.height = '';
+    fitAll(p);
+  }
+  function topIn(sc, el) {
+    let top = 0;
+    for (let n = el; n && n !== sc; n = n.offsetParent) top += n.offsetTop;
+    return top;
+  }
+  function startGlideAt(sc, y) {
+    const glide = sc.style.transition;
+    sc.style.transition = 'none';
+    sc.style.transform = `translateY(${-y}px)`;
+    sc.getBoundingClientRect();
+    sc.style.transition = glide;
+  }
+  function keepNearbyCovers(sc, y, instant) {
+    const H = sc.parentElement.clientHeight, parts = $$('.tv-parts > .tv-grid', sc), f = $('[data-f].f', sc);
+    if (!H || !parts.length) return;
+    const now = instant ? y : -new DOMMatrixReadOnly(getComputedStyle(sc).transform).m42;
+    const from = Math.max(y - H * 8, Math.min(y + H * 8, now));
+    const at = f ? topIn(sc, f) : y;
+    const near = new Set(parts.filter((p) => {
+      const top = topIn(sc, p), bottom = top + p.offsetHeight;
+      const passes = bottom > Math.min(from, y) - H * 2 && top < Math.max(from, y) + H * 3;
+      return passes || (bottom > at - H && top < at + H * 2);
+    }));
+    if (f) emptyParts(parts.filter((p) => !near.has(p) && p.childElementCount));
+    for (const p of near) if (!p.childElementCount) refillPart(p);
+    if (from !== now) startGlideAt(sc, from);
   }
 
   // How narrow a cover in the Library grid may be (Settings, Cover Size): at full size a row fits 9,
@@ -1612,54 +1672,56 @@
       { label: t('Clear All'), sub: t('Every recomp, most popular first'), icon: 'refresh', gap: true, run: () => { TV.dq = ''; TV.dorigin = ''; TV.dtag = ''; TV.dshow = ''; TV.dgreat = false; TV.dended = false; TV.dendedOpen = false; TV.ddeck = false; TV.dsort = ''; TV.genre = ''; if (runsNow()) setRunsNow(''); TV.focusKey = 'g:@filter'; discoverRedraw(); } },
     ]);
   }
-  // Search with the controller: an on-screen keyboard (a keyboard types straight in too). The games
-  // narrow as you type.
-  const KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
-  function tvSearch() {
-    TV.dq = TV.dq || '';
-    let later = 0;
-    const show = () => { const f = $('#tv-kbq', root); if (f) f.textContent = TV.dq || ''; const ph = $('#tv-kbph', root); if (ph) ph.hidden = !!TV.dq; };
-    const changed = () => { show(); clearTimeout(later); later = setTimeout(() => { TV.gridShown = {}; TV.focusKey = 'g:@search'; draw(true); setScroll(0, true); }, 220); };
-    const type = (c) => { if (TV.dq.length < 40) { TV.dq += c; changed(); } };
-    const items = KEYS.map((k) => ({ label: k, cls: 'key', run: () => type(k.toLowerCase()) }))
-      .concat([{ label: t('Space'), cls: 'key wide', run: () => type(' ') }, { label: t('Delete'), cls: 'key wide', icon: 'erase', run: () => { TV.dq = TV.dq.slice(0, -1); changed(); } }, { label: t('Clear'), cls: 'key wide', run: () => { TV.dq = ''; changed(); } }, { label: t('Done'), cls: 'key wide done', icon: 'check', run: () => { TV.sheet.keep = false; closeSheet(); } }]);
-    const head = `<h3>${esc(t('Search'))}</h3><div class="tv-kb-field">${svg('search', 26)}<span id="tv-kbq"></span><span id="tv-kbph" class="ph">${esc(t('Type a game\'s name'))}</span><i class="caret"></i></div><div class="tv-kb-hints"><span>${glyph('y')}${esc(t('Space'))}</span><span>${glyph('x')}${esc(t('Delete'))}</span></div>`;
-    sheet(t('Search'), items, 'kb', head);
-    TV.sheet.keep = true;
-    TV.sheet.kb = { type, del: () => { TV.dq = TV.dq.slice(0, -1); changed(); } };
-    // Like a console's keyboard: Y types a space, X deletes.
-    TV.sheet.keys = (b) => { if (b === 'y') { type(' '); sfx('move'); return true; } if (b === 'x') { TV.sheet.kb.del(); sfx('move'); return true; } return false; };
-    TV.sheet.onClose = () => { clearTimeout(later); TV.gridShown = {}; TV.focusKey = 'g:@search'; draw(true); setScroll(0, true); };
-    show();
+  // The on-screen keyboard (keyboard.js) over the page: every place that types comes through here. While
+  // it's up it counts as an open sheet, so nothing else asks a question or leaves the page meanwhile.
+  function typeOver(o) {
+    const before = TV.sheet;
+    // Closed for it (the page is left, or a question that can't wait), the sheet under it closes too.
+    const away = (how) => () => { window.osk.shut(); if (before && before[how]) before[how](); };
+    const at = TV.sheet = { items: [], onClose: away('onClose'), gone: away('gone') };
+    const closed = () => { if (TV.sheet === at) TV.sheet = before; };
+    // The core reads the clipboard: the window only may after a click or a key, not a controller's press.
+    const clip = () => invoke('clipboard_text').catch(() => navigator.clipboard.readText());
+    return window.osk.open({ ...o, root, stage, glyph, sfx, clip, closed });
   }
-  // Typing a few words with the controller (a report's note): Send once there are `min` letters.
-  // `start` is what's already there, and `ok` names the last key when it isn't Send.
-  window.tvType = ({ title, hint, min = 0, max = 1000, more = '', keys = '', start = '', ok = '' }) => new Promise((res) => {
-    let text = String(start).slice(0, max), settled = false;
-    const done = (v) => { if (settled) return; settled = true; res(v); };
-    const show = () => {
-      const f = $('#tv-kbq', root); if (f) f.textContent = text;
-      const ph = $('#tv-kbph', root); if (ph) ph.hidden = !!text;
-      const n = $('#tv-kbn', root); if (n) n.textContent = min && text.trim().length < min ? tf('{n} more letters', { n: min - text.trim().length }) : '';
+  // Typing a few words (a link, a report's note): `ok` names the last key when it isn't Send, and the
+  // other options are the keyboard's own. Resolves to the text, or to null when it was closed.
+  window.tvType = typeOver;
+  // Catalog's search: the covers found show over the keys as the player types. B is Done here (`stays`):
+  // Catalog shows what was found.
+  const FOUND_MAX = 24;
+  async function tvSearch() {
+    const pic = (a) => (a.cover ? media(thumbOf(a.cover, 400)) : '');
+    const openGame = (q, id) => { TV.dq = q; TV.focusKey = 'g:@search'; go('game', id); };
+    const results = (q) => {
+      const { list, each } = discoverFound(q);
+      const say = !list.length ? t('Nothing matches. Try another search or clear the filters.') : tn(recompCount(each), '1 recomp', '{n} recomps');
+      return { say, list: list.slice(0, FOUND_MAX).map((a) => ({ name: shownName(a), pic: pic(a), run: () => openGame(q, a.id) })) };
     };
-    const type = (c) => { if (text.length < max) { text += c; show(); } };
-    const del = () => { text = text.slice(0, -1); show(); };
-    const send = () => {
-      if (text.trim().length < min) { sfx('back'); toast(tf('A few more words, please: at least {n} letters.', { n: min })); return; }
-      TV.sheet.keep = false; done(text.trim()); closeSheet();
-    };
-    // A link needs a few more keys than words do (`keys`, like "./:-_").
-    const extra = keys.split('').filter((k) => !KEYS.includes(k.toUpperCase()));
-    const items = KEYS.concat(extra).map((k) => ({ label: k, cls: 'key', run: () => type(k.toLowerCase()) }))
-      .concat([{ label: t('Space'), cls: 'key wide', run: () => type(' ') }, { label: t('Delete'), cls: 'key wide', icon: 'erase', run: del }, { label: t('Clear'), cls: 'key wide', run: () => { text = ''; show(); } }, { label: ok || t('Send'), cls: 'key wide done', icon: 'check', run: send }]);
-    const head = `<h3>${esc(title)}</h3><div class="tv-kb-field"><span id="tv-kbq"></span><span id="tv-kbph" class="ph">${esc(hint || '')}</span><i class="caret"></i></div><div class="tv-kb-hints"><span>${glyph('y')}${esc(t('Space'))}</span><span>${glyph('x')}${esc(t('Delete'))}</span><span id="tv-kbn"></span></div>${more}`;
-    sheet(title, items, 'kb', head);
-    TV.sheet.keep = true;
-    TV.sheet.kb = { type, del };
-    TV.sheet.keys = (b) => { if (b === 'y') { type(' '); sfx('move'); return true; } if (b === 'x') { del(); sfx('move'); return true; } return false; };
-    TV.sheet.onClose = () => done(null);
-    show();
-  });
+    const typed = await typeOver({ title: t('Search'), hint: t('Type a game\'s name'), start: TV.dq || '', max: 40, ok: t('Done'), latin: true, stays: true, results });
+    // Not when a game found was opened, or Big Picture closed.
+    if (typed == null || !TV.on || TV.view !== 'discover') return;
+    TV.dq = typed.trim();
+    TV.gridShown = {};
+    TV.focusKey = 'g:@search';
+    draw(true);
+    setScroll(0, true);
+  }
+  // A text field in one of the desktop's windows over Big Picture (the note after a crash): typed on the
+  // same keyboard, and put back in its field as if it was typed there. B leaves it in the field too.
+  async function typeInto(field) {
+    const lines = field.tagName === 'TEXTAREA';
+    const said = field.placeholder || '';
+    const label = field.getAttribute('aria-label') || (field.labels && field.labels[0] ? field.labels[0].innerText.trim() : '');
+    // A field with only an example in it: what the window is about names it.
+    const heading = $('h2', field.closest('.scrim') || root);
+    const name = label || (heading ? heading.textContent.trim() : t('Note'));
+    const text = await typeOver({ title: name, ask: lines ? said : '', hint: lines ? '' : said, start: field.value, max: field.maxLength > 0 ? field.maxLength : 2000, ok: t('Done'), lines, secret: field.type === 'password', latin: field.type === 'url', stays: true });
+    if (text == null || !field.isConnected) return;
+    field.value = text;
+    for (const n of ['input', 'change']) field.dispatchEvent(new Event(n, { bubbles: true }));
+    field.focus({ preventScroll: true });
+  }
   // Recomp Achievements, sized for the TV. Testers get their profile, events, Beaten and Mastered
   // games, recent unlocks and the leaderboard; everyone else gets what it is and how to join.
   // Reporting a problem stays in the desktop view.
@@ -1806,14 +1868,11 @@
       ${lb.length ? `<h4 class="tv-lh">${esc(t('Leaderboards'))}</h4><div class="tv-ach-boards">${lb.join('')}</div>` : ''}
       <p class="tv-note">${esc(t('Report problems from the desktop view'))}</p></section>`;
   }
-  function pageDiscover() {
-    wantCounts();
-    const g = TV.genre || '';
+  // What Catalog shows for a search: its games in order (`list`), every version counted (`each`) and the
+  // ended projects "Hide Ended" takes out (`gone`). A console, a tag and the rest of Sort & Filter count.
+  function discoverFound(q) {
+    const g = TV.genre || '', org = TV.dorigin || '', srt = TV.dsort || 'popular';
     const apps = withGames(pool());
-    const genres = Object.keys(GENRES).filter((x) => apps.some((a) => a.genre === x));
-    // "Easy Setup" is a chip of its own, before the genres.
-    // Search, a console and the order narrow it further (Sort & Filter).
-    const q = (TV.dq || '').trim(), org = TV.dorigin || '', srt = TV.dsort || 'popular';
     const order = srt === 'new' ? byNew : srt === 'updated' ? byUpdated : srt === 'az' ? (x, y) => shownName(x).localeCompare(shownName(y)) : srt === 'stars' ? (x, y) => (y.stars || 0) - (x.stars || 0) : byDlConsolesFirst;
     // `ended`: the ended projects those filters would show (what "Hide ended" takes out of the list).
     const chain = (ended) => apps.filter((a) => (g === 'easy' ? easyTag(a) : g === 'mp' ? isMulti(a) : g === 'hh' ? window.greatHandheld(a) : !g || a.genre === g))
@@ -1824,17 +1883,27 @@
       .filter((a) => (ended ? isEnded(a) : !TV.dended || !isEnded(a)));
     const byOrder = (l) => l.sort((x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0) || order(x, y));
     const each = byOrder(chain(false));
-    // Every version counts, not every tile.
-    const count = recompCount(each);
     // A search lists every version that matches (sideBySide), so each recomp is found by its own name.
     const found = q ? sideBySide(each) : oneEach(each, srt === 'new');
     // "Hide ended" doesn't lose them: they wait in a closed box under the list, greyed out.
-    const endedList = TV.dended ? (q ? sideBySide : (l) => oneEach(l, srt === 'new'))(byOrder(chain(true))) : [];
-    const endedBox = endedList.length ? `<section class="tv-ended${TV.dendedOpen ? ' open' : ''}${TV.endedAnim ? ' fresh' : ''}"><button type="button" class="tv-chip tool tv-ended-head" data-f data-key="g:@ended" data-tvact="dended" aria-expanded="${!!TV.dendedOpen}">${esc(t('Ended Projects'))}<b class="tv-chip-n">${endedList.length}</b></button>${TV.dendedOpen ? `<div class="tv-ended-body">${grid(endedList, 'E')}</div>` : ''}</section>` : '';
+    const gone = TV.dended ? (q ? sideBySide : (l) => oneEach(l, srt === 'new'))(byOrder(chain(true))) : [];
     // Discover's own order (no sort picked): Easy Setup recomps first.
     // On a handheld, the games handheld players say run well come first.
     const hhFirst = (l) => (S.handheld ? [...l].sort((x, y) => (window.greatHandheld(y) ? 1 : 0) - (window.greatHandheld(x) ? 1 : 0)) : l);
     const list = hhFirst(TV.dsort ? found : turnkeyFirst(found));
+    return { apps, each, list, gone };
+  }
+  function pageDiscover() {
+    wantCounts();
+    const g = TV.genre || '';
+    // "Easy Setup" is a chip of its own, before the genres.
+    // Search, a console and the order narrow it further (Sort & Filter).
+    const q = (TV.dq || '').trim(), org = TV.dorigin || '', srt = TV.dsort || 'popular';
+    const { apps, each, list, gone } = discoverFound(q);
+    const genres = Object.keys(GENRES).filter((x) => apps.some((a) => a.genre === x));
+    // Every version counts, not every tile.
+    const count = recompCount(each);
+    const endedBox = gone.length ? `<section class="tv-ended${TV.dendedOpen ? ' open' : ''}${TV.endedAnim ? ' fresh' : ''}"><button type="button" class="tv-chip tool tv-ended-head" data-f data-key="g:@ended" data-tvact="dended" aria-expanded="${!!TV.dendedOpen}">${esc(t('Ended Projects'))}<b class="tv-chip-n">${gone.length}</b></button>${TV.dendedOpen ? `<div class="tv-ended-body">${grid(gone, 'E')}</div>` : ''}</section>` : '';
     const nf = (org ? 1 : 0) + (srt !== 'popular' ? 1 : 0) + (TV.dtag ? 1 : 0) + (TV.dshow ? 1 : 0) + (TV.dgreat ? 1 : 0) + (TV.dended ? 1 : 0) + (runsNow() ? 1 : 0) + (TV.ddeck && onHandheld() ? 1 : 0);
     const tagChip = TV.dtag ? `<button type="button" class="tv-chip tool act" data-f data-key="g:@tag" data-tvact="dtagclear">${esc(t('Tag'))}: ${esc(TV.dtag)} ${svg('stop', 18)}</button>` : '';
     const tools = tagChip + `<button type="button" class="tv-chip tool${q ? ' act' : ''}" data-f data-key="g:@search" data-tvact="dsearch">${svg('search', 20)}${esc(q ? `“${TV.dq.trim()}”` : t('Search'))}</button><button type="button" class="tv-chip tool${nf ? ' act' : ''}" data-f data-key="g:@filter" data-tvact="dfilter">${svg('filter', 20)}${esc(t('Sort & Filter'))}${nf ? `<b class="tv-chip-n">${nf}</b>` : ''}</button>`;
@@ -1953,16 +2022,18 @@
       ${hints([['A', t('Open')], ['X', t('Options')], ['LB+RB', t('Sections')]])}`;
   }
   // The project's link typed with the controller (GitHub, GitLab, SourceForge, or a Forgejo or
-  // Gitea server). The desktop view also takes a note.
+  // Gitea server), then a note if the player wants one, as the desktop's form has.
   async function tvRequest() {
     sfx('select');
-    const typed = await window.tvType({ title: t('Request a Recomp'), hint: 'https://...', max: 300, keys: ':/.-_' });
+    const typed = await window.tvType({ title: t('Request a Recomp'), ask: t('Know of a recomp the launcher doesn\'t have? Paste the link to its project page, and it goes to RecompLauncher for a look.'), hint: 'https://...', max: 300, ok: t('Next'), latin: true });
     if (!typed) return;
     const url = window.reqUrl(typed);
     const known = window.listedFor(url);
     if (known) { toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
+    const note = await window.tvType({ title: t('Note'), ask: t('Anything to add? Which game it is, or why you\'d like it (optional)'), max: 500, about: url });
+    if (note == null) return;
     try {
-      await invoke('recomp_request', { url, note: null });
+      await invoke('recomp_request', { url, note: note || null });
       toast(t('Request sent. Thanks! It\'ll be looked at soon.'));
     } catch (e) { fail(e); }
   }
@@ -1977,7 +2048,7 @@
   // the computer's own name.
   async function tvDevName() {
     sfx('open');
-    const typed = await window.tvType({ title: t('This PC\'s Name'), hint: t('Computer name'), max: 40, keys: "-'", start: (S.settings.ui || {}).device_name || '', ok: t('Save') });
+    const typed = await window.tvType({ title: t('This PC\'s Name'), hint: t('Computer name'), max: 40, start: (S.settings.ui || {}).device_name || '', ok: t('Save') });
     if (typed == null) return;
     const name = typed.trim();
     try {
@@ -2880,7 +2951,7 @@
     const list = window.WRONG_INFO || [];
     const i = await window.tvAsk(t('What\'s wrong?'), list.map(([, n]) => ({ label: t(n) })).concat([{ label: t('Cancel'), icon: 'close', gap: true }]));
     if (i == null || i < 0 || i >= list.length) return;
-    const note = await window.tvType({ title: t('Report Wrong Game Info'), hint: t('What it shows, and what it should be. Optional.'), max: 1800 });
+    const note = await window.tvType({ title: t('Report Wrong Game Info'), ask: t('What it shows, and what it should be. Optional.'), max: 1800, about: id });
     if (note == null) return;
     try { await window.sendWrongInfo({ game: id, what: list[i][0], note }); toast(t('Sent. Thanks, we\'ll check the listing.')); } catch (e) { fail(e); }
   }
@@ -3953,7 +4024,10 @@
     const dlOnGame = dlOn ? dlGame(dlOn) : null, dlNext = dlOn ? dlAfter(dlOn) : [];
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
+    const lastGrids = [...LAZY.keys()];
+    TV.backTo = TV.sheet || TV.parked ? null : prevKey || TV.focusKey;
     const html = v === 'game' ? pageGame(TV.arg) : v === 'shots' ? pageShots(TV.arg) : v === 'mods' ? pageMods(TV.arg) : v === 'gsettings' ? pageGameSettings(TV.arg) : v === 'gsaves' ? pageGameSaves(TV.arg) : v === 'player' ? pagePlayerTV(TV.arg) : (VIEWS[v] || pageHome)();
+    for (const id of lastGrids) LAZY.delete(id);
     const anim = keep ? '' : TV.enter || 'in';
     if (!keep) TV.panelKey = null;
     TV.enter = null;
@@ -3964,6 +4038,7 @@
     // list, a count): its pictures stay decoded and on screen. Building the whole page again made
     // every cover blink while the new copies decoded.
     const patch = keep && old && android() && !old.classList.contains('leaving');
+    const still = patch && !TV.swap ? $$('.tv-parts > .still', old) : [];
     if (!patch) fresh.innerHTML = html;
     // A screenshot or a sheet that's open stays open across a redraw, and so does the prompt of a
     // control waiting for its key (bindSheet): the next key is still taken for it.
@@ -3976,6 +4051,7 @@
       // A sheet or a screenshot open on it is set aside while the page is patched, then put back.
       for (const k of keepers) k.remove();
       morph(old, html);
+      for (const p of still) p.classList.add('still');
       fresh = old;
     } else if (old && !keep && android() && !calm()) {
       // A phone or tablet: the new page fades in over the old one, which stays under it until the new
@@ -4002,7 +4078,7 @@
     // Moved over without playing their way in again (a sheet would slide in on every redraw).
     keepers.forEach((k) => { k.style.animation = 'none'; k.classList.add('kept'); fresh.append(k); });
     fit();
-    fitAll();
+    fitAll(root, '.tv-parts');
     TV.swap = false;
     if (keep) setScroll(prevScroll, true);
     requestAnimationFrame(() => window.tvRails && window.tvRails());
@@ -4029,6 +4105,7 @@
     const unmoved = keep ? TV.unmoved : want === first && !TV.focusKey && !lastOn;
     TV.focusKey = null;
     if (want) focus(want, true);
+    for (const g of $$('.tv-parts', fresh)) fitAll(g);
     TV.unmoved = unmoved;
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
@@ -4081,8 +4158,9 @@
     if (!el) return;
     TV.unmoved = false;
     const old = focused();
-    if (old && old !== el) old.classList.remove('f');
+    if (old && old !== el) { old.classList.remove('f'); old.closest('.tv-cell')?.classList.remove('lit'); }
     el.classList.add('f');
+    el.closest('.tv-cell')?.classList.add('lit');
     growGrid(el);
     edBar(el);
     if (TV.view === 'downloads' && !el.closest('.tv-sheet')) dlHintBar(el);
@@ -4307,8 +4385,9 @@
     TV.scrollY = y;
     if (heldMax != null) instant = false;
     if (instant) sc.style.transition = 'none';
-    sc.style.transform = `translateY(${-y}px)`;
     rail(y);
+    keepNearbyCovers(sc, y, instant);
+    sc.style.transform = `translateY(${-y}px)`;
     // The panel beside a long list (Settings', the Library's List) stays in view as the list moves:
     // the page is moved by a transform, where position:sticky does nothing.
     const sp = $('#tv-setpanel, #tv-lpane', sc);
@@ -4893,10 +4972,21 @@
     };
     return !$$('button, a[href], input, select, textarea, [data-x]', box).some(shown);
   }
+  // The text field the controller is on in a dialog, if it's on one that can be typed in.
+  const TEXT_FIELD = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="password"]';
+  function textIn(box) {
+    const lit = $('.pad-focus', box) || document.activeElement;
+    return lit && box.contains(lit) && lit.matches(TEXT_FIELD) && !lit.disabled && !lit.readOnly ? lit : null;
+  }
   // A dialog from the desktop view (one without a sheet of its own): the desktop's own controller
   // handling moves the highlight between its buttons, switches and lists, so every choice in it
   // can be picked, not just its main button.
   function dialogPad(dlg, name) {
+    // A list open over it (a drop-down's choices) has the controller first, and B closes only that.
+    const list = $$('.menu', document).pop();
+    const field = name === 'a' && textIn(list || dlg);
+    if (field) { typeInto(field); return; }
+    if (list && window.deskPad) { window.deskPad(name); return; }
     if (name === 'b') { if (!dlg.dataset.busy) dlg.remove(); return; }
     const dir = { up: -1, down: 1, left: 0, right: 0 }[name];
     if (name !== 'a' && dir === undefined) return;
@@ -4921,6 +5011,7 @@
     if (saverClose()) return true;
     // While the camera is flying into or out of a game, it finishes first.
     if (TV.flying) return true;
+    if (window.osk.press(name)) return true;
     // A dialog on top (Restart Steam, Switch games): the d-pad moves between its choices, A picks,
     // B closes it. The newest one, when one opened another.
     const dlg = [...document.querySelectorAll('.scrim')].pop();
@@ -5246,8 +5337,17 @@
     root.classList.add('mouse-off');
     press(b);
   }
+  // The on-screen keyboard's two extras (pads.rs): a button held down, and LT let go.
+  function padHeld(b) {
+    if (!window.osk.isOpen()) return;
+    if (window.stirred) window.stirred();
+    window.osk.held(b);
+  }
   // Only presses sent to this window (the quick menu over a game gets its own).
-  ((w) => (w && typeof w.listen === 'function' ? w.listen.bind(w) : T.event.listen))(T.webviewWindow && T.webviewWindow.getCurrentWebviewWindow && T.webviewWindow.getCurrentWebviewWindow())('pad', ({ payload }) => {
+  const ownListen = ((w) => (w && typeof w.listen === 'function' ? w.listen.bind(w) : T.event.listen))(T.webviewWindow && T.webviewWindow.getCurrentWebviewWindow && T.webviewWindow.getCurrentWebviewWindow());
+  ownListen('pad-held', ({ payload }) => padHeld(payload.b));
+  ownListen('pad-up', ({ payload }) => window.osk.up(payload.b));
+  ownListen('pad', ({ payload }) => {
     if (typeof payload === 'string') pad(payload); else pad(payload.b, payload.kind);
   });
   const STD = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb', 6: 'lt', 7: 'rt', 8: 'view', 9: 'menu', 10: 'ls', 11: 'rs', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'guide' };
@@ -5255,6 +5355,10 @@
   const menuAt = {};
   let menuMissed = false;
   let rep = { b: null, t: 0, n: 0 };
+  // What repeats while it's held, as in the core (pads.rs): a direction, and for the on-screen keyboard
+  // its delete and the two that move in the text.
+  const DIRS = ['up', 'down', 'left', 'right'];
+  const repeats = (b) => DIRS.includes(b) || (window.osk.isOpen() && window.osk.REPEATS.includes(b));
   // A backup for when the launcher's own controller reading isn't there. A timer, not every frame,
   // so an idle window doesn't keep drawing; and it stops while the core reads a controller.
   const rested = {};
@@ -5314,12 +5418,13 @@
       if (afresh) { held[k] = now; continue; }
       held[k] = held[k] || {};
       padAt = gp.timestamp || performance.now();
-      for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
+      for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (repeats(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
       // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
       // not while it's held, since holding Start for 3 seconds turns some controllers off.
       if (!now.menu && k in menuAt) { const t = performance.now() - menuAt[k]; delete menuAt[k]; if (t > 900 && t < 2500) pad('menu-hold', kind); }
-      if (rep.b && now[rep.b] && performance.now() - rep.t > 400 + rep.n * 120) { rep.n++; padAt = 0; pad(rep.b, kind); }
+      if (rep.b && now[rep.b] && performance.now() - rep.t > 400 + rep.n * 120) { rep.n++; padAt = 0; if (DIRS.includes(rep.b)) pad(rep.b, kind); else padHeld(rep.b); }
       if (rep.b && !now[rep.b]) rep.b = null;
+      if (held[k].lt && !now.lt) window.osk.up('lt');
       held[k] = now;
       padAt = 0;
     }
@@ -5332,6 +5437,18 @@
   // Asked again once the window listens, for a change between the first answer and then.
   Promise.all([padsAnswer, padsHeard]).then(() => invoke('pads_window_off')).then((off) => { if (padsSaid === null) padsSaid = !!off; }, () => {}).then(padsChanged);
 
+  // Typing on a PC's keyboard in a field of a dialog: the keys are the field's own there, not Big Picture's
+  // (X, Y, Q and E are buttons elsewhere). Up, down and Esc still move through the dialog and close it.
+  const FIELD_KEYS = ['Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowRight', 'Enter'];
+  function typesInField(e) {
+    if (!e.target.matches || !e.target.matches(TEXT_FIELD) || !e.target.closest('.scrim, .menu')) return false;
+    // On Android a controller's buttons come as arrows and Enter too.
+    return e.key.length === 1 || e.key === 'Backspace' || (!android() && FIELD_KEYS.includes(e.key));
+  }
+  // Android sends a controller's D-pad, A and B as keys too: those stay presses while the on-screen
+  // keyboard is up, counted once (keyTwin below), or one press would move two keys.
+  const PADS_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'];
+  const padsKey = (e) => android() && padHere() && PADS_KEYS.includes(e.key);
   // F11 switches between the desktop view and Big Picture mode.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'F11' || e.repeat || document.querySelector('.oob')) return;
@@ -5346,20 +5463,16 @@
     if (!e.repeat && onPage) pageKeys.add(e.key);
     if (!e.repeat && !onPage) pageKeys.delete(e.key);
     if (!TV.on) return;
-    // The search sheet takes letters, numbers and Backspace from a keyboard.
-    const kb = TV.sheet && TV.sheet.kb;
-    if (kb && !e.ctrlKey && !e.altKey && !e.metaKey && (/^[a-z0-9 '&:.\-]$/i.test(e.key) || e.key === 'Backspace')) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === 'Backspace') kb.del(); else kb.type(e.key.toLowerCase());
-      return;
-    }
+    const stale = e.repeat && !pageKeys.has(e.key);
+    if (stale && window.osk.isOpen()) { e.preventDefault(); e.stopPropagation(); return; }
+    if (!padsKey(e) && window.osk.key(e)) return;
+    if (typesInField(e)) return;
     const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b', q: 'lb', e: 'rb', PageUp: 'lb', PageDown: 'rb', x: 'x', y: 'y', F10: 'menu' };
     const n = map[e.key];
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.repeat && !pageKeys.has(e.key)) return;
+    if (stale) return;
     if (keyTwin(e, n)) return;
     root.classList.add('mouse-off');
     press(n);

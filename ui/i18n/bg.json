@@ -4206,5 +4206,11 @@
  "Its setup step stopped answering: it printed nothing for an hour.": "Стъпката за настройка спря да отговаря: от един час не е извела нищо.",
  "Screenshots come to Linux in a later build.": "Екранните снимки ще дойдат за Linux в следваща версия.",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} не е файлът, който {plugin} очакваше, затова нищо не беше инсталирано.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Приставката даде контролна сума, която не е SHA-256, затова нищо не беше изтеглено."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Приставката даде контролна сума, която не е SHA-256, затова нищо не беше изтеглено.",
+ "Paste": "Поставяне",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Наляво",
+ "Move Right": "Надясно",
+ "Nothing to paste.": "Няма нищо за поставяне."
 }

@@ -99,7 +99,7 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
    the row or the page itself. */
 body.cpu-draw .tv-stage [data-f]{transition:none!important}
 body.cpu-draw .tv-row,body.cpu-draw .tv-scroll,body.cpu-draw .tv-tab-pill,body.cpu-draw .tv-chip-pill,body.cpu-draw .tv-setpanel,body.cpu-draw .tv-lpane,body.cpu-draw .tv-rail i{transition:none}
-body.cpu-draw .tv-cell:has(.tv-poster.f) .aura,body.cpu-draw .tv-setpanel.swap>*{animation:none}
+body.cpu-draw .tv-cell.lit .aura,body.cpu-draw .tv-setpanel.swap>*{animation:none}
 
 /* home: the hero, then rows */
 .tv-hero{min-height:calc(var(--H,1080px) - 124px - 92px - 380px);max-width:1160px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding-bottom:28px;transition:opacity .35s}
@@ -182,9 +182,8 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-stage .long{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
 .tv-stage .f .long .glide,.tv-hero .long .glide{transform:translateX(var(--shift,0))}
 .tv-stage .f .long{-webkit-mask-image:none;mask-image:none}
-/* On their own lines: a web engine that doesn't know :has() skips only these, not the two above. */
-.tv-cell:has(.f) .long .glide{transform:translateX(var(--shift,0))}
-.tv-cell:has(.f) .long{-webkit-mask-image:none;mask-image:none}
+.tv-cell.lit .long .glide{transform:translateX(var(--shift,0))}
+.tv-cell.lit .long{-webkit-mask-image:none;mask-image:none}
 
 /* grid pages */
 .tv-head{margin:0 0 22px}
@@ -198,6 +197,9 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-chk.is-ok :is(b,svg){color:var(--acc,#34F2E8)}
 .tv-chk.is-bad :is(b,svg){color:#ff9a9a}
 .tv-grid{display:grid;gap:34px 30px;padding:6px 0 10px}
+.tv-parts>.tv-grid+.tv-grid{margin-top:18px}
+.tv-parts>.tv-grid.still>*{animation:none!important}
+html.droid .tv-stage[class*=tvx-] .tv-parts>.tv-grid~.tv-grid>*{animation:none}
 .tv-gridwrap.swap .tv-cell{animation:tv-pop .42s cubic-bezier(.2,.8,.2,1) both}
 .tv-gridwrap.swap .tv-cell:nth-child(2){animation-delay:.03s}.tv-gridwrap.swap .tv-cell:nth-child(3){animation-delay:.06s}.tv-gridwrap.swap .tv-cell:nth-child(4){animation-delay:.09s}.tv-gridwrap.swap .tv-cell:nth-child(5){animation-delay:.12s}.tv-gridwrap.swap .tv-cell:nth-child(6){animation-delay:.15s}.tv-gridwrap.swap .tv-cell:nth-child(7){animation-delay:.18s}.tv-gridwrap.swap .tv-cell:nth-child(n+8){animation-delay:.21s}
 .tv-empty{font-size:22px;color:var(--tvmuted,#a7b3c4);margin:10px 0}
@@ -389,6 +391,7 @@ html.droid .tv-stage.tvx-game>.tv-region{animation:tv-rise .3s cubic-bezier(.2,.
 .tv-boot path:nth-child(1){animation-delay:.15s}.tv-boot path:nth-child(2){animation-delay:.4s}.tv-boot path:nth-child(3){animation-delay:.65s}
 .tv-boot .word{height:58px;width:auto;opacity:0;animation:rl-fade .9s ease 1s forwards}
 .tv-boot .word span{background:linear-gradient(180deg,#34F2E8,#377BB6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tv-boot .fontload{position:absolute;opacity:0}
 .tv-boot .load{position:absolute;left:0;right:0;top:77.4%;z-index:1;display:flex;flex-direction:column;align-items:center;gap:22px;opacity:0;animation:rl-fade .5s ease 1.1s forwards}
 .tv-boot .load div:first-child{display:flex;align-items:center;gap:14px;font-size:22px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tvsoft,#a9c1d4)}
 .tv-boot .load i{display:inline-block;width:7px;height:7px;border-radius:4px;background:#34F2E8;margin-left:8px;animation:rl-dot 1.2s ease-in-out infinite}
@@ -444,7 +447,7 @@ body.oled #tv{background:#000}
 body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,14,17;--tvcard:#111114}
 .tv-cell{position:relative}
 .tv-cell .aura{position:absolute;z-index:0;left:6%;right:6%;top:4%;aspect-ratio:2/3;border-radius:30px;background-size:cover;background-position:center;filter:blur(34px) saturate(1.7);opacity:0;transform:scale(.9);transition:opacity .35s cubic-bezier(.2,.8,.2,1),transform .35s cubic-bezier(.2,.8,.2,1);pointer-events:none}
-.tv-cell:has(.tv-poster.f) .aura{opacity:.75;transform:scale(1.04)}
+.tv-cell.lit .aura{opacity:.75;transform:scale(1.04)}
 /* A wide tile's glow is wide too: shaped like a cover, it hung far below the tile, a blurred copy of its picture. */
 .tv-cell .aura.wide{aspect-ratio:920/430}
 .tv-cell .tv-poster{position:relative;z-index:1}
@@ -1081,19 +1084,6 @@ body.light .tv-sheet .tv-item.warn svg{color:#9a7200}
 body.still .tv-ended.fresh .tv-ended-body,body.still .tv-ended.fresh .tv-ended-body .tv-cell{animation:none}body.still .tv-ended-head::after{transition:none}
 .tv-chip.act{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--acc) 70%,transparent)}
 .tv-chip-n{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:var(--acc);color:var(--accink);font-size:15px;font-weight:800;margin-left:4px}
-/* The on-screen keyboard for searching: six keys to a row, the wide ones two to a row. */
-.tv-sheet.kb .tv-sheet-in{width:820px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-content:start}
-.tv-sheet.kb .tv-sheet-in>:not(.tv-item){grid-column:1/-1}
-.tv-sheet.kb .tv-item.key{justify-content:center;gap:10px;min-height:0;height:66px;padding:0 10px;font-size:25px;font-weight:700}
-.tv-sheet.kb .tv-item.key .k{flex:none;text-align:center}
-.tv-sheet.kb .tv-item.key.wide{grid-column:span 3;font-size:21px}
-.tv-sheet.kb .tv-item.key.done{background:color-mix(in srgb,var(--acc) 18%,transparent)}
-.tv-kb-field{display:flex;align-items:center;gap:14px;height:76px;padding:0 22px;margin-bottom:8px;border-radius:16px;background:rgba(var(--tvrgb2),.9);border:2px solid color-mix(in srgb,var(--acc) 55%,transparent);font-size:30px;font-weight:700;overflow:hidden;white-space:nowrap}
-.tv-kb-field svg{flex:none;opacity:.7}
-.tv-kb-field .ph{position:static;inset:auto;display:block;padding:0;text-align:left;font-size:inherit;color:inherit;opacity:.45;font-weight:500}
-.tv-kb-field .ph[hidden]{display:none}
-.tv-kb-field .caret{width:3px;height:36px;background:var(--acc);border-radius:2px;animation:tv-caret 1s steps(1) infinite}
-@keyframes tv-caret{50%{opacity:0}}
 
 /* A game's tags under its buttons: small pills you can open Discover with. */
 .tv-acts.tv-tags{gap:10px;margin-top:-6px;flex-wrap:wrap}
@@ -1265,13 +1255,10 @@ body.light .tv-ach-banner.gold,body.light .tv-ach-row .ty.win{color:#8a6400}body
 .tb-menu p{margin:0 0 10px;color:var(--tvsoft,#9fb0c4);font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb-busy{color:#34F2E8!important}
 
-.tv-kb-hints{display:flex;gap:24px;margin:-4px 0 16px;font-size:19px;color:var(--tvsoft,#a9c1d4)}
-.tv-kb-hints span{display:flex;align-items:center;gap:8px}
-.tv-kb-hints .glyph{width:30px;height:30px}
 /* Beta 6: only the focused game's glow is drawn, and big soft glows are blurred small and scaled
    up. Lighter for the Steam Deck. */
 .tv-cell .aura{display:none}
-.tv-cell:has(.tv-poster.f) .aura{display:block;animation:tvAura .3s ease}
+.tv-cell.lit .aura{display:block;animation:tvAura .3s ease}
 @keyframes tvAura{from{opacity:0;transform:scale(.9)}to{opacity:.75;transform:scale(1.04)}}
 body.playing .tv-stage *{animation-play-state:paused!important}
 
@@ -1279,7 +1266,6 @@ body.playing .tv-stage *{animation-play-state:paused!important}
 body.linux .tv-cell .aura{filter:blur(18px) saturate(1.5)}
 body.linux .tv-setup .glow{filter:blur(56px) saturate(1.4)}
 body.linux .tv-boot .aurora i{filter:none;mix-blend-mode:normal}
-.tv-kb-note{margin:10px 0 0;font-size:16px;color:var(--tvdim,#8f9cb0);line-height:1.4}
 
 /* Waiting for a key binding. */
 .tv-capture{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:rgba(2,4,8,.72);animation:tv-fade .2s ease both}
@@ -1482,8 +1468,6 @@ body.light .tv-newer{color:var(--ok)}
   body.light .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#F7F8FA,#ECEEF2)}
   body .tv-stage .tv-flow-row .tv-fcase.f[data-f]{filter:drop-shadow(0 0 14px rgba(150,250,245,.9)) drop-shadow(0 0 44px rgba(52,242,232,.8)) drop-shadow(0 24px 30px rgba(0,0,0,.5))!important}
   .tv-chip.act{box-shadow:inset 0 0 0 2px var(--acc)}
-  .tv-sheet.kb .tv-item.key.done{background:rgba(52,242,232,.18)}
-  .tv-kb-field{border:2px solid var(--acc)}
   .tv-ach-toast{border:1px solid rgba(242,193,78,.4)}
 }
 
@@ -1602,3 +1586,56 @@ body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.stil
 /* Settings > Plugins: the update dot on a row, and what a plugin can do in its sheet. */
 .tv-item .k .plug-dot{margin-left:10px;vertical-align:middle}
 .tv-sheet-in ul.plug-perms{margin:0 0 14px;padding-left:28px;display:grid;gap:4px}
+
+/* The on-screen keyboard (keyboard.js): what's asked and the text high up, the keys along the bottom. */
+/* Over the desktop's windows too (.scrim), which it types for; messages stay on top. */
+#tv.has-osk{z-index:205}
+body:has(#tv.has-osk) .menu{visibility:hidden}
+.tv-osk{position:absolute;left:50%;top:50%;z-index:60;transform-origin:50% 50%;display:flex;flex-direction:column;overflow:hidden;font:500 22px/1.45 Figtree,system-ui,sans-serif;color:var(--tvink,#F4F8FC);background:var(--tvbg);animation:tv-fade .16s ease both;
+  --tvbg:#0B1220;--tvrgb:11,18,32;--tvrgb2:20,31,51;--tvcard:#141f33;--kh:82px}
+body.oled .tv-osk{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:10,13,18}
+body.light .tv-osk{--tvdim:#5B6678;--tvsoft:#2E3A4D;--tvbg:#ECEEF2;--tvrgb:236,238,242;--tvrgb2:255,255,255;--tvcard:#F7F8FA;--tvink:#0E1626;--tvmuted:#4A5568;--tvinkrgb:14,22,38}
+.tv-osk button{font:inherit;color:inherit;margin:0;cursor:pointer}
+.osk-top{flex:1;min-height:0;display:flex;flex-direction:column;width:min(1500px,calc(100% - 120px));margin:0 auto;padding-top:72px;box-sizing:border-box}
+.osk-ask h2{margin:0;font:700 semi-expanded 48px/1.15 Archivo,sans-serif}
+.osk-ask p{margin:10px 0 0;font-size:27px;line-height:1.4;color:var(--tvsoft,#c9d3e0);max-width:62ch}
+.osk-field{display:flex;align-items:center;gap:18px;margin-top:28px;padding:16px 26px;border-radius:12px;background:rgba(var(--tvrgb2),1);border:2px solid var(--acc);cursor:text}
+.osk-field svg{flex:none;color:var(--tvsoft,#a9c1d4)}
+.osk-field textarea{flex:1;min-width:0;max-height:156px;padding:0;border:0;outline:0;background:none;resize:none;overflow:hidden auto;scrollbar-width:none;color:inherit;caret-color:var(--acc);font:600 38px/52px Figtree,system-ui,sans-serif;overflow-wrap:anywhere;user-select:text}
+.osk-field textarea::placeholder{color:var(--tvsoft,#a9c1d4);opacity:.6;font-weight:500}
+.osk-under{min-height:32px;margin-top:10px;font-size:22px;color:var(--tvsoft,#a9c1d4)}
+.osk-note{margin:10px 0 0;font-size:20px;color:var(--tvsoft,#a9c1d4);line-height:1.4}
+.osk-field textarea.secret{-webkit-text-security:disc}
+.osk-keys{flex:none;display:grid;gap:10px;padding:22px 60px 26px;background:rgba(var(--tvinkrgb,244,248,252),.05);border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.12)}
+.osk-row{display:flex;gap:10px;height:var(--kh)}
+.tv-osk .osk-key{position:relative;min-width:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 6px;border:0;border-radius:8px;background:rgba(var(--tvinkrgb,244,248,252),.11);font-size:32px;overflow:hidden;white-space:nowrap;touch-action:none}
+.osk-key b{font-weight:600}
+.osk-key small{position:absolute;right:12px;top:7px;font-size:21px;line-height:1.2;font-weight:600;color:var(--tvsoft,#a9c1d4)}
+.tv-osk .osk-key.act{background:rgba(var(--tvinkrgb,244,248,252),.05);font-size:23px;font-weight:600}
+.tv-osk .osk-key.long{gap:7px;font-size:18px}
+.tv-osk.low .osk-key.long{font-size:16px}
+.osk-key .glyph{flex:none;width:36px;height:36px;color:var(--tvsoft,#c9d3e0)}
+.osk-key svg{flex:none}
+.tv-osk .osk-key.on{background:rgba(var(--tvinkrgb,244,248,252),.3)}
+.tv-osk .osk-key.a-done{background:var(--acc);color:var(--accink);font-weight:700}
+.osk-key.a-done .glyph{color:var(--accink)}
+.osk-key:active{filter:brightness(1.25)}
+.tv-osk:not(.typing) .osk-key.f{background:var(--tvink,#F4F8FC);color:var(--tvbg)}
+.tv-osk:not(.typing) .osk-key.f :is(small,.glyph){color:inherit}
+.tv-osk:not(.typing) .osk-key.f.a-done{box-shadow:inset 0 0 0 5px var(--acc)}
+/* A search: the field at the very top, the covers found between it and the keys. */
+.tv-osk.find .osk-top{width:calc(100% - 120px);padding-top:34px}
+.tv-osk.find .osk-ask{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.tv-osk.find .osk-field{margin-top:0;padding:10px 24px}
+.tv-osk.find .osk-under{display:none}
+.osk-hits{flex:1;min-height:0;display:flex;flex-direction:column}
+.osk-say{margin:12px 0 10px;font-size:22px;color:var(--tvsoft,#a9c1d4)}
+.osk-strip{flex:1;min-height:0;display:flex;gap:20px;margin:0 -8px;padding:6px 8px 14px;overflow:auto hidden;scrollbar-width:none;scroll-padding:0 60px}
+.osk-hit{flex:none;height:100%;padding:0;border:0;background:none;display:flex;flex-direction:column;gap:8px;text-align:left}
+.osk-cover{position:relative;flex:none;height:calc(100% - 34px);aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:var(--tvcard)}
+.osk-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tv-osk .osk-hit em{width:0;min-width:100%;font:600 20px/1.3 Figtree,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv-osk:not(.typing) .osk-hit.f .osk-cover{box-shadow:0 0 0 4px var(--tvink,#F4F8FC)}
+.tv-osk.low .osk-top{padding-top:30px}
+.tv-osk.low .osk-field{margin-top:16px}
+body.still .tv-osk,body.cpu-draw .tv-osk{animation:none}

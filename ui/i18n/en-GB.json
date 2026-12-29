@@ -426,5 +426,11 @@
  "Sounds can't play: GStreamer's base plugins are missing.": "Sounds can't play: GStreamer's base plugins are missing.",
  "Customize Your Profile": "Customise Your Profile",
  "Supporter Name Color": "Supporter Name Colour",
- "The Patreon tiers, Ko-fi, and everyone who helps keep it running.": "The Patreon tiers, Ko-fi, and everyone who helps keep it running."
+ "The Patreon tiers, Ko-fi, and everyone who helps keep it running.": "The Patreon tiers, Ko-fi, and everyone who helps keep it running.",
+ "Paste": "Paste",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Move Left",
+ "Move Right": "Move Right",
+ "Nothing to paste.": "Nothing to paste."
 }

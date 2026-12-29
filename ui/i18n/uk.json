@@ -4463,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan не зміг запуститися з тим, що потрібно цій грі. Онови відеодрайвер NVIDIA, AMD чи Intel; на ноутбуці перевір, що використовується швидша відеокарта.",
  "Your graphics driver can't run it": "Твій відеодрайвер не може запустити гру",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} — не той файл, якого очікував {plugin}, тому нічого не встановлено.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Плагін указав контрольну суму, яка не є SHA-256, тому нічого не завантажено."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Плагін указав контрольну суму, яка не є SHA-256, тому нічого не завантажено.",
+ "Paste": "Вставити",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Ліворуч",
+ "Move Right": "Праворуч",
+ "Nothing to paste.": "Немає чого вставляти."
 }

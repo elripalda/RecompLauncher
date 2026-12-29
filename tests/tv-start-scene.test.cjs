@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').replace(/\r\n/g, '\n');
 const tv = read('tv.js');
@@ -19,7 +20,8 @@ const code = [
   fn('enter'),
   between('  window.enterTV = enter;', '  // ---------- pieces ----------'),
   fn('press'),
-  between('  // F11 switches between', '  root.addEventListener(\'mousemove\''),
+  between('  const TEXT_FIELD = ', '\n'),
+  between('  // Typing on a PC\'s keyboard in a field', '  root.addEventListener(\'mousemove\''),
   between('  root.addEventListener(\'click\', (e) => {', '  // Touch screens (Android)'),
   between('  // The click a browser sends at the end of a drag', '  // Android\'s Back (the gesture or the button)'),
 ].join('\n');
@@ -56,6 +58,7 @@ async function bigPicture({ still = false, list = true, newsAfter = 0 } = {}) {
     activate: (el) => { if (el) log.pressed++; }, back: () => { log.pressed++; }, move: () => { log.moves++; },
     draw: () => { root.innerHTML = ''; page = true; log.up = now; },
   });
+  withKeyboard(c);
   vm.runInContext(code, c);
   c.window.tvGoto = (view, id) => log.went.push([view, id]);
   // Moves the clock on, running each timer at its time.
@@ -194,6 +197,37 @@ test('an arrow key held on a page goes on moving when another key is tapped', as
   bp.key('Shift');
   bp.key('ArrowDown', true);
   assert.equal(bp.log.moves, 2);
+});
+
+// The on-screen keyboard, up on the first page: what reaches it.
+function keyboardUp(bp) {
+  const got = [];
+  bp.c.window.osk = { isOpen: () => true, key: (e) => { got.push(e.key); return true; }, press: (b) => { got.push(b); return true; } };
+  return got;
+}
+
+test('a key still held from the scene types nothing on the on-screen keyboard', async () => {
+  const bp = await started(300);
+  bp.key('x');
+  await bp.pageUp();
+  await bp.later(1000);
+  const got = keyboardUp(bp);
+  bp.key('x', true);
+  assert.deepEqual(got, []);
+  bp.key('x');
+  bp.key('x', true);
+  assert.deepEqual(got, ['x', 'x'], 'let go and pressed again, it types and repeats');
+});
+
+test('the on-screen keyboard has a controller\'s presses once the page takes them', async () => {
+  const bp = await started(300);
+  bp.button('a');
+  await bp.pageUp();
+  await bp.later(1000);
+  const got = keyboardUp(bp);
+  bp.button('a');
+  assert.deepEqual(got, ['a']);
+  assert.equal(bp.log.pressed, 0);
 });
 
 test('a page asked for during the scene opens when a button ends it', async () => {
