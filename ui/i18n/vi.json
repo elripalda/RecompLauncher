@@ -882,6 +882,7 @@
  "On": "Bật",
  "On Discord": "Trên Discord",
  "On GitHub": "Trên GitHub",
+ "This project is no longer on {host}.": "Dự án này không còn trên {host} nữa.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Trên Linux, phong cách chạy bằng vkBasalt từ các gói của bản phân phối. Launcher chỉ bật nó cho trò chơi bạn mở.",
  "On a Steam Deck": "Trên Steam Deck",
  "On a TV": "Trên TV",
@@ -4437,5 +4438,14 @@
  "Your Patreon is linked. Join a tier and its perks turn on by themselves.": "Patreon của bạn đã được liên kết. Tham gia một cấp và quyền lợi sẽ tự bật.",
  "Any amount, once, no account needed. Leave your name and it shows on the Thank You wall.": "Bất kỳ số tiền nào, một lần, không cần tài khoản. Để lại tên và tên bạn sẽ có trên bức tường cảm ơn.",
  "Join": "Tham gia",
- "Upgrade": "Nâng hạng"
+ "Upgrade": "Nâng hạng",
+ "Only testers can report achievements for now.": "Hiện chỉ người thử nghiệm mới báo cáo được thành tựu.",
+ "RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.": "RecompLauncher được mở từ Steam nên đóng Steam cũng sẽ đóng nó. Hãy mở RecompLauncher từ màn hình nền hoặc menu ứng dụng, rồi nhấn Thêm vào Steam.",
+ "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it.": "Đăng nhập tài khoản RecompLauncher để gửi báo cáo. Tên bạn không hiển thị cùng báo cáo.",
+ "Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.": "Steam không thể khởi động lại trong Gaming Mode. Hãy chuyển sang Desktop Mode, mở RecompLauncher từ màn hình nền, rồi nhấn Thêm vào Steam.",
+ "That's a disk image. Install the application from it, then choose the application.": "Đó là ảnh đĩa. Hãy cài ứng dụng trong đó, rồi chọn ứng dụng.",
+ "The report couldn't be sent right now.": "Chưa gửi được báo cáo lúc này.",
+ "The website didn't take the request. Try again later.": "Trang web không chấp nhận yêu cầu. Hãy thử lại sau.",
+ "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan không khởi động được với những gì trò chơi này cần. Hãy cập nhật driver đồ họa NVIDIA, AMD hoặc Intel; trên laptop, hãy chắc chắn máy dùng card đồ họa nhanh hơn.",
+ "Your graphics driver can't run it": "Driver đồ họa của bạn không chạy được trò chơi"
 }

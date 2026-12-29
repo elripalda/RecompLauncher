@@ -23,6 +23,7 @@ async function crashWindow(code, secs, log, app_ = null) {
     troubleshootModal: (id, lastCode) => { shown = lastCode; },
     byId: () => app_, isServer: () => false, toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
+    goneLine: () => '', reportUrl: () => '',
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');

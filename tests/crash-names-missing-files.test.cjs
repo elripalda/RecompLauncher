@@ -35,6 +35,7 @@ async function pressed(button, missing, code = DLL_MISSING) {
     troubleshootModal() {}, toast() {}, fail(e) { throw e; },
     byId: () => ({ id: 'g', repo: 'dev/harbor' }), isServer: () => false, bootNote: () => '',
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
+    goneLine: () => '',
   });
   const lines = ['verKey', 'noReports', 'isLab', 'isSF', 'isFJ', 'sfName', 'fjPath', 'repoHome', 'repoIssues', 'reportUrl'].map(line).join('\n');
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
