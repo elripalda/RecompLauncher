@@ -646,7 +646,7 @@
       case 'busy': return `<button type="button" class="tv-btn wide" data-f data-key="${key}" data-tvact="cancel" data-id="${esc(id)}">${glyph('a', 'tv-keyg')}${progress(id)}</button>`;
       case 'paused': return btn(key, 'dl-resume', esc(t('Resume')), { cls: 'main', id, g: 'a' });
       case 'update': return btn(key, 'install', esc(t('Update now')), { cls: 'main', id, g: 'a' });
-      case 'installed': { return easyNotReady(id) ? btn(key, 'setup', esc(t('Easy Setup')), { cls: 'main easy', id, g: 'a' }) : btn(key, 'play', esc(isServer(byId(id) || { id }) ? t('Start Server') : t('Play')), { cls: 'main', id, g: 'a' }); }
+      case 'installed': { return easyNotReady(id) ? btn(key, 'setup', esc(t('Easy Setup')), { cls: 'main easy', id, g: 'a' }) : `<button type="button" class="tv-btn main starts" data-f data-key="${key}" data-tvact="play" data-id="${esc(id)}"${startingAttrs(id)}>${playInside(glyph('a', 'tv-keyg'), isServer(byId(id) || { id }) ? t('Start Server') : t('Play'))}</button>`; }
       case 'soon': return a.custom ? `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(t('Coming soon'))}</span></button>` : isSaved(id) ? btn(key, 'unsave', esc(t('Saved')) + wants(), { cls: 'save-on', id, icon: 'heartOn' }) : btn(key, 'addlib', esc(t('Save')) + wants(), { cls: 'main', id, icon: 'heart' });
       case 'nobuild': return `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(noBuildText(a))}</span></button>`;
       default: return isSaved(id) ? btn(key, 'install', esc(turnkey(a) ? t('Easy Setup') : t('Install')), { cls: turnkey(a) ? 'main easy' : 'main', id, g: 'a' }) : btn(key, 'addlib', esc(t('Add to Library')) + wants(), { cls: 'main', id, g: 'a' });
@@ -986,8 +986,12 @@
     const kick = heroKick(a, g);
     const play = gamePlaytime(a);
     const meta = [a.game ? '' : consoleHTML(a), esc(g ? (play?.played_secs ? tf('{time} played', { time: fmtTime(play.played_secs) }) : '') : a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '')].filter(Boolean).join(' · ');
+    const m = home && mainItem(a);
+    const main = m && m.play
+      ? `<span class="tv-btn main tv-fake starts" data-hact="main" data-id="${esc(a.id)}"${startingAttrs(a.id)}>${playInside(glyph('a', 'tv-keyg'), m.label)}</span>`
+      : `<span class="tv-btn main tv-fake" data-hact="main" data-id="${esc(a.id)}">${glyph('a', 'tv-keyg')}<span>${esc(mainWords(a))}</span></span>`;
     const acts = home
-      ? `<span class="tv-btn main tv-fake" data-hact="main" data-id="${esc(a.id)}">${glyph('a', 'tv-keyg')}<span>${esc(mainWords(a))}</span></span><span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span>`
+      ? `${main}<span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span>`
       : `${mainButton(a, 'hero-main')}${btn('hero-page', 'page', esc(t('Game page')), { id: a.id, g: 'y' })}`;
     // On Home the time played joins the line over the title, to leave the logo room.
     return `<span class="tv-kick">${esc(kick)}${home && meta ? ` · ${g && play?.played_secs ? esc(fmtTime(play.played_secs)) : meta}` : ''}</span>${titleOf(a)}${a.game ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : ''}${meta && !home ? `<p class="tv-meta">${meta}</p>` : ''}

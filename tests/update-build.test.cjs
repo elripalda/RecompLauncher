@@ -63,7 +63,7 @@ test('the line hangs under Play on the game page only, and takes no room', () =>
   assert.equal(make(false)({ id: 'g' }, 'big', play), play);
   // Both of the installed game's Play buttons on the page carry it.
   const installed = app.match(/^ {4}case 'installed': return easyNotReady\(a\.id\)[^\n]*$/m)[0];
-  assert.equal(installed.match(/withBuildLine\(a, size, b\('main', 'play'/g).length, 2);
+  assert.equal(installed.match(/withBuildLine\(a, size, play\('main'/g).length, 2);
   assert.match(css, /\.play-line\{position:absolute;/);
 });
 

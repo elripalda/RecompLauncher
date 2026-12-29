@@ -121,6 +121,18 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .btn.big{height:54px;border-radius:18px;font-size:16px;padding:0 26px}
 .btn.sm{height:34px;padding:0 13px;border-radius:11px;font-size:13px}
 .btn.sm.icon{width:34px;padding:0}
+/* A Play button, on the desktop and in Big Picture: "Play" and "Starting…" lie on top of each other
+   and one of them shows (playInside in app.js), so its size stays as the game starts. The longer
+   word may use the button's sides, or every Play button would have to be wider for it. */
+.btn.starts,.tv-btn.starts{display:inline-grid;align-content:center;justify-items:center}
+.starts>span{grid-area:1/1;display:inline-flex;align-items:center;gap:inherit}
+.starts>.going{margin-inline:-16px}
+.btn.sm.starts>.going{margin-inline:-8px}
+.tv-btn.starts>.going{margin-inline:-8px -24px}
+.starts>.going,.starts[aria-disabled="true"]>.rest{visibility:hidden}
+.starts[aria-disabled="true"]>.going{visibility:visible}
+.starts[aria-disabled="true"]{opacity:.7;cursor:default}
+.starts[aria-disabled="true"]:is(:hover,:active){filter:none;transform:none}
 .btn.danger{color:var(--bad)}
 .btn:disabled,.btn[disabled]{opacity:.45;cursor:default;filter:none;transform:none}
 .sq{width:54px;height:54px;padding:0;border-radius:18px;flex:none}
@@ -300,6 +312,11 @@ body.light .con-row.con-hint{border-top-color:rgba(14,22,38,.1)}
 .qp{position:absolute;right:10px;bottom:10px;z-index:3;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--cyan);color:#04161b;box-shadow:0 10px 24px -6px rgba(0,0,0,.7);opacity:0;transform:translateY(6px) scale(.9);transition:opacity .22s var(--ease),transform .22s var(--ease)}
 .tile:hover .qp,.tile:focus-within .qp{opacity:1;transform:none}
 .qp:hover{filter:brightness(1.08)}
+/* Starting from a cover: the word is where Playing comes next, in place of a label that's there. */
+.qpw .badge{display:none}
+.qp[aria-disabled="true"]{cursor:default;filter:none}
+.qp[aria-disabled="true"]+.badge{display:flex}
+.tile:has(.qp[aria-disabled="true"]) .poster>.badge.tr{visibility:hidden}
 .qp.add{background:rgba(11,18,32,.82);color:var(--cyan);border:1.5px solid rgba(52,242,232,.6);backdrop-filter:blur(6px)}
 .badge.tl.lib{color:var(--cyan)}
 
@@ -2699,7 +2716,7 @@ body.pad-nav .tile-b.pad-focus{outline:none!important}
 body.pad-nav .tile-b.pad-focus .poster{transform:none;box-shadow:0 22px 40px -18px rgba(0,0,0,.9)}
 body.pad-nav .tile-b.pad-focus .poster::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--cyan);z-index:5;pointer-events:none}
 /* The quick buttons on covers are for the mouse: with a controller, the cover is what's picked. */
-body.pad-nav .qpw{display:none}
+body.pad-nav .qp{display:none}
 /* A list in a pill: the pill has the ring, not the list's button inside it. */
 body.pad-nav .pill-sel .pad-focus{outline:none!important}
 body.pad-nav .pill-sel:has(.pad-focus){outline:3px solid var(--cyan)!important;outline-offset:2px}
