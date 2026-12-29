@@ -3731,7 +3731,8 @@
         return tsDraw();
       }
       if (TS_ORDER.indexOf(ev.step) > TS_ORDER.indexOf(TS.step)) {
-        const wait = 750 - (Date.now() - TS.at);
+        // Not after an update, as on the desktop (suPump).
+        const wait = TS.upd ? 0 : 750 - (Date.now() - TS.at);
         if (wait > 0) { TS.timer = setTimeout(tsPump, wait); return; }
         TS.step = ev.step; TS.at = Date.now();
       }
