@@ -22,7 +22,7 @@ pub const KEEP: usize = 10;
 const MAX_FILE: u64 = 64 * 1024 * 1024;
 /// No save place is bigger than this.
 const SPOT_MAX: u64 = 1024 * 1024 * 1024;
-/// More files than this in a save place means it isn't one.
+/// More saves than this in a save place means it isn't one.
 const MAX_FILES: usize = 20_000;
 /// Entries and seconds a save place may take to look through before it counts as too big.
 const WALK_MAX: usize = 250_000;
@@ -388,7 +388,7 @@ pub struct Entry {
 }
 
 /// Every save file under a folder. Gives up (false) on a folder far too big to be a save place:
-/// more than MAX_FILES files or WALK_MAX entries, or longer than WALK_SECS to look through (a slow or network drive).
+/// more than MAX_FILES saves or WALK_MAX entries, or longer than WALK_SECS to look through (a slow or network drive).
 /// Links aren't followed, so a folder that links back into itself can't loop forever.
 fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<String>, budget: u64, secs: u64, strict: bool) -> bool {
     let start = std::time::Instant::now();
@@ -403,9 +403,6 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
                 if strict { return false; }
                 continue;
             };
-            if out.len() >= MAX_FILES {
-                return false;
-            }
             seen += 1;
             if seen > WALK_MAX || total > budget || (seen % 256 == 0 && start.elapsed().as_secs() > secs) {
                 return false;
@@ -433,6 +430,9 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
             let rel = rel.to_string_lossy().replace('\\', "/");
             if is_save_file(&name, m.len()) && !release.contains(&rel.to_lowercase()) {
                 if strict && (!m.is_file() || !plain_save_path(&rel) || root.join(&rel) != p || total + m.len() > budget) {
+                    return false;
+                }
+                if out.len() >= MAX_FILES {
                     return false;
                 }
                 total += m.len();
@@ -2691,6 +2691,19 @@ mod tests {
         let s = vec![Spot { template: "{install}/save".into(), from: "developer" }];
         let (entries, too_big) = look(&s, &game(&d));
         assert_eq!((entries.len(), too_big), (0, vec![0]));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_isnt_a_save_doesnt_count_toward_the_limit() {
+        let d = tmp("full-and-ignored");
+        for n in 0..MAX_FILES {
+            fs::File::create(d.join(format!("{n}.sav"))).unwrap();
+        }
+        fs::File::create(d.join("slot.rl-part")).unwrap();
+        let s = vec![Spot { template: "{install}".into(), from: "developer" }];
+        let (entries, too_big) = look(&s, &game(&d));
+        assert_eq!((entries.len(), too_big), (MAX_FILES, vec![]));
         fs::remove_dir_all(d).unwrap();
     }
 
