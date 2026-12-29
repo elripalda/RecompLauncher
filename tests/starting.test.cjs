@@ -125,7 +125,8 @@ for (const bigPicture of [false, true]) {
     const done = l.play();
     await settle();
     l.waited();
-    await l.play();
+    l.play();
+    await settle();
     assert.equal(l.says(), 'Starting…', 'the second press doesn\'t end the first one\'s word');
     assert.equal(l.seen.calls.filter((x) => x === 'play').length, 1);
     start.ok();
