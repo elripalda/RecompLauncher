@@ -1670,6 +1670,10 @@ picked as in [`start`](#start): the first one made for the player's system.
   (`--game={input:game}`, not `"--game", "{input:game}"`); option args (`--fetch-ngx-sdk`) are still added. List
   `done` too, so the launcher can tell when the build is finished. When your build folder is gone,
   or the run fails, the player is asked for their copy and the game is built from that.
+  Don't set it when the game keeps reading the player's folder (through links or a saved path), because Free
+  Up Space would offer to delete that folder. If your step unpacks images but uses a folder in place, list only
+  the unpacked folder as `folders.game`, and remove it once the game is built from a folder: the offer comes
+  only while it exists.
 
   ```json
   "start": { "program": ["YourGame.exe"], "args": ["--play", "{install}/YourGame"] },
