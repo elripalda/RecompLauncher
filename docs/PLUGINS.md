@@ -130,6 +130,15 @@ rl.store.serve({
 - To fail, throw an `Error` with a `code`: `http` (with a `status`), `gone`, `bad-game`, `bad-id` or `too-big` (from `all`, when there are too many mods for All Stores). Only the code, the status and a site go back to the launcher, which tells the player in its own words. The message stays in your page's log.
 - When `rl.net.fetch` fails because the player hasn't been asked about a site yet, let that error through: the launcher asks the player on the Mods page and asks your page again.
 
+## Games your plugin adds
+
+A game added with `rl.library.addFolder`, or with `rl.install.zip` without `game`, shows your plugin's icon and name on its cover and its page, and Library > From Plugins lists it. Both come from `icon` and `name` in your plugin.json. The launcher keeps them with the game, so they stay when your plugin is off or uninstalled, and a plugin can't set or change them. A plugin without an `icon` gets the launcher's own plugin icon.
+
+- **It's a game of its own.** It's never matched to a game in the Catalog and gets no updates from there.
+- **Easy Setup and Play** follow the `recomplauncher.json` in the game's folder, the same file a recomp puts in its release ([DEVELOPERS.md](DEVELOPERS.md)). Put it in the zip.
+- **A folder that's in the Library already** stays the entry it is, with its own name.
+- **Uninstalling keeps the folder** unless the player turns on deleting it. That's offered only for a folder `rl.install.zip` made in one of the launcher's own game folders.
+
 ## The rules a plugin page runs under
 
 - It runs in a sandboxed frame with an origin of its own. It can't reach the launcher's page, its settings, the player's sign-in or their files.
