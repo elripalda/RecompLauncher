@@ -1213,6 +1213,18 @@ fn checksum(sha256: &str) -> Res<String> {
     Ok(sum)
 }
 
+/// The folders a finished download was put and unpacked in: they go however the install ends, also
+/// when the file can't be unpacked.
+struct Cleared([PathBuf; 2]);
+
+impl Drop for Cleared {
+    fn drop(&mut self) {
+        for folder in &self.0 {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
 /// `want`: the file's SHA-256, when the plugin gave it. Another file isn't unpacked.
 #[allow(clippy::too_many_arguments)]
 async fn install_zip(
@@ -1260,8 +1272,8 @@ async fn install_zip(
         Some(g) => g,
         None => crate::install::download(&client, &asset, &dl_dir, job, cancel, &report).await?,
     };
+    let _cleared = Cleared([dl_dir, staging.clone()]);
     if want.is_some_and(|w| w != got.sha256) {
-        let _ = std::fs::remove_dir_all(&dl_dir);
         return Err(Error::Msg(format!("{} isn't the file {} expected, so nothing was installed.", asset.name, m.name)));
     }
     tell("unpack", 0, 0, 0, None);
@@ -1273,7 +1285,6 @@ async fn install_zip(
         })
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-        let _ = std::fs::remove_dir_all(&dl_dir);
         return Ok(g);
     }
     let lib_dir = match dir.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
@@ -1289,7 +1300,6 @@ async fn install_zip(
     }
     let t2 = target.clone();
     tokio::task::spawn_blocking(move || crate::install::unpack(&file, &t2, &staging)).await.map_err(|e| Error::Msg(e.to_string()))??;
-    let _ = std::fs::remove_dir_all(&dl_dir);
     let mut g = crate::devtools::add_folder(st, target.to_string_lossy().to_string(), None, "own")?;
     if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&g.id) {
         x.name = name.to_string();
@@ -2573,6 +2583,24 @@ mod tests {
         let url = site_with("toolkit", zip_with("tool.txt", "a tool"));
         assert!(install(&app, url, None, None).await.is_ok());
         assert_eq!(files_in(&d.join("cache")), 0, "the download is deleted once it's unpacked");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cant_be_unpacked_leaves_no_download_behind() {
+        let (d, app) = launcher("broken");
+        let url = site_with("toolkit", b"not a zip".to_vec());
+        assert!(install(&app, url, None, None).await.is_err());
+        assert_eq!(files_in(&d.join("cache")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cant_be_unpacked_into_a_game_leaves_no_download_behind() {
+        let (d, app) = launcher("broken-game");
+        let url = site_with("toolkit", b"not a zip".to_vec());
+        assert!(install(&app, url, Some("hopper"), None).await.is_err());
+        assert_eq!(files_in(&d.join("cache")), 0);
         let _ = std::fs::remove_dir_all(d);
     }
 
