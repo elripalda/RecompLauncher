@@ -128,9 +128,12 @@ test('a game in several editions sends its game commands to the edition played, 
   const c = ctx();
   c.S.gameSets.solo = { games: [EDS[0], Object.assign({ saves: ['{install}/p'] }, EDS[1])], editions: {} };
   assert.equal(vm.runInContext("gameArgs('game_setup', { id: 'solo' }).id", c), 'solo--sw');
+  assert.equal(vm.runInContext("gameArgs('ach_game', { id: 'solo' }).id", c), 'solo--sw');
+  assert.equal(vm.runInContext("gameArgs('ach_report', { game: 'solo' }).game", c), 'solo--sw', 'the ones that call it game too');
   assert.equal(vm.runInContext("gameArgs('edition_pick', { id: 'solo--ps' }).id", c), 'solo--ps');
   c.S.gameSets.solo.editions = { sw: 'ps' };
   assert.equal(vm.runInContext("gameArgs('game_setup', { id: 'solo' }).id", c), 'solo--ps');
+  assert.equal(vm.runInContext("gameArgs('ach_report', { game: 'solo' }).game", c), 'solo--ps');
   assert.equal(vm.runInContext("gameArgs('saves_backup', { id: 'solo' }).id", c), 'solo--ps', 'its own saves');
   assert.equal(vm.runInContext("gameArgs('uninstall', { id: 'solo' }).id", c), 'solo', 'the release\'s own');
 });

@@ -3708,6 +3708,16 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         d
     }
+
+    #[test]
+    fn a_copy_of_a_listed_game_goes_by_the_listings_achievements() {
+        let d = tmp("alias");
+        set_alias(&d, "my-copy", "listed");
+        assert_eq!(achievements_id(&d, "my-copy".into()), "listed");
+        assert_eq!(achievements_id(&d, "pack--game".into()), "pack--game", "any other game goes by its own");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     fn unlock(dir: &Path, title: &str, body: &str) -> PathBuf {
         std::fs::create_dir_all(dir.join("achievements")).unwrap();
         let f = dir.join("achievements").join(format!("{title}.toml"));
