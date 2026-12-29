@@ -267,9 +267,9 @@
     }
   }
   const FIT = [['.tv-h1', 48], ['.tv-card .cap b', 16], ['.tv-name', 15]];
-  function fitAll(scope = root) {
+  function fitAll(scope = root, skip = '') {
     const els = [];
-    for (const [sel, floor] of FIT) for (const el of $$(sel, scope)) els.push([el, floor]);
+    for (const [sel, floor] of FIT) for (const el of $$(sel, scope)) if (!skip || !el.closest(skip)) els.push([el, floor]);
     for (const [el] of els) fitReset(el);
     // One layout for all of them; only the names that don't fit are worked on one at a time.
     const over = els.filter(([el]) => el.clientWidth && el.scrollWidth > el.clientWidth + 0.5);
@@ -407,6 +407,7 @@
     root.innerHTML = `<div class="tv-stage"><div class="tv-boot"><div class="aurora"><i></i><i></i><i></i></div>
       <div class="logo"><svg width="236" height="236" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="tvb" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#tvb)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>
         <img class="word" src="img/wordmark.svg" alt="RecompLauncher"></div>
+      <span class="fontload" aria-hidden="true">侍</span>
       <div class="load"><div>${esc(t('Loading your library'))}<span><i></i><i></i><i></i></span></div><div class="bar"><i></i></div></div>
     </div></div>`;
     fit();
@@ -1041,38 +1042,97 @@
       <div class="tv-acts">${acts}</div>`;
   }
 
-  // Big grids come in a few rows at a time: eight rows at first, and more as you get near the end,
+  // Big grids come in parts of three rows: three parts at first, and more as you get near the end,
   // so a page with hundreds of games opens at once and moving around it stays quick.
-  const LAZY = new Map();
+  const LAZY = new Map(), emptied = new Map();
   let lazyN = 0;
   function grid(list, key, opts = {}) {
     const w = TV.w || stageSize()[0];
     const cols = evenCols(list.length, w - SX * 2, opts.min || 210, opts.gap || 30);
+    const covers = (from, to) => list.slice(from, to).map((a, i) => (opts.item ? opts.item(a, from + i) : poster(a, key + ':' + a.id))).join('');
+    const part = (html, tall) => `<div class="tv-grid ${opts.cls || ''}${tall ? ' still' : ''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))${tall ? ';height:' + tall : ''}">${html}</div>`;
     TV.gridShown = TV.gridShown || {};
-    const sig = `${TV.view}:${key}:${list.length}:${list[0] ? list[0].id : ''}`;
-    const want = Math.max(cols * 8, TV.gridShown[sig] || 0);
-    const first = list.length <= cols * 10 ? list.length : Math.min(list.length, Math.ceil(want / cols) * cols);
-    let lazy = '';
-    if (first < list.length) {
-      const gid = 'z' + ++lazyN;
-      LAZY.set(gid, { list, key, opts, shown: first, cols, sig });
-      lazy = ` data-lazy="${gid}"`;
+    const sig = `${TV.view}:${key}:${list.length}:${list[0]?.id}`;
+    if (list.length <= cols * 10) {
+      TV.gridShown[sig] = list.length;
+      return part(covers(0, list.length));
     }
-    return `<div class="tv-grid ${opts.cls || ''}"${lazy} style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${list.slice(0, first).map((a, i) => (opts.item ? opts.item(a, i) : poster(a, key + ':' + a.id))).join('')}</div>`;
+    const size = cols * 3, count = Math.ceil(list.length / size);
+    // In another order now (the sizes arrived, say): as far as the game you're on, wherever it went.
+    const on = TV.backTo || TV.sheet?.prev;
+    const at = list.findIndex((a) => key + ':' + a.id === on);
+    const shown = Math.min(count, Math.max(3, Math.ceil((TV.gridShown[sig] || 0) / size), Math.floor(at / size) + 1));
+    TV.gridShown[sig] = shown * size;
+    const L = {
+      sig, size, count, shown,
+      covers: (i) => covers(i * size, (i + 1) * size),
+      part: (i) => part(L.covers(i)),
+      games: (i) => [w, opts.min, opts.cls, ...list.slice(i * size, (i + 1) * size).map((a) => a.id)].join(' '),
+    };
+    const tall = (i) => TV.backTo && at >= 0 && i !== Math.floor(at / size) && emptied.get(L.games(i));
+    const parts = Array.from({ length: shown }, (_, i) => (tall(i) ? part('', tall(i)) : L.part(i))).join('');
+    const gid = 'z' + ++lazyN;
+    LAZY.set(gid, L);
+    return `<section class="tv-parts" data-lazy="${gid}">${parts}</section>`;
   }
-  // The next rows of a grid, once the one you're on is within three rows of the end of what's there.
+  // The next rows of a grid, once you're in the last two parts of what's there.
   function growGrid(el) {
-    const g = el && el.closest('.tv-grid[data-lazy]');
-    if (!g) return;
-    const L = LAZY.get(g.dataset.lazy);
-    if (!L) return;
-    const i = [...g.children].findIndex((c) => c.contains(el));
-    if (i < L.shown - L.cols * 3) return;
-    const from = L.shown, next = L.list.slice(from, from + L.cols * 6);
-    L.shown += next.length;
-    TV.gridShown[L.sig] = L.shown;
-    g.insertAdjacentHTML('beforeend', next.map((a, j) => (L.opts.item ? L.opts.item(a, from + j) : poster(a, L.key + ':' + a.id))).join(''));
-    if (L.shown >= L.list.length) { LAZY.delete(g.dataset.lazy); g.removeAttribute('data-lazy'); }
+    const p = el && el.closest('.tv-parts > .tv-grid');
+    const L = p && LAZY.get(p.parentElement.dataset.lazy);
+    if (!L || L.shown >= L.count || [...p.parentElement.children].indexOf(p) < L.shown - 2) return;
+    p.parentElement.insertAdjacentHTML('beforeend', L.part(L.shown));
+    TV.gridShown[L.sig] = ++L.shown * L.size;
+    const added = p.parentElement.lastElementChild;
+    added.classList.add('still');
+    fitAll(added);
+  }
+  function gamesIn(p) {
+    const g = p.parentElement;
+    return LAZY.get(g.dataset.lazy).games([...g.children].indexOf(p));
+  }
+  function emptyParts(parts) {
+    const heights = parts.map((p) => getComputedStyle(p).height);
+    parts.forEach((p, i) => {
+      emptied.set(gamesIn(p), heights[i]);
+      p.style.height = heights[i];
+      p.classList.add('still');
+      p.innerHTML = '';
+    });
+  }
+  function refillPart(p) {
+    const g = p.parentElement;
+    emptied.delete(gamesIn(p));
+    // Loaded now, still out of view: the web view would start a lazy cover only once its row is seen.
+    p.innerHTML = LAZY.get(g.dataset.lazy).covers([...g.children].indexOf(p)).replaceAll(' loading="lazy"', '');
+    p.style.height = '';
+    fitAll(p);
+  }
+  function topIn(sc, el) {
+    let top = 0;
+    for (let n = el; n && n !== sc; n = n.offsetParent) top += n.offsetTop;
+    return top;
+  }
+  function startGlideAt(sc, y) {
+    const glide = sc.style.transition;
+    sc.style.transition = 'none';
+    sc.style.transform = `translateY(${-y}px)`;
+    sc.getBoundingClientRect();
+    sc.style.transition = glide;
+  }
+  function keepNearbyCovers(sc, y, instant) {
+    const H = sc.parentElement.clientHeight, parts = $$('.tv-parts > .tv-grid', sc), f = $('[data-f].f', sc);
+    if (!H || !parts.length) return;
+    const now = instant ? y : -new DOMMatrixReadOnly(getComputedStyle(sc).transform).m42;
+    const from = Math.max(y - H * 8, Math.min(y + H * 8, now));
+    const at = f ? topIn(sc, f) : y;
+    const near = new Set(parts.filter((p) => {
+      const top = topIn(sc, p), bottom = top + p.offsetHeight;
+      const passes = bottom > Math.min(from, y) - H * 2 && top < Math.max(from, y) + H * 3;
+      return passes || (bottom > at - H && top < at + H * 2);
+    }));
+    if (f) emptyParts(parts.filter((p) => !near.has(p) && p.childElementCount));
+    for (const p of near) if (!p.childElementCount) refillPart(p);
+    if (from !== now) startGlideAt(sc, from);
   }
 
   // How narrow a cover in the Library grid may be (Settings, Cover Size): at full size a row fits 9,
@@ -3913,7 +3973,10 @@
     const dlOnGame = dlOn ? dlGame(dlOn) : null, dlNext = dlOn ? dlAfter(dlOn) : [];
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
+    const lastGrids = [...LAZY.keys()];
+    TV.backTo = TV.sheet || TV.parked ? null : prevKey || TV.focusKey;
     const html = v === 'game' ? pageGame(TV.arg) : v === 'shots' ? pageShots(TV.arg) : v === 'mods' ? pageMods(TV.arg) : v === 'gsettings' ? pageGameSettings(TV.arg) : v === 'gsaves' ? pageGameSaves(TV.arg) : v === 'player' ? pagePlayerTV(TV.arg) : (VIEWS[v] || pageHome)();
+    for (const id of lastGrids) LAZY.delete(id);
     const anim = keep ? '' : TV.enter || 'in';
     if (!keep) TV.panelKey = null;
     TV.enter = null;
@@ -3924,6 +3987,7 @@
     // list, a count): its pictures stay decoded and on screen. Building the whole page again made
     // every cover blink while the new copies decoded.
     const patch = keep && old && android() && !old.classList.contains('leaving');
+    const still = patch && !TV.swap ? $$('.tv-parts > .still', old) : [];
     if (!patch) fresh.innerHTML = html;
     // A screenshot or a sheet that's open stays open across a redraw, and so does the prompt of a
     // control waiting for its key (bindSheet): the next key is still taken for it.
@@ -3936,6 +4000,7 @@
       // A sheet or a screenshot open on it is set aside while the page is patched, then put back.
       for (const k of keepers) k.remove();
       morph(old, html);
+      for (const p of still) p.classList.add('still');
       fresh = old;
     } else if (old && !keep && android() && !calm()) {
       // A phone or tablet: the new page fades in over the old one, which stays under it until the new
@@ -3962,7 +4027,7 @@
     // Moved over without playing their way in again (a sheet would slide in on every redraw).
     keepers.forEach((k) => { k.style.animation = 'none'; k.classList.add('kept'); fresh.append(k); });
     fit();
-    fitAll();
+    fitAll(root, '.tv-parts');
     TV.swap = false;
     if (keep) setScroll(prevScroll, true);
     requestAnimationFrame(() => window.tvRails && window.tvRails());
@@ -3989,6 +4054,7 @@
     const unmoved = keep ? TV.unmoved : want === first && !TV.focusKey && !lastOn;
     TV.focusKey = null;
     if (want) focus(want, true);
+    for (const g of $$('.tv-parts', fresh)) fitAll(g);
     TV.unmoved = unmoved;
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
@@ -4041,8 +4107,9 @@
     if (!el) return;
     TV.unmoved = false;
     const old = focused();
-    if (old && old !== el) old.classList.remove('f');
+    if (old && old !== el) { old.classList.remove('f'); old.closest('.tv-cell')?.classList.remove('lit'); }
     el.classList.add('f');
+    el.closest('.tv-cell')?.classList.add('lit');
     growGrid(el);
     edBar(el);
     if (TV.view === 'downloads' && !el.closest('.tv-sheet')) dlHintBar(el);
@@ -4267,8 +4334,9 @@
     TV.scrollY = y;
     if (heldMax != null) instant = false;
     if (instant) sc.style.transition = 'none';
-    sc.style.transform = `translateY(${-y}px)`;
     rail(y);
+    keepNearbyCovers(sc, y, instant);
+    sc.style.transform = `translateY(${-y}px)`;
     // The panel beside a long list (Settings', the Library's List) stays in view as the list moves:
     // the page is moved by a transform, where position:sticky does nothing.
     const sp = $('#tv-setpanel, #tv-lpane', sc);

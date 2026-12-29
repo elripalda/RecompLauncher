@@ -64,19 +64,23 @@ test('games saved for later still come after the installed ones', () => {
 
 // Sorted by size, with Big Picture's own draw() over a page that is only its text. `sizes`: what the
 // core answers, in bytes, once arrive() is called. `known`: the sizes from an earlier look.
-function sizedPage({ sizes = {}, known = null, view = 'library' } = {}) {
-  const library = Object.fromEntries(Object.entries(PLAYED).map(([id, g]) => [id, { id, path: '/games/' + id, ...g }]));
+// `many`: that many games instead of the three, in the real grid() with its parts of three rows.
+function sizedPage({ sizes = {}, known = null, view = 'library', many = 0 } = {}) {
+  const added = Object.fromEntries(Array.from({ length: many }, (_, i) => [`g${1000 + i}`, {}]));
+  const library = Object.fromEntries(Object.entries(many ? added : PLAYED).map(([id, g]) => [id, { id, path: '/games/' + id, ...g }]));
+  const game = (id) => GAMES[id] || { id, name: id };
   const asked = [], drawn = [], scrolled = [], answers = [];
   const page = { html: '', on: null };
   const el = (key) => ({ dataset: { key }, closest: () => null, classList: { add: () => { page.on = key; }, remove: () => { page.on = null; }, contains: () => false } });
   const has = (key) => page.html.includes(`[${key}]`);
   const c = vm.createContext({
     S: { view: 'home', library, disk: known, lib: { sort: 'size' }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: 'size' } } },
-    TV: { on: true, booting: false, flying: false, view, scrollY: 0, sheet: null },
-    byId: (id) => GAMES[id], libApp: (g) => GAMES[g.id], libRecs: () => Object.values(library), parentId: (id) => id,
+    TV: { on: true, booting: false, flying: false, view, scrollY: 0, sheet: null, w: 1900 },
+    byId: (id) => GAMES[id], libApp: (g) => game(g.id), libRecs: () => Object.values(library), parentId: (id) => id,
     invoke: (cmd) => { asked.push(cmd); return new Promise((ok, no) => answers.push({ ok, no })); },
-    backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => list.map((a) => `[L:${a.id}]`).join(' '),
-    VIEWS: {}, pageHome: () => '[home]', GAMEVIEWS: [], root: {}, CSS: { escape: String }, performance: { now: () => 0 }, clearTimeout: () => {}, requestAnimationFrame: () => {},
+    backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => (many ? c.grid(list, 'L') : list.map((a) => `[L:${a.id}]`).join(' ')),
+    emptied: new Map(), SX: 60, evenCols: () => 7, poster: (a, key) => `[${key}]`,
+    LAZY: new Map(), VIEWS: {}, pageHome: () => '[home]', GAMEVIEWS: [], root: {}, CSS: { escape: String }, performance: { now: () => 0 }, clearTimeout: () => {}, requestAnimationFrame: () => {},
     document: { createElement: () => ({ append: () => {}, set innerHTML(html) { page.html = html.trim(); drawn.push(page.html); } }) },
     stage: () => ({ replaceWith: () => {} }), $$: () => [], $: (q) => {
       const key = q.startsWith('.tv-region [data-f]') ? (page.html.match(/L:\w+/) || [])[0] : (q.match(/data-key="(L:\w+)"\]$/) || [])[1];
@@ -88,7 +92,7 @@ function sizedPage({ sizes = {}, known = null, view = 'library' } = {}) {
   });
   c.window = c;
   const appCode = [line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
-  const tvCode = [line(tv, 'installed'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), fn(tv, 'focus'), (tv.match(/^  window\.tvMeasured = [^]*?^  };$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
+  const tvCode = [line(tv, 'installed'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), fn(tv, 'focus'), 'let lazyN = 0;', fn(tv, 'grid'), (tv.match(/^  window\.tvMeasured = [^]*?^  };$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
   vm.runInContext([...appCode, ...tvCode].join('\n'), c);
   c.draw();
   const settled = () => new Promise(setImmediate);
@@ -137,6 +141,32 @@ test('a player who moved and came back to the first game stays on it', async () 
   p.moveTo('L:ash');
   await p.arrive();
   assert.equal(p.page.on, 'L:ash');
+});
+
+// Two hundred games, the last ones by name the biggest: the first ones go to the end of the list.
+const MANY = { many: 200, sizes: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`g${1000 + i}`, i + 1])) };
+
+test('in a long Library the player stays on their game, also when it goes far down the list', async () => {
+  const p = sizedPage(MANY);
+  p.moveTo('L:g1010');
+  await p.arrive();
+  assert.equal(p.page.on, 'L:g1010');
+});
+
+test('with the options of a game open, a long Library still has that game once they close', async () => {
+  const p = sizedPage(MANY);
+  p.moveTo('L:g1010');
+  p.c.topSheet = () => null;
+  p.c.TV.sheet = { prev: 'L:g1010' };
+  await p.arrive();
+  assert.match(p.page.html, /\[L:g1010\]/);
+});
+
+test('in a long Library a player who hasn\'t moved stays at the top, with only the first rows drawn', async () => {
+  const p = sizedPage(MANY);
+  await p.arrive();
+  assert.equal(p.page.on, 'L:g1199');
+  assert.equal(p.page.html.match(/\[L:/g).length, 7 * 9);
 });
 
 test('a game whose size can\'t be read comes after the others, still before the ones saved for later', async () => {
