@@ -360,7 +360,7 @@ function tileConsoles(a, where = {}) {
 }
 
 // A console's dot; `played`: the edition the player plays, ringed so it reads without its colour.
-const conDot = (o, played = false) => `<i class="con-dot${played ? ' played' : ''}" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>`;
+const conDot = (o, played = false) => `<i class="con-dot${played ? ' played' : ''}" style="--c:${consoleColor(o)}"></i>`;
 // The dots of several consoles, overlapping a little; `played` as above.
 const conDots = (cons, played = '') => `<span class="con-dots">${cons.map((o) => conDot(o, !!played && o === played)).join('')}</span>`;
 // The most dots a line shows.

@@ -44,8 +44,7 @@ function ctx(ui = {}) {
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '<layers>', DISC_S: '<disc>',
   });
   for (const name of ['esc', 'originName', 'verText', 'showVer']) vm.runInContext(constLine(name), c);
-  const colors = app.indexOf('const CONSOLE_COLORS = ');
-  vm.runInContext(app.slice(colors, app.indexOf('};', colors) + 2), c);
+  vm.runInContext(app.slice(app.indexOf('const CONSOLES = '), app.indexOf('\n// A console\'s name', app.indexOf('const CONSOLES = '))), c);
   vm.runInContext(games, c);
   for (const name of ['isPackPage', 'tileBasedOn', 'tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(app, name), c);
   const disc = app.slice(app.indexOf('const discTile = '), app.indexOf('\n};', app.indexOf('const discTile = ')) + 3);

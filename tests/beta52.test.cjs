@@ -8,7 +8,7 @@ const MediaArt = require('../ui/media-art.js');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 test('every console has its own media, and anything else is a disc', () => {
-  for (const [origin, kind] of [['n64', 'n64'], ['switch', 'switch'], ['psp', 'umd'], ['gc', 'gc'], ['ps4', 'bluray'], ['x360', 'dvd'], ['gbc', 'gbc'], ['pc', 'dvd']]) {
+  for (const [origin, kind] of [['n64', 'n64'], ['switch', 'switch'], ['psp', 'umd'], ['gc', 'gc'], ['ps4', 'bluray'], ['xone', 'bluray'], ['xseries', 'bluray'], ['x360', 'dvd'], ['gbc', 'gbc'], ['pc', 'dvd']]) {
     assert.equal(MediaArt.kindOf(origin), kind, origin);
   }
   for (const k of MediaArt.KINDS) {

@@ -23,6 +23,7 @@ pub mod clock;
 #[cfg(desktop)]
 mod closing;
 pub mod cloud;
+pub mod consoles;
 mod crypto_start;
 pub mod devtools;
 pub mod display;
@@ -13844,9 +13845,7 @@ fn console_folders_targets(folders: Vec<String>) -> Vec<Value> {
 /// The folder names the scanner reads a console from, for Settings' Console Folder Names window.
 #[tauri::command]
 fn console_folder_names() -> Vec<Value> {
-    // Each console's name too, for when the catalog (which names them in the player's list) isn't loaded.
-    let label = |console: &str| ghinfo::CONSOLES.iter().find(|(id, ..)| *id == console).map(|(_, name, _)| *name);
-    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name, "label": label(console) })).collect()
+    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name })).collect()
 }
 
 /// ~/Games/ROMs, made if it isn't there: a ROM folder the Flatpak reads directly (its sandbox

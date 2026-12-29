@@ -36,44 +36,9 @@ fn folders_for(kind: &str) -> &'static [&'static str] {
     }
 }
 
-/// LaunchBox's console names for the store's console keys, so a game on its own console comes
-/// first. The same names the website's LaunchBox source uses.
+/// LaunchBox's names for a console, so a game on its own console comes first.
 fn platforms_for(console: &str) -> &'static [&'static str] {
-    match console {
-        "n64" => &["Nintendo 64"],
-        "x360" => &["Microsoft Xbox 360"],
-        "xbox" => &["Microsoft Xbox"],
-        "xseries" => &["Microsoft Xbox Series X/S"],
-        "ps1" => &["Sony Playstation"],
-        "ps2" => &["Sony Playstation 2"],
-        "ps3" => &["Sony Playstation 3"],
-        "ps4" => &["Sony Playstation 4"],
-        "ps5" => &["Sony Playstation 5"],
-        "gc" => &["Nintendo GameCube"],
-        "wii" => &["Nintendo Wii"],
-        "wiiu" => &["Nintendo Wii U"],
-        "snes" => &["Super Nintendo Entertainment System"],
-        "gba" => &["Nintendo Game Boy Advance"],
-        "gb" => &["Nintendo Game Boy"],
-        "gbc" => &["Nintendo Game Boy Color"],
-        "ds" => &["Nintendo DS"],
-        "3ds" => &["Nintendo 3DS"],
-        "dc" => &["Sega Dreamcast"],
-        "saturn" => &["Sega Saturn"],
-        "psp" => &["Sony PSP"],
-        "switch" => &["Nintendo Switch"],
-        "switch2" => &["Nintendo Switch 2"],
-        "nes" => &["Nintendo Entertainment System", "Nintendo Famicom Disk System"],
-        "vb" => &["Nintendo Virtual Boy"],
-        "genesis" => &["Sega Genesis", "Sega CD"],
-        "s32x" => &["Sega 32X", "Sega CD 32X"],
-        "gg" => &["Sega Game Gear"],
-        "arcade" => &["Arcade"],
-        "cdi" => &["Philips CD-i"],
-        "amiga" => &["Commodore Amiga", "Commodore Amiga CD32"],
-        "pc" => &["Windows", "MS-DOS"],
-        _ => &[],
-    }
+    crate::consoles::console(console).map_or(&[], |c| c.launchbox)
 }
 
 /// One game from the player's LaunchBox.
@@ -516,6 +481,13 @@ mod tests {
         ];
         let hits = find(&all, "star fox", "n64");
         assert_eq!(hits[0].title, "Star Fox 64");
+    }
+
+    #[test]
+    fn search_puts_a_vita_game_first_for_a_vita_recomp() {
+        let on = |platform: &str| LbGame { title: "Harbor Racer".into(), platform: platform.into(), ..Default::default() };
+        let hits = find(&[on("Sony PSP"), on("Sony Playstation Vita")], "harbor racer", "vita");
+        assert_eq!(hits[0].platform, "Sony Playstation Vita");
     }
 
     #[test]

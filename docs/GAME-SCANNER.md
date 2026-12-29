@@ -111,7 +111,7 @@ next to its game isn't taken for one.
 Players see these names in Settings → Games and folders, from the info button next to **Look
 again** (Console Folder Names). That window reads them from `FOLDER_WORDS`, `CART_FOLDER_WORDS` and `SWITCH_FOLDERS`
 in `roms.rs`, so a name added there shows up by itself. **Create Console Folders** makes a folder
-for each console with the names ES-DE and EmuDeck use (`CONSOLE_FOLDERS`): `psx`, `ps2`, `ps3`,
+for each console with the names ES-DE and EmuDeck use (`folder` in `consoles.rs`): `psx`, `ps2`, `ps3`,
 `psp`, `gc`, `wii`, `wiiu`, `xbox`, `xbox360`, `saturn`, `dreamcast` and `arcade` are names the
 scanner reads; the cartridge consoles' folders (`atari2600`, `snes`, `n64`, `gba`…) help sort,
 and the `atari2600` folder also identifies otherwise ambiguous `.bin` and `.rom` files, and the

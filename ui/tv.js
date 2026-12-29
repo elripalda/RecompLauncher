@@ -4186,7 +4186,7 @@
     const edLine = consoleLine(a, 'tv-con', '', { page: true, tv: true });
     if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-consoles">${edLine}</span>`;
     const conName = consoleHTML(a, consolesOf(a));
-    return conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[oneConsole(a)] || CONSOLE_COLORS.other}">${conName}</span>` : '';
+    return conName ? `<span class="k k1" style="--c:${consoleColor(oneConsole(a))}">${conName}</span>` : '';
   }
   // A game in several editions opens no list over the covers next to it: while it has focus, the
   // bottom bar's free end names its editions (games.js editionBar). Gone again on the next game.

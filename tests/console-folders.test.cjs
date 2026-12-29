@@ -65,10 +65,9 @@ test('the names window says which two consoles "playstation" fits', async () => 
   assert.match(c.shown, /<b>PlayStation or PlayStation 2<\/b> <span class="muted">playstation<\/span>/);
 });
 
-test('the names window names consoles by the core when the catalog isn\'t loaded', async () => {
-  const c = ctx(() => [{ console: 'x360', name: 'xbox 360', label: 'Xbox 360' }, { console: 'arcade', name: 'mame', label: null }]);
+test('the names window names an arcade folder\'s console', async () => {
+  const c = ctx(() => [{ console: 'arcade', name: 'mame' }]);
   await c.consoleFolderNames();
-  assert.match(c.shown, /<b>Xbox 360<\/b> <span class="muted">xbox 360<\/span>/);
   assert.match(c.shown, /<b>Arcade<\/b> <span class="muted">mame<\/span>/);
 });
 

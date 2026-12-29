@@ -7,12 +7,12 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 
 // The console picker of Add a Recomp (Check the Details), run as it is: a console the core worked
 // out from the project is only kept when the picker has it.
-const start = app.indexOf('const MORE_CONSOLES = '), end = app.indexOf('// A list under a text field', start);
-assert.ok(start >= 0 && end > start);
+const cut = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
+const code = cut('const CONSOLES = ', '// The catalog\'s consoles A to Z') + cut('function consoleList(', '// A list under a text field');
 
 function picked(origin, origins = []) {
   const ctx = vm.createContext({ S: { cat: { origins } }, esc: String, t: (s) => s });
-  const html = vm.runInContext(`${app.slice(start, end)}; consoleOptions(${JSON.stringify(origin)})`, ctx);
+  const html = vm.runInContext(`${code}; consoleOptions(${JSON.stringify(origin)})`, ctx);
   const on = html.match(/<option value="([^"]*)" selected>([^<]*)</);
   return on && { id: on[1], name: on[2] };
 }
@@ -29,4 +29,14 @@ test('a Nintendo DS project has its console picked, with the catalog and without
 
 test('no console is picked when none was worked out', () => {
   assert.equal(picked(''), null);
+});
+
+test('a Game Boy Color or Virtual Boy project has its console picked without the catalog', () => {
+  assert.deepEqual(picked('gbc'), { id: 'gbc', name: 'Game Boy Color' });
+  assert.deepEqual(picked('vb'), { id: 'vb', name: 'Virtual Boy' });
+});
+
+test('a console the catalog doesn\'t have goes by the launcher\'s name', () => {
+  const ctx = vm.createContext({ S: { cat: { origins: [{ id: 'gg', name: 'Game Gear' }] } } });
+  assert.equal(vm.runInContext(`${code}; originName('sms')`, ctx), 'Master System');
 });

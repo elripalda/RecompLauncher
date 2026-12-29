@@ -38,7 +38,7 @@ function load(ui = {}, added = {}) {
   });
   c.window = c;
   const consts = ['GENRES', 'fold', 'sfold', 'originName', 'tagsOf'].map((n) => line(app, n));
-  vm.runInContext([...consts, block(app, 'sMatch'), 'window.sMatch = sMatch;', NAMES].join('\n'), c);
+  vm.runInContext([app.slice(app.indexOf('const CONSOLES = '), app.indexOf('const consoleColor = ')), ...consts, block(app, 'sMatch'), 'window.sMatch = sMatch;', NAMES].join('\n'), c);
   vm.runInContext(read('games.js'), c);
   vm.runInContext([block(app, 'sortLib'), block(app, 'libList'), block(app, 'discoverList'), block(tv, 'discoverFound'), block(tv, 'pageDiscover'), block(phone, 'searchResults'), block(phone, 'bpPool')].join('\n'), c);
   // As every list gets them: under the names and pictures the player's settings show.

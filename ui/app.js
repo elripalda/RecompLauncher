@@ -116,18 +116,59 @@ const date = (s) => {
 };
 const catIcon = (k) => (GENRES[k] ? `<i class="cat-ico" style="--m:url(img/cat/${k}.png)" aria-hidden="true"></i>` : '');
 const osIcon = (k) => `<i class="os-ico" style="--m:url(img/${k}.svg)" title="${OS_NAME[k] || k}" aria-hidden="true"></i>`;
-const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || id || '';
+// Every console by the catalog's id: its name, and its colour (the website's) for its dot in lists.
+// The core keeps the rest (consoles.rs), and a test there holds the two to the same consoles.
+const CONSOLES = {
+  n64: ['Nintendo 64', '#e2453c'],
+  x360: ['Xbox 360', '#5dc21e'],
+  xbox: ['Xbox', '#2fa84f'],
+  xseries: ['Xbox Series X|S', '#107c10'],
+  xone: ['Xbox One', '#0b8f52'],
+  ps1: ['PlayStation', '#9aa4b2'],
+  ps2: ['PlayStation 2', '#3d7dd8'],
+  ps3: ['PlayStation 3', '#7b8794'],
+  ps4: ['PlayStation 4', '#2f6fe0'],
+  ps5: ['PlayStation 5', '#e8edf3'],
+  psp: ['PSP', '#5b6b8c'],
+  vita: ['PS Vita', '#5c8de6'],
+  gc: ['GameCube', '#8a6cf0'],
+  wii: ['Wii', '#4fc3f7'],
+  wiiu: ['Wii U', '#00a2c7'],
+  switch: ['Nintendo Switch', '#e60012'],
+  switch2: ['Nintendo Switch 2', '#ff3b47'],
+  '3ds': ['Nintendo 3DS', '#d6262d'],
+  ds: ['Nintendo DS', '#aab4c2'],
+  vb: ['Virtual Boy', '#c4121b'],
+  gba: ['Game Boy Advance', '#6c63ff'],
+  gbc: ['Game Boy Color', '#f2c12e'],
+  gb: ['Game Boy', '#9bbc0f'],
+  snes: ['Super Nintendo', '#b38cf2'],
+  nes: ['NES', '#c8102e'],
+  genesis: ['Genesis', '#1f6fd1'],
+  s32x: ['32X', '#d4a017'],
+  gg: ['Game Gear', '#3b82c4'],
+  sms: ['Master System'],
+  saturn: ['Saturn', '#4f7cff'],
+  dc: ['Dreamcast', '#ff8a3d'],
+  pce: ['TurboGrafx-16', '#c25bd6'],
+  atari2600: ['Atari 2600', '#d36b2c'],
+  amiga: ['Amiga', '#e5762b'],
+  cdi: ['CD-i', '#2bb3a3'],
+  arcade: ['Arcade', '#ff5fa2'],
+  mobile: ['Mobile', '#7dd3a8'],
+  pc: ['PC'],
+  other: ['Other', '#a7b3c4'],
+};
+const consoleColor = (id) => (CONSOLES[id] || [])[1] || CONSOLES.other[1];
+// A console's name: the catalog's, else (offline, or before it comes) the launcher's own.
+const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || (CONSOLES[id] || [])[0] || id || '';
 // The catalog's consoles A to Z for the pickers: the catalog keeps its own order, which reads as random.
 const originsAZ = () => [...((S.cat && S.cat.origins) || [])].sort((x, y) => x.name.localeCompare(y.name));
-// Each console's own colour (the website's), for its dot in lists.
-const CONSOLE_COLORS = { n64: '#e2453c', x360: '#5dc21e', xbox: '#2fa84f', xseries: '#107c10', xone: '#0b8f52', vita: '#5c8de6', pce: '#c25bd6', mobile: '#7dd3a8', ps1: '#9aa4b2', ps2: '#3d7dd8', ps3: '#7b8794', ps4: '#2f6fe0', gc: '#8a6cf0',
-  wii: '#4fc3f7', wiiu: '#00a2c7', snes: '#b38cf2', gba: '#6c63ff', gb: '#9bbc0f', ds: '#aab4c2', dc: '#ff8a3d', saturn: '#4f7cff', psp: '#5b6b8c', switch: '#e60012', switch2: '#ff3b47',
-  nes: '#c8102e', gbc: '#f2c12e', '3ds': '#d6262d', vb: '#c4121b', atari2600: '#d36b2c', ps5: '#e8edf3', genesis: '#1f6fd1', s32x: '#d4a017', gg: '#3b82c4', arcade: '#ff5fa2', cdi: '#2bb3a3', amiga: '#e5762b', other: '#a7b3c4' };
 // An icon for a list's choice (drops.js asks for it by the option's data-ico): "c:ps2" a console's
 // dot, "os:linux" a system's icon.
 window.dropIcon = (k) => {
   const [kind, v] = String(k || '').split(':');
-  if (kind === 'c') return `<span class="c-dot" style="--c:${CONSOLE_COLORS[v] || CONSOLE_COLORS.other}"></span>`;
+  if (kind === 'c') return `<span class="c-dot" style="--c:${consoleColor(v)}"></span>`;
   if (kind === 'os' && ['windows', 'linux', 'macos', 'android'].includes(v)) return osIcon(v);
   return '';
 };
@@ -594,11 +635,10 @@ async function makeConsoleFolders() {
 // what this shows is what it follows.
 async function consoleFolderNames() {
   const list = (await invoke('console_folder_names').catch(fail)) || [];
-  const byConsole = new Map(), names = {};
-  for (const f of list) { byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]); names[f.console] = f.label; }
-  // "playstation" is the one name that fits two consoles. The catalog's names first, as everywhere
-  // else; the core's when it isn't loaded (offline, or before it comes).
-  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c) !== c ? originName(c) : names[c] || c);
+  const byConsole = new Map();
+  for (const f of list) byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]);
+  // "playstation" is the one name that fits two consoles.
+  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c));
   const rows = [...byConsole].map(([c, names]) => `<li><b>${esc(label(c))}</b> <span class="muted">${esc(names.join(', '))}</span></li>`).join('');
   const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2), for arcade sets, and for an Atari 2600 .bin or .rom and a Genesis / Mega Drive .bin. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
   const carts = t('Other cartridge games are known by their file type, so their folders can have any name.');
@@ -11779,12 +11819,11 @@ function githubModal() {
   f.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-x="yes"]', m).click(); });
 }
 
-// Consoles to pick from: the catalog's, then the usual ones.
-const MORE_CONSOLES = [['n64', 'Nintendo 64'], ['x360', 'Xbox 360'], ['xbox', 'Xbox'], ['xseries', 'Xbox Series X|S'], ['xone', 'Xbox One'], ['ps1', 'PlayStation'], ['ps2', 'PlayStation 2'], ['ps3', 'PlayStation 3'], ['ps4', 'PlayStation 4'], ['ps5', 'PlayStation 5'], ['psp', 'PSP'], ['vita', 'PS Vita'], ['gc', 'GameCube'], ['wii', 'Wii'], ['wiiu', 'Wii U'], ['switch2', 'Nintendo Switch 2'], ['switch', 'Nintendo Switch'], ['3ds', 'Nintendo 3DS'], ['ds', 'Nintendo DS'], ['gba', 'Game Boy Advance'], ['gb', 'Game Boy'], ['snes', 'Super Nintendo'], ['nes', 'NES'], ['genesis', 'Sega Genesis'], ['saturn', 'Sega Saturn'], ['dc', 'Dreamcast'], ['pce', 'TurboGrafx-16'], ['mobile', 'Mobile'], ['pc', 'PC']];
+// Consoles to pick from: the catalog's, then the ones it doesn't have.
 function consoleList() {
   const seen = new Set(), out = [];
   for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, o.name]); }
-  for (const [id, n] of MORE_CONSOLES) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, n]); }
+  for (const [id, [n]] of Object.entries(CONSOLES)) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, n]); }
   return out.sort((a, b) => a[1].localeCompare(b[1]));
 }
 function consoleOptions(cur) {
