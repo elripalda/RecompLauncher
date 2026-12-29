@@ -7029,6 +7029,7 @@ const SET_ICONS = {
   pads: '<path d="M7 9h10a4 4 0 0 1 3.9 4.9l-.8 3.4a2 2 0 0 1-3.5.8L15 16H9l-1.6 2.1a2 2 0 0 1-3.5-.8l-.8-3.4A4 4 0 0 1 7 9z"/><path d="M8.5 11.5v3M7 13h3"/>',
   pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   dev: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
+  support: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
   about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
   changelog: '<path d="M6 3h8.5L19 7.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 16.5h7"/>',
   plugins: '<path d="M10 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H19v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H6a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H5V7a1 1 0 0 1 1-1h4z"/>',
@@ -7085,7 +7086,7 @@ async function saveProxy(mode) {
     if (S.view === 'settings') setSection('network', false);
   } catch (e) { fail(e); }
 }
-const SET_SECTIONS = [['general', N_('General')], ['report', N_('Report a Problem')], ['beta', N_('Beta')], ['account', N_('Account')], ['reviews', N_('Reviews')], ['library', N_('Games and folders')], ['bring', N_('Bring Your Games')], ['updates', N_('Updates and downloads')], ['network', N_('Networking')], ['playing', N_('While Playing')], ['look', N_('Appearance')], ['bigpicture', N_('Big Picture mode')], ['plugins', N_('Plugins')], ['pads', N_('Controllers')], ['pc', N_('Your PC')], ['dev', N_('Developers')], ['changelog', N_('Changelog')], ['about', N_('About')]];
+const SET_SECTIONS = [['general', N_('General')], ['report', N_('Report a Problem')], ['beta', N_('Beta')], ['account', N_('Account')], ['reviews', N_('Reviews')], ['library', N_('Games and folders')], ['bring', N_('Bring Your Games')], ['updates', N_('Updates and downloads')], ['network', N_('Networking')], ['playing', N_('While Playing')], ['look', N_('Appearance')], ['bigpicture', N_('Big Picture mode')], ['plugins', N_('Plugins')], ['pads', N_('Controllers')], ['pc', N_('Your PC')], ['dev', N_('Developers')], ['changelog', N_('Changelog')], ['support', N_('Support Us')], ['about', N_('About')]];
 // Microsoft's Visual C++ runtime, installed by the launcher (its installer's own small window
 // shows the progress, and Windows may ask for permission).
 let vcBusy = false;
@@ -7349,11 +7350,13 @@ function pageSettings() {
         + group(t('The developer guide'), row(t('Works with RecompLauncher'), t('How to write recomplauncher.json: Easy Setup from the player\'s disc, your settings in the launcher, and your own setup step.'), `<button type="button" class="btn" data-act="url" data-url="https://recompstore.com/hub?tab=docs">${esc(t('Open the guide'))}</button>`));
       break;
     }
+    case 'support':
+      body = supportSettings(group, row, sw);
+      break;
     default:
       body = group(t('About'), `<p style="margin:0 0 8px">RecompLauncher ${esc(verName(S.version))} · ${OS_NAME[S.os]} ${esc(S.arch)}</p>
         <p class="muted" style="margin:0">${esc(t('RecompLauncher has no game files and never downloads any. Every recomp comes from its developer\'s own GitHub, and you set it up with your own copy of the game.'))}</p>`, `<button type="button" class="btn sm" data-act="about">${esc(t('More about it'))}</button>`)
         + starBanner()
-        + group(t('Support'), row(t('Support RecompLauncher'), t('Help keep it running and growing'), `<button type="button" class="btn" data-act="url" data-url="${SUPPORT}">${HEART}${esc(t('Support Us'))}</button>`))
         // Making achievements is on the website; the launcher only has the way there.
         + group(t('Community'), (discordUrl() ? row(t('Discord'), t('News, help with a game, and a place to send your logs.'), `<button type="button" class="btn" data-act="url" data-url="${esc(discordUrl())}">${DISCORD}${esc(t('Join the Discord'))}</button>`) : '')
           + row(t('Make Achievements'), t('Pick a game, team up with other makers and build its achievements together.'), `<button type="button" class="btn" data-act="url" data-url="${SITE}/achievements/make">${esc(t('On recomplauncher.com'))}</button>`))
@@ -7505,7 +7508,7 @@ function render(keepScroll) {
   // A plugin's page keeps running while the rest of the window is redrawn.
   if (v.startsWith('plug:') && !S.anim && main.dataset.v === v) { renderSide(); paintIsland(); $('#offline').hidden = !offNow(); return; }
   if (keepScroll && v === 'game' && !S.anim && gp && gp.dataset.gp === S.arg) { refreshGame(); renderSide(); paintIsland(); $('#offline').hidden = !offNow(); fitTitles(main); return; }
-  const html = v === 'discover' ? pageDiscover() : v === 'library' ? pageLibrary() : v === 'achievements' ? pageAchievements() : v === 'player' && window.playerPage ? window.playerPage(S.arg) : v === 'game' ? pageGame(S.arg) : v === 'downloads' ? pageDownloads() : v === 'settings' ? pageSettings() : v === 'shots' ? pageShots() : v === 'soon' ? pageSoon() : v === 'saves' && window.pageSaves ? window.pageSaves() : v.startsWith('plug:') && window.pagePlugin ? window.pagePlugin(v.slice(5)) : pageHome();
+  const html = v === 'discover' ? pageDiscover() : v === 'library' ? pageLibrary() : v === 'achievements' ? pageAchievements() : v === 'player' && window.playerPage ? window.playerPage(S.arg) : v === 'game' ? pageGame(S.arg) : v === 'downloads' ? pageDownloads() : v === 'settings' ? pageSettings() : v === 'shots' ? pageShots() : v === 'soon' ? pageSoon() : v === 'saves' && window.pageSaves ? window.pageSaves() : v === 'support' ? pageSupport() : v.startsWith('plug:') && window.pagePlugin ? window.pagePlugin(v.slice(5)) : pageHome();
   // Going to a page draws it fresh, with its entrance. Anything else (the same page with new
   // data) is patched in place, so nothing on screen flickers.
   // Redrawing the same page: whatever was at the top of the view stays there, even when something
@@ -7607,6 +7610,7 @@ function renderSide() {
   paintMacZoom();
   document.body.classList.toggle('nonames', !!ui.hide_names);
   document.body.classList.toggle('no-tv-btn', !!ui.hide_tv_btn);
+  document.body.classList.toggle('no-support-btn', !!ui.hide_support);
   { const wm = $('#brand .wm'); const want = ui.theme === 'light' ? 'img/wordmark-dark.svg' : 'img/wordmark.svg'; if (wm && wm.getAttribute('src') !== want) wm.setAttribute('src', want); }
   const auto = innerWidth < 1180;
   $('#side').classList.toggle('auto', auto);
@@ -7922,6 +7926,7 @@ function toggleSide() {
 function go(view, arg, fromEl) {
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
+  if (view === 'support' || (view === 'settings' && S.setTab === 'support')) supportOpen();
   if (view === 'home') homeMaybe();
   if (view === 'game') retryReviews(arg);
   if (view === 'saves' && window.loadSavesAll) window.loadSavesAll();
@@ -8458,6 +8463,7 @@ function setSection(k, fade = true) {
   // Your Reviews opened again: what's new is worked out afresh, and it shows the first ones only.
   if (k !== S.setTab) S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null;
   S.setTab = k;
+  if (k === 'support') supportOpen();
   const ob = $('#main .set-body');
   if (!ob) return render(true);
   const tmp = document.createElement('div');
@@ -9319,6 +9325,13 @@ async function resetPlaytime(id) {
 }
 window.resetPlaytime = resetPlaytime;
 window.hasOwnPlaytime = hasOwnPlaytime;
+// What's said instead of offering a copy of the saves: what happens to them, then the way out.
+const savesNotKept = () => [t('No copy of its saves can be kept, so any saves in its folder are deleted with it.'), t('The launcher doesn\'t know where this game saves. Open its Saves tab and press Pick a Folder.')];
+// Whether a copy of a game's saves can be made before its folder goes. When the core can't say,
+// it's asked for: the core keeps the folder if the copy can't be made.
+async function keepsSaves(id) {
+  try { return (await invoke('uninstall_keeps_saves', { id })) !== false; } catch (e) { return true; }
+}
 function confirmUninstall(id) {
   id = parentId(id);
   const g = S.library[id];
@@ -9332,13 +9345,28 @@ function confirmUninstall(id) {
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
     ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
-    ${ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del" checked></label><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
+    ${ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del" checked></label><div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
   $('[data-x="no"]', s).focus();
   // A copy of the saves is made only when the folder goes: with it kept, the tick means nothing.
   const delBox = $('#u-del', s), keepBox = $('#u-keep', s);
   if (delBox && keepBox) delBox.addEventListener('change', () => { keepBox.disabled = !delBox.checked; });
+  // No copy can be made when nobody has said where it saves: the tick makes way for a warning,
+  // before Uninstall can be pressed.
+  if (delBox) {
+    const yes = $('[data-x="yes"]', s), saves = $('#u-saves', s);
+    yes.disabled = true;
+    keepsSaves(id).then((can) => {
+      yes.disabled = false;
+      if (can) return;
+      const [lost, how] = savesNotKept();
+      saves.innerHTML = `<p class="u-lost" role="status"><b>${esc(lost)}</b> ${esc(how)}</p>`;
+      const show = () => { saves.hidden = !delBox.checked; };
+      delBox.addEventListener('change', show);
+      show();
+    });
+  }
   s.addEventListener('click', async (e) => {
     const x = e.target.closest('[data-x]');
     if (e.target === s || (x && x.dataset.x === 'no')) return s.remove();
@@ -9545,7 +9573,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
   }
   // Another version of this game is installed: switch to this one completely, or keep both. Asked
   // once, before where it goes, for a chosen release too. An update (it's installed) never asks.
-  if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id))) return;
+  if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id, null, tag))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
   const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
   // An update of a recomp with several games: all of them get it.
@@ -10660,18 +10688,18 @@ function aboutModal() {
     ${discordUrl() ? `<div class="acts grid2"><button type="button" class="btn" data-x="site">recomplauncher.com</button><button type="button" class="btn dc-btn" data-x="discord" aria-label="Discord" title="Discord">${DISCORD}</button>
       <button type="button" class="btn" data-x="me">${esc(t('Made by Ripalda'))}</button><button type="button" class="btn" data-x="update">${esc(t('Check for updates'))}</button>
       <button type="button" class="btn span2" data-x="support">${HEART}${esc(t('Support Us'))}</button><button type="button" class="btn main span2" data-x="no">${esc(t('Close'))}</button></div>` : `<div class="acts grid2"><button type="button" class="btn" data-x="site">recomplauncher.com</button><button type="button" class="btn" data-x="me">${esc(t('Made by Ripalda'))}</button>
-      <button type="button" class="btn span2" data-x="support">${HEART}${esc(t('Support Us'))}</button><button type="button" class="btn" data-x="update">${esc(t('Check for updates'))}</button><button type="button" class="btn main" data-x="no">${esc(t('Close'))}</button></div>`}</div>`, async (x) => {
+      <button type="button" class="btn span2" data-x="support">${HEART}${esc(t('Support Us'))}</button><button type="button" class="btn" data-x="update">${esc(t('Check for updates'))}</button><button type="button" class="btn main" data-x="no">${esc(t('Close'))}</button></div>`}</div>`, async (x, close) => {
     if (x.dataset.x === 'discord') invoke('open_url', { url: discordUrl() }).catch(fail);
     if (x.dataset.x === 'site') invoke('open_url', { url: 'https://recomplauncher.com' }).catch(fail);
     if (x.dataset.x === 'me') invoke('open_url', { url: 'https://www.elripalda.com' }).catch(fail);
-    if (x.dataset.x === 'support') invoke('open_url', { url: SUPPORT }).catch(fail);
+    if (x.dataset.x === 'support') { close(); go('support'); }
     if (x.dataset.x === 'update') checkLauncher(x);
   }, t('About RecompLauncher'));
   // Ultra supporters from the website's Thank You wall; the box stays hidden while there are none.
-  invoke('ultra_supporters').then((names) => {
-    const box = document.querySelector('.about-thanks');
-    if (!box || !Array.isArray(names) || !names.length) return;
-    box.innerHTML = `<h3>${esc(t('Thank You, Ultra Supporters'))}</h3><p>${names.map((n) => `<span>${esc(n)}</span>`).join('')}</p>`;
+  invoke('supporters').then((wall) => {
+    const box = document.querySelector('.about-thanks'), ultra = wall.tiers.ultra || [];
+    if (!box || !ultra.length) return;
+    box.innerHTML = `<h3>${esc(t('Thank You, Ultra Supporters'))}</h3><p>${ultra.map((p) => `<span>${esc(p.name)}</span>`).join('')}</p>`;
     box.hidden = false;
   }).catch(() => {});
 }
@@ -12495,6 +12523,9 @@ async function act(el, e) {
     case 'copies': return copiesModal(id);
     case 'tv': return window.enterTV && window.enterTV();
     case 'star': return starModal();
+    case 'spt-player': return openPlayer(id);
+    case 'spt-custom': return openCustomize();
+    case 'spt-again': return supportAgain();
     case 'star-hide': return starHide();
     case 'vcredist': return installVcredist();
     case 'report': S.reportGame = id; return setSection('report');
@@ -12566,7 +12597,7 @@ document.addEventListener('click', (e) => {
   const link = e.target.closest('[data-url]:not([data-act])');
   if (link) { e.preventDefault(); invoke('open_url', { url: link.dataset.url }).catch(fail); return; }
   const g = e.target.closest('[data-go]');
-  if (g) { e.preventDefault(); if (['home', 'discover', 'soon', 'library', 'achievements', 'downloads', 'shots', 'saves', 'settings'].includes(g.dataset.go) || g.dataset.go.startsWith('plug:')) { if (g.closest('.side')) { if (g.dataset.go === 'discover') S.find.genre = ''; if (g.dataset.go === 'shots') S.shotsGame = ''; } go(g.dataset.go); } return; }
+  if (g) { e.preventDefault(); if (['home', 'discover', 'soon', 'library', 'achievements', 'downloads', 'shots', 'saves', 'support', 'settings'].includes(g.dataset.go) || g.dataset.go.startsWith('plug:')) { if (g.closest('.side')) { if (g.dataset.go === 'discover') S.find.genre = ''; if (g.dataset.go === 'shots') S.shotsGame = ''; } go(g.dataset.go); } return; }
   const a = e.target.closest('[data-act]');
   if (a && a.tagName !== 'SELECT') { if (a.closest('.menu')) closeMenu(); act(a, e); }
 });
@@ -13208,7 +13239,12 @@ function afterStop(p) {
   // 0xC000013A: its console window was closed, which is how some games are quit.
   if (p.code != null && p.code !== 0 && p.code !== -1073741510 && p.code !== 3221225786) return crashModal(p);
   // A game that closed normally: a good moment to ask, once, how the launcher's going.
-  setTimeout(() => enjoyAsk('played'), 2500);
+  // Once that's been asked, a long session may bring up Support Us instead (support.js), but never
+  // both in one run of the launcher.
+  setTimeout(() => {
+    if (enjoyDue()) return enjoyAsk('played');
+    if (!ENJOY.asked) supportPrompt(p.id, p.secs).then((shown) => { if (shown) ENJOY.asked = true; });
+  }, 2500);
 }
 
 // ---------- how are you enjoying it (asked once) ----------
