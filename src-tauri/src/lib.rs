@@ -9598,7 +9598,58 @@ fn troubleshoot(st: State<'_, App>, id: String, code: Option<i64>) -> Res<Vec<Ch
     troubleshoot_game(&st, id, code)
 }
 
+/// What Troubleshoot says about the player's copy and the game's setup. Whether it's set up is
+/// `status`, the answer Play and the game's page give; a copy that's there is looked into as well.
+fn setup_checks(p: &profile::Profile, g: &Installed, status: &setup_state::Status) -> Vec<Check> {
+    let mut out = vec![];
+    let need = p.main_copy();
+    let picked = p.main_input().and_then(|m| g.setup_inputs.get(&m.id));
+    let here = picked.filter(|c| c.exists());
+    if let (Some(need), Some(c)) = (&need, here) {
+        out.push(copy_in_place_check(need, c, &g.path));
+    }
+    let in_place = picked.is_none() && p.already_in_place(&g.path).is_some();
+    if in_place {
+        out.push(check("ok", "The game's files are in its folder", "", ""));
+    }
+    let not_yet = |why: &str| check("bad", "Not set up yet", why, "setup");
+    let asks = match (status.reason, status.detail.as_str()) {
+        ("built", _) => check("ok", "Set up", "Your copy isn't here anymore. {name} doesn't need it: it's already built.", "").with("name", &g.name),
+        ("copy", _) if here.is_some() => return out,
+        ("copy", label) => match picked {
+            Some(c) => check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy"),
+            // A game its setup builds from the copy: nothing to start until that's done.
+            None if p.prepare.is_some() => check("bad", "It hasn't been built from your copy yet", "Press Play and pick your copy. The launcher builds the game from it before it starts.", "copy"),
+            None => check("bad", "Your copy of the game isn't set yet", label, "copy"),
+        },
+        ("files", "") => not_yet("Finish choosing this game's files in Easy Setup."),
+        ("files", label) => not_yet(label),
+        ("rebuild", "cut") => not_yet("Its last build didn't finish. Set it up again before you play."),
+        ("rebuild", "kept") => not_yet("Your copy isn't needed: it's built again from what it kept last time."),
+        // Its copy is there, or the reason would be "copy".
+        ("rebuild", _) => not_yet("It's built again from your copy."),
+        ("build_missing", folder) => check("bad", "The game built from your copy isn't there anymore", folder, "copy"),
+        _ => return out,
+    };
+    out.push(asks);
+    out
+}
+
+/// The player's copy, which is where they picked it: whether it's one the game reads.
+fn copy_in_place_check(need: &profile::GameCopy, copy: &Path, install: &Path) -> Check {
+    match copy_ok(need, copy, install, false) {
+        Ok(()) if profile::odd_snes_size(copy) => check("warn", "Your copy of the game may be incomplete", "Its size isn't one a full dump of the cartridge has. If the game won't start, try another copy of your own cartridge.", "copy"),
+        Ok(()) if need.checks_copy(copy) => check("ok", "Your copy of the game checks out", copy.display().to_string(), ""),
+        // Nothing in it is checked: it's there, and that's all the launcher can say.
+        Ok(()) => check("info", "Your copy of the game is there", "The launcher can't check what's in it for this game. If the game says files are missing, pick the folder or file that holds the whole game.", "copy"),
+        Err(why) => check("bad", "Your copy of the game isn't the one it reads", why, "copy"),
+    }
+}
+
 fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>> {
+    // One game of several: its own files and its own setup, in the recomp's folder.
+    let pick = game_of(st, &id);
+    let id = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or(id);
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let mut out: Vec<Check> = vec![];
     // Its folder.
@@ -9618,7 +9669,15 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         }
     }
     // The program it starts.
-    let prof = profile_of(&st, &id, &g);
+    let prof = profile_of(&st, &id, &g).map(|mut p| {
+        if let Some(pk) = &pick {
+            games::scope(&mut p, &pk.game, &pk.all);
+        }
+        p
+    });
+    let sub = pick.as_ref().map(|pk| pk.game.id.as_str());
+    // As Play asks it: only a game that takes files has a setup to be done with.
+    let status = prof.as_ref().filter(|p| !p.inputs.is_empty()).map(|p| easy_status(st, &id, &g, p, sub));
     let Some(exe) = started_exe(&st, &id, &g) else {
         out.push(check("bad", "The program it starts isn't there", "Antivirus may have taken it out, or the download was cut short.", "setexe"));
         return Ok(out);
@@ -9713,26 +9772,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     if pc.vulkan == Some(false) {
         out.push(check("warn", "Your graphics driver doesn't have Vulkan", "Many recomps draw with Vulkan. Updating the graphics driver adds it.", "driver"));
     }
-    // The player's copy of the game.
-    if let Some((need, main)) = prof.as_ref().and_then(|p| Some((p.main_copy()?, p.main_input()?.id.clone()))) {
-        match g.setup_inputs.get(&main) {
-            Some(c) if !c.exists() => out.push(check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy")),
-            Some(c) => match copy_ok(&need, c, &g.path, false) {
-                Ok(()) if profile::odd_snes_size(c) => out.push(check("warn", "Your copy of the game may be incomplete", "Its size isn't one a full dump of the cartridge has. If the game won't start, try another copy of your own cartridge.", "copy")),
-                Ok(()) if need.checks_copy(c) => out.push(check("ok", "Your copy of the game checks out", c.display().to_string(), "")),
-                // Nothing in it is checked: it's there, and that's all the launcher can say.
-                Ok(()) => out.push(check("info", "Your copy of the game is there", "The launcher can't check what's in it for this game. If the game says files are missing, pick the folder or file that holds the whole game.", "copy")),
-                Err(why) => out.push(check("bad", "Your copy of the game isn't the one it reads", why, "copy")),
-            },
-            None if prof.as_ref().map(|p| p.already_in_place(&g.path).is_some()).unwrap_or(false) => out.push(check("ok", "The game's files are in its folder", "", "")),
-            // A game its setup builds from the copy: nothing to start until that's done.
-            None if prof.as_ref().map(|p| p.prepare.is_some()).unwrap_or(false) => out.push(check("bad", "It hasn't been built from your copy yet", "Press Play and pick your copy. The launcher builds the game from it before it starts.", "copy")),
-            None => out.push(check("bad", "Your copy of the game isn't set yet", need.label.clone(), "copy")),
-        }
-    }
-    // Built, but not where it starts from anymore.
-    if let (Some(gone), Some(_)) = (prof.as_ref().and_then(|p| p.built_folder_missing(&g.path)), prof.as_ref().and_then(|p| p.main_input()).and_then(|m| g.setup_inputs.get(&m.id))) {
-        out.push(check("bad", "The game built from your copy isn't there anymore", gone.display().to_string(), "copy"));
+    if let (Some(p), Some(status)) = (&prof, &status) {
+        out.extend(setup_checks(p, &g, status));
     }
     // Already open.
     if already_open(&exe) {
@@ -19044,6 +19085,74 @@ mod tests {
         assert_eq!(own_road(&app, "g", &g), Some(Some(d.join("game/mine.exe"))));
         assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/mine.exe")));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// What Check What's Wrong says that isn't fine or only information, for a game with this setup
+    /// file, a program and these files in its folder.
+    fn problems_of(tag: &str, id: &str, file: serde_json::Value, files: &[&str], change: impl Fn(&mut Installed)) -> Vec<&'static str> {
+        let d = std::env::temp_dir().join(format!("rl-setup-checks-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let game = d.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("recomplauncher.json"), file.to_string()).unwrap();
+        for f in ["play.exe"].iter().chain(files) {
+            std::fs::create_dir_all(game.join(f).parent().unwrap()).unwrap();
+            std::fs::write(game.join(f), b"x").unwrap();
+        }
+        let mut g = Installed { id: "g".into(), name: "Game".into(), tag: "v1".into(), path: game, exe: Some(PathBuf::from("play.exe")), ..Default::default() };
+        change(&mut g);
+        let mut lib = Library::default();
+        lib.installed.insert("g".into(), g);
+        let checks = troubleshoot_game(&app_in(&d, lib), id.into(), None).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        const SETUP: [&str; 6] = ["Set up", "Not set up yet", "Your copy of the game isn't there anymore", "Your copy of the game isn't set yet", "It hasn't been built from your copy yet", "The game built from your copy isn't there anymore"];
+        checks.iter().map(|c| c.title).filter(|t| SETUP.contains(t)).collect()
+    }
+
+    fn built_from_a_copy() -> serde_json::Value {
+        serde_json::json!({ "format": 1, "start": { "program": ["play.exe"] }, "inputs": [{ "id": "rom", "label": "Your copy", "role": "game", "formats": [{ "type": "file" }] }],
+            "prepare": { "program": ["build.exe"], "args": ["{game}"], "done": ["{install}/data/main.bin"] } })
+    }
+
+    #[test]
+    fn check_whats_wrong_asks_for_the_copy_of_a_game_that_isnt_built() {
+        assert_eq!(problems_of("not-built", "g", built_from_a_copy(), &[], |_| {}), ["It hasn't been built from your copy yet"]);
+    }
+
+    #[test]
+    fn check_whats_wrong_asks_for_no_copy_once_the_game_is_built() {
+        let freed = |g: &mut Installed| g.set_up = "v1".into();
+        assert_eq!(problems_of("built", "g", built_from_a_copy(), &["data/main.bin"], freed), ["Set up"]);
+        let unplugged = |g: &mut Installed| {
+            g.set_up = "v1".into();
+            g.setup_inputs.insert("rom".into(), g.path.join("not-there.iso"));
+        };
+        assert_eq!(problems_of("unplugged", "g", built_from_a_copy(), &["data/main.bin"], unplugged), ["Set up"]);
+    }
+
+    #[test]
+    fn check_whats_wrong_asks_for_no_copy_with_easy_setup_skipped() {
+        let skipped = |g: &mut Installed| g.mode = library::SetupMode::Own;
+        assert_eq!(problems_of("skipped", "g", built_from_a_copy(), &[], skipped), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn check_whats_wrong_says_a_new_release_has_to_be_built_again() {
+        let updated = |g: &mut Installed| {
+            g.set_up = "v0".into();
+            g.setup_inputs.insert("rom".into(), g.path.join("mine.iso"));
+        };
+        assert_eq!(problems_of("updated", "g", built_from_a_copy(), &["data/main.bin", "mine.iso"], updated), ["Not set up yet"]);
+    }
+
+    #[test]
+    fn check_whats_wrong_looks_at_one_game_of_a_pack_by_its_own_files() {
+        let pack = serde_json::json!({ "format": 1, "start": { "program": ["play.exe"] },
+            "inputs": [{ "id": "one", "label": "Copy one", "role": "game", "formats": [{ "type": "file" }] }, { "id": "two", "label": "Copy two", "role": "game", "formats": [{ "type": "file" }] }],
+            "games": [{ "id": "a", "name": "A", "inputs": ["one"] }, { "id": "b", "name": "B", "inputs": ["two"] }] });
+        let second = |g: &mut Installed| { g.setup_inputs.insert("two".into(), g.path.join("two.iso")); };
+        assert_eq!(problems_of("pack-b", "g--b", pack.clone(), &["two.iso"], second), Vec::<&str>::new());
+        assert_eq!(problems_of("pack-a", "g--a", pack, &["two.iso"], second), ["Your copy of the game isn't set yet"]);
     }
 
     #[test]
