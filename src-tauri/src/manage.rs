@@ -400,13 +400,26 @@ pub fn lost_by_restore(zip_file: &Path, dir: &Path, is_kept: impl Fn(&Path) -> b
         if !file.is_file() || is_kept(&file) {
             continue;
         }
-        let mut old = vec![];
-        io::copy(&mut e, &mut old)?;
-        if fs::read(&file)? != old {
+        let same_size = fs::metadata(&file)?.len() == e.size();
+        if !same_size || !same_contents(&mut e, &mut fs::File::open(&file)?)? {
             return Ok(Some(file));
         }
     }
     Ok(None)
+}
+
+/// Read a piece at a time: a file a game keeps can be far bigger than a save.
+fn same_contents(a: &mut impl io::Read, b: &mut impl io::Read) -> io::Result<bool> {
+    let (mut from_a, mut from_b) = (vec![0u8; 64 * 1024], vec![0u8; 64 * 1024]);
+    loop {
+        let n = a.read(&mut from_a)?;
+        if n == 0 {
+            return Ok(b.read(&mut from_b)? == 0);
+        }
+        if b.read_exact(&mut from_b[..n]).is_err() || from_a[..n] != from_b[..n] {
+            return Ok(false);
+        }
+    }
 }
 
 /// Put a backup's files back into the game's folder, over what's there.

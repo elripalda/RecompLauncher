@@ -1833,7 +1833,7 @@ fn folder_free(st: &App, id: &str) -> Res<()> {
     Ok(())
 }
 
-fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
+pub(crate) fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
     folder_free(st, id)?;
     let install = crate::recomp_of(st, id);
     let mut starting = crate::STARTING.lock().unwrap();
