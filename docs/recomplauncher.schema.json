@@ -400,7 +400,7 @@
         "keeps_copy": {
           "type": "boolean",
           "default": false,
-          "description": "Your step keeps what it needs from the copy in your build folder (its folders.game: of a list, the first entry whose if exists) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {input:game} in it, so write the copy as one argument (--game={input:game}). List done too."
+          "description": "Your step keeps what it needs from the copy in your build folder (its folders.game: of a list, the first entry whose if exists) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {input:game} in it, so write the copy as one argument (--game={input:game}). List done too. Don't set it when the game keeps reading the player's folder, because Free Up Space would offer to delete it; if only images are unpacked, list just the unpacked folder as folders.game."
         },
         "options": {
           "type": "array",
