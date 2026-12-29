@@ -467,6 +467,19 @@ fn the_problem_check_still_asks_for_the_copy_of_a_game_never_built() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The program is there, a file of `prepare.done` isn't, and the step can build from what it kept.
+#[test]
+fn the_problem_check_says_a_missing_build_is_made_again_without_the_copy() {
+    let (dir, st) = built_game("check-missing", true);
+    change_game(&st, |g| forget_picks(g, &[dir.join("source")]));
+    let path = dir.join("game/recomplauncher.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    file["prepare"]["done"] = json!(["{install}/build/game", "{install}/build/data.pak"]);
+    std::fs::write(path, file.to_string()).unwrap();
+    assert_eq!(copy_checks(&st), [("bad", "The game built from your copy isn't there anymore")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Wii U's common key, which only one format of the copy needs: Play leaves it out too.
 #[test]
 fn play_asks_for_no_shared_key_the_gone_copy_may_not_have_needed() {
