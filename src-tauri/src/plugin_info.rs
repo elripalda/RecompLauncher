@@ -57,8 +57,11 @@ fn ask(app: &AppHandle, ids: Vec<String>) {
 
 /// Each game's question, then its cover: each is done once. `changed` hears about every game that
 /// got something. A website that can't answer ends the round: the other games would only hear the
-/// same. A cover that doesn't come skips that game alone, so one that's gone holds up no other.
+/// same. A cover that doesn't come skips that game alone, so one that's gone holds up no other. One
+/// round at a time: a game added twice in a row is found answered by the second one.
 async fn ask_each(st: &App, ids: &[String], from: &Sources, changed: impl Fn(&str)) {
+    static ROUND: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _alone = ROUND.lock().await;
     for id in ids {
         let before = record(st, id);
         if let Err(e) = ask_website(st, id, from).await {
@@ -168,7 +171,7 @@ fn has_cover(st: &App, id: &str) -> bool {
     st.lib.lock().unwrap().installed.get(id).is_some_and(|g| g.cover_file.is_some())
 }
 
-/// The cover, kept as one the player picks in Customize is.
+/// The cover, kept as one the player picks in Customize is, under a name Customize never gives.
 async fn keep_cover(st: &App, id: &str, url: &str) -> Res<()> {
     let bytes = crate::media::get(&st.http, &st.dir.join("cache/img"), url).await.unwrap_or_default();
     let ext = match crate::media::mime(&bytes) {
@@ -178,9 +181,9 @@ async fn keep_cover(st: &App, id: &str, url: &str) -> Res<()> {
         _ => return Err(Error::Msg("its cover didn't come".into())),
     };
     let covers = st.dir.join("covers");
-    std::fs::create_dir_all(&covers)?;
-    let file = covers.join(format!("{}-cover-{}.{ext}", folder_name(id), now()));
-    std::fs::write(&file, bytes)?;
+    tokio::fs::create_dir_all(&covers).await?;
+    let file = covers.join(format!("{}-cover-igdb-{}.{ext}", folder_name(id), now()));
+    tokio::fs::write(&file, bytes).await?;
     // Looked at again under the lock: the player may have picked one while this came down.
     let mut l = st.lib.lock().unwrap();
     match l.installed.get_mut(id).filter(|g| g.cover_file.is_none()) {

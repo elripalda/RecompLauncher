@@ -104,6 +104,13 @@ async fn it_is_asked_about_only_once() {
 }
 
 #[tokio::test]
+async fn two_rounds_at_once_ask_about_it_once() {
+    let (f, s) = (Fixture::new("twice"), site(found(json!([])), JPG));
+    tokio::join!(f.fill_in(&s), f.fill_in(&s));
+    assert_eq!(s.asked.lock().unwrap().len(), 2, "the question and the cover, once each");
+}
+
+#[tokio::test]
 async fn a_cover_the_player_picked_stays() {
     let (f, s) = (Fixture::new("picked"), site(found(json!([])), JPG));
     let own = PathBuf::from("/covers/mine.png");
