@@ -639,7 +639,7 @@ Your account's Terms and Privacy still apply.`;
     const list = all.filter(f[A.gfilter] || f.all).sort((a, b) => (b.last || 0) - (a.last || 0) || nameOf(a).localeCompare(nameOf(b)));
     const card = (g) => {
       const inst = !!S.library[g.id], inCat = !!cat(g.id);
-      const btn = inst ? `<button type="button" class="btn sm main" data-act="play" data-id="${esc(g.id)}">${esc(t('Play'))}</button>` : inCat ? `<button type="button" class="btn sm" data-act="install" data-id="${esc(g.id)}">${esc(t('Install'))}</button>` : '';
+      const btn = inst ? `<button type="button" class="btn sm main starts" data-act="play" data-id="${esc(g.id)}"${startingAttrs(g.id)}>${playInside('', t('Play'))}</button>` : inCat ? `<button type="button" class="btn sm" data-act="install" data-id="${esc(g.id)}">${esc(t('Install'))}</button>` : '';
       const info = g.mastered ? tf('{n} of {total} · {kind}', { n: fmtN(g.unlocked), total: fmtN(g.achievements), kind: g.mastered === 'ranked' ? t('Ranked') : t('Casual') }) : g.achievements ? tf('{n} of {total} · {pts} pts', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements), pts: fmtN(g.points || 0) }) : tf('{n} pts', { n: fmtN(g.points || 0) });
       return `<div class="achp-gcard" data-ach="open-game" data-id="${esc(g.id)}" role="button" tabindex="0"><div class="achp-cwrap">${cov(g)}${inst ? `<span class="achp-pill c achp-tagm">${esc(t('Installed'))}</span>` : ''}${g.mastered ? badge('m') : isBeaten(g, bset) ? badge('b') : ''}</div><strong>${esc(nameOf(g))}</strong>${bar(g.unlocked, g.achievements, g.mastered)}<div class="achp-row"><span>${esc(info)}</span>${btn}</div></div>`;
     };

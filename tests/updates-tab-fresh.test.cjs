@@ -172,6 +172,7 @@ function updateTakesTo(state, S = {}) {
     S: { library: { [id]: {} }, setup: {}, ...S }, status: () => state, parentId: same, isPackPage: () => false,
     canSetUpAgain: () => false, canPause: () => true, setupProg: () => ({ label: 'Building the game', pct: 42 }),
     progress: () => '<div class="prog"></div>', esc: same, t: same, DOWN: '', PLAY: '', XS: '', MORE: '',
+    startingAttrs: () => '', playInside: (icon, word) => word,
     matchMedia: () => ({ matches: false }), document: { body: { classList: { contains: () => false } } },
     $: (sel) => { const act = buttons().find((b) => sel === '.gp-acts button' || sel === `.gp-acts [data-act="${b}"]`); return act ? button(act) : null; },
   });

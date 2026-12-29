@@ -1607,7 +1607,7 @@ function tile(a, opts = {}) {
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
     <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack, name, opts.inLibrary)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${conIsLine ? '' : con}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
-    ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name }) : tf('Add {name} to your Library', { name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
+    ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}"${startingAttrs(a.id)} aria-label="${esc(tf('Play {name}', { name }))}" title="${esc(t('Play'))}">${PLAY}</button><span class="badge tr">${esc(t('Starting…'))}</span></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name }) : tf('Add {name} to your Library', { name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
 const pct = (j) => (j && j.total ? Math.min(100, Math.round((j.done / j.total) * 100)) : 0);
@@ -1782,6 +1782,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const tip = fresh ? `${t('More')} · ${tn(fresh, '1 new option', '{n} new options')}` : t('More');
   const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
+  const play = (cls, word) => `<button type="button" class="btn ${size} ${cls} starts" data-act="play" data-id="${id}"${startingAttrs(a.id)}>${playInside(PLAY, word)}</button>`;
   // A release that carries several games (a pack): each game sets up and plays from its own page, so
   // on the release's page the main button picks one of them, and says the pack is installed (its
   // games listed below then carry no Installed label). One that isn't installed yet only installs:
@@ -1813,8 +1814,8 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
     }
     case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
     case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
-    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(b('', 'play', esc(t('Play')), PLAY)) + more;
-    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? b('main', 'play', esc(t('Start Server')), PLAY) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY)) + more;
+    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + more;
+    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, play('main', t('Play')))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, play('main', t('Play'))) + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
     case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
@@ -4677,22 +4678,7 @@ async function setupModal(id) {
       err: '',
       note: '',
     });
-    const s = document.createElement('div');
-    s.className = 'scrim';
-    s.innerHTML = `<div class="modal su" role="dialog" aria-modal="true" aria-label="${esc(t('Set up a game'))}"></div>`;
-    document.body.append(s);
-    SU.el = s;
-    setupOpened(id);
-    s.addEventListener('click', (e) => {
-      if (e.target === s) return suDismiss();
-      const b = e.target.closest('[data-su]');
-      if (b) suAct(b);
-    });
-    s.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
-    });
-    suDraw();
-    return;
+    return setupWindow(id);
   }
   // A game in several editions: which one the player has comes first.
   const ed = editionsFor(id);
@@ -4707,6 +4693,11 @@ async function setupModal(id) {
   const note = S.setupNote && S.setupNote.id === id ? S.setupNote.text : '';
   Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: note }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
   S.setupNote = null;
+  setupWindow(id);
+}
+// Easy Setup's window, on the steps or on a setup that's running already: that one can end back on
+// the steps, so both take the same buttons.
+function setupWindow(id) {
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal su" role="dialog" aria-modal="true" aria-label="${esc(t('Set up a game'))}"></div>`;
@@ -7573,6 +7564,9 @@ function render(keepScroll) {
   // its pages aren't built, measured or their pictures fetched. The theme is kept, and the phone
   // layout follows whatever changed, as the desktop view would have.
   if (S.os === 'android') { paintTheme(); paintIsland(); if (window.phoneRefresh) window.phoneRefresh(); return; }
+  // The same behind Big Picture, which covers the window with its own pages, and while the launcher
+  // starts into it. The page is drawn on the way out (leave in tv.js).
+  if (S.startingTV || (window.tvIsOn && window.tvIsOn())) { paintTheme(); paintIsland(); return; }
   const main = $('#main'), top = main.scrollTop;
   const v = S.view;
   // Typing in a search: it keeps its text, caret and focus across a redraw.
@@ -9736,8 +9730,41 @@ function resumeDl(id) {
   invoke('install', args).catch((e) => { delete S.jobs[id]; fail(e); render(true); });
 }
 
-// Play, closing another game first if one is running (after asking).
-const STARTING = new Set();
+// The games on their way from Play to running, by id: false at first, true once their Play buttons
+// say "Starting…".
+const STARTING = new Map();
+// A start that takes only a moment goes from Play straight to running: a word shown for less than
+// this would only flash.
+const STARTING_SHOWS_MS = 250;
+const isStarting = (id) => STARTING.get(id) === true && !S.running.has(id);
+// What every Play button carries: paintStarting finds it by this, and a redraw keeps what it says.
+const startingAttrs = (id) => ` data-play="${esc(id)}"${isStarting(id) ? ' aria-disabled="true"' : ''}`;
+// The inside of a Play button. Both words are in it and app.css (.starts) shows one of them, so the
+// button keeps its size as the game starts. "Starting…" has no icon: it fits where Play and its icon
+// were, and there's nothing to press.
+function playInside(icon, word) {
+  return `<span class="rest">${icon}${esc(word)}</span><span class="going">${esc(t('Starting…'))}</span>`;
+}
+// Changes the game's Play buttons where they are, without drawing the page again. aria-disabled, not
+// disabled: a disabled button would lose the keyboard's focus.
+function paintStarting(id) {
+  for (const el of $$(`[data-play="${CSS.escape(id)}"]`)) {
+    if (isStarting(id)) el.setAttribute('aria-disabled', 'true');
+    else el.removeAttribute('aria-disabled');
+  }
+}
+async function whileStarting(id, run) {
+  STARTING.set(id, false);
+  const show = setTimeout(() => { STARTING.set(id, true); paintStarting(id); }, STARTING_SHOWS_MS);
+  try {
+    return await run();
+  } finally {
+    clearTimeout(show);
+    STARTING.delete(id);
+    // Running by now: the redraw that comes with it puts Back to the Game there, with no Play between.
+    if (!S.running.has(id)) paintStarting(id);
+  }
+}
 // Change Build, on Linux with Proton: the Linux and the Windows file of the release a game is on,
 // { linux, windows }, or null when that release hasn't both. The Manage tab and Big Picture's
 // Options sheet are drawn at once, so it's asked before: once per version, and again after the
@@ -9854,6 +9881,7 @@ function askData() {
 }
 window.askData = askData;
 
+// Play, closing another game first if one is running (after asking).
 async function playGame(id, program) {
   // Its files are being deleted: starting it now would fail halfway.
   if (S.uninstalling.has(parentId(id))) return;
@@ -9865,12 +9893,11 @@ async function playGame(id, program) {
   // A second press while this one is still on its way (saving a look, the cloud check, ReShade)
   // does nothing.
   if (STARTING.has(id) || S.running.has(id)) return;
-  STARTING.add(id);
-  try {
+  return whileStarting(id, async () => {
     // New setup options its project added: asked first, so Not now can still play right away.
     if (await askNewOpts(id)) return;
     await playGame2(id, program);
-  } finally { STARTING.delete(id); }
+  });
 }
 window.playGame = playGame;
 async function playGame2(id, program) {
@@ -9923,7 +9950,7 @@ async function playGame2(id, program) {
   if (!other) return go2(false);
   const on = S.library[other] || { name: other }, me = S.library[id] || { name: id };
   modal(`<h2>${esc(tf('Close {name}?', { name: on.name }))}</h2><p>${esc(tf('{name} is still running. The launcher closes it and starts {other}. Anything you haven\'t saved in it is lost.', { name: on.name, other: me.name }))}</p>
-    <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep playing it'))}</button><button type="button" class="btn" data-x="both">${esc(t('Play Both'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Close it and play'))}</button></div>`, (x, close) => { if (x.dataset.x === 'yes') { close(); go2(true); } if (x.dataset.x === 'both') { close(); go2(false); } }, t('Switch games'));
+    <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep playing it'))}</button><button type="button" class="btn" data-x="both">${esc(t('Play Both'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Close it and play'))}</button></div>`, (x, close) => { if (x.dataset.x === 'yes') { close(); whileStarting(id, () => go2(true)); } if (x.dataset.x === 'both') { close(); whileStarting(id, () => go2(false)); } }, t('Switch games'));
 }
 
 async function askProgram(id) {
@@ -13663,7 +13690,7 @@ function pageError(what, e) {
   invoke('ui_note', { text }).catch(() => {});
 }
 
-(async function start() {
+const starting = (async function start() {
   let loaded = true;
   // The list on disk is asked for alongside the state, not after it: the first screen needs both.
   const catAsk = invoke('get_catalog', { force: false });
@@ -13705,6 +13732,9 @@ function pageError(what, e) {
   await loadCatalog(false, catAsk);
   if (droid) await androidSync();
   if (droid) androidRedraw();
+  // Straight into Big Picture: the desktop page behind it isn't drawn from here on (render). Not
+  // sooner: a list that isn't saved yet can take a while to come in, and the window works until then.
+  S.startingTV = !droid && !!S.settings.setup_done && startsInTV();
   // The weekly chart comes in on its own: Discover is drawn without waiting for it.
   loadTrending();
   homeSync();
@@ -13760,3 +13790,9 @@ function pageError(what, e) {
   // The same for a game with new setup options to answer before it plays.
   invoke('take_options_asked').then((id) => { if (id) setTimeout(() => newOptsFromShortcut(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
 })();
+// Big Picture didn't open, or the start stopped before it: the desktop page is drawn after all.
+starting.catch((e) => pageError('Starting', e)).then(() => {
+  if (!S.startingTV) return;
+  S.startingTV = false;
+  startDraw();
+});
