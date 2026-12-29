@@ -12351,21 +12351,28 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         let form = wrong_info_form(&st, game.as_deref().unwrap_or(""), what.as_deref().unwrap_or(""), &message, contact.as_deref().unwrap_or(""))?;
         return post_feedback(&st, &form).await;
     }
+    let form = problem_form(&st, &kind, &area, mood, &message, contact, attach, game).await?;
+    post_feedback(&st, &form).await
+}
+
+/// What Report a Problem sends, with the logs of the game it's about.
+#[allow(clippy::too_many_arguments)]
+async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, message: &str, contact: Option<String>, attach: bool, game: Option<String>) -> Res<Vec<(String, String)>> {
     let message = message.trim().to_string();
     let least = if kind == "bug" { 12 } else { 3 };
     if message.chars().filter(|c| !c.is_whitespace()).count() < least {
         return Err(Error::Msg("Tell us a little more: what you did and what happened.".into()));
     }
     // A problem with one game: its last log and what the launcher started go along.
-    let game = game.filter(|g| !g.is_empty()).and_then(|id| st.lib.lock().unwrap().installed.get(&id).cloned());
-    let category = match kind.as_str() {
+    let game = game.and_then(|id| reported_game(st, &id));
+    let category = match kind {
         "bug" => "bug",
         "crash" => "crash",
         "install" => "install",
         "slow" => "slow",
         _ => "other",
     };
-    let label = match kind.as_str() {
+    let label = match kind {
         "bug" => "Bug",
         "crash" => "Crash",
         "install" => "Won't install",
@@ -12375,7 +12382,7 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
     };
     let clean = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
     let contact = clean(contact.as_deref().unwrap_or("").trim(), 120);
-    let mut head = format!("[Beta] {label} · {}", clean(&area, 40));
+    let mut head = format!("[Beta] {label} · {}", clean(area, 40));
     if let Some(m) = mood.as_deref().filter(|m| !m.is_empty()) {
         head.push_str(&format!(" · feels {}", clean(m, 16)));
     }
@@ -12383,12 +12390,12 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         head.push_str(&format!("\nReply to: {contact}"));
     }
     if let Some(g) = &game {
-        head.push_str(&format!("\nGame: {} ({} {})", g.name, g.id, g.tag));
+        head.push_str(&format!("\nGame: {} ({} {})", g.name, g.id, g.install.tag));
     }
     let body = format!("{head}\nRecompLauncher {} on {} ({})\n\n{}", env!("CARGO_PKG_VERSION"), assets::os_now(), assets::arch_now(), message);
     let mut form: Vec<(String, String)> = vec![
-        ("app".into(), game.as_ref().map(|g| g.id.clone()).unwrap_or_else(|| "recomplauncher".into())),
-        ("version".into(), game.as_ref().map(|g| g.tag.clone()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())),
+        ("app".into(), game.as_ref().map(|g| g.install.id.clone()).unwrap_or_else(|| "recomplauncher".into())),
+        ("version".into(), game.as_ref().map(|g| g.install.tag.clone()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())),
         ("category".into(), category.into()),
         ("message".into(), body.chars().take(2000).collect()),
         ("feedback".into(), match mood.as_deref() { Some("great") | Some("good") => "works", Some("broken") => "crashes", _ => "other" }.into()),
@@ -12399,36 +12406,50 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         let dir = st.dir.clone();
         let pc = tokio::task::spawn_blocking(move || usage::pc_info(&dir)).await.unwrap_or_default();
         form.push(("name[]".into(), "launcher-and-pc.txt".into()));
-        form.push(("text[]".into(), launcher_and_pc(&st, &pc)));
-        if let Some(t) = game.as_ref().map(|g| trail::tail_for(&g.id, 24_000)).unwrap_or_else(|| trail::tail(24_000)) {
+        form.push(("text[]".into(), launcher_and_pc(st, &pc)));
+        if let Some(t) = game.as_ref().map(|g| trail::tail_for(&g.install.id, 24_000)).unwrap_or_else(|| trail::tail(24_000)) {
             form.push(("name[]".into(), "launcher-trail.txt".into()));
             form.push(("text[]".into(), t));
         }
     }
-    if let Some(g) = &game {
-        if let Some(run) = last_run(&st.dir, &g.id) {
+    // A pack's games share its logs: they're kept under the pack's id.
+    if let Some(id) = game.as_ref().map(|g| g.install.id.as_str()) {
+        if let Some(run) = last_run(&st.dir, id) {
             form.push(("name[]".into(), "launcher-details.txt".into()));
             form.push(("text[]".into(), run));
         }
-        if let Some(p) = recent_log_path(&st, &g.id, 0) {
+        if let Some(p) = recent_log_path(st, id, 0) {
             // And the session's other log, so the developer gets both.
-            for p in std::iter::once(p.clone()).chain(other_log(&st, &g.id, &p)) {
+            for p in std::iter::once(p.clone()).chain(other_log(st, id, &p)) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
                 form.push(("name[]".into(), name));
                 form.push(("text[]".into(), last_lines(&p)));
             }
         }
     }
-    post_feedback(&st, &form).await
+    Ok(form)
+}
+
+/// The game a report is about: its id and name as the player sees them, and its install, which is
+/// the whole pack's for one of a pack's games.
+struct ReportedGame {
+    id: String,
+    name: String,
+    install: Installed,
+}
+
+fn reported_game(st: &App, id: &str) -> Option<ReportedGame> {
+    let recomp = recomp_of(st, id);
+    let install = st.lib.lock().unwrap().installed.get(&recomp).cloned()?;
+    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| install.name.clone());
+    Some(ReportedGame { id: id.to_string(), name, install })
 }
 
 /// A "Wrong game info" report (wrong_info.rs) for the game the player picked: one of the installed
 /// games, a pack's own game by its full id too, named as the player sees it.
 fn wrong_info_form(st: &App, id: &str, what: &str, note: &str, contact: &str) -> Res<Vec<(String, String)>> {
-    let recomp = recomp_of(st, id);
-    let g = st.lib.lock().unwrap().installed.get(&recomp).cloned().ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
-    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| g.name.clone());
-    let about = wrong_info::About { id, recomp: &recomp, name: &name, tag: &g.tag };
+    let g = reported_game(st, id).ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
+    let about = wrong_info::About { id, recomp: &g.install.id, name: &g.name, tag: &g.install.tag };
     wrong_info::form(&about, what, note, contact, env!("CARGO_PKG_VERSION")).map_err(Error::Msg)
 }
 
@@ -18442,6 +18463,25 @@ mod tests {
         }
         assert!(cached_entry(&d, "nope").is_null());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_problem_with_one_game_of_a_pack_names_it_and_brings_the_packs_log() {
+        let d = std::env::temp_dir().join(format!("rl-report-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache/runs")).unwrap();
+        let two = json!([{ "id": "one", "name": "Game One" }, { "id": "two", "name": "Game Two" }]);
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "pack", "repo": "me/pack", "games": two }] }).to_string()).unwrap();
+        std::fs::write(d.join("cache/runs/pack.txt"), "how it was started").unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("pack".into(), Installed { id: "pack".into(), name: "Pack".into(), tag: "v2".into(), path: d.join("pack"), ..Default::default() });
+        let st = app_in(&d, lib);
+        let form = problem_form(&st, "bug", "Playing a game", None, "It stops at the title screen.", None, false, Some("pack--two".into())).await.unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        let sent = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
+        assert_eq!((sent("app"), sent("version"), sent("game")), ("pack", "v2", "pack--two"));
+        assert!(sent("message").contains("Game: Game Two (pack--two v2)"));
+        assert_eq!(sent("text[]"), "how it was started");
     }
 
     /// What the page asks for after every install: with a copy of the whole list per game, a big

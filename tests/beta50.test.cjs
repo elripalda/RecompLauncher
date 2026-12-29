@@ -10,7 +10,7 @@ test('the Achievements tab asks for the save folder when the unlock file was nev
   assert.match(src, /const folder = a\.origin === 'x360' && d\.missing_file/);
   assert.match(src, /t\('Show Me the Folder'\)/);
   assert.match(src, /invoke\('ach_set_folder', \{ id, path: String\(path\), install: g\.path \|\| null \}\)/);
-  assert.match(read('ui/games.js'), /'ach_set_disc', 'ach_set_folder'\]/);
+  assert.match(read('ui/games.js'), /const GAME_CMDS = [^\n]*'ach_set_folder'/);
 });
 
 test('Discord shows the launcher only while its window is open', () => {
