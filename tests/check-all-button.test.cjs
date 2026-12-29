@@ -110,7 +110,7 @@ function gameCheck(answer) {
   const S = { library: { a: { repo: 'S/A', path: 'C:/A', tag: 'v1' } }, settings: { ui: {} }, running: new Set(), jobs: {}, paused: {}, dlArgs: {}, uninstalling: new Set(), view: 'downloads' };
   const c = vm.createContext({
     S, updateCheckRevision: 0, window: {}, Date,
-    invoke: async () => (answer instanceof Error ? Promise.reject(answer) : answer),
+    invoke: async () => (answer instanceof Error ? Promise.reject(answer) : { updates: answer, needs_files: [] }),
     document: { body: { classList: { contains: () => false } } },
     holdUpdates() {}, renderSide() {}, checkModUpdates() {}, render() {}, toast: (m) => toasts.push(m), async loadCatalog() {}, anotherList: () => false, async loadEasy() {},
     updatingLine: () => 'updating', readyLine: () => 'ready', badVersion: () => false,
@@ -176,7 +176,7 @@ test('a check also redraws Big Picture, so its Downloads line follows the same c
 test('a game check overtaken by a newer one answers stale, not failed', async () => {
   const g = gameCheck({ a: 'v2' });
   // A release picked while this check waited starts a newer one.
-  g.c.invoke = async () => { g.c.updateCheckRevision += 1; return { a: 'v2' }; };
+  g.c.invoke = async () => { g.c.updateCheckRevision += 1; return { updates: { a: 'v2' }, needs_files: [] }; };
   assert.equal(await g.c.checkUpdates(true, true), 'stale');
 });
 
