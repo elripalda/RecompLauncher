@@ -389,6 +389,7 @@
   window.enterTV = enter;
   // The desktop page isn't drawn while Big Picture is on (render in app.js).
   window.tvIsOn = () => TV.on;
+  window.tvBack = () => press('b');
   // A redraw from outside (a download's scan result came in): only on Downloads, keeping focus.
   window.tvRedraw = () => { if (TV.on && TV.view === 'downloads' && !TV.sheet) draw(true); };
   window.startTV = enter;

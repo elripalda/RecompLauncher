@@ -320,7 +320,13 @@ const PLUG_CALLS = {
     toast(String(a.text || '').slice(0, 160));
     return true;
   },
-  'game.open': (m, a) => { if (!plugCan(m, 'library.read')) throw new Error(t('It didn\'t ask for permission to do that.')); go('game', String(a.id)); return true; },
+  'game.open': (m, a) => {
+    if (!plugCan(m, 'library.read')) throw new Error(t('It didn\'t ask for permission to do that.'));
+    // Its page is behind Big Picture: the player didn't press anything on it.
+    if (inTV()) return false;
+    go('game', String(a.id));
+    return true;
+  },
 };
 
 addEventListener('message', async (e) => {

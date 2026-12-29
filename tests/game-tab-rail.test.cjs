@@ -33,7 +33,6 @@ function page(now, drawn) {
   const body = box(now);
   const morphed = [];
   const c = vm.createContext({
-    inTV: () => false,
     S: { arg: 'g', tab: 'overview', library: {} },
     byId: () => ({ id: 'g' }),
     $: (q) => (q === '#g-body' ? body : null),

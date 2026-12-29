@@ -4330,9 +4330,14 @@ function openTab(k) {
   if (k === 'mods') modsOpened(S.arg);
   return showTab(k);
 }
+// A button that opens one tab of a game's page. In Big Picture that is a page of its own (tvGoto).
+function openGameTab(id, k) {
+  if (!inTV() && S.view === 'game' && S.arg === id) return showTab(k);
+  S.nextTab = k;
+  return go('game', id);
+}
 // Switching tabs redraws only the part below them: the banner and cover stay where they are.
 function showTab(k) {
-  if (inTV()) { S.nextTab = k; return go('game', S.arg); }
   const id = S.arg, a = byId(id) || (S.library[id] && libApp(S.library[id]));
   S.tab = k;
   const body = $('#g-body');
@@ -4881,7 +4886,7 @@ async function suAct(b) {
     case 'convert': return setupConvert(SU, suDraw, suBegin);
     case 'convert-stop': invoke('convert_cancel').catch(() => {}); return;
     case 'play': closeSetup(); return playGame(id);
-    case 'settings': closeSetup(); if (S.view === 'game' && S.arg === id) return showTab('settings'); S.nextTab = 'settings'; return go('game', id);
+    case 'settings': closeSetup(); return openGameTab(id, 'settings');
   }
   void su;
 }
@@ -8054,6 +8059,8 @@ function tabsToTop() {
 }
 
 function back() {
+  // The mouse's back button in Big Picture: what B does there. The desktop's pages are behind it.
+  if (inTV()) return window.tvBack();
   if (back.busy) return;
   // A menu belongs to the page being left. The mouse's back button and Alt+Left come without the
   // click that closes menus, so a versions menu would otherwise stay over the page you go back to.
@@ -12524,7 +12531,7 @@ async function act(el, e) {
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);
     case 'version': return startInstall(id, undefined, el.dataset.tag);
-    case 'versions': if (S.view === 'game' && S.arg === id) return showTab('updates'); S.nextTab = 'updates'; return go('game', id);
+    case 'versions': return openGameTab(id, 'updates');
     case 'mod-install': return installMod(id, el.dataset.full);
     case 'open-plugins': return window.plugOpen(el.dataset.tab);
     case 'mod-src': S.modSrc[id] = el.dataset.v; return refreshGame();
@@ -12539,8 +12546,8 @@ async function act(el, e) {
     case 'mod-remove': return removeMod(id, el.dataset.full);
     case 'mod-update': return updateMod(id, el.dataset.full);
     case 'mods-folder': return invoke('open_mods', { id }).catch(fail);
-    case 'mods': if (S.view === 'game' && S.arg === id) return showTab('mods'); S.nextTab = 'mods'; return go('game', id);
-    case 'looks': if (S.view === 'game' && S.arg === id) return showTab('looks'); S.nextTab = 'looks'; return go('game', id);
+    case 'mods': return openGameTab(id, 'mods');
+    case 'looks': return openGameTab(id, 'looks');
     case 'news-open': S.nextTab = 'updates'; return go('game', id);
     // The sidebar's and Downloads' Update: on the desktop the update window, already downloading.
     case 'self-update': return S.launcherUpd && !document.body.classList.contains('tv-on') ? updateStart(S.launcherUpd, { auto: true }) : selfUpdate();
@@ -12757,6 +12764,8 @@ document.addEventListener('change', (e) => {
   render(true);
 });
 function focusSearch() {
+  // The search boxes are on the desktop's pages.
+  if (inTV()) return;
   if (S.view !== 'discover' && S.view !== 'library') go('discover');
   setTimeout(() => { const q = $('#dstick.on #dqs') || $('#dq') || $('#lq'); if (q) { q.focus(); q.select(); } }, 60);
 }
