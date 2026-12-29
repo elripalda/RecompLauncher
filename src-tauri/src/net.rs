@@ -1033,6 +1033,11 @@ pub fn set_proxy(mode: &str, url: &str, user: &str, pass: &str) -> Result<(), St
     Ok(())
 }
 
+#[cfg(test)]
+pub fn proxy_is_off() -> bool {
+    matches!(*PROXY.read().unwrap(), Some(Proxy::Off))
+}
+
 pub fn parse_proxy(mode: &str, url: &str, user: &str, pass: &str) -> Result<Proxy, String> {
     match mode {
         "off" => Ok(Proxy::Off),
