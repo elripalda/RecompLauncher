@@ -6851,6 +6851,35 @@ function latestPerGame(hist) {
     return true;
   });
 }
+// The downloads Recent lists. Clear History only hides what was listed then.
+function recentDownloads() {
+  const cleared = (S.settings.ui || {}).dl_cleared || 0;
+  return (S.dlHist || []).filter((h) => (h.when || 0) > cleared);
+}
+// The downloads that ended with an error and weren't started again since.
+const failedDownloads = () => S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+// Try Again on one of them starts the same download: the folder, the version and the build the player
+// picked. An update is asked for as usual: a newer one may be on offer by now.
+async function downloadAgain(id) {
+  const failed = failedDownloads().find((r) => r.id === id) || {};
+  const picked = (S.dlArgs || {})[id] && !failed.update;
+  if (!picked) return S.library[id] && S.updates[id] ? updateGame(id) : startInstall(id);
+  if (S.running.has(id)) return toast(t('Close the game first.'), true);
+  return resumeDl(id);
+}
+// Skip This Version: the update that failed isn't offered again, the next one is.
+const canSkipUpdate = (id) => !!(S.library[id] && S.updates[id]) && failedDownloads().some((r) => r.id === id);
+async function skipUpdate(id) {
+  const tag = S.updates[id];
+  if (!tag) return;
+  await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
+  delete S.updates[id];
+  S.recent = S.recent.filter((r) => r.id !== id);
+  toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
+  renderSide();
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+}
 // The day a download finished, for Recent's day headers: today, yesterday, else the date.
 // Calendar days, so last night at 23:50 is yesterday, not today.
 function dayOf(ts) {
@@ -6905,8 +6934,7 @@ function checkAllBtn() {
 // launcher's own update isn't here: it has its pill in the title bar.
 function pageDownloads() {
   if (!S.dlHist) loadDlHist();
-  const hist = S.dlHist || [];
-  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = failedDownloads();
   const ups = Object.keys(S.updates).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
   const appOf = (id) => { const pj = S.jobs[id] && S.jobs[id].plug ? S.jobs[id] : null; return pj ? { id, name: pj.name, plug: pj } : byId(id) || { id, name: S.library[id]?.name || id }; };
   // A row's picture: the game's wide art when it has some (like Steam's), else its cover.
@@ -6947,17 +6975,12 @@ function pageDownloads() {
   const upRows = ups.map((id) => { const a = appOf(id);
     // The pill is the new version's check, so the player sees it before they download it.
     return `<div class="dl-row link" data-act="open" data-id="${esc(id)}">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to')}</span>${pillOf(id, S.updates[id])}</span></div><button type="button" class="btn main sm" data-act="install" data-id="${esc(id)}">${DOWN}${esc(t('Update'))}</button></div>`; }).join('');
-  // Try again starts the same download again: the folder, the version and the build the player
-  // picked. An update is asked for as usual: a newer one may be on offer by now.
-  const againAct = (r) => ((S.dlArgs || {})[r.id] && !r.update ? 'dl-again' : 'install');
   const failRows = fails.map((r) => { const a = appOf(r.id);
-    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${S.updates[r.id] && S.library[r.id] ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="${againAct(r)}" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
+    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${canSkipUpdate(r.id) ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="dl-again" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
   // Recent: each game once, with its newest install or update, under the day it happened. Its
-  // older downloads aren't listed (its Updates tab has every release). Clearing only hides
-  // what's listed.
+  // older downloads aren't listed (its Updates tab has every release).
   const ui = S.settings.ui || {};
-  const kept = hist.filter((h) => (h.when || 0) > (ui.dl_cleared || 0));
-  const shown = latestPerGame(kept).slice(0, 40);
+  const shown = latestPerGame(recentDownloads()).slice(0, 40);
   const builtAfter = ui.built_after || {};
   const builtPill = (h) => (h.update && builtAfter[h.id] === h.tag ? `<span class="scan-pill built" title="${esc(t(BUILT_TIP))}">${BUILT_I}${esc(t('Built'))}</span>` : '');
   const recentRow = (h) => {
@@ -12418,16 +12441,7 @@ async function act(el, e) {
     case 'hidden-list': return hiddenModal();
     case 'ig-go': return igGo(el.dataset.id);
     case 'sp-go': return invoke('open_url', { url: `${SITE}/api/spons.php?go=${encodeURIComponent(el.dataset.id)}` }).catch(fail);
-    case 'skip-ver': {
-      const id = el.dataset.id, tag = S.updates[id];
-      if (!tag) return;
-      await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
-      delete S.updates[id];
-      S.recent = S.recent.filter((r) => r.id !== id);
-      toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
-      renderSide();
-      return render(true);
-    }
+    case 'skip-ver': return skipUpdate(id);
     case 'ui-toggle':
       return saveUi({ [el.dataset.k]: !(S.settings.ui || {})[el.dataset.k] });
     // Easy Setup in Settings, for new games (stored the other way round, as easy_skip_all). Turning
@@ -12507,7 +12521,7 @@ async function act(el, e) {
     // between the row being drawn and the click has no window left, so only the page opens.
     case 'build-open': go('game', id); if ((S.setupJobs || {})[id]) setupModal(id); return;
     case 'dl-resume': return resumeDl(id);
-    case 'dl-again': return S.running.has(id) ? toast(t('Close the game first.'), true) : resumeDl(id);
+    case 'dl-again': return downloadAgain(id);
     case 'play': return playGame(id);
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);

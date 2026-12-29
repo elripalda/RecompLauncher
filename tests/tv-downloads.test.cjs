@@ -66,7 +66,7 @@ test('pressing A on the launcher row starts the same selfUpdate as the desktop',
 
 function checkedRow(check) {
   const c = downloadsContext(null);
-  c.S.dlHist = [{ id: 'prime', tag: 'v0.0.11', file: 'prime.zip', sha256: 'aa' }];
+  c.S.dlHist = [{ id: 'prime', when: 1, tag: 'v0.0.11', file: 'prime.zip', sha256: 'aa' }];
   c.S.scans['prime@v0.0.11|have|prime.zip|aa'] = { check, link: 'https://www.virustotal.com/gui/file/aa' };
   return c.pageDownloads();
 }
@@ -251,6 +251,51 @@ function startsOn(html) {
   const line = tv.match(/^    const first = \$\(.*$/m)[0];
   return vm.runInNewContext(`${line}\nfirst`, { $, fresh: {} }).match(/data-key="([^"]*)"/)[1];
 }
+
+// Zelda's download stopped with an error. picked: what it was started with, when the player picked it.
+function failedZelda({ update = false, picked = null } = {}) {
+  const c = twoReady();
+  c.S.recent = [{ id: 'zelda', phase: 'error', msg: 'The download stopped.', update }];
+  c.S.dlArgs = picked ? { zelda: picked } : {};
+  c.resumeDl = (id) => { c.calls.push(`${id} as picked`); };
+  return c;
+}
+
+test('A on a download that failed tries it again', async () => {
+  const c = failedZelda({ picked: { id: 'zelda', dir: 'E:/Games', tag: 'v4' } });
+  await pressA(c, 'r:zelda');
+  assert.deepEqual(c.calls, ['zelda as picked']);
+});
+
+test('A on an update that failed gets the one on offer', async () => {
+  const c = failedZelda({ update: true, picked: { id: 'zelda', dir: null, tag: 'v5' } });
+  await pressA(c, 'r:zelda');
+  assert.deepEqual(c.calls, ['zelda v6']);
+});
+
+test('a download that failed says what A does', () => {
+  const c = failedZelda();
+  assert.match(c.pageDownloads(), /data-key="r:zelda"[^>]*>.*<span>Try Again<\/span>/);
+});
+
+test('an update that failed can be skipped, and is gone from the page', async () => {
+  const c = failedZelda({ update: true });
+  Object.assign(c, { saveUi: async (ui) => { c.saved = ui; }, toast() {}, renderSide() {}, render() {}, window: {} });
+  assert.equal(vm.runInContext("canSkipUpdate('zelda')", c), true);
+  assert.equal(vm.runInContext("canSkipUpdate('prime')", c), false, 'nothing of it failed');
+  await c.skipUpdate('zelda');
+  assert.deepEqual(JSON.parse(JSON.stringify(c.saved)), { skip_ver: { zelda: 'v6' } });
+  assert.doesNotMatch(c.pageDownloads(), /zelda/);
+});
+
+test('a cleared history stays cleared', () => {
+  const c = downloadsContext(null);
+  c.S.dlHist = [{ id: 'new', tag: 'v2', when: 200 }, { id: 'old', tag: 'v1', when: 100 }];
+  c.S.settings = { ui: { dl_cleared: 150 } };
+  const page = c.pageDownloads();
+  assert.match(page, /data-go-game="new"/);
+  assert.doesNotMatch(page, /data-go-game="old"/);
+});
 
 test('the page starts on the first update, not on Update All above it', () => {
   const html = twoReady().pageDownloads();

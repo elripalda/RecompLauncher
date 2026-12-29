@@ -1943,30 +1943,32 @@
   }
   // What A does for the launcher's own update: where it can't update itself, the browser downloads it.
   const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
+  // What A does on a row, as a button drawn at its end.
+  const dlGo = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
     const ups = upsReady(), lu = S.launcherUpd;
-    const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
       const scan = scanTag(nextFile(id, S.updates[id], { update: true }));
-      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
+      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + dlGo(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
     });
     // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
     // badge points at a page with nothing to press. Same words and same selfUpdate() as the desktop.
     const selfSub = S.updatesItself ? tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }) : tf('You\'re on {version}.', { version: verName(S.version) });
-    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${go(selfGo())}</button>`);
+    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${dlGo(selfGo())}</button>`);
     // Games only: the launcher's own update closes it, so that one is always pressed by itself.
     const forAll = updatesForAll().length;
     const all = forAll > 1 ? `<button type="button" class="tv-chip tool" data-f data-key="u:@all" data-tvact="dl-update-all">${svg('down', 22)}${esc(tf('Update All {n} Games', { n: forAll }))}</button>` : '';
     return dlPart(t('Updates ready'), rows, all);
   }
+  // Each tried again with A. Skip This Version is in its options (X).
   function dlFailed() {
-    const failed = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error').slice(0, 6);
-    return dlPart(t('Didn\'t finish'), failed.map((r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)) })));
+    const row = (r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)), end: dlGo(t('Try Again')), more: ` data-tvact="dl-again" data-id="${esc(r.id)}"` });
+    return dlPart(t('Didn\'t finish'), failedDownloads().slice(0, 6).map(row));
   }
   // The history: each game's newest download.
-  const pastOnes = () => latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6);
+  const pastOnes = () => latestPerGame(recentDownloads().filter((h) => h.tag)).slice(0, 6);
   const pastKey = (h) => `scan:${h.id}@${h.tag}`;
   // Each with what it did and when. Smaller, without boxes and without the store's mark, so nothing
   // in it looks like an update that's ready.
@@ -1991,7 +1993,7 @@
   }
   // What the buttons do for the row in focus: A updates one, opens another.
   function dlHints(el) {
-    const does = { 'dl-update': t('Update'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
+    const does = { 'dl-update': t('Update'), 'dl-again': t('Try Again'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
     const a = (el && does[el.dataset.tvact]) || t('Open');
     const x = el && el.dataset.goGame ? [['X', t('Options')]] : [];
     return [['A', a], ...x, ['Y', t('Check for Updates')], ['B', t('Back')], ['LB+RB', t('Sections')]];
@@ -2898,6 +2900,7 @@
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
+      ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: S.updates[id], icon: 'chevR', run: () => skipUpdate(id) }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
@@ -4713,6 +4716,7 @@
       case 'dl-resume': sfx('select'); return resumeDl(id);
       case 'selfupdate': sfx('select'); return selfUpdate();
       case 'dl-update': sfx('select'); return updateGame(id).then(() => draw(true));
+      case 'dl-again': sfx('select'); return downloadAgain(id).then(() => draw(true));
       case 'dl-update-all': sfx('select'); updateAllGames(); return draw(true);
       // An update by the name the page shows, as on the desktop: with no version, the install picks its own.
       case 'install': sfx('select'); return (S.library[parentId(id)] && S.updates[parentId(id)] ? updateGame(id) : startInstall(id)).then(() => draw(true));
