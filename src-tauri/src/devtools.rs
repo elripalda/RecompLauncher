@@ -809,7 +809,7 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
     if pr.args.iter().any(|a| a == "{input:game}" || a == "{game}") {
         out.push(warn("\"{input:game}\" is an argument of its own in \"prepare.args\"", "With keeps_copy, the launcher leaves out every argument with {input:game} in it when it builds again without the copy. Write the copy as one argument, like \"--game={input:game}\"."));
     }
-    if p.build_home(dir).is_none() {
+    if !p.can_have_build_home(dir) {
         out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as \"folders.game\" (in a list, the first entry whose \"if\" exists; not the game's own folder). Without it, players are asked for their copy again."));
     }
     if pr.done.is_empty() {
@@ -1048,6 +1048,33 @@ mod tests {
             "folders": { "game": [{ "path": "{install}/Game" }] }
         })).unwrap();
         assert!(super::keeps_copy_items(&fine, &std::env::temp_dir().join("x")).is_empty());
+    }
+
+    fn keeps_copy_said(folders: serde_json::Value) -> Vec<String> {
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "prepare": { "program": ["Builder.exe"], "args": ["--game={input:game}"], "done": ["{install}/Game/game"], "keeps_copy": true },
+            "start": { "program": ["Builder.exe"] },
+            "folders": folders
+        })).unwrap();
+        super::keeps_copy_items(&p, &std::env::temp_dir().join("rl-never-made")).into_iter().map(|i| i.text).collect()
+    }
+
+    /// The folder counts only once the step has unpacked a copy there: not a mistake.
+    #[test]
+    fn keeps_copy_takes_a_build_folder_whose_if_is_not_there_yet() {
+        let said = keeps_copy_said(serde_json::json!({ "game": [{ "path": "{install}/Unpacked", "if": "{install}/Unpacked/disc1" }] }));
+        assert!(said.is_empty(), "{said:?}");
+    }
+
+    #[test]
+    fn keeps_copy_warns_when_no_build_folder_can_ever_count() {
+        let own = serde_json::json!({ "path": "{install}" });
+        let after = serde_json::json!({ "path": "{install}/Unpacked", "if": "{install}/Unpacked/disc1" });
+        for folders in [serde_json::json!({}), serde_json::json!({ "game": [own.clone()] }), serde_json::json!({ "game": [own, after] })] {
+            let said = keeps_copy_said(folders);
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(said[0].contains("no build folder"), "{said:?}");
+        }
     }
 
     #[test]

@@ -1795,6 +1795,17 @@ fn applying<'a>(list: &'a [Place], install: &Path) -> Option<&'a Place> {
     list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())
 }
 
+/// A `folders.game` entry as the folder a setup step builds into: not the player's copy, nor the
+/// game's own folder. (One inside the game's own counts: a build from before the setup moved there
+/// can still stand in for it.)
+fn build_folder(entry: &Place, install: &Path) -> Option<PathBuf> {
+    if entry.path.contains("{game}") {
+        return None;
+    }
+    let dir = PathBuf::from(fill(&entry.path, install, None));
+    (dir.is_absolute() && dir != install).then_some(dir)
+}
+
 pub fn place(list: &[Place], install: &Path) -> Option<PathBuf> {
     applying(list, install).map(|p| PathBuf::from(fill(&p.path, install, None)))
 }
@@ -2208,14 +2219,19 @@ impl Profile {
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        let used = applying(self.folders.get("game")?, install)?;
-        if used.path.contains("{game}") {
-            return None;
+        build_folder(applying(self.folders.get("game")?, install)?, install)
+    }
+
+    /// Whether build_home can ever give a folder. An entry whose `if` isn't there now still counts:
+    /// the setup step may only make it when it has to (a copy it unpacks). One listed after an
+    /// entry without `if` never applies.
+    pub fn can_have_build_home(&self, install: &Path) -> bool {
+        if self.prepare.is_none() || self.start.is_none() {
+            return false;
         }
-        let dir = PathBuf::from(fill(&used.path, install, None));
-        // (A folder inside the game's own counts: a build from before the setup moved there can
-        // still stand in for it.)
-        (dir.is_absolute() && dir != install).then_some(dir)
+        let list = self.folders.get("game").map(Vec::as_slice).unwrap_or_default();
+        let last = list.iter().position(|p| p.when.is_empty()).map_or(list.len(), |i| i + 1);
+        list[..last].iter().any(|p| build_folder(p, install).is_some())
     }
 
     /// What a step that keeps the copy (`prepare.keeps_copy`) kept from it: its build folder, when
