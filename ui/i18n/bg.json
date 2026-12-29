@@ -2067,7 +2067,7 @@
  "Plugins": "Приставки",
  "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Приставките добавят страници, инструменти и магазини за модове. Всяка работи изолирано, може да прави само заявеното и пита преди изтегляне или свързване с нов сайт.",
  "Plugins add to the launcher. Turn on only the ones you want.": "Приставките разширяват възможностите на стартера. Включи само тези, които искаш.",
- "Plugins can install .zip, .7z and .rar files only.": "Приставките могат да инсталират само .zip, .7z и .rar файлове.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Приставките могат да инсталират .zip, .7z и .rar файлове, а под Linux и AppImage като отделна програма.",
  "Plus": "Плюс",
  "Point RecompLauncher to your game files to show this game's achievements.": "Посочи на RecompLauncher файловете на играта, за да видиш постиженията ѝ.",
  "Point it at your game backups and it spots the ones with recomps.": "Посочи къде са архивните копия на игрите ти, за да открие за кои от тях има рекомпилации.",
@@ -4212,5 +4212,6 @@
  "Caps": "Caps",
  "Move Left": "Наляво",
  "Move Right": "Надясно",
- "Nothing to paste.": "Няма нищо за поставяне."
+ "Nothing to paste.": "Няма нищо за поставяне.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}"
 }

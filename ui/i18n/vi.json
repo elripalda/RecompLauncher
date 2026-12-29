@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Hãy chọn một ảnh: PNG, JPG, WebP, GIF hoặc BMP.",
  "Pick the game's folder.": "Hãy chọn thư mục của trò chơi.",
  "Play the game once first: it makes its settings file then.": "Hãy chơi một lần trước: khi đó trò chơi mới tạo tệp cài đặt.",
- "Plugins can install .zip, .7z and .rar files only.": "Plugin chỉ có thể cài tệp .zip, .7z và .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Plugin có thể cài tệp .zip, .7z và .rar, và trên Linux có thể cài AppImage như một chương trình riêng.",
  "Remove shared keys from the shared-key controls.": "Hãy gỡ khóa dùng chung bằng các điều khiển khóa dùng chung.",
  "Close to tray": "Đóng xuống khay hệ thống",
  "Start with your PC": "Khởi động cùng máy tính",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "Sang trái",
  "Move Right": "Sang phải",
- "Nothing to paste.": "Không có gì để dán."
+ "Nothing to paste.": "Không có gì để dán.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}"
 }

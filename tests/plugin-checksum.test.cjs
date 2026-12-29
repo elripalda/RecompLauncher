@@ -56,6 +56,12 @@ test('the window hands on an empty checksum too, and none as none', async () => 
   assert.equal((await installed({})).sha256, null);
 });
 
+test('the recomplauncher.json a plugin brings goes from the SDK through the window to the core', async () => {
+  assert.equal(sent({ manifest: 'tool.json' }).manifest, 'tool.json');
+  assert.equal((await installed({ manifest: 'tool.json' })).manifest, 'tool.json');
+  assert.equal((await installed(sent())).manifest, null);
+});
+
 test('the player reads about the wrong file in their language', async () => {
   const window = {};
   const fetch = async () => ({ ok: true, json: async () => JSON.parse(read('ui/i18n/de.json')) });

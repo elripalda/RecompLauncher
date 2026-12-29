@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "그림을 고르세요: PNG, JPG, WebP, GIF, BMP.",
  "Pick the game's folder.": "게임 폴더를 고르세요.",
  "Play the game once first: it makes its settings file then.": "먼저 한 번 플레이하세요. 그때 설정 파일이 만들어집니다.",
- "Plugins can install .zip, .7z and .rar files only.": "플러그인은 .zip, .7z, .rar 파일만 설치할 수 있습니다.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "플러그인은 .zip, .7z, .rar 파일을 설치할 수 있고, Linux에서는 AppImage를 독립된 프로그램으로 설치할 수 있습니다.",
  "Remove shared keys from the shared-key controls.": "공유 키는 공유 키 컨트롤에서 제거하세요.",
  "Close to tray": "닫으면 트레이로",
  "Start with your PC": "PC와 함께 시작",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "왼쪽으로 이동",
  "Move Right": "오른쪽으로 이동",
- "Nothing to paste.": "붙여넣을 내용이 없습니다."
+ "Nothing to paste.": "붙여넣을 내용이 없습니다.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}"
 }

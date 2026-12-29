@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Escolhe uma imagem: PNG, JPG, WebP, GIF ou BMP.",
  "Pick the game's folder.": "Escolhe a pasta do jogo.",
  "Play the game once first: it makes its settings file then.": "Joga primeiro uma vez: é aí que ele cria o ficheiro de definições.",
- "Plugins can install .zip, .7z and .rar files only.": "Os plugins só podem instalar ficheiros .zip, .7z e .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Os plugins podem instalar ficheiros .zip, .7z e .rar, e no Linux um AppImage como programa próprio.",
  "Remove shared keys from the shared-key controls.": "Remove as chaves partilhadas nos controlos das chaves partilhadas.",
  "Close to tray": "Fechar para a área de notificação",
  "Start with your PC": "Iniciar com o PC",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "Mover para a esquerda",
  "Move Right": "Mover para a direita",
- "Nothing to paste.": "Não há nada para colar."
+ "Nothing to paste.": "Não há nada para colar.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Não é possível usar o recomplauncher.json de {plugin}, por isso nada foi transferido: {why}"
 }

@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "請選擇一張圖片：PNG、JPG、WebP、GIF 或 BMP。",
  "Pick the game's folder.": "請選擇遊戲的資料夾。",
  "Play the game once first: it makes its settings file then.": "請先玩一次：遊戲會在那時建立它的設定檔案。",
- "Plugins can install .zip, .7z and .rar files only.": "外掛程式只能安裝 .zip、.7z 和 .rar 檔案。",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "外掛程式可以安裝 .zip、.7z 和 .rar 檔案，在 Linux 上還可以將 AppImage 安裝為獨立程式。",
  "Remove shared keys from the shared-key controls.": "請透過共用金鑰控制項移除共用金鑰。",
  "Close to tray": "關閉到系統匣",
  "Start with your PC": "隨電腦啟動",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "左移",
  "Move Right": "右移",
- "Nothing to paste.": "沒有可貼上的內容。"
+ "Nothing to paste.": "沒有可貼上的內容。",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}"
 }

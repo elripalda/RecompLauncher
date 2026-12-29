@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Выберите картинку: PNG, JPG, WebP, GIF или BMP.",
  "Pick the game's folder.": "Выберите папку игры.",
  "Play the game once first: it makes its settings file then.": "Сначала сыграйте один раз: тогда игра создаст свой файл настроек.",
- "Plugins can install .zip, .7z and .rar files only.": "Плагины могут устанавливать только файлы .zip, .7z и .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Плагины могут устанавливать файлы .zip, .7z и .rar, а в Linux — и AppImage как отдельную программу.",
  "Remove shared keys from the shared-key controls.": "Удаляйте общие ключи в управлении общими ключами.",
  "Close to tray": "Закрывать в трей",
  "Start with your PC": "Запускать вместе с ПК",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "Влево",
  "Move Right": "Вправо",
- "Nothing to paste.": "Вставлять нечего."
+ "Nothing to paste.": "Вставлять нечего.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json от {plugin} нельзя использовать, поэтому ничего не загружено: {why}"
 }

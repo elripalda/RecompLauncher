@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Kies een afbeelding: PNG, JPG, WebP, GIF of BMP.",
  "Pick the game's folder.": "Kies de map van de game.",
  "Play the game once first: it makes its settings file then.": "Speel de game eerst één keer: dan maakt hij zijn instellingenbestand aan.",
- "Plugins can install .zip, .7z and .rar files only.": "Plug-ins kunnen alleen .zip-, .7z- en .rar-bestanden installeren.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Plug-ins kunnen .zip-, .7z- en .rar-bestanden installeren, en op Linux een AppImage als eigen programma.",
  "Remove shared keys from the shared-key controls.": "Verwijder gedeelde sleutels via de bediening voor gedeelde sleutels.",
  "Close to tray": "Sluiten naar systeemvak",
  "Start with your PC": "Starten met je pc",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "Naar links",
  "Move Right": "Naar rechts",
- "Nothing to paste.": "Niets om te plakken."
+ "Nothing to paste.": "Niets om te plakken.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "De recomplauncher.json van {plugin} is niet bruikbaar, dus er is niets gedownload: {why}"
 }

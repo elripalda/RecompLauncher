@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "请选择一张图片：PNG、JPG、WebP、GIF 或 BMP。",
  "Pick the game's folder.": "请选择游戏的文件夹。",
  "Play the game once first: it makes its settings file then.": "请先玩一次：游戏会在那时创建它的设置文件。",
- "Plugins can install .zip, .7z and .rar files only.": "插件只能安装 .zip、.7z 和 .rar 文件。",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "插件可以安装 .zip、.7z 和 .rar 文件，在 Linux 上还可以将 AppImage 安装为独立程序。",
  "Remove shared keys from the shared-key controls.": "请通过共享密钥控件移除共享密钥。",
  "Close to tray": "关闭到托盘",
  "Start with your PC": "随电脑启动",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "左移",
  "Move Right": "右移",
- "Nothing to paste.": "没有可粘贴的内容。"
+ "Nothing to paste.": "没有可粘贴的内容。",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "无法使用 {plugin} 提供的 recomplauncher.json，因此没有下载任何内容：{why}"
 }

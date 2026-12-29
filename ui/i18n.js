@@ -45,6 +45,7 @@
     '{site} isn\'t answering right now. Try again in a minute; the download carries on from where it got to.',
     '{file} didn\'t download right (its checksum doesn\'t match GitHub\'s). Try again.',
     '{file} isn\'t the file {plugin} expected, so nothing was installed.',
+    'The recomplauncher.json from {plugin} can\'t be used, so nothing was downloaded: {why}',
     '{site} doesn\'t have {file} anymore (error {code}).',
     '{site} is getting too many downloads right now (error {code}). Try again in a few minutes.',
     '{site} had a problem sending {file} (error {code}). That\'s on their side; try again in a bit.',

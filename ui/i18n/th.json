@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "เลือกรูปภาพ: PNG, JPG, WebP, GIF หรือ BMP",
  "Pick the game's folder.": "เลือกโฟลเดอร์ของเกม",
  "Play the game once first: it makes its settings file then.": "เล่นเกมก่อนสักครั้ง เกมจะสร้างไฟล์การตั้งค่าตอนนั้น",
- "Plugins can install .zip, .7z and .rar files only.": "ปลั๊กอินติดตั้งได้เฉพาะไฟล์ .zip, .7z และ .rar",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "ปลั๊กอินติดตั้งไฟล์ .zip, .7z และ .rar ได้ และบน Linux ติดตั้ง AppImage เป็นโปรแกรมแยกได้",
  "Remove shared keys from the shared-key controls.": "นำคีย์ที่ใช้ร่วมกันออกจากส่วนควบคุมคีย์ที่ใช้ร่วมกัน",
  "Close to tray": "ปิดไปที่ถาดระบบ",
  "Start with your PC": "เริ่มพร้อมพีซี",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "เลื่อนไปทางซ้าย",
  "Move Right": "เลื่อนไปทางขวา",
- "Nothing to paste.": "ไม่มีอะไรให้วาง"
+ "Nothing to paste.": "ไม่มีอะไรให้วาง",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}"
 }

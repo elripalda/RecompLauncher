@@ -2943,7 +2943,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Bir resim seçin: PNG, JPG, WebP, GIF veya BMP.",
  "Pick the game's folder.": "Oyunun klasörünü seçin.",
  "Play the game once first: it makes its settings file then.": "Önce oyunu bir kez oynayın: ayar dosyasını o zaman oluşturur.",
- "Plugins can install .zip, .7z and .rar files only.": "Eklentiler yalnızca .zip, .7z ve .rar dosyaları yükleyebilir.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Eklentiler .zip, .7z ve .rar dosyalarını, Linux'ta ise ayrı bir program olarak AppImage yükleyebilir.",
  "Remove shared keys from the shared-key controls.": "Paylaşılan anahtarları paylaşılan anahtar denetimlerinden kaldırın.",
  "Close to tray": "Sistem tepsisine kapat",
  "Start with your PC": "Bilgisayarla başlat",
@@ -4469,5 +4469,6 @@
  "Caps": "Caps",
  "Move Left": "Sola git",
  "Move Right": "Sağa git",
- "Nothing to paste.": "Yapıştırılacak bir şey yok."
+ "Nothing to paste.": "Yapıştırılacak bir şey yok.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}"
 }
