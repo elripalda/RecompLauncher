@@ -1887,10 +1887,10 @@
     const found = q ? sideBySide(each) : oneEach(each, srt === 'new');
     // "Hide ended" doesn't lose them: they wait in a closed box under the list, greyed out.
     const gone = TV.dended ? (q ? sideBySide : (l) => oneEach(l, srt === 'new'))(byOrder(chain(true))) : [];
-    // Discover's own order (no sort picked): Easy Setup recomps first.
-    // On a handheld, the games handheld players say run well come first.
+    // Discover's own order (no sort picked): Easy Setup recomps first, and on a handheld the games
+    // handheld players say run well before those.
     const hhFirst = (l) => (S.handheld ? [...l].sort((x, y) => (window.greatHandheld(y) ? 1 : 0) - (window.greatHandheld(x) ? 1 : 0)) : l);
-    const list = hhFirst(TV.dsort ? found : turnkeyFirst(found));
+    const list = TV.dsort ? found : hhFirst(turnkeyFirst(found));
     return { apps, each, list, gone };
   }
   function pageDiscover() {
