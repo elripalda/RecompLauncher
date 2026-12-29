@@ -1065,6 +1065,10 @@ function shownName(a, id = a.id) {
   if (gameNames && a.game && !isPackPage(a)) return a.game;
   return a._name !== undefined ? a._name : a.name;
 }
+// What a search finds a recomp by, the same on every screen: its names (the player's, its own and
+// the game's), its developer, consoles, genre and tags. Only the desktop Catalog's Games view goes
+// by less: the game names it shows.
+const searchText = (a) => [recompName(a), a._name, a.game, a.parentName, a.author, (devOf(a) || {}).name, ...shownConsoles(a).map(originName), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)].filter(Boolean).join(' ');
 // The pictures the player set for a game: on its Library record, or kept beside the Library for one
 // that isn't installed (Customize from Discover, or uninstalled). A pack's game always has them
 // beside it: its record is only made from the pack's (games.js, expandLib).
@@ -1100,7 +1104,7 @@ function applyCover(a, id) {
 }
 const byId = (id) => applyCover(index().ids.get(id), id);
 // A game in the Library the catalog doesn't have (added by the player, a local build).
-const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '', grid: g.grid_file ? 'local:' + g.grid_file : '' };
+const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, _name: g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '', grid: g.grid_file ? 'local:' + g.grid_file : '' };
 // The developer behind a recomp, when they have an account: { slug, name, verified, avatar }.
 const devOf = (a) => (a && a.dev ? index().devs.get(a.dev) || null : null);
 // The signed-in account's developer page, when it's a verified developer. The website can say so
@@ -1798,8 +1802,10 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
       const sj = S.setupJobs && (S.setupJobs[a.id] || S.setupJobs[parentId(a.id)]);
       if (sj) {
         const sp = setupProg(sj);
-        const canCancel = extra(`<button type="button" class="${sq}" data-act="setup-cancel" data-id="${id}" aria-label="${esc(t('Cancel Setup'))}" title="${esc(t('Cancel Setup'))}">${XS}</button>`);
-        return `<button type="button" class="prog su-prog" data-act="reopen-setup" data-id="${id}" data-su-prog="${id}" title="${esc(t('Show its setup'))}"><div class="track${sp.pct ? '' : ' busy'}"><i style="width:${sp.pct}%"></i></div><div class="lbl"><span>${esc(sp.label)}</span><span>${sp.pct ? sp.pct + '%' : ''}</span></div></button>` + canCancel + more;
+        // The whole pack's setup shows on its games' pages too, and is the one Cancel stops.
+        const run = esc(S.setupJobs[a.id] ? a.id : parentId(a.id));
+        const canCancel = extra(`<button type="button" class="${sq}" data-act="setup-cancel" data-id="${run}" aria-label="${esc(t('Cancel Setup'))}" title="${esc(t('Cancel Setup'))}">${XS}</button>`);
+        return `<button type="button" class="prog su-prog" data-act="reopen-setup" data-id="${run}" data-su-prog="${run}" title="${esc(t('Show its setup'))}"><div class="track${sp.pct ? '' : ' busy'}"><i style="width:${sp.pct}%"></i></div><div class="lbl"><span>${esc(sp.label)}</span><span>${sp.pct ? sp.pct + '%' : ''}</span></div></button>` + canCancel + more;
       }
       return `<button type="button" class="btn ${size}" disabled>${esc(t('Its setup is open'))}</button>` + more;
     }
@@ -2923,7 +2929,7 @@ function discoverList(ended = false, leftOut = false) {
   const games = byGame();
   const onThisPC = leftOut ? hiddenByProton : forOS;
   let list = withGames(visible()).filter((a) => (!f.genre || a.genre === f.genre) && (!f.origin || onConsole(a, f.origin)) && (!f.tag || tagsOf(a).includes(f.tag)) && showOk(a, f.show) && onThisPC(a) && runsFits(a, runsPick()) && (!f.great || playsGreat(a)) && (!f.deckgreat || !onHandheld() || greatOnDeck(a)) && (!f.easy || easyTag(a)) && (!f.mp || isMulti(a)) && (ended ? isEnded(a) : keepEnded(a, f))
-    && (!q || sMatch((games ? [ownName(a, a.id), a.game || recompName(a), (verGroup(a) || {}).name, a.parentName] : [recompName(a), a.game, a.parentName, a.author, ...shownConsoles(a).map(originName), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)]).filter(Boolean).join(' '), q)));
+    && (!q || sMatch(games ? [ownName(a, a.id), a.game || recompName(a), (verGroup(a) || {}).name, a.parentName].filter(Boolean).join(' ') : searchText(a), q)));
   const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
   if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => recompName(x).localeCompare(recompName(y))); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
   if (!ended && !leftOut) S.findCount = recompCount(list);
@@ -3155,8 +3161,8 @@ function libFilterOk() {
   if (!any) S.lib.filter = 'all';
   if (S.lib.origin && !libConsoles().includes(S.lib.origin)) S.lib.origin = '';
 }
-// The consoles the Library's filter offers: every one it finds an installed game under.
-const libConsoles = () => [...new Set(libRecs().flatMap((g) => filterConsoles(libApp(g))))];
+// The consoles the Library's filter offers: every one it finds a game under, installed or not.
+const libConsoles = () => [...new Set([...libRecs().map(libApp), ...savedItems().map((x) => x.a)].flatMap(filterConsoles))];
 // Added but not installed yet: in the Library like the rest, with Install on their page.
 function savedItems() {
   return Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
@@ -3225,7 +3231,7 @@ function libList() {
   if (S.lib.filter === 'ready') list = list.filter((x) => !x.saved && readyToPlay(x.g));
   if (S.lib.filter === 'fav') list = list.filter((x) => favs().includes(x.g.id));
   if (S.lib.origin) list = list.filter((x) => onConsole(x.a, S.lib.origin));
-  if (q) list = list.filter((x) => sMatch([x.a.name, x.a.game].join(' '), q));
+  if (q) list = list.filter((x) => sMatch(searchText(x.a), q));
   const byTile = ['console', 'size'].includes(S.lib.sort);
   sortLib(list, byTile ? 'played' : S.lib.sort);
   // More than one version of a game installed: one tile, the one played last, with how many.
@@ -4648,6 +4654,7 @@ async function pickEdition(id, ed, gid) {
   setupModal(next);
 }
 async function setupModal(id) {
+  id = setupRunOf(id);
   if (document.body.classList.contains('tv-on') && window.tvSetup) { S.setupNote = null; return window.tvSetup(id); }
   if (SU.el && SU.id === id) {
     const f = $('.pick, .found .btn, .su-x', SU.el);
@@ -4764,7 +4771,8 @@ async function ssAct(b) {
   if (r === 'skip') { await closeSetup(true); return skipEasyHere(id); }
   if (r !== 'run') return ssDraw();
   const go = await stepsRun(id, ns, SU.optsSaving);
-  if (!SU.el || SU.id !== id) return;
+  // Closed meanwhile, also when it's open again for the same game: that press isn't this window's.
+  if (!SU.el || SU.named !== ns || SU.stage !== 'steps') return;
   if (!go) return ssDraw();
   if (go.ready) { SU.stage = 'ready'; SU.result = { text: go.ready }; return suDraw(); }
   if (go.kept) return suBegin('', true);
@@ -4802,7 +4810,9 @@ async function closeSetup(quiet) {
     return;
   }
   suDrive.stop(); suTickStop();
+  // A plain copy ends with its window, also while it's still working out where it goes (setupConvert).
   if (SU.stage === 'convert') invoke('convert_cancel').catch(() => {});
+  SU.job = null;
   const closingId = SU.id;
   const closingStage = SU.stage;
   SU.el.remove();
@@ -4875,7 +4885,7 @@ async function suAct(b) {
     // Back to the steps with everything as picked: what stopped it wasn't the copy.
     case 'retry': SU.stage = 'steps'; SU.err = ''; SU.named = Object.assign({}, SU.named, { busy: false }); return suDraw();
     case 'anyway': return suBegin(SU.path, true);
-    case 'convert': return suConvert();
+    case 'convert': return setupConvert(SU, suDraw, suBegin);
     case 'convert-stop': invoke('convert_cancel').catch(() => {}); return;
     case 'play': closeSetup(); return playGame(id);
     case 'settings': closeSetup(); if (S.view === 'game' && S.arg === id) return showTab('settings'); S.nextTab = 'settings'; return go('game', id);
@@ -4969,28 +4979,7 @@ document.addEventListener('change', (e) => {
   // The steps say what Set Up waits for (the Required dot, the line by the button): drawn again.
   if (SU.stage === 'steps') ssDraw();
 });
-// A compressed image (RVZ, CHD, CSO…) for a recomp that reads plain files: the launcher makes the
-// plain copy beside it, then sets the game up with that. The player's own file stays as it is.
-async function suConvert() {
-  const src = SU.path, id = SU.id;
-  if (!src) return;
-  let plan = null;
-  try { plan = await invoke('convert_plan', { path: src }); } catch (e) { setupFailed(SU, e); return suDraw(); }
-  if (plan.exists) return suBegin(plan.dest);
-  Object.assign(SU, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
-  suDraw();
-  try {
-    const out = await invoke('convert_copy', { path: src });
-    if (SU.id !== id || !SU.el) return;
-    toast(t('The plain copy is ready. Setting the game up with it.'));
-    return suBegin(out);
-  } catch (e) {
-    if (SU.id !== id || !SU.el) return;
-    const msg = String(e && e.message ? e.message : e);
-    if (/^Stopped\.?$/.test(msg)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
-    setupFailed(SU, e); suDraw();
-  }
-}
+// How far the plain copy is (setupConvert), for its bar and the line under it.
 T.event.listen('convert', ({ payload: p }) => {
   if (!SU.el || SU.stage !== 'convert' || !SU.conv) return;
   SU.conv.done = p.done; SU.conv.total = p.total || SU.conv.total;
@@ -5019,14 +5008,20 @@ async function suBegin(path, anyway) {
   // A copy dropped or found while a required option is unticked waits on the pick screen.
   // Its hint above the buttons already says why.
   if (prepBlocked(S.setup[SU.id])) { SU.stage = 'steps'; return suDraw(); }
+  // Pressed twice: the first press is still looking at the copy, and starts it.
+  const ns = SU.named;
+  if (ns.busy) return;
+  ns.busy = true;
   await SU.optsSaving;
   // The catalog lists the discs or cartridges it's made for, and this one reads as another.
+  let w = null;
   if (!anyway) {
-    let w = null;
     try { w = await invoke('copy_check', { id: SU.id, path }); } catch (e) { /* can't tell: go ahead */ }
-    if (!SU.id) return;
-    if (w) { Object.assign(SU, { stage: 'wrong', path, wrong: w }); return suDraw(); }
   }
+  ns.busy = false;
+  // Closed meanwhile, or another game's window opened: nothing starts.
+  if (!SU.el || SU.named !== ns) return;
+  if (w) { Object.assign(SU, { stage: 'wrong', path, wrong: w }); return suDraw(); }
   // setup_copy turns away a game with named inputs too: those set up with the copy instead.
   const named = ((S.setup[SU.id] || {}).inputs || []).length > 0;
   Object.assign(SU, { stage: 'run', path, kept: stepsFromKept(SU.id, path), step: 'read', steps: {}, ev: {}, q: [], at: Date.now(), result: null, err: '' });
@@ -5208,6 +5203,8 @@ async function toggleRebuildAfterUpdate(id) {
 const SU_ORDER = ['read', 'verify', 'extras', 'setup', 'done'];
 async function onSetupFinished(id, watching) {
   forgetSetup(id);
+  // A pack's whole setup was its games' too.
+  Object.keys(S.setup).filter((x) => parentId(x) === id).forEach(forgetSetup);
   await loadSetup(id);
   const a = byId(id) || { name: (S.library[id] || {}).name || id };
   const curSaved = saved();
@@ -5316,6 +5313,36 @@ function setupFailed(w, e) {
   w.stage = 'error';
   w.err = String(said || '');
   w.badCopy = !!(e && e.bad_copy);
+}
+// A compressed image (RVZ, CHD, CSO…) for a recomp that reads plain files: the launcher makes the
+// plain copy beside it, then sets the game up with that. The player's own file stays as it is.
+// `w` as above; `draw` and `begin`: that window's own.
+async function setupConvert(w, draw, begin) {
+  // Pressed twice: the first press is still working out where the copy goes.
+  if (w.stage !== 'error') return;
+  const id = w.id, src = w.path, job = {};
+  w.job = job;
+  // False once the player left the window, chose something else in it or started another meanwhile.
+  const at = (stage) => w.job === job && w.id === id && w.stage === stage;
+  w.stage = 'plan';
+  const plan = await invoke('convert_plan', { path: src }).catch((e) => ({ failed: e }));
+  if (!at('plan')) return;
+  if (plan.failed) { setupFailed(w, plan.failed); return draw(); }
+  // Made before: used as it is.
+  if (plan.exists) return begin(plan.dest);
+  Object.assign(w, { stage: 'convert', conv: { done: 0, total: plan.size || 0, dest: plan.dest } });
+  draw();
+  try {
+    const out = await invoke('convert_copy', { path: src });
+    if (!at('convert')) return;
+    toast(t('The plain copy is ready. Setting the game up with it.'));
+    return begin(out);
+  } catch (e) {
+    if (!at('convert')) return;
+    setupFailed(w, e);
+    if (/^Stopped\.?$/.test(w.err)) Object.assign(w, { stage: 'steps', err: '' });
+    draw();
+  }
 }
 // Steps that finish quickly still show for a moment, so each one can be seen.
 function suPump() {
@@ -6684,6 +6711,12 @@ function setupWaits(id) {
   const job = jobs[id] || jobs[parentId(id)] || {};
   return job.step === 'queued';
 }
+// The id the setup that's on for a game goes by: its own, or its recomp's while the whole pack is set
+// up. Its window, its progress and its Cancel go by that one, also from the page of one of its games.
+function setupRunOf(id) {
+  const jobs = S.setupJobs || {}, rid = parentId(id);
+  return !jobs[id] && jobs[rid] ? rid : id;
+}
 // The build's row on Downloads, the desktop's and Big Picture's both (one may be drawn but hidden).
 function paintBuildRow(id) {
   const key = CSS.escape(id);
@@ -7340,6 +7373,7 @@ function pageSettings() {
     }
     case 'pads':
       body = group(t('Controllers'), (S.pads || []).length ? S.pads.map((p) => `<div class="set-row"><div class="k"><b>${esc(p.name)}</b><span>${esc(p.kind === 'ps' ? t('PlayStation controller') : p.kind === 'nintendo' ? t('Nintendo controller') : p.kind === 'steam' ? t('Steam controller. With Steam open, Steam Input passes its buttons to the launcher and your games.') : t('Xbox controller'))}</span></div>${ok(true)}</div>`).join('') : `<p class="set-empty">${esc(t('None connected. Xbox, PlayStation (DualSense and DualShock 4) and Switch Pro controllers work, plugged in or over Bluetooth, and so do 8BitDo pads. A Steam Controller works with Steam open.'))}</p>`)
+        + ((S.pads || []).some((p) => p.kind === 'steam') ? `<p class="set-tip">${esc(t('If a button does two things at once in a game, Steam\'s Desktop Layout is pressing keys too. Hold Menu in the game to switch it off, or start the game from Steam.'))}</p>` : '')
         + group(t('Moving Around'), row(t('Move with the left stick'), t('The left stick moves around the launcher like the d-pad. Turn it off if your stick drifts or you use it as a mouse; the d-pad still works.'), sw('pad_stick', st.pad_stick !== false, t('Move with the left stick')))
           + row(t('Controller as a Mouse'), t('On: the launcher ignores your controller\'s buttons on its desktop screens, so a mouse mapping (Steam Input, DS4Windows) doesn\'t press things twice. Holding Menu still opens Big Picture, which always uses the controller.'), sw('pad_desktop', st.pad_desktop === false, t('Controller as a Mouse'))))
         + group(t('Buttons'), `<div class="pad-guide">${buttonGuide().map(([k, n, d]) => `<div><span class="pg-k">${k}</span><span class="pg-t"><b>${esc(n)}</b><small>${esc(d)}</small></span></div>`).join('')}</div>`);
@@ -9224,7 +9258,7 @@ const changeEditionOk = (id) => { const ed = editionsFor(id); return !!ed && !!s
 function gameMenu(id) {
   const g = S.library[id], x = byId(id), st = x ? status(x) : g ? 'installed' : 'get';
   const first = st === 'running' ? { act: 'stop', id, label: t('Close game'), icon: 'stop' }
-    : st === 'settingup' ? { act: 'setup-cancel', id, label: t('Cancel Setup'), icon: 'stop' }
+    : st === 'settingup' ? { act: 'setup-cancel', id: setupRunOf(id), label: t('Cancel Setup'), icon: 'stop' }
     : g ? null
       : st === 'get' ? (isSaved(id) ? { act: 'install', id, label: x && turnkey(x) ? t('Easy Setup') : t('Install'), icon: x && turnkey(x) ? 'disc' : 'down' } : { act: 'addlib', id, label: t('Add to Library'), icon: 'plus' }) : null;
   const pinned = pins().includes(id);
@@ -9470,6 +9504,8 @@ async function addLibrary() {
 // pick, checked and added like Bring Your Recomps does (where it is, or moved into the Recomp
 // Library). Its version isn't known, so the next update offers itself.
 async function haveIt(id) {
+  // One game of a recomp with several: the folder holds the whole recomp, so that's what is added.
+  id = parentId(id);
   const a = byId(id);
   if (!a || S.library[id]) return;
   const p = await pickFile({ title: tf('The folder {name} is in', { name: a.name }), directory: true }).catch(fail);
@@ -10202,6 +10238,8 @@ async function steamSync(restart) {
     const v = await (window.ask || ask)(t('Restart Steam?'), `<p>${esc(t('Steam only picks up games when it starts. The launcher closes Steam, brings it in line with your Library, and opens Steam again. Or leave it open: the changes go in the next time Steam is closed.'))}</p>`,
       [{ label: t('Later'), v: null }, { label: t('Restart Steam'), v: 'yes', main: true }]);
     if (v === 'yes') { toast(t('Bringing Steam in line…')); return steamSync(true); }
+  } else if (r === 'busy') {
+    toast(t('Steam is being synced right now. Try again in a moment.'));
   } else if (r === 'in_sync') {
     toast(t('Steam already has all your installed games.'));
   } else if (String(r).startsWith('synced:')) {

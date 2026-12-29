@@ -174,6 +174,8 @@ async function updAct(b) {
 // Play's first press after such an update: this window, on the same setup as Easy Setup.
 async function updateBuildModal(id) {
   if (document.body.classList.contains('tv-on') && window.tvUpdateBuild) return window.tvUpdateBuild(id);
+  // The whole pack is building: its window, which leaves the choice of a game to the player at the end.
+  if (setupRunOf(id) !== id) return setupModal(id);
   if (SU.el && SU.id === id) return;
   if (SU.el && SU.stage === 'run') return toast(t('Finish the setup that\'s running first.'));
   let su = S.setup[id];
