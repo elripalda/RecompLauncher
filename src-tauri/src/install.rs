@@ -1440,8 +1440,9 @@ const QUICK_WORDS: [&str; 3] = ["play", "quick", "direct"];
 
 /// The version of find_exe's rules. Raise it when they pick better, and installs picked by older
 /// rules get looked at again on their next Play (repick::look_again).
-pub const EXE_RULES: u8 = 23;
-/// Rules newer than these only find programs these missed (23: a Linux one with a dot in its name).
+pub const EXE_RULES: u8 = 24;
+/// Rules newer than these only find programs these missed (23: a Linux one with a dot in its name,
+/// 24: one named for the game, where the recomp and its repo have another name).
 /// A game these found a program for keeps it, so one that works is never traded for a new find.
 /// Raise it too when newer rules choose better between the programs that were already found.
 pub const RULES_THAT_CHOOSE: u8 = 22;
@@ -1761,6 +1762,11 @@ pub fn is_program(p: &Path, os: &str) -> bool {
     false
 }
 
+/// How a word starts that puts a program below the others where the player picks one ("AssetBuilder",
+/// "Translation"; not "Dispatch"). Not among TOOL_WORDS: a game Install finds only under such a name
+/// would be left without a program, and here it's just lower in the list.
+const LIKE_A_TOOL: [&str; 13] = ["xlate", "translat", "tool", "patch", "extract", "unpack", "build", "convert", "config", "shader", "compil", "deps", "server"];
+
 /// A program that comes with a game but is never the game: an uninstaller, installer, crash
 /// handler, runtime installer or one of its tools (crashpad_handler.exe, vc_redist.x64.exe,
 /// x86_64-w64-mingw32-clang++.exe). A word that's in the game's own names doesn't count.
@@ -1769,7 +1775,8 @@ pub fn never_the_game(rel: &Path, names: &[&str]) -> bool {
     let stem = program_name(rel);
     looks_like_setup(rel)
         || looks_like_tool(rel, names)
-        || tokens(stem).iter().any(|x| !want.contains(x) && NOT_THE_GAME.iter().any(|n| x == n || (n.len() >= 5 && x.starts_with(n))))
+        || not_the_game(&tokens(stem), &want)
+        || tokens(stem).iter().any(|x| !want.contains(x) && LIKE_A_TOOL.iter().any(|w| x.starts_with(w)))
 }
 
 /// The program to start, relative to `dir`: the one whose name looks most like the game's, near the

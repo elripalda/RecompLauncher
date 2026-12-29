@@ -17001,6 +17001,19 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_of_tool_is_offered_after_the_game() {
+        for word in ["Xlate", "Translation", "Toolkit", "Patches", "Setup", "Installer", "Extraction", "Unpacking", "Builder", "Converting", "Configuration", "CrashSender", "Redistributable", "ShaderCache", "Compilation", "Deps", "Servers"] {
+            let tool = format!("Asset{word}.exe");
+            assert_eq!(offered_programs("tool-words", &[&tool, "Engine.exe"]), ["Engine.exe", &tool]);
+        }
+    }
+
+    #[test]
+    fn a_builder_named_for_the_game_is_offered_after_it() {
+        assert_eq!(offered_programs("builder", &["Builder.exe", "HopperBuilder.exe", "Hopper.exe"])[0], "Hopper.exe");
+    }
+
+    #[test]
     fn an_uninstaller_is_not_offered() {
         assert_eq!(listed_programs("unins", &["Hopper.exe", "unins000.exe"]), ["Hopper.exe"]);
     }
