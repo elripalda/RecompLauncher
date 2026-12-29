@@ -97,7 +97,7 @@ function draw(S, log) {
   const main = { dataset: { v: 'library' }, scrollTop: 0, innerHTML: '' };
   const nothing = () => {};
   const c = vm.createContext({
-    S, document: { activeElement: null },
+    S, window: {}, document: { activeElement: null },
     $: (sel) => (sel === '#main' ? main : sel === '#offline' ? {} : null),
     pageLibrary: () => '<div class="page"></div>',
     morph: nothing,

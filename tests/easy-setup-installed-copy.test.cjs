@@ -50,6 +50,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     render: () => {}, renewOwned: () => {}, refreshGame: () => {}, setClock: () => {}, libraryUnsaved: () => {}, loadNews: () => {}, loadDlHist: () => {}, byId: (id) => ({ id, name: id }),
     // What actions() and Big Picture's buttons ask about the game, apart from Easy Setup.
     wantTag: () => '', wantCount: () => 0, isPackPage: () => false, isServer: () => false, otherInstalled: () => [], canSetUpAgain: () => false, withBuildLine: (a, size, x) => x,
+    startingAttrs: () => '', playInside: (icon, word) => word, glyph: () => '',
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {}, modsFreeAgain: () => {},
   });
   vm.runInContext(games, c);
@@ -67,7 +68,8 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
       c.id = id;
       if (c.S.setup[id] === undefined || c.S.setup[id] === 'loading') await run('loadSetup(id)');
       const desktop = run('actions({ id }, "sm")').match(/data-act="(\w+)"/)[1];
-      const bigPicture = run('mainButton({ id }, "g-main")').split(':')[1];
+      const big = run('mainButton({ id }, "g-main")');
+      const bigPicture = (big.match(/data-tvact="(\w+)"/) || big.match(/^btn:(\w+)/))[1];
       const sheet = run('mainItem({ id })').label;
       assert.equal(sheet, bigPicture === 'setup' ? 'Easy Setup' : 'Play', 'Big Picture\'s Options sheet says the same as its button');
       return [desktop, bigPicture];
