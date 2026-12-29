@@ -41,7 +41,7 @@ function downloads(state = {}, ask = 'D:/Default') {
     scanPill: () => '', nextFile: () => null, haveFile: () => ({}), wasFile: () => null, updateBuildDue: () => false, latestPerGame: (l) => l,
   });
   c.locationModal = (id) => { asked.push(id); return c.startInstall(id, ask); };
-  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'XS', 'canPause', 'checkAllIcon'].map(constant).join('\n');
+  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'XS', 'canPause', 'canCancel', 'canSkip', 'checkAllIcon'].map(constant).join('\n');
   const code = ['startInstall', 'updateGame', 'dlArgs', 'resumeDl', 'buildsNow', 'dlTitle', 'withNewVer', 'checkedAgo', 'checkAllState', 'checkAllBtn', 'pageDownloads'].map(fn).join('\n');
   vm.runInContext([consts, block('CHECK_ALL_P'), code, installEvent].join('\n'), c);
   const failed = (id) => ended({ payload: { id, phase: 'error', msg: 'The download stopped.' } });

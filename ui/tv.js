@@ -666,35 +666,87 @@
     };
     show();
   });
-  // `want`: the game's page, where Save (Coming Soon) and Add to Library carry how many want it (wantTag in app.js).
-  function mainButton(a, key, want = false) {
-    const st = status(a), id = a.id;
-    const wants = () => (want && !a.custom ? wantTag(wantCount(id)) : '');
+  // What can be done with a game now, its main thing first. The buttons on its page, what A does on
+  // Home and the first rows of its Options all come from here. `act`: what MAIN_DO runs, '' when
+  // it can only be waited for. `words`: what its button says, when that's not its label. `page`: only
+  // a button on the game's page, `home`: what Home says in its place.
+  function mainActs(a) {
+    const st = status(a), id = a.id, rid = parentId(id);
     // A release that carries several games (a pack): each is set up and played from its own page, so
     // the release's main button goes to them (the row below), and says the pack is installed (its
     // games in that row then carry no Installed label). An update stays the release's own. One that
     // isn't installed yet only installs: its games are in that row.
-    if (key === 'g-main' && isPackPage(a) && st === 'get') return btn(key, 'install', esc(t('Install')), { cls: 'main', id, g: 'a' });
-    if (key === 'g-main' && isPackPage(a) && !['running', 'uninstalling', 'settingup', 'busy', 'paused', 'update'].includes(st)) {
-      return btn(key, 'pickgame', esc(S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game')), { cls: 'main', id, g: 'a', icon: 'grid' });
-    }
+    const pack = isPackPage(a);
+    const pick = { act: 'pickgame', label: S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game'), icon: 'grid', page: true, home: t('Choose a Game') };
+    const cancel = { act: 'cancel', id: rid, label: t('Cancel the download'), words: t('Cancel'), icon: 'stop' };
+    const play = () => (pack ? pick : { act: 'play', label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true, sub: updateBuildDue(id) ? t('Needs a new build after the update') : '' });
     switch (st) {
-      case 'running': return btn(key, 'resume', esc(t('Back to the game')), { cls: 'main', id, g: 'a' });
-      case 'uninstalling': return `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(t('Uninstalling…'))}</span></button>`;
+      case 'running': return [{ act: 'resume', label: t('Back to the game'), icon: 'play' }];
+      case 'uninstalling': return [{ act: '', label: t('Uninstalling…') }];
       case 'settingup': {
-        const sj = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
+        const sj = S.setupJobs && (S.setupJobs[id] || S.setupJobs[rid]);
+        if (!sj) return [{ act: '', label: t('Its setup is open') }];
+        const sp = setupProg(sj);
         // Said as on the desktop's game page and Downloads: "Building the game · 42%".
-        if (sj) return btn(key, 'setup-reopen', esc(setupLine(sj)), { cls: 'main', id, g: 'a' });
-        return `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(t('Its setup is open'))}</span></button>`;
+        return [{ act: 'setup-reopen', label: sp.label, words: setupLine(sj), sub: sp.pct ? `${sp.pct}%` : '', icon: 'disc' }];
       }
-      case 'busy': return `<button type="button" class="tv-btn wide" data-f data-key="${key}" data-tvact="cancel" data-id="${esc(id)}">${glyph('a', 'tv-keyg')}${progress(id)}</button>`;
-      case 'paused': return btn(key, 'dl-resume', esc(t('Resume')), { cls: 'main', id, g: 'a' });
-      case 'update': return btn(key, 'install', esc(t('Update now')), { cls: 'main', id, g: 'a' });
-      case 'installed': { return easyNotReady(id) ? btn(key, 'setup', esc(t('Easy Setup')), { cls: 'main easy', id, g: 'a' }) : `<button type="button" class="tv-btn main starts" data-f data-key="${key}" data-tvact="play" data-id="${esc(id)}"${startingAttrs(id)}>${playInside(glyph('a', 'tv-keyg'), isServer(byId(id) || { id }) ? t('Start Server') : t('Play'))}</button>`; }
-      case 'soon': return a.custom ? `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(t('Coming soon'))}</span></button>` : isSaved(id) ? btn(key, 'unsave', esc(t('Saved')) + wants(), { cls: 'save-on', id, icon: 'heartOn' }) : btn(key, 'addlib', esc(t('Save')) + wants(), { cls: 'main', id, icon: 'heart' });
-      case 'nobuild': return `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(noBuildText(a))}</span></button>`;
-      default: return isSaved(id) ? btn(key, 'install', esc(turnkey(a) ? t('Easy Setup') : t('Install')), { cls: turnkey(a) ? 'main easy' : 'main', id, g: 'a' }) : btn(key, 'addlib', esc(t('Add to Library')) + wants(), { cls: 'main', id, g: 'a' });
+      case 'busy': {
+        const said = progLabel(S.jobs[rid])[0];
+        const main = canPause(rid) ? { act: 'dl-pause', label: t('Pause'), icon: 'pause' } : canSkip(rid) ? { act: 'skip-backup', label: t('Skip'), icon: 'chevR' } : { act: '', label: said };
+        return [{ ...main, id: rid, sub: said }, ...(canCancel(rid) ? [cancel] : [])];
+      }
+      case 'paused': return [{ act: 'dl-resume', id: rid, label: t('Resume'), sub: progLabel(S.paused[rid])[1], icon: 'down' }, cancel];
+      case 'update': return [{ act: 'install', label: t('Update now'), sub: S.updates[rid] ? tf('{v} is out', { v: S.updates[rid] }) : '', icon: 'refresh' }, play()];
+      case 'installed': return [easyNotReady(id) && !pack ? { act: 'setup', label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', cls: 'easy' } : play()];
+      case 'soon': {
+        if (a.custom) return [{ act: '', label: t('Coming soon') }];
+        return [isSaved(id) ? { act: 'unsave', label: t('Saved'), icon: 'heartOn', cls: 'save-on', wants: true, page: true, home: t('Coming soon') } : { act: 'addlib', label: t('Save'), icon: 'heart', wants: true, page: true, home: t('Coming soon') }];
+      }
+      case 'nobuild': return [pack ? pick : canProton(a) ? { act: 'use-proton', label: t('Play With Proton'), icon: 'play' } : { act: '', label: noBuildText(a) }];
+      default: {
+        const install = turnkey(a) && !pack ? { act: 'install', label: t('Easy Setup'), sub: a.size || '', icon: 'disc', cls: 'easy' } : { act: 'install', label: t('Install'), sub: a.size || '', icon: 'down' };
+        const add = { act: 'addlib', label: t('Add to Library'), sub: t('Install it whenever you like'), icon: 'plus', wants: true };
+        return [isSaved(id) || pack ? install : add, ...(a.custom ? [] : [{ act: 'haveit', label: t('Locate Installed'), icon: 'openfolder', page: true }])];
+      }
     }
+  }
+  // What each of them does.
+  const MAIN_DO = {
+    play: (id) => playGame(id),
+    resume: () => invoke('resume_game').catch(fail),
+    cancel: (id) => cancelDownload(id).then(() => draw(true)),
+    'dl-pause': (id) => invoke('pause', { id }).catch(fail),
+    'dl-resume': (id) => resumeDl(id),
+    'skip-backup': () => invoke('skip_backup').catch(() => {}),
+    // An update by the name the page shows, as on the desktop: with no version, the install picks its own.
+    install: (id) => (S.library[parentId(id)] && S.updates[parentId(id)] ? updateGame(id) : startInstall(id)).then(() => draw(true)),
+    setup: (id) => tvSetup(id),
+    'setup-reopen': (id) => tvSetup(id),
+    'use-proton': (id) => useProton(id).then(() => draw(true)),
+    haveit: (id) => window.haveIt(id),
+    unsave: async (id) => { await removeFromLibrary(id); TV.focusKey = 'g-main'; draw(true); },
+    addlib: async (id) => { await addToLibrary(id); TV.focusKey = 'g-main'; draw(true); },
+    pickgame: (id) => { const p = $('[data-key^="inc:"]'); return p ? focus(p) : go('game', id); },
+  };
+  const playButton = (key, id, label, cls, icon) => `<button type="button" class="tv-btn ${cls} starts" data-f data-key="${key}" data-tvact="play" data-id="${esc(id)}"${startingAttrs(id)}>${playInside(icon, label)}</button>`;
+  // `want`: the game's page, where Save (Coming Soon) and Add to Library carry how many want it (wantTag in app.js).
+  function mainButton(a, key, want = false) {
+    const m = mainActs(a)[0], id = m.id || a.id;
+    // The bar stays the button for the whole download, so the focus has a place while there's
+    // nothing to press.
+    if (status(a) === 'busy') return `<button type="button" class="tv-btn wide" data-f data-key="${key}" data-tvact="${m.act}" data-id="${esc(id)}">${m.act ? `${glyph('a', 'tv-keyg')}<span>${esc(m.label)}</span>` : ''}${progress(id, true)}</button>`;
+    if (!m.act) return `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(m.label)}</span></button>`;
+    if (m.play) return playButton(key, id, m.label, 'main', glyph('a', 'tv-keyg'));
+    const wants = m.wants && want && !a.custom ? wantTag(wantCount(id)) : '';
+    // Save has its heart, the others the A of the controller.
+    const own = status(a) === 'soon' ? { icon: m.icon } : { g: 'a' };
+    const cls = m.cls === 'save-on' ? m.cls : `main ${m.cls || ''}`.trim();
+    return btn(key, m.act, esc(m.words || m.label) + wants, { cls, id, ...own });
+  }
+  // The page's buttons beside the main one: Play under an update, Cancel, Locate Installed.
+  function sideButtons(a) {
+    const one = (m) => (m.play ? playButton('g-play', a.id, m.label, '', svg('play')) : btn(`g-${m.act}`, m.act, esc(m.words || m.label), { id: m.id || a.id, icon: m.icon }));
+    return mainActs(a).slice(1).map(one).join('');
   }
 
   // A paused update is listed with the downloads, so it isn't one that's ready.
@@ -982,42 +1034,16 @@
       ${hints(hintList)}`;
   }
 
-  // What A does for a game, as a sheet item: play, carry on, update, set up or install.
+  // One of them as a sheet item, and what A does for a game on Home. Null when A only opens its page.
+  const actItem = (a, { act, id = a.id, label, sub, icon, play }) => ({ label, sub, icon, play, run: () => MAIN_DO[act](id) });
   function mainItem(a) {
-    const st = status(a), id = a.id;
-    switch (st) {
-      case 'running': return { label: t('Back to the game'), icon: 'play', run: () => invoke('resume_game').catch(fail) };
-      case 'uninstalling': return null;
-      case 'busy': return { label: t('Cancel the download'), sub: progLabel(S.jobs[id])[0], icon: 'stop', run: () => cancelDownload(id) };
-      case 'paused': return { label: t('Resume'), sub: progLabel(S.paused[id])[1], icon: 'down', run: () => resumeDl(id) };
-      case 'update': return { label: t('Update now'), sub: S.updates[id] ? tf('{v} is out', { v: S.updates[id] }) : '', icon: 'refresh', run: () => updateGame(id).then(() => draw(true)) };
-      case 'installed': {
-        if (easyNotReady(id)) return { label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', run: () => tvSetup(id) };
-        return { label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true, run: () => playGame(id), sub: updateBuildDue(id) ? t('Needs a new build after the update') : '' };
-      }
-      case 'settingup': {
-        const sj = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
-        if (!sj) return null;
-        const sp = setupProg(sj);
-        return { label: sp.label, sub: sp.pct ? `${sp.pct}%` : '', icon: 'disc', run: () => tvSetup(id) };
-      }
-      case 'soon': case 'nobuild': return null;
-      default: return isSaved(id) ? { label: t('Install'), sub: a.size || '', icon: 'down', run: () => startInstall(id).then(() => draw(true)) } : { label: t('Add to Library'), sub: t('Install it whenever you like'), icon: 'plus', run: () => addToLibrary(id).then(() => draw(true)) };
-    }
+    const m = mainActs(a)[0];
+    return m.act && !m.page ? actItem(a, m) : null;
   }
   // The main button's words, for Home's hero (where the button is the A key, not a target).
   function mainWords(a) {
-    const st = status(a);
-    if (st === 'busy') return progLabel(S.jobs[a.id])[0];
-    if (st === 'uninstalling') return t('Uninstalling…');
-    if (st === 'soon') return t('Coming soon');
-    if (st === 'nobuild') return noBuildText(a);
-    if (st === 'settingup') {
-      const sj = S.setupJobs && (S.setupJobs[a.id] || S.setupJobs[parentId(a.id)]);
-      return sj ? setupLine(sj) : t('Its setup is open');
-    }
-    const m = mainItem(a);
-    return m ? m.label : t('Game page');
+    const m = mainActs(a)[0];
+    return m.home || m.words || m.label;
   }
   // Why the site put it on the banner, with its fact ("Trending · No. 3 This Week").
   function bannerWords(a) {
@@ -1943,7 +1969,7 @@
     const paused = Object.keys(S.paused || {}).filter((id) => !S.jobs[id]);
     const builds = buildsNow();
     const waiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
-    const downloads = Object.keys(S.jobs).concat(paused).map((id) => dlRow(id, 'd:' + id, { end: progress(id) }));
+    const downloads = Object.keys(S.jobs).concat(paused).map((id) => dlRow(id, 'd:' + id, { end: progress(id, true) }));
     // A on a build that has sent its first step opens its window too, on the game's page, like the
     // desktop's Open. Before that step it has no window, so A only opens the page.
     const building = builds.map((id) => dlRow(id, 'b:' + id, { end: buildBar(id), more: (S.setupJobs || {})[id] ? ' data-build-open="1"' : '' }));
@@ -2477,7 +2503,7 @@
     const sbLine = sb ? `<p class="tv-sbadge sb-${sb.tone}" role="status" aria-label="${esc(t('Cloud saves'))}">${window.saveBadgeIcon(sb.mark, 26)}<b>${esc(sb.label)}</b>${sbNote}</p>` : '';
     const acts = [
       mainButton(a, 'g-main', true),
-      !g && !a.custom && !a.soon ? btn('g-have', 'haveit', esc(t('Locate Installed')), { id, icon: 'openfolder' }) : '',
+      sideButtons(a),
       window.followLink(a) ? btn('g-xfollow', 'xfollow', esc(window.followLabel(window.followLink(a))), { id, icon: 'page' }) : '',
       devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
       verGroup(a) ? btn('g-vers', 'versions', esc(tn(verGroup(a).list.length, '1 version', '{n} versions')), { id, icon: 'layers' }) : '',
@@ -2898,13 +2924,12 @@
     const a = libAppOf(id), g = S.library[id];
     const onPage = GAMEVIEWS.includes(TV.view) && TV.arg === id;
     const pinned = pins().includes(id);
-    const m = mainItem(a);
     // Play is the big button on the page and on the tile, so the sheet doesn't repeat it. Setup
     // Options goes first instead (as in the desktop's "…" menu), marked while there's a new option.
     const fresh = g && canSetUpAgain(id) ? newPrepOpts(S.setup[id]).length : 0;
     const setupItem = g && canSetUpAgain(id) ? [{ label: t('Setup Options'), sub: t('Your copy and its options'), tag: fresh ? t('New option') : '', icon: 'disc', run: () => { closeSheet(); setTimeout(() => tvSetup(id), 250); } }] : [];
     const items = [
-      ...(m && !m.play ? [m] : []),
+      ...mainActs(a).filter((m, i) => m.act && !m.page && !(m.play && i === 0)).map((m) => actItem(a, m)),
       ...setupItem,
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
@@ -4719,16 +4744,11 @@
     if (el.dataset.dock) { const m = mainItem(libAppOf(el.dataset.dock)); if (m) { sfx('select'); return m.run(); } return fly(el, el.dataset.dock); }
     if (el.dataset.seg) return segStep(el.dataset.tvact, 1);
     const act = el.dataset.tvact, id = el.dataset.id;
+    if (MAIN_DO[act]) { sfx('select'); return MAIN_DO[act](id); }
     switch (act) {
-      case 'play': sfx('select'); return playGame(id);
-      case 'resume': sfx('select'); return invoke('resume_game').catch(fail);
-      case 'cancel': return cancelDownload(id).then(() => draw(true));
-      case 'dl-resume': sfx('select'); return resumeDl(id);
       case 'selfupdate': sfx('select'); return selfUpdate();
       case 'dl-update': sfx('select'); return updateGame(id).then(() => draw(true));
       case 'dl-update-all': sfx('select'); updateAllGames(); return draw(true);
-      // An update by the name the page shows, as on the desktop: with no version, the install picks its own.
-      case 'install': sfx('select'); return (S.library[parentId(id)] && S.updates[parentId(id)] ? updateGame(id) : startInstall(id)).then(() => draw(true));
       case 'page': return go('game', id);
       case 'player': if (window.achTV && window.achTV.isMine(id)) return go('achievements'); return go('player', id);
       case 'pv-report': sfx('open'); return reportPlayerTV(id);
@@ -4759,7 +4779,6 @@
       case 'shots': await loadAllShots(); return go('shots', id);
       case 'mods': return go('mods', id);
       case 'gsettings': return go('gsettings', id);
-      case 'unsave': sfx('select'); await removeFromLibrary(id); TV.focusKey = 'g-main'; return draw(true);
       case 'notex': sfx('back'); return closeNote(el.dataset.n).then(() => draw(true));
       case 'noteurl': { const u = httpsOnly(el.dataset.url); return u ? invoke('open_url', { url: u }).catch(fail) : null; }
       // Home's info boxes and banners, from the website's list.
@@ -4767,10 +4786,7 @@
       case 'hbclose': return tvHomeBoxClose(id);
       case 'romadd': sfx('select'); await addRomFolder(); return draw(true);
       case 'spgo': { const n = Number(id); if (!n) return; sfx('select'); return invoke('open_url', { url: `${SITE}/api/spons.php?go=${n}` }).catch(fail); }
-      case 'haveit': sfx('select'); return window.haveIt(id);
-      case 'pick-copy': case 'setup': case 'setup-reopen': sfx('select'); return tvSetup(id);
-      case 'pickgame': { const p = $('[data-key^="inc:"]'); if (p) { sfx('move'); focus(p); } return; }
-      case 'addlib': sfx('select'); await addToLibrary(id); TV.focusKey = 'g-main'; return draw(true);
+      case 'pick-copy': sfx('select'); return tvSetup(id);
       case 'dsearch': return tvSearch();
       case 'recomp-req': return tvRequest();
       case 'signin': sfx('select'); return window.signIn && window.signIn(false);
@@ -5663,7 +5679,7 @@
   let redraw = 0;
   const soon = () => { if (!TV.on || TV.booting || $('.tv-boot', root)) return; clearTimeout(redraw); redraw = setTimeout(() => draw(true), 120); };
   window.tvSoon = soon;
-  onInstall(({ payload: p }) => { if (['done', 'error', 'cancelled', 'prepare', 'queued', 'unpack', 'clone', 'verify', 'installing', 'backup'].includes(p.phase) || (p.phase === 'download' && !TV.dl[p.id])) { TV.dl[p.id] = p.phase === 'download'; setTimeout(soon, 300); } });
+  onInstall(({ payload: p }) => { if (['done', 'error', 'cancelled', 'prepare', 'queued', 'unpack', 'clone', 'verify', 'installing', 'backup', 'paused'].includes(p.phase) || (p.phase === 'download' && !TV.dl[p.id])) { TV.dl[p.id] = p.phase === 'download'; setTimeout(soon, 300); } });
   // A logo that doesn't load becomes the name, sized to fit.
   root.addEventListener('error', (e) => { if (e.target && e.target.classList && e.target.classList.contains('tv-logo')) setTimeout(fitAll, 0); }, true);
   T.event.listen('game', () => setTimeout(soon, 300));

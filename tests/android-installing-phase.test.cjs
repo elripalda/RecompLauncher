@@ -24,5 +24,5 @@ test('the installing step reads "Installing…"', () => {
 });
 
 test('Big Picture draws again when the installing step starts', () => {
-  assert.match(read('ui/tv.js'), /'verify', 'installing', 'backup'\]\.includes\(p\.phase\)/);
+  assert.match(read('ui/tv.js'), /'verify', 'installing', 'backup', 'paused'\]\.includes\(p\.phase\)/);
 });

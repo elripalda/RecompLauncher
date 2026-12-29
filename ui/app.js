@@ -1640,12 +1640,12 @@ function progLabel(j) {
   if (j.phase === 'clone') return [t('Getting its project files'), ''];
   return [tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }), j.speed ? tf('{speed}/s', { speed: fmtB(j.speed) }) : ''];
 }
-function progress(id) {
+// `bare`: with no Skip in it, for Big Picture, where the whole bar is one button.
+function progress(id, bare = false) {
   const j = S.jobs[id] || (S.paused || {})[id];
   const [l, r] = progLabel(j);
   const busy = !j || (j.phase !== 'download' && j.phase !== 'paused') || !j.total;
-  // A backup that takes too long can be skipped: the update goes on without it.
-  const right = j && j.phase === 'backup' ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
+  const right = canSkip(id) && !bare ? `<button type="button" class="link-btn" data-act="skip-backup">${esc(t('Skip'))}</button>` : esc(r);
   return `<div class="prog" data-prog="${esc(id)}"><div class="track${busy ? ' busy' : ''}"><i style="width:${pct(j)}%"></i></div><div class="lbl"><span>${esc(l)}</span><span>${right}</span></div></div>`;
 }
 
@@ -1706,6 +1706,13 @@ const PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColo
 const XS = '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m1.5 1.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.6"/></svg>';
 // Only a game's own download can pause (and carry on later): not unpacking, setting up or a plugin.
 const canPause = (id) => { const j = S.jobs[id]; return !!j && !j.plug && !j.held && (j.phase === 'download' || j.phase === 'queued'); };
+// Cancel only stops a download up to the end of its check: what comes after goes on to its end
+// (cancel_stops in unfinished.rs).
+const canCancel = (id) => ['prepare', 'queued', 'download', 'verify'].includes((S.jobs[id] || {}).phase);
+// A backup that takes too long can be skipped: the update goes on without it.
+const canSkip = (id) => (S.jobs[id] || {}).phase === 'backup';
+// No Linux build, but a Windows one that Proton can play.
+const canProton = (a) => S.os === 'linux' && hasWindowsBuild(a);
 
 // Play on the game's page, with the line of an update still to build hung under it: it takes no
 // room, so the buttons stay where they are (updateBuildDue).
@@ -1785,7 +1792,8 @@ const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 // Installed, the "…" menu, the other-version arrow on Play, Close Game, Pause and Cancel) stays on
 // the game's page.
 function actions(a, size = 'big', { want = false, lone = false } = {}) {
-  const st = status(a), id = esc(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
+  // A game of a pack downloads as its recomp.
+  const st = status(a), id = esc(a.id), rid = parentId(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
   const extra = (html) => (lone ? '' : html);
   // Asked for only when one of those buttons shows, and never for a game added by its link (the
   // website doesn't list it).
@@ -1827,12 +1835,12 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
       }
       return `<button type="button" class="btn ${size}" disabled>${esc(t('Its setup is open'))}</button>` + more;
     }
-    case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
-    case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
+    case 'busy': return progress(rid) + extra((canPause(rid) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${esc(rid)}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + (canCancel(rid) ? `<button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>` : ''));
+    case 'paused': return progress(rid) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${esc(rid)}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${esc(rid)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
     case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + more;
     case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, play('main', t('Play')))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, play('main', t('Play'))) + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
-    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
+    case 'nobuild': return canProton(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
     // on the game page (Size), not on the button. Locate Installed is a square button like "…",
     // its name in the tooltip.
@@ -6934,8 +6942,8 @@ function pageDownloads() {
     return a.hero ? pic(thumbOf(a.hero, w), 'cap') : a.cover ? `<span class="cap cov">${pic(thumbOf(a.cover, 160))}</span>` : '<span class="cap ph"></span>'; };
   // Downloading: one list. What's moving comes first (downloads, then a build right after an
   // update), then everything waiting its turn as a quiet row. Cancel is the ✕ on each row.
-  const xBtn = (id, act = 'cancel') => { const j = S.jobs[id] || {};
-    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${j.phase === 'unpack' ? ' disabled' : ''}>${XS}</button>`; };
+  const xBtn = (id, act = 'cancel') => { const late = act === 'cancel' && S.jobs[id] && !canCancel(id);
+    return `<button type="button" class="btn sm sq" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}"${late ? ' disabled' : ''}>${XS}</button>`; };
   // The store's check of the version a row is getting (an update's new one; a build's, the one it
   // just downloaded), as on Updates ready. A first install doesn't know its version here yet.
   const pillOf = (id, tag) => scanPill(nextFile(id, tag, { update: true }));

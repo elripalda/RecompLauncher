@@ -20,10 +20,10 @@ function soon({ saved = {}, signedIn = false } = {}) {
 
 // The game's main button, with the real actions() and stand-ins for the rest.
 function mainButton(a, saved) {
-  const run = new Function('S', 'status', 'isSaved', 'esc', 't', 'tf', 'tn', 'canSetUpAgain', 'newPrepOpts', 'wantTag', 'wantCount', 'SAVE_ICON', 'MORE',
+  const run = new Function('S', 'status', 'isSaved', 'esc', 't', 'tf', 'tn', 'canSetUpAgain', 'newPrepOpts', 'wantTag', 'wantCount', 'SAVE_ICON', 'MORE', 'parentId',
     `${fn(app, 'actions')}; return actions;`);
   const icon = (n, on) => (on ? '[full heart]' : '[heart]');
-  const actions = run({ library: {}, setup: {} }, () => 'soon', (id) => !!saved[id], same, same, same, same, () => false, () => [], (n) => (n ? `[${n}]` : ''), () => 4704, icon, '');
+  const actions = run({ library: {}, setup: {} }, () => 'soon', (id) => !!saved[id], same, same, same, same, () => false, () => [], (n) => (n ? `[${n}]` : ''), () => 4704, icon, '', same);
   return actions(a, 'big', { want: true });
 }
 
@@ -80,9 +80,8 @@ test('Notify Me is gone from the launcher', () => {
   assert.doesNotMatch(lib, /usage::notif/);
 });
 
-test('Big Picture has the same Save, and a line under it', () => {
-  assert.match(tv, /isSaved\(id\) \? btn\(key, 'unsave', esc\(t\('Saved'\)\) \+ wants\(\), \{ cls: 'save-on', id, icon: 'heartOn' \}\) : btn\(key, 'addlib', esc\(t\('Save'\)\) \+ wants\(\), \{ cls: 'main', id, icon: 'heart' \}\)/);
-  assert.match(tv, /case 'unsave': sfx\('select'\); await removeFromLibrary\(id\)/);
+test('Big Picture has the line under Save', () => {
+  assert.match(tv, /unsave: async \(id\) => \{ await removeFromLibrary\(id\)/);
   assert.match(tv, /<p class="tv-soon-note" dir="auto">\$\{esc\(soonNoteText\(a\)\)\}<\/p>/);
 });
 

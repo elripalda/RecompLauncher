@@ -6,17 +6,17 @@ const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const actions = app.match(/^function actions\([^]*?^}/m)[0];
-// Big Picture's main button on a game page.
-const tvButton = tv.match(/case 'installed': \{ return easyNotReady[^\n]*\n[^]*?default: return isSaved\(id\)[^\n]*/)[0];
+// What Big Picture's main button is, and how it's drawn.
+const tvActs = tv.match(/^  function mainActs\([^]*?^  }/m)[0], tvButton = tv.match(/^  function mainButton\([^]*?^  }/m)[0];
 
 test('the installed Easy Setup button is green like the one before install', () => {
   assert.match(actions, /easyNotReady\(a\.id\) \? b\('main easy', 'setup', esc\(t\('Easy Setup'\)\)/);
-  assert.match(tvButton, /btn\(key, 'setup', esc\(t\('Easy Setup'\)\), \{ cls: 'main easy'/);
+  assert.match(tvActs, /act: 'setup', label: t\('Easy Setup'\)[^\n]*cls: 'easy'/);
 });
 
 test('the install buttons leave the size to the game page', () => {
   assert.doesNotMatch(actions, /a\.size/);
-  assert.doesNotMatch(tvButton, /a\.size/);
+  assert.doesNotMatch(tvButton, /a\.size|m\.sub/);
 });
 
 test('Locate Installed is a square open-folder button with its name in the tooltip', () => {
@@ -24,5 +24,5 @@ test('Locate Installed is a square open-folder button with its name in the toolt
 });
 
 test('Big Picture keeps Locate Installed as a named button, with the same open folder', () => {
-  assert.match(tv, /btn\('g-have', 'haveit', esc\(t\('Locate Installed'\)\), \{ id, icon: 'openfolder' \}\)/);
+  assert.match(tv, /\{ act: 'haveit', label: t\('Locate Installed'\), icon: 'openfolder', page: true \}/);
 });

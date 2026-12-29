@@ -205,11 +205,10 @@ test('the desktop hides its Uninstall buttons while it runs', () => {
   assert.match(fn(app, 'manageTab'), /S\.uninstalling\.has\(id\) \? `<button type="button" class="btn danger" disabled>/);
 });
 
-test('Big Picture uninstall runs once too, and says so on its button', () => {
+test('Big Picture uninstall runs once too', () => {
   const u = fn(tv, 'tvUninstall');
   assert.match(u, /if \(!g \|\| S\.uninstalling\.has\(id\)\) return;/);
   assert.match(u, /S\.uninstalling\.add\(id\);\n\s+draw\(true\);/);
-  assert.match(fn(tv, 'mainButton'), /case 'uninstalling': return `<button type="button" class="tv-btn" data-f data-key="\$\{key\}" disabled>/);
 });
 
 test('Uninstalling… is in every language', () => {

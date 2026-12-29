@@ -38,7 +38,7 @@ test('I Already Have It doesn\'t ask where an AppImage plays from: it is always 
   const haveIt = fn(app, 'haveIt');
   assert.match(haveIt, /const image = S\.os === 'linux' && \/\\\.appimage\$\/i\.test\(String\(r\.exe \|\| ''\)\);/);
   assert.match(haveIt, /const where = image \? 'unpack' : await ask\(/);
-  assert.match(tv, /case 'haveit': sfx\('select'\); return window\.haveIt\(id\);/);
+  assert.match(tv, /haveit: \(id\) => window\.haveIt\(id\),/);
 });
 
 test('Bring Your Recomps doesn\'t move a game that was unpacked into the library already', () => {

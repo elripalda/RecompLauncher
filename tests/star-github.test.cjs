@@ -144,7 +144,7 @@ test('Big Picture has Star on GitHub in Settings > About, reachable with the pad
     homePinned: () => false, bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
     monitorPicked: () => '', monitorName: () => '', buildsAloneNote: () => '', touchHere: () => false, sfx: () => {},
-    starSheet: () => { opened++; },
+    starSheet: () => { opened++; }, MAIN_DO: {},
   });
   c.window = c;
   vm.runInContext(fn(tv, 'pageSettings', '  ') + fn(tv, 'activate', '  '), c);

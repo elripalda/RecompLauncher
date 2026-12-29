@@ -89,5 +89,5 @@ test('Big Picture\'s card badge, game page pill, Discover chip and filter, and b
 test('what Install and Play do still goes by turnkey, not the tag', () => {
   assert.match(app, /turnkey\(a\) \? b\('main easy', 'install', esc\(t\('Easy Setup'\)\)/);
   assert.match(app, /const askCopy = !selfRun && !building && feedsCopy\(a\);/);
-  assert.match(tv, /esc\(turnkey\(a\) \? t\('Easy Setup'\) : t\('Install'\)\)/);
+  assert.match(tv, /const install = turnkey\(a\) && !pack \? \{ act: 'install', label: t\('Easy Setup'\)/);
 });

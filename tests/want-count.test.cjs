@@ -84,7 +84,7 @@ test('Big Picture shows the same count on its game page', () => {
   assert.match(tv, /function mainButton\(a, key, want = false\)/);
   assert.match(tv, /mainButton\(a, 'g-main', true\)/);
   assert.match(tv, /mainButton\(a, 'hero-main'\)/);
-  assert.equal((tv.match(/\)\) \+ wants\(\)/g) || []).length, 3);
+  assert.equal((tv.match(/wants: true/g) || []).length, 3);
 });
 
 test('every language has the hover sentence', () => {
