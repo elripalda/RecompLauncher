@@ -40,6 +40,12 @@ same saves have the same hash. The launcher remembers the hash it last agreed on
 - Only this PC changed: play; it goes up afterwards.
 - Both changed: the player picks. The other one is always kept as a copy.
 
+Play waits up to 10 seconds for the site's answer, then starts with this PC's save. While the window
+shows "Offline" because the site gives no answer at all, it waits 3 seconds, unless this PC has no
+saves of the game: the cloud's may then be the only one, so it waits the full 10. It does so too for
+an Android game with a save door, where the launcher can't tell without asking the game first, and
+for a recomp with several games, as its own menu can start another one than the one pressed.
+
 A copy the player puts back on purpose (an older cloud save, or one of this PC's own copies) counts
 as a change on this PC. Play keeps it and it goes up afterwards, unless the cloud's newest isn't the
 save this PC last agreed on: then both changed, and the player picks. Restoring the save this PC last
