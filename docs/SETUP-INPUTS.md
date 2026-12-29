@@ -219,7 +219,7 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
 - A required one holds Set Up until it's chosen; an optional one (`"optional": true`) sits in
   Add-ons. It's a row on the setup screen (desktop and Big Picture) and on Before you play.
 - Pass it as one argument with its flag, `--firmware={input:firmware}`: left out when it's empty.
-- Remembered with the game's other picks (`setup_inputs`): updates and Finish the Update don't ask
+- Remembered with the game's other picks (`setup_inputs`): updates and the build after one don't ask
   again. Moved or deleted since, it's asked for again the way any other file is, unless the game
   is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, one
   deleted since isn't asked for either: your step builds from what it kept.
