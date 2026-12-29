@@ -110,6 +110,15 @@ test('a part gets its own covers back, fitted and without playing its way in aga
   assert.match(css, /\.tv-parts>\.tv-grid\.still>\*\{animation:none!important\}/);
 });
 
+test('covers a part gets back are loaded before their row comes into view', () => {
+  const { c, g } = deep();
+  c.poster = (a, key) => `<i ${key}><img src="${a.id}.jpg" loading="lazy">`;
+  moveTo(c, g, 12000);
+  moveTo(c, g, 0);
+  assert.match(g.children[1].innerHTML, /<img src="g21\.jpg">/);
+  assert.doesNotMatch(g.children[1].innerHTML, /lazy/);
+});
+
 test('games reached in a wide window are still there after it gets narrow again', () => {
   const c = launcher();
   c.cols = 5;

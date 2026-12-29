@@ -1066,7 +1066,8 @@
   function refillPart(p) {
     const g = p.parentElement;
     emptied.delete(gamesIn(p));
-    p.innerHTML = LAZY.get(g.dataset.lazy).covers([...g.children].indexOf(p));
+    // Loaded now, still out of view: the web view would start a lazy cover only once its row is seen.
+    p.innerHTML = LAZY.get(g.dataset.lazy).covers([...g.children].indexOf(p)).replaceAll(' loading="lazy"', '');
     p.style.height = '';
     fitAll(p);
   }
