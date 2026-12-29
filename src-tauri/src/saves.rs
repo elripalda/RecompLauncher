@@ -443,8 +443,10 @@ fn is_save_link(m: &fs::Metadata) -> bool {
     m.file_type().is_symlink()
 }
 
+/// Only plain names: nothing that climbs out, or that Windows reads as a drive or a root. Elsewhere
+/// a ":" is a letter like any other ("Save 12:30.sav").
 fn plain_save_path(rel: &str) -> bool {
-    !rel.split('/').any(|c| matches!(c, "" | "." | "..") || c.contains(['\\', ':']))
+    !rel.split('/').any(|c| matches!(c, "" | "." | "..") || c.contains('\\') || (cfg!(windows) && c.contains(':')))
 }
 
 /// Every file in the save places, as they are now.
@@ -1489,8 +1491,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         if skip.contains(&spot) {
             continue;
         }
-        // Only plain names: nothing that climbs out, or that Windows reads as a drive or a root.
-        if rel.split('/').any(|c| c == ".." || c.is_empty() || c.contains('\\') || c.contains(':')) {
+        if !plain_save_path(rel) {
             continue;
         }
         let dest = file_place(&same[spot], root, rel);
@@ -2640,6 +2641,32 @@ mod tests {
         assert!(share_save(&d, "target", &to_spot, &target, &from, &to).is_err());
         assert_eq!(fs::read(&to.path).unwrap(), b"old");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Copies a save folder with `file` in it, deletes that file and puts the copy back: whether
+    /// the file was in the copy, and whether it's in the folder again.
+    fn copied_and_back(name: &str, file: &str) -> (bool, bool) {
+        let d = tmp(name);
+        let (app, inst) = (d.join("app"), d.join("inst"));
+        fs::create_dir_all(inst.join("save")).unwrap();
+        fs::write(inst.join("save/slot1.sav"), "one").unwrap();
+        fs::write(inst.join("save").join(file), "two").unwrap();
+        let g = game(&inst);
+        let s = vec![Spot { template: "{install}/save".into(), from: "developer" }];
+        let copy = dir_of(&app, "g", &g).join(backup(&app, "g", &s, &g).unwrap().unwrap().name);
+        let copied = read_manifest(&copy).unwrap().files.iter().any(|f| f.rel == file);
+        fs::remove_file(inst.join("save").join(file)).unwrap();
+        restore(&app, "g", &copy, &s, &g).unwrap();
+        let back = inst.join("save").join(file).is_file();
+        fs::remove_dir_all(d).unwrap();
+        (copied, back)
+    }
+
+    // Windows has no file names with a ":".
+    #[cfg(not(windows))]
+    #[test]
+    fn a_save_with_a_colon_in_its_name_comes_back() {
+        assert_eq!(copied_and_back("colon", "Save 12:30.sav"), (true, true));
     }
 
     #[test]
