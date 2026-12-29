@@ -3147,7 +3147,7 @@
  "Stars on {host}": "ดาวบน {host}",
  "The RecompLauncher update is too large. Try again later.": "อัปเดต RecompLauncher ใหญ่เกินไป ลองอีกครั้งในภายหลัง",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "อัปเดต Linux นี้ไม่มีลิงก์ดาวน์โหลด AppImage ผ่าน HTTPS ที่เชื่อถือได้ ลองอีกครั้งในภายหลัง",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "อัปเดต Linux นี้ยังไม่ได้เผยแพร่ checksum ที่ถูกต้อง ลองอีกครั้งในภายหลัง",
+ "This update hasn't published a valid checksum yet. Try again later.": "อัปเดตนี้ยังไม่ได้เผยแพร่ checksum ที่ถูกต้อง ลองอีกครั้งในภายหลัง",
  "View on {host}": "ดูบน {host}",
  "Add a Recomp": "เพิ่ม Recomp",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "เราอ่านโปรเจกต์นั้นไม่ได้ ตรวจสอบลิงก์ หรือดูให้แน่ใจว่ามีรุ่นที่เผยแพร่ซึ่งมีบิลด์สำหรับคุณ",

@@ -3147,7 +3147,7 @@
  "Stars on {host}": "النجوم على {host}",
  "The RecompLauncher update is too large. Try again later.": "تحديث RecompLauncher كبير جدًا. حاول لاحقًا.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "لا يوجد لتحديث Linux هذا تنزيل AppImage موثوق عبر HTTPS. حاول لاحقًا.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "لم يُنشر لتحديث Linux هذا مجموع اختباري صالح بعد. حاول لاحقًا.",
+ "This update hasn't published a valid checksum yet. Try again later.": "لم يُنشر لهذا التحديث مجموع اختباري صالح بعد. حاول لاحقًا.",
  "View on {host}": "عرض على {host}",
  "Add a Recomp": "إضافة لعبة معاد تجميعها",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "تعذّرت علينا قراءة هذا المشروع. تحقّق من الرابط، أو تأكّد أن لديه إصدارًا فيه نسخك.",

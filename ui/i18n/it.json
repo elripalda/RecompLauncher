@@ -3147,7 +3147,7 @@
  "Stars on {host}": "Stelle su {host}",
  "The RecompLauncher update is too large. Try again later.": "L'aggiornamento di RecompLauncher è troppo grande. Riprova più tardi.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Questo aggiornamento per Linux non ha un download AppImage affidabile via HTTPS. Riprova più tardi.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Questo aggiornamento per Linux non ha ancora pubblicato un checksum valido. Riprova più tardi.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Questo aggiornamento non ha ancora pubblicato un checksum valido. Riprova più tardi.",
  "View on {host}": "Vedi su {host}",
  "Add a Recomp": "Aggiungi un recomp",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Non siamo riusciti a leggere quel progetto. Controlla il link, o assicurati che abbia una release con le tue build.",

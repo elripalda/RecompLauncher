@@ -3147,7 +3147,7 @@
  "Stars on {host}": "Bintang di {host}",
  "The RecompLauncher update is too large. Try again later.": "Pembaruan RecompLauncher terlalu besar. Coba lagi nanti.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Pembaruan Linux ini tidak punya unduhan AppImage HTTPS yang tepercaya. Coba lagi nanti.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Pembaruan Linux ini belum menerbitkan checksum yang valid. Coba lagi nanti.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Pembaruan ini belum menerbitkan checksum yang valid. Coba lagi nanti.",
  "View on {host}": "Lihat di {host}",
  "Add a Recomp": "Tambah Recomp",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Kami tidak bisa membaca proyek itu. Periksa link-nya, atau pastikan proyek itu punya rilis dengan build untukmu.",

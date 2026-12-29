@@ -3147,7 +3147,7 @@
  "Stars on {host}": "Sterne auf {host}",
  "The RecompLauncher update is too large. Try again later.": "Das RecompLauncher-Update ist zu groß. Versuch es später noch mal.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Für dieses Linux-Update gibt es keinen vertrauenswürdigen AppImage-Download über HTTPS. Versuch es später noch mal.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Für dieses Linux-Update wurde noch keine gültige Prüfsumme veröffentlicht. Versuch es später noch mal.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Für dieses Update wurde noch keine gültige Prüfsumme veröffentlicht. Versuch es später noch mal.",
  "View on {host}": "Auf {host} ansehen",
  "Add a Recomp": "Recomp hinzufügen",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Wir konnten dieses Projekt nicht lesen. Prüfe den Link oder ob es ein Release mit deinen Builds hat.",

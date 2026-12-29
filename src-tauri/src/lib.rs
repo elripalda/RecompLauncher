@@ -12514,6 +12514,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         open_thing(&app, link, true)?;
         return Ok(Some(UPDATE_OPENED));
     }
+    let want = update_checksum(&v)?;
     // From here on the update closes the launcher; the browser took it otherwise.
     if unfinished::update_asks(st, anyway) {
         return Ok(Some(unfinished::UPDATE_ASKS));
@@ -12534,12 +12535,8 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         }
     }
     let _ = app.emit("self-update", json!({"done": bytes.len(), "total": total, "installing": true}));
-    let want = str_of(&v, "sha256").to_lowercase();
-    if !want.is_empty() {
-        use sha2::{Digest, Sha256};
-        if hex::encode(Sha256::digest(&bytes)) != want {
-            return Err(Error::Msg("The new version didn't download right (its checksum doesn't match). Try again.".into()));
-        }
+    if hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)) != want {
+        return Err(Error::Msg("The new version didn't download right (its checksum doesn't match). Try again.".into()));
     }
     // The installer has to be the version on offer. Another one (a file published by mistake) would
     // install the same version again and again, so it's refused and not offered again.
@@ -12603,6 +12600,16 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         .map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
     app.exit(0);
     Ok(None)
+}
+
+/// The checksum the update on offer has to have. Without one the launcher doesn't replace itself on
+/// any system: nothing would tell a broken download from a good one.
+pub(crate) fn update_checksum(entry: &Value) -> Res<String> {
+    let checksum = str_of(entry, "sha256").to_ascii_lowercase();
+    if checksum.len() == 64 && checksum.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(checksum);
+    }
+    Err(Error::Msg("This update hasn't published a valid checksum yet. Try again later.".into()))
 }
 
 /// The link the browser gets when this install can't take the update in place, or None when it
@@ -16797,6 +16804,14 @@ mod tests {
             assert!(installer_is_version(&resource, "0.90.0-beta.41"));
             assert!(installer_is_version(&resource, "v0.90.0-beta.41"));
             assert!(!installer_is_version(&resource, ""));
+        }
+    }
+
+    #[test]
+    fn an_update_without_a_checksum_isnt_installed() {
+        assert_eq!(update_checksum(&json!({ "sha256": "A".repeat(64) })).unwrap(), "a".repeat(64));
+        for wrong in [json!({}), json!({ "sha256": "" }), json!({ "sha256": "abc" }), json!({ "sha256": "g".repeat(64) })] {
+            assert!(update_checksum(&wrong).is_err(), "{wrong}");
         }
     }
 

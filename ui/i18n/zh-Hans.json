@@ -3147,7 +3147,7 @@
  "Stars on {host}": "{host} 星标",
  "The RecompLauncher update is too large. Try again later.": "RecompLauncher 更新太大。请稍后再试。",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "此 Linux 更新没有可信的 HTTPS AppImage 下载。请稍后再试。",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "此 Linux 更新尚未发布有效的校验和。请稍后再试。",
+ "This update hasn't published a valid checksum yet. Try again later.": "此更新尚未发布有效的校验和。请稍后再试。",
  "View on {host}": "在 {host} 上查看",
  "Add a Recomp": "添加重编译游戏",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "无法读取该项目。请检查链接，或确认它有包含你所需版本的发行版。",

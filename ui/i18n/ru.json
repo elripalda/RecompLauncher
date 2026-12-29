@@ -3147,7 +3147,7 @@
  "Stars on {host}": "Звёзды на {host}",
  "The RecompLauncher update is too large. Try again later.": "Обновление RecompLauncher слишком большое. Повторите попытку позже.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Для этого обновления для Linux нет надёжной загрузки AppImage по HTTPS. Повторите попытку позже.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Для этого обновления для Linux ещё не опубликована правильная контрольная сумма. Повторите попытку позже.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Для этого обновления ещё не опубликована правильная контрольная сумма. Повторите попытку позже.",
  "View on {host}": "Открыть на {host}",
  "Add a Recomp": "Добавить рекомп",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Не удалось прочитать этот проект. Проверьте ссылку или убедитесь, что в нём есть релиз со сборками для вас.",

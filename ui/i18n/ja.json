@@ -3147,7 +3147,7 @@
  "Stars on {host}": "{host} のスター",
  "The RecompLauncher update is too large. Try again later.": "RecompLauncher のアップデートが大きすぎます。しばらくしてからもう一度お試しください。",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "この Linux 用アップデートには、信頼できる HTTPS の AppImage ダウンロードがありません。しばらくしてからもう一度お試しください。",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "この Linux 用アップデートは、まだ有効なチェックサムを公開していません。しばらくしてからもう一度お試しください。",
+ "This update hasn't published a valid checksum yet. Try again later.": "このアップデートは、まだ有効なチェックサムを公開していません。しばらくしてからもう一度お試しください。",
  "View on {host}": "{host} で見る",
  "Add a Recomp": "リコンプを追加",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "そのプロジェクトを読み取れませんでした。リンクを確認するか、お使いの環境向けのビルドを含むリリースがあるか確かめてください。",

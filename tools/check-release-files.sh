@@ -9,21 +9,21 @@
 set -u
 tag="${1:?usage: check-release-files.sh <tag>}"
 ver="${tag#v}"
+here=$(dirname -- "${BASH_SOURCE[0]}")
 list=$(cat)
 fail=0
 echo "$list"
 
 while read -r name digest; do
   [ -n "$name" ] || continue
-  # makepkg forbids hyphens in pkgver: 0.90.0-beta.42 becomes 0.90.0beta.42.
   if [[ "$name" =~ ^recomplauncher-(.+)-[0-9]+-x86_64\.pkg\.tar\.zst$ ]]; then
-    if [ "${BASH_REMATCH[1]}" != "${ver/-/}" ]; then
+    if [ "${BASH_REMATCH[1]}" != "$(bash "$here/release-version.sh" arch "$ver")" ]; then
       echo "::error::$name isn't the Arch package for $ver."
       fail=1
     fi
     continue
   fi
-  for found in $(echo "$name" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z]+\.[0-9]+)?' || true); do
+  for found in $(bash "$here/release-version.sh" find "$name"); do
     if [ "$found" != "$ver" ]; then
       echo "::error::$name is version $found, but this release is $ver."
       fail=1

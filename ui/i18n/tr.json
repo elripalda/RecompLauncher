@@ -3147,7 +3147,7 @@
  "Stars on {host}": "{host} yıldızları",
  "The RecompLauncher update is too large. Try again later.": "RecompLauncher güncellemesi çok büyük. Daha sonra tekrar deneyin.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Bu Linux güncellemesinin güvenilir bir HTTPS AppImage indirmesi yok. Daha sonra tekrar deneyin.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Bu Linux güncellemesi henüz geçerli bir sağlama toplamı yayımlamadı. Daha sonra tekrar deneyin.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Bu güncelleme henüz geçerli bir sağlama toplamı yayımlamadı. Daha sonra tekrar deneyin.",
  "View on {host}": "{host} üzerinde görüntüle",
  "Add a Recomp": "Recomp ekle",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Bu projeyi okuyamadık. Bağlantıyı kontrol edin veya projenin sizin derlemelerinizi içeren bir sürümü olduğundan emin olun.",

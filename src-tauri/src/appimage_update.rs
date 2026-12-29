@@ -39,15 +39,9 @@ fn metadata(entry: &Value, base: &str) -> Res<Offer> {
     {
         return Err(Error::Msg("RecompLauncher is already up to date.".into()));
     }
-    let checksum = crate::str_of(entry, "sha256").to_ascii_lowercase();
-    if checksum.len() != 64 || !checksum.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err(Error::Msg(
-            "This Linux update hasn't published a valid checksum yet. Try again later.".into(),
-        ));
-    }
     Ok(Offer {
         url: raw.into(),
-        sha256: checksum,
+        sha256: crate::update_checksum(entry)?,
         version: version.trim_start_matches('v').into(),
     })
 }

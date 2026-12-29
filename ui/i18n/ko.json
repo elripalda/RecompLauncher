@@ -3147,7 +3147,7 @@
  "Stars on {host}": "{host} 별",
  "The RecompLauncher update is too large. Try again later.": "RecompLauncher 업데이트가 너무 큽니다. 나중에 다시 시도하세요.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "이 Linux 업데이트에는 신뢰할 수 있는 HTTPS AppImage 다운로드가 없습니다. 나중에 다시 시도하세요.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "이 Linux 업데이트는 아직 올바른 체크섬을 게시하지 않았습니다. 나중에 다시 시도하세요.",
+ "This update hasn't published a valid checksum yet. Try again later.": "이 업데이트는 아직 올바른 체크섬을 게시하지 않았습니다. 나중에 다시 시도하세요.",
  "View on {host}": "{host}에서 보기",
  "Add a Recomp": "리컴프 추가",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "그 프로젝트를 읽을 수 없었습니다. 링크를 확인하거나, 내 환경용 빌드가 있는 릴리스가 있는지 확인하세요.",

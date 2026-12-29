@@ -3108,7 +3108,7 @@
  "This Game Needs Python": "За тази игра е нужен Python",
  "This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game's page, or update your system.": "Тази компилация за Linux изисква по-нова версия на Linux с по-нова glibc. Версията за Windows обикновено работи добре чрез Proton. Избери я от страницата на играта или обнови системата си.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "За това обновление за Linux няма надежден HTTPS източник за изтегляне на AppImage. Опитай отново по-късно.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "За това обновление за Linux още няма публикувана валидна контролна сума. Опитай отново по-късно.",
+ "This update hasn't published a valid checksum yet. Try again later.": "За това обновление още няма публикувана валидна контролна сума. Опитай отново по-късно.",
  "This Looks Like Another Copy": "Това прилича на друго копие",
  "This Month": "Този месец",
  "This PC": "Този компютър",

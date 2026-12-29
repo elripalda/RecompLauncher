@@ -3008,7 +3008,7 @@
  "This Game Needs Python": "Αυτό το παιχνίδι χρειάζεται Python",
  "This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game's page, or update your system.": "Αυτό το build για Linux φτιάχτηκε για νεότερο Linux από το δικό σου (χρειάζεται νεότερη glibc). Η έκδοσή του για Windows συνήθως τρέχει μια χαρά μέσω Proton: άλλαξε σε αυτή στη σελίδα του παιχνιδιού ή ενημέρωσε το σύστημά σου.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Αυτή η ενημέρωση για Linux δεν έχει αξιόπιστη λήψη AppImage μέσω HTTPS. Δοκίμασε ξανά αργότερα.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Αυτή η ενημέρωση για Linux δεν έχει δημοσιεύσει ακόμα έγκυρο checksum. Δοκίμασε ξανά αργότερα.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Αυτή η ενημέρωση δεν έχει δημοσιεύσει ακόμα έγκυρο checksum. Δοκίμασε ξανά αργότερα.",
  "This Looks Like Another Copy": "Αυτό μοιάζει με άλλο αντίγραφο",
  "This Month": "Αυτόν τον μήνα",
  "This PC": "Αυτός ο υπολογιστής",
