@@ -1068,9 +1068,16 @@ fn still_open(program: &str) -> Error {
     Error::Msg(format!("{PROGRAM_OPEN}\n{program}"))
 }
 
-/// Before Play, when a save place was too big to look through. A fixed text without the game's
-/// name, so the window can translate it: the player just pressed Play on that game.
+/// Before Play and on the Saves tab, when a save place was too big to look through. Fixed texts
+/// without the game's name, so the window can translate them: the player is at that game.
 const SYNC_PAUSED: &str = "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.";
+
+/// The same for a folder the developer or the list named: the player can't change that one.
+const SYNC_PAUSED_SET: &str = "Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.";
+
+fn sync_paused(spots: &[saves::Spot]) -> &'static str {
+    if spots.iter().any(|s| s.from == "player") { SYNC_PAUSED } else { SYNC_PAUSED_SET }
+}
 
 /// Games already told that their cloud saves are paused, so it's said once each time the
 /// launcher runs, not before every Play.
@@ -1440,18 +1447,20 @@ async fn pending_copy(dir: &Path, id: &str, library: &Mutex<crate::library::Libr
     (guard, pending)
 }
 
+/// The ids an installed recomp's save copies are kept under: its own, and the full id of each of
+/// its games that keeps its own saves (one recomp with several games in it).
+pub(crate) fn save_ids(st: &App, g: &Installed) -> Vec<String> {
+    let games = crate::games_of(st, &g.id, g);
+    let own = games.iter().filter(|game| !game.saves.is_empty()).map(|game| crate::games::full(&g.id, &game.id));
+    std::iter::once(g.id.clone()).chain(own).collect()
+}
+
 fn pending_ids(st: &App) -> Vec<String> {
     let installed: Vec<Installed> = {
         let l = st.lib.lock().unwrap();
         l.installed.values().filter(|g| g.cloud_on(&l.settings.ui)).cloned().collect()
     };
-    let mut ids = Vec::new();
-    for g in installed {
-        ids.push(g.id.clone());
-        // Games with their own save folders queue copies under their full id, just as Play does.
-        let games = crate::games_of(st, &g.id, &g);
-        ids.extend(games.iter().filter(|game| !game.saves.is_empty()).map(|game| crate::games::full(&g.id, &game.id)));
-    }
+    let mut ids: Vec<String> = installed.iter().flat_map(|g| save_ids(st, g)).collect();
     ids.sort();
     ids.dedup();
     ids
@@ -1978,7 +1987,8 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     // A cloud copy put in place now could be older than the saves there and replace them. That
     // holds even when other places had saves: the copy writes into every place it holds.
     if !too_big.is_empty() {
-        note_folder_too_big(&st.dir, &id, Some(SYNC_PAUSED.into()));
+        let paused = sync_paused(&spots);
+        note_folder_too_big(&st.dir, &id, Some(paused.into()));
         if manual {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
@@ -1986,7 +1996,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         if clean_by.is_some() {
             crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place is too big to look through"));
         } else if first_time_paused(&id) {
-            let _ = app.emit("toast", SYNC_PAUSED);
+            let _ = app.emit("toast", paused);
         }
         return Ok(json!({"action": "play"}));
     }
@@ -2165,12 +2175,14 @@ pub async fn saves_cloud(app: AppHandle, id: String, on: bool) -> Res<Installed>
     };
     if on && signed_in(&st.dir) {
         let app2 = app.clone();
-        let id2 = id.clone();
+        let ids = save_ids(&st, &g);
         tauri::async_runtime::spawn(async move {
-            let has_cloud = cloud_list(&app2, &id2).await.map(|(l, _)| !l.is_empty()).unwrap_or(true);
-            if !has_cloud {
-                let _ = after_session(&app2, &id2).await;
-                let _ = app2.emit("saves", json!({"id": id2}));
+            for id in ids {
+                let has_cloud = cloud_list(&app2, &id).await.map(|(l, _)| !l.is_empty()).unwrap_or(true);
+                if !has_cloud {
+                    let _ = after_session(&app2, &id).await;
+                    let _ = app2.emit("saves", json!({"id": id}));
+                }
             }
         });
     }
@@ -2457,29 +2469,33 @@ pub async fn cloud_retry(app: AppHandle, id: Option<String>) -> Res<Value> {
     }
 }
 
-/// The Saves page: every installed game's copies on this PC, without asking the website.
+/// The Saves page: every installed game's copies on this PC, without asking the website. A pack's
+/// games with saves of their own each have a line.
 #[tauri::command]
 pub async fn saves_overview(app: AppHandle) -> Res<Value> {
-    tokio::task::spawn_blocking(move || overview(&app)).await.map_err(|e| Error::Msg(e.to_string()))
+    tokio::task::spawn_blocking(move || overview(&app.state::<App>())).await.map_err(|e| Error::Msg(e.to_string()))
 }
 
-fn overview(app: &AppHandle) -> Value {
-    let st = app.state::<App>();
-    let games: Vec<(String, Installed)> = {
+fn overview(st: &App) -> Value {
+    let installed: Vec<Installed> = {
         let l = st.lib.lock().unwrap();
-        l.installed.iter().map(|(k, v)| (k.clone(), Installed { cloud: Some(v.cloud_on(&l.settings.ui)), ..v.clone() })).collect()
+        l.installed.values().map(|v| Installed { cloud: Some(v.cloud_on(&l.settings.ui)), ..v.clone() }).collect()
     };
     // Copies made beside the games while the player's folder was away go to it now that it's back.
-    let installed: Vec<Installed> = games.iter().map(|(_, g)| g.clone()).collect();
     saves::gather(&st.dir, &installed);
     let signed = signed_in(&st.dir);
     let mut out = Vec::new();
-    for (id, g) in games {
-        let local = saves::list(&st.dir, &id, &g);
+    let ids = installed.iter().flat_map(|g| save_ids(st, g).into_iter().map(move |id| (id, g)));
+    for (id, g) in ids {
+        let local = saves::list(&st.dir, &id, g);
         let state = saves::state(&st.dir, &id);
-        let spots = spots_of(&st, &id, &g);
+        let spots = spots_of(st, &id, g);
+        // Only its games keep saves: they have their own lines.
+        if spots.is_empty() && local.is_empty() && id == g.id && save_ids(st, g).len() > 1 {
+            continue;
+        }
         let found = spots.iter().any(|s| {
-            let p = saves::resolve_for(&s.template, &g);
+            let p = saves::resolve_for(&s.template, g);
             let shown = if s.template.contains('*') { p.parent().map(Path::to_path_buf).unwrap_or(p.clone()) } else { p };
             shown.exists()
         });
@@ -2490,10 +2506,11 @@ fn overview(app: &AppHandle) -> Value {
             // False: nobody has said where it saves, so nothing of it is backed up.
             "known": !spots.is_empty(),
             "state": state.sync_state(g.cloud == Some(true), signed),
+            "problem": state.problem,
         }));
     }
     let chosen = saves::chosen_root();
-    json!({ "signedIn": signed, "games": out, "root": shown_root(&st), "chosen": chosen, "reachable": chosen.as_ref().map(|p| p.is_dir()).unwrap_or(true) })
+    json!({ "signedIn": signed, "games": out, "root": shown_root(st), "chosen": chosen, "reachable": chosen.as_ref().map(|p| p.is_dir()).unwrap_or(true) })
 }
 
 #[tauri::command]
@@ -3477,6 +3494,36 @@ mod child_retry_tests {
             if let Some(copy) = copy { queued.push((id, copy)); }
         }
         assert_eq!(queued, [("series".into(), "100.zip".into()), ("series--first".into(), "101.zip".into()), ("series--second".into(), "102.zip".into())]);
+    }
+
+    /// What the Saves page gets for a game: its line, if it has one.
+    fn line_of(st: &App, id: &str) -> Option<Value> {
+        overview(st)["games"].as_array().unwrap().iter().find(|x| x["id"] == id).cloned()
+    }
+
+    #[test]
+    fn a_packs_games_with_their_own_saves_are_on_the_saves_page() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        sign_in_for_tests(&st.dir, "A");
+        saves::set_state(&st.dir, "series--first", &saves::State { pending: Some("101.zip".into()), ..Default::default() });
+        assert_eq!(line_of(st, "series--first").unwrap()["state"], "waiting");
+        assert_eq!(line_of(st, "series--second").unwrap()["state"], "none");
+        assert!(line_of(st, "series").is_none(), "the pack itself keeps no saves");
+    }
+
+    #[test]
+    fn a_game_nobody_said_the_save_folder_of_stays_on_the_saves_page() {
+        let fixture = Fixture::new(json!([]));
+        assert_eq!(line_of(&fixture.0, "series").unwrap()["known"], false);
+    }
+
+    #[test]
+    fn who_named_a_folder_too_big_decides_what_to_do_about_it() {
+        let from = |who| [saves::Spot { template: "{install}/save".into(), from: who }];
+        assert_eq!(sync_paused(&from("player")), SYNC_PAUSED);
+        assert_eq!(sync_paused(&from("developer")), SYNC_PAUSED_SET);
+        assert_eq!(sync_paused(&from("catalog")), SYNC_PAUSED_SET);
     }
 
     #[test]
