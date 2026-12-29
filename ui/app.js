@@ -8545,13 +8545,13 @@ async function setLanguage(code) {
   if (window.tvRefresh) window.tvRefresh();
 }
 window.setLanguage = setLanguage;
-// Another section of Settings: only the right side changes, with a short fade. The list on the
-// left and the page around it stay as they are.
 // A part of Settings, from a window that can be open over any page and over Big Picture.
 function openSettings(k) {
   if (inTV()) return window.tvGoto('settings', null, k);
   return setSection(k);
 }
+// Another section of Settings: only the right side changes, with a short fade. The list on the
+// left and the page around it stay as they are.
 function setSection(k, fade = true) {
   if (S.view !== 'settings') { S.setTab = k; return go('settings'); }
   // Your Reviews opened again: what's new is worked out afresh, and it shows the first ones only.
