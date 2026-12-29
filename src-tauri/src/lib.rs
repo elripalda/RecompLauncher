@@ -125,6 +125,7 @@ mod webview_end;
 mod wrong_info;
 pub mod win;
 pub mod autostart;
+mod awake;
 #[cfg(windows)]
 mod game_window;
 
@@ -5679,6 +5680,8 @@ struct SetupJob<'a> {
 /// The run itself (setup_run). Ok: the known dump it matched, and what its last step says.
 fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped: &dyn Fn() -> bool) -> Result<(String, String), SetupFail> {
     let (p, st) = (job.p, job.app.state::<App>());
+    // Held until this setup ends, however it ends. One that waits in line isn't here yet.
+    let _awake = awake::hold(&g.name);
     let kept_text = if job.from_kept { "What it kept from your copy" } else { "" };
     emit(SetupEv { step: "read".into(), text: kept_text.into(), ..Default::default() });
     // 1. Each file with known good dumps, read whole and compared with them. A game on several
