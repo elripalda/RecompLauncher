@@ -344,3 +344,13 @@ test('two games\' build switches turned off at once both stay off', async () => 
   assert.equal(c.buildsAfterUpdate('a'), false);
   assert.equal(c.buildsAfterUpdate('b'), false);
 });
+
+test('Big Picture on Android has no build switch: nothing is built there', () => {
+  const c = settingsContext({ auto_update_all: true, rebuild_after_update_all: true });
+  c.S.os = 'android';
+  c.touchHere = () => false;
+  vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+  const html = c.pageSettings();
+  assert.ok(html.includes('data-toggle="auto_update_all"'));
+  assert.ok(!html.includes('data-toggle="rebuild_after_update_all"'));
+});
