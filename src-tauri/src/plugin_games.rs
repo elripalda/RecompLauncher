@@ -31,7 +31,8 @@ pub struct AddedBy {
 }
 
 /// Puts a folder in the Library for a plugin. `made`: the launcher made the folder just now, for
-/// this. `igdb`: the game's number on IGDB, when the plugin gave it. A folder that's in the Library already keeps the entry it has, name and all.
+/// this. `igdb`: the game's number on IGDB, when the plugin gave it. A folder that's in the Library
+/// already keeps the entry it has, name and all.
 pub(crate) fn add(st: &App, m: &Manifest, folder: &Path, name: &str, made: bool, igdb: Option<u32>) -> Res<Installed> {
     let by = AddedBy { plugin: m.id.clone(), name: m.name.clone(), icon: keep_icon(&st.dir, m), folder: made.then(|| folder.to_path_buf()), igdb: igdb.filter(|n| *n > 0), info: None };
     let name: String = name.trim().chars().take(80).collect();

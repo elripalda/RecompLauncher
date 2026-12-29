@@ -50,18 +50,27 @@ fn ask(app: &AppHandle, ids: Vec<String>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let from = Sources { site: crate::net::base(), pictures: PICTURES.into() };
-        for id in ids {
-            let before = record(&app.state::<App>(), &id);
-            let answer = fill_in(&app.state::<App>(), &id, &from).await;
-            if record(&app.state::<App>(), &id) != before {
-                let _ = app.emit("plugin-game-info", &id);
-            }
-            // The others would only hear the same: they're asked at the next start.
-            if let Err(e) = answer {
-                return crate::trail::note(format!("Info for {id}: not now ({e}), asked again at the next start"));
-            }
-        }
+        let changed = |id: &str| _ = app.emit("plugin-game-info", id);
+        ask_each(&app.state::<App>(), &ids, &from, changed).await;
     });
+}
+
+/// Each game's question, then its cover: each is done once. `changed` hears about every game that
+/// got something. A website that can't answer ends the round: the other games would only hear the
+/// same. A cover that doesn't come skips that game alone, so one that's gone holds up no other.
+async fn ask_each(st: &App, ids: &[String], from: &Sources, changed: impl Fn(&str)) {
+    for id in ids {
+        let before = record(st, id);
+        if let Err(e) = ask_website(st, id, from).await {
+            return crate::trail::note(format!("Info for {id}: not now ({e}), asked again at the next start"));
+        }
+        if let Err(e) = bring_cover(st, id).await {
+            crate::trail::note(format!("Cover for {id}: not now ({e}), tried again at the next start"));
+        }
+        if record(st, id) != before {
+            changed(id);
+        }
+    }
 }
 
 fn waiting(st: &App) -> Vec<String> {
@@ -74,12 +83,16 @@ fn record(st: &App, id: &str) -> Option<crate::plugin_games::AddedBy> {
     st.lib.lock().unwrap().installed.get(id)?.added_by.clone()
 }
 
-/// The question first, then the cover: each is done once. An error is "later".
-async fn fill_in(st: &App, id: &str, from: &Sources) -> Res<()> {
-    if let Some(igdb) = record(st, id).and_then(|by| by.igdb) {
-        let answer = look_up(st, igdb, from).await?;
-        keep_answer(st, id, answer);
-    }
+/// The question, while it's still to be asked.
+async fn ask_website(st: &App, id: &str, from: &Sources) -> Res<()> {
+    let Some(igdb) = record(st, id).and_then(|by| by.igdb) else { return Ok(()) };
+    let answer = look_up(st, igdb, from).await?;
+    keep_answer(st, id, answer);
+    Ok(())
+}
+
+/// The cover the answer named, while it's still to come. One the player picked stays.
+async fn bring_cover(st: &App, id: &str) -> Res<()> {
     let cover = record(st, id).and_then(|by| by.info).map(|i| i.cover).unwrap_or_default();
     if cover.is_empty() {
         return Ok(());
