@@ -29,11 +29,12 @@ function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {
   return c;
 }
 
-test('the button counts the game updates it found', async () => {
+test('with updates found, the button is Check for Updates again', async () => {
   const c = page({ games: { a: 'v2', b: 'v2' } });
+  const before = c.checkAllBtn();
   await c.checkAll();
-  assert.match(c.checkAllBtn(), /class="btn sm main"/);
-  assert.equal(shown(c.checkAllBtn()), '2 Updates Found');
+  // The same button as before the press, but for the line under it.
+  assert.equal(c.checkAllBtn().replace('Checked just now', ''), before);
 });
 
 test('a new RecompLauncher alone leaves the button at Up to Date', async () => {
@@ -160,7 +161,7 @@ test('every state carries all labels, so the button keeps one width', () => {
   const idle = c.checkAllBtn();
   c.S.updBtn = { busy: true };
   assert.equal(count(c.checkAllBtn()), count(idle));
-  assert.equal(count(idle), 5);
+  assert.equal(count(idle), 4);
 });
 
 test('a check also redraws Big Picture, so its Downloads line follows the same check', async () => {
@@ -182,5 +183,5 @@ test('a game check overtaken by a newer one answers stale, not failed', async ()
 test('an overtaken game check does not make the button say Couldn\'t Check', async () => {
   const c = page({ games: { a: 'v2' }, gamesOk: 'stale' });
   await c.checkAll();
-  assert.equal(shown(c.checkAllBtn()), '1 Update Found');
+  assert.equal(shown(c.checkAllBtn()), 'Check for Updates');
 });

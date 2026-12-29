@@ -195,7 +195,7 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-chk{display:flex;align-items:center;gap:10px;height:28px;margin:-8px 0 18px;font:600 19px Figtree,sans-serif;color:var(--tvsoft,#c9d3e0)}
 .tv-chk span{font-weight:500;font-size:17px;color:var(--tvmuted,#a7b3c4)}
 .tv-chk .spinr{width:22px;height:22px;border-radius:50%;border:3px solid rgba(52,242,232,.2);border-top-color:var(--acc,#34F2E8);animation:spin .8s linear infinite;flex:none}
-.tv-chk:is(.is-ok,.is-found) :is(b,svg){color:var(--acc,#34F2E8)}
+.tv-chk.is-ok :is(b,svg){color:var(--acc,#34F2E8)}
 .tv-chk.is-bad :is(b,svg){color:#ff9a9a}
 .tv-grid{display:grid;gap:34px 30px;padding:6px 0 10px}
 .tv-gridwrap.swap .tv-cell{animation:tv-pop .42s cubic-bezier(.2,.8,.2,1) both}
