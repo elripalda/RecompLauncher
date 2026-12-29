@@ -882,6 +882,7 @@
  "On": "開啟",
  "On Discord": "在 Discord 上",
  "On GitHub": "在 GitHub 上",
+ "This project is no longer on {host}.": "此專案已不在 {host} 上。",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "在 Linux 上，畫面風格透過發行版套件裡的 vkBasalt 執行。啟動器只為你啟動的遊戲開啟它。",
  "On a Steam Deck": "在 Steam Deck 上",
  "On a TV": "在電視上",

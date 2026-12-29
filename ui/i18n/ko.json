@@ -882,6 +882,7 @@
  "On": "켬",
  "On Discord": "Discord에서",
  "On GitHub": "GitHub에서",
+ "This project is no longer on {host}.": "이 프로젝트는 이제 {host}에 없습니다.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Linux에서는 스타일이 배포판 패키지의 vkBasalt로 동작합니다. 런처는 시작한 게임에만 켭니다.",
  "On a Steam Deck": "Steam Deck에서",
  "On a TV": "TV에서",

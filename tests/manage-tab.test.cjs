@@ -151,10 +151,10 @@ test('scrolling the page moves menus instead of closing them', () => {
 
 // The menu's project row for an entry, with the hosts told apart by their repo's prefix.
 const projectRow = (x) => {
-  const run = new Function('t', 'tf', 'isSF', 'isFJ', 'isLab', 'fjServer', 'repoHome', 'followLink', 'followLabel', 'onX', `${fn(app, 'projectItem')}; return projectItem;`);
+  const run = new Function('t', 'tf', 'isSF', 'isFJ', 'isLab', 'fjServer', 'repoHome', 'followLink', 'followLabel', 'onX', 'goneLine', `${fn(app, 'projectItem')}; return projectItem;`);
   const pre = (p) => (r) => String(r || '').startsWith(p);
   const follow = (a) => a.follow || '';
-  const projectItem = run(same, (s, v) => s.replace('{host}', v.host), pre('sourceforge:'), pre('forgejo:'), pre('gitlab:'), () => 'codeberg.org', (r) => `home:${r}`, follow, () => 'Follow It on X', (u) => u.includes('x.com'));
+  const projectItem = run(same, (s, v) => s.replace('{host}', v.host), pre('sourceforge:'), pre('forgejo:'), pre('gitlab:'), () => 'codeberg.org', (r) => `home:${r}`, follow, () => 'Follow It on X', (u) => u.includes('x.com'), () => '');
   return projectItem(x);
 };
 

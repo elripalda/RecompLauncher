@@ -882,6 +882,7 @@
  "On": "Açık",
  "On Discord": "Discord'da",
  "On GitHub": "GitHub'da",
+ "This project is no longer on {host}.": "Bu proje artık {host} üzerinde yok.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Linux'ta görünümler, dağıtımının paketlerinden gelen vkBasalt ile çalışır. Launcher onu yalnızca başlattığın oyun için açar.",
  "On a Steam Deck": "Steam Deck'te",
  "On a TV": "TV'de",

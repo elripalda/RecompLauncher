@@ -882,6 +882,7 @@
  "On": "تشغيل",
  "On Discord": "على Discord",
  "On GitHub": "على GitHub",
+ "This project is no longer on {host}.": "لم يعد هذا المشروع على {host}.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "على Linux تعمل المظاهر عبر vkBasalt من حزم توزيعتك. يشغّله المشغّل فقط للعبة التي تبدأها.",
  "On a Steam Deck": "على Steam Deck",
  "On a TV": "على التلفزيون",

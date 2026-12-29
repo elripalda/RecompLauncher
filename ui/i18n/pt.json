@@ -882,6 +882,7 @@
  "On": "Ativado",
  "On Discord": "No Discord",
  "On GitHub": "No GitHub",
+ "This project is no longer on {host}.": "Este projeto já não está no {host}.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "No Linux, os estilos funcionam com o vkBasalt, dos pacotes da tua distribuição. O launcher só o liga para o jogo que inicias.",
  "On a Steam Deck": "Numa Steam Deck",
  "On a TV": "Numa TV",

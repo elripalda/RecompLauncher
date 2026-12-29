@@ -882,6 +882,7 @@
  "On": "Bật",
  "On Discord": "Trên Discord",
  "On GitHub": "Trên GitHub",
+ "This project is no longer on {host}.": "Dự án này không còn trên {host} nữa.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Trên Linux, phong cách chạy bằng vkBasalt từ các gói của bản phân phối. Launcher chỉ bật nó cho trò chơi bạn mở.",
  "On a Steam Deck": "Trên Steam Deck",
  "On a TV": "Trên TV",

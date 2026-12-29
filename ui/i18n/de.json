@@ -882,6 +882,7 @@
  "On": "Ein",
  "On Discord": "Auf Discord",
  "On GitHub": "Auf GitHub",
+ "This project is no longer on {host}.": "Dieses Projekt gibt es nicht mehr auf {host}.",
  "On Linux, looks run on vkBasalt, from your distro's packages. The launcher turns it on only for the game you start.": "Unter Linux laufen Looks über vkBasalt aus den Paketen deiner Distribution. Der Launcher schaltet es nur für das Spiel ein, das du startest.",
  "On a Steam Deck": "Auf einem Steam Deck",
  "On a TV": "Am Fernseher",

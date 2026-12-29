@@ -1635,7 +1635,9 @@
     if (st === 'get') rows.push(item('downloads', t('Install'), `data-act="install" data-id="${eid}"`));
     if (!P.stack.includes(a.id)) rows.push(item('chev', t('Details'), `data-open="${eid}"`));
     if (!S.library[a.id] && !a.custom) rows.push(item('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${eid}"`, isSaved(a.id) ? 'on' : ''));
-    if (a.repo && !a.local) rows.push(item('globe', t('Open the Project Page'), `data-act="project" data-id="${eid}"`));
+    const gone = a.repo ? goneLine(a, repoHome(a.repo)) : '';
+    const why = gone ? `<span class="ph-col"><b>${esc(t('Open the Project Page'))}</b><small>${esc(gone)}</small></span>` : '';
+    if (a.repo && !a.local) rows.push(gone ? `<button type="button" class="ph-step has-why" disabled>${ic('globe', 's')}${why}</button>` : item('globe', t('Open the Project Page'), `data-act="project" data-id="${eid}"`));
     if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
     sheet(sheetHead(a) + rows.join(''));
   }
@@ -1653,7 +1655,9 @@
     const r = S.readme[a.repo];
     P.readme = id;
     const body = r === 'loading' || r === undefined ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>` : r ? `<div class="ph-md md">${md(r)}</div>` : `<p class="ph-mut" style="margin-top:12px;line-height:1.5">${esc(t('This project has no README to show.'))}</p>`;
-    sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="project" data-id="${esc(a.id)}" style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>`);
+    const gone = goneLine(a, repoHome(a.repo));
+    const why = gone ? `<p class="ph-mut ph-why">${esc(gone)}</p>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press${gone ? ' has-why' : ''}" data-close="1" data-act="project" data-id="${esc(a.id)}"${gone ? ' disabled' : ''} style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>${why}`);
   }
   // Catalog's Sort: the orders to pick from, the one in use ticked.
   function sortSheet() {
@@ -3631,7 +3635,9 @@
     if (reviewable(a) && S.reports[a.id] && (S.reports[a.id].items || []).length) rows.push(row('star', t('Reviews'), `data-act="rev-all" data-id="${id}"`));
     if (a.repo && !a.local) rows.push(row('file', t('Read the README'), `data-readme="${id}"`), row('up', t('Updates'), `data-act="rels" data-id="${id}"`));
     if (!lib && !a.custom) rows.push(row('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${id}"`));
-    if (a.repo && !a.local) rows.push(row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
+    const gone = a.repo ? goneLine(a, repoHome(a.repo)) : '';
+    const why = gone ? `<span>${esc(t('Open the Project Page'))}<small>${esc(gone)}</small></span>` : '';
+    if (a.repo && !a.local) rows.push(gone ? `<button type="button" class="ph-bprow has-why" disabled>${ic('globe', 's')}${why}</button>` : row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
     if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
     revLoad(a);
     return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
