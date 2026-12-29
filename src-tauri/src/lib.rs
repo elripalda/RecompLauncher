@@ -13089,13 +13089,14 @@ fn reset_settings(st: State<'_, App>, what: String) -> Res<Settings> {
     }
 }
 
-/// What the window keeps in `ui` that isn't a setting but the player's games: what they saved,
-/// pinned, named, hid or marked, what a scan of their folders found and which of it they took out,
-/// the developers they follow and a switch between two versions that isn't done yet. The language
-/// too, so the page doesn't change under them.
-const KEPT_BY_RESET: [&str; 15] = [
-    "saved", "found_saved", "found_skip", "found_drop", "found_fix", "lib_synced", "lib_queue", "pins", "tv_pins", "favs", "names",
-    "hidden", "follow", "switch_completely", "lang",
+/// What Reset Settings keeps of `ui`. The rule: what belongs to one of the player's games stays, as
+/// its own settings in the library record do; what is a setting of the launcher goes back. The one
+/// exception is the language, so the page stays readable.
+const KEPT_BY_RESET: [&str; 30] = [
+    "saved", "found_saved", "found_skip", "found_drop", "found_fix", "lib_synced", "lib_queue", "pins", "tv_pins", "favs", "hidden",
+    "follow", "names", "abouts", "switch_completely", "pack_from", "beta_tags", "built_after", "stable_only", "hold_updates",
+    "skip_ver", "auto_update_skip", "mods_auto_skip", "rebuild_after_update_skip", "better_off", "quiet_exits", "easy_skip",
+    "save_share_titles", "ran", "lang",
 ];
 
 fn settings_to_start(st: &App) -> Res<Settings> {
@@ -19305,6 +19306,14 @@ mod tests {
         ui["theme"] = json!("light");
         let app = app_with_settings("games", Settings { ui, ..Default::default() });
         assert_eq!(settings_to_start(&app).unwrap().ui, games);
+        std::fs::remove_dir_all(&app.dir).unwrap();
+    }
+
+    #[test]
+    fn reset_settings_keeps_what_the_player_said_about_one_game() {
+        let own = json!({"abouts": {"zelda": "The one I play with my brother."}, "hold_updates": ["zelda"]});
+        let app = app_with_settings("own", Settings { ui: own.clone(), ..Default::default() });
+        assert_eq!(settings_to_start(&app).unwrap().ui, own);
         std::fs::remove_dir_all(&app.dir).unwrap();
     }
 
