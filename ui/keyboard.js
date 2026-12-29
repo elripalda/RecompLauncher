@@ -41,9 +41,9 @@
 
   // The second page: every sign a keyboard can type that isn't on the first, then the language's letters
   // that share a key with a sign there (é in French), which have no capital on it, then the letters and
-  // signs players of other languages use.
+  // signs players of other languages use, as many as there's room for.
   const ASCII = '@[]{}\\|~<>`^#$&*+=/"\'%()-_:;!?.,';
-  const ACCENTS = '€£§°«»¿¡àáâäãåæçèéêëìíîïñòóôöõøœßùúûüý';
+  const ACCENTS = '€£§°«»¿¡àáâäãåæçèéêëìíîïñòóôöõøœßùúûüýÿšžčřěůðþłśźżńąęćőű–…·©®™';
   const ROOM = [13, 13, 11, 10];
   function second(first, lang) {
     const keys = first.flatMap((r) => r.split(' '));

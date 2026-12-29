@@ -55,6 +55,13 @@ test('letters that share a key with a sign have their capital on the second page
   assert.ok(has('de', 'ẞ'));
 });
 
+test('the second page is full in every language, so its keys are as big as the first page\'s', () => {
+  for (const lang of ['en', ...LANGS]) {
+    const rows = keyboard().osk.rowsFor({ lang, ok: '', signs: true });
+    assert.deepEqual(Array.from(rows, (r) => r.filter((k) => !k.act).length), [13, 13, 11, 10, 0], lang);
+  }
+});
+
 test('Polish letters come first on the second page', () => {
   const second = drawn(keyboard(), { lang: 'pl', signs: true }).filter((k) => !k.act).map((k) => k.c);
   assert.ok([...'ąćęłńóśźż'].every((c) => second.includes(c)));
