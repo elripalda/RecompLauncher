@@ -4456,5 +4456,7 @@
  "The report couldn't be sent right now.": "Die Meldung konnte gerade nicht gesendet werden.",
  "The website didn't take the request. Try again later.": "Die Website hat die Anfrage nicht angenommen. Versuch es später noch mal.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan konnte mit dem, was dieses Spiel braucht, nicht starten. Aktualisiere deinen Grafiktreiber von NVIDIA, AMD oder Intel. Achte bei einem Laptop darauf, dass er seine schnellere Grafikkarte nutzt.",
- "Your graphics driver can't run it": "Dein Grafiktreiber kann es nicht ausführen"
+ "Your graphics driver can't run it": "Dein Grafiktreiber kann es nicht ausführen",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} ist nicht die Datei, die {plugin} erwartet hat, deshalb wurde nichts installiert.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Das Plugin hat eine Prüfsumme angegeben, die kein SHA-256 ist, deshalb wurde nichts heruntergeladen."
 }
