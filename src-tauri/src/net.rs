@@ -123,6 +123,12 @@ pub fn busy() -> bool {
     OFFLINE.load(Ordering::Relaxed) && BUSY.load(Ordering::Relaxed)
 }
 
+/// While resting: did the last tries get no answer at all? Asking such a site again usually costs
+/// the whole of a request's time, where a busy one says so within moments.
+pub fn silent() -> bool {
+    offline() && !busy()
+}
+
 /// A random number from 0 up to (not including) 1.
 pub fn random() -> f64 {
     use std::hash::{BuildHasher, Hasher};
@@ -793,6 +799,26 @@ mod tests {
         went_well(&list);
         assert!(!offline());
         assert!(!resting(&list, false));
+    }
+
+    #[test]
+    fn a_site_is_silent_only_while_it_gives_no_answer() {
+        let _one = SITE.lock().unwrap_or_else(|e| e.into_inner());
+        let list = format!("{}/pc-catalog.json", base());
+        let fails = |kind: Failed| {
+            went_badly_as(&list, None, Mark::now(), kind, "");
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        went_well(&list);
+        fails(Failed::NoAnswer);
+        assert!(!silent(), "one hiccup isn't Offline");
+        fails(Failed::NoAnswer);
+        assert!(silent());
+        fails(Failed::Busy);
+        assert!(!silent(), "it answered, if only that it's busy");
+        fails(Failed::NoAnswer);
+        went_well(&list);
+        assert!(!silent());
     }
 
     #[test]

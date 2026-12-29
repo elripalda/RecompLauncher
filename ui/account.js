@@ -557,6 +557,11 @@ function historyToggle(id, rows, more) {
   return null;
 }
 
+// The cloud copies Delete Older Cloud Saves removes: all but the newest (the list comes newest first).
+function cloudOlder(s) {
+  return (Array.isArray(s.cloud) ? s.cloud.slice() : []).sort((p, q) => (q.made || 0) - (p.made || 0)).slice(1).filter((c) => c && c.v);
+}
+
 function historyCard(id, s, g, unknown) {
   const rows = saveHistory(s);
   const shown = historyShown(id, rows);
@@ -567,7 +572,12 @@ function historyCard(id, s, g, unknown) {
   // cloud saves on, Sync Now copies the save before it goes up, so Back Up Now is only for a game
   // whose saves stay on this PC.
   const syncs = s.signedIn && s.cloudOn === true;
-  const acts = unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now;
+  // More than one copy in the cloud: all but the newest can go at once (it stays, as with one at a time).
+  // Counted from the cloud list itself (history rows merge copies with the same contents), the newest left out
+  // as saves_cloud_delete_older does.
+  const older = cloudOlder(s);
+  const tidy = s.signedIn && older.length > 1 ? `<button type="button" class="btn sm" data-act="saves-cloud-delete-older" data-id="${esc(id)}" data-size="${older.reduce((n, r) => n + (Number(r.size) || 0), 0)}">${esc(t('Delete Older Cloud Saves'))}</button>` : '';
+  const acts = tidy + (unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now);
   const emptyText = unknown ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
   const list = rows.length ? shown.map((r) => historyRow(id, r, s)).join('') : `<p class="set-empty">${esc(emptyText)}</p>`;
   const offline = s.cloudOn === true && s.offline ? `<p class="set-note">${esc(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'))}</p>` : '';
@@ -1057,9 +1067,35 @@ function switchFolderText(g, words) {
   if (ownFolder(g)) return tf('{old}\'s folder is deleted once a copy of its saves is kept.', words);
   return tf('{old}\'s folder stays where it is: {path}', Object.assign({ path: g.path }, words));
 }
+// Why the saves can't come along, by what the core says (saves_switch_fit).
+const SWITCH_CANT = {
+  old: N_('Switch Completely isn\'t possible yet: the launcher doesn\'t know where {old} saves, so your saves couldn\'t come along. To switch, open {old}\'s Saves tab, press Pick a Folder, then install {name} again.'),
+  new: N_('Switch Completely isn\'t possible: the launcher doesn\'t know where {name} saves, so your saves couldn\'t come along.'),
+  cant: N_('Switch Completely isn\'t possible: the launcher can\'t copy your saves from {old} to {name}.'),
+};
+// 'ok', or a reason of SWITCH_CANT. Not known (the core couldn't say): offered, as the first start
+// checks again and keeps the old version when its saves can't come along.
+async function switchFit(id, from, tag) {
+  try {
+    const fit = await invoke('saves_switch_fit', { id, from, tag: tag || null });
+    return SWITCH_CANT[fit] ? fit : 'ok';
+  } catch (e) { return 'ok'; }
+}
+// The saves can't come along, so switching isn't offered: only playing both. false: nothing installs.
+async function askKeepBoth(id, why, words) {
+  const title = tf('Install {name} next to {old}?', words);
+  const lines = [tf(why, words), t('Keep Both: play either one.')];
+  const head = `<h3>${esc(title)}</h3>${lines.map((l) => `<p class="tv-sreq-p">${esc(l)}</p>`).join('')}`;
+  const v = await ask(title, lines.map((l) => `<p>${esc(l)}</p>`).join(''),
+    [{ label: t('Keep both'), sub: tf('{name} installs next to {old}', words), v: 'both', focus: true, main: true },
+      { label: t('Cancel'), v: null, last: true }], false, head);
+  if (v == null) return false;
+  await setSwitch(id, null);
+  return true;
+}
 // false: the player closed the question, so nothing installs. prefer: the version to switch from
-// (the one A Better Version Is Out was on); otherwise the one played last.
-async function askSwitch(id, prefer) {
+// (the one A Better Version Is Out was on); otherwise the one played last. tag: a chosen release.
+async function askSwitch(id, prefer, tag) {
   const a = byId(id);
   const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
   const others = a ? otherInstalled(a).sort(lastPlayed) : [];
@@ -1068,6 +1104,10 @@ async function askSwitch(id, prefer) {
   // Two versions of one game: with Show Game Names on, their shown names would read the same.
   const words = { old: recompName(old), name: recompName(a) };
   const noSaves = (verGroup(a) || {}).saves === 'no';
+  if (!noSaves) {
+    const fit = await switchFit(id, old.id, tag);
+    if (fit !== 'ok') return askKeepBoth(id, SWITCH_CANT[fit], words);
+  }
   const how = noSaves ? tf('Switch Completely: the first time you start {name}, the launcher\'s shortcuts for {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}.', words)
     : tf('Switch Completely: the first time you start {name}, your saves from {old} come along, unless {name} already has saves of its own, which are kept. The launcher\'s shortcuts for {old} move to {name}, and {old} is uninstalled.', words);
   const folder = switchFolderText(S.library[old.id], words);
@@ -1396,6 +1436,14 @@ window.accountAct = async (act, el) => {
         [{ label: t('Cancel'), v: null, focus: true }, { label: t('Delete'), v: 'yes', main: true }]);
       if (v !== 'yes') return;
       try { await invoke('saves_cloud_delete', { id, v: el.dataset.v }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
+      return loadSaves(id);
+    }
+    case 'saves-cloud-delete-older': {
+      const size = Number(el.dataset.size) || 0;
+      const v = await ask(t('Delete older cloud saves?'), `<p>${esc(tf('The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.', { size: fmtB(size) }))}</p>`,
+        [{ label: t('Cancel'), v: null, focus: true }, { label: t('Delete'), v: 'yes', main: true }]);
+      if (v !== 'yes') return;
+      try { await invoke('saves_cloud_delete_older', { id }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
       return loadSaves(id);
     }
     case 'saves-open': return invoke('saves_open', { id }).catch(fail);

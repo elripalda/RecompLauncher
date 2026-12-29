@@ -357,8 +357,13 @@ jobs:
           beta=$(echo "$v" | sed -n 's/.*-beta\.\([0-9]*\).*/\1/p')
           title="RecompLauncher $major_minor${beta:+ Beta $beta}"
           notes="patch-notes/$major_minor${beta:+-beta-$beta}.md"
-          # The notes file's own heading isn't repeated in the release.
-          if [ -f "$notes" ]; then sed '1{/^# /d}' "$notes" | sed '/./,$!d' > body.md; else : > body.md; fi
+          # The notes file's own heading isn't repeated in the release, and its "For the website" part
+          # (lines for the website's SDK guide, AGENTS.md) is for us, not for players.
+          if [ -f "$notes" ]; then
+            sed '1{/^# /d}' "$notes" | awk '/^## For the website/ { skip = 1; next } /^## / { skip = 0 } !skip' | sed '/./,$!d' > body.md
+          else
+            : > body.md
+          fi
           # A draft from an earlier run of this tag is rebuilt, never made twice (the release list
           # can lag, so it's asked a few times before a new draft is made).
           if id=$(bash tools/release-id.sh "$TAG" 3); then
