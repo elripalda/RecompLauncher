@@ -341,6 +341,36 @@ test('Esc and up and down stay Big Picture\'s in a window\'s field', () => {
   for (const k of ['Escape', 'ArrowUp', 'ArrowDown']) assert.equal(fieldKeeps(k), false, k);
 });
 
+// tv.js's whole answer to a key while the keyboard is up on Android, with a controller connected or not.
+function androidKey(key, { pad = true, twin = false } = {}) {
+  const did = [];
+  const from = tv.indexOf('  const PADS_KEYS = '), at = tv.indexOf("  document.addEventListener('keydown', (e) => {\n    if (!TV.on) return;", from);
+  const consts = tv.slice(from, tv.indexOf('  // F11 switches', from));
+  const handler = tv.slice(at, tv.indexOf('  }, true);', at) + 11);
+  const window = { osk: { key: () => { did.push('typed'); return true; } } };
+  const document = { addEventListener: (_, fn) => { document.key = fn; } };
+  const c = vm.createContext({ window, document, TV: { on: true }, android: () => true, padHere: () => pad, typesInField: () => false, keyTwin: () => twin, root: { classList: { add() {} } }, press: (b) => did.push(b) });
+  vm.runInContext(consts + handler, c);
+  document.key({ key, preventDefault() {}, stopPropagation() {} });
+  return did;
+}
+
+test('on Android a controller\'s A that comes as Enter presses the lit key', () => {
+  assert.deepEqual(androidKey('Enter'), ['a']);
+});
+
+test('on Android a press that came both ways counts once', () => {
+  assert.deepEqual(androidKey('ArrowRight', { twin: true }), []);
+});
+
+test('on Android letters are typed with a controller connected', () => {
+  assert.deepEqual(androidKey('x'), ['typed']);
+});
+
+test('on Android without a controller, Enter is the PC keyboard\'s', () => {
+  assert.deepEqual(androidKey('Enter', { pad: false }), ['typed']);
+});
+
 test('on Android, Enter and the arrows in a field are the controller\'s', () => {
   assert.equal(fieldKeeps('Enter', { droid: true }), false);
   assert.equal(fieldKeeps('q', { droid: true }), true);

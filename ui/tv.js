@@ -5321,6 +5321,10 @@
     // On Android a controller's buttons come as arrows and Enter too.
     return e.key.length === 1 || e.key === 'Backspace' || (!android() && FIELD_KEYS.includes(e.key));
   }
+  // Android sends a controller's D-pad, A and B as keys too: those stay presses while the on-screen
+  // keyboard is up, counted once (keyTwin below), or one press would move two keys.
+  const PADS_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'];
+  const padsKey = (e) => android() && padHere() && PADS_KEYS.includes(e.key);
   // F11 switches between the desktop view and Big Picture mode.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'F11' || e.repeat || document.querySelector('.oob')) return;
@@ -5329,7 +5333,7 @@
   }, true);
   document.addEventListener('keydown', (e) => {
     if (!TV.on) return;
-    if (window.osk.key(e)) return;
+    if (!padsKey(e) && window.osk.key(e)) return;
     if (typesInField(e)) return;
     const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b', q: 'lb', e: 'rb', PageUp: 'lb', PageDown: 'rb', x: 'x', y: 'y', F10: 'menu' };
     const n = map[e.key];
