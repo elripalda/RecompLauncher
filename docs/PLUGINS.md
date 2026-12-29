@@ -86,6 +86,9 @@ await rl.install.zip(url, 'HD Textures', { game: id, headers: { Cookie: 'session
                                               // with headers, for a site the player signed in to through your page
 await rl.install.zip(url, 'Toolkit');         // without game: unpacked into a folder of its own and added to the Library
                                               // (the player sees where and can pick another folder)
+await rl.install.zip(url, 'Marble Harbor', { igdb: 1020 });
+                                              // the game's number on IGDB: the launcher gets its name, cover and info.
+                                              // Also rl.library.addFolder(folder, name, { igdb: 1020 })
 await rl.install.prefs();                     // { folder, ask }: where downloads go, and whether the player is asked first
 await rl.install.chooseFolder();              // the player picks the folder (the launcher's own window)
 await rl.install.setAsk(false);               // stop asking first (the launcher asks the player to confirm)
@@ -135,6 +138,7 @@ rl.store.serve({
 A game added with `rl.library.addFolder`, or with `rl.install.zip` without `game`, shows your plugin's icon and name on its cover and its page, and Library > From Plugins lists it. Both come from `icon` and `name` in your plugin.json. The launcher keeps them with the game, so they stay when your plugin is off or uninstalled, and a plugin can't set or change them. A plugin without an `icon` gets the launcher's own plugin icon.
 
 - **It's a game of its own.** It's never matched to a game in the Catalog and gets no updates from there.
+- **Its name, cover and info** come from IGDB when you give the game's number there: `{ igdb: 1020 }`. The number is on the game's IGDB page. The launcher asks recomplauncher.com once per game and keeps the answer. Offline or busy, the game works without it and the launcher asks again at its next start. A cover the player picked is never replaced. Until the answer comes, and for a number IGDB doesn't know, the game has the name you gave.
 - **Easy Setup and Play** follow the `recomplauncher.json` in the game's folder, the same file a recomp puts in its release ([DEVELOPERS.md](DEVELOPERS.md)). Put it in the zip.
 - **A folder that's in the Library already** stays the entry it is, with its own name.
 - **Uninstalling keeps the folder** unless the player turns on deleting it. That's offered only for a folder `rl.install.zip` made in one of the launcher's own game folders.
