@@ -598,6 +598,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "Het sloot kort na het starten met een Look aan. Sommige games kunnen niet goed overweg met ReShade: probeer het zonder de Look.",
  "It comes off your Home row": "Hij gaat uit je rij op Start",
  "It comes out of your Library and its files stay": "Hij gaat uit je bibliotheek en zijn bestanden blijven",
+ "From the plugin {plugin}": "Van de plug-in {plugin}",
+ "From Plugins": "Van plug-ins",
+ "A plugin added this game, so it can't be matched to a project.": "Een plug-in heeft deze game toegevoegd, dus hij kan niet aan een project worden gekoppeld.",
+ "It comes out of your Library.": "Hij verdwijnt uit je bibliotheek.",
+ "If you delete its folder, these files of yours go too: {files}": "Als je zijn map verwijdert, gaan deze bestanden van jou ook weg: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "Hij verdwijnt uit je bibliotheek. Je kunt hem altijd opnieuw installeren via de Catalogus.",
  "It couldn't be sent right now. Try again in a bit.": "Versturen lukt nu niet. Probeer het zo opnieuw.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "{file} stond niet in de opgegeven map. Kies de map met je kopie van de game, dan zoekt de launcher het daarin.",
@@ -4458,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan kon niet starten met wat deze game nodig heeft. Werk je grafische driver van NVIDIA, AMD of Intel bij; zorg er op een laptop voor dat hij de snellere videokaart gebruikt.",
  "Your graphics driver can't run it": "Je grafische driver kan het niet draaien",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} is niet het bestand dat {plugin} verwachtte, dus er is niets geïnstalleerd.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "De plug-in gaf een controlesom op die geen SHA-256 is, dus er is niets gedownload."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "De plug-in gaf een controlesom op die geen SHA-256 is, dus er is niets gedownload.",
+ "Paste": "Plakken",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Naar links",
+ "Move Right": "Naar rechts",
+ "Nothing to paste.": "Niets om te plakken."
 }

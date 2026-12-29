@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const tvCss = read('tv.css'), tvJs = read('tv.js'), appCss = read('app.css'), appJs = read('app.js');
 
@@ -144,6 +145,7 @@ function bigPicture({ desktop = true } = {}) {
     saverClose: () => false, // no screensaver up
   });
   if (desktop) vm.runInContext(appJs.slice(deskStart, deskEnd), ctx);
+  withKeyboard(ctx);
   vm.runInContext(tvJs.slice(tvStart, tvEnd), ctx);
   const open = (options) => {
     const d = dialog(make, options);

@@ -598,6 +598,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "Вона закрилася невдовзі після запуску з увімкненим Стилем. Деякі ігри не ладнають із ReShade: спробуйте без Стилю.",
  "It comes off your Home row": "Вона зникне з ряду на Головній",
  "It comes out of your Library and its files stay": "Вона зникне з бібліотеки, а її файли залишаться",
+ "From the plugin {plugin}": "З плагіна {plugin}",
+ "From Plugins": "З плагінів",
+ "A plugin added this game, so it can't be matched to a project.": "Цю гру додав плагін, тому її не можна пов'язати з проєктом.",
+ "It comes out of your Library.": "Вона зникне з бібліотеки.",
+ "If you delete its folder, these files of yours go too: {files}": "Якщо видалити її теку, видаляться й ці твої файли: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "Вона зникне з бібліотеки. Встановити її знову з «Каталогу» можна будь-коли.",
  "It couldn't be sent right now. Try again in a bit.": "Зараз не вдалося надіслати. Спробуй ще раз трохи згодом.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "Не знайдено {file} у вказаній теці. Виберіть теку з вашою копією гри, і лаунчер знайде його всередині.",
@@ -4458,5 +4463,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan не зміг запуститися з тим, що потрібно цій грі. Онови відеодрайвер NVIDIA, AMD чи Intel; на ноутбуці перевір, що використовується швидша відеокарта.",
  "Your graphics driver can't run it": "Твій відеодрайвер не може запустити гру",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} — не той файл, якого очікував {plugin}, тому нічого не встановлено.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Плагін указав контрольну суму, яка не є SHA-256, тому нічого не завантажено."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Плагін указав контрольну суму, яка не є SHA-256, тому нічого не завантажено.",
+ "Paste": "Вставити",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Ліворуч",
+ "Move Right": "Праворуч",
+ "Nothing to paste.": "Немає чого вставляти."
 }

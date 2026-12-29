@@ -1357,8 +1357,8 @@ pub fn take_newer(cat: &mut Value, version: &str) {
 
 /// The entries in the groups of `apps_min` (`groups`) this launcher is new enough for.
 fn newer_apps<'a>(groups: &'a Value, version: &str) -> impl Iterator<Item = &'a Value> {
-    let mine = crate::boot::ver_key(version);
-    let fits = move |g: &&Value| g.get("min").and_then(Value::as_str).is_some_and(|min| crate::boot::ver_key(min) <= mine);
+    let mine = crate::version_key(version);
+    let fits = move |g: &&Value| g.get("min").and_then(Value::as_str).is_some_and(|min| crate::version_key(min) <= mine);
     let usable = groups.as_array().into_iter().flatten().filter(fits);
     let apps = usable.flat_map(|g| g.get("apps").and_then(Value::as_array).into_iter().flatten());
     apps.filter(|a| a.get("id").and_then(Value::as_str).is_some())
@@ -2058,6 +2058,19 @@ mod tests {
         take_newer(&mut lowered, "0.90.0-beta.43");
         mark_hosts(&mut lowered);
         assert_eq!(lowered["apps"][0]["repo"], "forgejo:git.example.dev/Studio/Hopper");
+    }
+
+    fn shows_an_entry(min: &str, launcher: &str) -> bool {
+        let mut cat = serde_json::json!({"apps": [], "apps_min": [{"min": min, "apps": [{"id": "hopper"}]}]});
+        take_newer(&mut cat, launcher);
+        !cat["apps"].as_array().unwrap().is_empty()
+    }
+
+    #[test]
+    fn an_entry_that_needs_a_beta_stays_in_its_hotfix_and_the_release_candidate() {
+        assert!(shows_an_entry("0.95.0-beta.3", "0.95.0-beta.3.1"));
+        assert!(shows_an_entry("0.95.0-beta.3", "0.95.0-rc.1"));
+        assert!(!shows_an_entry("0.95.0-beta.3.1", "0.95.0-beta.3"));
     }
 
     /// A one-answer server on this PC: the request it got, and the answer it gave.

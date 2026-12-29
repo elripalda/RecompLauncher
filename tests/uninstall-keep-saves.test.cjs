@@ -80,7 +80,7 @@ async function tvAsking(can, on = true) {
   const c = vm.createContext({
     TV: { on, sheet: null },
     S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set(), running: new Set() },
-    ownFolder: () => true, staysInLibrary: () => false, t: (x) => x, tf: (x) => x, esc: (x) => x,
+    ownFolder: () => true, folderPicks: () => null, picksGoToo: () => '', staysInLibrary: () => false, t: (x) => x, tf: (x) => x, esc: (x) => x,
     invoke: async () => can,
     sheet: (title, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head }; },
   });
@@ -116,7 +116,7 @@ function uninstalling(answer) {
       return answer;
     },
   });
-  vm.runInContext('async ' + fn(app, 'uninstallNow'), c);
+  vm.runInContext(fn(app, 'sayUninstalled') + '\nasync ' + fn(app, 'uninstallNow'), c);
   return c;
 }
 
@@ -164,8 +164,6 @@ test('Big Picture offers the same: delete keeping a copy, or delete the saves to
   assert.match(u, /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
   assert.match(u, /label: t\('Uninstall and delete its folder'\), sub: tf\('\{path\}\. A copy of its saves is kept first\.'/);
   assert.match(u, /label: t\('Delete its folder and its saves'\)[^\n]*run: run\(true, false\)/);
-  assert.match(u, /if \(r\.saves_kept\) toast\(/);
-  assert.match(u, /r\.saves_stuck/);
 });
 
 test('every new uninstall text is in every language', () => {
