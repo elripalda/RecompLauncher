@@ -6868,35 +6868,35 @@ function didWhat(h) {
   return withNewVer('Updated to {tag}', { tag: h.tag }, 'tag');
 }
 // What Downloads' Check for Updates (checkAll) says now, the same on the desktop and in Big Picture:
-// its look and its words. For a few seconds after a check, what it found.
+// its look and its words. For a few seconds after a check, that nothing was found or that it failed.
+// Updates it found show in the list with Update All, so then it's plain Check for Updates again.
 function checkAllState() {
   const st = S.updBtn || {};
   if (st.busy) return { look: 'busy', label: t('Checking…') };
   if (st.bad) return { look: 'bad', label: t('Couldn\'t Check') };
-  if (st.found) return { look: 'found', label: tn(st.found, '1 Update Found', '{n} Updates Found') };
   if (st.found === 0) return { look: 'ok', label: t('Up to Date') };
   return { look: '', label: t('Check for Updates') };
 }
-// Its icon for each look: refresh (spinning while busy), a warning, a download arrow, a tick.
+// Its icon for each look: refresh, a warning, a tick. While it checks, a spinner instead.
 const CHECK_ALL_P = {
   '': '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
-  busy: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   bad: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>',
-  found: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 };
-const checkAllIcon = (look, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_ALL_P[look]}</svg>`;
+const checkAllIcon = (look, size = 16) => look === 'busy' ? '<span class="spinr" aria-hidden="true"></span>' : `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_ALL_P[look]}</svg>`;
 // The desktop's button, in the Downloads header.
 function checkAllBtn() {
   const { look, label } = checkAllState();
-  const cls = look === 'found' ? ' main' : look ? ' ' + look : '';
+  const cls = look ? ' ' + look : '';
   // Kept while it checks, and the line kept even when empty: the button stays put.
   const when = checkedAgo();
   // Every label it can show, stacked in one spot with only the current one visible: the button is as
-  // wide as the longest, so it doesn't change size between states, in any language.
-  const all = [t('Check for Updates'), t('Checking…'), t('Couldn\'t Check'), t('Up to Date'), tn((S.updBtn || {}).found || 2, '1 Update Found', '{n} Updates Found')];
-  const labels = all.map((l) => (l === label ? `<span>${esc(l)}</span>` : `<span class="ghost" aria-hidden="true">${esc(l)}</span>`)).join('');
-  const btn = `<button type="button" class="btn sm${cls}" data-act="check-all"${look === 'busy' ? ' disabled' : ''}>${checkAllIcon(look)}<span class="dl-checkall-l">${labels}</span></button>`;
+  // wide as the longest, so it doesn't change size between states, in any language. The icon sits
+  // with the visible words, so the two can be centred together.
+  const all = [t('Check for Updates'), t('Checking…'), t('Couldn\'t Check'), t('Up to Date')];
+  const now = `<span class="now">${checkAllIcon(look)}<span class="w">${esc(label)}</span></span>`;
+  const labels = all.map((l) => (l === label ? now : `<span class="ghost" aria-hidden="true">${esc(l)}</span>`)).join('');
+  const btn = `<button type="button" class="btn sm${cls}" data-act="check-all"${look === 'busy' ? ' disabled' : ''}><span class="dl-checkall-l">${labels}</span></button>`;
   return `<div class="dl-checkall">${btn}<small>${esc(when)}</small></div>`;
 }
 // Downloads, one page: what's downloading or building (what's moving on top,
@@ -8486,9 +8486,9 @@ function redrawCheckAll() {
   if (S.view === 'downloads') render(true);
   if (window.tvRedraw) window.tvRedraw();
 }
-// Downloads' Check for Updates: every game and RecompLauncher in one press. For a few seconds the
-// button says how many game updates there are; a new RecompLauncher shows only as the title bar's
-// Update pill, as it always does. GitHub and the site are asked again once a minute at most.
+// Downloads' Check for Updates: every game and RecompLauncher in one press. Game updates it finds
+// show in the list; a new RecompLauncher only as the title bar's Update pill, as it always does.
+// GitHub and the site are asked again once a minute at most.
 async function checkAll() {
   if (S.updBtn && S.updBtn.busy) return;
   clearTimeout(S.updBtnTimer);

@@ -1451,7 +1451,7 @@ body.away .slide>.bg,body.unfocused .slide>.bg,body.idle .slide>.bg{transition:n
    keeps moving in a window that's merely behind others: held to one round, an install looked stuck
    while the player waited in another app. Not while a game is running, so the launcher draws
    nothing behind it, and not while minimized, where nobody sees it. */
-body:is(.unfocused,.idle):not(.away,.playing) :is(.spinr,.prog .track.busy i,.isl .ln.busy,.dl-checkall .btn.busy svg,.toast.checking .spin,.ghost .ph,.tile.ghost .poster,.waiting .bar,.sb-spin,.sb-bob,.tv-chk.is-busy svg,.tv-boot .load i){animation-iteration-count:infinite!important}
+body:is(.unfocused,.idle):not(.away,.playing) :is(.spinr,.prog .track.busy i,.isl .ln.busy,.toast.checking .spin,.ghost .ph,.tile.ghost .poster,.waiting .bar,.sb-spin,.sb-bob,.tv-boot .load i){animation-iteration-count:infinite!important}
 
 /* ---------- 0.9: account and cloud saves ---------- */
 .acc-pic{display:inline-block;flex:none;border-radius:50%;object-fit:cover;background:var(--card2)}
@@ -1830,10 +1830,15 @@ body.light .acc-lv i::before{background:#D9A21B}
    is always there (empty before any check) so the button never moves when it changes. */
 .dl-checkall{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 .dl-checkall-l{display:grid}
-.dl-checkall-l>span{grid-area:1/1;text-align:center}
-.dl-checkall-l>.ghost{visibility:hidden}
+.dl-checkall-l>span{grid-area:1/1}
+.dl-checkall-l>.now{display:flex;align-items:center;justify-content:center;gap:9px}
+/* The room the icon and its gap take, so the button is as wide as its longest label with them. */
+.dl-checkall-l>.ghost{visibility:hidden;padding-inline-start:25px}
+/* The plain button keeps its icon at the left, with the words centred in the rest: it doesn't move
+   where another state's words are the longer ones. */
+.dl-checkall .btn:not(.busy,.ok,.bad) .w{flex:1;text-align:center}
 .dl-checkall .btn.busy:disabled{opacity:1}
-.dl-checkall .btn.busy svg{animation:spin .9s linear infinite}
+.dl-checkall .spinr{width:16px;height:16px;border-radius:50%;border:2.5px solid rgba(52,242,232,.2);border-top-color:var(--cyan);animation:spin .8s linear infinite;flex:none}
 .dl-checkall .btn.ok{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 40%,transparent)}
 .dl-checkall .btn.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .dl-checkall small{display:block;height:16px;line-height:16px;color:var(--dim);font-size:12px;font-weight:600}
