@@ -4456,5 +4456,7 @@
  "The report couldn't be sent right now.": "Laporan belum bisa dikirim sekarang.",
  "The website didn't take the request. Try again later.": "Situs web tidak menerima permintaannya. Coba lagi nanti.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan tidak bisa berjalan dengan bagian yang dibutuhkan game ini. Perbarui driver grafis NVIDIA, AMD, atau Intel; di laptop, pastikan memakai kartu grafis yang lebih cepat.",
- "Your graphics driver can't run it": "Driver grafismu tidak bisa menjalankannya"
+ "Your graphics driver can't run it": "Driver grafismu tidak bisa menjalankannya",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} bukan file yang diharapkan {plugin}, jadi tidak ada yang dipasang.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Plugin memberikan checksum yang bukan SHA-256, jadi tidak ada yang diunduh."
 }
