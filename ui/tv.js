@@ -3851,7 +3851,7 @@
     }
     tsDraw();
   }
-  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && idOnPage(p.id) === TS.id && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
+  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && setupShows(p.id) && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
   window.tvSetup = tvSetup;
   window.tvSetupId = () => (TV.on ? TS.id : null);
 

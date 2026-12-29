@@ -4379,6 +4379,8 @@ function rereadSetup(id) {
 }
 // The game whose setup is open, on the desktop or in Big Picture.
 const setupShownId = () => (SU.el ? SU.id : window.tvSetupId ? window.tvSetupId() : null);
+// Whether that setup is the one an event of the core's is about (`id`: as the core names it).
+const setupShows = (id) => setupShownId() === idOnPage(id);
 // Nothing opened by itself should replace an open setup.
 const setupOpen = () => !!setupShownId();
 // Its status is out of date (its copy changed, or the player changed it): a read still under way
@@ -5415,14 +5417,14 @@ T.event.listen('setup', ({ payload }) => {
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    onSetupFinished(p.id, setupShownId() === p.id);
+    onSetupFinished(p.id, setupShows(p.id));
   } else if (p.step === 'error') {
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
     // An open setup shows the failure itself.
-    if (setupShownId() !== p.id) {
+    if (!setupShows(p.id)) {
       toast(p.text ? setupFailShort(p.text) : t("Setup didn't finish."), true);
       render(true);
       if (S.view === 'game') refreshGame();
@@ -5435,7 +5437,7 @@ T.event.listen('setup', ({ payload }) => {
     // A new build: a row on Downloads and one more in the sidebar's count.
     if (started) buildsChanged();
   }
-  if (SU.el && p.id === SU.id && SU.stage === 'run') {
+  if (SU.el && setupShows(p.id) && SU.stage === 'run') {
     SU.q.push(p);
     suPump();
   }

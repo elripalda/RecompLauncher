@@ -31,7 +31,7 @@ function bigPicture() {
     T: { event: { listen: (name, f) => { c.hear = (p) => f({ payload: p }); } } },
   });
   vm.runInContext([tvFn('tvSetup'), tvFn('tsDraw'), tv.match(/^  window\.tvSetupId = .*$/m)[0], 'window.tvSetup = tvSetup;',
-    line('setupShownId'), fn('takeSetupNote'), fn('setupModal'), fn('readSetupAfter'), listener].join('\n'), c);
+    line('setupShownId'), line('setupShows'), fn('takeSetupNote'), fn('setupModal'), fn('readSetupAfter'), listener].join('\n'), c);
   for (const id of ['hopper', 'tuffy']) c.S.setup[id] = { kind: 'iso', needs: 'Your disc', copy: null, inputs: [], prepare_options: [] };
   return { c, did };
 }
