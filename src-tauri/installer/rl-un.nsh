@@ -65,6 +65,25 @@ Function un.RLConfirmLeave
   ${EndIf}
 FunctionEnd
 
+; The launcher's own folder without its settings and game list. "backups" in it stays: it has the
+; save copies of the games kept outside a Recomp Library (backups_dir in lib.rs), and saves are
+; never touched.
+Function un.RLDeleteSettings
+  FindFirst $0 $1 "$APPDATA\${BUNDLEID}\*.*"
+  ${DoWhile} $1 != ""
+    ${If} $1 != "."
+    ${AndIf} $1 != ".."
+    ${AndIf} $1 != "backups"
+      RmDir /r "$APPDATA\${BUNDLEID}\$1"
+      Delete "$APPDATA\${BUNDLEID}\$1"
+    ${EndIf}
+    FindNext $0 $1
+  ${Loop}
+  FindClose $0
+  ; Only when there were no backups: without /r a folder with something in it stays.
+  RmDir "$APPDATA\${BUNDLEID}"
+FunctionEnd
+
 ; 3. Done.
 Function un.RLBye
   Call un.RLInstGone
