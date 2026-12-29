@@ -1638,8 +1638,11 @@ picked as in [`start`](#start): the first one made for the player's system.
   opens a small Finish the Update window: Build Now builds it again (from what the step kept, with
   `keeps_copy`, or from the player's files), asks about any option the update added, and starts the
   game when it's done. Players can turn on Build Again After Updates in the game's Manage tab to
-  have it built in the background right after the update downloads. Reinstalling the same release
-  doesn't build again.
+  have it built in the background right after the update downloads. Build All Games Again After
+  Updates in Settings does that for every game Easy Setup sets up, except the ones turned off in
+  their Manage tab. With Update All Games Automatically on too, a big build can start by itself while
+  the player is doing something else, and Settings says so at the switch. Both are off at first.
+  Reinstalling the same release doesn't build again.
 - **Every new release runs your setup step again**, so make it check before it builds. Keep a build
   version of your own (your recompiler's version, or a number you bump when what the build makes
   changes). If the game in your folder has the same build version, built from the same copy and

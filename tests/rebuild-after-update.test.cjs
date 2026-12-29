@@ -13,7 +13,7 @@ function harness(library, setup, due) {
   const updateGame = app.match(/^function updateGame\([^]*?^}/m)[0];
   const act = app.match(/^async function act\([^]*?^}/m)[0];
   const log = { runs: [], toasts: [], windows: [], downloads: [] };
-  const S = { library, setup, setupJobs: {}, running: new Set(), uninstalling: new Set(), jobs: {}, updates: {} };
+  const S = { library, setup, setupJobs: {}, running: new Set(), uninstalling: new Set(), jobs: {}, updates: {}, settings: {}, easy: new Set(Object.keys(library)) };
   const SU = { stage: 'steps' };
   const startInstall = (id) => { log.downloads.push(id); S.jobs[id] = { id, phase: 'download' }; return Promise.resolve(); };
   const names = ['S', 'SU', 'loadSetup', 'updateBuildDue', 'prepBlocked', 'newPrepOpts', 'invoke', 'toast', 'tf', 't', 'esc', 'cleanMsg', 'byId', 'render', 'updateBuildModal', 'parentId', 'startInstall', 'window', 'forgetSetup', 'renderSide'];
@@ -226,10 +226,48 @@ test('with it on, a game that has to ask something first waits for Play', async 
   assert.deepEqual(gone.log.runs, []);
 });
 
-test('the switch is per game, in its Manage tab, and Settings has none', () => {
+test('a game has the switch in its Manage tab', () => {
   assert.match(app, /data-act="rebuild-up" data-id="\$\{esc\(id\)\}"/);
-  assert.match(app, /aria-checked="\$\{!!inst\.rebuild_after_update\}"/);
-  assert.doesNotMatch(app, /sw\('rebuild_after_update'/);
   assert.match(app, /if \(S\.easy\.has\(id\) && wasInstalled\) afterUpdate\(id, name\);/);
   assert.doesNotMatch(app, /build-now|buildNow/);
+});
+
+test('with Build All Games Again After Updates on, a game builds right after its update', async () => {
+  const { api, log, S } = harness({ hopper: {} }, { hopper: copy('/g/hopper') }, new Set(['hopper']));
+  S.settings.rebuild_after_update_all = true;
+  await api.afterUpdate('hopper', 'Hopper');
+  assert.equal(log.runs.length, 1);
+});
+
+test('with Build All Games Again After Updates on, a game turned off in its Manage tab builds on Play', async () => {
+  const { api, log, S } = harness({ a: {}, b: {} }, { a: copy('/g/a'), b: copy('/g/b') }, new Set(['a', 'b']));
+  S.settings = { rebuild_after_update_all: true, ui: { rebuild_after_update_skip: ['a'] } };
+  await api.afterUpdate('a', 'A');
+  await api.afterUpdate('b', 'B');
+  assert.deepEqual(log.runs, [['setup_copy', 'b']]);
+});
+
+test('with Build All Games Again After Updates on, a game being set up isn\'t built a second time', async () => {
+  const { api, log, S } = harness({ a: {} }, { a: copy('/g/a') }, new Set(['a']));
+  S.settings.rebuild_after_update_all = true;
+  S.setupJobs.a = { step: 'extras' };
+  await api.afterUpdate('a', 'A');
+  assert.deepEqual(log.runs, []);
+});
+
+test('with Build All Games Again After Updates on, a waiting update stays in line while its game is set up', async () => {
+  const { api, log, S } = harness({ a: {}, b: {} }, { a: copy('/g/a'), b: copy('/g/b') }, new Set(['a']));
+  S.settings.rebuild_after_update_all = true;
+  api.updateGame('a');
+  api.updateGame('b');
+  await settle();
+  await api.landed('a');
+  await settle();
+  S.setupJobs.b = { step: 'queued' };
+  api.built('a');
+  await settle();
+  assert.deepEqual(log.downloads, ['a']);
+  api.built('b');
+  await settle();
+  assert.deepEqual(log.downloads, ['a', 'b']);
 });

@@ -19,7 +19,7 @@ function page({ os = 'linux', proton = true, game = {}, both = BOTH } = {}) {
     shown: [], asked: [], sent: [], modals: [], window: {},
     t: (x) => x, tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), esc: String,
     byId: () => null, buildPill: () => '', render: () => {}, dlArgs: () => {}, showTab: (k) => { c.shown.push(k); },
-    isLab: () => false, isSF: () => false, fmtB: String, heldIds: () => new Set(), autoUpdateAll: () => false, autoUpdates: () => false,
+    isLab: () => false, isSF: () => false, fmtB: String, heldIds: () => new Set(), autoUpdateAll: () => false, autoUpdates: () => false, rebuildAll: () => false,
     modal: (html, onClick) => { c.modals.push({ html, onClick }); },
   });
   c.invoke = (cmd, args) => {
