@@ -118,6 +118,18 @@ pub fn copy_image(_path: &Path) -> Result<(), String> {
     Err("Copying pictures isn't on Android yet.".into())
 }
 
+/// The clipboard's text, for Big Picture's keyboard to paste.
+#[cfg(desktop)]
+pub fn clipboard_text() -> Result<String, String> {
+    arboard::Clipboard::new().and_then(|mut cb| cb.get_text()).map_err(|e| e.to_string())
+}
+
+/// Android: the window reads it itself.
+#[cfg(mobile)]
+pub fn clipboard_text() -> Result<String, String> {
+    Err("The window reads the clipboard on Android.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
