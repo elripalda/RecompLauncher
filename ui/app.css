@@ -940,7 +940,6 @@ body.light .pick .fmt,body.light .ready .set-row .k .fmt{background:rgba(20,120,
 .upd-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px;margin-top:4px}
 .upd-foot .why{font-size:13.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
 .upd-foot .why svg{color:var(--cyan)}
-/* Play with an update still to build: its line hangs under it and takes no room. */
 .su-ok{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px;border-radius:15px;background:rgba(52,242,232,.12);color:var(--cyan);font-weight:700;font-size:12.5px;align-self:flex-start}
 .su-ok.plain{background:var(--fill2);color:var(--muted)}
 .su-r .picks .btn{width:100%}
