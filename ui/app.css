@@ -1400,6 +1400,15 @@ body.pad-nav .pl-row .acts,body.tv-on .pl-row .acts{opacity:1;pointer-events:aut
 
 /* ===== 0.8: developer tools ===== */
 .badge.tl.dev{background:rgba(6,11,21,.9);color:var(--cyan);border:1px solid rgba(52,242,232,.4)}
+/* The plugin a game came from, by its icon and name. The icon's thin outline keeps a dark or a light one
+   readable on any background, and a long name is cut. */
+.plug-mark b{min-width:0;font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* .poster: a tile's own picture rule (it fills the cover) doesn't count for the icon on it. */
+.plug-mark img,.plug-mark svg,.poster .plug-mark img{position:static;flex:none;width:16px;height:16px;object-fit:contain;opacity:1}
+.badge.plug-mark{max-width:calc(100% - 18px);padding:0 9px 0 6px}
+.badge.plug-mark img{filter:drop-shadow(0 0 .6px #F4F8FC) drop-shadow(0 0 .6px #F4F8FC)}
+.tag.plug-mark{max-width:min(100%,320px)}
+.tag.plug-mark img{filter:drop-shadow(0 0 .6px var(--ink)) drop-shadow(0 0 .6px var(--ink))}
 .poster.local .ph{background:linear-gradient(160deg,var(--card3),var(--card) 70%);animation:none;color:var(--muted)}
 .dev-head{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .dev-sum{display:flex;flex-direction:column;gap:4px;min-width:0}

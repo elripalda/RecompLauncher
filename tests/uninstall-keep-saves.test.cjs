@@ -80,7 +80,7 @@ async function tvAsking(can, on = true) {
   const c = vm.createContext({
     TV: { on, sheet: null },
     S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set(), running: new Set() },
-    ownFolder: () => true, staysInLibrary: () => false, t: (x) => x, tf: (x) => x, esc: (x) => x,
+    ownFolder: () => true, folderPicks: () => null, picksGoToo: () => '', staysInLibrary: () => false, t: (x) => x, tf: (x) => x, esc: (x) => x,
     invoke: async () => can,
     sheet: (title, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head }; },
   });
