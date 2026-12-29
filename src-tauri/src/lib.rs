@@ -18884,7 +18884,7 @@ mod tests {
         let said = uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
         assert!(!d.join("g").exists());
         assert_eq!(kept_file(&d, "firmware"), "firmware");
-        assert_eq!(said["kept_copy"], json!(d.join(library::GAME_COPIES).join("g/firmware")));
+        assert_eq!(said["kept_copy"], json!(d.join(library::GAME_COPIES).join("g").join("firmware")));
         let _ = std::fs::remove_dir_all(&d);
     }
 

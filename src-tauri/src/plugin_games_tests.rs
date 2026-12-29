@@ -115,6 +115,16 @@ fn uninstalling_can_delete_the_folder_the_launcher_made() {
 }
 
 #[test]
+fn uninstalling_a_plugins_game_keeps_a_folder_the_player_picked_inside_it() {
+    let f = Fixture::new("picked");
+    let g = f.downloaded("games/Hopper");
+    let firmware = f.folder("games/Hopper/firmware");
+    f.change(&g.id, |g| { g.setup_inputs.insert("firmware".into(), firmware); });
+    let kept = f.uninstall(&g.id)["kept_copy"].as_str().map(PathBuf::from).unwrap();
+    assert!(!g.path.exists() && kept.join("engine").is_file());
+}
+
+#[test]
 fn a_folder_the_plugin_only_pointed_at_stays() {
     let f = Fixture::new("pointed");
     let g = add(&f.0, &engine(), &f.folder("games/Hopper"), "Hopper", false).unwrap();
