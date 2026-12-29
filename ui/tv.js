@@ -317,9 +317,12 @@
     }
     await wait(160);
     root.classList.remove('tv-cover');
-    boot();
+    // Couldn't start: back to the launcher, instead of a dark window.
+    try { boot(); } catch (e) { pageError('Opening Big Picture', e); return leave(); }
     readCut();
   }
+  // It can be left before its start scene is over, or because that failed. It isn't starting anymore
+  // then either: a game's shortcut waits for that (newOptsFromShortcut).
   async function leave() {
     saverClose();
     // Android has no desktop view: out of Big Picture is the phone layout (phone.js), on a touch screen.
@@ -334,6 +337,7 @@
       root.classList.add('tv-cover', 'out');
       await wait(still() ? 0 : 220);
       sheetGone();
+      TV.booting = false;
       TV.on = false;
       unwatchNav();
       root.innerHTML = '';
@@ -353,6 +357,7 @@
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
     sheetGone();
+    TV.booting = false;
     TV.on = false;
     unwatchNav();
     root.innerHTML = '';
@@ -382,6 +387,8 @@
     root.style.opacity = '';
   }
   window.enterTV = enter;
+  // The desktop page isn't drawn while Big Picture is on (render in app.js).
+  window.tvIsOn = () => TV.on;
   // A redraw from outside (a download's scan result came in): only on Downloads, keeping focus.
   window.tvRedraw = () => { if (TV.on && TV.view === 'downloads' && !TV.sheet) draw(true); };
   window.startTV = enter;
