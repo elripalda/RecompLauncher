@@ -4415,5 +4415,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "O Vulkan não conseguiu iniciar com o que este jogo precisa. Atualize o driver de vídeo da NVIDIA, AMD ou Intel; em um notebook, verifique se ele usa a placa de vídeo mais rápida.",
  "Your graphics driver can't run it": "Seu driver de vídeo não consegue rodar o jogo",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} não é o arquivo que {plugin} esperava, então nada foi instalado.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "O plugin deu uma soma de verificação que não é um SHA-256, então nada foi baixado."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "O plugin deu uma soma de verificação que não é um SHA-256, então nada foi baixado.",
+ "Paste": "Colar",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Mover para a esquerda",
+ "Move Right": "Mover para a direita",
+ "Nothing to paste.": "Não há nada para colar."
 }

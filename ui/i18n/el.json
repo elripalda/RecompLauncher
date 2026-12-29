@@ -4211,5 +4211,11 @@
  "Its setup step stopped answering: it printed nothing for an hour.": "Το βήμα ρύθμισης σταμάτησε να αποκρίνεται: δεν έγραψε τίποτα για μία ώρα.",
  "Screenshots come to Linux in a later build.": "Τα στιγμιότυπα οθόνης θα έρθουν στο Linux σε επόμενη έκδοση.",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "Το {file} δεν είναι το αρχείο που περίμενε το {plugin}, οπότε δεν εγκαταστάθηκε τίποτα.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Το πρόσθετο έδωσε ένα άθροισμα ελέγχου που δεν είναι SHA-256, οπότε δεν έγινε λήψη."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Το πρόσθετο έδωσε ένα άθροισμα ελέγχου που δεν είναι SHA-256, οπότε δεν έγινε λήψη.",
+ "Paste": "Επικόλληση",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Μετακίνηση αριστερά",
+ "Move Right": "Μετακίνηση δεξιά",
+ "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση."
 }
