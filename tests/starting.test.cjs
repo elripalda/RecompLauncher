@@ -16,10 +16,13 @@ const settle = () => new Promise((ok) => setImmediate(ok));
 
 // A Play button as the page has it: what it says follows aria-disabled, as in app.css (.starts).
 function buttonFrom(html) {
-  const word = (cls) => (html.match(new RegExp(`<span class="${cls}">([^<]*)</span>`)) || [])[1];
+  const word = (re) => (html.match(re) || [, ''])[1];
+  const rest = word(/<span class="rest">([^<]*)<\/span>/) || word(/class="qp"[^>]*title="([^"]*)"/);
+  // A cover's button is only an icon: its word is the label beside it.
+  const going = word(/<span class="going">([^<]*)<\/span>/) || word(/<span class="badge tr">([^<]*)<\/span>/);
   let off = html.includes('aria-disabled="true"');
   return {
-    says: () => (off ? word('going') || 'Starting…' : word('rest') || 'Play'),
+    says: () => (off ? going : rest),
     setAttribute: () => { off = true; },
     removeAttribute: () => { off = false; },
   };
