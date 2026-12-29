@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "收藏庫右下角的滑桿，用來調整封面大小及切換為寬幅圖塊。",
  "The start-up sound and a soft click as you move around": "啟動音效，以及移動時的輕柔點擊聲",
  "The start-up sound and a soft click as you move around.": "啟動音效，以及移動時的輕柔點擊聲。",
+ "Sounds can't play: GStreamer's base plugins are missing.": "無法播放聲音：缺少 GStreamer 的基本外掛。",
  "The website didn't answer properly. Try again in a moment.": "網站沒有正確回應。請稍後再試。",
  "Theme": "主題",
  "Then paste it into another folder": "然後貼到別的資料夾",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "它在沒有您的遊戲檔案的情況下啟動了。設定一次您的遊戲副本，之後它就能自己找到。",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "它在沒有您的遊戲檔案的情況下啟動了：檔案不在它讀取的位置。開發者的說明裡寫了檔案該放在哪裡。",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "這台電腦有兩張顯示卡，它可能是在較慢的那張上啟動的。選擇「使用更快的顯示卡」，Windows 就會在更快的顯示卡上啟動它；如果仍無法啟動，請更新顯示卡驅動程式。",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "它顯示了用法後就結束了。這通常是遊戲的某個工具，而不是遊戲本身。請選擇啟動遊戲的程式。",
  "Set Up Your Game Copy": "設定您的遊戲副本",
  "Use the Faster Graphics Card": "使用更快的顯示卡",
  "I Closed It Myself": "是我自己關的",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "暫時無法傳送回報。",
  "The website didn't take the request. Try again later.": "網站沒有接受這個要求。請稍後再試。",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan 無法以這款遊戲所需的功能啟動。請更新 NVIDIA、AMD 或 Intel 的顯示卡驅動程式；如果是筆記型電腦，請確認它使用的是較快的顯示卡。",
- "Your graphics driver can't run it": "你的顯示卡驅動程式無法執行它"
+ "Your graphics driver can't run it": "你的顯示卡驅動程式無法執行它",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} 不是 {plugin} 所需的檔案，因此沒有安裝任何內容。",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "外掛程式提供的總和檢查碼不是 SHA-256，因此沒有下載任何內容。"
 }

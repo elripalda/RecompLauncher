@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "El control deslizante abajo a la derecha de la biblioteca, para el tamaño de las portadas y para pasar a mosaicos anchos.",
  "The start-up sound and a soft click as you move around": "El sonido de inicio y un clic suave al moverte",
  "The start-up sound and a soft click as you move around.": "El sonido de inicio y un clic suave al moverte.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "No se pueden reproducir sonidos: faltan los complementos base de GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "La web no ha respondido bien. Vuelve a intentarlo en un momento.",
  "Theme": "Tema",
  "Then paste it into another folder": "Luego pégalo en otra carpeta",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Se inició sin los archivos de tu juego. Configura tu copia del juego una vez y a partir de entonces los encontrará.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Se inició sin los archivos de tu juego: no están donde los lee. Las instrucciones del desarrollador dicen dónde van.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "Este PC tiene dos tarjetas gráficas y puede que se haya iniciado en la más lenta. Con «Usar la tarjeta gráfica más rápida», Windows lo inicia en la más rápida; si aun así no arranca, actualiza los controladores gráficos.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Mostró cómo se usa y se cerró. Suele ser una de las herramientas del juego, no el juego. Elige el programa que inicia el juego.",
  "Set Up Your Game Copy": "Configurar tu copia del juego",
  "Use the Faster Graphics Card": "Usar la tarjeta gráfica más rápida",
  "I Closed It Myself": "Lo cerré yo",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "No se ha podido enviar el informe ahora.",
  "The website didn't take the request. Try again later.": "La web no ha aceptado la solicitud. Vuelve a intentarlo más tarde.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan no pudo iniciarse con lo que necesita este juego. Actualiza el controlador gráfico de NVIDIA, AMD o Intel; en un portátil, comprueba que use su tarjeta gráfica más rápida.",
- "Your graphics driver can't run it": "Tu controlador gráfico no puede ejecutarlo"
+ "Your graphics driver can't run it": "Tu controlador gráfico no puede ejecutarlo",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} no es el archivo que {plugin} esperaba, así que no se instaló nada.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "El plugin dio una suma de comprobación que no es un SHA-256, así que no se descargó nada."
 }

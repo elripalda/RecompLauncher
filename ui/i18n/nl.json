@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "De schuifregelaar rechtsonder in de bibliotheek, voor de grootte van de covers en om naar brede tegels te wisselen.",
  "The start-up sound and a soft click as you move around": "Het opstartgeluid en een zachte klik als je navigeert",
  "The start-up sound and a soft click as you move around.": "Het opstartgeluid en een zachte klik als je navigeert.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Geen geluid mogelijk: de basisplug-ins van GStreamer ontbreken.",
  "The website didn't answer properly. Try again in a moment.": "De website gaf geen goed antwoord. Probeer het zo opnieuw.",
  "Theme": "Thema",
  "Then paste it into another folder": "Plak het daarna in een andere map",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "De game is zonder je gamebestanden gestart. Stel je kopie van de game één keer in, dan vindt hij ze voortaan.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "De game is zonder je gamebestanden gestart: ze staan niet waar hij ze leest. In de instructies van de ontwikkelaar staat waar ze horen.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "Deze pc heeft twee videokaarten en de game is misschien op de langzamere gestart. Met Snellere videokaart gebruiken start Windows hem op de snellere; start hij dan nog steeds niet, werk dan je videostuurprogramma’s bij.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Hij liet zien hoe hij gebruikt wordt en stopte. Meestal is dat een van de hulpmiddelen van de game, niet de game zelf. Kies het programma dat de game start.",
  "Set Up Your Game Copy": "Je gamekopie instellen",
  "Use the Faster Graphics Card": "Snellere videokaart gebruiken",
  "I Closed It Myself": "Ik heb hem zelf gesloten",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "De melding kon nu niet worden verstuurd.",
  "The website didn't take the request. Try again later.": "De website nam het verzoek niet aan. Probeer het later opnieuw.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan kon niet starten met wat deze game nodig heeft. Werk je grafische driver van NVIDIA, AMD of Intel bij; zorg er op een laptop voor dat hij de snellere videokaart gebruikt.",
- "Your graphics driver can't run it": "Je grafische driver kan het niet draaien"
+ "Your graphics driver can't run it": "Je grafische driver kan het niet draaien",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} is niet het bestand dat {plugin} verwachtte, dus er is niets geïnstalleerd.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "De plug-in gaf een controlesom op die geen SHA-256 is, dus er is niets gedownload."
 }

@@ -396,6 +396,12 @@
   window.tvWhere = () => ({ view: TV.view, arg: TV.arg == null ? null : TV.arg, starting: !!TV.booting });
   window.leaveTV = leave;
 
+  // The logo, the name and the loading bar of the start scene are all in after 1.9 s (.tv-boot in
+  // tv.css). It stands a moment longer, so nothing is cut off as it comes in.
+  const BOOT_MIN = 2300;
+  // With the game list still not in by then (a slow phone or TV box), the first page opens all the
+  // same and fills in as the list comes.
+  const BOOT_MAX = 3100;
   function boot() {
     sfx('boot');
     root.innerHTML = `<div class="tv-stage"><div class="tv-boot"><div class="aurora"><i></i><i></i><i></i></div>
@@ -404,13 +410,43 @@
       <div class="load"><div>${esc(t('Loading your library'))}<span><i></i><i></i><i></i></span></div><div class="bar"><i></i></div></div>
     </div></div>`;
     fit();
-    if (!S.news) loadNews();
-    setTimeout(() => {
-      const b = $('.tv-boot', root);
-      if (!b || !TV.on) return;
-      b.classList.add('out');
-      setTimeout(() => { if (!TV.on) return; fit(); TV.booting = false; TV.view = (S.settings.ui || {}).start_page === 'library' && Object.keys(S.library).length ? 'library' : (S.settings.ui || {}).start_page === 'discover' ? 'discover' : 'home'; TV.back = []; TV.enter = 'boot'; draw(); if (TV.pendingGo) { const [v, a] = TV.pendingGo; TV.pendingGo = null; window.tvGoto(v, a); } if (!S.settings.data_asked && S.settings.setup_done) setTimeout(() => window.tvAskData(), 700); }, 420);
-    }, 3100);
+    if (!S.news) loadNews().then(soon); // the first page can be up before the news is in
+    TV.bootSkip = false;
+    const scene = $('.tv-boot', root), since = performance.now();
+    const look = () => {
+      if (!scene.isConnected) return; // left again meanwhile
+      const age = performance.now() - since;
+      const seen = age >= BOOT_MIN || TV.bootSkip || still();
+      if (age < BOOT_MAX && !(seen && S.cat)) return void setTimeout(look, 50);
+      if (still()) return firstPage();
+      scene.classList.add('out');
+      setTimeout(() => { if (scene.isConnected) firstPage(); }, 420);
+    };
+    look();
+  }
+  function firstPage() {
+    fit();
+    TV.booting = false;
+    const page = (S.settings.ui || {}).start_page;
+    TV.view = page === 'library' && Object.keys(S.library).length ? 'library' : page === 'discover' ? 'discover' : 'home';
+    TV.back = [];
+    TV.enter = 'boot';
+    draw();
+    TV.quiet = performance.now() + 400;
+    if (TV.pendingGo) { const [v, a] = TV.pendingGo; TV.pendingGo = null; window.tvGoto(v, a); }
+    if (!S.settings.data_asked && S.settings.setup_done) setTimeout(() => window.tvAskData(), 700);
+  }
+  // Presses now belong to the start, not to a page. The first page takes none for a moment either:
+  // one meant to end the start scene can come just too late, and would start the game in focus.
+  const starting = () => TV.booting || performance.now() < TV.quiet;
+  // Takes a press that belongs to the start: it ends the scene and does nothing else. A direction
+  // held on the controller comes again after 0.4 s, then every 0.12 s: one held since the scene stays
+  // left out until it's let go, one first pressed on the page moves from then on.
+  function startTook() {
+    if (!starting()) return false;
+    TV.quiet = Math.max(TV.quiet || 0, performance.now() + 250);
+    TV.bootSkip = true;
+    return true;
   }
 
   // ---------- pieces ----------
@@ -1535,8 +1571,10 @@
     setTimeout(done, Math.round(D * 1.2) + 40);
   }
   function pageLibrary() {
+    // The order the player saved: S.lib.sort can be another one for a single visit (Home's See all).
+    const by = (S.settings.ui || {}).lib_sort || 'played';
     // Installed games first, then the ones added to the Library but not installed yet.
-    const list = installed().map((x) => x.a).concat(Object.keys(saved()).filter((id) => !S.library[id] && byId(id)).map((id) => byId(id)));
+    const list = [...sortLib(installed(), by), ...sortLib(savedItems(), by)].map((x) => x.a);
     const flow = (S.settings.ui || {}).tv_view === 'flow';
     return `${backdrop(null, flow ? 'flowbg' : '')}${bar()}
       ${region(list.length ? libView(list) : `<p class="tv-empty">${esc(t('Install a recomp from the Catalog and it shows up here'))}</p>`, flow ? 'flowreg' : 'libreg')}
@@ -1953,9 +1991,10 @@
   function pageSettings() {
     // Android: no desktop view to leave for, and none of the PC-only settings.
     const droid = S.os === 'android';
+    // One that can't be used on this PC (`na`) still takes focus, so a controller can reach it and read why.
     // `note`: a line the panel on the right adds to what the switch does (setPanel). In the list it could
     // end up under the bottom edge, where nothing takes the focus to bring it into view.
-    const sw = (k, label, sub, on = !!S.settings[k], note = '') => `<button type="button" class="tv-item" data-f data-key="s:${k}" data-toggle="${k}" data-sw="${on ? 1 : 0}"${note ? ` data-note="${esc(note)}"` : ''}><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
+    const sw = (k, label, sub, on = !!S.settings[k], note = '', na = false) => `<button type="button" class="tv-item${na ? ' na' : ''}" data-f data-key="s:${k}"${na ? ' aria-disabled="true"' : ` data-toggle="${k}"`} data-sw="${on ? 1 : 0}"${note ? ` data-note="${esc(note)}"` : ''}><span class="k">${esc(label)}<small>${esc(sub)}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
     const head = (n) => `<h3 class="tv-lh">${esc(n)}</h3>`;
     return `${backdrop(null)}${bar()}
       ${region(`${pageHead(t('Settings'), droid ? '' : t('Folders, updates and the rest are in the desktop view.'))}
@@ -1976,7 +2015,7 @@
           ${droid && window.secondHere && window.secondHere() ? (() => { const v = (S.settings.ui || {}).second_screen === 'off' ? 'Off' : 'On'; return `<button type="button" class="tv-item" data-f data-key="s:second" data-tvact="second" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Second Screen'))}<small>${esc(t('The smaller screen shows your player card and your games. Tap a game there to open it here.'))}</small></span><span class="tv-seg">${[N_('On'), N_('Off')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })() : ''}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
-          ${S.noSound ? '' : sw('sounds', t('Sounds'), t('The start-up sound and a soft click as you move around'), S.settings.sounds !== false)}
+          ${sw('sounds', t('Sounds'), S.noSound ? t('Sounds can\'t play: GStreamer\'s base plugins are missing.') : t('The start-up sound and a soft click as you move around'), !S.noSound && S.settings.sounds !== false, '', S.noSound)}
           ${sw('pad_stick', t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), S.settings.pad_stick !== false)}
           ${droid ? '' : sw('pad_desktop', t('Controller as a Mouse'), t('On: the desktop view ignores your controller\'s buttons, so a mouse mapping doesn\'t press things twice. Big Picture mode always uses the controller.'), S.settings.pad_desktop === false)}
           ${droid ? '' : `${head(t('Starting up'))}
@@ -3986,8 +4025,11 @@
     let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(dlTo) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || (dlNext.length ? null : first);
     TV.parked = false;
     if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = !dlNext.length; }
+    // Lit by the page itself, on its first item: the player hasn't picked anything yet.
+    const unmoved = keep ? TV.unmoved : want === first && !TV.focusKey && !lastOn;
     TV.focusKey = null;
     if (want) focus(want, true);
+    TV.unmoved = unmoved;
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
   }
@@ -4003,6 +4045,16 @@
     if (el.className !== cls || el.dataset.pic !== pic) { el.className = cls; el.dataset.pic = pic; el.innerHTML = m === 'pic' ? `<i class="pic" style="background-image:url('${cssUrl(media('local:' + pic))}')"></i>` : m === 'grid' ? '<i class="sky"></i><i class="sun"></i><i class="floor"></i>' : m === 'drift' ? '<i class="d1"></i><i class="d2"></i><i class="d3"></i>' : '<i class="a1"></i><i class="a2"></i><i class="a3"></i>'; }
   }
   window.tvRefresh = () => soon();
+  // The games were measured (app.js measureGames): the Library sorted by size puts itself in order.
+  // A player who hasn't moved yet stays at the top, on the new first game, instead of following the old one down.
+  window.tvMeasured = () => {
+    if (!TV.on || TV.view !== 'library') return;
+    if (TV.unmoved && !TV.flying && !TV.scrollY) {
+      focused()?.classList.remove('f');
+      TV.flowId = TV.listId = null;
+    }
+    draw(true);
+  };
   // Drawn now, so a page that can't be drawn says so to whoever asked (refresh.js).
   window.tvRedraw = () => { if (!$('.tv-boot', root)) draw(true); };
   // A game moved to another id (one added by link, now on the official list): the page on and
@@ -4027,6 +4079,7 @@
 
   function focus(el, instant) {
     if (!el) return;
+    TV.unmoved = false;
     const old = focused();
     if (old && old !== el) old.classList.remove('f');
     el.classList.add('f');
@@ -4875,7 +4928,7 @@
       dialogPad(dlg, name);
       return true;
     }
-    if ($('.tv-boot', root)) return true;
+    if (startTook()) return true;
     if (TV.shot != null && $('.tv-viewer', root)) { shotAct(name); return true; }
     // Just after picking from a sheet, the page under it is changing: a press then is the same
     // press bouncing, not a new one.
@@ -5285,7 +5338,13 @@
     e.preventDefault();
     if (TV.on) leave(); else enter();
   }, true);
+  // The keys last pressed on a page. One held down since before that (it opened Big Picture, or ended
+  // the start scene) repeats without pressing anything, whatever else is pressed meanwhile.
+  const pageKeys = new Set();
   document.addEventListener('keydown', (e) => {
+    const onPage = TV.on && !starting();
+    if (!e.repeat && onPage) pageKeys.add(e.key);
+    if (!e.repeat && !onPage) pageKeys.delete(e.key);
     if (!TV.on) return;
     // The search sheet takes letters, numbers and Backspace from a keyboard.
     const kb = TV.sheet && TV.sheet.kb;
@@ -5300,6 +5359,7 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.repeat && !pageKeys.has(e.key)) return;
     if (keyTwin(e, n)) return;
     root.classList.add('mouse-off');
     press(n);
@@ -5439,6 +5499,13 @@
   // The click a browser sends at the end of a drag is dropped.
   root.addEventListener('click', (e) => {
     if (performance.now() - touch.dragEnd > 350) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+
+  // A click or tap while Big Picture starts ends the start scene, as a button does.
+  root.addEventListener('click', (e) => {
+    if (!startTook()) return;
     e.stopPropagation();
     e.preventDefault();
   }, true);

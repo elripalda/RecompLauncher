@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "ライブラリ右下のスライダーで、カバーのサイズ変更やワイドタイルへの切り替えができます。",
  "The start-up sound and a soft click as you move around": "起動音と、移動時のやわらかなクリック音",
  "The start-up sound and a soft click as you move around.": "起動音と、移動時のやわらかなクリック音。",
+ "Sounds can't play: GStreamer's base plugins are missing.": "サウンドを再生できません：GStreamer の base プラグインがありません。",
  "The website didn't answer properly. Try again in a moment.": "Web サイトから正しい応答がありませんでした。少ししてからもう一度お試しください。",
  "Theme": "テーマ",
  "Then paste it into another folder": "あとで別のフォルダーに貼り付けます",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "ゲームファイルなしで起動しました。ゲームのコピーを一度セットアップすれば、次からは自動で見つかります。",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "ゲームファイルなしで起動しました。読み込む場所にファイルがありません。置き場所は開発者の説明に書かれています。",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "この PC にはグラフィックカードが 2 枚あり、遅いほうで起動した可能性があります。「速いグラフィックカードを使う」を選ぶと、Windows は速いほうで起動します。それでも起動しない場合は、グラフィックドライバーを更新してください。",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "使い方を表示して終了しました。たいていはゲーム本体ではなく、ゲームのツールのひとつです。ゲームを起動するプログラムを選んでください。",
  "Set Up Your Game Copy": "ゲームのコピーをセットアップ",
  "Use the Faster Graphics Card": "速いグラフィックカードを使う",
  "I Closed It Myself": "自分で閉じました",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "今は報告を送信できませんでした。",
  "The website didn't take the request. Try again later.": "Web サイトでリクエストが受け付けられませんでした。しばらくしてからもう一度お試しください。",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "このゲームに必要な機能で Vulkan を開始できませんでした。NVIDIA、AMD、Intel のグラフィックドライバーを更新してください。ノート PC では、速いほうのグラフィックカードが使われているか確認してください。",
- "Your graphics driver can't run it": "グラフィックドライバーが対応していません"
+ "Your graphics driver can't run it": "グラフィックドライバーが対応していません",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} は {plugin} が想定していたファイルではないため、何もインストールされませんでした。",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "プラグインが指定したチェックサムが SHA-256 ではないため、何もダウンロードされませんでした。"
 }

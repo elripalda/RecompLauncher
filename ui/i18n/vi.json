@@ -1371,6 +1371,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Thanh trượt ở góc dưới bên phải Thư viện, để chỉnh kích thước ảnh bìa và chuyển sang ô rộng.",
  "The start-up sound and a soft click as you move around": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển",
  "The start-up sound and a soft click as you move around.": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Không phát được âm thanh: thiếu các plugin cơ bản của GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "Trang web không phản hồi đúng. Hãy thử lại sau giây lát.",
  "Theme": "Giao diện",
  "Then paste it into another folder": "Rồi dán vào thư mục khác",
@@ -2270,7 +2271,6 @@
  "It started without your game files. Set up your copy of the game once, and it finds them from then on.": "Trò chơi đã khởi động mà không có tệp trò chơi của bạn. Thiết lập bản sao trò chơi một lần, sau đó nó sẽ tự tìm thấy.",
  "It started without your game files: they aren't where it reads them. Its developer's instructions say where they go.": "Trò chơi đã khởi động mà không có tệp trò chơi của bạn: chúng không ở chỗ nó đọc. Hướng dẫn của nhà phát triển cho biết cần đặt ở đâu.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "PC này có hai card đồ họa và trò chơi có thể đã chạy trên card chậm hơn. Chọn Dùng card đồ họa nhanh hơn để Windows chạy nó trên card nhanh hơn; nếu vẫn không chạy, hãy cập nhật driver đồ họa.",
- "It printed how it's used and stopped. That's usually one of the game's tools, not the game. Choose the program that starts the game.": "Nó hiện cách dùng rồi dừng. Đó thường là một công cụ của trò chơi, không phải trò chơi. Hãy chọn chương trình khởi động trò chơi.",
  "Set Up Your Game Copy": "Thiết lập bản sao trò chơi",
  "Use the Faster Graphics Card": "Dùng card đồ họa nhanh hơn",
  "I Closed It Myself": "Tôi tự đóng",
@@ -4461,5 +4461,7 @@
  "The report couldn't be sent right now.": "Chưa gửi được báo cáo lúc này.",
  "The website didn't take the request. Try again later.": "Trang web không chấp nhận yêu cầu. Hãy thử lại sau.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan không khởi động được với những gì trò chơi này cần. Hãy cập nhật driver đồ họa NVIDIA, AMD hoặc Intel; trên laptop, hãy chắc chắn máy dùng card đồ họa nhanh hơn.",
- "Your graphics driver can't run it": "Driver đồ họa của bạn không chạy được trò chơi"
+ "Your graphics driver can't run it": "Driver đồ họa của bạn không chạy được trò chơi",
+ "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} không phải là tệp mà {plugin} chờ đợi, nên không có gì được cài đặt.",
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Plugin đưa ra một mã kiểm tra không phải là SHA-256, nên không có gì được tải xuống."
 }

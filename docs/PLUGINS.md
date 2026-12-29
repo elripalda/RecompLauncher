@@ -84,6 +84,8 @@ await rl.install.zip(url, 'HD Textures', { game: id });
                                               // without into: straight into the game's folder, keeping the zip's folders
 await rl.install.zip(url, 'HD Textures', { game: id, headers: { Cookie: 'session=...' } });
                                               // with headers, for a site the player signed in to through your page
+await rl.install.zip(url, 'HD Textures', { game: id, sha256: '9f86d081884c7d65…' });
+                                              // with the file's SHA-256 (all 64 letters and numbers): another file isn't installed
 await rl.install.zip(url, 'Toolkit');         // without game: unpacked into a folder of its own and added to the Library
                                               // (the player sees where and can pick another folder)
 await rl.install.zip(url, 'Marble Harbor', { igdb: 1020 });
@@ -109,6 +111,8 @@ rl.on('progress', ({ name, phase, done, total, speed }) => { /* your rl.install.
 ```
 
 When the player says no, or something fails, the promise rejects with an `Error` whose message says why.
+
+Give `sha256` to `rl.install.zip` whenever you know which file it should be, a pinned version of a tool for example. The launcher checks the download before it unpacks anything. When the file is another one, it's deleted, nothing is installed, and the player is told. Capital or small letters are both fine. A launcher older than 0.95.0-beta.4 leaves `sha256` out and doesn't check, so set `min_launcher` when your plugin counts on it.
 
 ## A mod store
 
