@@ -68,10 +68,12 @@ function quietBuild(id) {
     QUIET.set(id, run);
     run.first = setTimeout(() => { run.waited = true; if (run.builds) quietShow(id); }, QUIET_FOR);
     // Counted from when the core took it. Small ones are over by then.
-    const started = () => { if (QUIET.has(id)) run.last = setTimeout(() => quietShow(id), QUIET_AT_MOST); };
-    // Refused before it started (its copy is gone, the game is still open): said as any error is.
-    const refused = (e) => quietShow(id, { step: 'error', text: String((e && e.message) || e), bad_copy: !!(e && e.bad_copy) });
-    setupClosing.then(() => buildAgain(id)).then(started, refused);
+    const goesOn = () => QUIET.get(id) === run;
+    const started = () => { if (goesOn()) run.last = setTimeout(() => quietShow(id), QUIET_AT_MOST); };
+    // Refused before it started (its copy is gone, the game is still open): said as any error is,
+    // unless the player cancelled it meanwhile.
+    const refused = (e) => { if (goesOn()) quietShow(id, { step: 'error', text: String((e && e.message) || e), bad_copy: !!(e && e.bad_copy) }); };
+    setupClosing.then(() => (goesOn() ? buildAgain(id) : null)).then(started, refused);
   });
 }
 
@@ -98,6 +100,15 @@ function quietDone(id) {
   const run = quietEnd(id);
   setupClosed(id);
   loadSetup(id).finally(() => run.over(true));
+}
+
+// Cancelled before it had a window (from the game's page or Downloads): none opens any more, and Play
+// is Play again.
+function quietCancelled(id) {
+  if (!QUIET.has(id)) return;
+  const run = quietEnd(id);
+  setupClosed(id);
+  run.over(false);
 }
 
 // The quiet run gets its window, and is a running setup like any other from here on. error: how it

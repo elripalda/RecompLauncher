@@ -115,6 +115,34 @@ for (const bigPicture of [false, true]) {
     assert.equal(w.builds(), 2);
   });
 
+  test(`${where}: cancelled before it had a window, none opens and Play is there again`, async () => {
+    const w = open();
+    await w.play();
+    await w.prints(0.1);
+    await w.prints(0.2);
+    w.c.cancelSetup('g');
+    // A line that was on its way already.
+    await w.prints(0.3);
+    assert.equal(w.says(), 'Play');
+    await w.wait(6000);
+    assert.deepEqual([w.windows, w.started(), w.toasts], [0, false, []]);
+  });
+
+  for (const refuses of ['', 'There isn\'t enough free space.']) {
+    test(`${where}: cancelled before the core ${refuses ? 'refused' : 'took'} it, no window opens`, async () => {
+      let answer;
+      const w = open({ refuses, answersAfter: new Promise((done) => { answer = done; }) });
+      await w.play();
+      assert.equal(w.builds(), 1);
+      w.c.cancelSetup('g');
+      await w.settle();
+      answer();
+      await w.settle();
+      await w.wait(6000);
+      assert.deepEqual([w.windows, w.started(), w.says(), w.toasts], [0, false, 'Play', []]);
+    });
+  }
+
   test(`${where}: sent to the background it goes on, and Play brings the same build back`, async () => {
     const w = open();
     await w.play();

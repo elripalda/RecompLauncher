@@ -36,8 +36,9 @@ const READY = { ready: true, reason: 'built' };
 
 // bigPicture: played there. setup: what the core says about the game. words: the player's language.
 // forgets: at the start the core says once more that a build is due, whatever ran before.
-// refuses: the core's reason not to start the build. answers: what's picked in each question.
-function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', answers = [], forgets = false, id = 'g' } = {}) {
+// refuses: the core's reason not to start the build. answersAfter: a promise it waits for before it
+// says whether the build starts. answers: what's picked in each question.
+function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', answersAfter = null, answers = [], forgets = false, id = 'g' } = {}) {
   const w = { calls: [], toasts: [], draws: 0, questions: [], opened: [], windows: 0, html: '', clicks: null, clock: 0, timers: [] };
   w.setup = Object.assign({ kind: 'iso', needs: 'Your game', copy: '/game.iso', inputs: [], prepare_options: [], status: DUE }, JSON.parse(JSON.stringify(setup)));
   // As i18n.js: a text it has, or its first line with what a program printed kept under it.
@@ -63,6 +64,7 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     if (cmd === 'game_setup') return JSON.parse(JSON.stringify(w.setup));
     if (cmd === 'setup_input_set') w.setup.inputs.find((r) => r.id === args.input).path = args.path;
     if (cmd === 'set_prepare_opts') for (const o of w.setup.prepare_options) if (o.id in args.opts) Object.assign(o, { on: args.opts[o.id], new: false });
+    if (['setup_copy', 'setup_inputs_run'].includes(cmd)) await answersAfter;
     if (['setup_copy', 'setup_inputs_run'].includes(cmd) && refuses) throw new Error(refuses);
     if (cmd === 'play' && forgets) w.setup.status = DUE;
     if (cmd === 'play' && w.setup.status.changed) throw new Error('NEED_REBUILD|');

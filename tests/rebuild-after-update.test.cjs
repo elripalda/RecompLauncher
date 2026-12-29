@@ -16,12 +16,12 @@ function harness(library, setup, due) {
   const S = { library, setup, setupJobs: {}, running: new Set(), uninstalling: new Set(), jobs: {}, updates: {}, settings: {}, easy: new Set(Object.keys(library)) };
   const SU = { stage: 'steps' };
   const startInstall = (id) => { log.downloads.push(id); S.jobs[id] = { id, phase: 'download' }; return Promise.resolve(); };
-  const names = ['S', 'SU', 'loadSetup', 'updateBuildDue', 'prepBlocked', 'newPrepOpts', 'invoke', 'toast', 'tf', 't', 'esc', 'cleanMsg', 'byId', 'render', 'finishUpdate', 'parentId', 'startInstall', 'window', 'forgetSetup', 'renderSide'];
+  const names = ['S', 'SU', 'loadSetup', 'updateBuildDue', 'prepBlocked', 'newPrepOpts', 'invoke', 'toast', 'tf', 't', 'esc', 'cleanMsg', 'byId', 'render', 'finishUpdate', 'parentId', 'startInstall', 'window', 'forgetSetup', 'renderSide', 'quietCancelled'];
   const make = new Function(...names, `${block}\n${updateGame}\n${act}; return { act, queueBuild, pumpBuilds, afterUpdate, buildWaits, updateGame, nextInLine, cancelDownload };`);
   const api = make(S, SU, async () => {}, (id) => due.has(id), () => false, (su) => (su.prepare_options || []).filter((o) => o.new),
     (cmd, args) => { log.runs.push([cmd, args.id]); return Promise.resolve(); }, (msg, bad, html) => log.toasts.push(html || msg),
     (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), (x) => x, (x) => x, (x) => x, () => null, () => {}, (id) => log.windows.push(id),
-    (id) => id, startInstall, {}, () => {}, () => {});
+    (id) => id, startInstall, {}, () => {}, () => {}, () => {});
   // Its download is in: as the install event does, the job goes and afterUpdate runs.
   api.landed = async (id) => { delete S.jobs[id]; await api.afterUpdate(id, id); };
   // Its build is over: as the setup event does.
