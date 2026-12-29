@@ -218,6 +218,44 @@ for (const bigPicture of [false, true]) {
     assert.deepEqual([w.count('play'), w.windows], [2, 0]);
   });
 
+  // The core marks a game set up before it says done, so this shouldn't happen. If it does, the
+  // step must not run over and over with nothing on screen.
+  test(`${where}: still due after its step ran unseen, it says so and doesn't run again`, async () => {
+    const w = open();
+    await w.play();
+    await w.prints(1, 'Already built');
+    await w.ends({ stillDue: true });
+    assert.deepEqual([w.builds(), w.stage(), w.started(), w.windows], [1, 'error', false, 1]);
+    assert.match(w.html, /Setup didn&#39;t finish/);
+  });
+
+  test(`${where}: still due after a build in its window, it says so and doesn't build again`, async () => {
+    const w = open();
+    await w.play();
+    await w.prints(0.1);
+    await w.prints(0.2);
+    await w.wait(1000);
+    await w.ends({ stillDue: true });
+    assert.deepEqual([w.builds(), w.stage(), w.started()], [1, 'error', false]);
+  });
+
+  test(`${where}: due again when the game starts, it says so and doesn't run again`, async () => {
+    const w = open({ forgets: true });
+    await w.play();
+    await w.prints(1, 'Already built');
+    await w.ends();
+    assert.deepEqual([w.builds(), w.count('play'), w.stage()], [1, 1, 'error']);
+  });
+
+  test(`${where}: the page behind the build's window stays as it was`, async () => {
+    const w = open();
+    await w.play();
+    await w.prints(0.1);
+    await w.prints(0.2);
+    await w.wait(1000);
+    assert.deepEqual([w.isOpen(), w.draws], [true, 0]);
+  });
+
   test(`${where}: another setup's window is up: that one first`, async () => {
     const w = open();
     Object.assign(bigPicture ? w.c.TS : w.c.SU, { id: 'other', el: {}, stage: 'run' });

@@ -1,12 +1,11 @@
-// An update that came in since the game was set up (the setup status's `changed`): Play stays Play
-// with a line under it, on the desktop and in Big Picture. What Play does then is in
-// update-first-start.test.cjs.
+// An update that came in since the game was set up (the setup status's `changed`): Play stays Play,
+// on the desktop and in Big Picture. What Play does then is in update-first-start.test.cjs.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
-const app = read('ui/app.js'), tv = read('ui/tv.js'), css = read('ui/app.css'), html = read('ui/index.html');
+const app = read('ui/app.js'), tv = read('ui/tv.js'), html = read('ui/index.html');
 const line = (src, name) => src.match(new RegExp(`^const ${name} = [^\\n]*$`, 'm'))[0];
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const tf = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
@@ -51,19 +50,6 @@ test('a game set up and ready needs neither', () => {
   assert.equal(c.easyNotReady('g'), false);
 });
 
-test('the line hangs under Play on the game page only, and takes no room', () => {
-  const src = app.match(/^const withBuildLine = [^]*?: html\);$/m)[0];
-  const make = (due) => new Function('t', 'esc', 'updateBuildDue', `${src} return withBuildLine;`)((s) => s, esc, () => due);
-  const play = '<button>Play</button>';
-  assert.equal(make(true)({ id: 'g' }, 'big', play), `<span class="play-wrap">${play}<span class="play-line">Needs a new build after the update</span></span>`);
-  assert.equal(make(true)({ id: 'g' }, 'sm', play), play);
-  assert.equal(make(false)({ id: 'g' }, 'big', play), play);
-  // Both of the installed game's Play buttons on the page carry it.
-  const installed = app.match(/^ {4}case 'installed': return easyNotReady\(a\.id\)[^\n]*$/m)[0];
-  assert.equal(installed.match(/withBuildLine\(a, size, play\('main'/g).length, 2);
-  assert.match(css, /\.play-line\{position:absolute;/);
-});
-
 test('the update module loads after Easy Setup\'s steps, which it uses', () => {
   assert.match(html, /<script src="setup-steps\.js"><\/script>\n<script src="update-build\.js"><\/script>/);
 });
@@ -74,21 +60,40 @@ test('a build kept from the copy counts as set up for an option the update added
   assert.deepEqual(opts(su).map((o) => o.id), ['fsr']);
 });
 
-test('Big Picture: Play says it in the menu', () => {
-  assert.match(tv, /run: \(\) => playGame\(id\), sub: updateBuildDue\(id\) \? t\('Needs a new build after the update'\) : ''/);
-});
-
 test('Big Picture: the sheet starts on the item marked focus', () => {
   assert.match(tv, /const at = Math\.max\(0, items\.findIndex\(\(x\) => x\.focus\)\);\n {4}focus\(\$\(`\[data-sheet="\$\{at\}"\]`, el\), true\);/);
 });
 
 test('every new text is in every language', () => {
   const texts = ['Build Again After Updates', 'Building the game', 'The Update Didn\'t Finish',
-    'The game starts when it\'s done.', 'Needs a new build after the update', '{name} keeps building in the background.'];
+    'The game starts when it\'s done.', '{name} keeps building in the background.'];
   const dir = path.join(__dirname, '../ui/i18n');
   // en-GB and fr-CA keep only what they say differently from English and French.
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && x !== 'en-GB.json' && x !== 'fr-CA.json')) {
     const d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
     for (const s of texts) assert.ok(d[s], `${f}: ${s}`);
   }
+});
+
+// The steps in the update window, at the step it's on. shown: the elements its last draw left.
+function steps(step, shown = []) {
+  const bar = { style: {} }, pct = {};
+  const c = { SU: { el: {}, id: 'g', step, extras: true, path: 'Game.iso', steps: { verify: { text: 'Files selected.' }, extras: { pct: 0.5, text: 'Compiling' } } } };
+  const deps = { ...c, t: (s) => s, esc, baseName: (s) => s, verifyLine: (v) => v.text, setupWaits: () => false, CHECK: '✓', $: (s) => (s === '.su-bar i' ? bar : pct), $$: () => shown };
+  const upd = read('ui/update-build.js');
+  return { updRun: new Function(...Object.keys(deps), `${fn(upd, 'updRun')} return updRun;`)(...Object.values(deps)), bar, pct };
+}
+
+test('another line of the same step moves its words and numbers, and draws nothing again', () => {
+  const shown = [{}, {}, {}, {}];
+  const { updRun, bar, pct } = steps('extras', shown);
+  assert.equal(updRun('extras'), '');
+  assert.deepEqual(shown.map((x) => x.textContent), ['Game.iso', 'Files selected.', 'Compiling', 'Next']);
+  assert.deepEqual([bar.style.width, pct.textContent], ['70%', '70%']);
+});
+
+test('only the tick of a step that has just finished pops in', () => {
+  const ticks = (html) => html.match(/class="ok[^"]*"/g);
+  assert.deepEqual(ticks(steps('extras').updRun('verify')), ['class="ok was"', 'class="ok"']);
+  assert.deepEqual(ticks(steps('extras').updRun('')), ['class="ok was"', 'class="ok was"']);
 });

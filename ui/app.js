@@ -279,8 +279,8 @@ const hasSettings = (id) => { const su = S.setup[id]; return !!su && su !== 'loa
 // One game of several is set up as its recomp is (feedsCopy), with its own status.
 const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && !!st && !st.ready && !st.changed; };
 // A new release came in since it was set up: its setup step runs again before it plays, and only that
-// step knows if there's anything to build. Play stays Play, with a line under it, and runs the step on
-// the way (finishUpdate, update-build.js).
+// step knows if there's anything to build. Play stays Play, and runs the step on the way (finishUpdate,
+// update-build.js).
 // The core's status alone says it: a game the player sets up their own way is never `changed`.
 const updateBuildDue = (id) => { const st = setupStatus(id); return !!st && !st.ready && !!st.changed; };
 // Built from the player's copy, which isn't where it was anymore: the core says the game plays
@@ -1692,11 +1692,6 @@ const XS = '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><
 // Only a game's own download can pause (and carry on later): not unpacking, setting up or a plugin.
 const canPause = (id) => { const j = S.jobs[id]; return !!j && !j.plug && !j.held && (j.phase === 'download' || j.phase === 'queued'); };
 
-// Play on the game's page, with the line of an update still to build hung under it: it takes no
-// room, so the buttons stay where they are (updateBuildDue).
-const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
-  ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
-
 // A release's own page when it carries several games: its games stand in for it (see actions()).
 function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
 // Whether the picture a pack shows for a kind is its own: one the player set, or its project's art.
@@ -1815,7 +1810,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
     case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
     case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
     case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(play('', t('Play'))) + more;
-    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, play('main', t('Play')))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, play('main', t('Play'))) + more;
+    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? play('main', t('Start Server')) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${play('main', t('Play'))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : play('main', t('Play')) + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
     case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
@@ -9927,7 +9922,8 @@ function askData() {
 window.askData = askData;
 
 // Play, closing another game first if one is running (after asking).
-async function playGame(id, program) {
+// built: its update's setup step has just run for this same press (updDraw, and tsDraw in Big Picture).
+async function playGame(id, program, built) {
   // Its files are being deleted: starting it now would fail halfway.
   if (S.uninstalling.has(parentId(id))) return;
   if (S.missing && S.missing.has(parentId(id))) return missingModal(parentId(id));
@@ -9938,14 +9934,17 @@ async function playGame(id, program) {
   if (STARTING.has(id) || S.running.has(id)) return;
   return whileStarting(id, async () => {
     // It was updated: its setup step runs again first, and may have something to build.
-    if (updateBuildDue(id) && !(await finishUpdate(id))) return;
+    if (updateBuildDue(id)) {
+      if (!(await finishUpdate(id, built))) return;
+      built = true;
+    }
     // New setup options its project added: asked first, so Not now can still play right away.
     if (await askNewOpts(id)) return;
-    await playGame2(id, program);
+    await playGame2(id, program, built);
   });
 }
 window.playGame = playGame;
-async function playGame2(id, program) {
+async function playGame2(id, program, built) {
   // A look just picked in TV mode is saved before the game starts with it.
   if (window.tvFlushLooks) await window.tvFlushLooks();
   // Cloud saves: asked once per game, and a newer save from another PC put in place first.
@@ -9969,7 +9968,11 @@ async function playGame2(id, program) {
       if (rebuild) {
         forgetSetup(id);
         await loadSetup(id);
-        if (updateBuildDue(id)) return (await finishUpdate(id)) ? go2(replace) : undefined;
+        if (updateBuildDue(id)) {
+          if (!(await finishUpdate(id, built))) return;
+          built = true;
+          return go2(replace);
+        }
       }
       if (rebuild) S.setupNote = { id, text: t(SETUP_CHANGED) };
       // Its last build was stopped partway (Cancel, the launcher closing, a crash): said as that.

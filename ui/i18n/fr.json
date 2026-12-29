@@ -431,7 +431,6 @@
  "Finish the setup that's running first.": "Terminez d'abord la configuration en cours.",
   "The Update Didn't Finish": "La mise à jour n'a pas abouti",
   "The game starts when it's done.": "Le jeu démarre une fois terminé.",
-  "Needs a new build after the update": "Nouvelle compilation nécessaire après la mise à jour",
   "{name} keeps building in the background.": "La compilation de {name} continue en arrière-plan.",
  "First on": "D'abord sur",
  "First release": "Première version",

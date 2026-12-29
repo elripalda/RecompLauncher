@@ -66,7 +66,7 @@ test('Set Up Again shows only for an Easy Setup game that is set up', () => {
 });
 
 test('Play asks about new options before the game starts, in both modes', () => {
-  assert.match(app, /if \(await askNewOpts\(id\)\) return;\n\s*await playGame2\(id, program\);/);
+  assert.match(app, /if \(await askNewOpts\(id\)\) return;\n\s*await playGame2\(id, program, built\);/);
   assert.match(app, /T\.event\.listen\('options-new'/);
   assert.match(app, /invoke\('take_options_asked'\)/);
   // Big Picture: the options as items the controller can reach.

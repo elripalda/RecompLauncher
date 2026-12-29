@@ -95,7 +95,7 @@ test('an update\'s build opened again: the same lines', () => {
   vm.runInContext(read('ui/update-build.js'), c);
   c.S.setup['poko-game'] = {};
   c.updWindow('poko-game');
-  const html = c.updRun({}, {});
+  const html = c.updRun('');
   assert.match(html, /<b>Reading your copy<\/b><span>Pokopia\.nup<\/span>/);
   assert.match(html, /<b>Checking your copy<\/b><span>Files selected\.<\/span>/);
   assert.equal(html.match(/Translating/g).length, 1);

@@ -20,7 +20,7 @@ const TV = [tv.match(/^  const TS_ORDER = .*$/m)[0], ...['tsDraw', 'tsLines', 't
 // A setup running in its window. The clock only moves to the next thing the page set a time for.
 function page(upd) {
   const w = { clock: 0, timers: [], started: [] };
-  const el = { dataset: {}, innerHTML: '', classList: { add() {}, remove() {}, replace() {} } };
+  const el = { dataset: {}, innerHTML: '', classList: { add() {}, remove() {}, replace() {}, contains: () => false } };
   const c = stepsContext({}, {
     N_: (s) => s, invoke: async () => ({ inputs: [], prepare_options: [] }), Date: { now: () => w.clock },
     setTimeout: (run, ms) => { const timer = { run, at: w.clock + ms }; w.timers.push(timer); return timer; },

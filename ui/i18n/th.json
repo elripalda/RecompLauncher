@@ -431,7 +431,6 @@
  "Finish the setup that's running first.": "ทำการตั้งค่าที่กำลังทำอยู่ให้เสร็จก่อน",
   "The Update Didn't Finish": "การอัปเดตไม่เสร็จ",
   "The game starts when it's done.": "เกมจะเริ่มเมื่อเสร็จ",
-  "Needs a new build after the update": "ต้องสร้างใหม่หลังการอัปเดต",
   "{name} keeps building in the background.": "{name} ยังคงสร้างต่อในเบื้องหลัง",
  "First on": "ออกครั้งแรกบน",
  "First release": "รุ่นแรก",

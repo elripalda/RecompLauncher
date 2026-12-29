@@ -35,9 +35,10 @@ const DUE = { ready: false, reason: 'rebuild', changed: true };
 const READY = { ready: true, reason: 'built' };
 
 // bigPicture: played there. setup: what the core says about the game. words: the player's language.
+// forgets: at the start the core says once more that a build is due, whatever ran before.
 // refuses: the core's reason not to start the build. answers: what's picked in each question.
-function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', answers = [], id = 'g' } = {}) {
-  const w = { calls: [], toasts: [], questions: [], opened: [], windows: 0, html: '', clicks: null, clock: 0, timers: [] };
+function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', answers = [], forgets = false, id = 'g' } = {}) {
+  const w = { calls: [], toasts: [], draws: 0, questions: [], opened: [], windows: 0, html: '', clicks: null, clock: 0, timers: [] };
   w.setup = Object.assign({ kind: 'iso', needs: 'Your game', copy: '/game.iso', inputs: [], prepare_options: [], status: DUE }, JSON.parse(JSON.stringify(setup)));
   // As i18n.js: a text it has, or its first line with what a program printed kept under it.
   const t = (s) => {
@@ -63,6 +64,7 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     if (cmd === 'setup_input_set') w.setup.inputs.find((r) => r.id === args.input).path = args.path;
     if (cmd === 'set_prepare_opts') for (const o of w.setup.prepare_options) if (o.id in args.opts) Object.assign(o, { on: args.opts[o.id], new: false });
     if (['setup_copy', 'setup_inputs_run'].includes(cmd) && refuses) throw new Error(refuses);
+    if (cmd === 'play' && forgets) w.setup.status = DUE;
     if (cmd === 'play' && w.setup.status.changed) throw new Error('NEED_REBUILD|');
     return null;
   };
@@ -79,7 +81,7 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     inTV: () => bigPicture, idOnPage: (x) => x, byId: () => null, parentId: (x) => x.split('--')[0], subOf: () => '', verText: (v) => v, OS_NAME: { linux: 'Linux' },
     MediaArt: require('../ui/media-art.js'), MINMARK: '', PLAY: '', SU_TICK: 0, TS_TICK: 0, stepLeft: none, stepEvent: (was, ev) => ev, media: none, thumbOf: none, cssUrl: String,
     suDrive: { start() {}, stop() {} }, suTickStop() {}, suTick() {}, tsTick() {}, suFly() {}, refreshState: async () => {}, fail: (e) => { throw e; }, cleanMsg: String,
-    render() {}, renderSide() {}, buildsChanged() {}, nextInLine() {}, modsFreeAgain() {}, buildLeft() {}, noteBuilt() {}, paintSetupProgress() {}, paintBuildRow() {},
+    render: () => { w.draws++; }, refreshGame: () => { w.draws++; }, renderSide() {}, buildsChanged() {}, nextInLine() {}, modsFreeAgain() {}, buildLeft() {}, noteBuilt() {}, paintSetupProgress() {}, paintBuildRow() {},
     onSetupFinished: async (x, watching) => { if (!watching) w.toasts.push('is ready to play'); },
     pickFile: async () => '/new.nsp',
     toast: (s) => w.toasts.push(s),
@@ -126,15 +128,16 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     }
     w.clock = end;
   };
-  // What the core says about the setup that runs. Done: the game is set up from here on.
+  // What the core says about the setup that runs. Done: the game is set up from here on (unless it's
+  // stillDue).
   w.event = async (ev) => {
-    if (ev.step === 'done') w.setup.status = READY;
+    if (ev.step === 'done' && !ev.stillDue) w.setup.status = READY;
     heard.forEach((f) => f({ payload: Object.assign({ id, extras: true, copy: '/game.iso' }, ev) }));
     await settle();
   };
   w.prints = (pct, text = '') => w.event({ step: 'extras', pct, text });
   // The setup step's own end, and the launcher's last seconds after it.
-  w.ends = async () => { await w.event({ step: 'setup', pct: 0 }); await w.event({ step: 'done' }); await w.wait(0); };
+  w.ends = async (more) => { await w.event({ step: 'setup', pct: 0 }); await w.event({ step: 'done', ...more }); await w.wait(0); };
   // A button of the window, by its attribute (data-up, data-su, data-ss) and what it does.
   w.press = async (kind, act, input) => {
     const button = w.html.match(new RegExp(`<button[^>]*data-${kind}="${act}"[^>]*>`));

@@ -22,8 +22,11 @@ function setupOnScreen() {
 
 // Before an updated game starts, on the desktop and in Big Picture alike. True: it can start now.
 // False: something is on screen for the player instead (a question they closed, a build, Easy Setup).
-async function finishUpdate(id) {
+// built: its setup step ran for this press already. One that's due again after that would only run
+// over and over, so the player gets the window with an error instead.
+async function finishUpdate(id, built) {
   await rereadSetup(id);
+  if (built && updateBuildDue(id)) return notFinished(id);
   // Its build runs already (minimized, or started another way): that one, not a second one.
   const run = setupRunOf(id);
   if ((S.setupJobs || {})[run]) {
@@ -46,7 +49,14 @@ async function finishUpdate(id) {
   }
   const next = updateNext(id);
   if (next === 'easy') { setupModal(id); return false; }
-  return next === 'quiet' ? quietBuild(id) : true;
+  if (next !== 'quiet') return true;
+  return (await quietBuild(id)) && (!updateBuildDue(id) || notFinished(id));
+}
+
+function notFinished(id) {
+  setupOpened(id);
+  updShow(id, { step: 'error', text: 'Setup didn\'t finish.' });
+  return false;
 }
 
 // Its setup step, run with no window. Resolves true once it's set up, false once its window opened.
@@ -96,21 +106,27 @@ function quietShow(id, error) {
   const run = quietEnd(id);
   const job = (S.setupJobs || {})[id];
   if (job && !error) job.quiet = false;
-  const shown = setupOnScreen();
-  const name = (byId(id) || S.library[id] || {}).name || id;
-  // Another setup's window came up meanwhile: this one goes on as if it was minimized.
-  if (shown && shown.runs) {
-    setupClosed(id);
-    toast(error ? setupFailShort(error.text || 'Setup didn\'t finish.') : tf('{name} keeps building in the background.', { name }), !!error);
-  } else updWindow(id, error);
+  updShow(id, error);
   buildsChanged();
-  render(true);
-  if (S.view === 'game') refreshGame();
   run.over(false);
 }
 
-// The run, as Easy Setup counts it (the same steps and weights), with only the steps it has.
-function updRun(a, su) {
+// Its window, or a message when another setup's window came up meanwhile: this one then goes on as if
+// it was minimized, and its page shows that. Behind its own window the page stays as it was.
+function updShow(id, error) {
+  const shown = setupOnScreen();
+  if (!shown || !shown.runs) return updWindow(id, error);
+  const name = (byId(id) || S.library[id] || {}).name || id;
+  setupClosed(id);
+  toast(error ? setupFailShort(error.text || 'Setup didn\'t finish.') : tf('{name} keeps building in the background.', { name }), !!error);
+  render(true);
+  if (S.view === 'game') refreshGame();
+}
+
+// The run, as Easy Setup counts it (the same steps and weights), with only the steps it has. from: the
+// step the window shows already, '' when it shows none. The same step again only moves its words and
+// numbers and gives '': drawn whole, the ticks and the ring would start over with every line it prints.
+function updRun(from) {
   const order = (SU.kept ? [] : ['read', 'verify']).concat(SU.extras ? ['extras'] : [], ['setup']);
   const st = SU.steps;
   // (the setup events' "extras" is the game's own setup step, which builds it; "setup" the launcher's
@@ -133,10 +149,19 @@ function updRun(a, su) {
     have += i < cur || (s && s.over) ? weight[k] : i === cur ? weight[k] * Math.min(1, (s && s.pct) || 0) : 0;
   }
   const pc = Math.round((have / total) * 100);
+  const line = (k) => sub[k] || (order.indexOf(k) > Math.max(cur, 0) ? t('Next') : '');
+  if (from && from === SU.step && $$('.step', SU.el).length === order.length) {
+    $$('.step .k span', SU.el).forEach((el, i) => { el.textContent = line(order[i]); });
+    $('.su-bar i', SU.el).style.width = pc + '%';
+    $('.upd-prog span', SU.el).textContent = pc + '%';
+    return '';
+  }
+  // Only a step that has just finished pops its tick in.
+  const before = from ? order.indexOf(from) : cur;
   const rows = order.map((k, i) => {
     const done = i < cur, now = i === cur || (cur < 0 && i === 0);
-    const icon = done ? `<span class="ok">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>';
-    return `<div class="step${!done && !now ? ' wait' : ''}">${icon}<div class="k"><b>${esc(names[k])}</b><span>${esc(sub[k] || (!done && !now ? t('Next') : ''))}</span></div></div>`;
+    const icon = done ? `<span class="ok${i < before ? ' was' : ''}">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>';
+    return `<div class="step${!done && !now ? ' wait' : ''}">${icon}<div class="k"><b>${esc(names[k])}</b><span>${esc(line(k))}</span></div></div>`;
   }).join('');
   return `<div class="steps">${rows}</div><div class="su-bar"><i style="width:${pc}%"></i></div><div class="upd-prog"><span>${pc}%</span></div>`;
 }
@@ -171,15 +196,17 @@ function updFailBtn() {
 function updDraw() {
   if (!SU.el || !SU.upd) return;
   const id = SU.id, box = $('.modal', SU.el);
+  const from = box.classList.contains('upd') ? box.dataset.run || '' : '';
   // Small again after one of Easy Setup's screens, which then draws itself whole the next time.
   box.classList.remove('su', 'ss-modal');
   box.classList.add('upd');
   box.dataset.stage = '';
+  box.dataset.run = SU.stage === 'run' ? SU.step : '';
   const a = byId(id) || { name: (S.library[id] || {}).name || id };
   const g = S.library[id] || {};
   const su = S.setup[id] || {};
   // Built: the game starts, as Play asked.
-  if (SU.stage === 'ready') { closeSetup(true); return playGame(id); }
+  if (SU.stage === 'ready') { closeSetup(true); return playGame(id, undefined, true); }
   const busy = SU.stage === 'run';
   const ver = busy || !g.prev_tag ? verText(g.tag) : `${verText(g.prev_tag)} → ${verText(g.tag)}`;
   // While it builds: Minimize beside the X, and the X asks to cancel.
@@ -190,7 +217,8 @@ function updDraw() {
     + `<h2>${esc(busy ? tf('Updating {name}', { name: a.name }) : t('The Update Didn\'t Finish'))}</h2><span class="upd-ver">${esc(ver)}</span></div></div>`;
   let body = '', foot = '';
   if (busy) {
-    body = updRun(a, su);
+    body = updRun(from);
+    if (!body) return;
     foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span></div>`;
   } else {
     body = `<div class="upd-fail" role="alert">${updRefused(su)}${setupFailHtml(SU.err || 'Setup didn\'t finish.', UPD_FAIL)}</div>`;

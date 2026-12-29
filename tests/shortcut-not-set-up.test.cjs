@@ -26,7 +26,7 @@ async function shortcutTo(id, answer, { tv = false, updateDue = false, startsFor
     forgetSetup: () => {},
     loadSetup: async () => {},
     updateBuildDue: () => updateDue,
-    finishUpdate: note('finish the update'),
+    finishUpdate: async (x) => { did.push(['finish the update', x]); },
     setupModal: note('easy setup'),
     fail: note('fail'),
     blocked: () => false,
