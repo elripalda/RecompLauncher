@@ -68,7 +68,7 @@ function sizedPage({ sizes = {}, known = null, view = 'library' } = {}) {
   const library = Object.fromEntries(Object.entries(PLAYED).map(([id, g]) => [id, { id, path: '/games/' + id, ...g }]));
   const asked = [], drawn = [], scrolled = [], answers = [];
   const page = { html: '', on: null };
-  const el = (key) => ({ dataset: { key } });
+  const el = (key) => ({ dataset: { key }, closest: () => null, classList: { add: () => { page.on = key; }, remove: () => { page.on = null; }, contains: () => false } });
   const has = (key) => page.html.includes(`[${key}]`);
   const c = vm.createContext({
     S: { view: 'home', library, disk: known, lib: { sort: 'size' }, settings: { ui: { saved: { zed: 1, bay: 2 }, lib_sort: 'size' } } },
@@ -78,19 +78,22 @@ function sizedPage({ sizes = {}, known = null, view = 'library' } = {}) {
     backdrop: () => '', bar: () => '', hints: () => '', region: String, t: (s) => s, esc: String, libView: (list) => list.map((a) => `[L:${a.id}]`).join(' '),
     VIEWS: {}, pageHome: () => '[home]', GAMEVIEWS: [], root: {}, CSS: { escape: String }, performance: { now: () => 0 }, clearTimeout: () => {}, requestAnimationFrame: () => {},
     document: { createElement: () => ({ append: () => {}, set innerHTML(html) { page.html = html.trim(); drawn.push(page.html); } }) },
-    stage: () => ({ replaceWith: () => {} }), $$: () => [], $: (q) => { const key = (q.match(/data-key="(L:\w+)"\]$/) || [])[1]; return key && has(key) ? el(key) : null; },
-    focused: () => page.on && el(page.on), focus: (e) => { page.on = e.dataset.key; }, setScroll: (y) => scrolled.push(y),
+    stage: () => ({ replaceWith: () => {} }), $$: () => [], $: (q) => {
+      const key = q.startsWith('.tv-region [data-f]') ? (page.html.match(/L:\w+/) || [])[0] : (q.match(/data-key="(L:\w+)"\]$/) || [])[1];
+      return key && has(key) ? el(key) : null;
+    },
+    focused: () => page.on && el(page.on), setView: () => false, setScroll: (y) => scrolled.push(y),
     android: () => false, calm: () => true, entranceOf: () => '', libTone: () => null, sponsWatch: () => {},
-    ...Object.fromEntries(['expandLib', 'ambient', 'fit', 'fitAll', 'movePill', 'moveTabPill', 'setTone'].map((n) => [n, () => {}])),
+    ...Object.fromEntries(['expandLib', 'ambient', 'fit', 'fitAll', 'movePill', 'moveTabPill', 'setTone', 'growGrid', 'edBar', 'keepInView', 'conTipSide'].map((n) => [n, () => {}])),
   });
   c.window = c;
   const appCode = [line(app, 'saved'), line(app, 'MEASURE'), app.match(/^async function measureGames\([^]*?^}/m)[0], ...['savedItems', 'sortBySize', 'sortLib'].map((n) => fn(app, n))];
-  const tvCode = [line(tv, 'installed'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), (tv.match(/^ *window\.tvMeasured = .*$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
+  const tvCode = [line(tv, 'installed'), fn(tv, 'pageLibrary'), fn(tv, 'draw'), fn(tv, 'focus'), (tv.match(/^  window\.tvMeasured = [^]*?^  };$/m) || [''])[0], 'VIEWS.library = pageLibrary;'];
   vm.runInContext([...appCode, ...tvCode].join('\n'), c);
   c.draw();
   const settled = () => new Promise(setImmediate);
   return {
-    c, page, asked, drawn, scrolled, order: () => page.html.replace(/\[L:(\w+)\]/g, '$1').split(' '),
+    c, page, moveTo: (key) => c.focus(el(key)), asked, drawn, scrolled, order: () => page.html.replace(/\[L:(\w+)\]/g, '$1').split(' '),
     arrive: () => { answers.shift().ok({ sizes }); return settled(); },
     fail: () => { answers.shift().no(new Error('no')); return settled(); },
   };
@@ -113,12 +116,27 @@ test('the page is there before the sizes are, and puts itself in order once when
 
 test('the game the player is on and the scroll position stay when the sizes arrive', async () => {
   const p = sizedPage({ sizes: SIZES });
-  p.page.on = 'L:wit';
+  p.moveTo('L:wit');
   p.c.TV.scrollY = 140;
   await p.arrive();
   assert.equal(p.order()[0], 'mon');
   assert.equal(p.page.on, 'L:wit');
   assert.deepEqual(p.scrolled, [140]);
+});
+
+test('a player who hasn\'t moved yet stays at the top, on the new first game', async () => {
+  const p = sizedPage({ sizes: SIZES });
+  assert.equal(p.page.on, 'L:ash');
+  await p.arrive();
+  assert.equal(p.page.on, 'L:mon');
+});
+
+test('a player who moved and came back to the first game stays on it', async () => {
+  const p = sizedPage({ sizes: SIZES });
+  p.moveTo('L:wit');
+  p.moveTo('L:ash');
+  await p.arrive();
+  assert.equal(p.page.on, 'L:ash');
 });
 
 test('a game whose size can\'t be read comes after the others, still before the ones saved for later', async () => {

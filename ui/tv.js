@@ -3982,8 +3982,11 @@
     let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(dlTo) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || (dlNext.length ? null : first);
     TV.parked = false;
     if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = !dlNext.length; }
+    // Lit by the page itself, on its first item: the player hasn't picked anything yet.
+    const unmoved = keep ? TV.unmoved : want === first && !TV.focusKey && !lastOn;
     TV.focusKey = null;
     if (want) focus(want, true);
+    TV.unmoved = unmoved;
     // A banner from the website's list counts its view once it's on screen.
     if (v === 'home') sponsWatch();
   }
@@ -4000,7 +4003,15 @@
   }
   window.tvRefresh = () => soon();
   // The games were measured (app.js measureGames): the Library sorted by size puts itself in order.
-  window.tvMeasured = () => { if (TV.view === 'library') draw(true); };
+  // A player who hasn't moved yet stays at the top, on the new first game, instead of following the old one down.
+  window.tvMeasured = () => {
+    if (!TV.on || TV.view !== 'library') return;
+    if (TV.unmoved && !TV.flying && !TV.scrollY) {
+      focused()?.classList.remove('f');
+      TV.flowId = TV.listId = null;
+    }
+    draw(true);
+  };
   // Drawn now, so a page that can't be drawn says so to whoever asked (refresh.js).
   window.tvRedraw = () => { if (!$('.tv-boot', root)) draw(true); };
   // A game moved to another id (one added by link, now on the official list): the page on and
@@ -4025,6 +4036,7 @@
 
   function focus(el, instant) {
     if (!el) return;
+    TV.unmoved = false;
     const old = focused();
     if (old && old !== el) old.classList.remove('f');
     el.classList.add('f');
