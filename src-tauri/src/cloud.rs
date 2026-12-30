@@ -920,6 +920,16 @@ fn copies_dir(st: &App, id: &str) -> PathBuf {
     saves::place(&st.dir, id, g.as_ref())
 }
 
+/// The player's copies folder `to` would put copies in a folder a game saves in, by being in it or
+/// because a game's folder of copies in it is that one.
+pub(crate) fn copies_over_saves(st: &App, installed: &[Installed], to: &Path) -> bool {
+    use crate::library::{inside, same_path};
+    let within = |a: &Path, b: &Path| same_path(a, b) || inside(a, b);
+    let ids: Vec<(String, &Installed)> = installed.iter().flat_map(|g| save_ids(st, g).into_iter().map(move |id| (id, g))).collect();
+    let mut places = ids.iter().flat_map(|(id, g)| spots_of(st, id, g).into_iter().map(|s| saves::resolve_for(&s.template, g)));
+    places.any(|p| within(to, &p) || ids.iter().any(|(id, _)| within(&p, &to.join(id))))
+}
+
 /// The folder the Saves page shows for the copies: the player's, else the library's .backups,
 /// where each game's copies sit beside the backups made before its updates (a game kept outside
 /// the libraries has its own in the launcher's folder: Open Backups on its Saves tab shows them).
@@ -5041,5 +5051,21 @@ mod launchers_own_tests {
         pc.picks(&pc.real_folder(None)).unwrap();
         pc.takes(&sent, false).unwrap();
         assert_eq!(std::fs::read_dir(pc.0.dir.join("cache")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_copies_folder_cant_be_where_a_game_saves() {
+        let pc = Pc::new("root");
+        let real = pc.real_folder(None);
+        pc.picks(&real).unwrap();
+        let refused = |to: &Path| copies_over_saves(&pc.0, &[pc.g()], to);
+        assert!(refused(&real));
+        assert!(refused(&real.join("Copies")));
+        assert!(!refused(&pc.home().join("Copies")));
+        // The game's folder in it would be the one the game saves in.
+        let named_like_the_game = pc.home().join("Saves/g");
+        std::fs::create_dir_all(&named_like_the_game).unwrap();
+        pc.picks(&named_like_the_game).unwrap();
+        assert!(refused(&pc.home().join("Saves")));
     }
 }

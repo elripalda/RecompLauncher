@@ -1604,6 +1604,7 @@
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "Das ist der eigene Ordner des Spiels, oder er enthält Programme. Wähle den Ordner, in dem seine Speicherstände liegen.",
  "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "Dort bewahrt der Launcher seine eigenen Kopien deiner Spielstände auf. Wähle den Ordner, in dem das Spiel selbst speichert.",
  "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "Der neueste Cloud-Spielstand stammt aus dem eigenen Sicherungsordner des Launchers, nicht aus dem Ordner, in dem dieses Spiel speichert. Deshalb wurde er nicht übernommen. Du kannst ihn im Tab „Spielstände“ des Spiels trotzdem wiederherstellen.",
+ "The copies would go into a folder one of your games saves in. Pick another folder.": "Die Kopien würden in einem Ordner landen, in dem eines deiner Spiele speichert. Wähle einen anderen Ordner.",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "Dieser Ordner enthält viel zu viel, um ein Speicherordner zu sein, etwa dein Benutzerordner oder ein ganzes Laufwerk. Wähle den Ordner, in dem seine Speicherstände liegen.",
  "You said no.": "Du hast abgelehnt.",
  "You stopped following {name}.": "Du folgst {name} nicht mehr.",

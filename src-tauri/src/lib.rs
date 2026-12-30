@@ -12994,6 +12994,7 @@ fn set_proxy(st: State<'_, App>, mode: String, url: String, user: String, pass: 
 #[tauri::command(async)]
 fn saves_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> {
     let to = path.map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
+    let installed: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
     let own = st.dir.join("saves");
     if let Some(p) = &to {
         if !p.is_absolute() {
@@ -13002,13 +13003,15 @@ fn saves_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> {
         if p.starts_with(&own) || p.starts_with(&st.dir) {
             return Err(Error::Msg("That's inside the launcher's own folder. Pick a folder of yours, on any drive.".into()));
         }
+        if cloud::copies_over_saves(&st, &installed, p) {
+            return Err(Error::Msg("The copies would go into a folder one of your games saves in. Pick another folder.".into()));
+        }
         let probe = p.join(".recomplauncher-check");
         if std::fs::create_dir_all(p).and_then(|_| std::fs::write(&probe, b"ok")).is_err() {
             return Err(Error::Msg("The launcher can't write to that folder. Pick another one.".into()));
         }
         let _ = std::fs::remove_file(&probe);
     }
-    let installed: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
     let moved = saves::move_all(&st.dir, &installed, to.as_deref()).map_err(|e| Error::Msg(format!("Couldn't move the copies there: {e}")))?;
     saves::set_root(to.clone());
     {

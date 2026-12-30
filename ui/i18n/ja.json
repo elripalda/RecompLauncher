@@ -1604,6 +1604,7 @@
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "そこはゲーム本体のフォルダーか、プログラムが入っているフォルダーです。セーブデータがあるフォルダーを選んでください。",
  "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "そこはランチャーがセーブデータのコピーを保管している場所です。ゲーム自体がセーブするフォルダーを選んでください。",
  "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "最新のクラウドセーブは、このゲームがセーブするフォルダーではなく、ランチャー自身のバックアップフォルダーから作られたものなので、配置しませんでした。ゲームの「セーブデータ」タブから復元することはできます。",
+ "The copies would go into a folder one of your games saves in. Pick another folder.": "コピーが、ゲームのセーブ先フォルダーに入ってしまいます。別のフォルダーを選んでください。",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "そのフォルダーは中身が多すぎてセーブフォルダーにはできません（ホームフォルダーやドライブ全体など）。セーブデータがあるフォルダーを選んでください。",
  "You said no.": "拒否しました。",
  "You stopped following {name}.": "{name} のフォローをやめました。",

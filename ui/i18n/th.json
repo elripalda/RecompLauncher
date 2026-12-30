@@ -1604,6 +1604,7 @@
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "นี่คือโฟลเดอร์ของตัวเกมเอง หรือมีโปรแกรมอยู่ข้างใน เลือกโฟลเดอร์ที่เก็บเซฟของเกม",
  "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "ตัวเปิดเกมเก็บสำเนาเซฟของคุณไว้ที่นั่น เลือกโฟลเดอร์ที่ตัวเกมเองใช้บันทึก",
  "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "เซฟล่าสุดบนคลาวด์มาจากโฟลเดอร์สำรองของตัวเปิดเกมเอง ไม่ใช่จากโฟลเดอร์ที่เกมนี้ใช้บันทึก จึงไม่ได้ถูกวางลงไป คุณยังกู้คืนได้ในแท็บเซฟของเกม",
+ "The copies would go into a folder one of your games saves in. Pick another folder.": "สำเนาจะไปอยู่ในโฟลเดอร์ที่เกมหนึ่งของคุณใช้บันทึก เลือกโฟลเดอร์อื่น",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "โฟลเดอร์นี้มีของมากเกินกว่าจะเป็นโฟลเดอร์เซฟได้ เช่น โฟลเดอร์หลักของคุณหรือทั้งไดรฟ์ เลือกโฟลเดอร์ที่เก็บเซฟของเกม",
  "You said no.": "คุณปฏิเสธแล้ว",
  "You stopped following {name}.": "เลิกติดตาม {name} แล้ว",

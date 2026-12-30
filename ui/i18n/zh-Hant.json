@@ -1604,6 +1604,7 @@
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "這是遊戲本身的資料夾，或其中包含程式。請選擇存放存檔的資料夾。",
  "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "那是啟動器存放你的存檔副本的地方。請選擇遊戲自己存檔的資料夾。",
  "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "最新的雲端存檔來自啟動器自己的備份資料夾，而不是這個遊戲存檔的資料夾，因此沒有放置。你仍可以在該遊戲的「存檔」分頁中還原它。",
+ "The copies would go into a folder one of your games saves in. Pick another folder.": "副本會放進你某個遊戲存檔的資料夾。請另選一個資料夾。",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "該資料夾內容太多，不能作為存檔資料夾，例如你的主資料夾或整個磁碟。請選擇存放存檔的資料夾。",
  "You said no.": "您已拒絕。",
  "You stopped following {name}.": "已取消追蹤 {name}。",
