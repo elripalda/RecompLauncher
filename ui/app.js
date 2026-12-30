@@ -1976,6 +1976,8 @@ function supportCard(a) {
   const id = a.id;
   const core = supOf(a);
   if (core && core.problem) return supportProblemCard(a, String(core.problem));
+  // A plugin's program: its setup is the plugin's to bring, so there's no project to ask for more.
+  if ((S.library[id] || {}).added_by) return '';
   const sup = a.support && typeof a.support === 'object' ? a.support : null;
   const source = supportSource(a, core, sup);
   const st = supportStates(a, core);
@@ -3128,6 +3130,9 @@ function discoverGrid() {
 }
 // The optional line under a tile's name: the latest release in Discover, the installed one in the Library.
 const showVer = () => !!(S.settings.ui || {}).show_versions;
+// The release an installed game shows. A program a plugin or the player added has none: its tag only
+// says that ("own"), so nothing is shown for it.
+const shownTag = (g) => (g.tag === 'own' ? '' : g.tag || '');
 // A Discover tile: by game, the game's name with how many versions it has under it.
 const discTile = (a) => {
   const ver = showVer() ? storeVersion(a) : null;
@@ -3334,7 +3339,7 @@ function libraryGrid() {
   // copies are 160, 400 and 640 wide: the one that covers the tile's real size on this screen.
   const px = libTile() * (devicePixelRatio || 1);
   const w = px > 420 ? 640 : px > 190 ? 400 : 0;
-  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.size != null && !S.running.has(x.g.id) ? esc(sizeLine(x)) : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
+  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')), inLibrary: true }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? shownTag(x.g) : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: recompName(replacedBy(x.g.id)) }))}</span>` : x.size != null && !S.running.has(x.g.id) ? esc(sizeLine(x)) : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
 }
 
 
@@ -4029,7 +4034,7 @@ function gameStatBoxes(a, inst) {
   } else {
     ver = esc(storeVersion(a) || '—') + scanPill(relFile(a));
   }
-  boxes.push([GS_IC.ver, t('Version'), ver, 'gs-ver']);
+  if (!inst || inst.tag !== 'own') boxes.push([GS_IC.ver, t('Version'), ver, 'gs-ver']);
   const n = Number(a.players) || 0;
   boxes.push([GS_IC.ply, t('Players'), n ? `<small>${gsNum(playersText(a), n)}</small>` : '—']);
   const ach = window.achStrip ? window.achStrip(id) : null;
@@ -9228,6 +9233,9 @@ function easyRow(id) {
 // pick as it is, that the player manages the install (the pill). The way back is the Easy Setup
 // switch above it; Use Default only where that switch isn't (a game Easy Setup can't do).
 function programRow(id, inst) {
+  // A game the player added: the program is the one all its games start with, so it's changed on
+  // that program's own page.
+  if (inst.added) return '';
   const mine = selfManaged(id), easy = S.easyAll && S.easyAll.has(id);
   const path = exePath(inst);
   const sub = mine ? t('Play starts this file as it is. You manage this install, and Easy Setup is skipped.')

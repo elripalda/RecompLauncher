@@ -14,10 +14,10 @@ const INSTALLED = { path: '/games/game', tag: 'v1.0.0', updated_at: 1 };
 // The Launcher Support box on Overview, for a catalog entry and the core's answer for it (`core`:
 // what game_support gives for it, `installed` or not). `dev` is the
 // developer's account, when they have one: { name, verified }.
-function render(entry, core = null, dev = null, installed = false) {
+function render(entry, core = null, dev = null, installed = false, more = {}) {
   const fill = (s, args) => s.replace(/\{(\w+)\}/g, (m, k) => (k in args ? String(args[k]) : m));
   const ctx = vm.createContext({
-    S: { library: installed ? { game: INSTALLED } : {}, sup: core ? { game: core } : {} },
+    S: { library: installed ? { game: { ...INSTALLED, ...more } } : {}, sup: core ? { game: core } : {} },
     invoke: async () => core,
     t: (s) => s, N_: (s) => s, tf: fill, curLocale: () => 'en',
     esc: (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
@@ -31,6 +31,13 @@ function render(entry, core = null, dev = null, installed = false) {
   vm.runInContext(block, ctx);
   return vm.runInContext('supportCard(a)', ctx);
 }
+
+test('a plugin\'s program has the box only when its recomplauncher.json has a problem', () => {
+  const by = { added_by: { plugin: 'emu', name: 'Emu' } };
+  assert.equal(render({}, null, null, true, by), '');
+  assert.match(render({}, { problem: 'It isn\'t valid JSON.' }, null, true, by), /sup-problem/);
+});
+
 const rowsOf = (html) => html.split('<div class="sup-row').slice(1).map((r) => r.split('</div>')[0]);
 const rowOf = (html, name) => rowsOf(html).find((r) => r.includes(`>${name}</b>`));
 const nameOf = (row) => row.match(/<b class="sup-k">([^<]*)<\/b>/)[1];

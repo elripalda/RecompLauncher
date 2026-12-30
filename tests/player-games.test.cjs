@@ -138,6 +138,11 @@ test('an added game has no Launcher Support box', () => {
   assert.equal(card({ id: 'emu--one', parent: 'emu', added: 'D:/g/one.iso' }), '');
 });
 
+test('an added game has no Game Executable: it is its program\'s', () => {
+  const row = new Function(`${fn('programRow')} return programRow;`)();
+  assert.equal(row('emu--one', { added: 'D:/g/one.iso' }), '');
+});
+
 test('an added game\'s page has no Updates tab, though its program has releases', () => {
   const env = { S: { library: {}, setup: {}, easy: new Set(), mods: {}, tab: 'overview' }, t: (s) => s, hasSettings: () => false, looksHere: () => false, BETA_MARK: () => '', window: {} };
   const tabs = new Function(...Object.keys(env), `${fn('gameTabs')} return gameTabs;`)(...Object.values(env));

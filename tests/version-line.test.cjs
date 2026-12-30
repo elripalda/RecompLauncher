@@ -60,7 +60,15 @@ test('Discover shows the latest version with the setting on', () => {
 
 test('the Library passes the installed release to its tiles only with the setting on', () => {
   const grid = fn('libraryGrid');
-  assert.match(grid, /ver: showVer\(\) \? x\.g\.tag \|\| '' : null/);
+  assert.match(grid, /ver: showVer\(\) \? shownTag\(x\.g\) : null/);
+});
+
+test('a program without a release shows no version', () => {
+  const shown = new Function(`${app.match(/^const shownTag = .*$/m)[0]} return shownTag;`)();
+  assert.deepEqual([shown({ tag: 'own' }), shown({ tag: 'v1.2' }), shown({})], ['', 'v1.2', '']);
+  assert.match(fn('gameStatBoxes'), /if \(!inst \|\| inst\.tag !== 'own'\) boxes\.push\(\[GS_IC\.ver/);
+  const tv = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui', 'tv.js'), 'utf8');
+  assert.match(tv, /g && g\.tag === 'own' \? \[\] : \[\[esc\(t\('Version'\)\)/);
 });
 
 test('a game page before install shows the latest version with its scan right after it', () => {
