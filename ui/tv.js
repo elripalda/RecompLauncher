@@ -3185,8 +3185,18 @@
     TV.focusKey = 'c:' + s0.id;
     draw(true);
   }
+  // A game no catalog knows has no page once it's gone: the Library is there instead, as on the desktop.
+  function leaveGone(id) {
+    TV.back = TV.back.filter((b) => b.arg !== id);
+    if (!GAMEVIEWS.includes(TV.view) || TV.arg !== id) return draw(true);
+    // Opened from the Library, B would go from the Library to the Library.
+    if (TV.back.length && TV.back[TV.back.length - 1].view === 'library') TV.back.pop();
+    Object.assign(TV, { view: 'library', arg: null, enter: 'back', scrollY: 0 });
+    draw();
+  }
   // Uninstall, from a controller: the same choices as on the desktop.
   async function tvUninstall(id) {
+    id = parentId(id);
     const g = S.library[id];
     // Already on its way out: a second press would only fail once the first one is done.
     if (!g || S.uninstalling.has(id)) return;
@@ -3194,21 +3204,21 @@
     // keep: a copy of its saves first, as the desktop's tick does (on unless the player picks the
     // item that deletes them too).
     const run = (del, keep = true) => async () => {
-      if (S.uninstalling.has(id)) return;
-      S.uninstalling.add(id);
+      const going = uninstallNow(id, del, keep);
       draw(true);
-      let r = {};
-      try { r = (await invoke('uninstall', { id, deleteFiles: del, keepSaves: keep })) || {}; } catch (e) { S.uninstalling.delete(id); await refreshState(); draw(true); return fail(e); }
-      S.uninstalling.delete(id);
-      if (window.usageUninstall) window.usageUninstall(id);
-      if (window.keepOut) await window.keepOut(id);
-      delete S.updates[id];
-      if (TV.sizes && TV.sizes.sizes) delete TV.sizes.sizes[id];
-      await refreshState();
-      render(true);
-      sayUninstalled(g, r, del);
+      const gone = await going;
+      if (gone && TV.sizes && TV.sizes.sizes) delete TV.sizes.sizes[id];
+      if (gone && g.added_by) return leaveGone(id);
       draw(true);
     };
+    if (ownApp(id)) {
+      return sheet(g.name, [
+        { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
+        { label: t('Remove From Library'), sub: t('It comes out of your Library and its files stay'), icon: 'bin', cls: 'danger', run: run(false, false) },
+      ]);
+    }
+    // Android asks its own question, and takes the game's app with everything in it.
+    if (S.os === 'android') return run(false, false)();
     const picks = await folderPicks(g);
     const own = !!picks || ownFolder(g);
     // Nobody has said where it saves: no copy can be made, so only deleting them too is offered.
@@ -3217,7 +3227,8 @@
     if (!TV.on || TV.sheet || !S.library[id] || S.uninstalling.has(id)) return;
     const title = tf('Uninstall {name}?', { name: g.name });
     const keepFolder = { label: t('Uninstall, keep its folder'), sub: staysInLibrary(id) ? t('Its files stay, and it stays in your Library under Not Installed') : t('It comes out of your Library and its files stay'), icon: 'folder', run: run(false) };
-    const said = [can ? '' : `<p class="tv-sh-p ed-warn"><b>${esc(savesNotKept()[0])}</b> ${esc(savesNotKept()[1])}</p>`, picksGoToo(picks) ? `<p class="tv-sh-p">${esc(picksGoToo(picks))}</p>` : ''].join('');
+    const pack = gamesGoToo(id);
+    const said = [pack ? `<p class="tv-sh-p">${esc(pack)}</p>` : '', can ? '' : `<p class="tv-sh-p ed-warn"><b>${esc(savesNotKept()[0])}</b> ${esc(savesNotKept()[1])}</p>`, picksGoToo(picks) ? `<p class="tv-sh-p">${esc(picksGoToo(picks))}</p>` : ''].join('');
     sheet(title, [
       { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
       // A plugin's game keeps its folder unless the player picks otherwise, so that comes first.
