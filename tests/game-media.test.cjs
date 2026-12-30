@@ -22,7 +22,7 @@ function load(ui, arts = {}, library = {}) {
   const index = () => ({ ids });
   const isPackPage = () => false;
   const artId = (id) => id;
-  const f = new Function('S', 'verGroup', 'index', 'isPackPage', 'artId', `${app.slice(start, end)} return { applyCover, catalogArt, pickArt };`);
+  const f = new Function('S', 'verGroup', 'index', 'isPackPage', 'artId', `${app.slice(start, end)} return { applyCover, catalogArt, gameArt };`);
   return Object.assign(f(S, verGroup, index, isPackPage, artId), { rec, neo, zel, S });
 }
 
@@ -82,24 +82,17 @@ test('a catalog without project pictures shows the game\'s as before', () => {
   assert.equal(x.applyCover(x.rec, 'race-rec').cover, 'rec-cover');
 });
 
-test('Show Game Names shows the game\'s pictures only', () => {
+test('Show Game Names keeps the project\'s pictures', () => {
   const x = load({ game_names: true });
   x.applyCover(x.zel, 'zelda');
-  assert.equal(x.zel.cover, 'game-cover');
-  assert.equal(x.zel.icon, 'game-icon');
-});
-
-test('turning Show Game Names off brings the project\'s pictures back', () => {
-  const x = load({ game_names: true });
-  x.applyCover(x.zel, 'zelda');
-  x.S.settings.ui = {};
-  assert.equal(x.applyCover(x.zel, 'zelda').cover, 'proj-cover');
+  assert.equal(x.zel.cover, 'proj-cover');
+  assert.equal(x.zel.icon, 'proj-icon');
 });
 
 test('the game\'s picture stays the field\'s own while the project\'s shows over it', () => {
   const x = load({});
   x.applyCover(x.zel, 'zelda');
-  assert.equal(x.pickArt(x.zel, 'cover', true), 'game-cover');
+  assert.equal(x.gameArt(x.zel, 'cover'), 'game-cover');
 });
 
 test('a picture the player set wins over both sets', () => {
@@ -112,8 +105,7 @@ test('a picture the player set wins over both sets', () => {
 test('the developer\'s picture is never a recomp\'s icon', () => {
   const x = load({});
   const a = { icon: 'dev-face', project_icon: 'dev-face', cover: 'c', developer_avatar: 'dev-face' };
-  assert.equal(x.pickArt(a, 'icon', false), '');
-  assert.equal(x.pickArt(a, 'icon', true), '');
+  assert.equal(x.catalogArt(a, 'icon'), '');
 });
 
 test('the versions list icon is the project\'s too', () => {
@@ -128,12 +120,6 @@ test('the developer\'s picture shows on their line, desktop and Big Picture', ()
   assert.equal(devPic({}), 'page-face');
   assert.match(app, /const face = devPic\(a\);/);
   assert.match(read('tv.js'), /const face = devPic\(a\);/);
-});
-
-test('Show Game Names refreshes the pictures of shortcuts already made', () => {
-  assert.match(app, /sw\('game_names', ui\.game_names, t\('Show Game Names'\), 'game-names'\)/);
-  assert.match(app, /case 'game-names': return saveUi\(\{ game_names: !\(S\.settings\.ui \|\| \{\}\)\.game_names \}\)\.then\(refreshShortcutArt\);/);
-  assert.match(app, /invoke\('refresh_shortcut_art'\)/);
 });
 
 test('the versions menu and card draw each version\'s own icon', () => {

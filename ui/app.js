@@ -1044,22 +1044,14 @@ function gameArt(a, k) {
 }
 // The catalog has two sets of pictures for a recomp: the game's, and the project's
 // (project_cover...: the look its developer gave it on their website page). A recomp shows the
-// project's first and the game's for any it lacks. `gameOnly` (Show Game Names): the game's only,
-// to match the names. A picture at the same address as developer_avatar is left out: a safety
-// net only, the catalog itself takes old avatar icons out.
-function pickArt(a, k, gameOnly) {
+// project's first and the game's for any it lacks, with Show Game Names on too: that setting is
+// about names only. A picture at the same address as developer_avatar is left out: a safety net
+// only, the catalog itself takes old avatar icons out.
+function catalogArt(a, k) {
   const avatar = a.developer_avatar || '';
   const notAvatar = (u) => (u && u !== avatar ? u : '');
-  const game = notAvatar(gameArt(a, k));
-  if (gameOnly) return game;
-  return notAvatar(a['project_' + k]) || game;
+  return notAvatar(a['project_' + k]) || notAvatar(gameArt(a, k));
 }
-// A version's own picture of a kind, as the catalog has it for how recomps show now. A pack keeps its
-// project's with Show Game Names on, as it keeps its name: it has no one game to look like.
-const catalogArt = (a, k) => pickArt(a, k, !!(S.settings.ui || {}).game_names && !isPackPage(a));
-// Desktop and Steam shortcuts show the same set as the launcher, so Show Game Names changes
-// theirs too. Quietly: a shortcut keeps its old pictures when they can't be fetched.
-const refreshShortcutArt = () => invoke('refresh_shortcut_art').catch(() => {});
 // What shows for a kind when this version has no picture of its own: the one the player set for
 // every version, else (Show Game Media) the recommended version's, else the catalog's.
 function usualArt(a, k) {
@@ -12640,8 +12632,7 @@ async function act(el, e) {
       await saveUi({ found_lib_off: !(S.settings.ui || {}).found_lib_off }, true);
       await addOwned();
       return render(true);
-    // Show Game Names: the desktop shortcuts and Steam entries already made change pictures too.
-    case 'game-names': return saveUi({ game_names: !(S.settings.ui || {}).game_names }).then(refreshShortcutArt);
+    case 'game-names': return saveUi({ game_names: !(S.settings.ui || {}).game_names });
     case 'dl-slow': return saveUi({ dl_slow_play: (S.settings.ui || {}).dl_slow_play === false }).then(sendLimits);
     case 'side-show': { const h = new Set((S.settings.ui || {}).side_hide || []); h.has(el.dataset.k) ? h.delete(el.dataset.k) : h.add(el.dataset.k); return saveUi({ side_hide: [...h] }); }
     case 'side-move': {

@@ -329,8 +329,8 @@ function reviewName(id, g) {
 }
 function reviewDialog({ id, g, secs, auto, pre, specsLine, send, prev }) {
   const a = byId(id) || {};
-  // The project's own pictures, not the game's that Show Game Media or Show Game Names put on its page.
-  const own = (k) => pickArt(a, k, false);
+  // The project's own pictures, not the ones Show Game Media put on its page.
+  const own = (k) => catalogArt(a, k);
   const hero = media(thumbOf(own('hero') || own('cover'), 960)), cover = media(thumbOf(own('cover'), 160));
   // Not for a game whose developer takes no reports for games run from a launcher (no_reports).
   const howTo = !noReports(a) && /^https:\/\//i.test(String(a.report_url || '')) ? a.report_url : '';

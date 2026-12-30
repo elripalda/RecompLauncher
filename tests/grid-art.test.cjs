@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), games = read('games.js');
 
-// The picture rules out of app.js (pickArt, usualArt, applyCover), run against a recomp that has
+// The picture rules out of app.js (catalogArt, usualArt, applyCover), run against a recomp that has
 // both Grid pictures (the game's and its project's) and one that has only the game's.
 function load(ui, arts = {}, library = {}) {
   const start = app.indexOf('// The pictures Customize changes');
@@ -30,15 +30,8 @@ test('A recomp with no project Grid picture shows the game\'s', () => {
   assert.equal(x.applyCover(x.mar, 'mario').grid, 'mario-grid');
 });
 
-test('Show Game Names shows the game\'s own Grid picture, to match the name', () => {
+test('Show Game Names keeps the project\'s Grid picture', () => {
   const x = load({ game_names: true });
-  assert.equal(x.applyCover(x.zel, 'zelda').grid, 'game-grid');
-});
-
-test('Turning Show Game Names off brings the project\'s Grid picture back', () => {
-  const x = load({ game_names: true });
-  x.applyCover(x.zel, 'zelda');
-  x.S.settings.ui = {};
   assert.equal(x.applyCover(x.zel, 'zelda').grid, 'proj-grid');
 });
 

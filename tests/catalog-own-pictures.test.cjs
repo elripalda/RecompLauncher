@@ -107,11 +107,11 @@ test('a recomp\'s own look shows right after the start, as on its page', () => {
   assert.equal(start().catalog('hopper'), 'hopper-project.jpg');
 });
 
-test('turning Show Game Names on shows the games\' covers', () => {
+test('turning Show Game Names on keeps a recomp\'s own look', () => {
   const x = start();
   x.home('hopper');
   x.S.settings = { ui: { game_names: true } };
-  assert.equal(x.home('hopper'), 'hopper.jpg');
+  assert.equal(x.home('hopper'), 'hopper-project.jpg');
 });
 
 test('drawing again with nothing changed doesn\'t go through the whole catalog again', () => {

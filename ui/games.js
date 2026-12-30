@@ -196,7 +196,7 @@ function subOf(id) {
 }
 const parentId = (id) => { const s = subOf(id); return s ? s.rid : id; };
 
-// One game's pictures of a kind, game and project (app.js pickArt picks between them). An edition
+// One game's pictures of a kind, game and project (app.js catalogArt picks between them). An edition
 // with none of its own takes the recomp's: it's the same game (`same`). A pack's game doesn't, as the
 // pack's is the art of another of its games: it shows its name instead. The project's picture is the
 // project's look, not a game's, so it still fills in, only when the game has no picture of its own, or
