@@ -1848,5 +1848,9 @@
  "Caps": "Verr. Maj",
  "Move Left": "Aller à gauche",
  "Move Right": "Aller à droite",
- "Nothing to paste.": "Rien à coller."
+ "Nothing to paste.": "Rien à coller.",
+ "Needs {need}": "Nécessite {need}",
+ "{need} is recommended": "{need} recommandé",
+ "Can't check {need}": "Impossible de vérifier {need}",
+ "Meets {need}": "Conforme : {need}"
 }

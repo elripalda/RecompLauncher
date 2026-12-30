@@ -4471,9 +4471,14 @@
  "Move Right": "Mover a la derecha",
  "Nothing to paste.": "No hay nada que pegar.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "No se puede usar el recomplauncher.json de {plugin}, así que no se descargó nada: {why}",
+ "Only the first 2,000 items are shown.": "Solo se muestran los primeros 2000 elementos.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Seguridad de Windows ha bloqueado {file}: cree que el archivo es dañino.",
  "RecompLauncher keeps going in the tray": "RecompLauncher sigue en la bandeja",
  "{name} is still setting up.": "{name} aún se está configurando.",
  "{name} is still setting up ({pct}%).": "{name} aún se está configurando ({pct} %).",
- "{name} is waiting to be set up.": "{name} está esperando su configuración."
+ "{name} is waiting to be set up.": "{name} está esperando su configuración.",
+ "Needs {need}": "Necesita {need}",
+ "{need} is recommended": "Se recomienda {need}",
+ "Can't check {need}": "No se puede comprobar {need}",
+ "Meets {need}": "Cumple {need}"
 }

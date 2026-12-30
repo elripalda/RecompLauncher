@@ -104,6 +104,7 @@ mod ask_turn;
 mod setup_stop;
 pub mod setup_temp;
 pub mod shortcuts;
+mod no_name;
 mod start_wait;
 pub mod steam_sync;
 pub mod swap;
@@ -2175,10 +2176,7 @@ fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed
     if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
     }
-    let (found, read, ..) = now;
-    if read.len() < found.len() {
-        return Err(Error::Msg("Some save files couldn't be read.".into()));
-    }
+    saves::all_read(now)?;
     // None: nothing changed since the newest copy, which already holds them.
     saves::backup_current(app_dir, id, spots, g, now, &[])?;
     Ok(())
@@ -8577,7 +8575,7 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
     let pc = usage::pc_info(&st.dir);
     let os = pc.osver.trim().to_string();
     req.pc = sysneeds::YourPc { os, cpu: pc.cpu, gpu: pc.gpu, ram_gb: Some(pc.ram_gb).filter(|g| *g > 0) };
-    // The pills: what the file asks for that this PC can be checked for.
+    // The checks: what the file asks for that this PC can be checked for.
     let (os_version, glibc, vulkan_version) = (sysneeds::os_version(), sysneeds::glibc_version(), dllcheck::vulkan_here());
     let facts = sysneeds::PcFacts {
         os: assets::os_now(),
@@ -8586,8 +8584,9 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
         vulkan: manage::has_vulkan(),
         vulkan_version: vulkan_version.as_deref(),
         feature: &sysneeds::pc_has,
+        ram_gb: req.pc.ram_gb,
     };
-    sysneeds::check_pills(&mut req.pills, &facts);
+    sysneeds::mark_checks(&mut req.checks, &facts);
     Some(req)
 }
 
@@ -11534,15 +11533,11 @@ fn version_key(s: &str) -> (u64, u64, u64, u64, u64, u64, u64, u64) {
     (a, b, c, d, 0, prerelease_stage(pre), nums.next().unwrap_or(0), nums.next().unwrap_or(0))
 }
 
-/// A game's releases that have a version for this PC, newest first: for going back to an older
-/// one (or forward again).
+/// A game's release that has a version for this PC: for finding its newest test build.
 #[derive(Serialize)]
 struct Version {
     tag: String,
-    name: String,
-    date: String,
     pre: bool,
-    newest: bool,
 }
 
 #[tauri::command]
@@ -11552,7 +11547,6 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
     let repo = str_of(&entry, "repo").to_string();
     let repo = if repo.is_empty() { st.lib.lock().unwrap().installed.get(&id).map(|g| g.repo.clone()).unwrap_or_default() } else { repo };
     let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, &repo, false).await?.data)?;
-    let newest = catalog::latest(&rels).map(|r| r.tag_name.clone()).unwrap_or_default();
     let os = os_for(&st, &entry, &id);
     Ok(rels
         .iter()
@@ -11560,10 +11554,7 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
         .take(15)
         .map(|r| Version {
             tag: r.tag_name.clone(),
-            name: r.name.clone().unwrap_or_default(),
-            date: r.published_at.clone().unwrap_or_default(),
             pre: r.prerelease,
-            newest: r.tag_name == newest,
         })
         .collect())
 }
@@ -12270,6 +12261,7 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
         form.push(("name[]".into(), "launcher-trail.txt".into()));
         form.push(("text[]".into(), t));
     }
+    hide_name_in_files(&mut form);
     let url = format!("{}/api/logs.php", catalog::base());
     let r = net::send(st.http.post(&url).form(&form).timeout(net::TRANSFER), &url, true).await?;
     let code = r.status().as_u16();
@@ -12470,7 +12462,15 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
             }
         }
     }
+    hide_name_in_files(&mut form);
     Ok(form)
+}
+
+/// The files of a report without the player's name. What they typed themselves stays.
+fn hide_name_in_files(form: &mut [(String, String)]) {
+    for (_, text) in form.iter_mut().filter(|(field, _)| field == "text[]") {
+        *text = no_name::hide(text);
+    }
 }
 
 /// The game a report is about: its id and name as the player sees them, and its install, which is
@@ -12808,8 +12808,6 @@ fn state_of(st: &App) -> Value {
         "libraryUnread": l.unread_notice(&st.dir),
         // library.json can't be saved right now: for a window opened since the library-unsaved event.
         "librarySave": unsaved,
-        // Hidden in a crash report before it goes on GitHub.
-        "home": usage::home_for_reports(),
     })
 }
 
@@ -14851,7 +14849,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, no_name::hide_name, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
@@ -20769,6 +20767,23 @@ mod tests {
         assert!(content.contains("generated"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod report_files_tests {
+    #[test]
+    fn a_report_hides_the_name_in_its_files_and_keeps_the_players_words() {
+        let typed = "My save is in /home/someone/saves";
+        let mut form = vec![
+            ("message".to_string(), typed.to_string()),
+            ("name[]".to_string(), "game.log".to_string()),
+            ("text[]".to_string(), "loading /home/someone/Games/a.bin".to_string()),
+        ];
+        super::hide_name_in_files(&mut form);
+        assert_eq!(form[0].1, typed);
+        assert_eq!(form[1].1, "game.log");
+        assert_eq!(form[2].1, "loading ~/Games/a.bin");
     }
 }
 

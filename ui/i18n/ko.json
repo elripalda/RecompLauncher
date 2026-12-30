@@ -4471,9 +4471,14 @@
  "Move Right": "오른쪽으로 이동",
  "Nothing to paste.": "붙여넣을 내용이 없습니다.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}",
+ "Only the first 2,000 items are shown.": "처음 2,000개 항목만 표시됩니다.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 보안이 {file}을(를) 차단했습니다. 유해한 파일로 판단했습니다.",
  "RecompLauncher keeps going in the tray": "RecompLauncher가 트레이에서 계속 실행됩니다",
  "{name} is still setting up.": "{name}: 아직 설정 중입니다.",
  "{name} is still setting up ({pct}%).": "{name}: 아직 설정 중입니다({pct}%).",
- "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다."
+ "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다.",
+ "Needs {need}": "{need} 필요",
+ "{need} is recommended": "{need} 권장",
+ "Can't check {need}": "{need} 확인 불가",
+ "Meets {need}": "{need} 충족"
 }

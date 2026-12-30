@@ -4471,9 +4471,14 @@
  "Move Right": "Sağa git",
  "Nothing to paste.": "Yapıştırılacak bir şey yok.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}",
+ "Only the first 2,000 items are shown.": "Yalnızca ilk 2.000 öğe gösteriliyor.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Windows Güvenliği {file} dosyasını engelledi: dosyanın zararlı olduğunu düşünüyor.",
  "RecompLauncher keeps going in the tray": "RecompLauncher sistem tepsisinde çalışmaya devam ediyor",
  "{name} is still setting up.": "{name} hâlâ kuruluyor.",
  "{name} is still setting up ({pct}%).": "{name} hâlâ kuruluyor (%{pct}).",
- "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor."
+ "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor.",
+ "Needs {need}": "Gerekli: {need}",
+ "{need} is recommended": "Önerilen: {need}",
+ "Can't check {need}": "Denetlenemiyor: {need}",
+ "Meets {need}": "Karşılıyor: {need}"
 }
