@@ -90,7 +90,9 @@ fn no_slash(t: &str) -> &str {
 pub fn make_folders<'a>(places: impl Iterator<Item = &'a String>, g: &Installed) {
     let ours = |t: &&String| (t.starts_with("{install}/") || t.starts_with("{data}/")) && !t.contains('*') && !crate::profile::climbs(t);
     for place in places.filter(|t| t.ends_with('/')).filter(ours) {
-        let _ = fs::create_dir_all(resolve_for(place, g));
+        if let Ok(folder) = checked_place(no_slash(place), g) {
+            let _ = fs::create_dir_all(folder);
+        }
     }
 }
 
@@ -215,10 +217,87 @@ fn in_user(t: &str, user: &Path) -> Option<PathBuf> {
 /// A template on this PC, for this game: the same place on Windows and in the Proton prefix on
 /// Linux for a Windows game, so cloud saves go between a Windows PC and a Linux handheld.
 pub fn resolve_for(template: &str, g: &Installed) -> PathBuf {
+    // A display path is still useful when a lookup fails. Copying or
+    // restoring needs a definite answer, and uses checked_place directly.
+    checked_place(template, g).unwrap_or_else(|_| resolve(template, &g.path))
+}
+
+fn checked_place(template: &str, g: &Installed) -> Result<PathBuf, Error> {
     if let Some(p) = windows_user(g).and_then(|u| in_user(template, &u)) {
-        return p;
+        return Ok(p);
     }
-    resolve(template, &g.path)
+    let p = resolve(template, &g.path);
+    // A Windows program can keep writing Saves while the profile says
+    // {data}/saves. Only look up a single literal in its own data directory.
+    if cfg!(target_os = "linux") && g.proton {
+        if let Some(name) = template.strip_prefix("{data}/") {
+            if !name.contains(['/', '\\', '*', '{', '}']) && p.file_name() == Some(std::ffi::OsStr::new(name)) {
+                return managed_place(&p, name).map_err(|e| Error::Msg(format!("{UNREADABLE}\n{template}\n{e}")));
+            }
+        }
+    }
+    Ok(p)
+}
+
+fn managed_place(exact: &Path, name: &str) -> io::Result<PathBuf> {
+    let dir = exact.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    match fs::symlink_metadata(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(exact.to_owned()),
+        Err(e) => return Err(e),
+        Ok(m) if !m.is_dir() => return Err(io::ErrorKind::NotADirectory.into()),
+        Ok(_) => {}
+    }
+    // Prefer an exact match. Never follow a link out of the managed directory.
+    match fs::symlink_metadata(exact) {
+        Ok(m) if m.is_dir() || m.is_file() => return Ok(exact.to_owned()),
+        Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let started = std::time::Instant::now();
+    let mut found: Option<PathBuf> = None;
+    for (index, entry) in fs::read_dir(dir)?.enumerate() {
+        if index >= WALK_MAX || started.elapsed().as_secs() >= WALK_SECS {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let entry = entry?;
+        if !entry.file_name().to_str().is_some_and(|v| v.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        if let Some(first) = &found {
+            return Err(io::Error::other(format!("{}\n{}", first.file_name().unwrap_or_default().to_string_lossy(), entry.file_name().to_string_lossy())));
+        }
+        let kind = entry.file_type()?;
+        if !kind.is_dir() && !kind.is_file() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        found = Some(entry.path());
+    }
+    Ok(found.unwrap_or_else(|| exact.to_owned()))
+}
+
+pub(crate) const UNREADABLE: &str = "Some save files couldn't be read.";
+
+/// Keep the original error. Looking again after a rename can make an incomplete
+/// scan look successful. Oversize places may still allow partial local copies.
+#[derive(Debug, Default)]
+pub struct Skipped {
+    too_big: Vec<usize>,
+    problem: Option<String>,
+}
+
+impl Skipped {
+    pub fn is_empty(&self) -> bool { self.too_big.is_empty() && self.problem.is_none() }
+    pub fn unreadable(&self) -> bool { self.problem.is_some() }
+
+    fn readable(&self) -> Result<(), Error> {
+        if let Some(problem) = &self.problem { return Err(Error::Msg(problem.clone())); }
+        Ok(())
+    }
+
+    pub fn error(&self, g: &Installed, spots: &[Spot]) -> Error {
+        self.readable().err().unwrap_or_else(|| too_big_error(g, spots, &self.too_big))
+    }
 }
 
 /// This PC's path as a template, for this game (see `resolve_for`).
@@ -490,32 +569,35 @@ pub fn collect(spots: &[Spot], g: &Installed) -> Vec<Entry> {
 /// With them the reason when a place in the folder was too big to look through: saves can be there
 /// that aren't in the list.
 pub fn files_inside(spots: &[Spot], g: &Installed) -> (Vec<PathBuf>, Option<Error>) {
-    let (entries, too_big) = look(spots, g);
-    inside(&entries, &too_big, spots, g)
+    let (entries, skipped) = look(spots, g);
+    inside(&entries, &skipped, spots, g)
 }
 
 /// `files_inside`, from a look that was already done (`look` or `current`).
-pub fn inside(entries: &[Entry], too_big: &[usize], spots: &[Spot], g: &Installed) -> (Vec<PathBuf>, Option<Error>) {
+pub fn inside(entries: &[Entry], skipped: &Skipped, spots: &[Spot], g: &Installed) -> (Vec<PathBuf>, Option<Error>) {
+    if let Err(why) = skipped.readable() { return (vec![], Some(why)); }
     let mut files: Vec<PathBuf> = entries.iter().filter_map(|e| e.abs.strip_prefix(&g.path).ok().map(Path::to_path_buf)).collect();
     files.sort();
     files.dedup();
     // A place around the game's folder has the folder's files in it too.
     let in_folder = |place: &Path| place == g.path || crate::library::inside(place, &g.path) || crate::library::inside(&g.path, place);
-    let not_seen: Vec<usize> = too_big.iter().copied().filter(|&i| in_folder(&resolve_for(&spots[i].template, g))).collect();
+    let not_seen: Vec<usize> = skipped.too_big.iter().copied().filter(|&i| in_folder(&resolve_for(&spots[i].template, g))).collect();
     let why = (!not_seen.is_empty()).then(|| too_big_error(g, spots, &not_seen));
     (files, why)
 }
 
-/// Every file in the save places, and the places left out for being too big to be just saves
-/// (their indices). Nothing found in a place that was left out doesn't mean it has no saves: they
-/// weren't looked at.
-pub fn look(spots: &[Spot], g: &Installed) -> (Vec<Entry>, Vec<usize>) {
+/// Every file in the save places and the reason for any omissions.
+pub fn look(spots: &[Spot], g: &Installed) -> (Vec<Entry>, Skipped) {
     let release: HashSet<String> = g.files.iter().map(|f| f.to_string_lossy().replace('\\', "/").to_lowercase()).collect();
     let none = HashSet::new();
     let mut out = vec![];
     let mut too_big = vec![];
     for (i, s) in spots.iter().enumerate() {
-        let p = resolve_for(&s.template, g);
+        let p = match checked_place(&s.template, g) {
+            Ok(p) => p,
+            // No partial backup when one of the declared places is ambiguous.
+            Err(why) => return (vec![], Skipped { too_big, problem: Some(why.to_string()) }),
+        };
         let last = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let mut found: Vec<(String, PathBuf, u64)> = vec![];
         if last.contains('*') {
@@ -531,7 +613,10 @@ pub fn look(spots: &[Spot], g: &Installed) -> (Vec<Entry>, Vec<usize>) {
         } else if p.is_file() {
             let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
             if is_save_file(&last, size) {
-                found.push((last.clone(), p.clone(), size));
+                // Keep the declared name in the archive and its set hash.
+                // file_place uses it to tell a single file from a directory.
+                let rel = s.template.strip_prefix("{data}/").filter(|n| n.eq_ignore_ascii_case(&last)).unwrap_or(&last);
+                found.push((rel.to_owned(), p.clone(), size));
             }
         } else if p.is_dir() {
             // The game's own folder: only what the release didn't put there.
@@ -556,11 +641,11 @@ pub fn look(spots: &[Spot], g: &Installed) -> (Vec<Entry>, Vec<usize>) {
         found.sort();
         out.extend(found.into_iter().map(|(rel, abs, size)| Entry { spot: i, rel, abs, size }));
     }
-    (out, too_big)
+    (out, Skipped { too_big, problem: None })
 }
 
 /// Why nothing could be backed up when every place was too big to look through.
-pub fn too_big_error(g: &Installed, spots: &[Spot], too_big: &[usize]) -> Error {
+fn too_big_error(g: &Installed, spots: &[Spot], too_big: &[usize]) -> Error {
     let places: Vec<&str> = too_big.iter().filter_map(|&i| spots.get(i)).map(|s| s.template.as_str()).collect();
     Error::Msg(format!("{}'s save folder is too big to be just saves ({}), so it wasn't backed up.", g.name, places.join(", ")))
 }
@@ -612,19 +697,19 @@ pub struct Manifest {
     pub left_out: Vec<usize>,
 }
 
-/// The saves, each file's checksum, the set's, and the places that were too big to look through (see
+/// The saves, each file's checksum, the set's and any places left out (see
 /// `look`).
-pub type Current = (Vec<Entry>, Vec<FileInfo>, String, Vec<usize>);
+pub type Current = (Vec<Entry>, Vec<FileInfo>, String, Skipped);
 
 /// The saves as they are now.
 pub fn current(spots: &[Spot], g: &Installed) -> Current {
-    let (entries, too_big) = look(spots, g);
+    let (entries, skipped) = look(spots, g);
     let infos: Vec<FileInfo> = entries
         .iter()
         .filter_map(|e| Some(FileInfo { spot: e.spot, rel: e.rel.clone(), size: e.size, sha256: sha_file(&e.abs).ok()? }))
         .collect();
     let hash = if infos.is_empty() { String::new() } else { set_hash(&infos) };
-    (entries, infos, hash, too_big)
+    (entries, infos, hash, skipped)
 }
 
 /// The saves that were found but couldn't be read, such as one the game still holds open.
@@ -636,6 +721,7 @@ fn unread(now: &Current) -> Vec<&Entry> {
 
 /// An error that names the first save that couldn't be read: a copy made now would be without it.
 pub fn all_read(now: &Current) -> Result<(), Error> {
+    now.3.readable()?;
     match unread(now).first() {
         Some(file) => Err(Error::Msg(format!("Some save files couldn't be read.\n{}", file.abs.display()))),
         None => Ok(()),
@@ -645,7 +731,7 @@ pub fn all_read(now: &Current) -> Result<(), Error> {
 /// The save places a copy made now would hold only in part: too big to look through, or with a save
 /// that couldn't be read.
 fn not_whole(now: &Current) -> Vec<usize> {
-    let mut places = now.3.clone();
+    let mut places = now.3.too_big.clone();
     places.extend(unread(now).iter().map(|e| e.spot));
     places.sort_unstable();
     places.dedup();
@@ -1338,10 +1424,10 @@ pub fn backup(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed) -> Result
 /// `backup` of the saves `current` gave, for who decides something by them: a second look at a slow
 /// drive can find less. A restore still needs the copies `in_use` (see `write_copy`).
 pub fn backup_current(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, now: &Current, in_use: &[PathBuf]) -> Result<Option<Copy>, Error> {
-    let (entries, _, hash, too_big) = now;
+    let (entries, _, hash, skipped) = now;
     // Nothing looked at is said as such, not as "nothing changed": the saves may well have.
-    if entries.is_empty() && !too_big.is_empty() {
-        return Err(too_big_error(g, spots, too_big));
+    if entries.is_empty() && !skipped.is_empty() {
+        return Err(skipped.error(g, spots));
     }
     if entries.is_empty() {
         copied(app_dir, id);
@@ -1480,10 +1566,9 @@ fn file_place(place: &Spot, root: &Path, rel: &str) -> PathBuf {
 
 /// A save the copy would go over that nothing else holds: it differs from the copy's and isn't in
 /// `here`, what can be copied now (it's too big for a save, or its folder is, or it can't be read).
-fn lost_for_good(man: &Manifest, places: &[Spot], skip: &HashSet<usize>, here: &[FileInfo], g: &Installed) -> Option<PathBuf> {
+fn lost_for_good(man: &Manifest, places: &[Spot], roots: &[PathBuf], skip: &HashSet<usize>, here: &[FileInfo], g: &Installed) -> Option<PathBuf> {
     let held: HashSet<&str> = man.files.iter().chain(here).map(|f| f.sha256.as_str()).collect();
     let release: HashSet<String> = g.files.iter().map(|f| f.to_string_lossy().replace('\\', "/").to_lowercase()).collect();
-    let roots: Vec<PathBuf> = places.iter().map(|s| resolve_for(&s.template, g)).collect();
     man.files.iter().filter(|f| !skip.contains(&f.spot)).find_map(|f| {
         let place = places.get(f.spot)?;
         // Not the player's saves, though an old copy can have them: logs and caches, and files the
@@ -1508,13 +1593,13 @@ fn lost_for_good(man: &Manifest, places: &[Spot], skip: &HashSet<usize>, here: &
 /// hold something it doesn't, and says which copy that is. One made before does as well: putting the
 /// same copy back again and again would push the others out. Nothing is written over saves that
 /// couldn't be copied.
-fn keep_whats_in_its_folders(app_dir: &Path, id: &str, zip_file: &Path, man: &Manifest, places: &[Spot], skip: &HashSet<usize>, g: &Installed) -> Result<Option<PathBuf>, Error> {
+fn keep_whats_in_its_folders(app_dir: &Path, id: &str, zip_file: &Path, man: &Manifest, places: &[Spot], roots: &[PathBuf], skip: &HashSet<usize>, g: &Installed) -> Result<Option<PathBuf>, Error> {
     let written: Vec<usize> = (0..places.len()).filter(|i| !skip.contains(i)).collect();
     let folders: Vec<Spot> = written.iter().map(|&i| places[i].clone()).collect();
     let now = current(&folders, g);
     all_read(&now).map_err(|why| Error::Msg(format!("{CURRENT_NOT_KEPT}\n{why}")))?;
     let (_, here, hash, _) = &now;
-    if let Some(file) = lost_for_good(man, places, skip, here, g) {
+    if let Some(file) = lost_for_good(man, places, roots, skip, here, g) {
         return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{}", file.display())));
     }
     let copied: HashMap<(usize, &str), &str> = man.files.iter().map(|f| ((f.spot, f.rel.as_str()), f.sha256.as_str())).collect();
@@ -1574,7 +1659,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     } else {
         man.spots.iter().map(|t| Spot { template: t.clone(), from: "copy" }).collect()
     };
-    let roots: Vec<PathBuf> = same.iter().map(|s| resolve_for(&s.template, g)).collect();
+    let roots: Vec<PathBuf> = same.iter().map(|s| checked_place(&s.template, g)).collect::<Result<_, _>>()?;
     let today: HashSet<&str> = spots_now.iter().map(|s| s.template.as_str()).collect();
     // A place in the game's folder that holds programs and isn't one of its save places anymore (a
     // runtime an older version mistook for saves): left as it is.
@@ -1583,7 +1668,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     let now = current(spots_now, g);
     all_read(&now).map_err(|why| Error::Msg(format!("{CURRENT_NOT_KEPT}\n{why}")))?;
     let writes_into = |place: &Path| man.files.iter().any(|f| !skip.contains(&f.spot) && roots.get(f.spot).is_some_and(|r| r == place));
-    let not_seen: Vec<usize> = now.3.iter().copied().filter(|&i| writes_into(&resolve_for(&spots_now[i].template, g))).collect();
+    let not_seen: Vec<usize> = now.3.too_big.iter().copied().filter(|&i| writes_into(&resolve_for(&spots_now[i].template, g))).collect();
     if !not_seen.is_empty() {
         return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{}", too_big_error(g, spots_now, &not_seen))));
     }
@@ -1592,7 +1677,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     // in the copy, is kept as well. First, so the newest copy stays the one of today's folders.
     let mut in_use = vec![zip_file.to_path_buf()];
     if same.iter().any(|s| s.from == "copy" && !today.contains(s.template.as_str())) {
-        in_use.extend(keep_whats_in_its_folders(app_dir, id, zip_file, &man, &same, &skip, g)?);
+        in_use.extend(keep_whats_in_its_folders(app_dir, id, zip_file, &man, &same, &roots, &skip, g)?);
     }
     // What's there now, kept first.
     // Kept means a copy of it exists: a new one now, or the newest one already matches (backup
@@ -1677,7 +1762,8 @@ pub const CHANGED_SINCE_CHECK: &str = "Your saves on this PC changed while the c
 /// milliseconds between this check and `restore`'s own backup isn't seen: accepted, as that
 /// backup still keeps what was there.
 pub fn restore_if_unchanged(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g: &Installed, checked: &str) -> Result<usize, Error> {
-    let (_, _, now, _) = current(spots_now, g);
+    let (_, _, now, skipped) = current(spots_now, g);
+    skipped.readable()?;
     if now != checked {
         return Err(Error::Msg(CHANGED_SINCE_CHECK.into()));
     }
@@ -2077,6 +2163,126 @@ pub(crate) mod tests {
         set_state(&app, "g", &st);
         assert!(backup(&app, "g", &s, &g).unwrap().is_none());
         assert!(!state(&app, "g").after_play);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn starting_a_proton_game_does_not_hide_an_existing_folder_behind_an_empty_one() {
+        let d = tmp("proton-make-folder");
+        let g = Installed { proton: true, ..game(&d) };
+        let data = g.path.join("recompdata");
+        fs::create_dir_all(data.join("Saves")).unwrap();
+        fs::write(data.join("Saves/Checkpoint"), b"one").unwrap();
+        let names = ["{data}/saves/".to_string()];
+        make_folders(names.iter(), &g);
+        assert_eq!(fs::read_dir(&data).unwrap().count(), 1);
+        assert_eq!(collect(&spots(&names, &[], &g), &g).len(), 1);
+        if !data.join("saves").exists() {
+            fs::create_dir(data.join("SAVES")).unwrap();
+            make_folders(names.iter(), &g);
+            assert!(!data.join("saves").exists());
+            assert!(current(&spots(&names, &[], &g), &g).3.unreadable());
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn proton_copies_use_the_declared_name_and_restore_to_the_existing_spelling() {
+        let d = tmp("proton-copy-spelling");
+        let g = Installed { proton: true, local: true, ..game(&d) };
+        let app = d.join("app");
+        let data = d.join("recompdata");
+        let s = spots(&["{data}/saves".into(), "{data}/Settings.ini".into()], &[], &g);
+        fs::create_dir_all(data.join("Saves")).unwrap();
+        fs::write(data.join("Saves/Checkpoint"), b"one").unwrap();
+        fs::write(data.join("SETTINGS.INI"), b"display").unwrap();
+        if !data.join("saves").exists() {
+            assert_eq!(resolve_for("{data}/saves", &g), data.join("Saves"));
+            assert_eq!(resolve_for("{data}/Settings.ini", &g), data.join("SETTINGS.INI"));
+        }
+        let original = backup(&app, "g", &s, &g).unwrap().unwrap();
+        assert_eq!(original.files, 2);
+        let zip = dir_of(&app, "g", &g).join(original.name);
+        let man = manifest(&zip).unwrap();
+        assert_eq!(man.files[1].rel, "Settings.ini");
+        fs::write(data.join("Saves/Checkpoint"), b"two").unwrap();
+        fs::write(data.join("SETTINGS.INI"), b"changed").unwrap();
+        assert_eq!(restore(&app, "g", &zip, &s, &g).unwrap(), 2);
+        assert_eq!(fs::read(data.join("Saves/Checkpoint")).unwrap(), b"one");
+        assert_eq!(fs::read(data.join("SETTINGS.INI")).unwrap(), b"display");
+        assert_eq!(fs::read_dir(&data).unwrap().count(), 2);
+        let other = Installed { local: true, ..game(&d.join("new-install")) };
+        let empty = d.join("other-app");
+        assert_eq!(restore(&empty, "g", &zip, &s, &other).unwrap(), 2);
+        assert_eq!(fs::read(other.path.join("recompdata/Settings.ini")).unwrap(), b"display");
+        assert_eq!(current(&s, &other).2, original.hash);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn proton_ambiguity_blocks_partial_backups_and_restore_but_an_exact_name_wins() {
+        let d = tmp("proton-copy-ambiguous");
+        let g = Installed { proton: true, local: true, ..game(&d) };
+        let app = d.join("app");
+        let data = d.join("recompdata");
+        fs::create_dir_all(data.join("Saves")).unwrap();
+        fs::write(data.join("Saves/A"), b"original").unwrap();
+        fs::write(data.join("Options"), b"original").unwrap();
+        let s = spots(&["{data}/Options".into(), "{data}/saves".into()], &[], &g);
+        let first = backup(&app, "g", &s, &g).unwrap().unwrap();
+        let zip = dir_of(&app, "g", &g).join(first.name);
+        if !data.join("saves").exists() {
+            fs::create_dir(data.join("SAVES")).unwrap();
+            fs::write(data.join("SAVES/A"), b"other").unwrap();
+            fs::write(data.join("Options"), b"recent").unwrap();
+            let (entries, skipped) = look(&s, &g);
+            assert!(entries.is_empty());
+            assert!(skipped.unreadable());
+            assert!(files_inside(&s, &g).1.is_some());
+            let why = backup(&app, "g", &s, &g).unwrap_err().to_string();
+            assert!(why.contains("Saves") && why.contains("SAVES"));
+            let before = current(&s, &g);
+            assert!(restore(&app, "g", &zip, &s, &g).is_err());
+            assert_eq!(list(&app, "g", &g).len(), 1);
+            assert_eq!(fs::read(data.join("Options")).unwrap(), b"recent");
+            assert_eq!(fs::read(data.join("SAVES/A")).unwrap(), b"other");
+            assert_eq!(fs::read(data.join("Saves/A")).unwrap(), b"original");
+            fs::create_dir(data.join("saves")).unwrap();
+            fs::write(data.join("saves/A"), b"winner").unwrap();
+            assert_eq!(collect(&s, &g)[1].abs, data.join("saves/A"));
+            // Repairing the directory cannot make the earlier scan complete.
+            assert!(all_read(&before).is_err());
+            assert!(backup_current(&app, "g", &s, &g, &before, &[]).is_err());
+            assert_eq!(list(&app, "g", &g).len(), 1);
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn proton_fallback_only_matches_plain_names_in_managed_data() {
+        let d = tmp("proton-copy-scope");
+        let data = d.join("recompdata");
+        fs::create_dir_all(data.join("Saves")).unwrap();
+        fs::write(data.join("Saves/Slot"), b"one").unwrap();
+        let native = game(&d);
+        assert_eq!(resolve_for("{data}/saves", &native), data.join("saves"));
+        let g = Installed { proton: true, ..game(&d) };
+        assert_eq!(resolve_for("{data}/saves/Slot", &g), data.join("saves/Slot"));
+        assert_eq!(resolve_for("{install}/recompdata/saves", &g), data.join("saves"));
+        assert_eq!(resolve_for("{data}/sav*", &g), data.join("sav*"));
+        if !data.join("saves").exists() {
+            std::os::unix::fs::symlink(data.join("Saves"), data.join("Other")).unwrap();
+            let s = spots(&["{data}/other".into()], &[], &g);
+            assert!(checked_place(&s[0].template, &g).is_err());
+            assert!(collect(&s, &g).is_empty());
+            let exact = spots(&["{data}/Other".into()], &[], &g);
+            assert!(look(&exact, &g).1.unreadable());
+            fs::remove_file(data.join("Other")).unwrap();
+        }
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -2831,8 +3037,8 @@ pub(crate) mod tests {
             fs::File::create(d.join(format!("save/{n}.sav"))).unwrap();
         }
         let s = vec![Spot { template: "{install}/save".into(), from: "developer" }];
-        let (entries, too_big) = look(&s, &game(&d));
-        assert_eq!((entries.len(), too_big), (0, vec![0]));
+        let (entries, skipped) = look(&s, &game(&d));
+        assert_eq!((entries.len(), skipped.too_big), (0, vec![0]));
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -2844,8 +3050,8 @@ pub(crate) mod tests {
         }
         fs::File::create(d.join("slot.rl-part")).unwrap();
         let s = vec![Spot { template: "{install}".into(), from: "developer" }];
-        let (entries, too_big) = look(&s, &game(&d));
-        assert_eq!((entries.len(), too_big), (MAX_FILES, vec![]));
+        let (entries, skipped) = look(&s, &game(&d));
+        assert_eq!((entries.len(), skipped.too_big), (MAX_FILES, vec![]));
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -3034,9 +3240,9 @@ pub(crate) mod tests {
         }
         let g = game(&d);
         let s = spots(&["{install}/extra".into(), "{install}/saves".into()], &[], &g);
-        let (entries, too_big) = look(&s, &g);
+        let (entries, skipped) = look(&s, &g);
         assert_eq!(entries.len(), 1);
-        assert_eq!(too_big, vec![0]);
+        assert_eq!(skipped.too_big, vec![0]);
     }
 
     #[test]
@@ -3758,7 +3964,7 @@ pub(crate) mod tests {
         let entries = names.map(|n| Entry { spot: 0, rel: n.into(), abs: g.path.join(n), size: 4 });
         let infos: Vec<FileInfo> = entries.iter().map(|e| FileInfo { spot: 0, rel: e.rel.clone(), size: 4, sha256: sha_file(&e.abs).unwrap() }).collect();
         let hash = set_hash(&infos);
-        let copy = write_copy(&app, "g", &whole, &g, &(entries.to_vec(), infos, hash, vec![]), &[]).unwrap();
+        let copy = write_copy(&app, "g", &whole, &g, &(entries.to_vec(), infos, hash, Skipped::default()), &[]).unwrap();
         let archive = dir_of(&app, "g", &g).join(copy.name);
         names.iter().for_each(|n| fs::write(g.path.join(n), "now").unwrap());
         g.files.push("settings.ini".into());

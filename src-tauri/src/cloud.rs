@@ -1600,10 +1600,10 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     // The copy ends the session's wait (saves::backup); one that fails to go up is kept as pending.
     let copied = copy_now(&st, id, &g, &spots).await;
     note_copy(&st.dir, id, &g, copied.as_ref().err());
-    let (copy, (_, _, _, too_big)) = copied?;
+    let (copy, (_, _, _, skipped)) = copied?;
     if g.cloud == Some(true) && signed_in(&st.dir) {
-        if !too_big.is_empty() && first_time_paused(id) {
-            let _ = app.emit("toast", sync_paused(&spots));
+        if !skipped.is_empty() && first_time_paused(id) {
+            let _ = app.emit("toast", pause_reason(&spots, &skipped));
         }
         if let Some(l) = newest_unsent(&st.dir, id, &g) {
             if let Err(e) = upload(app, id, &l.name).await {
@@ -1936,11 +1936,15 @@ async fn upload_current(app: &AppHandle, id: &str, g: Installed, spots: Vec<Spot
     r
 }
 
-/// A save place too big to look through stops this game's sync: kept so its page says so on
+/// A save place we couldn't scan stops this game's sync. Keep the reason on its page on
 /// every launch, not only in the once-per-launch toast. Cleared by the first check that finds
 /// every place readable again.
-fn note_folders(dir: &Path, id: &str, spots: &[saves::Spot], too_big: &[usize]) {
-    note_folder_too_big(dir, id, (!too_big.is_empty()).then(|| sync_paused(spots).into()));
+fn note_folders(dir: &Path, id: &str, spots: &[saves::Spot], skipped: &saves::Skipped) {
+    note_folder_too_big(dir, id, (!skipped.is_empty()).then(|| pause_reason(spots, skipped).into()));
+}
+
+fn pause_reason(spots: &[saves::Spot], skipped: &saves::Skipped) -> &'static str {
+    if skipped.unreadable() { saves::UNREADABLE } else { sync_paused(spots) }
 }
 
 fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
@@ -2047,23 +2051,23 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         return Ok(json!({"action": "play"}));
     }
     let (g2, spots2) = (g.clone(), spots.clone());
-    let (entries, infos, local, too_big) = blocking(move || saves::current(&spots2, &g2)).await?;
+    let (entries, infos, local, skipped) = blocking(move || saves::current(&spots2, &g2)).await?;
     if entries.len() != infos.len() {
         return Err(Error::Msg("Some save files couldn't be read. Try syncing again.".into()));
     }
-    // A save place was too big to look through, so what this PC has there is unknown, not missing.
+    // A save place could not be checked, so what this PC has there is unknown, not missing.
     // A cloud copy put in place now could be older than the saves there and replace them. That
     // holds even when other places had saves: the copy writes into every place it holds.
-    note_folders(&st.dir, &id, &spots, &too_big);
-    if !too_big.is_empty() {
+    note_folders(&st.dir, &id, &spots, &skipped);
+    if !skipped.is_empty() {
         if manual {
-            return Err(saves::too_big_error(&g, &spots, &too_big));
+            return Err(skipped.error(&g, &spots));
         }
         // Said only for the game pressed: a pack's other game wasn't asked for.
         if clean_by.is_some() {
-            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place is too big to look through"));
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place could not be checked"));
         } else if first_time_paused(&id) {
-            let _ = app.emit("toast", sync_paused(&spots));
+            let _ = app.emit("toast", pause_reason(&spots, &skipped));
         }
         return Ok(json!({"action": "play"}));
     }
@@ -2229,10 +2233,10 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
         let spots = spots_of(&st, &id, &g);
         reach(&spots, &g).await?;
         let (g2, spots2) = (g.clone(), spots.clone());
-        let (entries, infos, hash, too_big) = blocking(move || saves::current(&spots2, &g2)).await?;
-        note_folders(&st.dir, &id, &spots, &too_big);
-        if !too_big.is_empty() {
-            return Err(saves::too_big_error(&g, &spots, &too_big));
+        let (entries, infos, hash, skipped) = blocking(move || saves::current(&spots2, &g2)).await?;
+        note_folders(&st.dir, &id, &spots, &skipped);
+        if !skipped.is_empty() {
+            return Err(skipped.error(&g, &spots));
         }
         if hash != local_hash || entries.len() != infos.len() {
             return Err(changed());
@@ -2517,7 +2521,7 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
                 reach(&spots, &g).await?;
                 let (_, now) = copy_now(&st, &id, &g, &spots).await?;
                 if !now.3.is_empty() {
-                    return Err(saves::too_big_error(&g, &spots, &now.3));
+                    return Err(now.3.error(&g, &spots));
                 }
                 saves::all_read(&now)?;
             }
@@ -4274,6 +4278,28 @@ mod status_tests {
         let d = tmp("conflict");
         note_failure(&d, "g", &Error::Msg(SYNC_CONFLICT.into()));
         assert!(saves::state(&d, "g").problem.is_none());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_ambiguous_save_location_pauses_sync_until_the_next_complete_scan() {
+        let d = tmp("proton-ambiguous");
+        sign_in_for_tests(&d, "A");
+        let g = Installed { path: d.join("game"), proton: true, ..Installed::default() };
+        let data = g.path.join("recompdata");
+        let spots = saves::spots(&["{data}/saves".into()], &[], &g);
+        std::fs::create_dir_all(data.join("Saves")).unwrap();
+        if !data.join("saves").exists() {
+            std::fs::create_dir(data.join("SAVES")).unwrap();
+            let now = saves::current(&spots, &g);
+            assert!(!now.3.is_empty());
+            note_folders(&d, "g", &spots, &now.3);
+            assert_eq!(saves::state(&d, "g").problem.unwrap().text, saves::UNREADABLE);
+            std::fs::remove_dir(data.join("SAVES")).unwrap();
+            note_folders(&d, "g", &spots, &saves::current(&spots, &g).3);
+            assert!(saves::state(&d, "g").problem.is_none());
+        }
         std::fs::remove_dir_all(d).unwrap();
     }
 
