@@ -8979,7 +8979,7 @@ fn open_game(st: &App, open: &[PathBuf]) -> Option<(Installed, PathBuf)> {
     // file read: this is asked every 20 seconds.
     let near = |g: &Installed| {
         let picked_dir = g.exe.as_deref().filter(|e| e.is_absolute()).and_then(Path::parent);
-        open.iter().any(|f| runs_from(f, &g.path) || picked_dir.is_some_and(|d| runs_from(f, d)))
+        open.iter().any(|f| library::inside(f, &g.path) || picked_dir.is_some_and(|d| library::inside(f, d)))
     };
     games.into_iter().filter(near).find_map(|g| {
         let exe = started_exe(st, &g.id, &g)?;
@@ -11206,8 +11206,7 @@ pub(crate) fn programs_dir(dir: &Path) -> Option<PathBuf> {
     let listed = |d: &Path| if cfg!(windows) { d.to_path_buf() } else { still_playing::real_file(d) };
     let real = listed(dir);
     let near_top = real.components().count() < 3;
-    // With a separator at its end, the home folder is in itself too for `runs_from`.
-    let holds_home = dirs::home_dir().is_some_and(|h| runs_from(&listed(&h).join(""), &real));
+    let holds_home = dirs::home_dir().map(|h| listed(&h)).is_some_and(|home| library::same_path(&home, &real) || library::inside(&home, &real));
     #[cfg(windows)]
     let whole_drive = false;
     // Only through a link, anywhere on the way: a drive can also be mounted right at a game's own
@@ -11224,7 +11223,7 @@ fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)>> {
     let me = std::process::id();
     #[cfg(windows)]
     {
-        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| runs_from(&f, &dir));
+        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| library::inside(&f, &dir));
         return Box::new(win::processes().into_iter().filter(move |(pid, name)| *pid != me && *pid != 0 && !leftover_helper(name) && inside(*pid)));
     }
     #[cfg(target_os = "linux")]
@@ -11232,7 +11231,7 @@ fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)>> {
         let Ok(rd) = std::fs::read_dir("/proc") else { return Box::new(std::iter::empty()) };
         let pids = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(move |&p| p != me);
         let exes = pids.filter_map(|p| std::fs::read_link(format!("/proc/{p}/exe")).ok().map(|exe| (p, exe)));
-        let named = exes.filter(move |(_, exe)| runs_from(exe, &dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+        let named = exes.filter(move |(_, exe)| library::inside(exe, &dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
         return Box::new(named.filter(|(_, name)| !leftover_helper(name)));
     }
     #[allow(unreachable_code)]
@@ -11279,15 +11278,6 @@ pub(crate) fn program_file(pid: u32) -> Option<PathBuf> {
         let _ = pid;
         None
     }
-}
-
-/// Whether a program's file is in this folder or deeper. Windows doesn't tell names apart by case.
-pub(crate) fn runs_from(file: &Path, dir: &Path) -> bool {
-    if !cfg!(windows) {
-        return file.starts_with(dir);
-    }
-    let d = dir.to_string_lossy().trim_end_matches('\\').to_lowercase() + "\\";
-    file.to_string_lossy().to_lowercase().starts_with(&d)
 }
 
 /// An update file that turned out wrong: another version inside it, or two installs from it that
@@ -19027,11 +19017,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_game_in_a_folder_typed_with_forward_slashes_is_found_open() {
+        let (d, app, _) = started_exe_case("open-slashes", true, false, library::SetupMode::Easy);
+        let typed = d.join("game").to_string_lossy().replace('\\', "/");
+        app.lib.lock().unwrap().installed.get_mut("g").unwrap().path = PathBuf::from(typed);
+        let open = open_game(&app, &[d.join("game").join("theirs.exe")]).map(|(g, _)| g.id);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(open, Some("g".to_string()));
+    }
+
     /// A program of this PC's that stays open, copied to `file` and started.
     #[cfg(any(windows, target_os = "linux"))]
     fn started_by_hand(file: &Path) -> std::process::Child {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let (program, args) = if cfg!(windows) { ("C:\\Windows\\System32\\PING.EXE", ["-n", "60", "127.0.0.1"].as_slice()) } else { ("/bin/sleep", ["60"].as_slice()) };
+        let ping = Path::new(&std::env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("PING.EXE");
+        let (program, args) = if cfg!(windows) { (ping, ["-n", "60", "127.0.0.1"].as_slice()) } else { (PathBuf::from("/bin/sleep"), ["60"].as_slice()) };
         std::fs::copy(program, file).unwrap();
         spawn_just_written(std::process::Command::new(file).args(args).stdout(std::process::Stdio::null())).unwrap()
     }
