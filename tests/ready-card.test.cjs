@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 // Before you play's copy row, from what game_setup says (copyFormats stands in for the console's formats).
@@ -84,7 +85,7 @@ function card({ owned, su, library = {} }) {
     missLine: () => '', otherFileRows: () => [], systemRows: () => [], copyGoneText: () => '',
   });
   const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
-  vm.runInContext(line('feedsCopy') + '\n' + okMark + '\n' + line('checkRow') + '\n' + ['copyState', 'readyRows', 'readyCard'].map((n) => fn(app, n)).join('\n') + '\nthis.readyRows = readyRows; this.readyCard = readyCard;', c);
+  vm.runInContext(line('feedsCopy') + '\n' + okMark + '\n' + line('checkRow') + '\n' + ['copyState', 'readyRows', 'readyTodo', 'readyCard'].map((n) => fn(app, n)).join('\n') + '\nthis.readyRows = readyRows; this.readyCard = readyCard;', c);
   const a = { id: 'sky', name: 'Sky' };
   return { rows: Array.from(c.readyRows(a)), html: c.readyCard(a) };
 }
@@ -119,4 +120,47 @@ test('no copy found is still a thing to do on Before you play', () => {
   assert.equal(copy.v, null);
   assert.equal(copy.todo, true);
   assert.match(html, /1 thing to do/);
+});
+
+// Big Picture's page of the same game: the real pageGame, with the rows the desktop's card has and
+// stand-ins for the parts of the page around them.
+function bigPicture(game) {
+  const { rows } = card(game);
+  const a = { id: 'sky', name: 'Sky' }, none = () => '', nothing = () => null, empty = () => [];
+  const c = vm.createContext({
+    S: { library: game.library || {}, setup: { sky: game.su }, shots: { sky: [] }, mods: { sky: null }, info: { sky: null }, updates: {} },
+    window: { followLink: nothing }, GENRES: {}, DISC_S: '', byId: () => a, parentId: (id) => id, updateOf: nothing, heldOf: nothing, readyRows: () => rows,
+    t: (s) => s, esc: String, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
+    haveFile: () => ({}), relFile: () => ({}), region: (html) => html, status: () => (game.library ? 'installed' : 'get'), playInside: (icon, word) => word,
+    ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'versionNoteTV', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
+    ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
+    ...Object.fromEntries(['playtimeRows', 'storeFacts', 'tagsOf', 'gamesOf', 'moreLike'].map((k) => [k, empty])),
+  });
+  const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
+  // Its buttons are the page's own too (mainActs).
+  const page = ['mainActs', 'mainButton', 'sideButtons', 'pageGame'].map((name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0]);
+  const buttons = ['btn', 'playButton'].map((name) => tv.match(new RegExp(`^  const ${name} = .*$`, 'm'))[0]);
+  vm.runInContext([okMark, fn(app, 'readyTodo'), ...buttons, ...page].join('\n'), c);
+  return c.pageGame('sky');
+}
+
+test('Big Picture counts a file not set up yet as the desktop does: an installed game isn\'t called ready', () => {
+  const game = { owned: {}, su: notSetUp, library: { sky: {} } };
+  assert.match(card(game).html, /<h3>Before you play<\/h3><span>1 thing to do<\/span>/);
+  const page = bigPicture(game);
+  assert.match(page, /<h2>Before you play<\/h2>/);
+  // The row itself has no tick.
+  assert.match(page, /<dt>Your copy of the game<\/dt><dd><span class="mark maybe"/);
+});
+
+test('Big Picture says how many things are left to do before a game is installed', () => {
+  const game = { owned: {}, su: notSetUp };
+  assert.match(card(game).html, /1 thing to do/);
+  assert.match(bigPicture(game), /<h3>Before you install <small>1 thing to do<\/small><\/h3>/);
+});
+
+test('Big Picture calls a game with a copy found on this PC ready, as the desktop does', () => {
+  const game = { owned: found, su: notSetUp, library: { sky: {} } };
+  assert.match(card(game).html, /<h3>Ready to play<\/h3>/);
+  assert.match(bigPicture(game), /<h2>Ready to play<\/h2>/);
 });

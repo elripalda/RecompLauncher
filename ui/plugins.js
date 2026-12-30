@@ -33,7 +33,7 @@ async function loadPlugins() {
   if (window.tvRefresh) window.tvRefresh();
   if (S.view === 'settings' || S.view.startsWith('plug:')) {
     // A plugin that was turned off takes its page with it.
-    if (S.view.startsWith('plug:') && !plugOn().some((p) => p.manifest.id === S.view.slice(5))) return go('home');
+    if (S.view.startsWith('plug:') && !plugOn().some((p) => p.manifest.id === S.view.slice(5))) return leavePage('home');
     render(true);
   }
 }
@@ -104,10 +104,12 @@ window.pluginTabBody = (tab, gameId) => {
   if (!m) return `<div class="empty"><p>${esc(t('This plugin is off.'))}</p></div>`;
   return `<div class="plug-tab"><iframe class="plug-frame" data-id="${esc(m.id)}" title="${esc(m.game_tab.title || m.name)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" src="${esc(plugUrl(m.id, m.game_tab.entry || 'index.html') + '#game=' + encodeURIComponent(gameId))}"></iframe></div>`;
 };
+// A game's name as the player sees it: plugins get the same one everywhere.
+const plugGameName = (g) => (libApp(g) || {}).name || g.name;
 // Games starting and closing, for plugins that can see the Library (while their page is open).
 T.event.listen('game', ({ payload: p }) => {
   const g = S.library[p.id];
-  const data = { id: p.id, name: g ? ((libApp(g) || {}).name || g.name) : p.id, state: p.state, code: p.code == null ? null : p.code, secs: p.secs || 0 };
+  const data = { id: p.id, name: g ? plugGameName(g) : p.id, state: p.state, code: p.code == null ? null : p.code, secs: p.secs || 0 };
   for (const m of plugOn().map((x) => x.manifest)) if (plugCan(m, 'library.read')) plugSend(m.id, { event: 'game', data });
 });
 async function plugMenuPicked(gameId, key) {
@@ -115,7 +117,7 @@ async function plugMenuPicked(gameId, key) {
   const m = plugMan(pid);
   if (!m) return;
   const g = S.library[gameId], x = byId(gameId);
-  const game = { id: gameId, name: (g && g.name) || (x && x.name) || gameId };
+  const game = { id: gameId, name: g ? plugGameName(g) : (x && x.name) || gameId };
   if (g && plugCan(m, 'library.read')) game.folder = g.path;
   const msg = { event: 'menu', data: { item, game } };
   if (S.view === 'plug:' + pid) return plugSend(pid, msg);
@@ -206,7 +208,10 @@ let plugToastAt = 0;
 const PLUG_CALLS = {
   ready: (m) => { const p = plugPending[m.id]; if (p) { delete plugPending[m.id]; setTimeout(() => plugSend(m.id, p), 0); } return true; },
   info: () => ({ launcher: S.version, os: S.os, language: document.documentElement.lang || 'en', theme: (S.settings.ui || {}).theme || 'dark' }),
-  'library.list': (m) => invoke('plugin_library', { id: m.id }),
+  'library.list': async (m) => {
+    const games = await invoke('plugin_library', { id: m.id });
+    return games.map((x) => ({ ...x, name: S.library[x.id] ? plugGameName(S.library[x.id]) : x.name }));
+  },
   'library.addFolder': async (m, a) => {
     if (!plugCan(m, 'library.add')) throw new Error(t('It didn\'t ask for permission to do that.'));
     const folder = String(a.folder || ''), name = String(a.name || '').slice(0, 80);
@@ -215,7 +220,7 @@ const PLUG_CALLS = {
       buttons: [['no', t('Cancel')], ['yes', t('Add to Library'), true]],
     }));
     if (ans !== 'yes') throw new Error(t('You said no.'));
-    const g = await invoke('plugin_add_folder', { id: m.id, folder, name: name || null });
+    const g = await invoke('plugin_add_folder', { id: m.id, folder, name: name || null, igdb: a.igdb || null });
     await refreshState();
     return { id: g.id, name: g.name };
   },
@@ -226,7 +231,7 @@ const PLUG_CALLS = {
     const gid = a.game ? String(a.game) : '', into = a.into ? String(a.into).slice(0, 200) : '';
     const game = gid ? S.library[gid] : null;
     if (gid && !game) throw new Error(t('That game isn\'t installed.'));
-    const gname = game ? ((libApp(game) || {}).name || game.name) : '';
+    const gname = game ? plugGameName(game) : '';
     let host = '', file = '';
     try { const u = new URL(url); host = u.hostname; file = decodeURIComponent(u.pathname.split('/').pop() || ''); } catch (e) { throw new Error(t('That isn\'t an address.')); }
     // Where it goes when it isn't for a game: the folder last picked for this plugin, or the
@@ -250,7 +255,7 @@ const PLUG_CALLS = {
     await invoke('plugin_allow_site', { id: m.id, host, always: false });
     toast(tf('Downloading {name}…', { name }));
     let g;
-    try { g = await withSites(m, 'plugin_install_zip', { id: m.id, url, name, headers: a.headers && typeof a.headers === 'object' ? a.headers : null, game: gid || null, into: into || null, dir: game ? null : (dir || null), sha256: a.sha256 == null ? null : String(a.sha256) }); }
+    try { g = await withSites(m, 'plugin_install_zip', { id: m.id, url, name, headers: a.headers && typeof a.headers === 'object' ? a.headers : null, game: gid || null, into: into || null, dir: game ? null : (dir || null), sha256: a.sha256 == null ? null : String(a.sha256), manifest: a.manifest ? String(a.manifest) : null, igdb: a.igdb || null }); }
     catch (e) { if (/^cancell?ed$/i.test(String(e && e.message ? e.message : e))) throw new Error(t('Cancelled.')); throw e; }
     await refreshState();
     toast(game ? tf('{name} is added to {game}.', { name, game: gname }) : tf('{name} is in your Library.', { name: g.name }));
@@ -312,7 +317,13 @@ const PLUG_CALLS = {
     toast(String(a.text || '').slice(0, 160));
     return true;
   },
-  'game.open': (m, a) => { if (!plugCan(m, 'library.read')) throw new Error(t('It didn\'t ask for permission to do that.')); go('game', String(a.id)); return true; },
+  'game.open': (m, a) => {
+    if (!plugCan(m, 'library.read')) throw new Error(t('It didn\'t ask for permission to do that.'));
+    // Its page is behind Big Picture: the player didn't press anything on it.
+    if (inTV()) return false;
+    go('game', String(a.id));
+    return true;
+  },
 };
 
 addEventListener('message', async (e) => {
@@ -337,12 +348,24 @@ addEventListener('message', async (e) => {
 
 // ---------- Settings → Plugins ----------
 
-function permLines(m) {
-  const sites = (m.sites || []).join(', ');
-  const lines = (m.permissions || []).map((p) => tf(PERM_WORDS[p] || p, { sites }));
+// A site as the list writes it: "*.example.com" covers its subdomains, and the sheet says so.
+const siteWords = (s) => (s.startsWith('*.') ? tf('{site} and its subdomains', { site: s.slice(2) }) : s);
+// What a plugin can do (`m`: its manifest, or its entry in the list). Only a site that isn't in
+// `allowed` is asked about the first time.
+function canLines(m, allowed) {
+  const all = m.sites || [], words = (sites) => sites.map(siteWords).join(', ');
+  const free = all.filter((s) => allowed.includes(s)), asks = all.filter((s) => !allowed.includes(s));
+  const lines = [];
+  for (const p of m.permissions || []) {
+    if (p !== 'network') { lines.push(tf(PERM_WORDS[p] || p, { sites: words(all) })); continue; }
+    if (free.length) lines.push(tf('Connect to {sites}', { sites: words(free) }));
+    if (asks.length) lines.push(tf(PERM_WORDS.network, { sites: words(asks) }));
+  }
   lines.push(t('Keep its own settings'));
   return lines;
 }
+// The sites an installed plugin may connect to without asking.
+const allowedSites = (id) => (S.plugins.plugins.find((p) => p.manifest.id === id) || {}).sites || [];
 
 // The plugins whose "What It Can Do" is open, for this window's life: closed at first.
 const plugCanOpen = new Set();
@@ -351,7 +374,7 @@ function plugCanFold(m) {
   const open = plugCanOpen.has(m.id);
   const chev = '<svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const btn = `<button type="button" class="plug-can" data-act="plug-can" data-id="${esc(m.id)}" aria-expanded="${open}" aria-controls="plug-can-${esc(m.id)}">${esc(t('What It Can Do'))}${chev}</button>`;
-  return `${btn}<ul class="plug-perms" id="plug-can-${esc(m.id)}"${open ? '' : ' hidden'}>${permLines(m).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  return `${btn}<ul class="plug-perms" id="plug-can-${esc(m.id)}"${open ? '' : ' hidden'}>${canLines(m, allowedSites(m.id)).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 
 // ---------- Get Plugins: the signed list ----------
@@ -371,8 +394,10 @@ const listedKind = (r) => r.kind || 'tool';
 // The list's rows a player can act on: a version to install (one with every version pulled has none).
 const catRows = () => (S.plugCat.plugins || []).filter((r) => r.plugin && r.plugin.version);
 const catRow = (id) => catRows().find((r) => r.plugin.id === id);
-// Installed plugins with a newer version in the list, waiting for the player.
-const plugUpdates = () => catRows().filter((r) => r.installed && r.update && !r.needs_newer);
+// Installed plugins with a newer version in the list, waiting for the player. None while the list is
+// too old to install from.
+const plugUpdates = () => (S.plugCat.state === 'ok' ? catRows().filter((r) => r.installed && r.update && !r.needs_newer) : []);
+window.plugUpdates = plugUpdates;
 window.plugUpdateCount = () => plugUpdates().length;
 // The update dot, with words for a screen reader.
 const plugDot = () => `<i class="plug-dot"><span class="sr">${esc(t('An update is waiting'))}</span></i>`;
@@ -387,16 +412,9 @@ function whoLine(version, author, ours, checked) {
   return parts.join(' · ');
 }
 
-// A site as the list writes it: "*.example.com" covers its subdomains, and the sheet says so.
-const siteWords = (s) => (s.startsWith('*.') ? tf('{site} and its subdomains', { site: s.slice(2) }) : s);
 // What a plugin from the list can do. Its sites count as allowed once it's installed, so they
 // aren't asked about the first time.
-function listedLines(e) {
-  const sites = (e.sites || []).map(siteWords).join(', ');
-  const lines = (e.permissions || []).map((p) => (p === 'network' ? tf('Connect to {sites}', { sites }) : tf(PERM_WORDS[p] || p, { sites })));
-  lines.push(t('Keep its own settings'));
-  return lines;
-}
+const listedLines = (e) => canLines(e, e.sites || []);
 
 async function loadPlugList(fresh) {
   if (fresh) plugListing = true;
@@ -428,8 +446,8 @@ function plugNotes(p) {
   const m = p.manifest;
   const out = [];
   if (!p.here) out.push(`<div class="plug-note">${esc(t('This plugin isn\'t made for this system.'))}</div>`);
-  const r = catRow(m.id);
-  if (r && r.update && !r.needs_newer) {
+  const r = plugUpdates().find((x) => x.plugin.id === m.id);
+  if (r) {
     const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
     const words = more ? tf('Version {v} is out. It wants to do more than this one.', { v: r.plugin.version }) : tf('Version {v} is out.', { v: r.plugin.version });
     out.push(`<div class="plug-note"><i class="plug-dot"></i>${esc(words)}</div>`);
@@ -444,8 +462,8 @@ function installedCard(p) {
   const m = p.manifest;
   const sites = (p.sites || []).map((h) => `<span class="plug-chip">${esc(h)}<button type="button" class="chip-x" data-act="plug-forget" data-id="${esc(m.id)}" data-k="${esc(h)}" aria-label="${esc(tf('Stop always allowing {site}', { site: h }))}">×</button></span>`).join('');
   const on = p.enabled && !S.plugins.all_off;
-  const r = catRow(m.id);
-  const update = r && r.update && !r.needs_newer ? getButton(r) : '';
+  const r = plugUpdates().find((x) => x.plugin.id === m.id);
+  const update = r ? getButton(r) : '';
   return `<div class="set-row plug-row"><div class="plug-ic-big">${plugIcon(m, m.icon)}</div><div class="k"><b>${esc(m.name)}</b><span>${esc(whoLine(m.version, m.author, p.ours, p.checked))}</span>${m.description ? `<span>${esc(m.description)}</span>` : ''}
       ${plugCanFold(m)}${plugNotes(p)}${sites ? `<div class="plug-sites"><span>${esc(t('Always allowed:'))}</span>${sites}</div>` : ''}${plugCan(m, 'install') ? `<div class="plug-dl"><span>${esc(tf('Downloads go to {folder}', { folder: plugPrefs(m).folder }))}</span><button type="button" class="btn sm" data-act="plug-dir" data-id="${esc(m.id)}">${esc(t('Change…'))}</button><button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button></div>` : ''}</div>
     <span class="acts">${update}${m.settings && on ? `<button type="button" class="btn sm" data-act="plug-settings" data-id="${esc(m.id)}">${esc(t('Settings'))}</button>` : ''}${m.page && on ? `<button type="button" class="btn sm" data-go="plug:${esc(m.id)}">${esc(t('Open'))}</button>` : ''}
@@ -633,7 +651,7 @@ async function installPlugin() {
   const m = info.manifest;
   const title = info.installed ? tf('Update {name} from {from} to {to}?', { name: m.name, from: info.installed, to: m.version }) : tf('Install {name}?', { name: m.name });
   modal(`${plugHead(m)}<h2>${esc(title)}</h2>${m.author ? `<p class="muted">${esc(tf('by {name}', { name: m.author }))}</p>` : ''}${m.description ? `<p>${esc(m.description)}</p>` : ''}
-    <p><b>${esc(t('It will be able to:'))}</b></p><ul class="plug-perms">${permLines(m).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <p><b>${esc(t('It will be able to:'))}</b></p><ul class="plug-perms">${canLines(m, allowedSites(m.id)).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     <p class="muted">${esc(t('Only install plugins from people you trust.'))}</p>
     <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(info.installed ? t('Update') : t('Install'))}</button></div>`, async (x, close) => {
     if (x.dataset.x !== 'yes') return close();
@@ -658,7 +676,7 @@ function removePlugin(id) {
     close();
     if (x.dataset.x !== 'yes') return;
     try { await invoke('plugin_uninstall', { id }); toast(tf('{name} is uninstalled.', { name: m.name })); } catch (e) { fail(e); }
-    if (S.view === 'plug:' + id) go('home');
+    if (S.view === 'plug:' + id) leavePage('home');
     loadPlugins();
   }, t('Uninstall a plugin'));
 }

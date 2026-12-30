@@ -92,13 +92,9 @@ pub struct File {
     pub url: String,
 }
 
-/// How long one file's whole download may take.
-pub const DOWNLOAD_TIME: Duration = Duration::from_secs(60 * 30);
-
 /// Write one of a mod's files to `to`, from the answer to its address (plugins::store_download,
 /// each redirect checked). `progress` hears (done, total).
-pub async fn download(r: reqwest::Response, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
-    use futures_util::StreamExt;
+pub async fn download(mut r: reqwest::Response, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
     if !file.ok {
         return Err(Error::Msg(file.why.clone()));
     }
@@ -115,9 +111,7 @@ pub async fn download(r: reqwest::Response, file: &File, to: &Path, progress: &(
     let mut out = std::fs::File::create(to)?;
     let mut done = 0u64;
     let mut last = std::time::Instant::now();
-    let mut body = r.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk?;
+    while let Some(chunk) = crate::install::next_piece(&mut r).await? {
         done += chunk.len() as u64;
         if done > 8 << 30 {
             return Err(Error::Msg("That file is too big to install from here.".into()));
@@ -493,9 +487,8 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
 /// Copy a mod's files in the mods folder, under these names. `owned`: what an earlier copy of it put
 /// there.
 fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result<Vec<String>, Error> {
-    if let Some((_, f)) = files.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
-        return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
-    }
+    let names: Vec<String> = files.iter().map(|(_, name)| name.clone()).collect();
+    crate::mods::not_taken(&names, mods, |f| !crate::mods::has(owned, f))?;
     // Copied beside the mods folder first, then moved in: a failure on the way leaves the folder as
     // it was, the older copy's files included, so trying again works.
     let staged = crate::mods::staging_for(mods);

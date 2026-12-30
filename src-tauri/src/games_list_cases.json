@@ -1,0 +1,10 @@
+[
+  {"about":"two good games","list":[{"id":"a","name":"A"},{"id":"b","name":"B","args":["--b"],"console":"n64"}],"kept":["a","b"]},
+  {"about":"a text that is a number","list":[{"id":"a","name":"A"},{"id":"b","name":"B","title_id":415607},{"id":"c","name":"C"}],"kept":["a","c"]},
+  {"about":"a list that is a text","list":[{"id":"a","name":"A"},{"id":"b","name":"B","args":"--b"},{"id":"c","name":"C"}],"kept":["a","c"]},
+  {"about":"a number in a list","list":[{"id":"a","name":"A"},{"id":"b","name":"B","args":[2]},{"id":"c","name":"C"}],"kept":["a","c"]},
+  {"about":"a name that is a number","list":[{"id":"a","name":"A"},{"id":"b","name":1942},{"id":"c","name":"C"}],"kept":["a","c"]},
+  {"about":"null for a text","list":[{"id":"a","name":"A"},{"id":"b","name":"B","console":null},{"id":"c","name":"C"}],"kept":["a","c"]},
+  {"about":"opens of the wrong type, which only leaves opens out","list":[{"id":"a","name":"A"},{"id":"b","name":"B","opens":3}],"kept":["a","b"]},
+  {"about":"one game left, so none","list":[{"id":"a","name":"A"},{"id":"b","name":"B","args":"--b"}],"kept":[]}
+]

@@ -36,7 +36,7 @@ function load(apps, { gameSets = {}, library = {}, ui = {} } = {}) {
   c.index = () => ({ ids });
   const run = (src) => vm.runInContext(src, c);
   for (const name of ['esc', 'originName', 'originsAZ', 'ART_KINDS']) run(line(app, name));
-  run(app.slice(app.indexOf('const CONSOLE_COLORS = '), app.indexOf('const isAI = ')));
+  run(app.slice(app.indexOf('const CONSOLES = '), app.indexOf('\n// A console\'s name')));
   run(fn(app, 'isPackPage'));
   run(fn(app, 'sortLib'));
   run(games);
@@ -106,7 +106,7 @@ test('Big Picture\'s console choices count what the Catalog finds under each', (
     visible: () => top, byGame: () => false, forOS: yes, showOk: yes, runsFits: yes, runsPick: none, tagsOf: () => [], keepEnded: yes,
     byDlConsolesFirst: () => 0, oneEach: (l) => l, sideBySide: (l) => l, turnkeyFirst: (l) => l, asRecomp: (a) => a, recompName: (a) => a.name,
   });
-  vm.runInContext(line(app, 'recompCount'), c);
+  vm.runInContext(line(app, 'recompCount') + '\n' + line(app, 'soonLast'), c);
   vm.runInContext(fn(app, 'discoverList'), c);
   const offered = Object.fromEntries(c.consoleChoices(top).map(([o, n]) => [o.id, n]));
   assert.deepEqual(offered, { ps2: 2, x360: 1, n64: 1, switch: 2, ps4: 1 });
@@ -146,7 +146,7 @@ test('the phone groups a pack under each of its consoles, with their dots before
   const c = load([GDE, SOLO]);
   c.list = [c.byId('gde'), c.byId('solo')];
   c.byDl = () => 0;
-  const at = vm.runInContext(`(() => { ${['conColor', 'conDot', 'conMark'].map((name) => line(phone, name)).join('\n')} ${fn(phone, 'consoles')} return { groups: consoles(list), marks: list.map(conMark) }; })()`, c);
+  const at = vm.runInContext(`(() => { ${['conDot', 'conMark'].map((name) => line(phone, name)).join('\n')} ${fn(phone, 'consoles')} return { groups: consoles(list), marks: list.map(conMark) }; })()`, c);
   assert.deepEqual([...at.groups].map((g) => [g.k, g.list.length]).sort(), [['n64', 1], ['ps2', 1], ['x360', 1]]);
   assert.match(at.marks[0], /^<span class="con-dots"><i class="con-dot" style="--c:#3d7dd8"><\/i><i class="con-dot" style="--c:#5dc21e"><\/i><\/span>$/);
   assert.match(at.marks[1], /--c:#e2453c/);
@@ -220,7 +220,7 @@ test('a list at the window\'s right edge stays inside it', () => {
 test('on the desktop, a pack\'s page has that line above its name', () => {
   const c = load([GDE]);
   Object.assign(c, { wantCounts: none, loadMods: none, loadSetup: none, noEditionYet: () => false, pageWall: none, packFour: none, packWall: () => [], tileThumb: () => 0, pic: none, thumbOf: none });
-  for (const name of ['gameTitle', 'actions', 'soonNote', 'replacedNote', 'betterNote', 'badNote', 'stateNote', 'includesBox', 'gameBody']) c[name] = none;
+  for (const name of ['gameTitle', 'actions', 'soonNote', 'replacedNote', 'versionNote', 'heldNote', 'stateNote', 'includesBox', 'gameBody']) c[name] = none;
   Object.assign(c.S, { mods: {}, setup: {} });
   c.gameTabs = () => [];
   vm.runInContext(fn(app, 'edKick') + fn(app, 'pageGame'), c);

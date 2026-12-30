@@ -227,6 +227,27 @@ test('an expired list has no Update button on Installed', () => {
   assert.doesNotMatch(settings({}, { cat }).draw(), /data-act="plug-update"/);
 });
 
+test('an expired list says no update is out, as there is none to press', () => {
+  const cat = { state: 'expired', plugins: [listed('saves-sync', { installed: '1.0.0', update: true })] };
+  assert.doesNotMatch(settings({}, { cat }).draw(), /plug-dot|is out\./);
+});
+
+// An installed plugin that connects to these sites, two of them allowed already.
+const online = { ...plugin, sites: ['example.com', '*.example.org'], manifest: { ...plugin.manifest, permissions: ['network'], sites: ['example.com', '*.example.org', 'new.example.net'] } };
+
+test('only a site that isn\'t allowed yet is said to ask the first time', () => {
+  const html = settings({}, { installed: [online] }).draw();
+  assert.match(html, /<li>Connect to example\.com, example\.org and its subdomains<\/li><li>Connect to new\.example\.net \(asks you the first time for each\)<\/li>/);
+});
+
+test('a plugin gets a game\'s name as the player sees it, in the Library list too', async () => {
+  const S = { os: 'linux', view: 'home', settings: { ui: {} }, library: { g: { id: 'g', name: 'hopper-recomp' } } };
+  const asked = (cmd) => (cmd === 'plugin_library' ? [{ id: 'g', name: 'hopper-recomp', folder: '/games/g' }] : new Promise(() => {}));
+  const ctx = load(S, { invoke: async (cmd) => asked(cmd), libApp: () => ({ name: 'Hopper' }) });
+  const games = await vm.runInContext("PLUG_CALLS['library.list']({ id: 'saves-sync' })", ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(games)), [{ id: 'g', name: 'Hopper', folder: '/games/g' }]);
+});
+
 test('a pulled version turned off says why and can be turned on anyway', () => {
   const p = Object.assign({}, plugin, { enabled: false, pulled: 'It deletes saves.' });
   const html = settings({}, { installed: [p] }).draw();

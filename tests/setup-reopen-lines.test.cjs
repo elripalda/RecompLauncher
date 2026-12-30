@@ -11,12 +11,12 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').repla
 const app = read('ui/app.js');
 const pick = (re) => app.match(re)[0];
 
-// The real setupModal, jobSteps, suLines and verifyLine, with the window's drawing left out.
+// The real setupModal, jobSteps, setupSteps and verifyLine, with the window's drawing left out.
 function reopen(job) {
   const heard = {};
   const el = { classList: { contains: () => false }, addEventListener: (name, f) => { heard[name] = f; }, set innerHTML(v) {} };
   const c = vm.createContext({
-    S: { setupJobs: { 'poko-game': job }, setup: {}, library: {} },
+    QUIET: new Map(), S: { setupJobs: { 'poko-game': job }, setup: {}, library: {} },
     document: { body: { classList: { contains: () => false }, append() {} }, createElement: () => el },
     parentId: (id) => id.split('--')[0],
     t: (s) => s,
@@ -40,10 +40,10 @@ function reopen(job) {
     pick(/^async function setupModal\(id\) \{[^]*?^}/m),
     pick(/^function setupWindow\(id\) \{[^]*?^}/m),
     pick(/^function setupWaits\([^]*?^}/m),
-    pick(/^function suLines\(\) \{[^]*?^}/m),
+    pick(/^function setupSteps\(w\) \{[^]*?^}/m),
     pick(/^function setupRunOf\([^]*?^}/m),
   ].join('\n');
-  vm.runInContext(`${src}\nthis.SU = SU; this.setupModal = setupModal; this.suLines = suLines;`, c);
+  vm.runInContext(`${src}\nthis.SU = SU; this.setupModal = setupModal; this.setupSteps = setupSteps;`, c);
   return c;
 }
 
@@ -60,7 +60,7 @@ const translating = {
 test('opened again mid-build: Reading your copy names the copy, not the build line', async () => {
   const c = reopen(translating);
   await c.setupModal('poko-game');
-  const { sub } = c.suLines();
+  const { sub } = c.setupSteps(c.SU);
   assert.equal(sub.read, 'Pokopia.nup');
   // The line under the title (su-now) is SU.path: the copy too.
   assert.equal(c.SU.path, 'D:\\Games\\Pokopia.nup');
@@ -69,7 +69,7 @@ test('opened again mid-build: Reading your copy names the copy, not the build li
 test('opened again mid-build: a finished step keeps the last line it said', async () => {
   const c = reopen(translating);
   await c.setupModal('poko-game');
-  const { sub } = c.suLines();
+  const { sub } = c.setupSteps(c.SU);
   assert.equal(sub.verify, 'Files selected.');
   // The running step shows its progress line, and only it.
   assert.equal(sub.extras, translating.text);
@@ -79,29 +79,26 @@ test('opened again mid-build: a finished step keeps the last line it said', asyn
 test('a child game opened again finds its recomp running', async () => {
   const c = reopen(translating);
   await c.setupModal('poko-game--sub');
-  assert.equal(c.suLines().sub.read, 'Pokopia.nup');
+  assert.equal(c.setupSteps(c.SU).sub.read, 'Pokopia.nup');
 });
 
 test('built from what it kept: no copy, and the read step keeps its own line', async () => {
   const c = reopen({ id: 'poko-game', step: 'extras', extras: true, text: 'Building', said: { read: 'What it kept from your copy' } });
   await c.setupModal('poko-game');
   assert.equal(c.SU.path, '');
-  assert.equal(c.suLines().sub.read, 'What it kept from your copy');
+  assert.equal(c.setupSteps(c.SU).sub.read, 'What it kept from your copy');
 });
 
-test('Finish the Update opened again mid-build: the same lines', () => {
-  const upd = read('ui/update-build.js');
-  const c = reopen(translating);
-  Object.assign(c, { CHECK: '', newPrepOpts: () => [], updDraw() {}, $: () => null });
-  const src = [upd.match(/^function updRun\([^]*?^}/m)[0], upd.match(/^async function updateBuildModal\(id\) \{[^]*?^}/m)[0]].join('\n');
-  vm.runInContext(`${src}\nthis.updateBuildModal = updateBuildModal; this.updRun = updRun;`, c);
+test('an update\'s build opened again: the same lines', () => {
+  const c = reopen({ ...translating });
+  Object.assign(c, { CHECK: '', XMARK: '', MINMARK: '', inTV: () => false, byId: () => null, verText: String, gameMediaHtml: () => '', suPump() {} });
+  vm.runInContext(read('ui/update-build.js'), c);
   c.S.setup['poko-game'] = {};
-  return c.updateBuildModal('poko-game').then(() => {
-    const html = c.updRun({}, {});
-    assert.match(html, /<b>Reading your copy<\/b><span>Pokopia\.nup<\/span>/);
-    assert.match(html, /<b>Checking your copy<\/b><span>Files selected\.<\/span>/);
-    assert.equal(html.match(/Translating/g).length, 1);
-  });
+  c.updWindow('poko-game');
+  const html = c.updRun('');
+  assert.match(html, /<b>Reading your copy<\/b><span>Pokopia\.nup<\/span>/);
+  assert.match(html, /<b>Checking your copy<\/b><span>Files selected\.<\/span>/);
+  assert.equal(html.match(/Translating/g).length, 1);
 });
 
 // Try Again after a failure goes back to the steps with what the window has (SU.named), so that has
@@ -118,8 +115,8 @@ function reopenTv(job) {
   const tv = read('ui/tv.js');
   const c = reopen(job);
   Object.assign(c, { TV: {}, tsDraw() {}, sfx() {} });
-  const src = [tv.match(/^ {2}const TS = [^\n]*/m)[0], tv.match(/^ {2}async function tvSetup\(id\) \{[^]*?^ {2}}/m)[0], tv.match(/^ {2}function tsLines\(\) \{[^]*?^ {2}}/m)[0]].join('\n');
-  vm.runInContext(`${src}\nthis.TS = TS; this.tvSetup = tvSetup; this.tsLines = tsLines;`, c);
+  const src = [tv.match(/^ {2}const TS = [^\n]*/m)[0], tv.match(/^ {2}async function tvSetup\(id\) \{[^]*?^ {2}}/m)[0]].join('\n');
+  vm.runInContext(`${src}\nthis.TS = TS; this.tvSetup = tvSetup;`, c);
   return c;
 }
 
@@ -141,19 +138,19 @@ test('Big Picture opened again mid-build: the copy and the finished steps, the s
 test('opened again while it waits for another build: its first step says it waits', async () => {
   const c = reopen({ id: 'poko-game', step: 'queued', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
   await c.setupModal('poko-game');
-  assert.equal(c.suLines().sub.read, 'Waiting for the build before it');
+  assert.equal(c.setupSteps(c.SU).sub.read, 'Waiting for the build before it');
 });
 
 test('its turn came: the first step names the copy again', async () => {
   const c = reopen({ id: 'poko-game', step: 'read', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
   await c.setupModal('poko-game');
-  assert.equal(c.suLines().sub.read, 'Pokopia.nup');
+  assert.equal(c.setupSteps(c.SU).sub.read, 'Pokopia.nup');
 });
 
 test('a game of several opened again while its recomp waits for another build says it waits', async () => {
   const c = reopen({ id: 'poko-game', step: 'queued', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
   await c.setupModal('poko-game--sub');
-  assert.equal(c.suLines().sub.read, 'Waiting for the build before it');
+  assert.equal(c.setupSteps(c.SU).sub.read, 'Waiting for the build before it');
 });
 
 // It fails, and Try Again goes back to the steps in that same window: their buttons work there too.
@@ -183,7 +180,7 @@ for (const { what, job, inputs = [], was, steps } of builds) {
     c.S.setup['poko-game'] = { inputs };
     c.SU.kept = was;
     await c.setupModal('poko-game');
-    assert.equal(c.suLines().order.join(), steps);
+    assert.equal(c.setupSteps(c.SU).order.join(), steps);
   });
 
   test(`Big Picture opened again on ${what}: its own steps`, async () => {
@@ -191,7 +188,7 @@ for (const { what, job, inputs = [], was, steps } of builds) {
     c.S.setup['poko-game'] = { inputs };
     c.TS.kept = was;
     await c.tvSetup('poko-game');
-    assert.equal(c.tsLines().order.join(), steps);
+    assert.equal(c.setupSteps(c.TS).order.join(), steps);
   });
 }
 
@@ -203,7 +200,7 @@ for (const known of [undefined, 'loading']) {
     for (const c of [desktop, tv]) c.S.setup['poko-game'] = known;
     await desktop.setupModal('poko-game');
     await tv.tvSetup('poko-game');
-    assert.equal(desktop.suLines().order.join(), 'read,verify,extras,setup');
-    assert.equal(tv.tsLines().order.join(), 'read,verify,extras,setup');
+    assert.equal(desktop.setupSteps(desktop.SU).order.join(), 'read,verify,extras,setup');
+    assert.equal(tv.setupSteps(tv.TS).order.join(), 'read,verify,extras,setup');
   });
 }

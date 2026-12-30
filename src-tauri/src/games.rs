@@ -45,6 +45,9 @@ pub struct Game {
     /// What Play opens for this game, as `start.opens`. Only from the developer's file.
     #[serde(default, deserialize_with = "crate::profile::opens_lenient", skip_serializing_if = "Option::is_none")]
     pub opens: Option<crate::profile::Opens>,
+    /// A game the player added (player_games.rs): their file, {game} in its args. Never read from a list.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub file: Option<std::path::PathBuf>,
     /// Art from the catalog (never the developer's file): falls back to the recomp's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -214,9 +217,15 @@ pub fn one_game(all: &[Game]) -> Option<&str> {
     (all.len() > 1 && all.iter().all(|g| lead(g) == first)).then_some(first)
 }
 
-/// Whether a list is a pack: different games, not one game's editions.
+/// Whether a list has games the player added.
+pub fn has_players(all: &[Game]) -> bool {
+    all.iter().any(|g| g.file.is_some())
+}
+
+/// Whether a list is a pack: different games, not one game's editions. One game the player added is
+/// enough: the program it's played in is not that game.
 pub fn is_pack(all: &[Game]) -> bool {
-    all.len() > 1 && one_game(all).is_none()
+    has_players(all) || (all.len() > 1 && one_game(all).is_none())
 }
 
 /// Whether a game is one of several editions (its group has more than one entry).
@@ -319,6 +328,9 @@ pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
     if !game.saves.is_empty() {
         p.saves = game.saves.clone();
     }
+    if game.file.is_some() {
+        p.set_game_id(&game.id);
+    }
 }
 
 /// What a game adds to the command line: its own options after the recomp's (its `start.args`
@@ -329,6 +341,25 @@ pub fn add_args(args: &mut Vec<String>, game: &Game, install: &std::path::Path, 
     let _w = crate::profile::WineFill::new(wine);
     let filled: Vec<String> = game.args.iter().map(|a| crate::profile::fill(a, install, copy)).collect();
     args.extend(crate::inputs::arguments(&filled, paths, wine));
+}
+
+/// How many sessions are kept, the newest ones, so the Library's file doesn't grow with every start.
+const SESSIONS_KEPT: usize = 500;
+
+/// Adds one session to a play time: a recomp's own (`Installed`) or one of its games' (`Played`).
+/// Under 10 seconds the time counts, but it isn't kept as a session.
+pub fn add_session(played_secs: &mut u64, last_played: &mut u64, sessions: &mut Vec<[u64; 2]>, started: u64, secs: u64, now: u64) {
+    *played_secs += secs;
+    *last_played = now;
+    if secs >= 10 {
+        sessions.push([started, secs]);
+        keep_newest(sessions);
+    }
+}
+
+fn keep_newest(sessions: &mut Vec<[u64; 2]>) {
+    let too_many = sessions.len().saturating_sub(SESSIONS_KEPT);
+    sessions.drain(..too_many);
 }
 
 /// Play time and the last session of one game in a recomp, kept on its install.
@@ -350,15 +381,7 @@ pub struct Played {
 
 impl Played {
     pub fn add(&mut self, started: u64, secs: u64, now: u64) {
-        self.played_secs += secs;
-        self.last_played = now;
-        if secs >= 10 {
-            self.sessions.push([started, secs]);
-            let n = self.sessions.len();
-            if n > 500 {
-                self.sessions.drain(..n - 500);
-            }
-        }
+        add_session(&mut self.played_secs, &mut self.last_played, &mut self.sessions, started, secs, now);
     }
 
     /// Time played kept from elsewhere (an uninstalled copy, an old id) added to this: both
@@ -369,10 +392,7 @@ impl Played {
         self.sessions.extend(other.sessions);
         self.sessions.sort_unstable();
         self.sessions.dedup();
-        let n = self.sessions.len();
-        if n > 500 {
-            self.sessions.drain(..n - 500);
-        }
+        keep_newest(&mut self.sessions);
     }
 }
 
@@ -387,6 +407,16 @@ mod tests {
             { "id": "gow2", "name": "Gears of War 2", "args": ["--game=gow2"], "title_id": "4D53082D", "inputs": ["disc2"] },
             { "id": "gow3", "name": "Gears of War 3", "args": ["--game=gow3"], "title_id": "4D530906", "inputs": ["disc3"] }
         ])
+    }
+
+    /// The window reads a list the same way (ui/games.js gameList, tests/games.test.cjs).
+    #[test]
+    fn a_games_list_is_read_as_the_window_reads_it() {
+        let cases: Value = serde_json::from_str(include_str!("games_list_cases.json")).unwrap();
+        for c in cases.as_array().unwrap() {
+            let kept: Vec<String> = parse(&c["list"]).into_iter().map(|g| g.id).collect();
+            assert_eq!(json!(kept), c["kept"], "{}", c["about"]);
+        }
     }
 
     #[test]
@@ -713,6 +743,40 @@ mod tests {
         assert_eq!(p.played_secs, 65);
         assert_eq!(p.last_played, 260);
         assert_eq!(p.sessions, vec![[200, 60]]);
+    }
+
+    #[test]
+    fn a_session_is_kept_from_ten_seconds_on() {
+        let mut p = Played::default();
+        p.add(100, 9, 109);
+        assert!(p.sessions.is_empty());
+        p.add(200, 10, 210);
+        assert_eq!(p.sessions, vec![[200, 10]]);
+    }
+
+    /// `n` sessions of a minute each, one every hundred seconds.
+    fn played_times(n: u64) -> Played {
+        let mut p = Played::default();
+        for i in 1..=n {
+            p.add(i * 100, 60, i * 100 + 60);
+        }
+        p
+    }
+
+    #[test]
+    fn one_session_too_many_drops_the_oldest() {
+        let full = played_times(500);
+        assert_eq!((full.sessions.len(), full.sessions[0]), (500, [100, 60]));
+        let p = played_times(501);
+        assert_eq!((p.sessions.len(), p.sessions[0], p.sessions[499]), (500, [200, 60], [50100, 60]));
+        assert_eq!(p.played_secs, 501 * 60, "the dropped session's time still counts");
+    }
+
+    #[test]
+    fn time_kept_from_an_uninstall_keeps_to_the_same_limit() {
+        let mut p = played_times(500);
+        p.absorb(Played { sessions: vec![[50, 20]], ..Default::default() });
+        assert_eq!((p.sessions.len(), p.sessions[0]), (500, [100, 60]));
     }
 
     /// A Switch copy and a PS4 copy of one game, as its developer lists them.

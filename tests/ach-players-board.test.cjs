@@ -113,3 +113,28 @@ test('nothing a player wrote, or a colour that isn\'t one, reaches the page as i
   assert.ok(!body.includes('url(x)') && !body.includes('url(y)') && !body.includes('evil.example'));
   assert.match(body, /--c:#C9D3DF/);
 });
+
+// loadPlaces with these answers from the core, one after the other (null: they didn't come).
+function placesPage(answers) {
+  const src = ach.match(/^ {2}async function loadPlaces\(\) \{[\s\S]*?^ {2}\}$/m)[0];
+  const A = {}, seen = { asked: 0, drawn: 0 };
+  const invoke = async () => { seen.asked += 1; const got = answers.shift(); if (got instanceof Error) throw got; return got; };
+  const loadPlaces = new Function('A', 'invoke', 'redraw', 'pAsking', `${src}\nreturn loadPlaces;`)(A, invoke, () => { seen.drawn += 1; }, new Set());
+  return { A, seen, loadPlaces };
+}
+
+for (const [what, answer] of [['didn\'t come', null], ['failed', new Error('offline')]]) {
+  test(`places that ${what} are asked for again at the next look, not drawn as none`, async () => {
+    const p = placesPage([answer, PLACES]);
+    await p.loadPlaces();
+    assert.deepEqual([p.A.places, p.seen.drawn], [undefined, 0]);
+    await p.loadPlaces();
+    assert.deepEqual([p.A.places, p.seen.drawn], [PLACES, 1]);
+  });
+}
+
+test('two looks at once ask for the places once', async () => {
+  const p = placesPage([PLACES]);
+  await Promise.all([p.loadPlaces(), p.loadPlaces()]);
+  assert.equal(p.seen.asked, 1);
+});

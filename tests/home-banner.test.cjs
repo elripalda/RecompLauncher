@@ -40,7 +40,7 @@ test('Home opens with the featured banner by default', () => {
   assert.match(home({}), /^<divclass="pagehome">\[banner\]\[played\]/);
 });
 
-test('Home starts at Jump back in when the banner is turned off', () => {
+test('Home starts at Continue Playing when the banner is turned off', () => {
   assert.match(home({ hide_hero: true }), /^<divclass="pagehome">\[played\]/);
 });
 

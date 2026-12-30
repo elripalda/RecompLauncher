@@ -142,7 +142,8 @@ pub struct Installed {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub setup_inputs: BTreeMap<String, PathBuf>,
     /// The disc image a picked file was unpacked from (`extract`), by input id: the game reads the
-    /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image.
+    /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image. Kept once the image
+    /// is gone: it says the folder is the launcher's work, which goes with the game.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unpacked_from: BTreeMap<String, PathBuf>,
     /// The inputs whose picked files Free Up Space moved to the trash (their picks are forgotten):
@@ -187,6 +188,9 @@ pub struct Installed {
     /// first entry. One at a time; picked on Easy Setup's first page or with Change Edition.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub editions: BTreeMap<String, String>,
+    /// The games the player added to a program that plays their own files (player_games.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_games: Vec<crate::player_games::PlayerGame>,
     /// The player's own launch options, added after everything else.
     #[serde(default)]
     pub args: String,
@@ -331,6 +335,7 @@ impl Installed {
             sessions: self.sessions.clone(),
             games: self.games.clone(),
             editions: self.editions.clone(),
+            player_games: self.player_games.clone(),
             mode: self.mode,
             picks: self.picks.clone(),
             screen_fit: self.screen_fit.clone(),
@@ -947,9 +952,10 @@ impl Library {
     /// A game out of the Library: keep its pictures and play history.
     pub fn forget(&mut self, id: &str) -> Option<Installed> {
         let g = self.installed.remove(id)?;
-        // Installed again, its mods and its builds go by Settings again.
-        drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
-        drop_from_list(&mut self.settings.ui, "rebuild_after_update_skip", id);
+        // Installed again, it goes by Settings again.
+        for list in OFF_FOR_ONE_GAME {
+            drop_from_list(&mut self.settings.ui, list, id);
+        }
         drop_switches(&mut self.settings.ui, id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
@@ -981,6 +987,10 @@ fn drop_switches(ui: &mut Value, id: &str) {
     all.retain(|new, old| new != id && old.as_str() != Some(id));
 }
 
+/// The window's lists of games the player turned one thing off for while Settings has it on for
+/// every game: updates by themselves, mod updates by themselves, and builds after an update.
+const OFF_FOR_ONE_GAME: [&str; 3] = ["auto_update_skip", "mods_auto_skip", "rebuild_after_update_skip"];
+
 /// Take `id` off the window's list `ui[list]`, when it's there.
 fn drop_from_list(ui: &mut Value, list: &str, id: &str) {
     let Some(a) = ui.get_mut(list).and_then(Value::as_array_mut) else { return };
@@ -992,7 +1002,7 @@ impl Settings {
     pub fn all_libraries(&self) -> Vec<PathBuf> {
         let mut out = vec![self.library_dir.clone()];
         for d in &self.library_dirs {
-            if !out.contains(d) {
+            if !out.iter().any(|known| same_path(known, d)) {
                 out.push(d.clone());
             }
         }
@@ -1000,10 +1010,14 @@ impl Settings {
     }
 }
 
-/// The same folder, however it's written: letter case and a trailing slash don't matter.
+/// The same folder, however it's written: a trailing slash doesn't matter, nor does letter case but
+/// on Linux, where Recomps and recomps are two folders. A backslash stands between folders on Windows
+/// only; elsewhere it's a letter of a name.
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    let n = |x: &Path| x.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase();
-    n(a) == n(b)
+    let sep = |s: &str| if cfg!(windows) { s.replace('\\', "/") } else { s.to_string() };
+    let n = |x: &Path| sep(&x.to_string_lossy()).trim_end_matches('/').to_string();
+    let (a, b) = (n(a), n(b));
+    a == b || (!cfg!(target_os = "linux") && a.to_lowercase() == b.to_lowercase())
 }
 
 /// The player's library folders (Settings → Library), kept here so every place that decides where a
@@ -1012,6 +1026,10 @@ static LIBRARIES: std::sync::RwLock<Vec<PathBuf>> = std::sync::RwLock::new(Vec::
 
 pub fn set_libraries(libs: Vec<PathBuf>) {
     *LIBRARIES.write().unwrap() = libs;
+}
+
+pub fn libraries() -> Vec<PathBuf> {
+    LIBRARIES.read().unwrap().clone()
 }
 
 /// Tests add their own library: each one's is a folder of its own, so they never clash.
@@ -1312,6 +1330,24 @@ pub fn folder_name(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_backslash_stands_between_folders_on_windows_only() {
+        assert_eq!(super::same_path("/games/a\\b".as_ref(), "/games/a/b".as_ref()), cfg!(windows));
+    }
+
+    #[test]
+    fn a_library_written_twice_is_listed_once_where_letter_case_doesnt_count() {
+        let s = super::Settings { library_dir: "/Games/Recomps".into(), library_dirs: vec!["/games/recomps/".into()], ..Default::default() };
+        let folders = if cfg!(target_os = "linux") { 2 } else { 1 };
+        assert_eq!(s.all_libraries().len(), folders);
+    }
+
+    #[test]
+    fn a_library_with_a_slash_at_its_end_is_listed_once() {
+        let s = super::Settings { library_dir: "/games".into(), library_dirs: vec!["/games/".into()], ..Default::default() };
+        assert_eq!(s.all_libraries().len(), 1);
+    }
+
+    #[test]
     fn a_game_saved_with_fields_since_removed_still_loads() {
         // boot_hash (the old boot profile's start fingerprint) and one_road (the one-time move), as
         // launchers before their removal wrote them: the game stays, the rest of it as saved.
@@ -1588,6 +1624,15 @@ mod tests {
         l.put("x", Installed { id: "x".into(), ..Default::default() });
         assert_eq!(l.installed["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
         assert!(l.arts.is_empty());
+    }
+
+    #[test]
+    fn an_uninstalled_game_leaves_the_list_of_games_whose_updates_wait() {
+        let mut l = Library::default();
+        l.settings.ui = serde_json::json!({ "auto_update_skip": ["x", "y"] });
+        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
+        l.forget("x");
+        assert_eq!(l.settings.ui["auto_update_skip"], serde_json::json!(["y"]));
     }
 
     #[test]
@@ -2183,6 +2228,13 @@ mod tests {
         assert!(!inside(Path::new("/g/tst"), Path::new("/g/tst")));
         assert!(!inside(Path::new("/g/tst/../x.iso"), Path::new("/g/tst")));
         assert!(!inside(Path::new("/g/tst2/a.iso"), Path::new("/g/tst")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn inside_a_folder_typed_with_forward_slashes() {
+        assert!(inside(Path::new("C:\\Games\\Hopper\\hopper.exe"), Path::new("C:/games")));
+        assert!(!inside(Path::new("C:\\Games2\\hopper.exe"), Path::new("C:/Games")));
     }
 
     #[test]
