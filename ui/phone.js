@@ -1061,7 +1061,7 @@
         ${playBox(a)}
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
-        ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(x)}</span></span>`).join('')}</div></div>` : ''}
+        ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(tagWord(x, a))}</span></span>`).join('')}</div></div>` : ''}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
         ${pageRows(a)}
         ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v, html]) => `<div><span>${esc(k)}</span><b>${html || esc(v)}</b></div>`).join('')}${safetyFact(a)}</div>` : ''}
@@ -3617,7 +3617,7 @@
     const id = esc(a.id), more = moreLike(a, 12), tags = tagsOf(a);
     const g = verGroup(a);
     const vers = g ? pageRow('layers', tn(g.list.length, '1 version', '{n} versions'), pickWhy(g) || g.name, `data-act="vers" data-id="${id}" data-key="vers:${id}"`) : '';
-    const right = `${vers}${pageRows(a)}${bpAchGame(a)}${tags.length ? `<div class="ph-chips ph-bpchips" data-key="tags">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}`;
+    const right = `${vers}${pageRows(a)}${bpAchGame(a)}${tags.length ? `<div class="ph-chips ph-bpchips" data-key="tags">${tags.map((x) => `<span class="ph-chip">${esc(tagWord(x, a))}</span>`).join('')}</div>` : ''}`;
     return `<div class="ph-bpscroll game" data-key="gp:${id}">
       <section class="ph-bpgtop" data-key="gtop">${bpInfo(a, true)}${bpSide(a)}</section>
       <div class="ph-bpgbody" data-key="gbody"><div class="ph-col" data-key="gl">${gameAbout(a, true)}<div class="ph-revbox" data-rev="${id}">${revSection(a)}</div></div><div class="ph-col" data-key="gr">${right}</div></div>

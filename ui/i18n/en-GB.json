@@ -432,5 +432,8 @@
  "Caps": "Caps",
  "Move Left": "Move Left",
  "Move Right": "Move Right",
- "Nothing to paste.": "Nothing to paste."
+ "Nothing to paste.": "Nothing to paste.",
+ "Mods in the Game": "Mods in the Game",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher can install mods for this game. Press to see all recomps with Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods."
 }

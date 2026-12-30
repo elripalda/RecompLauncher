@@ -4472,5 +4472,8 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tiếp tục chạy trong khay hệ thống",
  "{name} is still setting up.": "{name} vẫn đang được thiết lập.",
  "{name} is still setting up ({pct}%).": "{name} vẫn đang được thiết lập ({pct}%).",
- "{name} is waiting to be set up.": "{name} đang chờ được thiết lập."
+ "{name} is waiting to be set up.": "{name} đang chờ được thiết lập.",
+ "Mods in the Game": "Mod trong game",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher có thể cài mod cho game này. Nhấn để xem mọi recomp có Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Bạn thêm mod trong game hoặc thư mục của game, không phải trong RecompLauncher. Nhấn để xem mọi recomp có Mods."
 }

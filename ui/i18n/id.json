@@ -4472,5 +4472,8 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
  "{name} is still setting up.": "{name} masih disiapkan.",
  "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
- "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan.",
+ "Mods in the Game": "Mod di dalam game",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher bisa memasang mod untuk game ini. Tekan untuk melihat semua recomp dengan Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Mod ditambahkan di dalam game atau foldernya, bukan di RecompLauncher. Tekan untuk melihat semua recomp dengan Mods."
 }

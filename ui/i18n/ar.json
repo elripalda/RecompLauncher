@@ -4472,5 +4472,8 @@
  "RecompLauncher keeps going in the tray": "يواصل RecompLauncher العمل في علبة النظام",
  "{name} is still setting up.": "لا يزال إعداد {name} جاريًا.",
  "{name} is still setting up ({pct}%).": "لا يزال إعداد {name} جاريًا ({pct}%).",
- "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد."
+ "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد.",
+ "Mods in the Game": "تعديلات داخل اللعبة",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "يمكن لـ RecompLauncher تثبيت التعديلات لهذه اللعبة. اضغط لعرض كل الألعاب المعاد تجميعها التي تحمل Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "تضيف التعديلات داخل اللعبة أو في مجلدها، لا من RecompLauncher. اضغط لعرض كل الألعاب المعاد تجميعها التي تحمل Mods."
 }

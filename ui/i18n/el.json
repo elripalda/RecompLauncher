@@ -4225,5 +4225,8 @@
  "RecompLauncher keeps going in the tray": "Το RecompLauncher συνεχίζει στην περιοχή ειδοποιήσεων",
  "{name} is still setting up.": "Το {name} ρυθμίζεται ακόμα.",
  "{name} is still setting up ({pct}%).": "Το {name} ρυθμίζεται ακόμα ({pct}%).",
- "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί."
+ "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί.",
+ "Mods in the Game": "Mods μέσα στο παιχνίδι",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "Το RecompLauncher μπορεί να εγκαταστήσει mods για αυτό το παιχνίδι. Πατήστε για να δείτε όλα τα recomp με Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Τα mods τα προσθέτετε μέσα στο παιχνίδι ή στον φάκελό του, όχι στο RecompLauncher. Πατήστε για να δείτε όλα τα recomp με Mods."
 }

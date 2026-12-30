@@ -4472,5 +4472,8 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher läuft im Infobereich weiter",
  "{name} is still setting up.": "{name} wird noch eingerichtet.",
  "{name} is still setting up ({pct}%).": "{name} wird noch eingerichtet ({pct} %).",
- "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung."
+ "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung.",
+ "Mods in the Game": "Mods im Spiel",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher kann für dieses Spiel Mods installieren. Drücken, um alle Recomps mit Mods zu sehen.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Mods fügst du im Spiel oder in seinem Ordner hinzu, nicht in RecompLauncher. Drücken, um alle Recomps mit Mods zu sehen."
 }
