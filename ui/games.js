@@ -562,7 +562,7 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
+const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
 // The ones of them that are sent the game's id as `game`.
 const NAMED_GAME = new Set(['ach_report', 'ach_game_web', 'ach_board']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_cloud_delete_older', 'saves_open', 'saves_open_backups']);

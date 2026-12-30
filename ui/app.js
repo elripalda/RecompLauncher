@@ -12331,7 +12331,7 @@ function gameInfoModal({ link, info, id }) {
 const TS_FIX = {
   locate: [N_('Find Its Folder'), (id) => missingModal(id)],
   dllaside: [N_('Move Them Aside'), async (id) => { const moved = await invoke('dll_aside', { id }); toast(moved.length ? tf('Moved aside: {files}. Press Play to try it.', { files: moved.join(', ') }) : t('Nothing needed moving.')); }],
-  setup: [N_('Set Up Your Game Copy'), (id) => { forgetSetup(id); return setupModal(id); }],
+  setup: [N_('Easy Setup'), (id) => { forgetSetup(id); return setupModal(id); }],
   quiet: [N_('Turn It Back On'), async (id) => { const q = Object.assign({}, (S.settings.ui || {}).quiet_exits || {}); delete q[id]; await saveUi({ quiet_exits: q }, true); toast(t('The crash window shows for it again.')); }],
   setexe: [N_('Set Game Executable…'), (id) => actOn(id, 'setexe')],
   reinstall: [N_('Reinstall'), (id) => actOn(id, 'versions')],
@@ -12351,6 +12351,7 @@ const TS_TEXT = [
   N_('It hasn\'t been built from your copy yet'),
   N_('Press Play and pick your copy. The launcher builds the game from it before it starts.'),
   N_('The game built from your copy isn\'t there anymore'),
+  N_('It\'s built again from your copy.'),
   N_('It starts the way you set it up, not the launcher\'s way.'),
   N_('Your game files aren\'t where you pointed it anymore.'),
   N_('It needs files that aren\'t on this PC'),

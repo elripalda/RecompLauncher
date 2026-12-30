@@ -3161,6 +3161,7 @@
  "This game's launch options can't be read. Change them on its Manage tab.": "Опциите за стартиране на играта не могат да се прочетат. Промени ги в раздела „Управление“.",
  "This game's recomplauncher.json has a problem, so the launcher can't use it and sets nothing up from it. It still installs and plays; set it up the way its project explains.": "Има проблем с recomplauncher.json на играта и стартерът не може да приложи настройките от него. Все пак можеш да я инсталираш и играеш. Следвай указанията за настройка на проекта.",
  "This game's setup changed since you built it. Pick your copy and it's built again.": "Настройката на играта е променена след компилирането. Избери копието си за повторно компилиране.",
+ "It's built again from your copy.": "Компилирана е отново от твоето копие.",
  "This game's setup step is a Windows program, and it needs Proton to run on Linux. Settings → General → GE-Proton installs it in one press, then set the game up again.": "Програмата за настройка е за Windows и изисква Proton под Linux. Инсталирай го от „Настройки“ → „Общи“ → GE-Proton с едно натискане и настрой играта отново.",
  "This goes with your review": "Изпраща се с отзива ти",
  "This is Disc {disc}. This box needs Disc {box}.": "Това е диск {disc}. Тук се очаква диск {box}.",
