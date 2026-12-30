@@ -2005,7 +2005,7 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     let libs = st.lib.lock().unwrap().settings.all_libraries();
     let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return Ok(json!({})) };
     // Still open outside the launcher (or still closing): Windows won't let its files go.
-    if delete_files && g.exe.as_ref().map(|e| already_open(&if e.is_absolute() { e.clone() } else { g.path.join(e) })).unwrap_or(false) {
+    if delete_files && started_exe(st, &id, &g).is_some_and(|e| already_open(&e)) {
         return Err(Error::Msg(format!("{} is still open. Close it, then uninstall it.", g.name)));
     }
     // A local build's folder is the developer's: it only leaves the Library. Unless the launcher
@@ -3821,19 +3821,48 @@ async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
     Ok(steam_sync::refresh_art(&st).await)
 }
 
-/// Add the game to Steam. If Steam is open and `restart` is false, nothing changes and the answer
-/// is "steam_running", so the window can ask first; with `restart`, Steam is closed, the game
-/// added, and Steam started again.
+/// Add the game to Steam. An open Steam adds it itself where it can (steam_sync::add_while_open),
+/// and the answer is "added_open": its pictures wait for Steam's next start.
+/// Where it can't and `restart` is false, nothing changes and the answer is "steam_running", so the
+/// window can ask first; with `restart`, Steam is closed, the game added, and Steam started again.
 #[tauri::command]
 async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<String> {
     let steam = shortcuts::steam_dir().ok_or_else(|| Error::Msg("Steam isn't installed on this PC.".into()))?;
     game_in_steam(&st, &steam, &id, restart).await
 }
 
+/// Add to Steam's answer when the open Steam has the game now. None: it takes a closed Steam. Whether an
+/// open one can is found out before anything is loaded, so the question about the restart comes at once.
+async fn added_by_open_steam(st: &App, busy: &steam_sync::Busy, steam: &Path, id: &str, g: &Installed) -> Option<String> {
+    if !shortcuts::open_steam_adds(steam) {
+        return None;
+    }
+    let name = shown_name(st, id, g).await;
+    let want = steam_sync::want_for(&st.dir, id, &name);
+    match steam_sync::add_while_open(busy, steam, &st.dir, &want, steam_art(st, id, g)).await {
+        Ok(steam_sync::WhileOpen::Add) => {
+            trail::note(format!("Add to Steam ({id}): added by Steam itself"));
+            Some("added_open".into())
+        }
+        Ok(steam_sync::WhileOpen::There) => Some("added:1".into()),
+        Ok(steam_sync::WhileOpen::Close) => None,
+        Err(e) => {
+            trail::note(format!("Add to Steam ({id}), with Steam open: {e}"));
+            None
+        }
+    }
+}
+
 async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<String> {
     let g = installed_or_game(st, id)?;
     // Its turn before looking whether Steam is open, as for the launcher itself (launcher_in_steam).
     let busy = steam_sync::Busy::wait().await?;
+    // Not after a yes to the restart: an open Steam had its chance before that question.
+    if !restart && shortcuts::steam_running() {
+        if let Some(answer) = added_by_open_steam(st, &busy, steam, id, &g).await {
+            return Ok(answer);
+        }
+    }
     let was_running = shortcuts::steam_running();
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
@@ -5213,8 +5242,8 @@ fn start_game_with_monitor_context(
         // From the game closing to its save copied, the status above Play says so, not an "Up to
         // date" the session may have made untrue. Said before the window hears the game stopped.
         let after_steps: Vec<_> = if secs >= 5 { save_ids.iter().map(|s| cloud::after_play_step(&app2, s)).collect() } else { vec![] };
-        // A game that closes with the same code every time it's quit normally (its profile or the
-        // catalog says which): that's a normal close, not a crash. A wrapper's code is its own.
+        // A code that means it was quit normally becomes 0 for everything below: the window, the
+        // usage numbers and the look's way in. A wrapper's code is its own.
         let code = code.map(|c| if !wrapper_failed && quit_code(prof.as_ref(), c) { 0 } else { c });
         // A wrapper that failed never ran the game, so it says nothing about the look's way in.
         if let Some(route) = look_route.filter(|_| !wrapper_failed) {
@@ -8285,9 +8314,16 @@ fn read_screen(app: &AppHandle) {
     }
 }
 
-/// Whether a code is how this game closes when it's quit normally: "ok" for it in the profile's
-/// exit_codes.
+/// Windows' code for a program whose console window was closed (STATUS_CONTROL_C_EXIT), which is
+/// how some games are quit.
+const CONSOLE_CLOSED: u32 = 0xC000_013A;
+
+/// Whether a code is how this game closes when it's quit normally: its console window was closed,
+/// or "ok" for the code in the profile's exit_codes.
 fn quit_code(prof: Option<&profile::Profile>, c: i32) -> bool {
+    if c as u32 == CONSOLE_CLOSED {
+        return true;
+    }
     let key = (c as u32).to_string();
     prof.and_then(|p| p.exit_codes.get(&key).or_else(|| p.exit_codes.get(&c.to_string()))).map(|s| s.trim().eq_ignore_ascii_case("ok")).unwrap_or(false)
 }
@@ -9185,38 +9221,18 @@ fn watch_outside(app: AppHandle) {
                 }
                 continue;
             }
-            let games: Vec<(String, String, PathBuf)> = {
-                let l = st.lib.lock().unwrap();
-                l.installed
-                    .values()
-                    .filter_map(|g| {
-                        let exe = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) })?;
-                        let name = exe.file_name()?.to_string_lossy().to_lowercase();
-                        let common = ["launcher.exe", "game.exe", "start.exe", "main.exe", "setup.exe", "play.exe", "run.exe"].contains(&name.as_str());
-                        (name.ends_with(".exe") && !common).then(|| (g.id.clone(), name, exe.parent().map(Path::to_path_buf).unwrap_or_else(|| g.path.clone())))
-                    })
-                    .collect()
-            };
-            if games.is_empty() {
-                continue;
-            }
-            let procs = win::processes();
-            let found = games.iter().find(|(_, name, dir)| {
-                procs.iter().any(|(pid, n)| n.to_lowercase() == *name && win::process_file(*pid).map(|f| f.starts_with(dir)).unwrap_or(false))
-            });
-            match (found, &shown) {
-                (Some((id, _, _)), Some(s)) if s == id => {}
-                (Some((id, name, _)), _) => {
-                    let installed = st.lib.lock().unwrap().installed.get(id).cloned();
-                    if installed.as_ref().is_some_and(|g| shows_own_discord(&st, id, g, Path::new(name))) {
+            let open: Vec<PathBuf> = win::processes().into_iter().filter_map(|(pid, _)| program_file(pid)).collect();
+            match (open_game(&st, &open), &shown) {
+                (Some((g, _)), Some(s)) if *s == g.id => {}
+                (Some((g, exe)), _) => {
+                    if shows_own_discord(&st, &g.id, &g, &exe) {
                         discord::send(discord::Msg::OwnPresence);
                     } else {
-                        let (app_id, game, cover) = discord_info(&st, id);
-                        let recomp = installed.map(|g| g.name).unwrap_or_default();
-                        discord::send(discord::Msg::Playing { app_id, game, recomp, cover, start: now() });
+                        let (app_id, game, cover) = discord_info(&st, &g.id);
+                        discord::send(discord::Msg::Playing { app_id, game, recomp: g.name, cover, start: now() });
                     }
-                    trail::note(format!("Discord: {id} started outside the launcher"));
-                    shown = Some(id.clone());
+                    trail::note(format!("Discord: {} started outside the launcher", g.id));
+                    shown = Some(g.id);
                 }
                 (None, Some(_)) => {
                     discord::send(discord::Msg::Clear);
@@ -9226,6 +9242,23 @@ fn watch_outside(app: AppHandle) {
             }
         }
     });
+}
+
+/// The installed game that one of these running programs is, and that program.
+#[cfg(any(windows, test))]
+fn open_game(st: &App, open: &[PathBuf]) -> Option<(Installed, PathBuf)> {
+    let games: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
+    // Only a game with something running from its folder, or its picked program's, has its setup
+    // file read: this is asked every 20 seconds.
+    let near = |g: &Installed| {
+        let picked_dir = g.exe.as_deref().filter(|e| e.is_absolute()).and_then(Path::parent);
+        open.iter().any(|f| library::inside(f, &g.path) || picked_dir.is_some_and(|d| library::inside(f, d)))
+    };
+    games.into_iter().filter(near).find_map(|g| {
+        let exe = started_exe(st, &g.id, &g)?;
+        let real = still_playing::real_file(&exe);
+        open.iter().any(|f| still_playing::real_file(f) == real).then_some((g, exe))
+    })
 }
 
 /// Whether the game shows its own Discord status (its file's `handles_discord_presence`), with Easy
@@ -10395,23 +10428,10 @@ fn has_linux_program(dir: &Path, depth: u32) -> bool {
     false
 }
 
-/// Is a program with this file name running now? (Windows; elsewhere it's never asked.)
+/// Whether this program is running now, by its file: another game's program can have the same name.
+/// Never on a Mac, where running programs aren't listed.
 fn already_open(exe: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        let Some(name) = exe.file_name().map(|n| n.to_string_lossy().to_string()) else { return false };
-        // Names too common to be sure it's this game.
-        let low = name.to_lowercase();
-        if !low.ends_with(".exe") || ["launcher.exe", "game.exe", "start.exe", "main.exe", "setup.exe", "play.exe", "run.exe"].contains(&low.as_str()) {
-            return false;
-        }
-        win::is_running(&name)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = exe;
-        false
-    }
+    !programs_of(&[still_playing::real_file(exe)]).is_empty()
 }
 
 /// A log whose newest dated line is from more than a day before `since`: one a game renamed or
@@ -11504,8 +11524,7 @@ pub(crate) fn programs_dir(dir: &Path) -> Option<PathBuf> {
     let listed = |d: &Path| if cfg!(windows) { d.to_path_buf() } else { still_playing::real_file(d) };
     let real = listed(dir);
     let near_top = real.components().count() < 3;
-    // With a separator at its end, the home folder is in itself too for `runs_from`.
-    let holds_home = dirs::home_dir().is_some_and(|h| runs_from(&listed(&h).join(""), &real));
+    let holds_home = dirs::home_dir().map(|h| listed(&h)).is_some_and(|home| library::same_path(&home, &real) || library::inside(&home, &real));
     #[cfg(windows)]
     let whole_drive = false;
     // Only through a link, anywhere on the way: a drive can also be mounted right at a game's own
@@ -11522,7 +11541,7 @@ fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)>> {
     let me = std::process::id();
     #[cfg(windows)]
     {
-        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| runs_from(&f, &dir));
+        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| library::inside(&f, &dir));
         return Box::new(win::processes().into_iter().filter(move |(pid, name)| *pid != me && *pid != 0 && !leftover_helper(name) && inside(*pid)));
     }
     #[cfg(target_os = "linux")]
@@ -11530,7 +11549,7 @@ fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)>> {
         let Ok(rd) = std::fs::read_dir("/proc") else { return Box::new(std::iter::empty()) };
         let pids = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(move |&p| p != me);
         let exes = pids.filter_map(|p| std::fs::read_link(format!("/proc/{p}/exe")).ok().map(|exe| (p, exe)));
-        let named = exes.filter(move |(_, exe)| runs_from(exe, &dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+        let named = exes.filter(move |(_, exe)| library::inside(exe, &dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
         return Box::new(named.filter(|(_, name)| !leftover_helper(name)));
     }
     #[allow(unreachable_code)]
@@ -11577,15 +11596,6 @@ pub(crate) fn program_file(pid: u32) -> Option<PathBuf> {
         let _ = pid;
         None
     }
-}
-
-/// Whether a program's file is in this folder or deeper. Windows doesn't tell names apart by case.
-pub(crate) fn runs_from(file: &Path, dir: &Path) -> bool {
-    if !cfg!(windows) {
-        return file.starts_with(dir);
-    }
-    let d = dir.to_string_lossy().trim_end_matches('\\').to_lowercase() + "\\";
-    file.to_string_lossy().to_lowercase().starts_with(&d)
 }
 
 /// An update file that turned out wrong: another version inside it, or two installs from it that
@@ -13193,6 +13203,7 @@ fn set_proxy(st: State<'_, App>, mode: String, url: String, user: String, pass: 
 #[tauri::command(async)]
 fn saves_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> {
     let to = path.map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
+    let installed: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
     let own = st.dir.join("saves");
     if let Some(p) = &to {
         if !p.is_absolute() {
@@ -13201,13 +13212,15 @@ fn saves_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> {
         if p.starts_with(&own) || p.starts_with(&st.dir) {
             return Err(Error::Msg("That's inside the launcher's own folder. Pick a folder of yours, on any drive.".into()));
         }
+        if cloud::copies_over_saves(&st, &installed, p) {
+            return Err(Error::Msg("The copies would go into a folder one of your games saves in. Pick another folder.".into()));
+        }
         let probe = p.join(".recomplauncher-check");
         if std::fs::create_dir_all(p).and_then(|_| std::fs::write(&probe, b"ok")).is_err() {
             return Err(Error::Msg("The launcher can't write to that folder. Pick another one.".into()));
         }
         let _ = std::fs::remove_file(&probe);
     }
-    let installed: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
     let moved = saves::move_all(&st.dir, &installed, to.as_deref()).map_err(|e| Error::Msg(format!("Couldn't move the copies there: {e}")))?;
     saves::set_root(to.clone());
     {
@@ -19667,6 +19680,64 @@ mod tests {
     }
 
     #[test]
+    fn a_game_opened_outside_the_launcher_is_told_by_the_program_play_starts() {
+        let (d, app, _) = started_exe_case("open-game", true, false, library::SetupMode::Easy);
+        let open = |file: &str| open_game(&app, &[d.join("game").join(file)]).map(|(g, _)| g.id);
+        assert_eq!(open("theirs.exe"), Some("g".to_string()));
+        assert_eq!(open("mod-tool.exe"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_game_in_a_folder_typed_with_forward_slashes_is_found_open() {
+        let (d, app, _) = started_exe_case("open-slashes", true, false, library::SetupMode::Easy);
+        let typed = d.join("game").to_string_lossy().replace('\\', "/");
+        app.lib.lock().unwrap().installed.get_mut("g").unwrap().path = PathBuf::from(typed);
+        let open = open_game(&app, &[d.join("game").join("theirs.exe")]).map(|(g, _)| g.id);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(open, Some("g".to_string()));
+    }
+
+    /// A program of this PC's that stays open, copied to `file` and started.
+    #[cfg(any(windows, target_os = "linux"))]
+    fn started_by_hand(file: &Path) -> std::process::Child {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let ping = Path::new(&std::env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("PING.EXE");
+        let (program, args) = if cfg!(windows) { (ping, ["-n", "60", "127.0.0.1"].as_slice()) } else { (PathBuf::from("/bin/sleep"), ["60"].as_slice()) };
+        std::fs::copy(program, file).unwrap();
+        spawn_just_written(std::process::Command::new(file).args(args).stdout(std::process::Stdio::null())).unwrap()
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn only_the_game_whose_own_program_runs_is_open() {
+        let d = std::env::temp_dir().join(format!("rl-already-open-{}", std::process::id()));
+        let (game, fork) = (d.join("game/Hopper.exe"), d.join("fork/Hopper.exe"));
+        let mut running = started_by_hand(&game);
+        std::fs::create_dir_all(d.join("fork")).unwrap();
+        std::fs::copy(&game, &fork).unwrap();
+        let open = (already_open(&game), already_open(&fork));
+        running.kill().unwrap();
+        running.wait().unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(open, (true, false));
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn a_game_started_by_hand_is_not_uninstalled() {
+        let (d, app, _) = started_exe_case("open-uninstall", true, false, library::SetupMode::Easy);
+        let mut running = started_by_hand(&d.join("game/theirs.exe"));
+        let refused = uninstall_game(&app, "g".into(), true, None).is_err();
+        running.kill().unwrap();
+        running.wait().unwrap();
+        let left = d.join("game/theirs.exe").is_file();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(refused && left);
+    }
+
+    #[test]
     fn check_whats_wrong_names_the_program_the_player_picked() {
         let (d, app, _) = started_exe_case("troubleshoot", false, true, library::SetupMode::Own);
         let checks = troubleshoot_game(&app, "g".into(), None).unwrap();
@@ -20904,6 +20975,30 @@ mod tests {
         assert!(content.contains("generated"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod quit_code_tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_console_window_is_a_normal_close() {
+        assert!(quit_code(None, -1073741510));
+    }
+
+    #[test]
+    fn a_crash_is_not_a_normal_close() {
+        // An access violation, and a plain error.
+        assert!(!quit_code(None, -1073741819));
+        assert!(!quit_code(None, 1));
+    }
+
+    #[test]
+    fn a_code_the_game_calls_ok_is_a_normal_close() {
+        let prof = profile::Profile { exit_codes: [("1".to_string(), "ok".to_string())].into(), ..Default::default() };
+        assert!(quit_code(Some(&prof), 1));
+        assert!(!quit_code(Some(&prof), 2));
     }
 }
 

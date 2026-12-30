@@ -33,7 +33,7 @@ async function loadPlugins() {
   if (window.tvRefresh) window.tvRefresh();
   if (S.view === 'settings' || S.view.startsWith('plug:')) {
     // A plugin that was turned off takes its page with it.
-    if (S.view.startsWith('plug:') && !plugOn().some((p) => p.manifest.id === S.view.slice(5))) return go('home');
+    if (S.view.startsWith('plug:') && !plugOn().some((p) => p.manifest.id === S.view.slice(5))) return leavePage('home');
     render(true);
   }
 }
@@ -312,7 +312,13 @@ const PLUG_CALLS = {
     toast(String(a.text || '').slice(0, 160));
     return true;
   },
-  'game.open': (m, a) => { if (!plugCan(m, 'library.read')) throw new Error(t('It didn\'t ask for permission to do that.')); go('game', String(a.id)); return true; },
+  'game.open': (m, a) => {
+    if (!plugCan(m, 'library.read')) throw new Error(t('It didn\'t ask for permission to do that.'));
+    // Its page is behind Big Picture: the player didn't press anything on it.
+    if (inTV()) return false;
+    go('game', String(a.id));
+    return true;
+  },
 };
 
 addEventListener('message', async (e) => {
@@ -658,7 +664,7 @@ function removePlugin(id) {
     close();
     if (x.dataset.x !== 'yes') return;
     try { await invoke('plugin_uninstall', { id }); toast(tf('{name} is uninstalled.', { name: m.name })); } catch (e) { fail(e); }
-    if (S.view === 'plug:' + id) go('home');
+    if (S.view === 'plug:' + id) leavePage('home');
     loadPlugins();
   }, t('Uninstall a plugin'));
 }
