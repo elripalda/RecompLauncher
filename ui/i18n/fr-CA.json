@@ -301,6 +301,8 @@
  "Saved. Backups and cloud saves use that folder again.": "Enregistré. Les copies de sauvegarde et les sauvegardes dans le cloud utilisent de nouveau ce dossier.",
  "Its save folder can only be changed when Easy Setup is skipped for it.": "Son dossier de sauvegarde ne peut être changé que si la configuration facile a été ignorée pour ce jeu.",
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "C'est le dossier du jeu lui-même, ou il contient des programmes. Choisissez le dossier où se trouvent ses sauvegardes.",
+ "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "C'est là que le lanceur garde ses propres copies de vos sauvegardes. Choisissez le dossier où le jeu lui-même sauvegarde.",
+ "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "La sauvegarde cloud la plus récente vient du dossier de copies du lanceur, et non du dossier où ce jeu sauvegarde. Elle n'a donc pas été mise en place. Vous pouvez toujours la restaurer dans l'onglet Sauvegardes du jeu.",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "Ce dossier contient beaucoup trop de choses pour être un dossier de sauvegarde, comme votre dossier personnel ou un disque entier. Choisissez le dossier où se trouvent ses sauvegardes.",
  "You said no.": "Vous avez refusé.",
  "You're all set. Your achievements will be tied to your account.": "Tout est prêt. Vos succès seront liés à votre compte.",

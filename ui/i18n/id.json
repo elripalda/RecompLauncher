@@ -1602,6 +1602,8 @@
  "Saved. Backups and cloud saves use that folder again.": "Tersimpan. Cadangan dan save cloud kembali memakai folder itu.",
  "Its save folder can only be changed when Easy Setup is skipped for it.": "Folder save-nya hanya bisa diganti jika penyiapan mudah dilewati untuk game ini.",
  "That's the game's own folder, or it holds programs. Pick the folder its saves are in.": "Itu folder game itu sendiri, atau berisi program. Pilih folder tempat save-nya berada.",
+ "That's where the launcher keeps its own copies of your saves. Pick the folder the game itself saves in.": "Di situlah launcher menyimpan salinan save-mu sendiri. Pilih folder tempat game itu sendiri menyimpan.",
+ "The newest cloud save comes from the launcher's own backup folder, not from the folder this game saves in, so it wasn't put in place. You can still restore it on the game's Saves tab.": "Save cloud terbaru berasal dari folder cadangan milik launcher, bukan dari folder tempat game ini menyimpan, jadi tidak dipasang. Kamu masih bisa memulihkannya di tab Save game ini.",
  "That folder holds far too much to be a save folder, like your home folder or a whole drive. Pick the folder its saves are in.": "Folder itu berisi terlalu banyak untuk menjadi folder save, seperti folder home-mu atau seluruh drive. Pilih folder tempat save-nya berada.",
  "You said no.": "Kamu menolak.",
  "You stopped following {name}.": "Kamu berhenti mengikuti {name}.",

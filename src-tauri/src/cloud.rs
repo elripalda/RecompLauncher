@@ -780,7 +780,7 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
     }
     let named = named_of(st, id, g);
     // Asked only with an override set: most games have none, and it takes the library's lock.
-    let Some(over) = g.save_override.as_deref() else { return named };
+    let Some(over) = override_of(st, id, g) else { return named };
     saves::with_override(named, Some(over), crate::player_sets_up(st, id))
 }
 
@@ -788,7 +788,25 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
 fn named_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
     let entry = crate::cached_entry(&st.dir, id);
     let profile_saves = crate::profile::find_for(&g, &entry).map(|p| p.saves).unwrap_or_default();
-    named_spots(profile_saves, catalog_saves(&entry, false), g)
+    let mut named = named_spots(profile_saves, catalog_saves(&entry, false), g);
+    // A folder of the launcher's own, picked by hand before that was refused, is no answer.
+    named.retain(|s| s.from != "player" || !is_launchers_own(st, id, g, &s.template));
+    named
+}
+
+fn is_launchers_own(st: &App, id: &str, g: &Installed, template: &str) -> bool {
+    saves::launchers_own(&saves::resolve_for(template, g), &st.dir, id)
+}
+
+/// The folder the player put in place of the named one, unless it's the launcher's own.
+fn override_of<'a>(st: &App, id: &str, g: &'a Installed) -> Option<&'a str> {
+    g.save_override.as_deref().filter(|t| !is_launchers_own(st, id, g, t))
+}
+
+/// Whether a folder the player picked for this game is one of the launcher's own.
+fn picked_launchers_own(st: &App, id: &str, g: &Installed) -> bool {
+    let mut picked = g.save_place.iter().chain(&g.more_save_places).chain(&g.save_override);
+    picked.any(|t| is_launchers_own(st, id, g, t))
 }
 
 /// The save places the catalog names for a game. On Android, its Android build's: folders in the
@@ -1733,9 +1751,10 @@ fn has_saves(spots: &[Spot], g: &Installed) -> bool {
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
-/// this cloud save themselves, over whatever is there. `newest`: the cloud's newest copy, which
+/// this cloud save themselves, over whatever is there. `picked`: the player chose it, so it goes in
+/// even when it was made from the launcher's own copies. `newest`: the cloud's newest copy, which
 /// is `c` itself unless the player picked an older one.
-async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
+async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy, checked: Option<&str>, picked: bool, by: Option<std::time::Instant>) -> Res<usize> {
     let st = app.state::<App>();
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let _working = working(app, id, "down");
@@ -1771,7 +1790,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     reach(&spots, &g).await?;
     let (dir, id2, v) = (st.dir.clone(), id.to_string(), c.v.clone());
     let checked = checked.map(String::from);
-    let n = blocking(move || put_in_place(&dir, &id2, &v, &bytes, &spots, &g, checked.as_deref())).await??;
+    let n = blocking(move || put_in_place(&dir, &id2, &v, &bytes, &spots, &g, checked.as_deref(), picked)).await??;
     let mut s = saves::state(&st.dir, id);
     // The save is in place either way; only the new account's notes must not claim it as synced.
     if !still_signed_in_as(&st.dir, &a, id) {
@@ -1784,16 +1803,18 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     Ok(n)
 }
 
-/// The downloaded cloud copy `v` put where the game saves (see `take_cloud` for `checked`). It waits
-/// in the launcher's cache, never with the copies: those can be inside a save place, and the download
-/// would then look like a save that changed.
-fn put_in_place(app_dir: &Path, id: &str, v: &str, bytes: &[u8], spots: &[Spot], g: &Installed, checked: Option<&str>) -> Res<usize> {
+/// The downloaded cloud copy `v` put where the game saves (see `take_cloud` for `checked` and
+/// `picked`). It waits in the launcher's cache, never with the copies: those can be inside a save
+/// place, and the download would then look like a save that changed.
+#[allow(clippy::too_many_arguments)]
+fn put_in_place(app_dir: &Path, id: &str, v: &str, bytes: &[u8], spots: &[Spot], g: &Installed, checked: Option<&str>, picked: bool) -> Res<usize> {
     let d = app_dir.join("cache");
     let not_kept = |path: &Path, e: std::io::Error| Error::Msg(format!("{CLOUD_NOT_KEPT}\n{}: {e}", path.display()));
     std::fs::create_dir_all(&d).map_err(|e| not_kept(&d, e))?;
     let file = d.join(format!("cloud-{}.download", v.chars().filter(|x| x.is_ascii_alphanumeric()).collect::<String>()));
     std::fs::write(&file, bytes).map_err(|e| not_kept(&file, e))?;
     let put = match checked {
+        _ if !picked && saves::made_from_copies(&file, app_dir, g) => Err(Error::Msg(saves::FROM_COPIES.into())),
         Some(hash) => saves::restore_if_unchanged(app_dir, id, &file, spots, g, hash),
         None => saves::restore(app_dir, id, &file, spots, g),
     };
@@ -1825,6 +1846,9 @@ fn incoming<'a>(s: &saves::State, list: &'a [CloudCopy]) -> Option<&'a CloudCopy
         return None;
     }
     let top = list.first()?;
+    if top.hash == s.not_saves {
+        return None;
+    }
     should_restore(&s.last_hash, &s.synced_hash, &top.hash, false).then_some(top)
 }
 
@@ -2042,18 +2066,26 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
             crate::trail::note(format!("Cloud saves: {id}'s newer cloud save wasn't put in place: no time left before Play"));
             return Ok(json!({"action": "play"}));
         }
-        let taken = take_cloud(&app, &id, top, top, Some(&local), clean_by).await;
-        if matches!(&taken, Err(e) if e.to_string() == saves::CHANGED_SINCE_CHECK) {
+        let taken = take_cloud(&app, &id, top, top, Some(&local), false, clean_by).await;
+        let failed = |why: &str| matches!(&taken, Err(e) if e.to_string() == why);
+        if failed(saves::CHANGED_SINCE_CHECK) {
             ask_next_time(&st.dir, &id, top);
         }
-        // Sync Now says why. Before Play the player is asked whether to play with this PC's save
-        // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
-        if let (Err(e), false) = (&taken, manual) {
-            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't put in place: {}", e.to_string().replace('\n', " ")));
-            return Ok(json!({"action": "not-restored", "why": e.to_string(), "cloud": top}));
+        if failed(saves::FROM_COPIES) {
+            note_not_saves(&st.dir, &id, top);
         }
-        let n = taken?;
-        return Ok(json!({"action": "restored", "files": n, "cloud": top}));
+        // Maybe not saves at all: with saves here, the player picks one below.
+        let ask = failed(saves::FROM_COPIES) && !entries.is_empty() && clean_by.is_none();
+        if !ask {
+            // Sync Now says why. Before Play the player is asked whether to play with this PC's save
+            // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
+            if let (Err(e), false) = (&taken, manual) {
+                crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't put in place: {}", e.to_string().replace('\n', " ")));
+                return Ok(json!({"action": "not-restored", "why": e.to_string(), "cloud": top}));
+            }
+            let n = taken?;
+            return Ok(json!({"action": "restored", "files": n, "cloud": top}));
+        }
     }
     if top.hash == s.synced_hash {
         if manual {
@@ -2167,7 +2199,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
             return Err(changed());
         }
         match keep.as_str() {
-            "cloud" => take_cloud(&app, &id, top, top, Some(&hash), None).await.map(|_| ()),
+            "cloud" => take_cloud(&app, &id, top, top, Some(&hash), true, None).await.map(|_| ()),
             "local" => upload_current(&app, &id, g, spots, hash, top.made).await,
             _ => Err(Error::Msg("Choose this PC or the cloud.".into())),
         }
@@ -2251,7 +2283,8 @@ pub async fn saves_info(app: AppHandle, id: String) -> Res<Value> {
         let who = account_uid(&st.dir);
         match cloud_list(&app, &id).await {
             Ok((l, sp)) => {
-                next = incoming(&state, &l).map(|c| json!(c)).unwrap_or(Value::Null);
+                // Play brings nothing in while nobody knows where it saves.
+                next = incoming(&state, &l).filter(|_| !spots.is_empty()).map(|c| json!(c)).unwrap_or(Value::Null);
                 // The badge above Play reads the same list, so it says the same thing.
                 keep_peek(&id, &state.synced_hash, &who, &l);
                 cloud = serde_json::to_value(l).unwrap_or(Value::Null);
@@ -2290,7 +2323,7 @@ fn override_info(st: &App, id: &str, g: &Installed) -> Value {
         return Value::Null;
     }
     let path = saves::resolve_for(&named[0].template, g);
-    json!({ "on": g.save_override.is_some(), "by": named[0].from, "path": path.to_string_lossy() })
+    json!({ "on": override_of(st, id, g).is_some(), "by": named[0].from, "path": path.to_string_lossy() })
 }
 
 /// Where players see whether the site is having trouble on our side.
@@ -2892,7 +2925,7 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
         let (list, _) = cloud_list(&app, &id).await?;
         let c = list.iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
         let newest = list.first().unwrap_or(c);
-        return take_cloud(&app, &id, c, newest, None, None).await;
+        return take_cloud(&app, &id, c, newest, None, true, None).await;
     }
     let name = name.unwrap_or_default();
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
@@ -2955,10 +2988,12 @@ fn older_copies(list: &[CloudCopy]) -> Vec<String> {
 }
 
 /// A save folder the player picks isn't the home folder, one all apps share or Steam's
-/// (saves::shared_refused): the file browser lists ~/.config and the like, so it can be picked.
-fn not_shared(dir: &Path) -> Res<()> {
+/// (saves::shared_refused): the file browser lists ~/.config and the like, so it can be picked. Nor
+/// one the launcher keeps its copies in (saves::own_refused).
+fn can_be_save_folder(st: &App, id: &str, dir: &Path) -> Res<()> {
     let steam = crate::shortcuts::steam_dir();
-    match saves::shared_refused(dir, dirs::home_dir().as_deref(), steam.as_deref()) {
+    let shared = saves::shared_refused(dir, dirs::home_dir().as_deref(), steam.as_deref());
+    match shared.or_else(|| saves::own_refused(dir, &st.dir, id)) {
         Some(why) => Err(Error::Msg(why.into())),
         None => Ok(()),
     }
@@ -2968,15 +3003,20 @@ fn not_shared(dir: &Path) -> Res<()> {
 /// It only counts while neither the developer nor the catalog names a folder (saves::spots).
 #[tauri::command(async)]
 pub fn saves_set_place(st: State<'_, App>, id: String, path: Option<String>) -> Res<Installed> {
+    set_place(&st, &id, path)
+}
+
+fn set_place(st: &App, id: &str, path: Option<String>) -> Res<Installed> {
     let mut l = st.lib.lock().unwrap();
-    let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let g = l.installed.get_mut(id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let was_ours = picked_launchers_own(st, id, g);
     g.save_place = match path.filter(|p| !p.trim().is_empty()) {
         Some(p) => {
             let p = PathBuf::from(p);
             if !p.is_dir() {
                 return Err(Error::Msg("That folder couldn't be found.".into()));
             }
-            not_shared(&p)?;
+            can_be_save_folder(st, id, &p)?;
             Some(saves::templatize_for(&p, g))
         }
         None => None,
@@ -2984,6 +3024,9 @@ pub fn saves_set_place(st: State<'_, App>, id: String, path: Option<String>) -> 
     g.more_save_places.clear();
     let g = g.clone();
     let _ = st.save_held(&l);
+    if was_ours {
+        saves::forget_synced(&st.dir, id);
+    }
     Ok(g)
 }
 
@@ -3000,9 +3043,13 @@ pub fn saves_set_override(st: State<'_, App>, id: String, path: Option<String>) 
     };
     let mut l = st.lib.lock().unwrap();
     let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let was_ours = picked_launchers_own(&st, &id, g);
     g.save_override = template;
     let g = g.clone();
     let _ = st.save_held(&l);
+    if was_ours {
+        saves::forget_synced(&st.dir, &id);
+    }
     Ok(g)
 }
 
@@ -3015,7 +3062,7 @@ fn override_template(st: &App, id: &str, g: &Installed, dir: &Path) -> Res<Strin
     if !dir.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
-    not_shared(dir)?;
+    can_be_save_folder(st, id, dir)?;
     if let Some(why) = saves::override_refused(dir, &g.path, dirs::home_dir().as_deref()) {
         return Err(Error::Msg(why.into()));
     }
@@ -3029,20 +3076,27 @@ pub(crate) const OVERRIDE_NOT_HERE: &str = "Its save folder can only be changed 
 /// own folder): the ones it has now stay, and backups and cloud saves cover all of them.
 #[tauri::command(async)]
 pub fn saves_add_place(st: State<'_, App>, id: String, path: String) -> Res<Installed> {
-    let g = game(&st, &id)?;
-    let p = PathBuf::from(&path);
+    add_place(&st, &id, PathBuf::from(path))
+}
+
+fn add_place(st: &App, id: &str, p: PathBuf) -> Res<Installed> {
+    let g = game(st, id)?;
     if !p.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
-    not_shared(&p)?;
-    let now: Vec<String> = spots_of(&st, &id, &g).into_iter().map(|s| s.template).collect();
+    can_be_save_folder(st, id, &p)?;
+    let now: Vec<String> = spots_of(st, id, &g).into_iter().map(|s| s.template).collect();
     let list = saves::add_place(&now, &p, &g).map_err(Error::Msg)?;
+    let was_ours = picked_launchers_own(st, id, &g);
     let mut l = st.lib.lock().unwrap();
-    let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let g = l.installed.get_mut(id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     g.save_place = list.first().cloned();
     g.more_save_places = list.get(1..).map(<[String]>::to_vec).unwrap_or_default();
     let g = g.clone();
     let _ = st.save_held(&l);
+    if was_ours {
+        saves::forget_synced(&st.dir, id);
+    }
     Ok(g)
 }
 
@@ -4620,7 +4674,7 @@ mod put_back_tests {
         let sent = Pc::new(&dir, "deck").sends("1", "from the deck");
         let bytes = std::fs::read(&sent.archive).unwrap();
         let checked = saves::current(&pc.spots, &pc.game).2;
-        let put = put_in_place(&pc.app, "g", "1", &bytes, &pc.spots, &pc.game, Some(&checked));
+        let put = put_in_place(&pc.app, "g", "1", &bytes, &pc.spots, &pc.game, Some(&checked), false);
         assert_eq!(put.map_err(|e| e.to_string()), Ok(1));
     }
 
@@ -4763,5 +4817,229 @@ mod put_back_tests {
         saves::restore(&pc.app, "g", &synced.archive, &pc.spots, &pc.game).unwrap();
         assert_eq!(pc.at_play(&synced), Play::KeepsThisPcs);
         assert_eq!(pc.save(), "last synced");
+    }
+}
+
+/// A save folder that was really one of the launcher's own: refused when it's picked, no answer when
+/// it was picked before, and what happens to the saves once the right one is.
+#[cfg(test)]
+mod launchers_own_tests {
+    use super::*;
+    use crate::library::Library;
+
+    struct Pc(App);
+
+    impl Drop for Pc {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.home());
+        }
+    }
+
+    impl Pc {
+        /// The game `g` in a library, with its backup folder beside it. Nobody named its save folder.
+        fn new(name: &str) -> Self {
+            let home = std::env::temp_dir().join(format!("rl-launchers-own-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&home);
+            let (app, library) = (home.join("app"), home.join("lib"));
+            std::fs::create_dir_all(library.join("Game")).unwrap();
+            std::fs::create_dir_all(library.join(".backups/Game/saves")).unwrap();
+            crate::library::add_library_for_tests(&library);
+            sign_in_for_tests(&app, "A");
+            let mut lib = Library::default();
+            lib.installed.insert("g".into(), Installed { id: "g".into(), path: library.join("Game"), cloud: Some(true), ..Default::default() });
+            Self(crate::tests::app_in(&app, lib))
+        }
+
+        fn home(&self) -> PathBuf {
+            self.0.dir.parent().unwrap().to_path_buf()
+        }
+
+        fn backups(&self) -> PathBuf {
+            self.home().join("lib/.backups/Game")
+        }
+
+        /// The game's real save folder, with `text` as its save, if any.
+        fn real_folder(&self, text: Option<&str>) -> PathBuf {
+            let dir = self.home().join("real");
+            std::fs::create_dir_all(&dir).unwrap();
+            if let Some(text) = text {
+                std::fs::write(dir.join("slot.sav"), text).unwrap();
+            }
+            dir
+        }
+
+        fn g(&self) -> Installed {
+            game(&self.0, "g").unwrap()
+        }
+
+        fn spots(&self) -> Vec<Spot> {
+            spots_of(&self.0, "g", &self.g())
+        }
+
+        /// As a launcher from before the refusal left it.
+        fn picked_before(&self, dir: &Path) {
+            self.0.lib.lock().unwrap().installed.get_mut("g").unwrap().save_place = Some(dir.to_string_lossy().replace('\\', "/"));
+        }
+
+        fn picks(&self, dir: &Path) -> Result<Installed, String> {
+            set_place(&self.0, "g", Some(dir.to_string_lossy().into_owned())).map_err(|e| e.to_string())
+        }
+
+        /// A cloud save another PC made while `folder` was its save folder.
+        fn from_another_pc(&self, folder: &Path) -> Vec<u8> {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join("cloud.sav"), "cloud").unwrap();
+            let app = self.home().join("other-app");
+            let g = Installed { id: "g".into(), path: self.home().join("other/Game"), ..Default::default() };
+            let spots = [Spot { template: folder.to_string_lossy().replace('\\', "/"), from: "player" }];
+            let copy = saves::backup(&app, "g", &spots, &g).unwrap().unwrap();
+            std::fs::read(saves::dir_of(&app, "g", &g).join(copy.name)).unwrap()
+        }
+
+        /// The launcher puts the cloud save in place by itself, or because the player `picked` it.
+        fn takes(&self, bytes: &[u8], picked: bool) -> Result<usize, String> {
+            let (g, spots) = (self.g(), self.spots());
+            let checked = saves::current(&spots, &g).2;
+            put_in_place(&self.0.dir, "g", "1", bytes, &spots, &g, Some(&checked), picked).map_err(|e| e.to_string())
+        }
+
+        /// What Sync Now decides about a cloud save with this checksum.
+        fn would_restore(&self, cloud: &str) -> bool {
+            let (entries, _, local, _) = saves::current(&self.spots(), &self.g());
+            should_restore(&local, &saves::state(&self.0.dir, "g").synced_hash, cloud, entries.is_empty())
+        }
+    }
+
+    #[test]
+    fn its_backup_folder_cant_be_picked() {
+        let pc = Pc::new("pick");
+        assert_eq!(pc.picks(&pc.backups()).unwrap_err(), saves::OWN_COPIES);
+        assert_eq!(pc.picks(&pc.backups().join("saves")).unwrap_err(), saves::OWN_COPIES);
+        assert!(pc.spots().is_empty());
+    }
+
+    #[test]
+    fn its_backup_folder_cant_be_added() {
+        let pc = Pc::new("add");
+        pc.picks(&pc.real_folder(None)).unwrap();
+        assert_eq!(add_place(&pc.0, "g", pc.backups()).unwrap_err().to_string(), saves::OWN_COPIES);
+        assert_eq!(pc.spots().len(), 1);
+    }
+
+    /// The catalog names a save folder and the player skipped Easy Setup, so they may put their own
+    /// in its place.
+    fn with_a_named_folder(name: &str) -> Pc {
+        let pc = Pc::new(name);
+        std::fs::create_dir_all(pc.0.dir.join("cache")).unwrap();
+        std::fs::write(pc.0.dir.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "g", "saves": ["{install}/save"] }] }).to_string()).unwrap();
+        pc.0.lib.lock().unwrap().installed.get_mut("g").unwrap().mode = crate::library::SetupMode::Own;
+        pc
+    }
+
+    #[test]
+    fn its_backup_folder_cant_stand_in_for_the_named_one() {
+        let pc = with_a_named_folder("override");
+        assert!(override_template(&pc.0, "g", &pc.g(), &pc.real_folder(None)).is_ok());
+        assert_eq!(override_template(&pc.0, "g", &pc.g(), &pc.backups()).unwrap_err().to_string(), saves::OWN_COPIES);
+    }
+
+    #[test]
+    fn the_named_folder_counts_again_when_its_backup_folder_stood_in_for_it() {
+        let pc = with_a_named_folder("override-before");
+        pc.0.lib.lock().unwrap().installed.get_mut("g").unwrap().save_override = Some(pc.backups().to_string_lossy().into_owned());
+        assert_eq!(pc.spots()[0].template, "{install}/save");
+        assert_eq!(override_info(&pc.0, "g", &pc.g())["on"], false);
+    }
+
+    #[test]
+    fn a_backup_folder_picked_before_is_no_answer() {
+        let pc = Pc::new("before");
+        pc.picked_before(&pc.backups());
+        assert!(pc.spots().is_empty());
+    }
+
+    #[test]
+    fn picking_the_right_folder_leaves_the_copies_and_the_saves_alone() {
+        let pc = Pc::new("leaves");
+        pc.picked_before(&pc.backups());
+        let copy = pc.backups().join("saves/100.zip");
+        std::fs::write(&copy, "a copy").unwrap();
+        let real = pc.real_folder(Some("real"));
+        pc.picks(&real).unwrap();
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), "a copy");
+        assert_eq!(std::fs::read_to_string(real.join("slot.sav")).unwrap(), "real");
+    }
+
+    #[test]
+    fn after_the_right_folder_is_picked_the_player_chooses_between_the_saves() {
+        let pc = Pc::new("chooses");
+        pc.picked_before(&pc.backups());
+        // This PC and the cloud agreed on what was in the backup folder, and a copy of it waits.
+        let mut s = saves::State { last_hash: "junk".into(), pending: Some("100.zip".into()), ..Default::default() };
+        s.mark_synced("junk", 1, "");
+        saves::set_state(&pc.0.dir, "g", &s);
+        pc.picks(&pc.real_folder(Some("real"))).unwrap();
+        let s = saves::state(&pc.0.dir, "g");
+        // Not restored, not the save last synced, nothing queued: check_saves then asks.
+        assert!(!pc.would_restore("junk"));
+        assert_eq!((s.synced_hash.as_str(), s.pending), ("", None));
+    }
+
+    #[test]
+    fn a_cloud_save_of_backup_files_isnt_put_in_the_real_folder_by_itself() {
+        let pc = Pc::new("junk");
+        let sent = pc.from_another_pc(&pc.home().join("other/.backups/Game"));
+        let real = pc.real_folder(None);
+        pc.picks(&real).unwrap();
+        assert_eq!(pc.takes(&sent, false).unwrap_err(), saves::FROM_COPIES);
+        assert_eq!(std::fs::read_dir(&real).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_page_doesnt_promise_a_cloud_save_of_backup_files() {
+        let pc = Pc::new("junk-promise");
+        let cloud = |hash: &str| CloudCopy { hash: hash.into(), ..Default::default() };
+        note_not_saves(&pc.0.dir, "g", &cloud("junk"));
+        let s = saves::state(&pc.0.dir, "g");
+        assert!(incoming(&s, &[cloud("junk")]).is_none());
+        assert!(incoming(&s, &[cloud("newer, real")]).is_some());
+    }
+
+    #[test]
+    fn a_cloud_save_of_backup_files_goes_in_when_the_player_picks_it() {
+        let pc = Pc::new("junk-picked");
+        let sent = pc.from_another_pc(&pc.home().join("other/.backups/Game"));
+        let real = pc.real_folder(None);
+        pc.picks(&real).unwrap();
+        assert_eq!(pc.takes(&sent, true), Ok(1));
+        assert!(real.join("cloud.sav").exists());
+    }
+
+    #[test]
+    fn another_pcs_real_save_still_comes_in_by_itself() {
+        let pc = Pc::new("real-cloud");
+        let sent = pc.from_another_pc(&pc.home().join("other/saves"));
+        let real = pc.real_folder(None);
+        pc.picks(&real).unwrap();
+        assert_eq!(pc.takes(&sent, false), Ok(1));
+        assert!(real.join("cloud.sav").exists());
+    }
+
+    #[test]
+    fn a_copy_of_backup_files_isnt_put_back_while_nobody_knows_the_save_folder() {
+        let pc = Pc::new("unknown");
+        let sent = pc.from_another_pc(&pc.backups());
+        std::fs::remove_file(pc.backups().join("cloud.sav")).unwrap();
+        assert_eq!(pc.takes(&sent, true).unwrap_err(), saves::OWN_COPIES);
+        assert!(!pc.backups().join("cloud.sav").exists());
+    }
+
+    #[test]
+    fn the_download_is_gone_afterwards() {
+        let pc = Pc::new("download");
+        let sent = pc.from_another_pc(&pc.home().join("other/saves"));
+        pc.picks(&pc.real_folder(None)).unwrap();
+        pc.takes(&sent, false).unwrap();
+        assert_eq!(std::fs::read_dir(pc.0.dir.join("cache")).unwrap().count(), 0);
     }
 }
