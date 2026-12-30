@@ -13,9 +13,9 @@ const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]
 const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
 const APP = [
   ...['SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED'].map(line), UNSIGNED,
-  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'verifyLine', 'suLines', 'suPump', 'suAfterCopy', 'suDraw', 'closeSetup'].map(fn),
+  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'verifyLine', 'setupSteps', 'suPump', 'suAfterCopy', 'suDraw', 'closeSetup'].map(fn),
 ].join('\n');
-const TV = [tv.match(/^  const TS_ORDER = .*$/m)[0], ...['tsDraw', 'tsLines', 'tsPump'].map(tvFn)].join('\n');
+const TV = [tv.match(/^  const TS_ORDER = .*$/m)[0], ...['tsDraw', 'tsPump'].map(tvFn)].join('\n');
 
 // A setup running in its window. The clock only moves to the next thing the page set a time for.
 function page(upd) {
