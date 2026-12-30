@@ -3830,9 +3830,12 @@
   window.tvSetupId = () => (TV.on ? TS.id : null);
   window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
+  // The list can take a while: once the player is on another page, it and its messages stay away.
   async function versionsSheet(id) {
+    const { view, arg } = TV, left = () => !TV.on || TV.view !== view || TV.arg !== arg;
     let list = [];
-    try { list = await invoke('versions', { id }); } catch (e) { return fail(e); }
+    try { list = await invoke('versions', { id }); } catch (e) { return left() ? undefined : fail(e); }
+    if (left()) return;
     const g = S.library[id];
     // By name, the newest too: with no version the install goes to the one the store let out (#393).
     const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), pill: scanTag(g && !g.local && g.tag === v.tag ? haveFile(g) : nextFile(id, v.tag)), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));

@@ -8123,6 +8123,14 @@ function tabsToTop() {
   main.scrollTop += below - bar - 12;
 }
 
+// The page the player is on went away by itself (its game or its plugin is gone): this one is there
+// instead. Behind Big Picture nothing is drawn, and the page the player is on there stays.
+function leavePage(view) {
+  if (!inTV()) return go(view);
+  S.view = view;
+  S.arg = null;
+}
+
 function back() {
   // The mouse's back button in Big Picture: what B does there. The desktop's pages are behind it.
   if (inTV()) return window.tvBack();
@@ -9597,7 +9605,7 @@ async function uninstallNow(id, del, keep) {
   await keepOut(id);
   delete S.updates[id]; await refreshState();
   // A game no catalog knows has no page once it's gone.
-  if (g.added_by && S.view === 'game' && S.arg === id) go('library'); else render(true);
+  if (g.added_by && S.view === 'game' && S.arg === id) leavePage('library'); else render(true);
   sayUninstalled(g, r, del);
   return r;
 }

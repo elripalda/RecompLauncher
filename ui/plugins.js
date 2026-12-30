@@ -22,13 +22,6 @@ const plugCan = (m, perm) => (m.permissions || []).includes(perm);
 const plugUrl = (id, rel) => (S.os === 'windows' ? 'http://rlplug.localhost/' : 'rlplug://localhost/') + [id, ...String(rel).split('/')].map(encodeURIComponent).join('/');
 const plugIcon = (m, file) => (file ? `<img class="plug-ic" src="${esc(plugUrl(m.id, file))}" alt="" width="20" height="20">` : PUZZLE);
 
-// A plugin's page that went away: Home is there instead. Behind Big Picture nothing is drawn, and the
-// page the player is on there stays.
-function leavePlugPage() {
-  if (!inTV()) return go('home');
-  S.view = 'home';
-  S.arg = null;
-}
 async function loadPlugins() {
   try { S.plugins = await invoke('plugin_list'); } catch (e) { S.plugins = { all_off: false, plugins: [] }; }
   // A mod store's hidden page goes with its plugin, or for its new version.
@@ -40,7 +33,7 @@ async function loadPlugins() {
   if (window.tvRefresh) window.tvRefresh();
   if (S.view === 'settings' || S.view.startsWith('plug:')) {
     // A plugin that was turned off takes its page with it.
-    if (S.view.startsWith('plug:') && !plugOn().some((p) => p.manifest.id === S.view.slice(5))) return leavePlugPage();
+    if (S.view.startsWith('plug:') && !plugOn().some((p) => p.manifest.id === S.view.slice(5))) return leavePage('home');
     render(true);
   }
 }
@@ -671,7 +664,7 @@ function removePlugin(id) {
     close();
     if (x.dataset.x !== 'yes') return;
     try { await invoke('plugin_uninstall', { id }); toast(tf('{name} is uninstalled.', { name: m.name })); } catch (e) { fail(e); }
-    if (S.view === 'plug:' + id) leavePlugPage();
+    if (S.view === 'plug:' + id) leavePage('home');
     loadPlugins();
   }, t('Uninstall a plugin'));
 }
