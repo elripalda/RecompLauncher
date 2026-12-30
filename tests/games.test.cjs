@@ -48,6 +48,32 @@ test('a list with bad or repeated ids keeps the rest, and one game is none', () 
   assert.equal(vm.runInContext('gameList(undefined).length', c), 0);
 });
 
+test('a program the player adds games to keeps its own tile beside them, from the first game on', () => {
+  const c = ctx();
+  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1', path: '/g/emu', size: 900 };
+  c.S.gameSets = { emu: { games: [{ id: 'gabc01', name: 'My Disc', args: ['-e', '{game}'], file: '/d/my.iso' }], ready: { gabc01: true }, takes: ['iso'] } };
+  vm.runInContext('expandLib()', c);
+  assert.equal(vm.runInContext("libRecs().map((g) => g.id).join()", c), 'emu,emu--gabc01');
+  assert.equal(c.S.library['emu--gabc01'].menuPick, false);
+});
+
+test('a program with no game added yet is one tile', () => {
+  const c = ctx();
+  c.S.library.emu = { id: 'emu', name: 'Emu', tag: 'v1' };
+  c.S.gameSets = { emu: { games: [], ready: {}, takes: ['iso'] } };
+  vm.runInContext('expandLib()', c);
+  assert.equal(vm.runInContext("libRecs().map((g) => g.id).join()", c), 'emu');
+});
+
+test('a program the player adds games to has its own page, not a pack\'s', () => {
+  const c = ctx();
+  vm.runInContext(app.match(/^function isPackPage\(a\) .*$/m)[0], c);
+  const games = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+  c.S.gameSets = { emu: { games, takes: ['iso'] }, pack: { games, takes: [] } };
+  assert.equal(vm.runInContext("isPackPage({ id: 'emu' })", c), false);
+  assert.equal(vm.runInContext("isPackPage({ id: 'pack' })", c), true);
+});
+
 test('each game is its own app with its own art, never the recomp\'s', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', COG], ['solo', { id: 'solo', name: 'Solo' }]]);
@@ -273,7 +299,7 @@ test('updates and removal go to the one install; playing, setup and achievements
   vm.runInContext('addGameApps(ids); expandLib()', c);
   const ask = (cmd, id) => vm.runInContext(`gameArgs(${JSON.stringify(cmd)}, { id: ${JSON.stringify(id)} }).id`, c);
   for (const cmd of ['install', 'uninstall', 'check_updates', 'open_folder', 'set_game_options', 'stop', 'mods_state']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox', cmd);
-  for (const cmd of ['play', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox--gow1', cmd);
+  for (const cmd of ['play', 'game_info', 'game_setup', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox--gow1', cmd);
   // Saves: the game's own when it declares them, else the recomp's shared ones.
   assert.equal(ask('saves_info', 'cogbox--gow2'), 'cogbox--gow2');
   assert.equal(ask('saves_info', 'cogbox--gow1'), 'cogbox');

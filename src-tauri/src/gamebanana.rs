@@ -487,9 +487,8 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
 /// Copy a mod's files in the mods folder, under these names. `owned`: what an earlier copy of it put
 /// there.
 fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result<Vec<String>, Error> {
-    if let Some((_, f)) = files.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
-        return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
-    }
+    let names: Vec<String> = files.iter().map(|(_, name)| name.clone()).collect();
+    crate::mods::not_taken(&names, mods, |f| !crate::mods::has(owned, f))?;
     // Copied beside the mods folder first, then moved in: a failure on the way leaves the folder as
     // it was, the older copy's files included, so trying again works.
     let staged = crate::mods::staging_for(mods);

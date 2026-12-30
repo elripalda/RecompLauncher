@@ -9,6 +9,9 @@
 // recomp_games' `editions`). Only the developer's list groups them: the core's list, or for a recomp
 // not installed the catalog's copy of it (setupFileOf). A recomp whose entries are all one
 // game's editions is that game: no games of its own, and it wears the edition played.
+//
+// A program that plays the player's own files (player_games.rs) keeps its own tile beside the games
+// they added, and has games from the first one on.
 
 const GAME_SEP = '--';
 const gameIdOk = (id) => typeof id === 'string' && /^[a-z0-9]{1,16}$/.test(id);
@@ -68,8 +71,12 @@ function allGamesOf(rid, entry) {
 // The edition of a game the player plays, by its first entry's id: the core's answer ('' for none yet).
 const shownEditionId = (rid, lead) => (((S.gameSets || {})[rid] || {}).editions || {})[lead] || '';
 
+// Whether the player adds games of their own to it: the core's answer, so only an installed one.
+const takesGames = (rid) => !!((((S.gameSets || {})[rid] || {}).takes || []).length);
+
 // A list's games, one per game whatever its editions: the edition played (else the first), with all
-// of them in `editions` and the first's id in `lead`. Fewer than two games: none.
+// of them in `editions` and the first's id in `lead`. Fewer than two games: none, unless the player
+// adds them.
 function groupGames(rid, all) {
   const out = [];
   for (const g of all) {
@@ -79,7 +86,7 @@ function groupGames(rid, all) {
     const shown = eds.find((x) => x.id === shownEditionId(rid, g.id)) || g;
     out.push(Object.assign({}, shown, { editions: eds, lead: g.id }));
   }
-  return out.length < 2 ? [] : out;
+  return out.length < 2 && !takesGames(rid) ? [] : out;
 }
 
 // A recomp's games: the core's (installed), else the catalog entry's. [] for one that has none, and
@@ -459,8 +466,9 @@ function expandLib() {
   }
 }
 
-// A recomp with several games installed: its games stand in for it in the lists.
-const hasGames = (id) => !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
+// A recomp with several games installed: its games stand in for it in the lists. Not for a program
+// the player adds games to: it's opened by itself too.
+const hasGames = (id) => !takesGames(id) && !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
 // The Library's records as the lists show them: each game of a recomp, not the recomp itself.
 const libRecs = () => Object.values(S.library).filter((g) => !hasGames(g.id));
 // The game of a recomp the player installed it from (its full id): the one whose setup opens after
@@ -562,7 +570,7 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
+const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
 // The ones of them that are sent the game's id as `game`.
 const NAMED_GAME = new Set(['ach_report', 'ach_game_web', 'ach_board']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_cloud_delete_older', 'saves_open', 'saves_open_backups']);

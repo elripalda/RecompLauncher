@@ -162,6 +162,16 @@ const isServer = (a) => !!(a && a.server);
 const isMulti = (a) => !!(a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x))));
 // A game's tags (Widescreen, 60 FPS, Online…), as the site lists them. They stay in English.
 const tagsOf = (a) => (a && Array.isArray(a.tags) ? a.tags.filter((x) => typeof x === 'string' && x.trim()) : []);
+// The catalog says RecompLauncher installs a game's mods: on every system, or only on some.
+const launcherMods = (a) => !!(a && ((a.support && a.support.mods) || Object.values(a.support_for || {}).some((s) => s && s.mods)));
+// The store's "Mods" tag only says a game can have mods, so its page says when they aren't the
+// launcher's to install. Only the words change: the tag stays "Mods" for the icon and the filter.
+const tagWord = (tg, a) => (tg === 'Mods' && !launcherMods(a) ? t('Mods in the Game') : tg);
+function tagTip(tg, a) {
+  if (tg !== 'Mods') return tf('All recomps with {tag}', { tag: tg });
+  if (launcherMods(a)) return t('RecompLauncher can install mods for this game. Press to see all recomps with Mods.');
+  return t('You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.');
+}
 // Where the facts about the original game came from, for the line under them: LaunchBox's
 // database when the store got them there (src "launchbox"), else IGDB's page for the game.
 // -> { label, url } or null when there's nothing to credit.
@@ -1761,7 +1771,7 @@ const canSkip = (id) => (S.jobs[id] || {}).phase === 'backup';
 const canProton = (a) => S.os === 'linux' && hasWindowsBuild(a);
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
-function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
+function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && !takesGames(a.id) && gamesOf(a.id, a).length >= 2; }
 // Whether the picture a pack shows for a kind is its own: one the player set, or its project's art.
 // The catalog's plain one doesn't count, as it's the art of one of the pack's games. Read from what
 // shows (applyCover).
@@ -3426,7 +3436,7 @@ function gameTitle(a, id) {
   // Easy Setup first; the AI-assisted tag last, and only when the player turned it on (the details stay in Overview).
   const sp = statePill(a), quiet = sp.includes('tag quiet');
   const chips = [quiet ? '' : sp, inst && setUpByYou(id) ? setUpByYouPill(id) : easyTag(a) ? `<span class="tag cy">${DISC_S}${esc(t('Easy Setup'))}</span>` : '', greatOnDeck(a) ? `<span class="tag deck" title="${esc(t('Great on Deck: Steam Deck players say it plays great'))}">${DECK_ICON(14)}${esc(t('Great on Deck'))}</span>` : '', greatHandheld(a) ? `<span class="tag deck hh" title="${esc(tf('Handheld players say it runs well: {devices}', { devices: (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') }))}">${HH_ICON}${esc(t('Great on Handhelds'))}</span>` : '', su && su.copy ? `<span class="tag">${esc(t('Your copy is set up'))}</span>` : '', inst && inst.added_by ? plugMark(inst, 'tag') : inst && inst.local ? `<span class="tag cy">${esc(inst.tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '', lookChip(inst), quiet ? sp : '', isAI(a) && (S.settings.ui || {}).show_ai_tag ? `<span class="ai-tag">${esc(t('AI-assisted'))}</span>` : ''].join('');
-  return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tf('All recomps with {tag}', { tag: tg }))}">${featIcon(tg, 15)}<span>${esc(tg)}</span></button>`).join('')}</div>` : ''}`;
+  return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tagTip(tg, a))}">${featIcon(tg, 15)}<span>${esc(tagWord(tg, a))}</span></button>`).join('')}</div>` : ''}`;
 }
 // A game page's kick for a game in several editions or a pack on several consoles: its console line,
 // then the genre.
@@ -4059,10 +4069,13 @@ function gameRail(a) {
   // the launcher can do for it (Launcher Support, with the site's card between them), then the
   // facts and what the recomp adds.
   const lead = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
-  const feats = S.tab === 'overview' ? (a.features && a.features.length ? a.features : a.tags || []).slice(0, 8) : [];
+  // A recomp that lists no features shows its tags there, worded as under its name.
+  const own = !!(a.features && a.features.length);
+  const feats = S.tab === 'overview' ? (own ? a.features : tagsOf(a)).slice(0, 8) : [];
+  const featWord = (ft) => (own ? ft : tagWord(ft, a));
   return `<div class="stack">${lead}<div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
       ${sys.length ? `<div><dt>${esc(t('Runs on'))}</dt><dd style="display:flex;gap:10px;align-items:center;justify-content:flex-end">${sys.map((k) => `<span style="display:inline-flex;gap:6px;align-items:center">${osIcon(k)}${OS_NAME[k]}</span>`).join('')}</dd></div>` : ''}</dl></div>
-    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}
+    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(featWord(sh))}</span></li>`; }).join('')}</ul></div>` : ''}
     </div>`;
 }
 // The recomp's README from its GitHub or its Forgejo server, folded away under its heading until
@@ -8726,9 +8739,17 @@ function stillChecked(id, was) {
   if (was.download !== (S.dlArgs || {})[id]) return false;
   return ['repo', 'path', 'tag', 'installed_at', 'updated_at'].every((key) => g[key] === was[key]);
 }
+// What a check the player asked for says when it found no update. `ok`: checkUpdates' answer. One that
+// failed has said so itself, and one overtaken by a newer check leaves the answer to that.
+function noUpdatesSaid(ok) {
+  if (ok !== true) return;
+  toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+}
 // byButton: Downloads' Check for Updates, whose button says what it found, so no toasts here.
+// asked: the player pressed a button for it, so a failure is said, also when a press within a minute of
+// the last one reads what is already here.
 // Answers true when it checked, 'stale' when a newer check took over, false when it failed.
-async function checkUpdates(loud, byButton) {
+async function checkUpdates(loud, byButton, asked = loud) {
   const revision = updateCheckRevision;
   let needsFiles;
   // A release chosen while this check waits takes priority, even before its library refresh arrives.
@@ -8746,7 +8767,7 @@ async function checkUpdates(loud, byButton) {
     holdUpdates();
     S.updInfo = {};
     S.updLookedAt = Date.now();
-  } catch (e) { if (loud && !byButton) fail(e); return false; }
+  } catch (e) { if (asked && !byButton) fail(e); return false; }
   // A check the player asked for fetched the games list again in the core: the window reads it, so
   // the game's page names the release it found (Latest version) without a restart.
   if (loud) {
@@ -12293,7 +12314,7 @@ function gameInfoModal({ link, info, id }) {
 const TS_FIX = {
   locate: [N_('Find Its Folder'), (id) => missingModal(id)],
   dllaside: [N_('Move Them Aside'), async (id) => { const moved = await invoke('dll_aside', { id }); toast(moved.length ? tf('Moved aside: {files}. Press Play to try it.', { files: moved.join(', ') }) : t('Nothing needed moving.')); }],
-  setup: [N_('Set Up Your Game Copy'), (id) => { forgetSetup(id); return setupModal(id); }],
+  setup: [N_('Easy Setup'), (id) => { forgetSetup(id); return setupModal(id); }],
   quiet: [N_('Turn It Back On'), async (id) => { const q = Object.assign({}, (S.settings.ui || {}).quiet_exits || {}); delete q[id]; await saveUi({ quiet_exits: q }, true); toast(t('The crash window shows for it again.')); }],
   setexe: [N_('Set Game Executable…'), (id) => actOn(id, 'setexe')],
   reinstall: [N_('Reinstall'), (id) => actOn(id, 'versions')],
@@ -12313,6 +12334,7 @@ const TS_TEXT = [
   N_('It hasn\'t been built from your copy yet'),
   N_('Press Play and pick your copy. The launcher builds the game from it before it starts.'),
   N_('The game built from your copy isn\'t there anymore'),
+  N_('It\'s built again from your copy.'),
   N_('It starts the way you set it up, not the launcher\'s way.'),
   N_('Your game files aren\'t where you pointed it anymore.'),
   N_('It needs files that aren\'t on this PC'),
@@ -12981,9 +13003,9 @@ async function act(el, e) {
       // Once a minute at most asks the site; a second press within it reads what was just found.
       const fresh = Date.now() - (S.updCheckedAt || 0) >= 60e3;
       if (fresh) S.updCheckedAt = Date.now();
-      const ok = await checkUpdates(fresh);
+      const ok = await checkUpdates(fresh, false, true);
       el.disabled = false;
-      if (ok === true && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+      if (!Object.keys(S.updates || {}).length) noUpdatesSaid(ok);
       return render(true);
     }
     case 'lib-remove': {

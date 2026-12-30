@@ -80,6 +80,9 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
+    /// What a program that plays the player's own files takes (see player_games.rs), as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_games: Option<Value>,
     /// Whose this profile is (see Origin), worked out by `find`, never read from a file.
     #[serde(skip)]
     pub origin: Origin,
@@ -2146,19 +2149,21 @@ impl Profile {
             };
             let Some(mut f) = self.open_config(c, install) else { continue };
             let mut set = false;
-            for (k, v) in &c.ensure {
+            // A value for one of the player's games is left out when none of them is played.
+            let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
+            for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
                 if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
                     f.set(k, &v);
                     set = true;
                 }
             }
-            for (k, v) in &c.always {
+            for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
                 // Its file was picked once and isn't any more: the path of then goes too.
                 let Some(v) = value(v) else { f.remove(k); continue };
                 f.set(k, &v);
                 set = true;
             }
-            let new = c.new.iter().filter(|_| !f.existed);
+            let new = c.new.iter().filter(|(_, v)| !f.existed && set_now(v));
             for (k, v) in new.filter_map(|(k, v)| Some((k, value(v)?))).collect::<Vec<_>>() {
                 f.set(k, &v);
                 set = true;
@@ -2176,6 +2181,15 @@ impl Profile {
             f.save()?;
         }
         Ok(())
+    }
+
+    /// Fills in the id of the player's game about to be played in the settings files' values.
+    pub fn set_game_id(&mut self, id: &str) {
+        for c in &mut self.config {
+            for v in c.ensure.values_mut().chain(c.always.values_mut()).chain(c.new.values_mut()) {
+                *v = v.replace(crate::player_games::GAME_ID, id);
+            }
+        }
     }
 
     /// The program and its arguments, with the settings that go on the command line.
@@ -3999,6 +4013,27 @@ mod tests {
         assert_eq!(files.len(), 1, "{files:?}");
         let settings = std::fs::read_to_string(&files[0]).unwrap();
         assert!(settings.contains("vsync=1") && settings.contains("one.iso"), "{settings}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_settings_file_gets_a_picked_file_and_the_id_of_the_players_game() {
+        let dir = tmp("config-inputs-game-id");
+        let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],
+            "always":{"bios":"{input:bios}","slot":"saves/{game_id}"}}]}"#).unwrap();
+        p.input_paths.insert("bios".into(), PathBuf::from("bios.bin"));
+        let settings = || serde_json::from_slice::<Value>(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
+        // None of the player's games is played: the value for one stays out.
+        p.prepare(&dir, None).unwrap();
+        assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin" }));
+        let mut of_a_game = p.clone();
+        of_a_game.set_game_id("gabc01");
+        of_a_game.prepare(&dir, None).unwrap();
+        assert_eq!(settings(), serde_json::json!({ "bios": "bios.bin", "slot": "saves/gabc01" }));
+        // Played without a game again: that value stays, the file no longer picked goes.
+        p.input_paths.clear();
+        p.prepare(&dir, None).unwrap();
+        assert_eq!(settings(), serde_json::json!({ "slot": "saves/gabc01" }));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

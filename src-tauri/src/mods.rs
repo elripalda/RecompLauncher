@@ -276,14 +276,27 @@ fn wanted(name: &str) -> bool {
 /// Put downloaded mod zips' files in the mods folder: the names from each zip, in the same order.
 /// Every zip is unpacked beside the folder first, then all their files move in together. When a step
 /// fails, the mods folder is as it was, older copies' files included: an update that needs a mod
-/// that can't go in leaves the mod updated nowhere.
-fn unpack_all(zips: &[&[u8]], mods: &Path) -> Result<Vec<Vec<String>>, Error> {
+/// that can't go in leaves the mod updated nowhere. `theirs`: the files it may not replace.
+fn unpack_all(zips: &[&[u8]], mods: &Path, theirs: &[String]) -> Result<Vec<Vec<String>>, Error> {
     std::fs::create_dir_all(mods)?;
     let staged = staging_for(mods);
     let lists: Result<Vec<Vec<String>>, Error> = zips.iter().map(|b| stage_zip(b, &staged)).collect();
-    let done = lists.and_then(|l| swap_in(&staged, mods, &each_once(&l)).map(|_| l));
+    let done = lists.and_then(|l| {
+        let names = each_once(&l);
+        not_taken(&names, mods, |f| has(theirs, f))?;
+        swap_in(&staged, mods, &names).map(|_| l)
+    });
     done_with(&staged);
     done
+}
+
+/// An error when a file that's about to go in the mods folder is there already and `another` says it's
+/// not this mod's to replace.
+pub fn not_taken(names: &[String], mods: &Path, another: impl Fn(&str) -> bool) -> Result<(), Error> {
+    match names.iter().find(|f| mods.join(f).exists() && another(f)) {
+        Some(f) => Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first."))),
+        None => Ok(()),
+    }
 }
 
 /// The names in all the lists, each once (two mods can carry the same file). Once also in another
@@ -579,7 +592,11 @@ pub fn forget(list: &mut Vec<ModRec>, gone: &[String]) {
 fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
     let place = place_of(dir, install);
     let zips: Vec<&[u8]> = got.iter().map(|g| g.zip.as_slice()).collect();
-    let lists = unpack_all(&zips, dir)?;
+    // Only a GameBanana mod's files stay. Thunderstore mods can carry the same file (a library two of
+    // them need), and one the player copied in by hand is most often this mod itself.
+    let gamebanana = |m: &&ModRec| m.full.starts_with("gb:") && m.shares(&place);
+    let theirs: Vec<String> = have.iter().filter(gamebanana).flat_map(|m| m.files.clone()).collect();
+    let lists = unpack_all(&zips, dir, &theirs)?;
     let mut recs: Vec<ModRec> = vec![];
     for (g, files) in got.into_iter().zip(lists) {
         // A new copy of an installed mod (an update) stays what it was: one the player picked stays
@@ -695,7 +712,7 @@ mod tests {
         }
         let d = std::env::temp_dir().join(format!("rl-mods-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let mut got = unpack_all(&[buf.get_ref()], &d).unwrap().concat();
+        let mut got = unpack_all(&[buf.get_ref()], &d, &[]).unwrap().concat();
         got.sort();
         assert_eq!(got, vec!["cool.nrm", "pack.rtz"]);
         assert!(d.join("cool.nrm").is_file());
@@ -774,6 +791,37 @@ mod tests {
         assert!(install(&all, "A-Cool", &have, &dir, &game, get).await.is_err());
         assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
         assert!(others(&dir, &have).is_empty(), "the old record still names what's there");
+    }
+
+    /// A-Cool put in where these mods already are, with `cool.nrm` in the folder.
+    async fn cool_over(name: &str, have: &[ModRec]) -> (PathBuf, Result<Installed, Error>) {
+        let (game, dir, _) = with_cool_same_name(name);
+        let get = |_| async { Ok(zip_of(&["cool.nrm"])) };
+        let done = install(&[pkg("A-Cool", "1", &[])], "A-Cool", have, &dir, &game, get).await;
+        (dir, done)
+    }
+
+    #[tokio::test]
+    async fn a_mod_doesnt_replace_a_file_of_a_mod_from_the_other_store() {
+        let theirs = ModRec { full: "gb:7".into(), ..rec("{install}/mods", &["cool.nrm"]) };
+        let (dir, done) = cool_over("other-store", &[theirs]).await;
+        assert!(done.unwrap_err().to_string().starts_with("cool.nrm is already in the game's mods folder"));
+        assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
+    }
+
+    #[tokio::test]
+    async fn a_mod_replaces_the_copy_the_player_put_there_by_hand() {
+        let (dir, done) = cool_over("over-by-hand", &[]).await;
+        assert!(done.is_ok());
+        assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"new");
+    }
+
+    #[tokio::test]
+    async fn two_mods_of_the_store_can_carry_the_same_file() {
+        let lib = ModRec { full: "B-Lib".into(), ..rec("{install}/mods", &["cool.nrm"]) };
+        let (dir, done) = cool_over("same-store", &[lib]).await;
+        assert!(done.is_ok());
+        assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"new");
     }
 
     #[tokio::test]
