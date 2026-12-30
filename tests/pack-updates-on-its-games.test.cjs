@@ -113,10 +113,11 @@ test('Big Picture\'s line over a game of a pack says its update is ready', () =>
   assert.equal(run('kick'), 'Update ready');
 });
 
-// The same two as games the player added to a program that takes files, like an emulator.
+// The same program with its game "one" added by the player, and "two" its own.
 function added(options) {
   const game = duo(options);
   game.S.gameSets.duo = { takes: ['iso'] };
+  game.S.subs['duo--one'].game.file = 'E:/Games/one.iso';
   return game;
 }
 
@@ -124,6 +125,11 @@ test('a game the player added shows no update of its program', () => {
   const { run } = added();
   assert.equal(run("updateOf('duo--one')"), '');
   assert.equal(run("updateOf('duo')"), 'v2');
+});
+
+test('a program\'s own game shows its update beside games the player added', () => {
+  const { run } = added();
+  assert.equal(run("updateOf('duo--two')"), 'v2');
 });
 
 test('a game the player added says nothing of its program\'s paused updates', async () => {
