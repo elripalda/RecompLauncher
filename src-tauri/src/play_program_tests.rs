@@ -310,6 +310,19 @@ fn a_program_the_player_picked_for_a_pack_gets_no_games_options() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Started by a Windows script through Proton: its options name the player's files as start.args do.
+#[cfg(not(windows))]
+#[test]
+fn a_packs_game_behind_a_windows_script_gets_windows_paths() {
+    let d = pack_folder("pack-script");
+    let g = game(&d, Some(PathBuf::from("hopper.bat")));
+    let mut p: profile::Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["hopper.bat"]}}"#).unwrap();
+    p.input_paths.insert("two".into(), PathBuf::from("/roms/two.iso"));
+    let args = picked_game_args(&pack_game(), &g, Some(&p), &g.path.join("hopper.bat"), false);
+    assert_eq!(args, ["--play=two", r"--rom=Z:\roms\two.iso"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Its own program: the game picked is the one it's told to play.
 #[test]
 fn a_packs_own_program_is_told_which_game_to_play() {

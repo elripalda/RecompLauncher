@@ -562,10 +562,10 @@ pub fn cant_restart_steam() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
         if crate::sysenv::gaming_mode() {
-            return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then press Add to Steam.");
+            return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then try again.");
         }
         if started_by_steam(&|k| std::env::var(k).ok()) {
-            return Some("RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then press Add to Steam.");
+            return Some("RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then try again.");
         }
         None
     }
@@ -573,6 +573,32 @@ pub fn cant_restart_steam() -> Option<&'static str> {
     {
         None
     }
+}
+
+/// What to do about Steam before its list of games is written.
+#[derive(Debug, PartialEq)]
+pub enum SteamNow {
+    Closed,
+    /// It's open: the player is asked first.
+    Ask,
+    /// It's open, and the player said it may be closed and opened again.
+    Restart,
+}
+
+/// An error when Steam is open and can't be restarted from here: said before the player is asked
+/// about a restart that then couldn't happen. `restart`: the player said yes.
+pub fn steam_now(restart: bool) -> Result<SteamNow, Error> {
+    steam_step(steam_running(), cant_restart_steam(), restart)
+}
+
+fn steam_step(open: bool, cant: Option<&str>, restart: bool) -> Result<SteamNow, Error> {
+    if !open {
+        return Ok(SteamNow::Closed);
+    }
+    if let Some(why) = cant {
+        return Err(Error::Msg(why.into()));
+    }
+    Ok(if restart { SteamNow::Restart } else { SteamNow::Ask })
 }
 
 /// Is this launcher a program Steam started (its process, or one above it, is Steam's)?
@@ -1161,6 +1187,23 @@ fn write_game_for_test(stem: &Path, target: &Path, game: Option<&str>) -> Made {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn why_steam_cant_restart_is_said_before_the_question() {
+        let said = |restart| steam_step(true, Some("Not here."), restart).unwrap_err().to_string();
+        assert_eq!([said(false), said(true)], ["Not here.", "Not here."]);
+    }
+
+    #[test]
+    fn an_open_steam_is_asked_about_first() {
+        assert_eq!(steam_step(true, None, false).unwrap(), SteamNow::Ask);
+        assert_eq!(steam_step(true, None, true).unwrap(), SteamNow::Restart);
+    }
+
+    #[test]
+    fn a_closed_steam_needs_no_question() {
+        assert_eq!(steam_step(false, Some("Not here."), false).unwrap(), SteamNow::Closed);
+    }
 
     /// A Steam folder where these accounts have signed in, with nothing in their lists.
     fn steam_with(name: &str, accounts: &[&str]) -> PathBuf {

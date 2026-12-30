@@ -19,7 +19,7 @@ function optionsFor(entry) {
     TV: {},
     $: () => null, $$: () => [], CSS: { escape: String },
     esc: String, t: String, tf: String, svg: () => '', fmtB: String, hints: () => '',
-    fbPins: () => [], fbTakes: () => true, fbProgramBundle: () => false,
+    fbPins: () => [], fbTakes: () => true, fbAccepts: () => true, fbArchive: () => false, fbProgramBundle: () => false,
     focus() {}, focused: () => null, railFor() {}, requestAnimationFrame() {},
   });
   vm.runInContext(`${tbDraw}\ntbDraw();`, c);
