@@ -139,12 +139,11 @@ pub async fn check_status(app: &AppHandle) -> Option<Value> {
 async fn call(app: &AppHandle, method: &str, a: &str, query: &[(&str, &str)], body: Option<Value>) -> Res<(u16, Value)> {
     let st = app.state::<App>();
     let token = crate::cloud::token(&st.dir).ok_or_else(|| Error::Msg("Not signed in.".into()))?;
-    let mut q: Vec<(&str, &str)> = vec![("a", a)];
-    q.extend_from_slice(query);
     let req = if method == "GET" { st.http.get(API) } else { st.http.post(API).json(&body.unwrap_or(Value::Null)) };
-    let req = req.query(&q).header("X-RL-Token", token).timeout(Duration::from_secs(15));
-    // recompstore.com, with its name hidden when the network blocks it by name (ech.rs).
-    let r = crate::ech::send(req).await.map_err(|e| Error::Msg(format!("ach.php: {e}")))?;
+    let req = req.query(query).header("X-RL-Token", token).timeout(Duration::from_secs(15));
+    // What's read is for a page the player opened, except the status, which is looked at now and then.
+    let player = method == "GET" && a != "status";
+    let r = crate::net::ask_page(req, API, a, player).await?;
     let code = r.status().as_u16();
     let v: Value = r.json().await.unwrap_or(Value::Null);
     if code == 403 && from_website(&v) && !matches!(a, "status" | "apply") {
@@ -2702,7 +2701,7 @@ pub async fn ach_apply(app: AppHandle, form: Value) -> Res<Value> {
             body[k] = json!(v);
         }
     }
-    match call(&app, "POST", "apply", &[], Some(body)).await? {
+    match crate::net::now(call(&app, "POST", "apply", &[], Some(body))).await? {
         (_, v) if v.get("error").is_some() => Ok(json!({"error": v["error"]})),
         (200..=299, v) if v.is_object() => {
             set_status(&app, &dir, Some(v.clone()));
@@ -2754,12 +2753,12 @@ pub async fn ach_profile(app: AppHandle) -> Res<Value> {
 #[tauri::command]
 pub async fn ach_games(app: AppHandle) -> Res<Value> {
     let st = app.state::<App>();
-    let mut req = st.http.get(API).query(&[("a", "games")]).timeout(Duration::from_secs(15));
+    let mut req = st.http.get(API).timeout(Duration::from_secs(15));
     if let Some(t) = crate::cloud::token(&st.dir) {
         req = req.header("X-RL-Token", t);
     }
     let file = cache_file(&st.dir, "games");
-    match crate::ech::send(req).await {
+    match crate::net::ask_page(req, API, "games", true).await {
         Ok(r) if r.status().is_success() => {
             let v: Value = r.json().await.unwrap_or(Value::Null);
             let games = v.get("games").cloned().unwrap_or(Value::Null);
@@ -2793,12 +2792,12 @@ pub async fn ach_game_web(app: AppHandle, game: String) -> Res<Value> {
         return Ok(Value::Null);
     }
     let st = app.state::<App>();
-    let mut req = st.http.get(API).query(&[("a", "game"), ("game", safe.as_str())]).timeout(Duration::from_secs(15));
+    let mut req = st.http.get(API).query(&[("game", safe.as_str())]).timeout(Duration::from_secs(15));
     if let Some(t) = crate::cloud::token(&st.dir) {
         req = req.header("X-RL-Token", t);
     }
     let file = cache_file(&st.dir, &format!("game-{safe}"));
-    match crate::ech::send(req).await {
+    match crate::net::ask_page(req, API, "game", true).await {
         Ok(r) if r.status().is_success() => {
             let v: Value = r.json().await.unwrap_or(Value::Null);
             let _ = std::fs::create_dir_all(st.dir.join("achievements"));
@@ -2821,7 +2820,8 @@ pub async fn ach_report(app: AppHandle, game: String, id: u32, kind: String, not
     let version = app.state::<App>().lib.lock().unwrap().installed.get(&recomp).map(|g| g.tag.clone()).unwrap_or_default();
     let note: String = note.unwrap_or_default().trim().chars().take(600).collect();
     let game = achievements_id(&app.state::<App>().dir, game);
-    match call(&app, "POST", "report", &[], Some(json!({"game": game, "id": id, "kind": kind, "note": note, "version": version}))).await? {
+    let body = json!({"game": game, "id": id, "kind": kind, "note": note, "version": version});
+    match crate::net::now(call(&app, "POST", "report", &[], Some(body))).await? {
         (_, v) if v.get("error").is_some() => Ok(json!({"error": v["error"]})),
         (200..=299, v) => {
             let (a, g) = (app.clone(), game.clone());
@@ -3143,7 +3143,7 @@ pub fn ach_reset(app: AppHandle, id: String) {
     // And on the account (test accounts only).
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
-        let r = call(&a, "POST", "reset", &[], Some(json!({"game": id}))).await;
+        let r = crate::net::now(call(&a, "POST", "reset", &[], Some(json!({"game": id})))).await;
         let n = match &r { Ok((200..=299, v)) => num(v, "cleared").unwrap_or(0).to_string(), _ => "none (offline?)".into() };
         crate::trail::note(format!("Achievements {id}: reset on the account, {n} cleared"));
         let _ = a.emit("ach-changed", json!({"game": id}));
@@ -3181,7 +3181,7 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
     if live(|m| m.contains_key(&id)) {
         return Ok(json!({"error": "running"}));
     }
-    let r = call(&app, "POST", "reset", &[], Some(json!({"game": id}))).await;
+    let r = crate::net::now(call(&app, "POST", "reset", &[], Some(json!({"game": id})))).await;
     let cleared = match &r {
         Ok((200..=299, v)) => num(v, "cleared").unwrap_or(0),
         _ => return Ok(json!({"error": "offline"})),

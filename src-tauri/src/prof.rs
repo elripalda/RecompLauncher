@@ -67,11 +67,10 @@ fn settle(dir: &Path, name: &str, answer: Answer) -> Value {
 
 /// Asks the website's open profile pages (no account needed): the answer's code and what it said,
 /// or None when it couldn't be reached at all.
-async fn ask(app: &AppHandle, query: &[(&str, &str)]) -> Option<(u16, Value)> {
+async fn ask(app: &AppHandle, a: &str, query: &[(&str, &str)]) -> Option<(u16, Value)> {
     let st = app.state::<App>();
     let req = st.http.get(API).query(query).timeout(Duration::from_secs(15));
-    // recompstore.com, with its name hidden when the network blocks it by name (ech.rs).
-    let r = crate::ech::send(req).await.ok()?;
+    let r = crate::net::ask_page(req, API, a, true).await.ok()?;
     let code = r.status().as_u16();
     Some((code, r.json::<Value>().await.unwrap_or(Value::Null)))
 }
@@ -84,7 +83,7 @@ pub async fn prof_card(app: AppHandle, name: String) -> Res<Value> {
     if !name_ok(&name) {
         return Ok(json!({"card": null}));
     }
-    let got = ask(&app, &[("a", "card"), ("name", name.as_str())]).await;
+    let got = ask(&app, "card", &[("name", name.as_str())]).await;
     Ok(settle(&app.state::<App>().dir, &name, answer_of(got)))
 }
 
@@ -123,13 +122,13 @@ fn board_of(got: Option<(u16, Value)>) -> Value {
 pub async fn prof_board(app: AppHandle, by: String, region: String, country: String) -> Res<Value> {
     let by = if by == "score" { "score" } else { "points" };
     let (region, country) = place_of(&region, &country);
-    let mut query = vec![("a", "board"), ("by", by)];
+    let mut query = vec![("by", by)];
     if !country.is_empty() {
         query.push(("country", country.as_str()));
     } else if !region.is_empty() {
         query.push(("region", region.as_str()));
     }
-    Ok(board_of(ask(&app, &query).await))
+    Ok(board_of(ask(&app, "board", &query).await))
 }
 
 /// The regions and countries a leaderboard can be for, as the website names them. An answer that
@@ -145,7 +144,7 @@ fn places_of(got: Option<(u16, Value)>) -> Value {
 
 #[tauri::command]
 pub async fn prof_places(app: AppHandle) -> Res<Value> {
-    Ok(places_of(ask(&app, &[("a", "places")]).await))
+    Ok(places_of(ask(&app, "places", &[]).await))
 }
 
 /// What a signed-in player can change about their own profile from the launcher, by the website's
@@ -190,16 +189,20 @@ fn said(got: Option<(u16, Value)>, ours: &str) -> Res<Value> {
     }
 }
 
-/// A call as the signed-in player (this PC's sign-in goes with it): a read, or a change with its body.
+/// A call as the signed-in player (this PC's sign-in goes with it): a read, or a change with its body,
+/// which the player pressed a button for and is sent even while the website rests.
 async fn ask_mine(app: &AppHandle, a: &str, body: Option<Value>) -> Res<Option<(u16, Value)>> {
     let st = app.state::<App>();
     let token = crate::cloud::token(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
+    let change = body.is_some();
     let req = match body {
-        Some(b) => st.http.post(API).query(&[("a", a)]).json(&b),
-        None => st.http.get(API).query(&[("a", a)]),
+        Some(b) => st.http.post(API).json(&b),
+        None => st.http.get(API),
     };
     let req = req.header("X-RL-Token", token).timeout(Duration::from_secs(20));
-    let Ok(r) = crate::ech::send(req).await else { return Ok(None) };
+    let asked = crate::net::ask_page(req, API, a, true);
+    let answer = if change { crate::net::now(asked).await } else { asked.await };
+    let Ok(r) = answer else { return Ok(None) };
     let code = r.status().as_u16();
     Ok(Some((code, r.json::<Value>().await.unwrap_or(Value::Null))))
 }
@@ -262,12 +265,11 @@ pub async fn prof_picture(app: AppHandle, data: String) -> Res<Value> {
     let req = st
         .http
         .post(API)
-        .query(&[("a", "picture")])
         .header("X-RL-Token", token)
         .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
         .body(picture_form(&bytes, &boundary))
         .timeout(Duration::from_secs(60));
-    let got = match crate::ech::send(req).await {
+    let got = match crate::net::now(crate::net::ask_page(req, API, "picture", true)).await {
         Ok(r) => {
             let code = r.status().as_u16();
             Some((code, r.json::<Value>().await.unwrap_or(Value::Null)))

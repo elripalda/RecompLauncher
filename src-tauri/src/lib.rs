@@ -10821,9 +10821,7 @@ fn lacks_store_release(dir: &Path, repo: &str, data: &Value, age: u64) -> bool {
 async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: bool) -> Res<catalog::Fetched> {
     if !force {
         if let Some(f) = catalog::releases_on_disk(&st.dir, &repo) {
-            // A Forgejo project's list comes from its own server, which rests on its own.
-            let from = if catalog::is_forgejo(&repo) { catalog::releases_url(&repo) } else { format!("{}/api/gh.php", catalog::base()) };
-            if f.age >= 600 && !net::resting(&from, false) {
+            if f.age >= 600 && !net::resting(&catalog::releases_url(&repo), false) {
                 let (app, repo, data, age) = (app.clone(), repo.clone(), f.data.clone(), f.age);
                 tauri::async_runtime::spawn(async move { releases_in_background(&app, repo, data, age).await });
             }
@@ -11837,7 +11835,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
         let say = move |done: u64, total: u64| {
             let _ = app2.emit("mod-progress", json!({"id": key2, "done": done, "total": total}));
         };
-        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, gamebanana::DOWNLOAD_TIME).await {
+        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, install::WHOLE_TIME).await {
             Ok(r) => gamebanana::download(r, &file, &archive, &say).await,
             Err(e) => Err(e),
         };
@@ -12004,8 +12002,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
 
 /// One mod's zip from Thunderstore, from the address the plugin gave, checked against its sites.
 async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>> {
-    use futures_util::StreamExt;
-    let r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, std::time::Duration::from_secs(30 * 60)).await?;
+    let mut r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, install::WHOLE_TIME).await?;
     if !r.status().is_success() {
         return Err(Error::Msg(format!("Thunderstore answered {} for {}", r.status().as_u16(), p.name)));
     }
@@ -12016,9 +12013,7 @@ async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>
         return Err(too_big());
     }
     let mut out = Vec::new();
-    let mut body = r.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk?;
+    while let Some(chunk) = install::next_piece(&mut r).await? {
         if (out.len() + chunk.len()) as u64 > mods::MAX_ZIP {
             return Err(too_big());
         }
