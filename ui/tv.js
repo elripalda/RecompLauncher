@@ -3211,6 +3211,12 @@
       if (gone && g.added_by) return leaveGone(id);
       draw(true);
     };
+    if (ownApp(id)) {
+      return sheet(g.name, [
+        { label: t('Keep it'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
+        { label: t('Remove From Library'), sub: t('It comes out of your Library.'), icon: 'bin', cls: 'danger', run: run(false, false) },
+      ]);
+    }
     // Android asks its own question, and takes the game's app with everything in it.
     if (S.os === 'android') return run(false, false)();
     const picks = await folderPicks(g);

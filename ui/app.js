@@ -380,6 +380,8 @@ const foundOnly = (id) => (((S.settings && S.settings.ui) || {}).found_saved || 
 // player put it there (Add to Library, Save, their account or its setup). One a scan found leaves
 // with its files (keepOut). What Uninstall says it does comes from here, so it can't drift.
 const staysInLibrary = (id) => isSaved(id) && !!byId(id) && !foundOnly(id);
+// An app the player added from their own phone: it only leaves the Library, and Android asks nothing.
+const ownApp = (id) => String(id).startsWith('android:');
 const PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 async function addToLibrary(id) {
   // Added by the player: it stays, whatever a scan finds later.

@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), tv = read('tv.js');
+const ownApp = vm.runInNewContext(`${app.match(/^const ownApp = .*$/m)[0]} ownApp`);
 
 // A function declaration out of a file, by name.
 function fn(src, name) {
@@ -79,7 +80,7 @@ async function tvAsking(can, on = true, { id = 'hookshot', games = [] } = {}) {
   let shown;
   const asked = [];
   const c = vm.createContext({
-    TV: { on, sheet: null },
+    ownApp, TV: { on, sheet: null },
     S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set(), running: new Set() },
     parentId: (x) => x.split('--')[0], hasGames: () => games.length > 0, gamesOf: () => games, ownFolder: () => true, folderPicks: () => null, picksGoToo: () => '', staysInLibrary: () => false, t: (x) => x, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)), esc: (x) => x,
     invoke: async () => can,
@@ -223,10 +224,29 @@ test('Big Picture says that every game of a recomp goes, from the page of one of
   assert.match(head, /Its 2 games are uninstalled with it: Wander, Ledge\./);
 });
 
+test('Big Picture asks before the player\'s own Android app leaves the Library, since Android doesn\'t', async () => {
+  const asked = [], sheets = [];
+  const id = 'android:com.example.game';
+  const c = vm.createContext({
+    ownApp, TV: { on: true, sheet: null }, S: { os: 'android', library: { [id]: { id, name: 'My Game' } }, uninstalling: new Set(), running: new Set() },
+    t: (s) => s, parentId: (x) => x, draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
+    sheet: (title, items) => sheets.push([title, items]),
+  });
+  vm.runInContext(`async ${fn(tv, 'tvUninstall')}`, c);
+  await c.tvUninstall(id);
+  assert.deepEqual(asked, []);
+  const [[title, items]] = sheets;
+  assert.deepEqual([title, ...items.map((x) => x.label)], ['My Game', 'Keep it', 'Remove From Library']);
+  await items[0].run();
+  assert.deepEqual(asked, []);
+  await items[1].run();
+  assert.deepEqual(asked, [[id, false, false]]);
+});
+
 test('Big Picture on Android leaves the question to Android, and promises no copy of the saves', async () => {
   const asked = [];
   const c = vm.createContext({
-    TV: { on: true, sheet: null }, S: { os: 'android', library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), running: new Set() },
+    ownApp, TV: { on: true, sheet: null }, S: { os: 'android', library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), running: new Set() },
     parentId: (x) => x, draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
     sheet: () => assert.fail('no sheet of its own'),
   });
@@ -241,7 +261,7 @@ async function uninstalledFrom(at, game) {
   const c = vm.createContext({
     TV: { on: true, sheet: null, back: [{ view: 'home', arg: null }, { view: 'library', arg: null }, { view: 'game', arg: 'mine' }], ...at },
     S: { os: 'android', library: { mine: { id: 'mine', ...game } }, uninstalling: new Set(), running: new Set() },
-    parentId: (x) => x, draw() {}, uninstallNow: async () => ({}),
+    ownApp, parentId: (x) => x, draw() {}, uninstallNow: async () => ({}),
   });
   const views = tv.match(/^  const GAMEVIEWS = .*$/m)[0];
   vm.runInContext(`${views}\n${fn(tv, 'leaveGone')}\nasync ${fn(tv, 'tvUninstall')}`, c);

@@ -298,7 +298,6 @@
   const pcWhere = (a) => runsOn(a).map((k) => OS_NAME[k]).join(', ') || 'PC';
   const appOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
   // A game the player added from the phone's own apps (Bring Your Own Recomps), not from the list.
-  const ownApp = (id) => String(id).startsWith('android:');
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${consoleColor(k)}"></i>`;
   // What stands before a game's console: its dot, or a pack's several (games.js conDots).
   const conMark = (a) => (manyConsoles(a) ? conDots(shownConsoles(a).slice(0, CON_DOTS)) : oneConsole(a) ? conDot(oneConsole(a)) : '');
