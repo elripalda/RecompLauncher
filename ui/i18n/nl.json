@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Neem de games mee die je zelf hebt geïnstalleerd, met een andere launcher of in Steam. Ze worden vanaf hier bijgewerkt, waar ze staan.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "Kom je van een andere launcher? Neem je games mee. De games waar hij zeker van is, komen er meteen in, en over de rest beslis jij. Je gamemappen blijven waar ze zijn.",
  "Everything it found is already in your Library.": "Alles wat hij vond, staat al in je bibliotheek.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} is niet gevonden. Sluit de schijf aan waar het op staat, of kies het bestand opnieuw.",
+ "{name} can't open this kind of file: {file}": "{name} kan dit soort bestand niet openen: {file}",
+ "That file is another game in your Library.": "Dat bestand is al een ander spel in je bibliotheek.",
  "From another launcher": "Van een andere launcher",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Games van een andere launcher, uit Steam of uit een map. Daarna worden ze vanaf hier bijgewerkt, in dezelfde map.",
  "Go Through Them": "Ze doorlopen",
@@ -4468,12 +4471,14 @@
  "Move Right": "Naar rechts",
  "Nothing to paste.": "Niets om te plakken.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "De recomplauncher.json van {plugin} is niet bruikbaar, dus er is niets gedownload: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} is niet gevonden. Sluit de schijf aan waar het op staat, of kies het bestand opnieuw.",
- "{name} can't open this kind of file: {file}": "{name} kan dit soort bestand niet openen: {file}",
- "That file is another game in your Library.": "Dat bestand is al een ander spel in je bibliotheek.",
+ "Only the first 2,000 items are shown.": "Alleen de eerste 2000 items worden getoond.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Windows-beveiliging heeft {file} geblokkeerd: het denkt dat het bestand schadelijk is.",
  "RecompLauncher keeps going in the tray": "RecompLauncher draait verder in het systeemvak",
  "{name} is still setting up.": "{name} wordt nog ingesteld.",
  "{name} is still setting up ({pct}%).": "{name} wordt nog ingesteld ({pct}%).",
- "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden."
+ "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden.",
+ "Needs {need}": "Vereist {need}",
+ "{need} is recommended": "{need} aanbevolen",
+ "Can't check {need}": "Kan {need} niet controleren",
+ "Meets {need}": "Voldoet aan {need}"
 }

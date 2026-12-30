@@ -3084,6 +3084,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Trae los que instalaste tú, con otro lanzador o en Steam. Seguirán actualizándose desde aquí, donde están.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "¿Vienes de otro lanzador? Trae tus juegos. Los que tiene claros entran directamente y tú decides el resto. Tus carpetas de juegos se quedan donde están.",
  "Everything it found is already in your Library.": "Todo lo que encontró ya está en tu biblioteca.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "No se encontró {file}. Conecta la unidad donde está o vuelve a elegir el archivo.",
+ "{name} can't open this kind of file: {file}": "{name} no puede abrir este tipo de archivo: {file}",
+ "That file is another game in your Library.": "Ese archivo ya es otro juego de tu biblioteca.",
  "From another launcher": "De otro lanzador",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Juegos de otro lanzador, de Steam o de una carpeta. Después se actualizan desde aquí, en la misma carpeta.",
  "Go Through Them": "Revisarlos",
@@ -4364,12 +4367,14 @@
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
  "Nothing to paste.": "No hay nada para pegar.",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "No se encontró {file}. Conecta la unidad donde está o vuelve a elegir el archivo.",
- "{name} can't open this kind of file: {file}": "{name} no puede abrir este tipo de archivo: {file}",
- "That file is another game in your Library.": "Ese archivo ya es otro juego de tu biblioteca.",
+ "Only the first 2,000 items are shown.": "Solo se muestran los primeros 2,000 elementos.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Seguridad de Windows bloqueó {file}: cree que el archivo es dañino.",
  "RecompLauncher keeps going in the tray": "RecompLauncher sigue en la bandeja",
  "{name} is still setting up.": "{name} aún se está configurando.",
  "{name} is still setting up ({pct}%).": "{name} aún se está configurando ({pct}%).",
- "{name} is waiting to be set up.": "{name} está esperando su configuración."
+ "{name} is waiting to be set up.": "{name} está esperando su configuración.",
+ "Needs {need}": "Necesita {need}",
+ "{need} is recommended": "Se recomienda {need}",
+ "Can't check {need}": "No se puede comprobar {need}",
+ "Meets {need}": "Cumple {need}"
 }

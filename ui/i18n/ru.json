@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Перенесите игры, которые вы установили сами, через другой лаунчер или в Steam. Они будут обновляться отсюда, там, где лежат.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "Переходите с другого лаунчера? Перенесите свои игры. Те, в которых он уверен, добавятся сразу, а насчёт остальных решите вы. Папки с играми останутся на месте.",
  "Everything it found is already in your Library.": "Всё найденное уже есть в вашей библиотеке.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Не удалось найти {file}. Подключите диск, на котором он находится, или выберите файл снова.",
+ "{name} can't open this kind of file: {file}": "{name} не может открыть файл такого типа: {file}",
+ "That file is another game in your Library.": "Этот файл уже относится к другой игре в вашей библиотеке.",
  "From another launcher": "Из другого лаунчера",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Игры из другого лаунчера, Steam или папки. После этого они обновляются отсюда, в той же папке.",
  "Go Through Them": "Просмотреть",
@@ -4468,12 +4471,14 @@
  "Move Right": "Вправо",
  "Nothing to paste.": "Вставлять нечего.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json от {plugin} нельзя использовать, поэтому ничего не загружено: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Не удалось найти {file}. Подключите диск, на котором он находится, или выберите файл снова.",
- "{name} can't open this kind of file: {file}": "{name} не может открыть файл такого типа: {file}",
- "That file is another game in your Library.": "Этот файл уже относится к другой игре в вашей библиотеке.",
+ "Only the first 2,000 items are shown.": "Показаны только первые 2000 элементов.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "«Безопасность Windows» заблокировала {file}: файл показался ей вредоносным.",
  "RecompLauncher keeps going in the tray": "RecompLauncher продолжает работать в трее",
  "{name} is still setting up.": "{name}: настройка ещё идёт.",
  "{name} is still setting up ({pct}%).": "{name}: настройка ещё идёт ({pct}%).",
- "{name} is waiting to be set up.": "{name} ждёт настройки."
+ "{name} is waiting to be set up.": "{name} ждёт настройки.",
+ "Needs {need}": "Нужно: {need}",
+ "{need} is recommended": "Рекомендуется: {need}",
+ "Can't check {need}": "Не удаётся проверить: {need}",
+ "Meets {need}": "Соответствует: {need}"
 }

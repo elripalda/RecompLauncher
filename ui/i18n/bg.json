@@ -838,6 +838,9 @@
  "Everything here can be changed in Settings, and first-time setup can run again from there.": "Всичко тук може да се променя в „Настройки“, откъдето можеш отново да стартираш първоначалната настройка.",
  "Everything is up to date.": "Всичко е обновено.",
  "Everything it found is already in your Library.": "Всичко намерено вече е в библиотеката ти.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} не е намерен. Свържи диска, на който се намира, или избери файла отново.",
+ "{name} can't open this kind of file: {file}": "{name} не може да отвори този вид файл: {file}",
+ "That file is another game in your Library.": "Този файл вече е друга игра в библиотеката ти.",
  "Everything it needs is here": "Всичко необходимо е тук",
  "Everything it needs is here.": "Всичко необходимо е тук.",
  "Expand": "Разгъни",
@@ -4211,12 +4214,14 @@
  "Move Right": "Надясно",
  "Nothing to paste.": "Няма нищо за поставяне.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} не е намерен. Свържи диска, на който се намира, или избери файла отново.",
- "{name} can't open this kind of file: {file}": "{name} не може да отвори този вид файл: {file}",
- "That file is another game in your Library.": "Този файл вече е друга игра в библиотеката ти.",
+ "Only the first 2,000 items are shown.": "Показани са само първите 2000 елемента.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "„Защита в Windows“ блокира {file}, защото смята файла за опасен.",
  "RecompLauncher keeps going in the tray": "RecompLauncher продължава да работи в системната област",
  "{name} is still setting up.": "{name} още се настройва.",
  "{name} is still setting up ({pct}%).": "{name} още се настройва ({pct}%).",
- "{name} is waiting to be set up.": "{name} чака да бъде настроена."
+ "{name} is waiting to be set up.": "{name} чака да бъде настроена.",
+ "Needs {need}": "Изисква {need}",
+ "{need} is recommended": "Препоръчва се {need}",
+ "Can't check {need}": "Не може да се провери: {need}",
+ "Meets {need}": "Покрива {need}"
 }

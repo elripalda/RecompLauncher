@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Importez ceux que vous avez installés vous-même, avec un autre lanceur ou dans Steam. Ils continuent de se mettre à jour d'ici, là où ils sont.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "Vous venez d'un autre lanceur ? Importez vos jeux. Ceux dont il est sûr arrivent directement, et vous décidez pour le reste. Vos dossiers de jeux restent où ils sont.",
  "Everything it found is already in your Library.": "Tout ce qu'il a trouvé est déjà dans votre bibliothèque.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} est introuvable. Connecte le disque où il se trouve, ou choisis à nouveau le fichier.",
+ "{name} can't open this kind of file: {file}": "{name} ne peut pas ouvrir ce type de fichier : {file}",
+ "That file is another game in your Library.": "Ce fichier est déjà un autre jeu de ta bibliothèque.",
  "From another launcher": "D'un autre lanceur",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Des jeux d'un autre lanceur, de Steam ou d'un dossier. Ils se mettent ensuite à jour d'ici, dans le même dossier.",
  "Go Through Them": "Les passer en revue",
@@ -4468,12 +4471,14 @@
  "Move Right": "Aller à droite",
  "Nothing to paste.": "Rien à coller.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Le recomplauncher.json de {plugin} est inutilisable, donc rien n'a été téléchargé : {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} est introuvable. Connecte le disque où il se trouve, ou choisis à nouveau le fichier.",
- "{name} can't open this kind of file: {file}": "{name} ne peut pas ouvrir ce type de fichier : {file}",
- "That file is another game in your Library.": "Ce fichier est déjà un autre jeu de ta bibliothèque.",
+ "Only the first 2,000 items are shown.": "Seuls les 2 000 premiers éléments sont affichés.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Sécurité Windows a bloqué {file} : il pense que le fichier est dangereux.",
  "RecompLauncher keeps going in the tray": "RecompLauncher continue de tourner dans la zone de notification",
  "{name} is still setting up.": "{name} est encore en cours de configuration.",
  "{name} is still setting up ({pct}%).": "{name} est encore en cours de configuration ({pct} %).",
- "{name} is waiting to be set up.": "{name} attend sa configuration."
+ "{name} is waiting to be set up.": "{name} attend sa configuration.",
+ "Needs {need}": "Nécessite {need}",
+ "{need} is recommended": "{need} recommandé",
+ "Can't check {need}": "Impossible de vérifier {need}",
+ "Meets {need}": "Conforme : {need}"
 }

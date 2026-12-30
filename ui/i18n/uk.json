@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Перенеси ігри, які ти встановив сам, через інший лаунчер або в Steam. Вони оновлюватимуться звідси, там, де лежать.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "Переходиш з іншого лаунчера? Перенеси свої ігри. Ті, у яких він певен, додадуться одразу, а щодо решти вирішиш ти. Папки з іграми залишаться на місці.",
  "Everything it found is already in your Library.": "Усе знайдене вже є у твоїй бібліотеці.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Не вдалося знайти {file}. Під’єднайте диск, на якому він розташований, або виберіть файл знову.",
+ "{name} can't open this kind of file: {file}": "{name} не може відкрити файл такого типу: {file}",
+ "That file is another game in your Library.": "Цей файл уже належить іншій грі у вашій бібліотеці.",
  "From another launcher": "З іншого лаунчера",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Ігри з іншого лаунчера, Steam або папки. Після цього вони оновлюються звідси, у тій самій папці.",
  "Go Through Them": "Переглянути",
@@ -4468,12 +4471,14 @@
  "Move Right": "Праворуч",
  "Nothing to paste.": "Немає чого вставляти.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Не вдалося знайти {file}. Під’єднайте диск, на якому він розташований, або виберіть файл знову.",
- "{name} can't open this kind of file: {file}": "{name} не може відкрити файл такого типу: {file}",
- "That file is another game in your Library.": "Цей файл уже належить іншій грі у вашій бібліотеці.",
+ "Only the first 2,000 items are shown.": "Показано лише перші 2000 елементів.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "«Безпека Windows» заблокувала {file}: файл здався їй шкідливим.",
  "RecompLauncher keeps going in the tray": "RecompLauncher і далі працює в треї",
  "{name} is still setting up.": "{name}: налаштування ще триває.",
  "{name} is still setting up ({pct}%).": "{name}: налаштування ще триває ({pct}%).",
- "{name} is waiting to be set up.": "{name} чекає на налаштування."
+ "{name} is waiting to be set up.": "{name} чекає на налаштування.",
+ "Needs {need}": "Потрібно: {need}",
+ "{need} is recommended": "Рекомендовано: {need}",
+ "Can't check {need}": "Не вдається перевірити: {need}",
+ "Meets {need}": "Відповідає: {need}"
 }

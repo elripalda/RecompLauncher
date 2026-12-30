@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Kendi yüklediklerinizi, başka bir başlatıcıyla ya da Steam'de yüklediklerinizi getirin. Bulundukları yerde, buradan güncellenmeye devam ederler.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "Başka bir başlatıcıdan mı geliyorsunuz? Oyunlarınızı getirin. Emin olduklarını doğrudan ekler, gerisine siz karar verirsiniz. Oyun klasörleriniz olduğu yerde kalır.",
  "Everything it found is already in your Library.": "Bulduğu her şey zaten Kitaplığınızda.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} bulunamadı. Bulunduğu sürücüyü bağla veya dosyayı yeniden seç.",
+ "{name} can't open this kind of file: {file}": "{name} bu tür dosyaları açamıyor: {file}",
+ "That file is another game in your Library.": "Bu dosya zaten kütüphanendeki başka bir oyun.",
  "From another launcher": "Başka bir başlatıcıdan",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Başka bir başlatıcıdan, Steam'den veya bir klasörden oyunlar. Sonrasında aynı klasörde, buradan güncellenirler.",
  "Go Through Them": "Tek tek bak",
@@ -4468,12 +4471,14 @@
  "Move Right": "Sağa git",
  "Nothing to paste.": "Yapıştırılacak bir şey yok.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} bulunamadı. Bulunduğu sürücüyü bağla veya dosyayı yeniden seç.",
- "{name} can't open this kind of file: {file}": "{name} bu tür dosyaları açamıyor: {file}",
- "That file is another game in your Library.": "Bu dosya zaten kütüphanendeki başka bir oyun.",
+ "Only the first 2,000 items are shown.": "Yalnızca ilk 2.000 öğe gösteriliyor.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Windows Güvenliği {file} dosyasını engelledi: dosyanın zararlı olduğunu düşünüyor.",
  "RecompLauncher keeps going in the tray": "RecompLauncher sistem tepsisinde çalışmaya devam ediyor",
  "{name} is still setting up.": "{name} hâlâ kuruluyor.",
  "{name} is still setting up ({pct}%).": "{name} hâlâ kuruluyor (%{pct}).",
- "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor."
+ "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor.",
+ "Needs {need}": "Gerekli: {need}",
+ "{need} is recommended": "Önerilen: {need}",
+ "Can't check {need}": "Denetlenemiyor: {need}",
+ "Meets {need}": "Karşılıyor: {need}"
 }

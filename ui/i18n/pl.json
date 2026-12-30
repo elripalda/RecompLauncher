@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Przenieś te, które zainstalowałeś sam, innym launcherem albo w Steam. Będą dalej aktualizowane stąd, tam gdzie są.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "Przechodzisz z innego launchera? Przenieś swoje gry. Te, co do których jest pewny, trafią od razu, a o reszcie zdecydujesz ty. Twoje foldery z grami zostaną tam, gdzie są.",
  "Everything it found is already in your Library.": "Wszystko, co znalazł, jest już w twojej Bibliotece.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Nie znaleziono {file}. Podłącz dysk, na którym się znajduje, albo wybierz plik ponownie.",
+ "{name} can't open this kind of file: {file}": "{name} nie otwiera plików tego typu: {file}",
+ "That file is another game in your Library.": "Ten plik to już inna gra w twojej bibliotece.",
  "From another launcher": "Z innego launchera",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Gry z innego launchera, ze Steam albo z folderu. Potem są aktualizowane stąd, w tym samym folderze.",
  "Go Through Them": "Przejrzyj je",
@@ -4468,12 +4471,14 @@
  "Move Right": "W prawo",
  "Nothing to paste.": "Nie ma nic do wklejenia.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Nie można użyć pliku recomplauncher.json z {plugin}, więc nic nie pobrano: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Nie znaleziono {file}. Podłącz dysk, na którym się znajduje, albo wybierz plik ponownie.",
- "{name} can't open this kind of file: {file}": "{name} nie otwiera plików tego typu: {file}",
- "That file is another game in your Library.": "Ten plik to już inna gra w twojej bibliotece.",
+ "Only the first 2,000 items are shown.": "Wyświetlane jest tylko pierwsze 2000 pozycji.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Zabezpieczenia Windows zablokowały {file}: uznały plik za szkodliwy.",
  "RecompLauncher keeps going in the tray": "RecompLauncher działa dalej w zasobniku",
  "{name} is still setting up.": "{name}: konfiguracja jeszcze trwa.",
  "{name} is still setting up ({pct}%).": "{name}: konfiguracja jeszcze trwa ({pct}%).",
- "{name} is waiting to be set up.": "{name} czeka na konfigurację."
+ "{name} is waiting to be set up.": "{name} czeka na konfigurację.",
+ "Needs {need}": "Wymaga: {need}",
+ "{need} is recommended": "Zalecane: {need}",
+ "Can't check {need}": "Nie można sprawdzić: {need}",
+ "Meets {need}": "Spełnia: {need}"
 }

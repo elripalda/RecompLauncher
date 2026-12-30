@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "匯入您自己安裝的遊戲，無論是用其他啟動器還是在 Steam 中安裝的。它們會留在原處，並從這裡繼續更新。",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "從其他啟動器過來？匯入您的遊戲吧。能確定的會直接加入，其餘的由您決定。您的遊戲資料夾會留在原處。",
  "Everything it found is already in your Library.": "找到的所有遊戲都已在您的收藏庫中。",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "找不到 {file}。請連接它所在的磁碟機，或重新選擇檔案。",
+ "{name} can't open this kind of file: {file}": "{name} 無法開啟這類檔案：{file}",
+ "That file is another game in your Library.": "該檔案已經是你遊戲庫中的另一款遊戲。",
  "From another launcher": "來自其他啟動器",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "來自其他啟動器、Steam 或資料夾的遊戲。之後會在同一資料夾中從這裡更新。",
  "Go Through Them": "逐一查看",
@@ -4468,12 +4471,14 @@
  "Move Right": "右移",
  "Nothing to paste.": "沒有可貼上的內容。",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "找不到 {file}。請連接它所在的磁碟機，或重新選擇檔案。",
- "{name} can't open this kind of file: {file}": "{name} 無法開啟這類檔案：{file}",
- "That file is another game in your Library.": "該檔案已經是你遊戲庫中的另一款遊戲。",
+ "Only the first 2,000 items are shown.": "只顯示前 2,000 個項目。",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 安全性封鎖了 {file}：它認為該檔案有害。",
  "RecompLauncher keeps going in the tray": "RecompLauncher 會在系統匣中繼續執行",
  "{name} is still setting up.": "{name} 仍在設定。",
  "{name} is still setting up ({pct}%).": "{name} 仍在設定（{pct}%）。",
- "{name} is waiting to be set up.": "{name} 正在等待設定。"
+ "{name} is waiting to be set up.": "{name} 正在等待設定。",
+ "Needs {need}": "需要 {need}",
+ "{need} is recommended": "建議 {need}",
+ "Can't check {need}": "無法檢查 {need}",
+ "Meets {need}": "符合 {need}"
 }

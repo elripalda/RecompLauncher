@@ -823,6 +823,9 @@
  "Everything here can be changed in Settings, and first-time setup can run again from there.": "Όλα αυτά αλλάζουν από τις Ρυθμίσεις, και η αρχική ρύθμιση μπορεί να ξανατρέξει από εκεί.",
  "Everything is up to date.": "Όλα είναι ενημερωμένα.",
  "Everything it found is already in your Library.": "Ό,τι βρέθηκε είναι ήδη στη Βιβλιοθήκη σου.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Δεν βρέθηκε το {file}. Σύνδεσε τον δίσκο όπου βρίσκεται ή διάλεξε ξανά το αρχείο.",
+ "{name} can't open this kind of file: {file}": "Το {name} δεν μπορεί να ανοίξει αυτό το είδος αρχείου: {file}",
+ "That file is another game in your Library.": "Αυτό το αρχείο είναι ήδη άλλο παιχνίδι στη βιβλιοθήκη σου.",
  "Everything it needs is here": "Ό,τι χρειάζεται είναι εδώ",
  "Everything it needs is here.": "Ό,τι χρειάζεται είναι εδώ.",
  "Expand": "Ανάπτυξη",
@@ -4221,12 +4224,14 @@
  "Move Right": "Μετακίνηση δεξιά",
  "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Δεν βρέθηκε το {file}. Σύνδεσε τον δίσκο όπου βρίσκεται ή διάλεξε ξανά το αρχείο.",
- "{name} can't open this kind of file: {file}": "Το {name} δεν μπορεί να ανοίξει αυτό το είδος αρχείου: {file}",
- "That file is another game in your Library.": "Αυτό το αρχείο είναι ήδη άλλο παιχνίδι στη βιβλιοθήκη σου.",
+ "Only the first 2,000 items are shown.": "Εμφανίζονται μόνο τα πρώτα 2.000 στοιχεία.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Η Ασφάλεια των Windows μπλόκαρε το {file}: θεωρεί ότι το αρχείο είναι επιβλαβές.",
  "RecompLauncher keeps going in the tray": "Το RecompLauncher συνεχίζει στην περιοχή ειδοποιήσεων",
  "{name} is still setting up.": "Το {name} ρυθμίζεται ακόμα.",
  "{name} is still setting up ({pct}%).": "Το {name} ρυθμίζεται ακόμα ({pct}%).",
- "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί."
+ "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί.",
+ "Needs {need}": "Χρειάζεται {need}",
+ "{need} is recommended": "Συνιστάται {need}",
+ "Can't check {need}": "Δεν ελέγχεται: {need}",
+ "Meets {need}": "Καλύπτει {need}"
 }

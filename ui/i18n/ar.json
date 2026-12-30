@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "انقل الألعاب التي ثبّتّها بنفسك، بمشغّل آخر أو في Steam. تستمر في التحديث من هنا، في مكانها.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "قادم من مشغّل آخر؟ انقل ألعابك. تدخل الألعاب التي يتأكد منها مباشرة، وتقرر أنت بشأن البقية. تبقى مجلدات ألعابك في مكانها.",
  "Everything it found is already in your Library.": "كل ما عُثر عليه موجود في مكتبتك بالفعل.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "تعذّر العثور على {file}. وصّل القرص الموجود عليه، أو اختر الملف من جديد.",
+ "{name} can't open this kind of file: {file}": "لا يمكن لـ {name} فتح هذا النوع من الملفات: {file}",
+ "That file is another game in your Library.": "هذا الملف هو لعبة أخرى في مكتبتك.",
  "From another launcher": "من مشغّل آخر",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "ألعاب من مشغّل آخر أو من Steam أو من مجلد. بعد ذلك تتحدّث من هنا، في المجلد نفسه.",
  "Go Through Them": "مراجعتها",
@@ -4468,12 +4471,14 @@
  "Move Right": "تحريك إلى اليمين",
  "Nothing to paste.": "لا يوجد شيء للصقه.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "تعذّر العثور على {file}. وصّل القرص الموجود عليه، أو اختر الملف من جديد.",
- "{name} can't open this kind of file: {file}": "لا يمكن لـ {name} فتح هذا النوع من الملفات: {file}",
- "That file is another game in your Library.": "هذا الملف هو لعبة أخرى في مكتبتك.",
+ "Only the first 2,000 items are shown.": "يتم عرض أول 2,000 عنصر فقط.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "حظر أمان Windows {file}: يعتقد أن الملف ضار.",
  "RecompLauncher keeps going in the tray": "يواصل RecompLauncher العمل في علبة النظام",
  "{name} is still setting up.": "لا يزال إعداد {name} جاريًا.",
  "{name} is still setting up ({pct}%).": "لا يزال إعداد {name} جاريًا ({pct}%).",
- "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد."
+ "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد.",
+ "Needs {need}": "يتطلب {need}",
+ "{need} is recommended": "يوصى بـ {need}",
+ "Can't check {need}": "تعذّر التحقق من {need}",
+ "Meets {need}": "يستوفي {need}"
 }

@@ -3103,6 +3103,9 @@
  "Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.": "Bring die mit, die du selbst installiert hast, mit einem anderen Launcher oder in Steam. Sie werden von hier aus weiter aktualisiert, wo sie sind.",
  "Coming from another launcher? Bring your games over. The ones it's sure about come straight in, and you decide on the rest. Your game folders stay where they are.": "Du kommst von einem anderen Launcher? Bring deine Spiele mit. Die, bei denen er sicher ist, kommen direkt rein, über den Rest entscheidest du. Deine Spielordner bleiben, wo sie sind.",
  "Everything it found is already in your Library.": "Alles, was er gefunden hat, ist schon in deiner Bibliothek.",
+ "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} wurde nicht gefunden. Schließ das Laufwerk an, auf dem sie liegt, oder wähle die Datei neu aus.",
+ "{name} can't open this kind of file: {file}": "{name} kann diese Art von Datei nicht öffnen: {file}",
+ "That file is another game in your Library.": "Diese Datei gehört zu einem anderen Spiel in deiner Bibliothek.",
  "From another launcher": "Von einem anderen Launcher",
  "Games from another launcher, Steam or a folder. They update from here after that, in the same folder.": "Spiele von einem anderen Launcher, aus Steam oder aus einem Ordner. Danach werden sie von hier aus aktualisiert, im selben Ordner.",
  "Go Through Them": "Durchgehen",
@@ -4468,12 +4471,14 @@
  "Move Right": "Nach rechts",
  "Nothing to paste.": "Nichts zum Einfügen.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Die recomplauncher.json von {plugin} ist nicht verwendbar, deshalb wurde nichts heruntergeladen: {why}",
- "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} wurde nicht gefunden. Schließ das Laufwerk an, auf dem sie liegt, oder wähle die Datei neu aus.",
- "{name} can't open this kind of file: {file}": "{name} kann diese Art von Datei nicht öffnen: {file}",
- "That file is another game in your Library.": "Diese Datei gehört zu einem anderen Spiel in deiner Bibliothek.",
+ "Only the first 2,000 items are shown.": "Nur die ersten 2.000 Einträge werden angezeigt.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Die Windows-Sicherheit hat {file} blockiert: Sie hält die Datei für schädlich.",
  "RecompLauncher keeps going in the tray": "RecompLauncher läuft im Infobereich weiter",
  "{name} is still setting up.": "{name} wird noch eingerichtet.",
  "{name} is still setting up ({pct}%).": "{name} wird noch eingerichtet ({pct} %).",
- "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung."
+ "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung.",
+ "Needs {need}": "Benötigt {need}",
+ "{need} is recommended": "{need} empfohlen",
+ "Can't check {need}": "{need} nicht prüfbar",
+ "Meets {need}": "Erfüllt {need}"
 }

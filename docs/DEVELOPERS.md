@@ -1163,14 +1163,17 @@ instead of seeing it close:
 - `graphics`: the API you draw with (`vulkan`, `opengl`, `d3d12`, `d3d11`, `d3d9` or `metal`) and
   its oldest version.
 
-The game's page shows these in its System Requirements table (below) as pills: the build's
-`version` (or `glibc`) in the Operating System row and each `graphics` API in the Graphics Card
-row, in the Minimum column. The Your PC column shows the same pills, each marked for the player's
-PC: a tick when it has it, a cross when it doesn't, and no mark (grey) when the launcher can't tell.
+The game's page shows these in its System Requirements table (below): the build's `version` (or
+`glibc`) in the Operating System row and each `graphics` API in the Graphics Card row, in the
+Minimum column. The Your PC column puts a mark before the player's own value: a tick when the PC has
+it, a cross when it's below the minimum, a warning triangle when only something recommended is
+missing, and a question mark when the launcher can't tell. A small line under the value says what
+was checked ("Meets Vulkan 1.3", "Needs Vulkan 1.3").
 The launcher checks the system's version and glibc, and for Vulkan that a driver is there and, on
 Windows, that its version is new enough: `"graphics": { "vulkan": "1.3" }` gets a cross on a PC whose
 driver has Vulkan 1.2. Where the version can't be read (on Linux, for one), a Vulkan driver being
-there is enough for the tick. Other APIs, like a Direct3D feature level, show with no mark.
+there is enough for the tick. Other APIs, like a Direct3D feature level, can't be checked and get the
+question mark.
 When the system is older, the player is also told when they press Play. The game still starts,
 since the PC may manage anyway. A Windows build played through Proton on Linux is checked against
 nothing: its Windows version means nothing there.
@@ -1201,13 +1204,18 @@ processor, graphics card, memory and free space beside them:
   system their build is for (on Linux with the Windows build through Proton, the Windows lines),
   or the shared ones when that system has none of its own: a player on Windows never sees what
   you wrote for macOS.
-- The text is never checked against the player's PC, and nothing here stops an install or Play.
-  The launcher keeps no list of graphics cards or processors, so name the ones you know work and
-  the player compares them with their own. What it checks are the pills: the `version`, `glibc`
-  and `graphics` above, and `cpu_features`.
+- Nothing here stops an install or Play. The launcher keeps no list of graphics cards or processors,
+  so name the ones you know work and the player compares them with their own. What it checks are the
+  `version`, `glibc` and `graphics` above, `cpu_features`, and a `ram` that is one plain amount. The
+  rest of the text is only shown.
+- **Give `ram` as one plain amount in GB and it's checked**: `"8 GB"`, `"16 GB RAM"` or `"8 GB of
+  memory"` gets a tick when the player's PC has that much. A PC often reports a bit less than it was
+  sold with, and still passes. A text that says more (`"8 GB (16 GB with integrated graphics)"`,
+  `"Tested with 8 GB"`) is shown as written with no mark, so put the extra in `notes`. `storage` isn't
+  checked: the player compares it with their free space.
 - `cpu_features` in a level lists instruction sets the processor needs; only `"avx2"` for now.
-  It shows as a pill in the Processor row under that level, and under Your PC with a tick or a
-  cross for the player's processor (no mark on a processor that isn't x86-64). Free text can't be
+  It shows in the Processor row under that level, and is checked against the player's processor
+  (a question mark on one that isn't x86-64). Free text can't be
   checked, so give it here as well as in `cpu`: `"cpu_features": ["avx2"]`.
 - **Need another check?** If your game needs something the launcher could check simply on the
   player's PC (another instruction set like SSE4.2 or AVX-512, a minimum Vulkan or OpenGL version,
@@ -1217,7 +1225,7 @@ processor, graphics card, memory and free space beside them:
 - Copy what your README says. Leave out a line you have nothing to say about. Where you give
   a line for one level but not the other, the other shows a dash ("not stated"): the page never
   guesses it or copies it across. With no `minimum`,
-  `recommended` or `notes`, the table has only the pills' rows (a `version` and `graphics`
+  `recommended` or `notes`, the table has only the checked rows (a `version` and `graphics`
   give Operating System and Graphics Card), or there's no card when there's nothing for the
   player's system.
 
