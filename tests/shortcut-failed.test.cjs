@@ -9,7 +9,7 @@ const { runInNewContext } = require('node:vm');
 // restore-failed-window.test.cjs), not a toast that can be gone before the player looks.
 const app = readFileSync(join(__dirname, '../ui/app.js'), 'utf8');
 const between = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
-const src = between('// A shortcut couldn\'t start its game', 'function updateFailedModal(');
+const src = between('// A shortcut couldn\'t start its game', '// What there is to say about an update that didn\'t go in');
 
 test('the shortcut-failed event opens the window', () => {
   assert.match(app, /T\.event\.listen\('shortcut-failed', \(\{ payload \}\) => shortcutFailed\(payload\)\);/);

@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Penggeser di kanan bawah Pustaka, untuk ukuran sampul dan untuk beralih ke ubin lebar.",
  "The start-up sound and a soft click as you move around": "Suara pembuka dan klik lembut saat kamu berpindah",
  "The start-up sound and a soft click as you move around.": "Suara pembuka dan klik lembut saat kamu berpindah.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Suara tidak bisa diputar: plugin dasar GStreamer tidak ada.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Suara tidak bisa diputar: plugin base atau good GStreamer tidak ada.",
  "The website didn't answer properly. Try again in a moment.": "Situs web tidak menjawab dengan benar. Coba lagi sebentar lagi.",
  "Theme": "Tema",
  "Then paste it into another folder": "Lalu tempel di folder lain",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "{free} kosong di drive ini",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} GB kosong. Beberapa game butuh ruang untuk save dan cache shader.",
- "{h} h {m} min": "{h} jam {m} mnt",
  "{i} of {n}": "{i} dari {n}",
- "{m} min": "{m} mnt",
  "{name} can't be installed on this PC.": "{name} tidak bisa dipasang di PC ini.",
  "{name} closed unexpectedly": "{name} tertutup tiba-tiba",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} punya beberapa versi. Pilih yang kamu mau; kamu bisa memasang versi lain nanti.",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Menu cepat di dalam game dan tangkapan layar belum tersedia di Mac.",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "Menggambar shader di atas game di Linux. Datang dari paket distro kamu, biasanya bernama vkbasalt.",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "Ia tertutup tak lama setelah mulai dengan shader aktif. Beberapa game tidak cocok dengan ReShade: coba tanpa shader.",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Steam Linux Runtime milik umu-launcher belum selesai diunduh, jadi ia tidak bisa memulai game. Hapus folder steamrt di ~/.local/share/umu lalu main lagi, atau perbarui umu-launcher.",
  "Play Without the Shader": "Main tanpa shader",
  "The shader only tries one way in": "Shader hanya mencoba satu cara",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "Sejak game crash saat dimulai, shader-nya hanya masuk lewat {way}. Kalau shader tidak muncul, biarkan ia mencoba kedua cara lagi.",
@@ -4480,5 +4477,10 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} sudah keluar dari Pustaka kamu. File dan save-nya tetap ada.",
  "Its file and saves stay where they are.": "File dan save-nya tetap di tempatnya.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} game yang kamu tambahkan ikut keluar dari Pustaka kamu. Filenya tetap di tempatnya.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Keamanan Windows memblokir {file}: file itu dianggap berbahaya.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
+ "{name} is still setting up.": "{name} masih disiapkan.",
+ "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
 }

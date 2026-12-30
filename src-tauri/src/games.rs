@@ -343,6 +343,25 @@ pub fn add_args(args: &mut Vec<String>, game: &Game, install: &std::path::Path, 
     args.extend(crate::inputs::arguments(&filled, paths, wine));
 }
 
+/// How many sessions are kept, the newest ones, so the Library's file doesn't grow with every start.
+const SESSIONS_KEPT: usize = 500;
+
+/// Adds one session to a play time: a recomp's own (`Installed`) or one of its games' (`Played`).
+/// Under 10 seconds the time counts, but it isn't kept as a session.
+pub fn add_session(played_secs: &mut u64, last_played: &mut u64, sessions: &mut Vec<[u64; 2]>, started: u64, secs: u64, now: u64) {
+    *played_secs += secs;
+    *last_played = now;
+    if secs >= 10 {
+        sessions.push([started, secs]);
+        keep_newest(sessions);
+    }
+}
+
+fn keep_newest(sessions: &mut Vec<[u64; 2]>) {
+    let too_many = sessions.len().saturating_sub(SESSIONS_KEPT);
+    sessions.drain(..too_many);
+}
+
 /// Play time and the last session of one game in a recomp, kept on its install.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Played {
@@ -362,15 +381,7 @@ pub struct Played {
 
 impl Played {
     pub fn add(&mut self, started: u64, secs: u64, now: u64) {
-        self.played_secs += secs;
-        self.last_played = now;
-        if secs >= 10 {
-            self.sessions.push([started, secs]);
-            let n = self.sessions.len();
-            if n > 500 {
-                self.sessions.drain(..n - 500);
-            }
-        }
+        add_session(&mut self.played_secs, &mut self.last_played, &mut self.sessions, started, secs, now);
     }
 
     /// Time played kept from elsewhere (an uninstalled copy, an old id) added to this: both
@@ -381,10 +392,7 @@ impl Played {
         self.sessions.extend(other.sessions);
         self.sessions.sort_unstable();
         self.sessions.dedup();
-        let n = self.sessions.len();
-        if n > 500 {
-            self.sessions.drain(..n - 500);
-        }
+        keep_newest(&mut self.sessions);
     }
 }
 
@@ -725,6 +733,40 @@ mod tests {
         assert_eq!(p.played_secs, 65);
         assert_eq!(p.last_played, 260);
         assert_eq!(p.sessions, vec![[200, 60]]);
+    }
+
+    #[test]
+    fn a_session_is_kept_from_ten_seconds_on() {
+        let mut p = Played::default();
+        p.add(100, 9, 109);
+        assert!(p.sessions.is_empty());
+        p.add(200, 10, 210);
+        assert_eq!(p.sessions, vec![[200, 10]]);
+    }
+
+    /// `n` sessions of a minute each, one every hundred seconds.
+    fn played_times(n: u64) -> Played {
+        let mut p = Played::default();
+        for i in 1..=n {
+            p.add(i * 100, 60, i * 100 + 60);
+        }
+        p
+    }
+
+    #[test]
+    fn one_session_too_many_drops_the_oldest() {
+        let full = played_times(500);
+        assert_eq!((full.sessions.len(), full.sessions[0]), (500, [100, 60]));
+        let p = played_times(501);
+        assert_eq!((p.sessions.len(), p.sessions[0], p.sessions[499]), (500, [200, 60], [50100, 60]));
+        assert_eq!(p.played_secs, 501 * 60, "the dropped session's time still counts");
+    }
+
+    #[test]
+    fn time_kept_from_an_uninstall_keeps_to_the_same_limit() {
+        let mut p = played_times(500);
+        p.absorb(Played { sessions: vec![[50, 20]], ..Default::default() });
+        assert_eq!((p.sessions.len(), p.sessions[0]), (500, [100, 60]));
     }
 
     /// A Switch copy and a PS4 copy of one game, as its developer lists them.

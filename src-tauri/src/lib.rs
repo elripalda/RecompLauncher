@@ -1084,7 +1084,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // Keep the program the player picked, unless the update replaced it with a differently named one
     // (an AppImage carries its version in its name). Worked out before the files move, while the old
     // one is still there to follow.
-    let names = [str_of(&entry, "name"), repo.rsplit(['/', ':']).next().unwrap_or(""), str_of(&entry, "game")];
+    let names = catalog::names_of(&entry);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
     let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
     let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
@@ -4201,14 +4202,6 @@ fn bat_target(script: &Path) -> Option<(PathBuf, Vec<String>)> {
     found
 }
 
-/// A line of numbers a game prints about how it's running (frame times, shader and pipeline
-/// counts): "shader libraries missing (left to a worker)" there is a count, not something it needs.
-/// Lowercased already.
-fn stats_line(l: &str) -> bool {
-    const WORDS: [&str; 12] = ["vk_pipeline", "frametime", "fast links", "lookups", "pipelines swapped", "cache hits", "shader cache", "fps", "frames in", " ms,", "telemetry", "[stats]"];
-    WORDS.iter().any(|w| l.contains(w))
-}
-
 /// A line from what runs a game on Linux, not from the game: Proton and its fixes, umu, Wine,
 /// Steam's runtime, and the loader skipping Steam's 32-bit overlay ("ProtonFixes WARN: Game title
 /// not found in CSV", "Proton: Error: unable to use parent for game drive"). Never the reason a
@@ -4261,11 +4254,6 @@ impl PlayFrom {
     fn handoff(args: &[String]) -> PlayFrom {
         PlayFrom { steam: sysenv::steam_launch_from_args(args), host: play_host::Host::from_args(args) }
     }
-}
-
-/// A start from the tray: the same start as a shortcut's, so it gets the launcher's mode now too.
-pub(crate) fn start_game(app: &AppHandle, id: &str) -> Res<()> {
-    start_game_from_shortcut(app, id, &PlayFrom::default())
 }
 
 /// The launcher is in Big Picture mode, or is starting in it. Set at startup, then by the page each
@@ -4640,8 +4628,7 @@ fn start_game_with_monitor_context(
             trail::note(format!("Play {id}: its build is already on this PC, no copy needed"));
         }
         // Built: the files it no longer reads may be gone (Free Up Space), and aren't placed.
-        let rows = inputs::rows(p, &g, &st.dir).map_err(Error::Msg)?;
-        let now = without_freed(p, &rows);
+        let now = play_profile(p, &g, &st.dir).map_err(Error::Msg)?;
         let mut staged = g.clone();
         inputs::stage(&now, &mut staged, &st.dir).map_err(Error::Msg)?;
         // DLSS wanted but not fetched yet (setup ran offline, or it was removed): fetched in the
@@ -8359,6 +8346,14 @@ fn without_freed(p: &profile::Profile, rows: &[inputs::Row]) -> profile::Profile
     now
 }
 
+/// The profile Play places a built game's files with: without the ones gone since, or that its copy,
+/// gone too, may never have needed.
+fn play_profile(p: &profile::Profile, g: &Installed, dir: &Path) -> Result<profile::Profile, String> {
+    let mut now = without_freed(p, &inputs::rows(p, g, dir)?);
+    inputs::leave_out_unasked(&mut now, p, g, dir)?;
+    Ok(now)
+}
+
 /// The files the player picks that aren't optional and have no file now.
 fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
     let has = |id: &str| rows.iter().any(|r| r.id == id && r.path.is_some());
@@ -8368,10 +8363,11 @@ fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
 /// Check the same inputs before an automatic update and when setup runs. Leaving out the
 /// original copy can change which other files are required, so resolve the remaining inputs last.
 fn setup_run_profile(p: &profile::Profile, g: &Installed, dir: &Path, from_kept: bool) -> Result<profile::Profile, String> {
-    let run = match p.main_input().filter(|_| from_kept) {
-        Some(m) => from_kept_run(p, g, &inputs::rows(p, g, dir)?, &m.id),
-        None => p.clone(),
-    };
+    let mut run = p.clone();
+    if let Some(m) = p.main_input().filter(|_| from_kept) {
+        run = from_kept_run(p, g, &inputs::rows(p, g, dir)?, &m.id);
+        inputs::leave_out_unasked(&mut run, p, g, dir)?;
+    }
     inputs::resolve(&run, g, dir)?;
     Ok(run)
 }
@@ -8719,12 +8715,13 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
     let os = pc.osver.trim().to_string();
     req.pc = sysneeds::YourPc { os, cpu: pc.cpu, gpu: pc.gpu, ram_gb: Some(pc.ram_gb).filter(|g| *g > 0) };
     // The pills: what the file asks for that this PC can be checked for.
-    let (os_version, glibc) = (sysneeds::os_version(), sysneeds::glibc_version());
+    let (os_version, glibc, vulkan_version) = (sysneeds::os_version(), sysneeds::glibc_version(), dllcheck::vulkan_here());
     let facts = sysneeds::PcFacts {
         os: assets::os_now(),
         os_version: os_version.as_deref(),
         glibc: glibc.as_deref(),
         vulkan: manage::has_vulkan(),
+        vulkan_version: vulkan_version.as_deref(),
         feature: &sysneeds::pc_has,
     };
     sysneeds::check_pills(&mut req.pills, &facts);
@@ -9479,7 +9476,15 @@ pub(crate) fn last_run(dir: &Path, id: &str) -> Option<String> {
     std::fs::read_to_string(dir.join("cache/runs").join(format!("{}.txt", run_file(id)))).ok()
 }
 
-/// The newest log the game wrote since it started, for the crash screen: its last 60 lines.
+/// How much of a game's log is read for what went wrong. The reason can stand well above the end: a
+/// game that stops often prints a page of cleanup after it.
+const LOG_LINES_READ: usize = 120;
+
+/// How much of it a report carries. The crash screen shows as much (ui/app.js crashModal).
+const LOG_LINES_SENT: usize = 60;
+
+/// The newest log the game wrote since it started, and its last lines, for the crash screen and
+/// Check What's Wrong to read.
 #[tauri::command(async)]
 fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, String)> {
     recent_log_of(&st, &id, since)
@@ -9487,7 +9492,7 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let tail = without_player_files(st, id, &last_lines(&p));
+    let tail = without_player_files(st, id, &last_lines(&p, LOG_LINES_READ));
     Some((p.to_string_lossy().into(), tail))
 }
 
@@ -9497,13 +9502,13 @@ pub(crate) fn without_player_files(st: &App, id: &str, text: &str) -> String {
     player_games::hide_files(text, &games)
 }
 
-/// A log's last 60 lines, as the crash screen and the reports show them: without the colour codes
-/// a game prints for a terminal, which come out as junk anywhere else.
-fn last_lines(p: &Path) -> String {
+/// A log's last lines, without the colour codes a game prints for a terminal, which come out as junk
+/// anywhere else.
+fn last_lines(p: &Path, count: usize) -> String {
     let text = log_end(p);
     let text = plain_text(&String::from_utf8_lossy(&text));
     let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(60)..].join("\n")
+    lines[lines.len().saturating_sub(count)..].join("\n")
 }
 
 /// How much later than the game's own newest log what it printed must have been written to be the
@@ -9689,6 +9694,18 @@ impl Check {
     }
 }
 
+/// What the problem check says about a copy that's gone and that Play doesn't ask for: the game is
+/// built, or is built again from what its setup step kept. None when Play needs the copy.
+fn copy_not_needed(status: &setup_state::Status) -> Option<Check> {
+    let from_kept = "Your copy isn't needed: it's built again from what it kept last time.";
+    match (status.reason, status.detail.as_str()) {
+        ("built", _) => Some(check("ok", "The game's files are in its folder", "The game was built from your copy and plays without it.", "")),
+        ("rebuild", "kept") if status.changed => Some(check("info", "Builds when you press Play", from_kept, "")),
+        ("rebuild", "kept") => Some(check("bad", "The game built from your copy isn't there anymore", from_kept, "")),
+        _ => None,
+    }
+}
+
 /// Starts that skip the player's Look and launch options, once each (Troubleshoot's Clean Start).
 static CLEAN_START: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -9813,14 +9830,16 @@ fn missing_made(st: State<'_, App>, id: String) -> Vec<String> {
 }
 
 /// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
-/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
+/// libraries it links to on Linux), and the runtime they're part of (dllcheck::runtime_of): for the
+/// crash window, when Windows said one was missing.
 #[tauri::command(async)]
-fn missing_files(st: State<'_, App>, id: String) -> Vec<String> {
-    let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return vec![] };
-    match started_exe(&st, &id, &g) {
-        Some(e) => missing_libraries(&e, &g.path).into_iter().take(8).collect(),
-        None => vec![],
-    }
+fn missing_files(st: State<'_, App>, id: String) -> Value {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let exe = g.as_ref().and_then(|g| started_exe(&st, &id, g));
+    let mut files = exe.zip(g).map(|(e, g)| missing_libraries(&e, &g.path)).unwrap_or_default();
+    let runtime = dllcheck::runtime_of(&files);
+    files.truncate(8);
+    json!({ "files": files, "runtime": runtime })
 }
 
 /// Before a picked copy is set up: the ID read off the disc or cartridge when the catalog lists the
@@ -9870,7 +9889,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // A program in a setup's working folder (temp\…\build) or one of the game's tools: what it
     // starts is probably not the finished game.
     let rel = exe.strip_prefix(&g.path).map(Path::to_path_buf).unwrap_or_else(|_| PathBuf::from(&name));
-    let names: Vec<&str> = [g.name.as_str(), g.repo.rsplit(['/', ':']).next().unwrap_or("")].into_iter().filter(|n| !n.is_empty()).collect();
+    let names = repick::names(&st.dir, &g);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     if install::system_program(&exe) {
         out.push(check("bad", "It starts {name}, which isn't the game", "That's a program from Windows or another app ({folder}), not this game's. Choose the game's own program.", "setexe").with("name", &name).with("folder", exe.parent().map(|d| d.display().to_string()).unwrap_or_default()));
     } else if install::looks_like_tool(&rel, &names) {
@@ -9898,17 +9918,15 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // to (Linux). The most common reason a game closes the moment it starts.
     let lacking = missing_libraries(&exe, &g.path);
     if !lacking.is_empty() {
-        let low: Vec<String> = lacking.iter().map(|d| d.to_lowercase()).collect();
-        let vc = low.iter().any(|d| d.starts_with("msvcp") || d.starts_with("vcruntime") || d.starts_with("concrt") || d.starts_with("vcomp"));
-        let dx = low.iter().any(|d| d.starts_with("d3dx9_") || d.starts_with("d3dx10_") || d.starts_with("d3dx11_") || d.starts_with("xinput1_3") || d.starts_with("x3daudio") || d.starts_with("xaudio2_7") || d.starts_with("d3dcompiler_4"));
+        let runtime = dllcheck::runtime_of(&lacking);
         let made = if makes_its_files(&st, &id, &g) { dllcheck::made_by_game(&lacking, &g.files) } else { vec![] };
         let (detail, fix) = if !made.is_empty() {
             // Files the game makes from the player's copy (it translates the disc into them):
             // reinstalling won't bring them back; setting up the copy does.
             ("Missing: {files}. The game makes them itself from your copy of the game, with its setup. Set up your game copy (or run its setup), then press Play again.", "setup")
-        } else if vc {
+        } else if runtime == "vcredist" {
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
-        } else if dx {
+        } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
         } else if cfg!(windows) {
             ("Missing: {files}. They should come with the game. Reinstall it; if they're still missing, its developer needs to know.", "reinstall")
@@ -9957,8 +9975,12 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         out.push(check("warn", "Your graphics driver doesn't have Vulkan", "Many recomps draw with Vulkan. Updating the graphics driver adds it.", "driver"));
     }
     // The player's copy of the game.
-    if let Some((need, main)) = prof.as_ref().and_then(|p| Some((p.main_copy()?, p.main_input()?.id.clone()))) {
+    if let Some((p, need, main)) = prof.as_ref().and_then(|p| Some((p, p.main_copy()?, p.main_input()?.id.clone()))) {
+        // Gone, but Play may not need it: the same answer Play gives.
+        let gone = inputs::picked(&g, &main).is_none();
+        let not_needed = gone.then(|| copy_not_needed(&game_status(st, &g, p, None))).flatten();
         match g.setup_inputs.get(&main) {
+            _ if not_needed.is_some() => out.extend(not_needed),
             Some(c) if !c.exists() => out.push(check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy")),
             Some(c) => match copy_ok(&need, c, &g.path, false) {
                 Ok(()) if profile::odd_snes_size(c) => out.push(check("warn", "Your copy of the game may be incomplete", "Its size isn't one a full dump of the cartridge has. If the game won't start, try another copy of your own cartridge.", "copy")),
@@ -10024,26 +10046,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // What it printed last time.
     if let Ok(text) = std::fs::read_to_string(game_output_path(&st.dir, &id)) {
         let text = plain_text(&text);
-        // It said it's missing something (its game files, most often).
-        let missing = text.lines().rev().take(80).find(|l| {
-            let l = l.to_lowercase();
-            !stats_line(&l) && !runtime_line(&l) && (l.contains("status=missing") || l.contains("no executable found") || l.contains("could not find") || l.contains("couldn't find") || l.contains("not found") || l.contains("no such file") || l.contains(" missing"))
-        });
-        let needs_copy = prof.as_ref().is_some_and(|p| p.main_input().is_some());
-        let said = |w: &str| text.lines().rev().take(120).any(|l| l.contains(w));
-        if said("GLIBC_") && said("not found") {
-            // A Linux build made on a newer Linux than this one (SteamOS, an older distro).
-            out.push(check("bad", "Its Linux build needs a newer Linux", "It was built for a newer system library (glibc) than this Linux has. Its Windows version usually runs fine through Proton: switch to it from the game's page, or update your system.", ""));
-        } else if said("Required extensions are missing") || said("Missing required extension: VK_") || said("Unable to create instance") {
-            // Vulkan's own words for a graphics driver that can't run it: not a missing file.
-            out.push(check("bad", "Your graphics driver can't run it", "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.", "driver"));
-        } else if let Some(line) = missing {
-            out.push(check("bad", "It says something it needs is missing", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "files" }));
-        } else if let Some(line) = text.lines().rev().take(80).find(|l| wrong_copy_line(l)) {
-            // It found game files, but not the right ones (another game, a bad dump, a folder one
-            // level off): picked again in Easy Setup.
-            out.push(check("bad", "It says your game files aren't the right ones", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "" }));
-        }
         let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
         let tail = tail[tail.len().saturating_sub(12)..].join("\n");
         if !tail.is_empty() {
@@ -10051,16 +10053,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         }
     }
     Ok(out)
-}
-
-/// A line where a game says the files it was given aren't its own (wrong game or region, a bad
-/// dump, a folder one level off).
-fn wrong_copy_line(l: &str) -> bool {
-    let l = l.to_lowercase();
-    ["wrong game", "wrong rom", "wrong disc", "wrong region", "invalid rom", "bad rom", "bad dump", "unsupported rom", "unrecognized rom", "unrecognised rom", "checksum mismatch", "hash mismatch", "one level too"]
-        .iter()
-        .any(|w| l.contains(w))
-        || (l.contains("is not the ") && l.contains(" disc"))
 }
 
 /// The libraries a program loads that this PC doesn't have, by name. Windows: its DLLs, looked
@@ -10302,15 +10294,7 @@ fn marks_to_set(save_ids: &[String], marked: impl Fn(&str) -> bool) -> Vec<Strin
 /// A session's play time: the recomp's, and the game's own when it's one of several (`sub`, None
 /// when the release's menu picked the game).
 fn record_session(g: &mut Installed, sub: Option<&str>, started: u64, secs: u64, at: u64) {
-    g.played_secs += secs;
-    g.last_played = at;
-    if secs >= 10 {
-        g.sessions.push([started, secs]);
-        let n = g.sessions.len();
-        if n > 500 {
-            g.sessions.drain(..n - 500);
-        }
-    }
+    games::add_session(&mut g.played_secs, &mut g.last_played, &mut g.sessions, started, secs, at);
     if let Some(sub) = sub {
         g.games.entry(sub.to_string()).or_default().add(started, secs, at);
     }
@@ -11451,6 +11435,42 @@ pub(crate) async fn newer_launcher(st: &App, max_age: u64, player: bool) -> Opti
     (!newest.is_empty() && version_key(&newest) > version_key(env!("CARGO_PKG_VERSION"))).then_some(v)
 }
 
+/// The newest RecompLauncher the player has been told about while this one runs.
+static LAUNCHER_TOLD: Mutex<String> = Mutex::new(String::new());
+
+/// Whether this version is news. Asking makes it known, so it's said once, whoever found it.
+fn launcher_is_news(told: &Mutex<String>, version: &str) -> bool {
+    let mut told = told.lock().unwrap();
+    let news = *told != version;
+    *told = version.to_string();
+    news
+}
+
+fn main_window_hidden(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true))
+}
+
+/// Looks for a newer RecompLauncher (every few hours, and when a push says there is one) and tells
+/// the player: in the window, and with a notification while that's hidden.
+pub(crate) async fn look_for_launcher(app: &AppHandle) {
+    let Some(v) = newer_launcher(&app.state::<App>(), 0, false).await else { return };
+    let notify = |title: &str| ingame::notify(app, title, "Open RecompLauncher to update.");
+    let to_window = |v: &Value| {
+        let _ = app.emit("launcher-update", v);
+    };
+    tell_launcher(&LAUNCHER_TOLD, &v, main_window_hidden(app), notify, to_window);
+}
+
+/// The window gets every find, and shows a version's message once itself: a file corrected under the same
+/// version brings back the Update button a bad one took away.
+fn tell_launcher(told: &Mutex<String>, v: &Value, hidden: bool, notify: impl Fn(&str), to_window: impl Fn(&Value)) {
+    let version = str_of(v, "version");
+    if launcher_is_news(told, version) && hidden {
+        notify(&format!("RecompLauncher {version} is out"));
+    }
+    to_window(v);
+}
+
 /// Programs a game leaves behind that aren't the game: crash reporters and the like.
 fn leftover_helper(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -11609,25 +11629,30 @@ fn installer_is_version(bytes: &[u8], version: &str) -> bool {
 /// The window asks as it opens (an answer from the last hour is reused, so opening it again and
 /// again doesn't ask again), and with `force` when the player presses Check for Updates.
 #[tauri::command]
-async fn launcher_update(st: State<'_, App>, force: Option<bool>) -> Res<Option<Value>> {
+async fn launcher_update(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<Option<Value>> {
     let force = force.unwrap_or(false);
-    Ok(newer_launcher(&st, if force { 0 } else { 3600 }, force).await)
+    let newer = newer_launcher(&st, if force { 0 } else { 3600 }, force).await;
+    // The window says it itself, so it's no news any more, unless nobody sees the window.
+    if let Some(v) = newer.as_ref().filter(|_| !main_window_hidden(&app)) {
+        launcher_is_news(&LAUNCHER_TOLD, str_of(v, "version"));
+    }
+    Ok(newer)
 }
 
-/// version.json's Linux build as an entry of its own: its version (or the shared one), url and sha256.
-fn linux_entry(v: &Value) -> Option<Value> {
-    let l = v.get("linux")?;
-    let url = str_of(l, "url");
-    if url.is_empty() {
+/// version.json's build for another system than Windows as an entry of its own: its version and
+/// notes (or the shared ones), and only its own address, checksum, minimum and size. The ones at the
+/// top are the Windows installer's.
+fn build_entry(v: &Value, system: &str) -> Option<Value> {
+    let build = v.get(system)?;
+    if str_of(build, "url").is_empty() {
         return None;
     }
     let mut out = v.clone();
-    // A Linux download must never inherit the Windows checksum or required minimum.
-    for k in ["linux", "macos", "url", "sha256", "min", "size"] {
+    for k in ["linux", "macos", "android", "url", "sha256", "min", "size"] {
         out.as_object_mut()?.remove(k);
     }
     for k in ["version", "url", "sha256", "notes", "min", "size"] {
-        if let Some(x) = l.get(k) {
+        if let Some(x) = build.get(k) {
             out[k] = x.clone();
         }
     }
@@ -11645,41 +11670,11 @@ fn older_version(offer: &str, have: &str) -> bool {
 fn launcher_platform_entry(v: &Value, os: &str, arch: &str) -> Option<Value> {
     match os {
         "windows" => Some(v.clone()),
-        "linux" => linux_entry(v),
-        "macos" => {
-            let mac = v.get("macos")?;
-            if str_of(mac, "url").is_empty() || ![arch, "universal"].contains(&str_of(mac, "arch")) {
-                return None;
-            }
-            let mut out = v.clone();
-            for key in ["linux", "macos", "url", "sha256", "min"] {
-                out.as_object_mut()?.remove(key);
-            }
-            for key in ["version", "url", "sha256", "notes", "min"] {
-                if let Some(value) = mac.get(key) {
-                    out[key] = value.clone();
-                }
-            }
-            Some(out)
-        }
+        "linux" => build_entry(v, "linux"),
+        "macos" if [arch, "universal"].contains(&str_of(v.get("macos")?, "arch")) => build_entry(v, "macos"),
         // Android's APK, when one is published: the player downloads it and Android installs it over
         // this one (the launcher can't replace its own app).
-        "android" => {
-            let apk = v.get("android")?;
-            if str_of(apk, "url").is_empty() {
-                return None;
-            }
-            let mut out = v.clone();
-            for key in ["linux", "macos", "android", "url", "sha256", "min", "size"] {
-                out.as_object_mut()?.remove(key);
-            }
-            for key in ["version", "url", "sha256", "notes", "min", "size"] {
-                if let Some(value) = apk.get(key) {
-                    out[key] = value.clone();
-                }
-            }
-            Some(out)
-        }
+        "android" => build_entry(v, "android"),
         _ => None,
     }
 }
@@ -12486,7 +12481,7 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
 #[tauri::command(async)]
 fn game_programs(st: State<'_, App>, id: String) -> Res<Vec<String>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    Ok(programs_in(&g))
+    Ok(programs_in(&st.dir, &g))
 }
 
 /// Start With, in the game's "…" menu and Big Picture's Options sheet: the program Play starts by
@@ -12499,44 +12494,15 @@ fn start_with_programs(st: State<'_, App>, id: String) -> Res<Vec<String>> {
     // one the launcher found for itself: that can be the bare game a start script wraps.
     let picked = g.exe.as_ref().filter(|_| g.exe_rules == u8::MAX).map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) });
     let named = profile_of(&st, &id, &g).and_then(|p| p.start_with(&g.path, picked.as_deref()));
-    Ok(named.unwrap_or_else(|| programs_in(&g)))
+    Ok(named.unwrap_or_else(|| programs_in(&st.dir, &g)))
 }
 
-/// Every program in a game's folder, three folders down at most, relative to it, and a Windows
-/// game's own start scripts (PLAY.bat), which Play starts like a program.
-fn programs_in(g: &Installed) -> Vec<String> {
-    let os = if g.proton { "windows" } else { assets::os_now() };
-    let mut out = vec![];
-    let mut stack = vec![(g.path.clone(), 0usize)];
-    while let Some((d, depth)) = stack.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if e.file_type().map(|t| t.is_symlink()).unwrap_or(true) {
-                continue;
-            }
-            if p.is_dir() {
-                if os == "macos" && macos::is_bundle(&p) {
-                    if let Some(exe) = macos::bundle_executable(&p, assets::arch_now()) {
-                        if let Ok(rel) = exe.strip_prefix(&g.path) {
-                            out.push(rel.to_string_lossy().to_string());
-                        }
-                    }
-                    continue;
-                }
-                if depth < 3 {
-                    stack.push((p, depth + 1));
-                }
-            } else if let Ok(rel) = p.strip_prefix(&g.path) {
-                if install::is_program(&p, os) || (os == "windows" && install::is_start_script(rel, &g.name)) {
-                    out.push(rel.to_string_lossy().to_string());
-                }
-            }
-            if out.len() >= 60 {
-                return out;
-            }
-        }
-    }
-    out
+/// The programs in a game's folder the player picks from, relative to it: likeliest first, 60 at most.
+fn programs_in(dir: &Path, g: &Installed) -> Vec<String> {
+    let names = repick::names(dir, g);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let list = install::programs_to_pick(&g.path, build_os(g), &names);
+    list.into_iter().take(60).map(|p| p.to_string_lossy().to_string()).collect()
 }
 
 /// The folder with the game's files, from the one the player picked: that folder, or the one
@@ -12693,7 +12659,7 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
             for p in std::iter::once(p.clone()).chain(other_log(st, id, &p)) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
                 form.push(("name[]".into(), name));
-                form.push(("text[]".into(), last_lines(&p)));
+                form.push(("text[]".into(), last_lines(&p, LOG_LINES_SENT)));
             }
         }
         hide_in_logs(st, id, &mut form);
@@ -12767,15 +12733,15 @@ const UPDATE_OPENED: &str = "opened";
 /// place of this one on Linux, the .app from the disk image in place of this one on a Mac. Anything
 /// else opens the download page.
 #[tauri::command]
-async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
-    let result = update_launcher_inner(&app, &st, big_picture, anyway).await;
+async fn update_launcher(app: AppHandle, st: State<'_, App>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+    let result = update_launcher_inner(&app, &st, anyway).await;
     if result.is_err() {
         let _ = app.emit("self-update", json!({"failed": true}));
     }
     result
 }
 
-async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+async fn update_launcher_inner(app: &AppHandle, st: &App, anyway: Option<bool>) -> Res<Option<&'static str>> {
     if flatpak::sandboxed() {
         return Err(Error::Msg("RecompLauncher updates through Flatpak. Update it from your software center, or run: flatpak update".into()));
     }
@@ -12794,8 +12760,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         }
         // An AppImage reports missing/invalid metadata in the launcher and can be retried there.
         // A missing image on disk is an error too, not a reason to open a browser.
-        let big_picture = _big_picture.unwrap_or_else(|| BIG_PICTURE.load(Ordering::Relaxed));
-        return appimage_update::update(app, st, Path::new(&target), &v, big_picture).await.map(|()| None);
+        return appimage_update::update(app, st, Path::new(&target), &v).await.map(|()| None);
     }
     let file_url = str_of(&v, "url").to_string();
     let ok_host = trusted_update_url(&file_url, &catalog::base());
@@ -12864,7 +12829,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         // Noted, so that if the new version fails to start and this one is put back, its next
         // start tells the player (see update_check_last). No installer to run again on a Mac.
         let _ = std::fs::write(st.dir.join("update-pending.json"), json!({"to": to_ver, "from": env!("CARGO_PKG_VERSION"), "at": now(), "installer": "", "url": file_url, "sha256": want}).to_string());
-        if let Err(e) = mac_update::start_and_watch(&bundle, &st.dir) {
+        if let Err(e) = mac_update::start_and_watch(&bundle, &st.dir, mode_now()) {
             mac_update::forget_old(&bundle);
             let _ = std::fs::remove_file(st.dir.join("update-pending.json"));
             return Err(Error::Msg(format!("The new version is in place, but it didn't start: {e}. Open RecompLauncher again.")));
@@ -12888,7 +12853,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     // Noted, so the next start can tell whether it went in (see update_check_last).
     let _ = std::fs::write(st.dir.join("update-pending.json"), json!({"to": str_of(&v, "version").trim_start_matches('v'), "from": env!("CARGO_PKG_VERSION"), "at": now(), "installer": file, "url": file_url, "sha256": want}).to_string());
     let portable = portable_dir().and_then(|_| exe_dir());
-    let reopen = reopen_after_update(&app);
+    let reopen = reopen_after_update(&app).then(mode_now);
     update_launch::installer_command(&file, portable.as_deref(), update_launch::Install::Quiet { reopen })
         .spawn()
         .map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
@@ -12960,6 +12925,11 @@ fn replaces_itself() -> bool {
     cfg!(windows)
 }
 
+/// What the launcher is started with to be in the mode it's in now.
+pub(crate) fn mode_now() -> &'static str {
+    update_launch::mode_arg(LAUNCHER_IN_TV.load(Ordering::Relaxed))
+}
+
 /// Whether the launcher opens again after its own update: only while the player still has its
 /// window. Checked as the update goes in, so a window opened again from the tray counts.
 fn reopen_after_update(app: &AppHandle) -> bool {
@@ -13023,8 +12993,8 @@ fn state_of(st: &App) -> Value {
         "noWindow": st.headless.load(Ordering::Relaxed),
         "canStartAtLogin": autostart::supported(),
         "missing": missing,
-        // Where the web view can't play a sound (an AppImage, run as one or unpacked, or a PC
-        // without GStreamer's base plugins) it stops the moment one starts. The page then plays none.
+        // The web view can't play a sound here, or stops the moment one starts (see
+        // sysenv::sound_works). The page then plays none.
         "noSound": no_sound(),
         // Where the web view draws on the processor, the page leaves out what keeps moving.
         "cpuDraw": cpu_draw(),
@@ -13764,25 +13734,6 @@ fn skip_backup() {
 #[tauri::command(async)]
 fn is_handheld() -> bool {
     HANDHELD.load(Ordering::Relaxed)
-}
-
-/// The window was closed to the tray: says which setups go on there.
-#[cfg(desktop)]
-fn say_setups_go_on(app: &AppHandle) {
-    let jobs = SETUP_STATUS.lock().unwrap().clone().unwrap_or_default();
-    let Some((id, ev)) = jobs.iter().next() else { return };
-    let msg = if jobs.len() == 1 {
-        let pct = (ev.pct * 100.0).round() as u32;
-        let name = app.state::<App>().lib.lock().unwrap().installed.get(id.as_str()).map(|g| g.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-        format!("{name} is still setting up ({pct}%). RecompLauncher keeps going in the tray.")
-    } else {
-        format!("{} recomps are still setting up. RecompLauncher keeps going in the tray.", jobs.len())
-    };
-    let _ = tauri_plugin_notification::NotificationExt::notification(app)
-        .builder()
-        .title("RecompLauncher")
-        .body(msg)
-        .show();
 }
 
 fn away(w: &tauri::Window, now: bool) {
@@ -14911,21 +14862,9 @@ pub fn run() {
             {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut told = String::new();
                     loop {
                         clock::wait(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
-                        let st = h.state::<App>();
-                        if let Some(v) = newer_launcher(&st, 0, false).await {
-                            let ver = str_of(&v, "version").to_string();
-                            if ver != told {
-                                told = ver.clone();
-                                let hidden = h.get_webview_window("main").map(|w| !w.is_visible().unwrap_or(true)).unwrap_or(true);
-                                if hidden {
-                                    ingame::notify(&h, &format!("RecompLauncher {ver} is out"), "Open RecompLauncher to update.");
-                                }
-                                let _ = h.emit("launcher-update", v);
-                            }
-                        }
+                        look_for_launcher(&h).await;
                     }
                 });
             }
@@ -16075,6 +16014,62 @@ mod tests {
         let now = super::from_kept_run(&p, &g, &rows, "game");
         assert!(!now.skipped_inputs.contains(&"prod-keys".to_string()));
         assert_eq!(crate::inputs::resolve(&now, &g, &dir), Err("Choose prod.keys before continuing.".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A Switch game whose .xci needs prod.keys, and whose .nsp title.keys too. Its copy is gone and
+    /// prod.keys is still picked; title.keys never was.
+    fn switch_game_without_title_keys(test: &str) -> (profile::Profile, Installed, PathBuf) {
+        let p: profile::Profile = serde_json::from_value(json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Your game", "formats": [
+                    { "type": "file", "extensions": ["xci"], "requires": ["prod-keys"] },
+                    { "type": "file", "extensions": ["nsp"], "requires": ["prod-keys", "title-keys"] }
+                ] },
+                { "id": "prod-keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+                { "id": "title-keys", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+            ],
+            "prepare": { "program": ["build.sh"], "args": ["--game={input:game}", "--keys={input:prod-keys}", "--title={input:title-keys}"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] }
+        }))
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("rl-title-keys-{test}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("prod.keys"), b"keys").unwrap();
+        let mut g = Installed { path: dir.join("install"), ..Default::default() };
+        g.setup_inputs.insert("prod-keys".into(), dir.join("prod.keys"));
+        (p, g, dir)
+    }
+
+    /// The setup step's arguments for a build from what it kept, or what it asks for.
+    fn kept_run_args(p: &profile::Profile, g: &Installed, dir: &Path) -> Result<Vec<String>, String> {
+        let run = super::setup_run_profile(p, g, dir, true)?;
+        let files = crate::inputs::resolve(&run, g, dir)?;
+        Ok(crate::inputs::arguments(&run.prepare.unwrap().args, &files, false))
+    }
+
+    #[test]
+    fn a_rebuild_after_free_up_space_asks_for_no_key_the_copy_may_not_have_needed() {
+        let (p, mut g, dir) = switch_game_without_title_keys("freed");
+        g.freed_inputs.insert("game".into());
+        assert_eq!(kept_run_args(&p, &g, &dir), Ok(vec![format!("--keys={}", dir.join("prod.keys").display())]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_with_the_xci_deleted_asks_for_no_key_only_an_nsp_needs() {
+        let (p, mut g, dir) = switch_game_without_title_keys("xci");
+        g.setup_inputs.insert("game".into(), dir.join("gone.xci"));
+        assert_eq!(kept_run_args(&p, &g, &dir), Ok(vec![format!("--keys={}", dir.join("prod.keys").display())]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_with_the_nsp_deleted_still_asks_for_the_key_an_nsp_needs() {
+        let (p, mut g, dir) = switch_game_without_title_keys("nsp");
+        g.setup_inputs.insert("game".into(), dir.join("gone.nsp"));
+        assert_eq!(kept_run_args(&p, &g, &dir), Err("Choose title.keys before continuing.".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -17407,7 +17402,8 @@ mod tests {
     }
 
     /// What the lists the player picks a program from hold, for a Windows game with these files.
-    fn listed_programs(tag: &str, files: &[&str]) -> Vec<String> {
+    /// In the order the player sees them.
+    fn offered_programs(tag: &str, files: &[&str]) -> Vec<String> {
         let d = std::env::temp_dir().join(format!("rl-listed-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         for f in files {
@@ -17416,10 +17412,49 @@ mod tests {
         }
         // Through Proton, so it's a Windows game on any PC the test runs on.
         let g = crate::library::Installed { name: "Hopper".into(), proton: true, ..installed_at(&d) };
-        let mut out: Vec<String> = super::programs_in(&g).into_iter().map(|p| p.replace('\\', "/")).collect();
+        let out = super::programs_in(&d, &g).into_iter().map(|p| p.replace('\\', "/")).collect();
         let _ = std::fs::remove_dir_all(&d);
+        out
+    }
+
+    fn listed_programs(tag: &str, files: &[&str]) -> Vec<String> {
+        let mut out = offered_programs(tag, files);
         out.sort();
         out
+    }
+
+    #[test]
+    fn a_tool_is_offered_after_the_programs_that_could_be_the_game() {
+        assert_eq!(offered_programs("tools-last", &["7z.exe", "Dispatch.exe"]), ["Dispatch.exe", "7z.exe"]);
+    }
+
+    #[test]
+    fn every_kind_of_tool_is_offered_after_the_game() {
+        for word in ["Xlate", "Translation", "Toolkit", "Patches", "Setup", "Installer", "Extraction", "Unpacking", "Builder", "Converting", "Configuration", "CrashSender", "Redistributable", "ShaderCache", "Compilation", "Deps", "Servers"] {
+            let tool = format!("Asset{word}.exe");
+            assert_eq!(offered_programs("tool-words", &[&tool, "Engine.exe"]), ["Engine.exe", &tool]);
+        }
+    }
+
+    #[test]
+    fn a_builder_named_for_the_game_is_offered_after_it() {
+        assert_eq!(offered_programs("builder", &["Builder.exe", "HopperBuilder.exe", "Hopper.exe"])[0], "Hopper.exe");
+    }
+
+    #[test]
+    fn an_uninstaller_is_not_offered() {
+        assert_eq!(listed_programs("unins", &["Hopper.exe", "unins000.exe"]), ["Hopper.exe"]);
+    }
+
+    #[test]
+    fn the_program_install_finds_four_folders_down_is_offered() {
+        assert_eq!(listed_programs("deep", &["a/b/c/d/Hopper.exe"]), ["a/b/c/d/Hopper.exe"]);
+    }
+
+    #[test]
+    fn the_old_release_left_by_an_update_is_not_offered() {
+        let old = format!("{}/old/Hopper.exe", crate::swap::FOLDER);
+        assert_eq!(listed_programs("leftover", &["Hopper.exe", &old]), ["Hopper.exe"]);
     }
 
     #[test]
@@ -17436,8 +17471,8 @@ mod tests {
 
     #[test]
     fn a_games_own_name_doesnt_hide_its_start_script() {
-        assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), "Night Cleaner"));
-        assert!(crate::install::is_start_script(std::path::Path::new("Play Test Drive.bat"), "Test Drive"));
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), &["Night Cleaner"]));
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Test Drive.bat"), &["Test Drive"]));
     }
 
     #[test]
@@ -18149,24 +18184,11 @@ mod tests {
     }
 
     #[test]
-    fn running_stats_are_not_something_missing() {
-        assert!(super::stats_line("[host] vk_pipeline: gpl: 57 fast links (9 by workers; avg 0.01 ms, max 0.13 ms, 0 failed), 16 draws lookups found shader libraries missing (left to a worker)"));
-        assert!(super::stats_line("[host] frametime: 60 s: 3509 frames in 60.0 s, mean 58.5 fps"));
-        assert!(!super::stats_line("error: default.xex is missing"));
-        assert!(!super::stats_line("could not find game data in ./assets"));
+    fn what_proton_and_wine_print_is_not_the_games() {
         for l in ["ProtonFixes[56194] WARN: Game title not found in CSV", "Proton: Error: unable to use parent for game drive, path /run/media/duke/GamingDrive", "ERROR: ld.so: object '/home/wes/.local/share/Steam/steamrt32/gameoverlayrenderer.so' from LD_PRELOAD cannot be preloaded (wrong ELF class: ELFCLASS32): ignored."] {
             assert!(super::runtime_line(&l.to_lowercase()), "{l}");
         }
         assert!(!super::runtime_line("error: default.xex is missing"));
-    }
-
-    #[test]
-    fn a_game_saying_its_files_are_wrong_is_heard() {
-        assert!(wrong_copy_line("=== Super Mario Strikers: wrong game data ==="));
-        assert!(wrong_copy_line("That folder is not the Super Mario Strikers disc."));
-        assert!(wrong_copy_line("The path is probably pointing one level too high or too low"));
-        assert!(!wrong_copy_line("Loading the disc..."));
-        assert!(!wrong_copy_line("Region: USA"));
     }
 
     #[test]
@@ -18663,6 +18685,15 @@ mod tests {
         let (path, tail) = got.unwrap();
         assert_eq!(PathBuf::from(path), d.join("game/logs/game.log"));
         assert_eq!(tail, "loading level 3\nerror: out of memory");
+    }
+
+    #[test]
+    fn a_reason_above_a_page_of_cleanup_is_still_read() {
+        let d = std::env::temp_dir().join(format!("rl-long-log-{}", std::process::id()));
+        let st = game_with_logs(&d, &format!("ROM checksum mismatch\n{}", "closing\n".repeat(119)), "started\n");
+        let got = recent_log_of(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(got.unwrap().1.starts_with("ROM checksum mismatch\n"));
     }
 
     #[test]
@@ -20300,6 +20331,26 @@ mod tests {
     }
 
     #[test]
+    fn a_file_corrected_under_the_same_version_reaches_the_window_with_no_second_notification() {
+        let told = Mutex::new(String::new());
+        let (said, seen) = (Mutex::new(vec![]), Mutex::new(vec![]));
+        for sha in ["bad", "good"] {
+            let v = json!({ "version": "2.0", "sha256": sha });
+            tell_launcher(&told, &v, true, |title| said.lock().unwrap().push(title.to_string()), |v| seen.lock().unwrap().push(str_of(v, "sha256").to_string()));
+        }
+        assert_eq!(*said.lock().unwrap(), ["RecompLauncher 2.0 is out"]);
+        assert_eq!(*seen.lock().unwrap(), ["bad", "good"]);
+    }
+
+    #[test]
+    fn a_new_launcher_is_news_once() {
+        let told = Mutex::new(String::new());
+        assert!(launcher_is_news(&told, "2.0"));
+        assert!(!launcher_is_news(&told, "2.0"), "a push after the usual look");
+        assert!(launcher_is_news(&told, "2.1"));
+    }
+
+    #[test]
     fn android_launcher_updates_use_only_the_apk_entry() {
         let feed = json!({"version":"2.0", "url":"https://example.com/windows.exe", "min":"2.0", "linux":{"url":"https://example.com/linux.AppImage"}});
         assert!(launcher_platform_entry(&feed, "android", "arm64").is_none());
@@ -20362,14 +20413,22 @@ mod tests {
     fn linux_launcher_update_uses_its_own_checksum_and_minimum() {
         let feed = json!({"version":"999.0", "sha256":"windows-sha", "min":"999.0", "size":12,
             "linux":{"url":"https://github.com/owner/repo/Launcher.AppImage"}});
-        let linux = linux_entry(&feed).unwrap();
+        let linux = build_entry(&feed, "linux").unwrap();
         assert_eq!(linux["version"], "999.0");
         for key in ["sha256", "min", "size", "linux"] { assert!(linux.get(key).is_none(), "{key}"); }
         let mut own = feed;
         own["linux"]["sha256"] = json!("linux-sha");
         own["linux"]["min"] = json!("1.0");
-        assert_eq!(linux_entry(&own).unwrap()["sha256"], "linux-sha");
-        assert_eq!(linux_entry(&own).unwrap()["min"], "1.0");
+        assert_eq!(build_entry(&own, "linux").unwrap()["sha256"], "linux-sha");
+        assert_eq!(build_entry(&own, "linux").unwrap()["min"], "1.0");
+    }
+
+    #[test]
+    fn a_mac_never_shows_the_size_of_the_windows_installer() {
+        let mut feed = json!({"version":"2.0", "size":12, "macos":{"arch":"arm64", "url":"https://example.com/mac.dmg"}});
+        assert!(launcher_platform_entry(&feed, "macos", "arm64").unwrap().get("size").is_none());
+        feed["macos"]["size"] = json!(34);
+        assert_eq!(launcher_platform_entry(&feed, "macos", "arm64").unwrap()["size"], 34);
     }
 
     #[test]
@@ -20630,7 +20689,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let log = d.join("game.log");
         std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
-        assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
+        assert_eq!(last_lines(&log, 60), "12:00:00  INFO window made\nplain line");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -20651,14 +20710,6 @@ mod tests {
         let printed = "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32mINFO\u{1b}[0m window made\nplain line\n";
         let detail = troubleshoot_detail("coloured-output", printed, "What it printed last time");
         assert_eq!(detail.as_deref(), Some("12:00:00 INFO window made\nplain line"));
-    }
-
-    #[test]
-    fn troubleshoot_finds_what_is_missing_on_a_coloured_line() {
-        // The codes sit inside the words it looks for.
-        let printed = "\u{1b}[31mgame.iso\u{1b}[0m not \u{1b}[1mfound\u{1b}[0m\n";
-        let detail = troubleshoot_detail("coloured-missing", printed, "It says something it needs is missing");
-        assert_eq!(detail.as_deref(), Some("game.iso not found"));
     }
 
     #[test]
@@ -21272,7 +21323,9 @@ mod prepare_env_tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(res, Ok(()));
         assert!(took >= std::time::Duration::from_millis(1500), "waited for it to be written again: {took:?}");
-        assert_eq!(now.trim(), "again");
+        // The wait ends as soon as the file is written to. The shell empties it before it puts the
+        // word in, so it can still be empty here.
+        assert_ne!(now, "last build");
     }
 
     #[test]

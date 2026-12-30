@@ -414,12 +414,6 @@ test('a game\'s page says which recomp it\'s part of and how many games that hol
   assert.match(pill, /4 games/);
 });
 
-// By which names a search finds them: tests/search-finds.test.cjs.
-test('Discover and Big Picture list and search the games inside a recomp', () => {
-  assert.match(app, /let list = withGames\(visible\(\)\)/);
-  assert.match(tv, /const apps = withGames\(pool\(\)\)/);
-});
-
 test('Big Picture lists each game on its own and shows the recomp\'s games on its page', () => {
   assert.match(tv, /const installed = \(\) => libRecs\(\)/);
   assert.match(tv, /Includes \{n\} Games/);

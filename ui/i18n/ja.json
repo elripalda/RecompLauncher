@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "ライブラリ右下のスライダーで、カバーのサイズ変更やワイドタイルへの切り替えができます。",
  "The start-up sound and a soft click as you move around": "起動音と、移動時のやわらかなクリック音",
  "The start-up sound and a soft click as you move around.": "起動音と、移動時のやわらかなクリック音。",
- "Sounds can't play: GStreamer's base plugins are missing.": "サウンドを再生できません：GStreamer の base プラグインがありません。",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "サウンドを再生できません：GStreamer の base または good プラグインがありません。",
  "The website didn't answer properly. Try again in a moment.": "Web サイトから正しい応答がありませんでした。少ししてからもう一度お試しください。",
  "Theme": "テーマ",
  "Then paste it into another folder": "あとで別のフォルダーに貼り付けます",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "このドライブの空き {free}",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "空き容量は {gb} GB です。セーブデータやシェーダーキャッシュ用の容量が必要なゲームもあります。",
- "{h} h {m} min": "{h} 時間 {m} 分",
  "{i} of {n}": "{i} / {n}",
- "{m} min": "{m} 分",
  "{name} can't be installed on this PC.": "{name} はこの PC にインストールできません。",
  "{name} closed unexpectedly": "{name} が予期せず終了しました",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name}には複数のバージョンがあります。使いたいものを選んでください。別のものは後でインストールできます。",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "ゲーム内のクイックメニューとスクリーンショット撮影は、Mac ではまだ使えません。",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "Linux でゲームの上にシェーダーを描きます。ディストリビューションのパッケージ（たいてい vkbasalt）で入れます。",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "シェーダーをオンにした状態で、起動後すぐに終了しました。ReShade と相性の悪いゲームもあります。シェーダーなしで試してください。",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "umu-launcher の Steam Linux Runtime のダウンロードが完了していないため、ゲームを起動できません。~/.local/share/umu 内の steamrt フォルダーを削除してもう一度プレイするか、umu-launcher をアップデートしてください。",
  "Play Without the Shader": "シェーダーなしでプレイ",
  "The shader only tries one way in": "シェーダーが 1 つの方法しか試しません",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "起動時のクラッシュ以降、シェーダーは {way} 経由でしか読み込まれません。シェーダーが表示されない場合は、もう一度両方の方法を試させてください。",
@@ -4480,5 +4477,10 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} をライブラリから外しました。ファイルとセーブは残っています。",
  "Its file and saves stay where they are.": "ファイルとセーブは今の場所に残ります。",
  "The game you added leaves your Library with it. Its file stays where it is.": "追加したゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "追加した {n} 本のゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。"
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "追加した {n} 本のゲームも一緒にライブラリから外れます。ファイルは今の場所に残ります。",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows セキュリティが {file} をブロックしました。有害なファイルだと判断されています。",
+ "RecompLauncher keeps going in the tray": "RecompLauncher はトレイで実行を続けます",
+ "{name} is still setting up.": "{name} はまだセットアップ中です。",
+ "{name} is still setting up ({pct}%).": "{name} はまだセットアップ中です（{pct}%）。",
+ "{name} is waiting to be set up.": "{name} はセットアップ待ちです。"
 }
