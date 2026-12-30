@@ -1317,7 +1317,7 @@ fn not_written(path: &Path, e: io::Error) -> Error {
 }
 
 /// Said when the saves here now couldn't be copied, so nothing was put over them.
-const CURRENT_NOT_KEPT: &str = "The existing save could not be backed up. It was kept in place.";
+pub(crate) const CURRENT_NOT_KEPT: &str = "The existing save could not be backed up. It was kept in place.";
 
 /// Where a copy's file goes in the place it's from, which is at `root` on this PC.
 fn file_place(place: &Spot, root: &Path, rel: &str) -> PathBuf {

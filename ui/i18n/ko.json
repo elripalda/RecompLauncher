@@ -3059,6 +3059,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "설치한 게임이 Steam 라이브러리의 RecompLauncher 컬렉션에 들어가고, 제거하면 빠집니다",
  "Keep Steam in Sync": "Steam 계속 동기화",
  "Saves are up to date.": "저장 데이터가 최신 상태입니다.",
+ "Some save files couldn't be read.": "일부 저장 파일을 읽지 못했습니다.",
  "Some save files couldn't be read. Try syncing again.": "일부 저장 파일을 읽지 못했습니다. 다시 동기화해 보세요.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam에 이미 설치한 게임이 모두 있습니다.",

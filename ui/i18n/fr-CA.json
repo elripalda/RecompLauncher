@@ -1118,6 +1118,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Les jeux installés sont ajoutés à votre bibliothèque Steam, dans une collection RecompLauncher, et en sont retirés quand vous les désinstallez",
  "Keep Steam in Sync": "Garder Steam synchronisé",
  "Saves are up to date.": "Les sauvegardes sont à jour.",
+ "Some save files couldn't be read.": "Certains fichiers de sauvegarde n'ont pas pu être lus.",
  "Some save files couldn't be read. Try syncing again.": "Certains fichiers de sauvegarde n'ont pas pu être lus. Relancez la synchronisation.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam a déjà tous vos jeux installés.",

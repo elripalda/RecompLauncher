@@ -2084,7 +2084,7 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
 /// deleting it can't count as having kept them. The ones that are known are copied all the same.
 fn keep_saves_inside(st: &App, g: &Installed) -> Result<usize, Error> {
     let places = save_places(st, g);
-    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own)?;
+    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own, true)?;
     if !places.all_known() {
         return Err(Error::Msg("nobody has said where all of it saves".into()));
     }
@@ -2131,13 +2131,14 @@ fn uninstall_keeps_saves(st: State<'_, App>, id: String) -> Res<bool> {
     Ok(save_places(&st, &g).any_known())
 }
 
-/// `keep_saves_inside` once the save places are known: each game with saves of its own first, then
-/// the recomp's own places. A recomp that lists its saves and lets each game list its own too
+/// A copy of the saves in the game's folder now (none where the newest copy already holds them):
+/// each game with saves of its own first, then the recomp's own places. A recomp that lists its saves and lets each game list its own too
 /// usually names the same files twice (the recomp's list is what its developer tab asks for), so
 /// the recomp's copy is made only when it holds a file in the folder that no game's copy has.
 /// Then it's made whole: a restore clears what the copy doesn't have from its folders, so a copy
 /// of just the files left over would take the games' saves away when it's put back.
-fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)]) -> Result<usize, Error> {
+/// `folder_goes`: the game's folder is deleted next, so no copy goes into it.
+fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)], folder_goes: bool) -> Result<usize, Error> {
     let mut kept = 0;
     let mut covered: HashSet<PathBuf> = HashSet::new();
     for (id, spots) in own {
@@ -2145,7 +2146,7 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
         if files.is_empty() {
             continue;
         }
-        keep_save_copy(app_dir, id, spots, g)?;
+        keep_save_copy(app_dir, id, spots, g, folder_goes)?;
         covered.extend(files.iter().map(|f| same_file(&g.path.join(f))));
         kept += 1;
     }
@@ -2154,15 +2155,20 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
     if !left_over {
         return Ok(kept);
     }
-    keep_save_copy(app_dir, &g.id, recomp, g)?;
+    keep_save_copy(app_dir, &g.id, recomp, g, folder_goes)?;
     Ok(kept + 1)
 }
 
-/// One save copy made before the game's folder goes, never inside that folder.
-fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed) -> Result<(), Error> {
+/// One save copy made before the saves are deleted or written over. A save that can't be read would
+/// be missing from it, so then there is none.
+fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed, folder_goes: bool) -> Result<(), Error> {
     let copies = saves::dir_of(app_dir, id, g);
-    if library::inside(&copies, &g.path) {
+    if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
+    }
+    let (found, read, ..) = saves::current(spots, g);
+    if read.len() < found.len() {
+        return Err(Error::Msg("Some save files couldn't be read.".into()));
     }
     // None: nothing changed since the newest copy, which already holds them.
     saves::backup(app_dir, id, spots, g)?;
@@ -2466,7 +2472,8 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
 }
 
 #[tauri::command]
-async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usize> {
+async fn restore_backup(app: AppHandle, id: String, name: String) -> Res<usize> {
+    let st = app.state::<App>();
     if st.running.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg("Close the game first.".into()));
     }
@@ -2475,8 +2482,28 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
         return Err(Error::Msg("That isn't one of its backups.".into()));
     }
     let file = backups_dir(&st.dir, &g).join(&name);
+    let _busy = cloud::busy().await?;
+    // Asked again: that can wait a while, and the game may have been started since.
+    let _reserved = cloud::reserve_sync(&st, &id)?;
     let _doing = unfinished::doing(unfinished::Kind::Save, &id);
-    tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let st = app.state::<App>();
+        restore_over_kept_saves(&st.dir, &g, &save_places(&st, &g), &file)
+    }).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// Puts a backup from before an update back. The saves there now are kept as copies first, which
+/// the Saves tab lists, so this can be undone. Nothing is written over a save that has no copy.
+fn restore_over_kept_saves(app_dir: &Path, g: &Installed, places: &SavePlaces, backup: &Path) -> Res<usize> {
+    let not_kept = |why: String| Error::Msg(format!("{}\n{why}", saves::CURRENT_NOT_KEPT));
+    keep_saves_of(app_dir, g, &places.recomp, &places.own, false).map_err(|why| not_kept(why.to_string()))?;
+    let every_place = places.own.iter().map(|(_, spots)| spots).chain([&places.recomp]);
+    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g)).map(|f| same_file(&g.path.join(f))).collect();
+    if let Some(file) = manage::lost_by_restore(backup, &g.path, |f| kept.contains(&same_file(f)))? {
+        return Err(not_kept(file.display().to_string()));
+    }
+    manage::restore(backup, &g.path)
 }
 
 /// What a Text Size of 100% zooms the window to on a computer: a little under the web engine's own
@@ -15130,7 +15157,7 @@ mod tests {
     fn uninstall_keeps_saves_the_games_list_once() {
         let (dir, app, g) = uninstall_saves_case("covered", &["saves/a/slot.sav", "saves/b/slot.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r--b", &g), 1);
         assert_eq!(copies(&app, "r", &g), 0, "the recomp's list names only the games' files");
@@ -15141,7 +15168,7 @@ mod tests {
     fn uninstall_matches_the_same_files_written_another_way() {
         let (dir, app, g) = uninstall_saves_case("written", &["saves/slot1.sav", "saves/slot2.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/*.sav"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/./saves/"), &own).unwrap(), 1);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/./saves/"), &own, true).unwrap(), 1);
         assert_eq!(copies(&app, "r", &g), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -15150,7 +15177,7 @@ mod tests {
     fn uninstall_keeps_files_only_the_recomp_lists() {
         let (dir, app, g) = uninstall_saves_case("extra", &["saves/a/slot.sav", "saves/shared.cfg"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r", &g), 1, "shared.cfg is in no game's copy");
         std::fs::remove_dir_all(dir).unwrap();
@@ -15159,7 +15186,7 @@ mod tests {
     #[test]
     fn uninstall_keeps_a_recomp_with_only_its_own_list() {
         let (dir, app, g) = uninstall_saves_case("recomp-only", &["saves/slot.sav"]);
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[]).unwrap(), 1);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[], true).unwrap(), 1);
         assert_eq!(copies(&app, "r", &g), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -15168,7 +15195,7 @@ mod tests {
     fn uninstall_keeps_games_with_only_their_own_lists() {
         let (dir, app, g) = uninstall_saves_case("games-only", &["saves/a/slot.sav", "saves/b/slot.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &[], &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &[], &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r--b", &g), 1);
         assert_eq!(copies(&app, "r", &g), 0);
@@ -15179,7 +15206,7 @@ mod tests {
     fn saves_kept_once_at_uninstall_come_back_after_a_reinstall() {
         let (dir, app, g) = uninstall_saves_case("restore", &["saves/a/slot.sav", "saves/shared.cfg"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
-        super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap();
+        super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap();
         // Uninstalled, then installed again: an empty folder in the same place.
         std::fs::remove_dir_all(&g.path).unwrap();
         std::fs::create_dir_all(&g.path).unwrap();
@@ -15191,6 +15218,66 @@ mod tests {
         }
         assert_eq!(std::fs::read_to_string(g.path.join("saves/a/slot.sav")).unwrap(), "save saves/a/slot.sav");
         assert_eq!(std::fs::read_to_string(g.path.join("saves/shared.cfg")).unwrap(), "save saves/shared.cfg");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A game played on after an update: the backup from before it, and the newer save.
+    fn played_on_case(name: &str) -> (std::path::PathBuf, std::path::PathBuf, super::Installed, std::path::PathBuf) {
+        let (dir, app, g) = uninstall_saves_case(name, &["saves/slot.sav"]);
+        let backup = super::manage::backup(&g.path, &["saves/slot.sav".into()], &dir.join("backups"), 5).unwrap().unwrap();
+        std::fs::write(g.path.join("saves/slot.sav"), "played on").unwrap();
+        (dir, app, g, backup.file)
+    }
+
+    fn places(t: &str) -> super::SavePlaces {
+        super::SavePlaces { recomp: spot(t), own: vec![], shared: true }
+    }
+
+    #[test]
+    fn putting_an_update_backup_back_can_be_undone() {
+        let (dir, app, g, backup) = played_on_case("undo-backup");
+        let slot = g.path.join("saves/slot.sav");
+        super::restore_over_kept_saves(&app, &g, &places("{install}/saves"), &backup).unwrap();
+        assert_eq!(std::fs::read_to_string(&slot).unwrap(), "save saves/slot.sav");
+        // Restore on the copy the Saves tab lists now.
+        let newer = super::saves::list(&app, "r", &g).remove(0);
+        super::saves::restore(&app, "r", &super::saves::dir_of(&app, "r", &g).join(newer.name), &spot("{install}/saves"), &g).unwrap();
+        assert_eq!(std::fs::read_to_string(&slot).unwrap(), "played on");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_update_backup_isnt_put_over_a_save_that_has_no_copy() {
+        let (dir, app, g, backup) = played_on_case("no-copy-backup");
+        // Its save place moved since the backup was made, so nothing copies this one.
+        let refused = super::restore_over_kept_saves(&app, &g, &places("{install}/slots"), &backup).unwrap_err();
+        assert_eq!(refused.to_string().lines().next(), Some(super::saves::CURRENT_NOT_KEPT));
+        assert_eq!(std::fs::read_to_string(g.path.join("saves/slot.sav")).unwrap(), "played on");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_writes_no_copy_into_the_folder_that_goes() {
+        let (dir, _, g) = uninstall_saves_case("copies-inside", &["saves/slot.sav"]);
+        let app = g.path.join("launcher");
+        assert!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[], true).is_err());
+        assert!(!app.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_update_backup_isnt_put_over_a_save_that_cant_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, app, g, backup) = played_on_case("unreadable");
+        let slot = g.path.join("saves/slot.sav");
+        std::fs::set_permissions(&slot, std::fs::Permissions::from_mode(0o200)).unwrap();
+        // The system's own administrator reads everything, so there's nothing to see as one.
+        if std::fs::read(&slot).is_err() {
+            assert!(super::restore_over_kept_saves(&app, &g, &places("{install}/saves"), &backup).is_err());
+            std::fs::set_permissions(&slot, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(std::fs::read_to_string(&slot).unwrap(), "played on");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

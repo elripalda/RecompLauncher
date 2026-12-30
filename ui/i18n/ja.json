@@ -3059,6 +3059,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "インストール済みのゲームは Steam ライブラリの RecompLauncher コレクションに追加され、アンインストールすると削除されます",
  "Keep Steam in Sync": "Steam を同期し続ける",
  "Saves are up to date.": "セーブデータは最新です。",
+ "Some save files couldn't be read.": "一部のセーブファイルを読み取れませんでした。",
  "Some save files couldn't be read. Try syncing again.": "一部のセーブファイルを読み取れませんでした。もう一度同期してください。",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam にはすでにインストール済みのゲームがすべてあります。",

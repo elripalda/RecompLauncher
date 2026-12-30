@@ -3059,6 +3059,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Trò chơi đã cài được đưa vào thư viện Steam, trong bộ sưu tập RecompLauncher, và được gỡ khỏi đó khi bạn gỡ cài đặt",
  "Keep Steam in Sync": "Giữ Steam đồng bộ",
  "Saves are up to date.": "Dữ liệu lưu đã cập nhật.",
+ "Some save files couldn't be read.": "Không đọc được một số tệp lưu.",
  "Some save files couldn't be read. Try syncing again.": "Không đọc được một số tệp lưu. Hãy thử đồng bộ lại.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam đã có tất cả trò chơi bạn đã cài.",
