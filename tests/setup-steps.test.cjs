@@ -219,8 +219,6 @@ test('a game whose setup step kept the copy builds again without it, on both scr
   const app = read('app.js'), tv = read('tv.js');
   assert.match(app, /if \(go\.kept\) return suBegin\('', true\);/);
   assert.match(tv, /if \(go\.kept\) return tsBegin\('', true\);/);
-  assert.match(app, /const order = \(SU\.kept \? \[\] : \['read', 'verify'\]\)/);
-  assert.match(tv, /const order = \(TS\.kept \? \[\] : \['read', 'verify'\]\)/);
   assert.match(app, /\/\^NEED_REBUILD\\\|kept\$\/\.test\([^\n]*\) S\.setupNote = null;/);
 });
 

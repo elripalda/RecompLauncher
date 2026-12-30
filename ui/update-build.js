@@ -14,10 +14,10 @@ const QUIET_FOR = 1000;
 // progress, or a check so slow that the player should see something.
 const QUIET_AT_MOST = 5000;
 
-// The setup that's on screen, the desktop's window or Big Picture's: { id, runs }, or null.
+// The setup that's on screen, the desktop's window or Big Picture's: { id, runs, upd }, or null.
 function setupOnScreen() {
   if (inTV()) return window.tvSetupShown();
-  return SU.el ? { id: SU.id, runs: SU.stage === 'run' } : null;
+  return SU.el ? { id: SU.id, runs: SU.stage === 'run', upd: SU.upd } : null;
 }
 
 // Before an updated game starts, on the desktop and in Big Picture alike. True: it can start now.
@@ -139,40 +139,21 @@ function quietShow(id, error) {
 function updShow(id, error) {
   const shown = setupOnScreen();
   if (!shown || !shown.runs) return updWindow(id, error);
-  const name = (byId(id) || S.library[id] || {}).name || id;
+  const name = (byId(id) || S.library[id] || {}).name || id, job = (S.setupJobs || {})[id];
+  if (job) job.upd = true;
   setupClosed(id);
   toast(error ? setupFailShort(error.text || 'Setup didn\'t finish.') : tf('{name} keeps building in the background.', { name }), !!error);
   render(true);
   if (S.view === 'game') refreshGame();
 }
 
-// The run, as Easy Setup counts it (the same steps and weights), with only the steps it has. from: the
+// The run, its steps as Easy Setup's (setupSteps). from: the
 // step the window shows already, '' when it shows none. The same step again only moves its words and
 // numbers and gives '': drawn whole, the ticks and the ring would start over with every line it prints.
 function updRun(from) {
-  const order = (SU.kept ? [] : ['read', 'verify']).concat(SU.extras ? ['extras'] : [], ['setup']);
-  const st = SU.steps;
-  // (the setup events' "extras" is the game's own setup step, which builds it; "setup" the launcher's
-  // last few seconds after it)
-  const names = { read: t('Reading your copy'), verify: t('Checking your copy'), extras: t('Building the game'), setup: t('Setting it up') };
-  const sub = {
-    read: st.read && st.read.text ? st.read.text : baseName(SU.path),
-    verify: verifyLine(st.verify, ''),
-    // The builder's own line (Compiling, 112 of 611 files changed): what it's doing right now.
-    extras: (st.extras && t(st.extras.text)) || '',
-    setup: (st.setup && st.setup.text) || '',
-  };
-  if (setupWaits(SU.id)) sub[order[0]] = t('Waiting for the build before it');
-  const weight = { read: 5, verify: 40, extras: 50, setup: 5 };
-  let total = 0, have = 0;
+  const { order, names, sub, whole: pc } = setupSteps(SU);
   const cur = order.indexOf(SU.step);
-  for (const k of order) {
-    total += weight[k];
-    const s = st[k], i = order.indexOf(k);
-    have += i < cur || (s && s.over) ? weight[k] : i === cur ? weight[k] * Math.min(1, (s && s.pct) || 0) : 0;
-  }
-  const pc = Math.round((have / total) * 100);
-  const line = (k) => sub[k] || (order.indexOf(k) > Math.max(cur, 0) ? t('Next') : '');
+  const line = (k) => (order.indexOf(k) > Math.max(cur, 0) ? t('Next') : sub[k]);
   if (from && from === SU.step && $$('.step', SU.el).length === order.length) {
     $$('.step .k span', SU.el).forEach((el, i) => { el.textContent = line(order[i]); });
     $('.su-bar i', SU.el).style.width = pc + '%';
@@ -213,7 +194,8 @@ function updRefused(su) {
 function updFailBtn() {
   const btn = (act, label) => `<button type="button" class="btn main big" data-up="${act}">${esc(label)}</button>`;
   if (!setupFailRetry(SU.err)) return btn('close', t('Close'));
-  return btn('again', stepsWrong(SU.err) ? t('Choose Another…') : t('Try Again'));
+  if (stepsWrong(SU.err)) return btn('again', t('Choose Another…'));
+  return btn('again', SU.badCopy ? t('Try another copy') : t('Try Again'));
 }
 
 function updDraw() {
@@ -260,6 +242,7 @@ async function updAct(b) {
     // A refused file, or a copy picked here since: back to the steps, where the picks are. So is a
     // build from what it kept, which the player's copy can build instead. Else it builds again.
     case 'again': {
+      if (SU.badCopy && !stepsWrong(SU.err)) return suOtherCopy();
       const picks = stepsWrong(SU.err) || SU.named.copy || (su.kept && !su.copy);
       if (!picks) return suBegin(su.copy || '', true);
       SU.stage = 'steps';
@@ -273,6 +256,8 @@ async function updAct(b) {
 // screen there, the small window on the desktop.
 function updWindow(id, error) {
   const job = (S.setupJobs || {})[id] || {};
+  // Minimized and opened again, it's this window again.
+  job.upd = true;
   const step = job.step || 'read';
   const steps = jobSteps(Object.assign({}, job, { step }));
   const run = { id, upd: true, stage: 'run', named: { at: 0 }, step, steps, ev: job, q: error ? [error] : [], at: Date.now(), path: job.copy || '', kept: stepsFromKept(id, job.copy), extras: !!job.extras, result: null, err: '', note: '' };
