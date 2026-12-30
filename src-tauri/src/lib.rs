@@ -16964,7 +16964,7 @@ mod tests {
             std::fs::create_dir_all(&d).unwrap();
             let prog = d.join("game-bin");
             std::fs::copy("/bin/sleep", &prog).unwrap();
-            let mut c = std::process::Command::new(&prog).arg("5").spawn().unwrap();
+            let mut c = spawn_just_written(std::process::Command::new(&prog).arg("5")).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(300));
             assert!(still_running_in(&d));
             c.kill().unwrap();
