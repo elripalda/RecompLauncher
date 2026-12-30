@@ -23,7 +23,7 @@ function bigPicture(os, settings = {}) {
     saveSettings: (s) => { saved.push(s); },
   });
   c.window = c;
-  vm.runInContext([line(app, 'window.desktopShortcuts ='), line(app, 'const shares ='), line(app, 'const turnSharing ='), line(tv, 'const android ='), line(tv, 'const onThis =')].join('\n'), c);
+  vm.runInContext([line(app, 'window.desktopShortcuts ='), line(app, 'const shares ='), line(app, 'const turnSharing ='), line(tv, 'const android ='), line(tv, 'const onThis ='), line(tv, 'const ownGroup =')].join('\n'), c);
   vm.runInContext(['buildAgainItem', 'folderItem', 'gameSheetParts', 'pageSettings'].map(tvFn).join('\n'), c);
   return { c, saved, options: () => [...c.gameSheetParts('g').items] };
 }
@@ -33,6 +33,14 @@ test('Options on Android have no row for a desktop or a folder', () => {
   assert.ok(!labels.includes('Add to desktop'));
   assert.ok(!labels.includes('Open its folder'));
 });
+
+for (const os of ['android', 'macos', 'windows']) {
+  test(`Options have a line above the rows after Screenshots (${os})`, () => {
+    const rows = bigPicture(os).options();
+    const after = rows[rows.findIndex((i) => i.label === 'Screenshots') + 1];
+    assert.equal(after.gap, true);
+  });
+}
 
 test('Options on Android never say PC', () => {
   const said = bigPicture('android').options().filter((i) => /\bPC\b/.test(i.sub));

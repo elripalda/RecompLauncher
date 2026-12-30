@@ -63,7 +63,7 @@ test('Windows and Linux keep Add to desktop in the game menu', () => {
 // Big Picture's shortcut items of a game's menu, as each system shows them.
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 function tvShortcuts(os, steam) {
-  const lines = tv.match(/\n( *\.\.\.\(S\.steam \? \[\{ gap: true[^\n]*\n *\.\.\.\(desktopShortcuts\(\)[^\n]*)\n/)[1];
+  const lines = tv.match(/\n( *\.\.\.\(S\.steam \? \[\{ label: t\('Add to Steam'\)[^\n]*\n *\.\.\.\(desktopShortcuts\(\)[^\n]*)\n/)[1];
   const ctx = { S: { os, steam }, t: (s) => s, tf: (s) => s, id: 'g', g: { name: 'Game' }, desktopShortcuts: desktopShortcuts({ os }) };
   // Copied into an array of this context: deepEqual tells arrays of another context apart.
   return [...vm.runInNewContext(`[${lines}]`, ctx)].map((i) => i.label);
