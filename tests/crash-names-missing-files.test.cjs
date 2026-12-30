@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const app = ['app.js', 'setup-said.js'].map((f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8')).join('\n');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const block = (name) => app.match(new RegExp(`^const ${name} = [^]*?^};$`, 'm'))[0];
@@ -38,7 +38,7 @@ async function pressed(button, missing, code = DLL_MISSING) {
     goneLine: () => '',
   });
   const lines = ['verKey', 'gameLines', 'noReports', 'isLab', 'isSF', 'isFJ', 'sfName', 'fjPath', 'repoHome', 'repoIssues', 'reportUrl'].map(line).join('\n');
-  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'crashModal'].map(fn).join('\n');
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'logSays', 'crashModal'].map(fn).join('\n');
   vm.runInContext(`${lines}\n${block('ghCrashUrl')}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs: 0, started: 0 });
   assert.ok(shown.includes(`data-x="${button}"`), `the window has the button ${button}`);

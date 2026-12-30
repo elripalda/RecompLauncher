@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const app = ['app.js', 'setup-said.js'].map((f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8')).join('\n');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const MEMORY = 'it read or wrote memory it shouldn\'t';
 const STOPPED_ITSELF = 'it stopped itself after a serious error';
@@ -26,7 +26,7 @@ async function crashWindow(os, code, log = ['frame 9000']) {
     goneLine: () => '', reportUrl: () => '',
   });
   const lines = ['verKey', 'gameLines', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
-  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'crashModal'].map(fn).join('\n');
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'carriesOn', 'stopLines', 'notSetUpYet', 'namedNotReady', 'asksForCopy', 'startedWithoutFiles', 'logSays', 'crashModal'].map(fn).join('\n');
   vm.runInContext(`${lines}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs: 200, started: 0 });
   return html;

@@ -101,6 +101,24 @@ test('when GitHub can not be reached the link is posted as before', async () => 
   assert.match(done.comments[0], /Report it to them here\]/);
 });
 
+// What the crash window offers its setup for is the launcher's to look at, not the developer's.
+for (const line of ['No ROM was given.', 'Place your US disc ISO beside Akibot.exe.', 'AkiBot isn\'t set up yet: it names no game files.', 'Entrypoint XEX not found.']) {
+  test(`a crash whose log says "${line}" stays open`, async () => {
+    const { github, done } = fakeGitHub({ archived: false, has_issues: true });
+    await run(github, [AKIBOT], { ...CRASH, body: `${CRASH.body}\n\nLast 1 lines of akibot.log:\n\`\`\`text\n${line}\n\`\`\`` });
+    assert.deepEqual(done, LOOK);
+  });
+}
+
+test('the comment says the details are filled in only when the link has them', async () => {
+  const there = fakeGitHub({ archived: false, has_issues: true });
+  await run(there.github);
+  assert.match(there.done.comments[0], /\*\* \(the details are filled in\)\./);
+  const elsewhere = fakeGitHub({});
+  await run(elsewhere.github, [{ ...AKIBOT, repo: 'gitlab:razoc/akibot' }]);
+  assert.match(elsewhere.done.comments[0], /issues\/new\)\*\*\.\n/);
+});
+
 test('games reported somewhere other than GitHub are not checked', async () => {
   const { github, done } = fakeGitHub(httpError(404));
   await run(github, [{ ...AKIBOT, repo: 'gitlab:razoc/akibot' }]);
