@@ -9454,7 +9454,7 @@ fn copy_not_needed(status: &setup_state::Status) -> Option<Check> {
     let from_kept = "Your copy isn't needed: it's built again from what it kept last time.";
     match (status.reason, status.detail.as_str()) {
         ("built", _) => Some(check("ok", "The game's files are in its folder", "The game was built from your copy and plays without it.", "")),
-        ("rebuild", "kept") if status.changed => Some(check("warn", "Needs a new build after the update", from_kept, "")),
+        ("rebuild", "kept") if status.changed => Some(check("info", "Builds when you press Play", from_kept, "")),
         ("rebuild", "kept") => Some(check("bad", "The game built from your copy isn't there anymore", from_kept, "")),
         _ => None,
     }

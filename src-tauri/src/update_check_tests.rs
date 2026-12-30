@@ -421,7 +421,7 @@ fn the_news_shows_the_releases_of_the_project_a_game_moved_to() {
 
 /// What the problem check says about the player's copy, by title and level, when the copy is gone.
 fn copy_checks(app: &App) -> Vec<(&'static str, &'static str)> {
-    let about_copy = ["The game's files are in its folder", "Your copy of the game isn't there anymore", "It hasn't been built from your copy yet", "Needs a new build after the update", "The game built from your copy isn't there anymore"];
+    let about_copy = ["The game's files are in its folder", "Your copy of the game isn't there anymore", "It hasn't been built from your copy yet", "Builds when you press Play", "The game built from your copy isn't there anymore"];
     let checks = troubleshoot_game(app, "game".into(), None).unwrap();
     checks.iter().filter(|c| about_copy.contains(&c.title)).map(|c| (c.level, c.title)).collect()
 }
@@ -452,7 +452,7 @@ fn the_problem_check_says_an_update_needs_a_new_build_and_not_the_copy() {
         forget_picks(g, &[dir.join("source")]);
         g.tag = "v2".into();
     });
-    assert_eq!(copy_checks(&st), [("warn", "Needs a new build after the update")]);
+    assert_eq!(copy_checks(&st), [("info", "Builds when you press Play")]);
     let _ = std::fs::remove_dir_all(dir);
 }
 
