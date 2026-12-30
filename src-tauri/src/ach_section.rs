@@ -117,6 +117,7 @@ fn keyword_fits(value: &Value, keyword: &str, want: &Value) -> Option<bool> {
             _ => return None,
         },
         "minimum" => value.as_i64()? >= want.as_i64()?,
+        "maximum" => value.as_u64()? <= want.as_u64()?,
         "maxLength" => value.as_str()?.chars().count() as u64 <= want.as_u64()?,
         "pattern" => regex_lite::Regex::new(want.as_str()?).ok()?.is_match(value.as_str()?),
         "enum" => want.as_array()?.contains(value),
@@ -200,6 +201,7 @@ mod tests {
         let bad = [
             ("id", json!(0)),
             ("id", json!("1")),
+            ("id", json!(u64::from(u32::MAX) + 1)),
             ("title", json!("  ")),
             ("title", json!("x".repeat(81))),
             ("description", json!("x".repeat(241))),
@@ -274,7 +276,7 @@ mod tests {
         let items = &rules()["items"];
         let fields = items["properties"].as_object().unwrap().values();
         for keyword in fields.flat_map(|rule| rule.as_object().unwrap().iter()).filter(|(k, _)| !words_only.contains(&k.as_str())) {
-            let sample = if keyword.0 == "minimum" { json!(1) } else { json!("x") };
+            let sample = if ["minimum", "maximum"].contains(&keyword.0.as_str()) { json!(1) } else { json!("x") };
             assert!(keyword_fits(&sample, keyword.0, keyword.1).is_some(), "{} isn't checked", keyword.0);
         }
         let entry_keywords: Vec<&String> = items.as_object().unwrap().keys().collect();

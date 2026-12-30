@@ -1100,7 +1100,8 @@
           "id": {
             "type": "integer",
             "minimum": 1,
-            "description": "A whole number from 1, used once in the list. On Xbox 360 from 100001: the numbers below are the game's own achievements. Players' unlocks are stored by this number, so never change it, and never use it again for another achievement, also after you removed the first."
+            "maximum": 4294967295,
+            "description": "A whole number from 1 to 4294967295, used once in the list. On Xbox 360 from 100001: the numbers below are the game's own achievements. Players' unlocks are stored by this number, so never change it, and never use it again for another achievement, also after you removed the first."
           },
           "title": {
             "type": "string",

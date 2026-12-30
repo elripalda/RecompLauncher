@@ -2094,7 +2094,7 @@ rl_ach_event("beat_final_boss");
 
 | Field | Needed | What it is |
 | --- | --- | --- |
-| `id` | Yes | The achievement's number: a whole number from 1, used once in the list |
+| `id` | Yes | The achievement's number: a whole number from 1 to 4294967295, used once in the list |
 | `title` | Yes | Its name, in English, up to 80 letters |
 | `description` | Yes | What the player has to do, in English, up to 240 letters |
 | `event` | This or `trigger` | The name your game fires: letters, digits and `_ . : -`, up to 80 |
@@ -2130,7 +2130,7 @@ Each list has its own numbers, so two games of a pack can both have a number 1.
 
 #### Try it on your own PC
 
-**Without the launcher.** Start your game with `RL_ACH_TEST` set to your file. This works for a list at the top of the file, not for the lists of a pack. On Windows, set the same variable before you start your game.
+**Without the launcher.** Start your game with `RL_ACH_TEST` set to your file. This works for a list at the top of the file, not for the lists in `games`. On Windows, set the same variable before you start your game.
 
 ```sh
 RL_ACH_TEST=recomplauncher.json ./your-recomp
@@ -2142,8 +2142,8 @@ Each unlock is written to the console and to `rl_achievements_test.log`, with th
 
 1. Sign in with an account that has achievements, and [add your build](#checking-your-file).
 2. Copy your `recomplauncher.json` to `achievements/dev-lists/<game id>.json` in the [launcher's data folder](TROUBLESHOOTING.md). The game id is the one in your game's links (`recomplauncher://game/<game id>`). For a game that isn't listed yet it's `local-` and the build's name, like `local-hopper`.
-3. For a game of a pack, always use the build's name and the game's `id`, like `local-hopper-collection--one.json`, and put only that game's list in it: `{ "achievements": [ ... ] }`.
-4. Press Play. What you unlock shows on the game's Achievements tab.
+3. For a game of a pack or an edition, always use the build's name and the `id` of its entry in `games`, like `local-hopper-collection--one.json`, and put only that entry's list in it: `{ "achievements": [ ... ] }`.
+4. Press Play. What you unlock shows on the game's Achievements tab. An achievement without `points` shows 0 there while you test, and 5 once it's live.
 
 Take the file out again when you're done: it goes before the website's list. In a game that's listed, what you unlock this way can count on your account like any other unlock.
 

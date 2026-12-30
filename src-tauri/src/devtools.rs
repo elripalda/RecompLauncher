@@ -409,7 +409,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                                 }
                             }
                         }
-                        items.extend(achievement_items(&v, &listing_of(&crate::cached_catalog(&st), &g)));
+                        items.extend(achievement_items(&v, &listing_of(&crate::cached_catalog(&st), &g, &v)));
                     } else {
                         error = "The file has to be one JSON object, in { }.".into();
                     }
@@ -461,10 +461,12 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
 }
 
 /// The website's listing for a build: its own, or the one it's a copy of (a build from a folder has
-/// an id of its own). Null when there is none.
-fn listing_of(cat: &Value, g: &Installed) -> Value {
+/// an id of its own). Null when there is none. The file's own repo goes first: the developer can
+/// have changed it since the build was added.
+fn listing_of(cat: &Value, g: &Installed, file: &Value) -> Value {
+    let repo = file.get("repo").and_then(Value::as_str).filter(|r| !r.trim().is_empty()).unwrap_or(&g.repo);
     let own = catalog::app(cat, &g.id);
-    let copied = || crate::listing_for_copy(cat, &g.repo, || None).and_then(|(id, _)| catalog::app(cat, &id));
+    let copied = || crate::listing_for_copy(cat, repo, || None).and_then(|(id, _)| catalog::app(cat, &id));
     own.or_else(copied).cloned().unwrap_or(Value::Null)
 }
 
@@ -1436,7 +1438,15 @@ mod tests {
     fn a_build_from_a_folder_finds_its_listing_by_its_repo() {
         let cat = serde_json::json!({ "apps": [{ "id": "hopper", "repo": "example/hopper", "origin": "x360" }] });
         let build = Installed { id: "local-hopper".into(), repo: "example/hopper".into(), ..Default::default() };
-        assert_eq!(listing_of(&cat, &build)["id"], "hopper");
+        assert_eq!(listing_of(&cat, &build, &serde_json::json!({}))["id"], "hopper");
+    }
+
+    #[test]
+    fn a_repo_written_in_the_file_later_finds_the_listing() {
+        let cat = serde_json::json!({ "apps": [{ "id": "hopper", "repo": "example/hopper", "origin": "x360" }] });
+        let build = Installed { id: "local-hopper".into(), ..Default::default() };
+        let file = serde_json::json!({ "repo": "example/hopper" });
+        assert_eq!(listing_of(&cat, &build, &file)["id"], "hopper");
     }
 
     #[test]
