@@ -4866,6 +4866,17 @@ async function ssAct(b) {
   suDraw();
   try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { setupFailed(SU, e); suDraw(); } }
 }
+const CANCEL_LOSES = N_('Everything done so far is lost.');
+// Every way to stop a setup asks this first. `text` when the window has more to say about it.
+async function sureToCancelSetup(id, text = t(CANCEL_LOSES)) {
+  const a = byId(id) || { name: (S.library[id] || {}).name || id };
+  const buttons = [{ label: t('No'), v: 'no', focus: true }, { label: t('Yes'), v: 'yes', bad: true }];
+  return (await ask(tf('Cancel setup for {name}?', { name: a.name }), `<p>${esc(text)}</p>`, buttons)) === 'yes';
+}
+// It ended, also while the window still shows the step before for a moment (suPump, tsPump).
+function setupOver(w) {
+  return w.step === 'done' || w.q.some((ev) => ev.step === 'done' || ev.step === 'error');
+}
 async function closeSetup(quiet) {
   if (!SU.el) { suDrive.stop(); suTickStop(); return; }
   // The X while it runs (Easy Setup's or the update window's): only a question, cancel it or not.
@@ -4873,16 +4884,9 @@ async function closeSetup(quiet) {
   if (SU.stage === 'run' && SU.id && !quiet) {
     const id = SU.id;
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    const pick = await ask(
-      tf('Cancel setup for {name}?', { name: a.name }),
-      `<p>${esc(t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'))}</p>`,
-      [
-        { label: t('No'), v: 'no', focus: true },
-        { label: t('Yes'), v: 'yes', bad: true }
-      ]
-    );
+    const sure = await sureToCancelSetup(id, t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'));
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
-    if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
+    if (!sure || !SU.el || SU.id !== id || SU.stage !== 'run' || setupOver(SU)) return;
     suDrive.stop(); suTickStop();
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
@@ -12597,6 +12601,8 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
+      // It may have ended while the question was up.
+      if (!(await sureToCancelSetup(id)) || !(S.setupJobs || {})[id]) return;
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
       cancelSetup(id);
       const a = byId(id) || { name: (S.library[id] || {}).name || id };
@@ -12719,8 +12725,11 @@ async function act(el, e) {
     // A build on Downloads: stopped (after an update, or started from its page), or taken out of
     // the queue.
     case 'build-cancel': {
+      const builds = () => S.building === id || !!(S.setupJobs || {})[id];
+      const waits = !builds();
+      if (!waits && (!(await sureToCancelSetup(id)) || !builds())) return;
       S.buildQ = S.buildQ.filter((x) => x !== id);
-      if (S.building === id || (S.setupJobs || {})[id]) cancelSetup(id);
+      if (!waits) cancelSetup(id);
       renderSide();
       return render(true);
     }

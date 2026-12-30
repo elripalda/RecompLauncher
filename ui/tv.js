@@ -1867,20 +1867,18 @@
     const AT = window.achTV;
     const d = AT && AT.game(id);
     if (!d || d.allowed === false) return '';
-    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
-    if (!list.length) return '';
+    const { shown, main, bonus, has, got, canHide, hideGot, need, of } = AT.partsOf(d);
+    if (!shown.length) return '';
     const mine = d.mine || {};
-    const have = new Set((d.unlocked || []).map(Number));
-    const main = list.filter((x) => !AT.isBonus(x)), bonus = list.filter(AT.isBonus);
-    const got = main.filter((x) => have.has(Number(x.id))).length;
     const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
     const TYPE = { win: t('Win'), progression: t('Progression'), missable: t('Missable') };
     const item = (x) => {
-      const on = have.has(Number(x.id)), ty = String(x.type || '').toLowerCase();
-      const rare = mine.rarity ? AT.rarityText(((mine.rarity[x.id] || mine.rarity[Number(x.id)] || {}).rate) || 0) : '';
+      const on = has(x), ty = String(x.type || '').toLowerCase();
+      const rare = AT.rarityOf(mine, x.id);
       return `<div class="tv-ach-row${on ? ' got' : ''}" data-f data-key="ach-a:${esc(x.id)}">${achIcon(x.icon, 56, !on) || `<span class="tv-ach-star${on ? ' on' : ''}">${ACH_STAR}</span>`}<span class="k"><b>${esc(x.title || tf('Achievement {n}', { n: x.id }))}${TYPE[ty] ? `<em class="ty ${ty}">${esc(TYPE[ty])}</em>` : ''}</b><small>${esc(x.description || '')}</small>${ty === 'missable' && !on ? `<small class="miss">${esc(t('Can be missed. Read the description before playing on.'))}</small>` : ''}${rare ? `<small class="rare">${esc(rare)}</small>` : ''}</span><span class="pts">${Number(x.points) ? esc(tf('{n} pts', { n: x.points })) : ''}</span></div>`;
     };
     const banner = mastered || beaten ? `<div class="tv-ach-banner ${mastered ? 'gold' : 'silver'}">${ACH_STAR}<b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b></div>` : '';
+    const hide = canHide ? `<div class="tv-list"><button type="button" class="tv-item" data-f data-key="ach-hide" data-tvact="ach-hide" role="switch" aria-checked="${hideGot}"><span class="k">${esc(t('Hide Unlocked'))}<small>${esc(t('Show only the achievements you still need.'))}</small></span><span class="switch" aria-hidden="true" aria-checked="${hideGot}"></span></button></div>` : '';
     const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
     const web = (AT.A.web[id] || {}).leaderboards || [];
     const me = (S.account && S.account.user && S.account.user.username) || '';
@@ -1890,9 +1888,9 @@
       const top = AT.topOf(w).slice(0, 10);
       return `<div class="tv-ach-board" data-f data-key="ach-b:${i}"><b>${esc(b.title || w.title || t('Leaderboard'))}</b><p class="best"><span>${esc(t('Your Best'))}</span><em>${best ? esc(AT.fmtValue(best.value, fmt)) : '—'}</em></p>${top.length ? `<ol>${top.map((r, j) => `<li class="${AT.nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || j + 1))}</span><b>${esc(AT.nameIn(r))}</b><em>${esc(r.display || AT.fmtValue(r.value, fmt))}</em></li>`).join('')}</ol>` : `<p class="none">${esc(t('Nobody has an entry yet.'))}</p>`}</div>`;
     });
-    return `<section class="tv-block tv-ach-game"><h3>${esc(t('Achievements'))} <small>${esc(tf('{n} of {total}', { n: got, total: main.length }))}${d.total ? ' · ' + esc(tf('{n} of {total} points', { n: d.points, total: d.total })) : ''}</small></h3>
-      ${banner}${achBar(got, main.length, mastered)}
-      <div class="tv-ach-rows">${main.map(item).join('')}</div>
+    return `<section class="tv-block tv-ach-game"><h3>${esc(t('Achievements'))} <small>${esc(tf('{n} of {total}', { n: got, total: of }))}${d.total ? ' · ' + esc(tf('{n} of {total} points', { n: d.points, total: d.total })) : ''}</small></h3>
+      ${banner}${achBar(got, of, mastered)}
+      ${hide}${need.length || !main.length ? `<div class="tv-ach-rows">${need.map(item).join('')}</div>` : `<p class="tv-note">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p>`}
       ${bonus.length ? `<h4 class="tv-lh">${esc(t('Bonus'))}</h4><p class="tv-note">${esc(t('Bonus achievements don\'t count for Beaten or Mastered.'))}</p><div class="tv-ach-rows">${bonus.map(item).join('')}</div>` : ''}
       ${lb.length ? `<h4 class="tv-lh">${esc(t('Leaderboards'))}</h4><div class="tv-ach-boards">${lb.join('')}</div>` : ''}
       <p class="tv-note">${esc(t('Report problems from the desktop view'))}</p></section>`;
@@ -2278,13 +2276,13 @@
     const side = r.current ? cur : r.incoming ? next : `<span class="tv-pill">${esc(t('Restore'))}</span>`;
     return `<button type="button" class="tv-item${r.current ? ' tv-svh-current' : ''}" data-f data-key="gc:${esc(r.name || r.v)}"${act}><span class="k">${esc(whenText(r.when))}<span class="tv-svh-marks">${marks}</span><small>${esc(historyDetails(r))}</small></span>${side}</button>`;
   }
-  // A save folder. A opens it, or, when the player may change it (Easy Setup skipped), asks
-  // whether to open it or pick another, as the desktop's Open and Change.
+  // A save folder. A opens it, or, when the player can do more with it (spotActs), lists that.
   function savesSpotItem(id, p, i, sv) {
     const from = esc(t(spotFrom(p, sv)));
     const said = spotSet(p) ? `<span class="tv-svp-set${p.from === 'catalog' ? ' ours' : ''}">${SET_ICON}${from}</span>` : from;
-    const act = sv.override ? 'gs-spot' : 'gs-open';
-    return `<button type="button" class="tv-item" data-f data-key="gs:spot:${i}" data-tvact="${act}" data-id="${esc(id)}"${p.exists ? ' data-exists="1"' : ''}>${svg('folder')}<span class="k tv-path">${esc(p.path)}<small>${said}${p.exists ? '' : ' · ' + esc(t('Not there yet'))}</small></span></button>`;
+    const can = spotActs(p, sv);
+    const act = can.change || can.remove ? 'gs-spot' : 'gs-open';
+    return `<button type="button" class="tv-item" data-f data-key="gs:spot:${i}" data-tvact="${act}" data-id="${esc(id)}" data-spot="${i}">${svg('folder')}<span class="k tv-path">${esc(p.path)}<small>${said}${p.exists ? '' : ' · ' + esc(t('Not there yet'))}</small></span></button>`;
   }
   // The folder its developer or RecompLauncher names, while the player's own is used: A goes back to it.
   function savesNamedItem(id, o) {
@@ -3567,7 +3565,7 @@
   function tsDraw() {
     const st = stage();
     if (!st || !TS.id) return;
-    if (TS.stage !== 'run') { clearInterval(TS.tick); TS.tick = 0; }
+    if (TS.stage !== 'run') { clearInterval(TS.tick); TS.tick = 0; TS.asks = false; }
     const id = TS.id, a = byId(id) || { name: (S.library[id] || {}).name || id }, su = S.setup[id] || {};
     let el = $('.tv-setup:not(.out)', st);
     const prevKey = (focused() || {}).dataset?.key;
@@ -3591,27 +3589,36 @@
       const weight = { read: 5, verify: TS.extras ? 70 : 80, extras: 15, setup: 10 };
       let tot = 0, have = 0;
       order.forEach((k, i) => { tot += weight[k]; have += weight[k] * fill(k, i) / 100; });
-      if (el.dataset.stage === 'run' && el.dataset.step === TS.step + order.length && $('.track', el)) {
+      const drawn = TS.step + order.length + (TS.asks ? ' asks' : '');
+      if (el.dataset.stage === 'run' && el.dataset.step === drawn && $('.track', el)) {
         $('.pct', el).textContent = tf('{pct}%', { pct: Math.floor((have / tot) * 100) });
         $$('.tk', el).forEach((tk, i) => { $('u', tk).style.width = fill(order[i], i) + '%'; $('span', tk).textContent = sub[order[i]]; });
         return;
       }
-      el.dataset.step = TS.step + order.length;
+      el.dataset.step = drawn;
+      const two = (key, first, second) => `<div class="two" style="margin-top:20px"><button type="button" class="tv-btn" data-f data-key="${key}:0" data-sheet="0"><span>${esc(first)}</span></button><button type="button" class="tv-btn" data-f data-key="${key}:1" data-sheet="1"><span>${esc(second)}</span></button></div>`;
+      // Asked right here: the build goes on meanwhile, and may end before the answer.
+      const sure = () => `<div class="tt"><h2>${esc(tf('Cancel setup for {name}?', { name: a.name }))}</h2><p>${esc(t(CANCEL_LOSES))}</p></div>${two('tc', t('No'), t('Yes'))}`;
       body = `${med(cur <= 0 ? 'is-in' : 'is-busy')}<div class="tt"><div class="pct">${esc(tf('{pct}%', { pct: Math.floor((have / tot) * 100) }))}</div><p>${esc(tf('Setting up {name}', { name: a.name }))}</p></div>
         <div class="track" style="grid-template-columns:repeat(${order.length},minmax(0,1fr))">${order.map((k, i) => `<div class="tk${i > cur ? ' w' : i === cur ? ' now' : ''}"><i><u style="width:${fill(k, i)}%"></u></i><b>${esc(t(names[k]))}</b><span>${esc(sub[k])}</span></div>`).join('')}</div>
-        <div class="two" style="margin-top:20px"><button type="button" class="tv-btn" data-f data-key="ts:0" data-sheet="0"><span>${esc(t('Run in Background'))}</span></button><button type="button" class="tv-btn" data-f data-key="ts:1" data-sheet="1"><span>${esc(t('Cancel Setup'))}</span></button></div>`;
-      items = [
+        ${TS.asks ? sure() : two('ts', t('Run in Background'), t('Cancel Setup'))}`;
+      const showAsk = (on) => { TS.asks = on; tsDraw(); };
+      items = TS.asks ? [
+        { run: () => showAsk(false) },
         { run: () => {
-          TS.stage = 'bg';
-          closeSheet();
-          toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
-        } },
-        { run: () => {
+          if (setupOver(TS)) return showAsk(false);
           TS.stage = 'cancelled';
           closeSheet();
           cancelSetup(id);
           toast(tf('Setup for {name} was cancelled.', { name: a.name }));
         } }
+      ] : [
+        { run: () => {
+          TS.stage = 'bg';
+          closeSheet();
+          toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
+        } },
+        { run: () => showAsk(true) }
       ];
     } else if (TS.stage === 'ready' && TS.upd) {
       // The update's build is done: the game starts, as Play asked.
@@ -3699,6 +3706,7 @@
       keep: TS.stage !== 'ready',
       prev: TV.sheet ? TV.sheet.prev : prevKey,
       back: () => {
+        if (TS.asks) { TS.asks = false; sfx('back'); tsDraw(); return true; }
         if (TS.stage !== 'steps' || !(TS.named.at > 0)) return false;
         TS.named.at -= 1;
         sfx('back');
@@ -3715,11 +3723,12 @@
         if (!['run', 'bg', 'cancelled'].includes(TS.stage)) readSetupAfter(id, TS.stage);
         TS.id = null;
         TS.upd = false;
+        TS.asks = false;
         clearInterval(TS.tick); TS.tick = 0;
       }
     };
     // The same control again after a redraw; on a new step, its main button (Next or Set Up).
-    const same = TS.stage === 'steps' && prevKey ? $$('[data-sheet]', el).find((x) => x.dataset.key === prevKey) : null;
+    const same = (TS.stage === 'steps' || TS.asks) && prevKey ? $$('[data-sheet]', el).find((x) => x.dataset.key === prevKey) : null;
     const main = TS.stage === 'steps' ? $('.ss-foot .btn.main[data-sheet]', el) : null;
     // A failed setup: its main button, not the log's Copy above it.
     const retry = TS.stage === 'error' ? $('[data-key="ts:0"]', el) : null;
@@ -4688,6 +4697,11 @@
     return loadGameSaves(id);
   }
 
+  async function dropSavesFolder(id, template) {
+    try { S.library[id] = await invoke('saves_remove_place', { id, template }); } catch (e) { return fail(e); }
+    return loadGameSaves(id);
+  }
+
   async function activate(el) {
     if (!el || el.disabled) return;
     // With a sheet open, only what's on it can be picked.
@@ -4735,6 +4749,7 @@
       case 'player': if (window.achTV && window.achTV.isMine(id)) return go('achievements'); return go('player', id);
       case 'pv-report': sfx('open'); return reportPlayerTV(id);
       case 'pv-again': window.achTV.again(id); return draw(true);
+      case 'ach-hide': sfx('select'); return window.achTV.hideUnlocked(el.getAttribute('aria-checked') !== 'true');
       case 'back': return back();
       case 'leave': return leave();
       // Android: over to the Big Picture made for phones (phone.js), kept as the player's pick.
@@ -4867,7 +4882,9 @@
         sfx('open');
         const open = { label: t('Open'), sub: t('Where the game keeps its saves'), icon: 'folder', run: () => invoke('saves_open', { id }).catch(fail) };
         const change = { label: t('Change'), sub: t('The folder where the game keeps its saves'), icon: 'folder', run: () => pickSavesFolder(id) };
-        return sheet(t('Where it saves'), el.dataset.exists ? [open, change] : [change]);
+        const spot = TV.saves[id].spots[Number(el.dataset.spot)], can = spotActs(spot, TV.saves[id]);
+        const off = { label: t('Take Off the List'), icon: 'bin', run: () => dropSavesFolder(id, spot.template) };
+        return sheet(t('Where it saves'), [can.open && open, can.change && change, can.remove && off].filter(Boolean));
       }
       case 'gs-named': {
         sfx('select');
@@ -4878,12 +4895,13 @@
       case 'gs-restore': {
         sfx('open');
         const name = el.dataset.name || null, v = el.dataset.v || null, cv = el.dataset.cv || null;
-        const del = { label: t('Delete from the cloud'), sub: t('Gone from your account for good. Copies on this PC stay.'), icon: 'bin', cls: 'danger', run: async () => { try { await invoke('saves_cloud_delete', { id, v: cv }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); } loadGameSaves(id); } };
-        return sheet(t('Restore this save?'), [
+        const del = { label: t('Delete from the cloud'), sub: t('Gone from your account for good. Copies on this PC stay.'), icon: 'bin', cls: 'danger', run: async () => { if (await deleteCloudSave(id, cv)) loadGameSaves(id); } };
+        const head = `<h3>${esc(t('Restore this save?'))}</h3><p class="tv-sreq-p">${esc(t(RESTORE_HELP))}</p>`;
+        return sheet('', [
           { label: t('Keep what\'s there'), sub: t('Nothing changes'), icon: 'chevL', run: () => {} },
-          { label: t('Restore it'), sub: t('It takes the place of the game\'s saves on this PC'), icon: 'history', run: async () => { await restoreSave(id, name, v); loadGameSaves(id); } },
+          { label: t('Restore it'), icon: 'history', run: async () => { await restoreSave(id, name, v); loadGameSaves(id); } },
           ...(cv ? [del] : []),
-        ]);
+        ], 'sreq', head);
       }
     }
     if (el.dataset.goGame) {
