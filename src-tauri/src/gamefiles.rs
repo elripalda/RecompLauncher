@@ -528,7 +528,8 @@ mod tests {
         for _ in 0..110 {
             std::thread::sleep(std::time::Duration::from_millis(500));
             found = from_process(child.id());
-            if found.contains(&game) {
+            // By its name: on a Mac the temp folder is a link, and the open file has its real path.
+            if found.iter().any(|p| p.ends_with("Game Folder")) {
                 break;
             }
         }
