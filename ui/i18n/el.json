@@ -4232,5 +4232,9 @@
  "The shader is off this time": "Το shader είναι ανενεργό αυτή τη φορά",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Κράτα πατημένο το View στο χειριστήριο (Create στο PlayStation) ή πάτα Ctrl+F12 όσο παίζεις.",
  "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Δεν υπάρχει σύνδεση με το proxy {proxy}. Έλεγξέ το στις Ρυθμίσεις → Δίκτυο ή απενεργοποίησέ το.",
- "RecompLauncher {version} is out.": "Το RecompLauncher {version} κυκλοφόρησε."
+ "RecompLauncher {version} is out.": "Το RecompLauncher {version} κυκλοφόρησε.",
+ "Needs {need}": "Χρειάζεται {need}",
+ "{need} is recommended": "Συνιστάται {need}",
+ "Can't check {need}": "Δεν ελέγχεται: {need}",
+ "Meets {need}": "Καλύπτει {need}"
 }

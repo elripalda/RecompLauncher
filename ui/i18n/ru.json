@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "Откройте RecompLauncher, чтобы обновить.",
  "The shader is off this time": "Шейдер в этот раз выключен",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Во время игры удерживайте View на контроллере (Create на PlayStation) или нажмите Ctrl+F12.",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Не удалось подключиться к прокси {proxy}. Проверьте его в разделе «Настройки → Сеть» или отключите прокси."
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Не удалось подключиться к прокси {proxy}. Проверьте его в разделе «Настройки → Сеть» или отключите прокси.",
+ "Needs {need}": "Нужно: {need}",
+ "{need} is recommended": "Рекомендуется: {need}",
+ "Can't check {need}": "Не удаётся проверить: {need}",
+ "Meets {need}": "Соответствует: {need}"
 }

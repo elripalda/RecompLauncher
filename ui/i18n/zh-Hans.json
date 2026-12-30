@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "打开 RecompLauncher 进行更新。",
  "The shader is off this time": "这次着色器已关闭",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "游戏时按住手柄上的 View（PlayStation 为 Create），或按 Ctrl+F12。",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "无法连接代理 {proxy}。请在“设置 → 网络”中检查，或关闭代理。"
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "无法连接代理 {proxy}。请在“设置 → 网络”中检查，或关闭代理。",
+ "Needs {need}": "需要 {need}",
+ "{need} is recommended": "推荐 {need}",
+ "Can't check {need}": "无法检查 {need}",
+ "Meets {need}": "满足 {need}"
 }

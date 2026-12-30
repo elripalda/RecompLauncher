@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "เปิด RecompLauncher เพื่ออัปเดต",
  "The shader is off this time": "ครั้งนี้เชดเดอร์ปิดอยู่",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "กด View บนคอนโทรลเลอร์ค้างไว้ (Create บน PlayStation) หรือกด Ctrl+F12 ขณะเล่น",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "ติดต่อพร็อกซี {proxy} ไม่ได้ ตรวจสอบใน การตั้งค่า → เครือข่าย หรือปิดพร็อกซี"
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "ติดต่อพร็อกซี {proxy} ไม่ได้ ตรวจสอบใน การตั้งค่า → เครือข่าย หรือปิดพร็อกซี",
+ "Needs {need}": "ต้องมี {need}",
+ "{need} is recommended": "แนะนำ {need}",
+ "Can't check {need}": "ตรวจสอบ {need} ไม่ได้",
+ "Meets {need}": "ผ่าน {need}"
 }

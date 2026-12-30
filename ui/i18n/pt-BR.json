@@ -4435,5 +4435,9 @@
  "Open RecompLauncher to update.": "Abra o RecompLauncher para atualizar.",
  "The shader is off this time": "O shader está desligado desta vez",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Segure View no controle (Create no PlayStation) ou pressione Ctrl+F12 enquanto joga.",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Não foi possível acessar o proxy {proxy}. Confira em Configurações → Rede ou desative o proxy."
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Não foi possível acessar o proxy {proxy}. Confira em Configurações → Rede ou desative o proxy.",
+ "Needs {need}": "Precisa de {need}",
+ "{need} is recommended": "Recomendado: {need}",
+ "Can't check {need}": "Não é possível verificar {need}",
+ "Meets {need}": "Atende a {need}"
 }

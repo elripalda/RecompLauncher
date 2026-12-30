@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "업데이트하려면 RecompLauncher를 여세요.",
  "The shader is off this time": "이번에는 셰이더가 꺼져 있습니다",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "플레이하는 동안 컨트롤러의 View(PlayStation은 Create)를 길게 누르거나 Ctrl+F12를 누르세요.",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "프록시 {proxy}에 연결할 수 없습니다. 설정 → 네트워크에서 확인하거나 프록시를 끄세요."
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "프록시 {proxy}에 연결할 수 없습니다. 설정 → 네트워크에서 확인하거나 프록시를 끄세요.",
+ "Needs {need}": "{need} 필요",
+ "{need} is recommended": "{need} 권장",
+ "Can't check {need}": "{need} 확인 불가",
+ "Meets {need}": "{need} 충족"
 }

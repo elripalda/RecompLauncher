@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "Güncellemek için RecompLauncher'ı açın.",
  "The shader is off this time": "Shader bu sefer kapalı",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Oynarken oyun kolunda View düğmesini (PlayStation'da Create) basılı tutun ya da Ctrl+F12'ye basın.",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "{proxy} proxy'sine ulaşılamadı. Ayarlar → Ağ bölümünden kontrol edin ya da proxy'yi kapatın."
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "{proxy} proxy'sine ulaşılamadı. Ayarlar → Ağ bölümünden kontrol edin ya da proxy'yi kapatın.",
+ "Needs {need}": "Gerekli: {need}",
+ "{need} is recommended": "Önerilen: {need}",
+ "Can't check {need}": "Denetlenemiyor: {need}",
+ "Meets {need}": "Karşılıyor: {need}"
 }

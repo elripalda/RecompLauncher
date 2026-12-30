@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "更新するには RecompLauncher を開いてください。",
  "The shader is off this time": "今回はシェーダーがオフです",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "プレイ中にコントローラーの View（PlayStation では Create）を長押しするか、Ctrl+F12 を押してください。",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "プロキシ {proxy} に接続できません。「設定」→「ネットワーク」で確認するか、プロキシをオフにしてください。"
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "プロキシ {proxy} に接続できません。「設定」→「ネットワーク」で確認するか、プロキシをオフにしてください。",
+ "Needs {need}": "{need} が必要",
+ "{need} is recommended": "{need} を推奨",
+ "Can't check {need}": "{need} は確認できません",
+ "Meets {need}": "{need} を満たしています"
 }

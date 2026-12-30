@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "Mở RecompLauncher để cập nhật.",
  "The shader is off this time": "Lần này shader đang tắt",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Giữ nút View trên tay cầm (Create trên PlayStation), hoặc nhấn Ctrl+F12, trong khi chơi.",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Không kết nối được tới proxy {proxy}. Kiểm tra trong Cài đặt → Mạng, hoặc tắt proxy."
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Không kết nối được tới proxy {proxy}. Kiểm tra trong Cài đặt → Mạng, hoặc tắt proxy.",
+ "Needs {need}": "Cần {need}",
+ "{need} is recommended": "Nên có {need}",
+ "Can't check {need}": "Không thể kiểm tra {need}",
+ "Meets {need}": "Đáp ứng {need}"
 }

@@ -4222,5 +4222,9 @@
  "The shader is off this time": "Шейдърът е изключен този път",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Задръж View на контролера (Create на PlayStation) или натисни Ctrl+F12, докато играеш.",
  "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Няма връзка с прокси сървъра {proxy}. Провери го в Настройки → Мрежа или го изключи.",
- "RecompLauncher {version} is out.": "RecompLauncher {version} излезе."
+ "RecompLauncher {version} is out.": "RecompLauncher {version} излезе.",
+ "Needs {need}": "Изисква {need}",
+ "{need} is recommended": "Препоръчва се {need}",
+ "Can't check {need}": "Не може да се провери: {need}",
+ "Meets {need}": "Покрива {need}"
 }

@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "Buka RecompLauncher untuk memperbarui.",
  "The shader is off this time": "Shader dimatikan kali ini",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Tahan View di kontroler (Create di PlayStation), atau tekan Ctrl+F12, saat bermain.",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Proxy {proxy} tidak bisa dihubungi. Periksa di Pengaturan → Jaringan, atau matikan proxy."
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "Proxy {proxy} tidak bisa dihubungi. Periksa di Pengaturan → Jaringan, atau matikan proxy.",
+ "Needs {need}": "Perlu {need}",
+ "{need} is recommended": "{need} disarankan",
+ "Can't check {need}": "Tidak dapat memeriksa {need}",
+ "Meets {need}": "Memenuhi {need}"
 }

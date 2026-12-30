@@ -1,5 +1,5 @@
 // What a game needs from the PC (`system` in its recomplauncher.json): the words of the System
-// requirements pills, which the desktop and Big Picture share, and what's said when it starts on an
+// requirements checks, which the desktop and Big Picture share, and what's said when it starts on an
 // older PC.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,10 +11,10 @@ const fn = (src, name) => src.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm
 const constant = (name) => app.match(new RegExp(`^const ${name} = [^]*?;$`, 'm'))[0];
 const tf = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 const names = ['GRAPHICS_NAMES', 'WINDOWS_RELEASES'].map(constant).join('\n');
-const pillName = new Function('tf', `${names}\n${['windowsName', 'graphicsName', 'pillName'].map((n) => fn(app, n)).join('\n')}\nreturn pillName;`)(tf);
-const oldText = new Function('tf', `${names}\n${['windowsName', 'graphicsName', 'pillName', 'systemOldText'].map((n) => fn(app, n)).join('\n')}\nreturn systemOldText;`)(tf);
-const os = (what, version) => pillName({ row: 'os', what, version });
-const gpu = (what, version) => pillName({ row: 'gpu', what, version });
+const checkName = new Function('tf', `${names}\n${['windowsName', 'graphicsName', 'checkName'].map((n) => fn(app, n)).join('\n')}\nreturn checkName;`)(tf);
+const oldText = new Function('tf', `${names}\n${['windowsName', 'graphicsName', 'checkName', 'systemOldText'].map((n) => fn(app, n)).join('\n')}\nreturn systemOldText;`)(tf);
+const os = (what, version) => checkName({ row: 'os', what, version });
+const gpu = (what, version) => checkName({ row: 'gpu', what, version });
 
 test('a Windows build number is named as players know it', () => {
   assert.equal(os('windows', '10.0.19041'), 'Windows 10 2004');
@@ -54,7 +54,11 @@ test('other graphics APIs keep their version', () => {
 });
 
 test('a processor feature is named in capitals', () => {
-  assert.equal(pillName({ row: 'cpu', what: 'avx2', version: '' }), 'AVX2');
+  assert.equal(checkName({ row: 'cpu', what: 'avx2', version: '' }), 'AVX2');
+});
+
+test('memory is named by its amount', () => {
+  assert.equal(checkName({ row: 'ram', what: 'ram', version: '8' }), '8\u00a0GB');
 });
 
 test('starting on an older PC says what it needs and what the PC has', () => {

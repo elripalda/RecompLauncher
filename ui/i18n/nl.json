@@ -4478,5 +4478,9 @@
  "Open RecompLauncher to update.": "Open RecompLauncher om bij te werken.",
  "The shader is off this time": "De shader staat deze keer uit",
  "Hold View on a controller (Create on PlayStation), or press Ctrl+F12, while you play.": "Houd tijdens het spelen View op de controller ingedrukt (Create op PlayStation), of druk op Ctrl+F12.",
- "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "De proxy {proxy} is niet bereikbaar. Controleer hem in Instellingen → Netwerk, of zet de proxy uit."
+ "Couldn't reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.": "De proxy {proxy} is niet bereikbaar. Controleer hem in Instellingen → Netwerk, of zet de proxy uit.",
+ "Needs {need}": "Vereist {need}",
+ "{need} is recommended": "{need} aanbevolen",
+ "Can't check {need}": "Kan {need} niet controleren",
+ "Meets {need}": "Voldoet aan {need}"
 }
