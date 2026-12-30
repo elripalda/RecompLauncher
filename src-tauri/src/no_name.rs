@@ -185,60 +185,60 @@ mod tests {
     }
 
     fn on_linux(text: &str) -> String {
-        hide_for(&player("/home/ruben", "/var/home/ruben", "ruben"), text)
+        hide_for(&player("/home/marlo", "/var/home/marlo", "marlo"), text)
     }
 
     fn on_windows(text: &str) -> String {
-        hide_for(&player(r"C:\Users\Ruben", r"\\?\C:\Users\Ruben", "Ruben"), text)
+        hide_for(&player(r"C:\Users\Marlo", r"\\?\C:\Users\Marlo", "Marlo"), text)
     }
 
     #[test]
     fn home_folder_forms_on_a_system_with_a_linked_home() {
-        let forms = home_forms("/home/ruben", Some("/var/home/ruben"), "ruben");
-        assert_eq!(forms, [r"Z:\var\home\ruben", "/var/home/ruben", r"C:\users\ruben", r"Z:\home\ruben", "/home/ruben"]);
+        let forms = home_forms("/home/marlo", Some("/var/home/marlo"), "marlo");
+        assert_eq!(forms, [r"Z:\var\home\marlo", "/var/home/marlo", r"C:\users\marlo", r"Z:\home\marlo", "/home/marlo"]);
     }
 
     #[test]
     fn home_folder_forms_on_windows() {
-        let forms = home_forms(r"C:\Users\Ruben", Some(r"\\?\C:\Users\Ruben"), "Ruben");
-        assert_eq!(forms, [r"\\?\C:\Users\Ruben", r"C:\Users\Ruben"]);
+        let forms = home_forms(r"C:\Users\Marlo", Some(r"\\?\C:\Users\Marlo"), "Marlo");
+        assert_eq!(forms, [r"\\?\C:\Users\Marlo", r"C:\Users\Marlo"]);
     }
 
     #[test]
     fn home_folder_forms_on_a_mac() {
-        assert_eq!(home_forms("/Users/ruben/", Some("/Users/ruben"), "ruben"), [r"Z:\Users\ruben", r"C:\users\ruben", "/Users/ruben"]);
+        assert_eq!(home_forms("/Users/marlo/", Some("/Users/marlo"), "marlo"), [r"Z:\Users\marlo", r"C:\users\marlo", "/Users/marlo"]);
     }
 
     #[test]
     fn a_linux_home_folder_goes_in_every_form_a_log_shows_it() {
-        assert_eq!(on_linux("at /var/home/ruben/.local/share/x.so"), "at ~/.local/share/x.so");
-        assert_eq!(on_linux("at /home/ruben/Games/a.bin"), "at ~/Games/a.bin");
-        assert_eq!(on_linux("open file:///home/ruben/x.html"), "open file://~/x.html");
-        assert_eq!(on_linux("cc -I/home/ruben/inc"), "cc -I~/inc");
-        assert_eq!(on_linux(r"wine: Z:\home\ruben\Games\a.exe"), r"wine: ~\Games\a.exe");
-        assert_eq!(on_linux(r"wine: Z:\var\home\ruben\b.exe"), r"wine: ~\b.exe");
-        assert_eq!(on_linux(r"prefix C:\users\ruben\AppData\c.dll"), r"prefix ~\AppData\c.dll");
-        assert_eq!(on_linux(r"mixed Z:/home/ruben\d.dll"), r"mixed ~\d.dll");
+        assert_eq!(on_linux("at /var/home/marlo/.local/share/x.so"), "at ~/.local/share/x.so");
+        assert_eq!(on_linux("at /home/marlo/Games/a.bin"), "at ~/Games/a.bin");
+        assert_eq!(on_linux("open file:///home/marlo/x.html"), "open file://~/x.html");
+        assert_eq!(on_linux("cc -I/home/marlo/inc"), "cc -I~/inc");
+        assert_eq!(on_linux(r"wine: Z:\home\marlo\Games\a.exe"), r"wine: ~\Games\a.exe");
+        assert_eq!(on_linux(r"wine: Z:\var\home\marlo\b.exe"), r"wine: ~\b.exe");
+        assert_eq!(on_linux(r"prefix C:\users\marlo\AppData\c.dll"), r"prefix ~\AppData\c.dll");
+        assert_eq!(on_linux(r"mixed Z:/home/marlo\d.dll"), r"mixed ~\d.dll");
     }
 
     #[test]
     fn a_windows_home_folder_goes_in_any_case_and_in_its_long_form() {
-        assert_eq!(on_windows(r"load \\?\C:\Users\Ruben\AppData\x.dll"), r"load ~\AppData\x.dll");
-        assert_eq!(on_windows(r"load c:\users\ruben\y.dll"), r"load ~\y.dll");
-        assert_eq!(on_windows("load C:/Users/Ruben/z.dll"), "load ~/z.dll");
-        assert_eq!(on_windows("open file:///C:/Users/Ruben/x.html"), "open file:///~/x.html");
+        assert_eq!(on_windows(r"load \\?\C:\Users\Marlo\AppData\x.dll"), r"load ~\AppData\x.dll");
+        assert_eq!(on_windows(r"load c:\users\marlo\y.dll"), r"load ~\y.dll");
+        assert_eq!(on_windows("load C:/Users/Marlo/z.dll"), "load ~/z.dll");
+        assert_eq!(on_windows("open file:///C:/Users/Marlo/x.html"), "open file:///~/x.html");
     }
 
     #[test]
     fn a_removable_drive_hides_whose_it_is() {
-        assert_eq!(on_linux("on /run/media/ruben/SD/a.bin"), "on /run/media/~/SD/a.bin");
+        assert_eq!(on_linux("on /run/media/marlo/SD/a.bin"), "on /run/media/~/SD/a.bin");
         assert_eq!(on_linux("on /run/media/deck/SD/b.bin"), "on /run/media/~/SD/b.bin");
         assert_eq!(on_linux(r"wine: Z:\run\media\deck\SD\c.exe"), r"wine: Z:\run\media\~\SD\c.exe");
     }
 
     #[test]
     fn the_user_name_goes_as_a_whole_word_in_any_case() {
-        assert_eq!(on_linux("Hello Ruben, RUBEN signed in; rubenesque stays"), "Hello ~, ~ signed in; rubenesque stays");
+        assert_eq!(on_linux("Hello Marlo, MARLO signed in; marlowe stays"), "Hello ~, ~ signed in; marlowe stays");
     }
 
     #[test]
@@ -278,22 +278,22 @@ mod tests {
 
     #[test]
     fn a_prefix_keeps_its_place_and_loses_the_players_name() {
-        assert_eq!(on_linux("/home/ruben/.local/share/x/pfx/drive_c/users/steamuser/AppData/a"), "~/.local/share/x/pfx/drive_c/users/steamuser/AppData/a");
-        assert_eq!(on_linux("/games/pfx/drive_c/users/ruben/AppData/a"), "/games/pfx/drive_c/users/~/AppData/a");
-        assert_eq!(on_linux("/home/ruben/home/a.bin"), "~/home/a.bin");
+        assert_eq!(on_linux("/home/marlo/.local/share/x/pfx/drive_c/users/steamuser/AppData/a"), "~/.local/share/x/pfx/drive_c/users/steamuser/AppData/a");
+        assert_eq!(on_linux("/games/pfx/drive_c/users/marlo/AppData/a"), "/games/pfx/drive_c/users/~/AppData/a");
+        assert_eq!(on_linux("/home/marlo/home/a.bin"), "~/home/a.bin");
     }
 
     #[test]
     fn web_addresses_stay_as_they_are() {
-        for address in ["https://github.com/Users/foo", "https://example.com/home/ruben/page", "http://host/run/media/ruben/x"] {
+        for address in ["https://github.com/Users/foo", "https://example.com/home/marlo/page", "http://host/run/media/marlo/x"] {
             let text = format!("see {address} by ~\n");
-            assert_eq!(on_linux(&text.replace('~', "ruben")), text);
+            assert_eq!(on_linux(&text.replace('~', "marlo")), text);
         }
     }
 
     #[test]
     fn every_line_of_a_log_is_looked_at_and_the_others_stay() {
-        assert_eq!(on_linux("start\r\nat /home/ruben/a\r\n\r\nend"), "start\r\nat ~/a\r\n\r\nend");
+        assert_eq!(on_linux("start\r\nat /home/marlo/a\r\n\r\nend"), "start\r\nat ~/a\r\n\r\nend");
     }
 
     #[test]
