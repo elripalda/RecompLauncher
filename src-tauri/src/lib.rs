@@ -4756,6 +4756,7 @@ fn start_game_with_monitor_context(
             (g.path.join(&exe_rel), exe_rel)
         }
     };
+    let exe = for_this_system(exe);
     if !exe.is_file() {
         return Err(Error::Msg(format!("{} is missing. Reinstall the game, or pick its program in the game's settings.", exe_rel.display())));
     }
@@ -4846,9 +4847,6 @@ fn start_game_with_monitor_context(
         let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         return Err(Error::Msg(format!("{name} is already open. Close it (or wait for it to finish closing), then press Play.")));
     }
-    // A Windows script (.cmd, .bat) on Linux: the build's own Linux start script beside it when it
-    // has one (a profile written for Windows names Launcher.cmd; the Linux build has launcher.sh).
-    let exe = if !cfg!(windows) && matches!(exe.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).as_deref(), Some("cmd" | "bat")) { linux_twin(&exe).unwrap_or(exe) } else { exe };
     // A Windows script that only starts the game's program (Play.bat: "Game.exe --flag"): on Linux
     // that program goes through Proton itself, with the script's arguments. A script through
     // Proton's own launcher doesn't always start.
@@ -9758,9 +9756,9 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             out.push(check("bad", "That's not a Windows program", "It looks like a Linux build. Reinstall the game to get its Windows build.", "reinstall"));
         }
     } else if matches!(ext.as_str(), "exe" | "cmd" | "bat") {
-        let twin = if ext == "exe" { None } else { linux_twin(&exe) };
-        if let Some(t) = twin {
-            out.push(check("ok", "Its Linux start script is used", t.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), ""));
+        let started = for_this_system(exe.clone());
+        if started != exe {
+            out.push(check("ok", "Its Linux start script is used", started.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), ""));
         } else if proton::runner().is_some() {
             out.push(check("info", "It's a Windows version, run through Proton", "If it won't start, a native Linux build (when there is one) usually runs better.", ""));
         } else {
@@ -9999,7 +9997,7 @@ fn picked_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, profile
     }
     let exe = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.is_file() && not_a_program(e).is_none())?;
     let p = profile_of(st, id, g)?;
-    (p.start.is_some() && !p.starts_program(&exe)).then_some((exe, p))
+    (p.start.is_some() && !p.starts_program(&exe) && !p.plays(&g.path, &exe)).then_some((exe, p))
 }
 
 /// The player's picked program, when Play starts it as it is. On a game Easy Setup can do, only
@@ -10047,7 +10045,7 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
     let no_files = BTreeMap::new();
     let paths = prof.map_or(&no_files, |p| &p.input_paths);
     // A Windows program under Proton is given its files as Windows paths, as start.args are.
-    let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+    let wine = proton::needed_for(exe);
     // {game} in its options is the player's copy, as in start.args.
     let copy = prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref()));
     let mut args = vec![];
@@ -10201,6 +10199,15 @@ fn unblock_game(st: State<'_, App>, id: String) -> Res<u32> {
     #[cfg(not(windows))]
     let _ = g;
     Ok(n)
+}
+
+/// What starts here for this program: for a Windows script (.cmd, .bat) on Linux, the build's own
+/// Linux start script beside it when it has one (a profile written for Windows names Launcher.cmd;
+/// the Linux build has launcher.sh). Anything else is itself.
+pub(crate) fn for_this_system(exe: PathBuf) -> PathBuf {
+    let script = exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("cmd") || x.eq_ignore_ascii_case("bat"));
+    let twin = if script && !cfg!(windows) { linux_twin(&exe) } else { None };
+    twin.unwrap_or(exe)
 }
 
 /// A Linux build's start script for a Windows one: the same name as .sh, or the usual names. Only
