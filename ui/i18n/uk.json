@@ -2433,6 +2433,8 @@
  "Other cartridge games are known by their file type, so their folders can have any name.": "Решта ігор на картриджах розпізнаються за типом файлу, тож їхні теки можна назвати як завгодно.",
  "PlayStation or PlayStation 2": "PlayStation або PlayStation 2",
  "Arcade": "Аркада",
+ "Mobile": "Мобільні",
+ "Other": "Інша",
  "Pick a folder on the drive, not the whole drive.": "Вибери теку на диску, а не весь диск.",
  "A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.": "По теці на кожну консоль, в одній із твоїх тек із ROM. Вона має бути порожньою, щоб нічого з того, що вже маєш, не перемішалося.",
  "A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.": "По теці на кожну консоль, у порожній теці з ROM, щоб розкласти ROM-файли й образи дисків.",

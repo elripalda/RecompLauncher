@@ -11822,8 +11822,10 @@ function githubModal() {
 // Consoles to pick from: the catalog's, then the ones it doesn't have.
 function consoleList() {
   const seen = new Set(), out = [];
-  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, o.name]); }
-  for (const [id, [n]] of Object.entries(CONSOLES)) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, n]); }
+  // The names that are words, not brands, are in the player's language.
+  const words = { arcade: t('Arcade'), mobile: t('Mobile'), other: t('Other') };
+  for (const o of (S.cat && S.cat.origins) || []) if (!seen.has(o.name.toLowerCase())) { seen.add(o.name.toLowerCase()); seen.add(o.id); out.push([o.id, words[o.id] || o.name]); }
+  for (const [id, [n]] of Object.entries(CONSOLES)) if (!seen.has(id) && !seen.has(n.toLowerCase())) { seen.add(id); out.push([id, words[id] || n]); }
   return out.sort((a, b) => a[1].localeCompare(b[1]));
 }
 function consoleOptions(cur) {

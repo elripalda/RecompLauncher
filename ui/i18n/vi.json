@@ -2433,6 +2433,8 @@
  "Other cartridge games are known by their file type, so their folders can have any name.": "Các trò chơi băng khác được nhận biết theo loại tệp, nên thư mục của chúng có thể đặt tên bất kỳ.",
  "PlayStation or PlayStation 2": "PlayStation hoặc PlayStation 2",
  "Arcade": "Arcade",
+ "Mobile": "Di động",
+ "Other": "Khác",
  "Pick a folder on the drive, not the whole drive.": "Hãy chọn một thư mục trên ổ đĩa, không phải cả ổ đĩa.",
  "A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.": "Mỗi máy một thư mục, trong một thư mục ROM của bạn. Thư mục đó phải trống, để không lẫn với những gì bạn đã có.",
  "A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.": "Mỗi máy một thư mục, tạo trong một thư mục ROM trống, để sắp xếp ROM và ảnh đĩa của bạn.",

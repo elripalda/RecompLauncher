@@ -2429,6 +2429,8 @@
  "Other cartridge games are known by their file type, so their folders can have any name.": "Os outros jogos de cartucho são reconhecidos pelo tipo de arquivo, então as pastas podem ter qualquer nome.",
  "PlayStation or PlayStation 2": "PlayStation ou PlayStation 2",
  "Arcade": "Arcade",
+ "Mobile": "Celular",
+ "Other": "Outro",
  "Pick a folder on the drive, not the whole drive.": "Escolha uma pasta da unidade, não a unidade inteira.",
  "A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.": "Uma pasta para cada console, em uma das suas pastas de ROMs. Ela precisa estar vazia, para que nada do que você já tem se misture.",
  "A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.": "Uma pasta para cada console, criada em uma pasta de ROMs vazia, para organizar suas ROMs e imagens de disco.",

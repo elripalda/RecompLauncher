@@ -2433,6 +2433,8 @@
  "Other cartridge games are known by their file type, so their folders can have any name.": "Остальные игры на картриджах распознаются по типу файла, поэтому их папки можно назвать как угодно.",
  "PlayStation or PlayStation 2": "PlayStation или PlayStation 2",
  "Arcade": "Аркада",
+ "Mobile": "Мобильные",
+ "Other": "Другая",
  "Pick a folder on the drive, not the whole drive.": "Выберите папку на диске, а не весь диск.",
  "A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.": "По папке на каждую консоль, в одной из ваших папок с ROM. Она должна быть пустой, чтобы ничего из того, что у вас уже есть, не перемешалось.",
  "A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.": "По папке на каждую консоль, в пустой папке с ROM, чтобы разложить ROM-файлы и образы дисков.",

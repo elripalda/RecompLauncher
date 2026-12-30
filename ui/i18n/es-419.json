@@ -2414,6 +2414,8 @@
  "Other cartridge games are known by their file type, so their folders can have any name.": "Los demás juegos de cartucho se reconocen por su tipo de archivo, así que sus carpetas pueden llamarse como quieras.",
  "PlayStation or PlayStation 2": "PlayStation o PlayStation 2",
  "Arcade": "Arcade",
+ "Mobile": "Móvil",
+ "Other": "Otra",
  "Pick a folder on the drive, not the whole drive.": "Elige una carpeta de la unidad, no la unidad entera.",
  "A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.": "Una carpeta para cada consola, en una de tus carpetas de ROM. Tiene que estar vacía, para que no se mezcle nada de lo que ya tienes.",
  "A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.": "Una carpeta para cada consola, creada en una carpeta de ROM vacía, para ordenar tus ROM e imágenes de disco.",

@@ -2433,6 +2433,8 @@
  "Other cartridge games are known by their file type, so their folders can have any name.": "Game kartrid lainnya dikenali dari jenis file-nya, jadi foldernya boleh bernama apa saja.",
  "PlayStation or PlayStation 2": "PlayStation atau PlayStation 2",
  "Arcade": "Arcade",
+ "Mobile": "Seluler",
+ "Other": "Lainnya",
  "Pick a folder on the drive, not the whole drive.": "Pilih folder di drive, bukan seluruh drive.",
  "A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.": "Satu folder untuk tiap konsol, di salah satu folder ROM-mu. Folder itu harus kosong, supaya tidak ada yang sudah kamu punya ikut tercampur.",
  "A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.": "Satu folder untuk tiap konsol, dibuat di folder ROM yang kosong, untuk merapikan ROM dan image disk-mu.",

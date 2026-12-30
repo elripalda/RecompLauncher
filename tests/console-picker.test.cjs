@@ -10,8 +10,8 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const cut = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
 const code = cut('const CONSOLES = ', '// The catalog\'s consoles A to Z') + cut('function consoleList(', '// A list under a text field');
 
-function picked(origin, origins = []) {
-  const ctx = vm.createContext({ S: { cat: { origins } }, esc: String, t: (s) => s });
+function picked(origin, origins = [], words = {}) {
+  const ctx = vm.createContext({ S: { cat: { origins } }, esc: String, t: (s) => words[s] || s });
   const html = vm.runInContext(`${code}; consoleOptions(${JSON.stringify(origin)})`, ctx);
   const on = html.match(/<option value="([^"]*)" selected>([^<]*)</);
   return on && { id: on[1], name: on[2] };
@@ -25,6 +25,13 @@ test('a PlayStation 4 or 5 project has its console picked without the catalog', 
 test('a Nintendo DS project has its console picked, with the catalog and without it', () => {
   assert.deepEqual(picked('ds'), { id: 'ds', name: 'Nintendo DS' });
   assert.deepEqual(picked('ds', [{ id: 'ds', name: 'Nintendo DS' }]), { id: 'ds', name: 'Nintendo DS' });
+});
+
+test('Arcade, Mobile and Other are in the player\'s language, with the catalog and without it', () => {
+  const greek = { Arcade: 'Άρκεϊντ', Mobile: 'Κινητό', Other: 'Άλλη' };
+  assert.equal(picked('other', [], greek).name, 'Άλλη');
+  assert.equal(picked('mobile', [], greek).name, 'Κινητό');
+  assert.equal(picked('arcade', [{ id: 'arcade', name: 'Arcade' }], greek).name, 'Άρκεϊντ');
 });
 
 test('no console is picked when none was worked out', () => {

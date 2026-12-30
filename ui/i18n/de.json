@@ -2433,6 +2433,8 @@
  "Other cartridge games are known by their file type, so their folders can have any name.": "Andere Modulspiele werden an ihrem Dateityp erkannt, daher können ihre Ordner beliebig heißen.",
  "PlayStation or PlayStation 2": "PlayStation oder PlayStation 2",
  "Arcade": "Arcade",
+ "Mobile": "Mobil",
+ "Other": "Andere",
  "Pick a folder on the drive, not the whole drive.": "Wähle einen Ordner auf dem Laufwerk, nicht das ganze Laufwerk.",
  "A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.": "Ein Ordner für jede Konsole, in einem deiner ROM-Ordner. Er muss leer sein, damit nichts, was du schon hast, dazwischengerät.",
  "A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.": "Ein Ordner für jede Konsole, erstellt in einem leeren ROM-Ordner, um deine ROMs und Disc-Images einzusortieren.",
