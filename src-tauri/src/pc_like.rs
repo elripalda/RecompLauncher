@@ -2,7 +2,8 @@
 //! from another RTX 5060, or the card just above or below it, than from an RTX 5090. The site sends
 //! the newest reviews; here the ones from a PC like this one move to the top, closest first, and are
 //! marked `like_this_pc`. The rest keep the site's order. The core decides it once, so the desktop
-//! and the phone list them the same way.
+//! and the phone list them the same way. It decides which reviews are from the player's own system
+//! too, since how a game runs on Windows says little to a player on Linux.
 
 use regex_lite::Regex;
 use serde_json::Value;
@@ -195,8 +196,38 @@ fn ver_norm(v: &str) -> String {
     }
 }
 
+/// The systems whose reviews are from the player's own system, as reviews name them. A Steam Deck runs
+/// Linux, so the two count as one: how a game runs on one says how it runs on the other.
+pub fn own_systems(this_sys: &str) -> Vec<&str> {
+    match this_sys {
+        "linux" | "deck" => vec!["linux", "deck"],
+        other => vec![other],
+    }
+}
+
+/// Puts the reviews from the player's own system in `reports.own`, which a game's page shows first, and
+/// says in `reports.mixed` whether `items` has any from another system. The site sends the newest 60 of
+/// the systems it was asked for as `sys_items`. An answer without them (an older copy on disk, or a site
+/// that doesn't know the question yet) has only the newest 60 of every system, so they're picked from those.
+/// So are they when `sys_items` has none from here: a portable folder used on Windows and on Linux keeps one
+/// answer for both, asked for on the other.
+pub fn split_own(reports: &mut Value, this_sys: &str) {
+    let systems = own_systems(this_sys);
+    let is_own = |x: &Value| x.get("sys").and_then(Value::as_str).is_some_and(|s| systems.contains(&s));
+    let list = |k: &str| reports.get(k).and_then(Value::as_array);
+    let own_in = |k: &str| -> Vec<Value> { list(k).into_iter().flatten().filter(|x| is_own(x)).cloned().collect() };
+    let asked = own_in("sys_items");
+    let own = if asked.is_empty() { own_in("items") } else { asked };
+    let mixed = list("items").is_some_and(|all| !all.iter().all(is_own));
+    let Some(o) = reports.as_object_mut() else { return };
+    o.remove("sys_items");
+    o.insert("own".into(), Value::Array(own));
+    o.insert("mixed".into(), Value::Bool(mixed));
+}
+
 /// Reviews from PCs like this one (`this_pc` as usage::specs_line writes it, `this_sys` as reviews
-/// name the system) go to the top of `reports.items`, closest first, and are marked `like_this_pc`.
+/// name the system) go to the top of `reports.items` and `reports.own`, closest first, and are marked
+/// `like_this_pc`.
 /// Only reviews of the version out now (`reports.latest.version`, the one the score uses) move up:
 /// an old version's review from a PC like this one shouldn't push the current version's reviews off
 /// the card. Equally close ones, and all the others, keep the order the site sent them in (newest first).
@@ -206,9 +237,18 @@ pub fn put_first(reports: &mut Value, this_pc: &str, this_sys: &str) {
         return;
     }
     let latest = reports.pointer("/latest/version").and_then(Value::as_str).map(ver_norm).filter(|v| !v.is_empty());
-    let Some(items) = reports.get_mut("items").and_then(Value::as_array_mut) else { return };
     let current = |x: &Value| latest.as_ref().is_none_or(|l| ver_norm(x.get("version").and_then(Value::as_str).unwrap_or("")) == *l);
-    let mut ranked: Vec<(u32, Value)> = items.drain(..).map(|x| (if current(&x) { closeness(&me, this_sys, &x) } else { 0 }, x)).collect();
+    let score = |x: &Value| if current(x) { closeness(&me, this_sys, x) } else { 0 };
+    for list in ["items", "own"] {
+        if let Some(reviews) = reports.get_mut(list).and_then(Value::as_array_mut) {
+            closest_first(reviews, score);
+        }
+    }
+}
+
+/// Sorts reviews by their score, highest first, and marks the ones that have one.
+fn closest_first(reviews: &mut Vec<Value>, score: impl Fn(&Value) -> u32) {
+    let mut ranked: Vec<(u32, Value)> = reviews.drain(..).map(|x| (score(&x), x)).collect();
     // A stable sort: reviews that score the same keep their place among each other.
     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
     for (score, mut x) in ranked {
@@ -217,7 +257,7 @@ pub fn put_first(reports: &mut Value, this_pc: &str, this_sys: &str) {
                 o.insert("like_this_pc".into(), Value::Bool(true));
             }
         }
-        items.push(x);
+        reviews.push(x);
     }
 }
 
@@ -315,6 +355,79 @@ mod tests {
         assert_eq!(ram_closeness(16, 15), RAM_NEAR);
         assert_eq!(ram_closeness(16, 32), 0);
         assert_eq!(ram_closeness(0, 16), 0);
+    }
+
+    fn from(n: u32, sys: &str) -> Value {
+        json!({ "n": n, "sys": sys })
+    }
+
+    fn own(reports: &Value) -> Vec<u64> {
+        reports["own"].as_array().unwrap().iter().map(|x| x["n"].as_u64().unwrap()).collect()
+    }
+
+    #[test]
+    fn a_players_own_system_has_its_own_list() {
+        let mut reps = json!({ "items": [from(1, "windows"), from(2, "macos"), from(3, "windows")] });
+        split_own(&mut reps, "windows");
+        assert_eq!(own(&reps), [1, 3]);
+        assert_eq!(order(&reps), [1, 2, 3]);
+        assert_eq!(reps["mixed"], json!(true));
+    }
+
+    #[test]
+    fn linux_and_the_steam_deck_are_one_system() {
+        for this_sys in ["linux", "deck"] {
+            let mut reps = json!({ "items": [from(1, "deck"), from(2, "windows"), from(3, "linux")] });
+            split_own(&mut reps, this_sys);
+            assert_eq!(own(&reps), [1, 3], "{this_sys}");
+        }
+    }
+
+    #[test]
+    fn a_windows_build_through_proton_is_a_review_from_linux() {
+        let mut reps = json!({ "items": [json!({ "n": 1, "sys": "linux", "proton": true })] });
+        split_own(&mut reps, "linux");
+        assert_eq!(own(&reps), [1]);
+    }
+
+    #[test]
+    fn an_answer_kept_for_another_system_still_gives_the_own_reviews() {
+        let mut reps = json!({ "items": [from(1, "windows"), from(2, "linux")], "sys_items": [from(1, "windows")] });
+        split_own(&mut reps, "linux");
+        assert_eq!(own(&reps), [2]);
+    }
+
+    #[test]
+    fn reviews_all_from_the_own_system_are_not_mixed() {
+        let mut reps = json!({ "items": [from(1, "deck"), from(2, "linux")] });
+        split_own(&mut reps, "linux");
+        assert_eq!(reps["mixed"], json!(false));
+    }
+
+    #[test]
+    fn a_review_without_a_system_is_nobodys_own() {
+        let mut reps = json!({ "items": [json!({ "n": 1 }), from(2, "")] });
+        split_own(&mut reps, "windows");
+        assert!(own(&reps).is_empty());
+        assert_eq!(reps["mixed"], json!(true));
+    }
+
+    #[test]
+    fn the_sites_own_list_for_the_system_is_used_when_it_sends_one() {
+        let mut reps = json!({ "items": [from(1, "windows"), from(2, "linux")], "sys_items": [from(2, "linux"), from(9, "deck")] });
+        split_own(&mut reps, "linux");
+        assert_eq!(own(&reps), [2, 9]);
+        assert_eq!(order(&reps), [1, 2]);
+        assert!(reps.get("sys_items").is_none());
+    }
+
+    #[test]
+    fn a_pc_like_this_one_comes_first_in_the_own_list_too() {
+        let mut reps = json!({ "items": [review(1, "Windows 11 · RTX 5090"), review(2, "Windows 11 · RTX 5060")] });
+        split_own(&mut reps, "windows");
+        put_first(&mut reps, MINE, "windows");
+        assert_eq!(own(&reps), [2, 1]);
+        assert_eq!(reps["own"][0]["like_this_pc"], json!(true));
     }
 
     #[test]

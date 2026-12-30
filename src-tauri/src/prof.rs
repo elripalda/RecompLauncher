@@ -67,11 +67,10 @@ fn settle(dir: &Path, name: &str, answer: Answer) -> Value {
 
 /// Asks the website's open profile pages (no account needed): the answer's code and what it said,
 /// or None when it couldn't be reached at all.
-async fn ask(app: &AppHandle, query: &[(&str, &str)]) -> Option<(u16, Value)> {
+async fn ask(app: &AppHandle, a: &str, query: &[(&str, &str)]) -> Option<(u16, Value)> {
     let st = app.state::<App>();
     let req = st.http.get(API).query(query).timeout(Duration::from_secs(15));
-    // recompstore.com, with its name hidden when the network blocks it by name (ech.rs).
-    let r = crate::ech::send(req).await.ok()?;
+    let r = crate::net::ask_page(req, API, a, true).await.ok()?;
     let code = r.status().as_u16();
     Some((code, r.json::<Value>().await.unwrap_or(Value::Null)))
 }
@@ -84,7 +83,7 @@ pub async fn prof_card(app: AppHandle, name: String) -> Res<Value> {
     if !name_ok(&name) {
         return Ok(json!({"card": null}));
     }
-    let got = ask(&app, &[("a", "card"), ("name", name.as_str())]).await;
+    let got = ask(&app, "card", &[("name", name.as_str())]).await;
     Ok(settle(&app.state::<App>().dir, &name, answer_of(got)))
 }
 
@@ -123,29 +122,31 @@ fn board_of(got: Option<(u16, Value)>) -> Value {
 pub async fn prof_board(app: AppHandle, by: String, region: String, country: String) -> Res<Value> {
     let by = if by == "score" { "score" } else { "points" };
     let (region, country) = place_of(&region, &country);
-    let mut query = vec![("a", "board"), ("by", by)];
+    let mut query = vec![("by", by)];
     if !country.is_empty() {
         query.push(("country", country.as_str()));
     } else if !region.is_empty() {
         query.push(("region", region.as_str()));
     }
-    Ok(board_of(ask(&app, &query).await))
+    Ok(board_of(ask(&app, "board", &query).await))
 }
 
-/// The regions and countries a leaderboard can be for, as the website names them. An answer that
-/// isn't the list (offline, profiles off) is an empty list: the leaderboard is then worldwide only.
-fn places_of(got: Option<(u16, Value)>) -> Value {
+/// The regions and countries a leaderboard can be for, as the website names them. Its own no
+/// (profiles are switched off) is an empty list: the leaderboard is then worldwide only. None when
+/// it didn't answer, and the window asks again later.
+fn places_of(got: Option<(u16, Value)>) -> Option<Value> {
     match got {
         Some((200, v)) if v.get("regions").map(Value::is_object).unwrap_or(false) && v.get("countries").map(Value::is_array).unwrap_or(false) => {
-            json!({"regions": v["regions"], "countries": v["countries"]})
+            Some(json!({"regions": v["regions"], "countries": v["countries"]}))
         }
-        _ => json!({"regions": {}, "countries": []}),
+        Some((404, v)) if v.get("error").and_then(Value::as_str).is_some() => Some(json!({"regions": {}, "countries": []})),
+        _ => None,
     }
 }
 
 #[tauri::command]
-pub async fn prof_places(app: AppHandle) -> Res<Value> {
-    Ok(places_of(ask(&app, &[("a", "places")]).await))
+pub async fn prof_places(app: AppHandle) -> Res<Option<Value>> {
+    Ok(places_of(ask(&app, "places", &[]).await))
 }
 
 /// What a signed-in player can change about their own profile from the launcher, by the website's
@@ -190,16 +191,20 @@ fn said(got: Option<(u16, Value)>, ours: &str) -> Res<Value> {
     }
 }
 
-/// A call as the signed-in player (this PC's sign-in goes with it): a read, or a change with its body.
+/// A call as the signed-in player (this PC's sign-in goes with it): a read, or a change with its body,
+/// which the player pressed a button for and is sent even while the website rests.
 async fn ask_mine(app: &AppHandle, a: &str, body: Option<Value>) -> Res<Option<(u16, Value)>> {
     let st = app.state::<App>();
     let token = crate::cloud::token(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
+    let change = body.is_some();
     let req = match body {
-        Some(b) => st.http.post(API).query(&[("a", a)]).json(&b),
-        None => st.http.get(API).query(&[("a", a)]),
+        Some(b) => st.http.post(API).json(&b),
+        None => st.http.get(API),
     };
     let req = req.header("X-RL-Token", token).timeout(Duration::from_secs(20));
-    let Ok(r) = crate::ech::send(req).await else { return Ok(None) };
+    let asked = crate::net::ask_page(req, API, a, true);
+    let answer = if change { crate::net::now(asked).await } else { asked.await };
+    let Ok(r) = answer else { return Ok(None) };
     let code = r.status().as_u16();
     Ok(Some((code, r.json::<Value>().await.unwrap_or(Value::Null))))
 }
@@ -262,12 +267,11 @@ pub async fn prof_picture(app: AppHandle, data: String) -> Res<Value> {
     let req = st
         .http
         .post(API)
-        .query(&[("a", "picture")])
         .header("X-RL-Token", token)
         .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
         .body(picture_form(&bytes, &boundary))
         .timeout(Duration::from_secs(60));
-    let got = match crate::ech::send(req).await {
+    let got = match crate::net::now(crate::net::ask_page(req, API, "picture", true)).await {
         Ok(r) => {
             let code = r.status().as_u16();
             Some((code, r.json::<Value>().await.unwrap_or(Value::Null)))
@@ -356,14 +360,18 @@ mod tests {
     }
 
     #[test]
+    fn places_that_didnt_come_are_asked_again() {
+        assert_eq!(places_of(Some((404, Value::Null))), None);
+        assert_eq!(places_of(Some((200, json!({"regions": []})))), None);
+        assert_eq!(places_of(None), None);
+    }
+
+    #[test]
     fn places_are_the_websites_list_or_none() {
         let regions = json!({"eu": "Europe"});
         let countries = json!([{"code": "ES", "name": "Spain", "region": "eu"}]);
-        assert_eq!(places_of(Some((200, json!({"ok": true, "regions": regions, "countries": countries})))), json!({"regions": regions, "countries": countries}));
-        let none = json!({"regions": {}, "countries": []});
-        assert_eq!(places_of(Some((404, json!({"error": "x"})))), none);
-        assert_eq!(places_of(Some((200, json!({"regions": []})))), none);
-        assert_eq!(places_of(None), none);
+        assert_eq!(places_of(Some((200, json!({"ok": true, "regions": regions, "countries": countries})))), Some(json!({"regions": regions, "countries": countries})));
+        assert_eq!(places_of(Some((404, json!({"error": "x"})))), Some(json!({"regions": {}, "countries": []})));
     }
 
     #[test]

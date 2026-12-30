@@ -119,7 +119,6 @@
  "It needs the update's file, not a folder.": "Il lui faut le fichier de la mise à jour, pas un dossier.",
  "It needs the update's folder, not a file.": "Il lui faut le dossier de la mise à jour, pas un fichier.",
  "It sends and gets data from that site through the launcher. Nothing from your other sites or your sign-in goes along.": "Elle envoie et reçoit des données de ce site par le lanceur. Rien de vos autres sites ni de votre connexion n'est transmis.",
- "It takes the place of the game's saves on this PC": "Elle remplace les sauvegardes du jeu sur ce PC",
  "It will be able to:": "Elle pourra :",
  "It's looking for your game files in {folder}, which isn't there anymore. Pick the folder with your copy of the game and it starts from there next time.": "Il cherche vos fichiers de jeu dans {folder}, qui n’existe plus. Choisissez le dossier de votre copie du jeu et il démarrera de là la prochaine fois.",
  "Its files and the settings it kept go too. Games it put in your Library stay.": "Ses fichiers et les paramètres qu'elle a gardés sont aussi supprimés. Les jeux qu'elle a ajoutés à votre bibliothèque restent.",
@@ -1366,6 +1365,10 @@
  "Sign in to your RecompLauncher account to write a review. Your name isn't shown with it.": "Connectez-vous à votre compte RecompLauncher pour écrire un avis. Votre nom n’y est pas affiché.",
  "Still, check before you let it through: an online scan checks the file with about 70 antivirus programs. If only one or two flag it, it's almost certainly a mistake. You decide in Windows Security whether to allow it.": "Vérifiez quand même avant de le laisser passer: une analyse en ligne contrôle le fichier avec environ 70 antivirus. Si un ou deux seulement le signalent, c’est presque sûrement une erreur. C’est vous qui décidez dans Sécurité Windows de l’autoriser.",
  "This Version": "Cette Version",
+ "Your OS": "Votre OS",
+ "Every OS": "Tous les OS",
+ "No reviews from your OS yet. These are from others.": "Aucun avis de votre OS pour l’instant. Ceux-ci viennent d’autres OS.",
+ "No reviews from your OS here. Every OS shows the rest.": "Aucun avis de votre OS ici. Les autres sont dans « Tous les OS ».",
  "Use My Previous Setup": "Utiliser Ma Configuration Précédente",
  "Use the Build Already on This PC": "Utiliser la Version Déjà sur Ce PC",
  "Verified update": "Mise à jour vérifiée",
@@ -1846,5 +1849,9 @@
  "Caps": "Verr. Maj",
  "Move Left": "Aller à gauche",
  "Move Right": "Aller à droite",
- "Nothing to paste.": "Rien à coller."
+ "Nothing to paste.": "Rien à coller.",
+ "Needs {need}": "Nécessite {need}",
+ "{need} is recommended": "{need} recommandé",
+ "Can't check {need}": "Impossible de vérifier {need}",
+ "Meets {need}": "Conforme : {need}"
 }

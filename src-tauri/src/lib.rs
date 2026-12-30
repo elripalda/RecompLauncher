@@ -104,6 +104,7 @@ mod ask_turn;
 mod setup_stop;
 pub mod setup_temp;
 pub mod shortcuts;
+mod no_name;
 mod start_wait;
 pub mod steam_sync;
 pub mod swap;
@@ -1484,14 +1485,17 @@ fn usual_file(st: &App, entry: &Value, rel: &Release, id: &str) -> Option<assets
     pick_build(st, entry, rel, id, None).ok().map(|p| p.asset)
 }
 
-/// One recomp's player reports, for its page: those from PCs like this one first (pc_like).
+/// One recomp's player reports, for its page: those from the player's own system in a list of their own,
+/// and in both lists those from PCs like this one first (pc_like).
 #[tauri::command]
 async fn play_reports(st: State<'_, App>, id: String, force: Option<bool>) -> Res<Value> {
-    let f = catalog::reports(&st.http, &st.dir, &id, force.unwrap_or(false)).await?;
+    let this_sys = usage::sys_now();
+    let f = catalog::reports(&st.http, &st.dir, &id, &pc_like::own_systems(this_sys), force.unwrap_or(false)).await?;
     let mut v = f.data;
     let dir = st.dir.clone();
     let pc = tokio::task::spawn_blocking(move || usage::pc_info(&dir)).await.unwrap_or_default();
-    pc_like::put_first(&mut v, &usage::specs_line(&pc), usage::sys_now());
+    pc_like::split_own(&mut v, this_sys);
+    pc_like::put_first(&mut v, &usage::specs_line(&pc), this_sys);
     if let Some(o) = v.as_object_mut() {
         o.insert("offline".into(), Value::Bool(f.offline));
     }
@@ -2175,10 +2179,7 @@ fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed
     if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
     }
-    let (found, read, ..) = now;
-    if read.len() < found.len() {
-        return Err(Error::Msg("Some save files couldn't be read.".into()));
-    }
+    saves::all_read(now)?;
     // None: nothing changed since the newest copy, which already holds them.
     saves::backup_current(app_dir, id, spots, g, now, &[])?;
     Ok(())
@@ -3806,19 +3807,48 @@ async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
     Ok(steam_sync::refresh_art(&st).await)
 }
 
-/// Add the game to Steam. If Steam is open and `restart` is false, nothing changes and the answer
-/// is "steam_running", so the window can ask first; with `restart`, Steam is closed, the game
-/// added, and Steam started again.
+/// Add the game to Steam. An open Steam adds it itself where it can (steam_sync::add_while_open),
+/// and the answer is "added_open": its pictures wait for Steam's next start.
+/// Where it can't and `restart` is false, nothing changes and the answer is "steam_running", so the
+/// window can ask first; with `restart`, Steam is closed, the game added, and Steam started again.
 #[tauri::command]
 async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<String> {
     let steam = shortcuts::steam_dir().ok_or_else(|| Error::Msg("Steam isn't installed on this PC.".into()))?;
     game_in_steam(&st, &steam, &id, restart).await
 }
 
+/// Add to Steam's answer when the open Steam has the game now. None: it takes a closed Steam. Whether an
+/// open one can is found out before anything is loaded, so the question about the restart comes at once.
+async fn added_by_open_steam(st: &App, busy: &steam_sync::Busy, steam: &Path, id: &str, g: &Installed) -> Option<String> {
+    if !shortcuts::open_steam_adds(steam) {
+        return None;
+    }
+    let name = shown_name(st, id, g).await;
+    let want = steam_sync::want_for(&st.dir, id, &name);
+    match steam_sync::add_while_open(busy, steam, &st.dir, &want, steam_art(st, id, g)).await {
+        Ok(steam_sync::WhileOpen::Add) => {
+            trail::note(format!("Add to Steam ({id}): added by Steam itself"));
+            Some("added_open".into())
+        }
+        Ok(steam_sync::WhileOpen::There) => Some("added:1".into()),
+        Ok(steam_sync::WhileOpen::Close) => None,
+        Err(e) => {
+            trail::note(format!("Add to Steam ({id}), with Steam open: {e}"));
+            None
+        }
+    }
+}
+
 async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<String> {
     let g = installed_or_game(st, id)?;
     // Its turn before looking whether Steam is open, as for the launcher itself (launcher_in_steam).
     let busy = steam_sync::Busy::wait().await?;
+    // Not after a yes to the restart: an open Steam had its chance before that question.
+    if !restart && shortcuts::steam_running() {
+        if let Some(answer) = added_by_open_steam(st, &busy, steam, id, &g).await {
+            return Ok(answer);
+        }
+    }
     let was_running = shortcuts::steam_running();
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
@@ -4726,6 +4756,7 @@ fn start_game_with_monitor_context(
             (g.path.join(&exe_rel), exe_rel)
         }
     };
+    let exe = for_this_system(exe);
     if !exe.is_file() {
         return Err(Error::Msg(format!("{} is missing. Reinstall the game, or pick its program in the game's settings.", exe_rel.display())));
     }
@@ -4816,9 +4847,6 @@ fn start_game_with_monitor_context(
         let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         return Err(Error::Msg(format!("{name} is already open. Close it (or wait for it to finish closing), then press Play.")));
     }
-    // A Windows script (.cmd, .bat) on Linux: the build's own Linux start script beside it when it
-    // has one (a profile written for Windows names Launcher.cmd; the Linux build has launcher.sh).
-    let exe = if !cfg!(windows) && matches!(exe.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).as_deref(), Some("cmd" | "bat")) { linux_twin(&exe).unwrap_or(exe) } else { exe };
     // A Windows script that only starts the game's program (Play.bat: "Game.exe --flag"): on Linux
     // that program goes through Proton itself, with the script's arguments. A script through
     // Proton's own launcher doesn't always start.
@@ -8548,7 +8576,7 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
     let pc = usage::pc_info(&st.dir);
     let os = pc.osver.trim().to_string();
     req.pc = sysneeds::YourPc { os, cpu: pc.cpu, gpu: pc.gpu, ram_gb: Some(pc.ram_gb).filter(|g| *g > 0) };
-    // The pills: what the file asks for that this PC can be checked for.
+    // The checks: what the file asks for that this PC can be checked for.
     let (os_version, glibc, vulkan_version) = (sysneeds::os_version(), sysneeds::glibc_version(), dllcheck::vulkan_here());
     let facts = sysneeds::PcFacts {
         os: assets::os_now(),
@@ -8557,8 +8585,9 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
         vulkan: manage::has_vulkan(),
         vulkan_version: vulkan_version.as_deref(),
         feature: &sysneeds::pc_has,
+        ram_gb: req.pc.ram_gb,
     };
-    sysneeds::check_pills(&mut req.pills, &facts);
+    sysneeds::mark_checks(&mut req.checks, &facts);
     Some(req)
 }
 
@@ -9727,9 +9756,9 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
             out.push(check("bad", "That's not a Windows program", "It looks like a Linux build. Reinstall the game to get its Windows build.", "reinstall"));
         }
     } else if matches!(ext.as_str(), "exe" | "cmd" | "bat") {
-        let twin = if ext == "exe" { None } else { linux_twin(&exe) };
-        if let Some(t) = twin {
-            out.push(check("ok", "Its Linux start script is used", t.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), ""));
+        let started = for_this_system(exe.clone());
+        if started != exe {
+            out.push(check("ok", "Its Linux start script is used", started.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), ""));
         } else if proton::runner().is_some() {
             out.push(check("info", "It's a Windows version, run through Proton", "If it won't start, a native Linux build (when there is one) usually runs better.", ""));
         } else {
@@ -9968,7 +9997,7 @@ fn picked_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, profile
     }
     let exe = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.is_file() && not_a_program(e).is_none())?;
     let p = profile_of(st, id, g)?;
-    (p.start.is_some() && !p.starts_program(&exe)).then_some((exe, p))
+    (p.start.is_some() && !p.starts_program(&exe) && !p.plays(&g.path, &exe)).then_some((exe, p))
 }
 
 /// The player's picked program, when Play starts it as it is. On a game Easy Setup can do, only
@@ -10016,7 +10045,7 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
     let no_files = BTreeMap::new();
     let paths = prof.map_or(&no_files, |p| &p.input_paths);
     // A Windows program under Proton is given its files as Windows paths, as start.args are.
-    let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+    let wine = proton::needed_for(exe);
     // {game} in its options is the player's copy, as in start.args.
     let copy = prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref()));
     let mut args = vec![];
@@ -10170,6 +10199,15 @@ fn unblock_game(st: State<'_, App>, id: String) -> Res<u32> {
     #[cfg(not(windows))]
     let _ = g;
     Ok(n)
+}
+
+/// What starts here for this program: for a Windows script (.cmd, .bat) on Linux, the build's own
+/// Linux start script beside it when it has one (a profile written for Windows names Launcher.cmd;
+/// the Linux build has launcher.sh). Anything else is itself.
+pub(crate) fn for_this_system(exe: PathBuf) -> PathBuf {
+    let script = exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("cmd") || x.eq_ignore_ascii_case("bat"));
+    let twin = if script && !cfg!(windows) { linux_twin(&exe) } else { None };
+    twin.unwrap_or(exe)
 }
 
 /// A Linux build's start script for a Windows one: the same name as .sh, or the usual names. Only
@@ -10825,9 +10863,7 @@ fn lacks_store_release(dir: &Path, repo: &str, data: &Value, age: u64) -> bool {
 async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: bool) -> Res<catalog::Fetched> {
     if !force {
         if let Some(f) = catalog::releases_on_disk(&st.dir, &repo) {
-            // A Forgejo project's list comes from its own server, which rests on its own.
-            let from = if catalog::is_forgejo(&repo) { catalog::releases_url(&repo) } else { format!("{}/api/gh.php", catalog::base()) };
-            if f.age >= 600 && !net::resting(&from, false) {
+            if f.age >= 600 && !net::resting(&catalog::releases_url(&repo), false) {
                 let (app, repo, data, age) = (app.clone(), repo.clone(), f.data.clone(), f.age);
                 tauri::async_runtime::spawn(async move { releases_in_background(&app, repo, data, age).await });
             }
@@ -11507,15 +11543,11 @@ fn version_key(s: &str) -> (u64, u64, u64, u64, u64, u64, u64, u64) {
     (a, b, c, d, 0, prerelease_stage(pre), nums.next().unwrap_or(0), nums.next().unwrap_or(0))
 }
 
-/// A game's releases that have a version for this PC, newest first: for going back to an older
-/// one (or forward again).
+/// A game's release that has a version for this PC: for finding its newest test build.
 #[derive(Serialize)]
 struct Version {
     tag: String,
-    name: String,
-    date: String,
     pre: bool,
-    newest: bool,
 }
 
 #[tauri::command]
@@ -11525,7 +11557,6 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
     let repo = str_of(&entry, "repo").to_string();
     let repo = if repo.is_empty() { st.lib.lock().unwrap().installed.get(&id).map(|g| g.repo.clone()).unwrap_or_default() } else { repo };
     let rels: Vec<Release> = serde_json::from_value(catalog::releases(&st.http, &st.dir, &repo, false).await?.data)?;
-    let newest = catalog::latest(&rels).map(|r| r.tag_name.clone()).unwrap_or_default();
     let os = os_for(&st, &entry, &id);
     Ok(rels
         .iter()
@@ -11533,10 +11564,7 @@ async fn versions(st: State<'_, App>, id: String) -> Res<Vec<Version>> {
         .take(15)
         .map(|r| Version {
             tag: r.tag_name.clone(),
-            name: r.name.clone().unwrap_or_default(),
-            date: r.published_at.clone().unwrap_or_default(),
             pre: r.prerelease,
-            newest: r.tag_name == newest,
         })
         .collect())
 }
@@ -11842,7 +11870,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
         let say = move |done: u64, total: u64| {
             let _ = app2.emit("mod-progress", json!({"id": key2, "done": done, "total": total}));
         };
-        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, gamebanana::DOWNLOAD_TIME).await {
+        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, install::WHOLE_TIME).await {
             Ok(r) => gamebanana::download(r, &file, &archive, &say).await,
             Err(e) => Err(e),
         };
@@ -12009,8 +12037,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
 
 /// One mod's zip from Thunderstore, from the address the plugin gave, checked against its sites.
 async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>> {
-    use futures_util::StreamExt;
-    let r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, std::time::Duration::from_secs(30 * 60)).await?;
+    let mut r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, install::WHOLE_TIME).await?;
     if !r.status().is_success() {
         return Err(Error::Msg(format!("Thunderstore answered {} for {}", r.status().as_u16(), p.name)));
     }
@@ -12021,9 +12048,7 @@ async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>
         return Err(too_big());
     }
     let mut out = Vec::new();
-    let mut body = r.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk?;
+    while let Some(chunk) = install::next_piece(&mut r).await? {
         if (out.len() + chunk.len()) as u64 > mods::MAX_ZIP {
             return Err(too_big());
         }
@@ -12246,6 +12271,7 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
         form.push(("name[]".into(), "launcher-trail.txt".into()));
         form.push(("text[]".into(), t));
     }
+    hide_name_in_files(&mut form);
     let url = format!("{}/api/logs.php", catalog::base());
     let r = net::send(st.http.post(&url).form(&form).timeout(net::TRANSFER), &url, true).await?;
     let code = r.status().as_u16();
@@ -12446,7 +12472,15 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
             }
         }
     }
+    hide_name_in_files(&mut form);
     Ok(form)
+}
+
+/// The files of a report without the player's name. What they typed themselves stays.
+fn hide_name_in_files(form: &mut [(String, String)]) {
+    for (_, text) in form.iter_mut().filter(|(field, _)| field == "text[]") {
+        *text = no_name::hide(text);
+    }
 }
 
 /// The game a report is about: its id and name as the player sees them, and its install, which is
@@ -12784,8 +12818,6 @@ fn state_of(st: &App) -> Value {
         "libraryUnread": l.unread_notice(&st.dir),
         // library.json can't be saved right now: for a window opened since the library-unsaved event.
         "librarySave": unsaved,
-        // Hidden in a crash report before it goes on GitHub.
-        "home": usage::home_for_reports(),
     })
 }
 
@@ -14827,7 +14859,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, no_name::hide_name, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
@@ -20745,6 +20777,23 @@ mod tests {
         assert!(content.contains("generated"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod report_files_tests {
+    #[test]
+    fn a_report_hides_the_name_in_its_files_and_keeps_the_players_words() {
+        let typed = "My save is in /home/someone/saves";
+        let mut form = vec![
+            ("message".to_string(), typed.to_string()),
+            ("name[]".to_string(), "game.log".to_string()),
+            ("text[]".to_string(), "loading /home/someone/Games/a.bin".to_string()),
+        ];
+        super::hide_name_in_files(&mut form);
+        assert_eq!(form[0].1, typed);
+        assert_eq!(form[1].1, "game.log");
+        assert_eq!(form[2].1, "loading ~/Games/a.bin");
     }
 }
 

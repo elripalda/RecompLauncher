@@ -363,6 +363,8 @@ const foundOnly = (id) => (((S.settings && S.settings.ui) || {}).found_saved || 
 // player put it there (Add to Library, Save, their account or its setup). One a scan found leaves
 // with its files (keepOut). What Uninstall says it does comes from here, so it can't drift.
 const staysInLibrary = (id) => isSaved(id) && !!byId(id) && !foundOnly(id);
+// An app the player added from their own phone: it only leaves the Library, and Android asks nothing.
+const ownApp = (id) => String(id).startsWith('android:');
 const PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 async function addToLibrary(id) {
   // Added by the player: it stays, whatever a scan finds later.
@@ -2209,10 +2211,12 @@ function graphicsName(api, version) {
   const repeats = new RegExp(`^${number}([._]0)*$`).test(version);
   return repeats ? name : `${name} (${version})`;
 }
-// A pill's words (sysneeds::Pill): the system and its version, the graphics API, or the processor
-// feature ("AVX2").
-function pillName(p) {
+// What a check is for, in words (sysneeds::Check): the system and its version, the graphics API,
+// the processor feature ("AVX2") or the memory ("8 GB").
+function checkName(p) {
   if (p.row === 'cpu') return String(p.what).toUpperCase();
+  // The number and its unit stay on one line.
+  if (p.row === 'ram') return tf('{n} GB', { n: p.version }).replace(' ', '\u00a0');
   if (p.row === 'gpu') return graphicsName(p.what, p.version);
   if (p.what === 'windows') return windowsName(p.version);
   return `${p.what === 'macos' ? 'macOS' : p.what} ${p.version}`;
@@ -2290,70 +2294,99 @@ function sysRoomOf(id, redraw) {
 // their names), and a column for each level it gives, plus the player's system, processor,
 // graphics card, memory and free space when the launcher knows them. A cell the developer left
 // empty gets a dash (sysReqGrid); a Your PC cell the launcher can't fill stays empty.
-// The core's pills (what the build asks for that can be checked: its system's version, graphics
-// API, processor features) go in their row under their level, and again under Your PC with the
-// core's mark for this PC. A pill gives its row and column even with no text.
+// The core's checks (what the build asks for that can be checked: its system's version, graphics
+// API, processor features, a plain amount of memory) go in their row under their level, and again
+// under Your PC with the core's answer for this PC. A check gives its row and column even with no
+// text.
 function sysReqTable(r, room) {
-  const pills = r.pills || [];
+  const checks = r.checks || [];
   const sys = r.systems.find((s) => s.os === r.yours) || { minimum: [], recommended: [] };
   const lines = sys.minimum.concat(sys.recommended);
-  if (!lines.length && !pills.length) return null;
+  if (!lines.length && !checks.length) return null;
   const rank = (k) => (SYSREQ_ORDER.includes(k) ? SYSREQ_ORDER.indexOf(k) : SYSREQ_ORDER.length);
-  const keys = [...new Set(lines.map((l) => l.key).concat(pills.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
+  const keys = [...new Set(lines.map((l) => l.key).concat(checks.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
   const pc = r.pc || {};
   const ram = pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '';
   const yours = { os: pc.os || '', cpu: pc.cpu || '', gpu: pc.gpu || '', ram, storage: sysRoomText(room) };
   const textOf = (list, k) => (list.find((l) => l.key === k) || {}).text || '';
-  const pillsAt = (level) => (k) => pills.filter((p) => p.row === k && p.level === level);
+  const checksAt = (level) => (k) => checks.filter((p) => p.row === k && p.level === level);
   // Under Your PC, each need once, though both levels may ask for it.
-  const yourPills = (k) => pills.filter((p, i) => p.row === k && pills.findIndex((q) => q.what === p.what && q.version === p.version) === i);
+  const yourChecks = (k) => checks.filter((p, i) => p.row === k && checks.findIndex((q) => q.what === p.what && q.version === p.version) === i);
   const cols = [
-    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), pills: pillsAt('minimum'), on: sys.minimum.length > 0 || pills.some((p) => p.level === 'minimum') },
-    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), pills: pillsAt('recommended'), on: sys.recommended.length > 0 || pills.some((p) => p.level === 'recommended') },
-    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), pills: yourPills, on: Object.values(yours).some(Boolean) || pills.length > 0, you: true },
+    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), checks: checksAt('minimum'), on: sys.minimum.length > 0 || checks.some((p) => p.level === 'minimum') },
+    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), checks: checksAt('recommended'), on: sys.recommended.length > 0 || checks.some((p) => p.level === 'recommended') },
+    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), checks: yourChecks, on: Object.values(yours).some(Boolean) || checks.length > 0, you: true },
   ].filter((c) => c.on);
   const rows = keys.map((k) => ({
     label: Object.prototype.hasOwnProperty.call(SYSREQ_LABELS, k) ? t(SYSREQ_LABELS[k]) : k,
     cells: cols.map((c) => c.cell(k)),
-    pills: cols.map((c) => c.pills(k)),
+    checks: cols.map((c) => c.checks(k)),
   }));
   return { sys, cols, rows };
 }
-// One pill: its words, and under Your PC its mark (a tick when this PC has it, a cross when it
-// doesn't, none in grey when the launcher can't tell). The mark carries its words for a screen
-// reader.
-const PILL_TICK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
-const PILL_CROSS = '<path d="M7 7l10 10M17 7 7 17"/>';
-function pillHtml(p, you) {
-  const name = esc(pillName(p));
-  if (!you) return `<span class="sr-pill" dir="auto">${name}</span>`;
-  if (p.have === null || p.have === undefined) return `<span class="sr-pill unk" dir="auto" title="${esc(t('Not sure'))}">${name}</span>`;
-  const word = esc(p.have ? t('Yes') : t('Missing'));
-  const mark = `<svg class="sr-pm" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${word}">${p.have ? PILL_TICK : PILL_CROSS}</svg>`;
-  return `<span class="sr-pill ${p.have ? 'ok' : 'no'}" dir="auto" title="${word}">${mark}${name}</span>`;
+// What the core's answers come to, worst first: below the minimum, only below the recommended, not
+// known, or met. The marks differ in shape as well as colour.
+const CHECK_STATES = ['bad', 'warn', 'unk', 'ok'];
+const CHECK_MARKS = {
+  bad: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  warn: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 16.8h.01"/>',
+  unk: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/>',
+  ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+};
+const CHECK_LINES = { bad: N_('Needs {need}'), warn: N_('{need} is recommended'), unk: N_('Can\'t check {need}'), ok: N_('Meets {need}') };
+function checkState(p) {
+  if (p.have === true) return 'ok';
+  if (p.have !== false) return 'unk';
+  return p.level === 'recommended' ? 'warn' : 'bad';
+}
+// The small line for a row's checks in one state ("Meets Vulkan 1.3"). Of two amounts of memory only
+// the larger is said: a PC that meets 16 GB meets 8 GB too.
+function checkLine(state, checks) {
+  const here = checks.filter((p) => checkState(p) === state);
+  const lessRam = (p) => p.row === 'ram' && here.some((q) => Number(q.version) > Number(p.version));
+  const need = here.filter((p) => !lessRam(p)).map(checkName).join(', ');
+  return `<small class="sr-n ${state}">${esc(tf(CHECK_LINES[state], { need }))}</small>`;
+}
+// What the game asks for: the developer's words, and under them what the launcher checks. Checked
+// memory is those same words, so it isn't said twice.
+function asksCell(text, checks) {
+  const need = esc(checks.filter((p) => p.row !== 'ram').map(checkName).join(', '));
+  if (!text) return `<span>${need}</span>`;
+  return `<span>${esc(text)}</span>${need ? `<small class="sr-n">${need}</small>` : ''}`;
+}
+// Your PC: its own value with the worst answer's mark in front, and a line for each kind of answer
+// that says what was checked. A row with nothing to check keeps the mark's place empty, so the
+// values line up. The mark has no words of its own for a screen reader: the lines say it.
+function yoursCell(text, checks) {
+  const states = CHECK_STATES.filter((s) => checks.some((p) => checkState(p) === s));
+  const mark = states.length ? `<svg class="${states[0]}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_MARKS[states[0]]}</svg>` : '';
+  const value = text ? `<span><bdi>${esc(text)}</bdi></span>` : '';
+  // Memory's two levels are one question, so only the worst answer is said.
+  const said = checks.every((p) => p.row === 'ram') ? states.slice(0, 1) : states;
+  const lines = said.map((s) => checkLine(s, checks)).join('');
+  return `<i class="sr-m">${mark}</i><div class="sr-t">${value}${lines}</div>`;
 }
 // The table as a grid, its columns sized to the levels given. A long value is cut after a few lines
 // (the whole text is its tooltip), so one cell can't make its row far taller than the rest. The
 // last row's cells are marked so the Your PC column's tint can round off at its foot. Where the
-// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum". Pills go
-// under a cell's text.
+// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum".
 function sysReqGrid(tb, cls) {
   if (!tb) return '';
-  const youCls = (c) => (c.you ? ' you' : '');
-  const head = tb.cols.map((c) => `<span class="sr-h${youCls(c)}">${esc(c.label)}</span>`).join('');
-  const notStated = (end) => `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
-  const cell = (v, c, end, pills) => {
-    if (!v && !pills.length && !c.you) return notStated(end);
-    const text = v || !pills.length ? `<span>${esc(v)}</span>` : '';
-    const pillRow = pills.length ? `<span class="sr-pills">${pills.map((p) => pillHtml(p, c.you)).join('')}</span>` : '';
-    return `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}>${text}${pillRow}</span>`;
+  const head = tb.cols.map((c) => `<span class="sr-h${c.you ? ' you' : ''}">${esc(c.label)}</span>`).join('');
+  const cell = (v, c, end, checks) => {
+    const tip = v ? ` title="${esc(v)}"` : '';
+    if (c.you) return `<div class="sr-v you${end}"${tip}>${yoursCell(v, checks)}</div>`;
+    if (!v && !checks.length) return `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
+    return `<span class="sr-v${end}" dir="auto"${tip}>${asksCell(v, checks)}</span>`;
   };
   const body = tb.rows.map((row, ri) => {
     const end = ri === tb.rows.length - 1 ? ' end' : '';
-    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.pills[i] || [])).join('');
+    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.checks[i] || [])).join('');
     return `<span class="sr-k${end}" dir="auto">${esc(row.label)}</span>${cells}`;
   }).join('');
-  return `<div class="sr-grid ${cls}" style="--sr-cols:${tb.cols.length}"><span class="sr-c"></span>${head}${body}</div>`;
+  const asked = tb.cols.filter((c) => !c.you).length;
+  const size = asked < tb.cols.length ? 'with-you ' : '';
+  return `<div class="sr-grid ${size}${cls}" style="--sr-cols:${asked}"><span class="sr-c"></span>${head}${body}</div>`;
 }
 // One row of Ready to Play: its name and state, and its button while it's missing.
 const checkRow = (r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`;
@@ -3705,10 +3738,12 @@ function goneReview(id, mine) {
 function keepGoneOut(id, rep) {
   const g = reviewGone(id);
   if (!g || !rep || !Array.isArray(rep.items)) return rep;
-  const items = rep.items.filter((x) => !sameReview(x, g.r));
-  // A fresh list without it: the website caught up, nothing left to hide.
-  if (items.length === rep.items.length && !rep.offline) { delete S.reviewGone[id]; return rep; }
-  return Object.assign({}, rep, { items, counts: lessOne(rep.counts, g.at.list || rep.counts, g.r.verdict) });
+  const without = (list) => list.filter((x) => !sameReview(x, g.r));
+  const had = rep.own || [], items = without(rep.items), own = without(had);
+  // Fresh lists without it: the website caught up, nothing left to hide.
+  const caughtUp = items.length === rep.items.length && own.length === had.length;
+  if (caughtUp && !rep.offline) { delete S.reviewGone[id]; return rep; }
+  return Object.assign({}, rep, { items, own, counts: lessOne(rep.counts, g.at.list || rep.counts, g.r.verdict) });
 }
 function keepGoneCounts() {
   for (const id of Object.keys(S.reviewGone || {})) {
@@ -3827,12 +3862,25 @@ function devReplies(x) {
 const myReviewOf = (id) => ((S.myReports && S.myReports.list) || []).find((x) => x.app === id) || null;
 window.myReviewOf = myReviewOf;
 // Where a review was played: the system's own name (not translated) and its icon.
-const REP_SYS = { windows: 'Windows', linux: 'Linux', macos: 'Mac', deck: 'Steam Deck' };
+const REP_SYS = { windows: 'Windows', linux: 'Linux', macos: 'Mac', deck: 'Steam Deck', android: 'Android' };
 function repSys(x) {
   const k = String(x.sys || '');
   if (!REP_SYS[k]) return '';
   const icon = k === 'deck' ? DECK_ICON(13) : osIcon(k);
   return `<span class="rep-sys">${icon}${esc(REP_SYS[k])}</span>`;
+}
+// Which reviews a game's page lists, on the desktop and the phone alike: those from the player's own
+// system (the core's pick, rep.own) until they ask for every system's. With none from it every review
+// shows, and `note` says so: an empty list would look as if nobody reviewed the game. `pick` is whether
+// there are two lists to switch between, `ownOnly` whether other systems' reviews are left out now, and
+// `empty` what to say when narrowing the own ones leaves nothing.
+function reviewsFor(rep, everyone) {
+  const items = rep.items || [], own = rep.own || [];
+  const pick = own.length > 0 && !!rep.mixed, mine = own.length > 0 && !everyone;
+  const note = items.length && !own.length ? t('No reviews from your OS yet. These are from others.') : '';
+  const ownOnly = pick && mine;
+  const empty = ownOnly ? t('No reviews from your OS here. Every OS shows the rest.') : '';
+  return { list: mine ? own : items, pick, ownOnly, note, empty };
 }
 // A note longer than this folds to a few lines until Show More opens it.
 const REP_LONG = 280;
@@ -3914,21 +3962,23 @@ function runsCard(a) {
   const mine = myReviewOf(a.id);
   const say = inst ? `<button type="button" class="btn main" data-act="run-say" data-id="${esc(a.id)}">${esc(mine ? t('Edit Your Review') : t('Write a Review'))}</button>` : '';
   // More than the card shows: every one in All Reviews, in the launcher. Otherwise the site's page.
-  const items = rep.items || [];
-  const rest = items.length > 3
+  const items = rep.items || [], from = reviewsFor(rep);
+  const shown = from.list.slice(0, 3);
+  const rest = items.length > shown.length
     ? `<button type="button" class="btn" data-act="rep-all" data-id="${esc(a.id)}">${esc(tf('All {n} reviews', { n: all.n }))}</button>`
     : `<button type="button" class="btn" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
   const acts = `<div class="acts${say ? ' grid2' : ''}">${say}${rest}</div>`;
   if (!all.n) return `<div class="card runs">${head(rep.error ? t('Can\'t be reached right now') : t('No reviews yet'))}${myReviewBlock(a.id)}<p class="runs-empty">${esc(inst ? t('Be the first: after you play, say how it ran on your PC.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.'))}</p>${say ? `<div class="acts">${say}</div>` : ''}</div>`;
-  // The first three: those from PCs like this one, then the newest. The rest, and narrowing them
-  // down, are in All Reviews.
-  const first = items.slice(0, 3).map(repItem).join('');
+  // The first three from the player's own system: those from PCs like this one, then the newest. The
+  // rest, and narrowing them down, are in All Reviews.
+  const note = from.note ? `<p class="muted rep-none">${esc(from.note)}</p>` : '';
+  const first = shown.map(repItem).join('');
   return `<div class="card runs">${head(tn(all.n, '1 review', '{n} reviews'))}
-    ${runsLine(a.id)}${myReviewBlock(a.id)}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
+    ${runsLine(a.id)}${myReviewBlock(a.id)}${note}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
 }
 // All Reviews: every review the launcher gets for a project (the site sends the newest 60), in a
-// window over its page, with the rows and This Version to narrow them (the player's own review
-// stays on the card). Those from PCs like this one come first, as on the card.
+// window over its page, with the rows, This Version and Your OS to narrow them (the player's own
+// review stays on the card). Those from PCs like this one come first, as on the card.
 // When the project has more, the rest are on its page on recomplauncher.com.
 function reviewsModal(id, verdict) {
   const rep = S.reports[id];
@@ -3942,29 +3992,40 @@ function reviewsModal(id, verdict) {
   // The release out now: the score's, else the one the reviews name, so This Version works without a score.
   const cur = () => { const s = sc(); return s && s.cur ? s.cur.version : (rep.latest && rep.latest.version) || ''; };
   // It opens on the reviews the game page's score is from: the release out now's, once it has enough.
-  let pickV = verdict || '', only = !!(sc() && sc().version);
+  let pickV = verdict || '', only = !!(sc() && sc().version), everyone = false;
+  const from = () => reviewsFor(rep, everyone);
+  const onCur = (x) => verNorm(x.version) === verNorm(cur());
+  // The player's system matters more than the version: with none from it on this one, all versions.
+  if (from().pick && !from().list.some(onCur)) only = false;
   const list = () => {
-    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(cur())) && (!pickV || x.verdict === pickV));
-    if (shown.length) return shown.map(repItem).join('');
-    return `<p class="muted rep-none">${esc(only ? t('No reviews for this version yet.') : t('No reviews yet'))}</p>`;
+    const f = from(), note = f.note ? `<p class="muted rep-none">${esc(f.note)}</p>` : '';
+    const shown = f.list.filter((x) => (!only || onCur(x)) && (!pickV || x.verdict === pickV));
+    if (shown.length) return note + shown.map(repItem).join('');
+    return `<p class="muted rep-none">${esc(f.empty || (only ? t('No reviews for this version yet.') : t('No reviews yet')))}</p>`;
   };
+  // Each has its own id, so a controller's focus comes back to the same one after a redraw (padSig).
+  const sysChip = (all, label) => `<button type="button" class="chip${everyone === all ? ' on' : ''}" id="rva-sys-${all ? 'all' : 'own'}" data-x="sys" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
+  const sysChips = () => (from().pick ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}">${sysChip(false, t('Your OS'))}${sysChip(true, t('Every OS'))}</div>` : '');
   const chips = () => (cur() ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
   const site = SITE + '/game/' + encodeURIComponent(id);
-  const restNote = all.n > items.length ? `<p class="rva-rest">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
+  // Not on the player's own system's reviews: more of the rest are under Every OS, not only on the site.
+  const restNote = all.n > items.length ? `<p class="rva-rest"${from().ownOnly ? ' hidden' : ''}>${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
-    <div class="rva-top">${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}</div></div>
+    <div class="rva-top">${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}${sysChips()}</div></div>
     <div class="rva-list reps">${list()}</div>
     <div class="rva-foot">${restNote}<button type="button" class="btn" data-url="${esc(site)}">${esc(t('On recomplauncher.com'))}</button></div>`;
   const s = modal(html, (x) => {
     if (x.dataset.x === 'v') pickV = pickV === x.dataset.v ? '' : x.dataset.v;
     else if (x.dataset.x === 'only') only = !!x.dataset.on;
+    else if (x.dataset.x === 'sys') everyone = !!x.dataset.on;
     else return;
     redraw();
     $('.rva-list', s).scrollTop = 0;
   }, t('Reviews'));
   const redraw = () => {
-    $('.rva-top', s).innerHTML = `${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}</div>`;
+    $('.rva-top', s).innerHTML = `${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}${sysChips()}</div>`;
     $('.rva-list', s).innerHTML = list();
+    if (restNote) $('.rva-rest', s).hidden = from().ownOnly;
   };
   // loadCounts redraws it when the scores come in while it's open.
   s.rvaRedraw = redraw;
@@ -4222,37 +4283,72 @@ function askUpdInfo(id) {
   S.updInfo = S.updInfo || {};
   const asked = S.updInfo;
   asked[id] = null;
-  invoke('update_info', { id }).then((v) => {
+  return invoke('update_info', { id }).then((v) => {
     if (asked !== S.updInfo) return;
     asked[id] = v;
     if (S.view === 'game' && S.arg === id && S.tab === 'updates') showTab('updates');
   }).catch(() => { asked[id] = false; });
 }
-// What each release in the Updates tab offers, by the same rule as the Library's badge and
-// Settings > Check (update_info): the update on offer, releases the store is still checking,
-// and releases with no build for this system. Any other release says which way it goes from the
-// installed one: the list is newest first, so a release above it is an update, below a downgrade.
-function relState(id, inst, list, x) {
-  if (!inst) return '';
-  if (inst.tag === x.tag_name) return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+// What a release offers a game that's installed, in the desktop's Updates tab and Big Picture's Older
+// Releases, by the same rule as the Library's badge and Settings > Check (update_info): the update on
+// offer, releases the store is still checking, and releases with no build for this system. Any other
+// release says which way it goes from the installed one: the list is newest first, so a release above
+// it is an update, below a downgrade.
+// `why`: what's special about it. `label`: what installing it is called, none when it can't be.
+function relOffer(id, inst, list, x) {
+  if (inst.tag === x.tag_name) return { why: 'have' };
   const info = (S.updInfo || {})[id];
   if (info === undefined) askUpdInfo(id);
-  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return `<span class="pre">${esc(t('No build for your system'))}</span>`;
-  const pill = scanPill(nextFile(id, x.tag_name));
-  if (S.jobs[id] || S.running.has(id)) return pill;
-  const btn = (label, main) => `${pill}<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
-  // The update the page's own Update button installs: the tab takes the player to that button, so
-  // an update always starts one way (asked about a crashing release, waiting for another build).
-  const pageUpdate = info && info.offered === x.tag_name && (S.updates || {})[id] === x.tag_name;
-  if (pageUpdate) return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
-  if (info && info.offered === x.tag_name) return btn(t('Update'), true);
-  const ci = info && info.checked ? list.findIndex((y) => y.tag_name.replace(/^v/i, '').toLowerCase() === info.checked.replace(/^v/i, '').toLowerCase()) : -1;
+  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return { why: 'nobuild' };
+  if (relBusy(id)) return { why: 'busy' };
+  // The update the page's own Update button installs.
+  if (info && info.offered === x.tag_name) return { why: (S.updates || {})[parentId(id)] === x.tag_name ? 'update' : '', label: t('Update'), main: true };
+  const ci = info && info.checked ? list.findIndex((y) => relKey(y.tag_name) === relKey(info.checked)) : -1;
   const li = list.indexOf(x);
-  if (ci > 0 && li < ci) return `<span class="pre">${esc(t('Still being checked'))}</span>${btn(t('Install Anyway'))}`;
+  if (ci > 0 && li < ci) return { why: 'checking', label: t('Install Anyway') };
   const ii = list.findIndex((y) => relKey(y.tag_name) === relKey(inst.tag));
   // The installed version isn't in the list (a local build, or a release since taken down).
-  if (ii < 0) return btn(t('Install this one'));
-  return btn(li < ii ? t('Update') : t('Downgrade'));
+  if (ii < 0) return { why: '', label: t('Install this one') };
+  return { why: '', label: li < ii ? t('Update') : t('Downgrade') };
+}
+// No other release goes in while one downloads or the game runs.
+const relBusy = (id) => !!S.jobs[parentId(id)] || S.running.has(parentId(id));
+// The offer in the Updates tab: the tab takes the player to the page's own Update button, so an
+// update always starts one way (asked about a crashing release, waiting for another build).
+function relState(id, inst, list, x) {
+  if (!inst) return '';
+  const o = relOffer(id, inst, list, x);
+  if (o.why === 'have') return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+  if (o.why === 'nobuild') return `<span class="pre">${esc(t('No build for your system'))}</span>`;
+  const pill = scanPill(nextFile(id, x.tag_name));
+  if (!o.label) return pill;
+  if (o.why === 'update') return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(o.label)}</button>`;
+  const checking = o.why === 'checking' ? `<span class="pre">${esc(t('Still being checked'))}</span>` : '';
+  return `${checking}${pill}<button type="button" class="btn sm${o.main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(o.label)}</button>`;
+}
+// Android puts an older version of an app on only after the newer one is uninstalled: asked, and
+// uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` (the
+// store's release without one, as leaving a beta asks for) isn't older than the version installed.
+async function clearNewerApk(id, tag) {
+  const g = S.library[id];
+  const to = tag || storeTag(byId(id), g);
+  if (S.os !== 'android' || !g || !g.tag || !to) return true;
+  const repo = (byId(id) || g).repo;
+  await relsFor(repo).wait;
+  const at = (v) => relsFor(repo).list.findIndex((x) => relKey(x.tag_name) === relKey(v));
+  if (at(g.tag) < 0 || at(to) <= at(g.tag)) return true;
+  const title = tf('Go back to {v}?', { v: to });
+  const why = esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'));
+  const v = await ask(title, `<p>${why}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Uninstall, then install'), icon: 'down', v: 'go' }], false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${why}</p>`);
+  if (v !== 'go') return false;
+  const waits = autoUpSkipped().has(id);
+  // Android's own uninstall question comes first.
+  try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { fail(e); return false; }
+  await refreshState();
+  // The game stays, so its own switch for updates stays off too: turned on by the uninstall, the
+  // next check would put the newer version back.
+  if (waits) await saveUi({ auto_update_skip: [...autoUpSkipped().add(id)] }, true);
+  return true;
 }
 // The release the game page's Latest version names (the store's version), so the pill and that
 // line agree; when no tag matches it, the newest release that isn't a pre-release, as GitHub does.
@@ -4866,6 +4962,17 @@ async function ssAct(b) {
   suDraw();
   try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { setupFailed(SU, e); suDraw(); } }
 }
+const CANCEL_LOSES = N_('Everything done so far is lost.');
+// Every way to stop a setup asks this first. `text` when the window has more to say about it.
+async function sureToCancelSetup(id, text = t(CANCEL_LOSES)) {
+  const a = byId(id) || { name: (S.library[id] || {}).name || id };
+  const buttons = [{ label: t('No'), v: 'no', focus: true }, { label: t('Yes'), v: 'yes', bad: true }];
+  return (await ask(tf('Cancel setup for {name}?', { name: a.name }), `<p>${esc(text)}</p>`, buttons)) === 'yes';
+}
+// It ended, also while the window still shows the step before for a moment (suPump, tsPump).
+function setupOver(w) {
+  return w.step === 'done' || w.q.some((ev) => ev.step === 'done' || ev.step === 'error');
+}
 async function closeSetup(quiet) {
   if (!SU.el) { suDrive.stop(); suTickStop(); return; }
   // The X while it runs (Easy Setup's or the update window's): only a question, cancel it or not.
@@ -4873,16 +4980,9 @@ async function closeSetup(quiet) {
   if (SU.stage === 'run' && SU.id && !quiet) {
     const id = SU.id;
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    const pick = await ask(
-      tf('Cancel setup for {name}?', { name: a.name }),
-      `<p>${esc(t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'))}</p>`,
-      [
-        { label: t('No'), v: 'no', focus: true },
-        { label: t('Yes'), v: 'yes', bad: true }
-      ]
-    );
+    const sure = await sureToCancelSetup(id, t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'));
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
-    if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
+    if (!sure || !SU.el || SU.id !== id || SU.stage !== 'run' || setupOver(SU)) return;
     suDrive.stop(); suTickStop();
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
@@ -6973,6 +7073,36 @@ function latestPerGame(hist) {
     return true;
   });
 }
+// The downloads Recent lists. Clear History only hides what was listed then.
+function recentDownloads() {
+  const cleared = (S.settings.ui || {}).dl_cleared || 0;
+  return (S.dlHist || []).filter((h) => (h.when || 0) > cleared);
+}
+// The downloads that ended with an error and weren't started again since.
+const failedDownloads = () => S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+// Try Again on one of them starts the same download: the folder, the version and the build the player
+// picked. An update is asked for as usual: a newer one may be on offer by now.
+async function downloadAgain(id) {
+  const failed = failedDownloads().find((r) => r.id === id) || {};
+  const picked = (S.dlArgs || {})[id] && !failed.update;
+  if (!picked) return S.library[id] && S.updates[id] ? updateGame(id) : startInstall(id);
+  if (S.running.has(id)) return toast(t('Close the game first.'), true);
+  return resumeDl(id);
+}
+// Skip This Version: the update that failed isn't offered again, the next one is. Only while that
+// one is on offer: a failed older version the player picked says nothing about the update.
+const canSkipUpdate = (id) => !!(S.library[id] && S.updates[id]) && failedDownloads().some((r) => r.id === id && r.update === S.updates[id]);
+// tag: the version the player saw as they chose to skip it. Another can be on offer by now.
+async function skipUpdate(id, tag) {
+  const saved = await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
+  if (!saved) return;
+  if (S.updates[id] === tag) delete S.updates[id];
+  S.recent = S.recent.filter((r) => r.id !== id);
+  toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
+  renderSide();
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+}
 // The day a download finished, for Recent's day headers: today, yesterday, else the date.
 // Calendar days, so last night at 23:50 is yesterday, not today.
 function dayOf(ts) {
@@ -7027,8 +7157,7 @@ function checkAllBtn() {
 // launcher's own update isn't here: it has its pill in the title bar.
 function pageDownloads() {
   if (!S.dlHist) loadDlHist();
-  const hist = S.dlHist || [];
-  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = failedDownloads();
   const ups = readyUpdates();
   const appOf = (id) => { const pj = S.jobs[id] && S.jobs[id].plug ? S.jobs[id] : null; return pj ? { id, name: pj.name, plug: pj } : byId(id) || { id, name: S.library[id]?.name || id }; };
   // A row's picture: the game's wide art when it has some (like Steam's), else its cover.
@@ -7069,17 +7198,12 @@ function pageDownloads() {
   const upRows = ups.map((id) => { const a = appOf(id);
     // The pill is the new version's check, so the player sees it before they download it.
     return `<div class="dl-row link" data-act="open" data-id="${esc(id)}">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to')}</span>${pillOf(id, S.updates[id])}</span></div><button type="button" class="btn main sm" data-act="install" data-id="${esc(id)}">${DOWN}${esc(t('Update'))}</button></div>`; }).join('');
-  // Try again starts the same download again: the folder, the version and the build the player
-  // picked. An update is asked for as usual: a newer one may be on offer by now.
-  const againAct = (r) => ((S.dlArgs || {})[r.id] && !r.update ? 'dl-again' : 'install');
   const failRows = fails.map((r) => { const a = appOf(r.id);
-    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${S.updates[r.id] && S.library[r.id] ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="${againAct(r)}" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
+    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${canSkipUpdate(r.id) ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}" data-tag="${esc(r.update)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="dl-again" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
   // Recent: each game once, with its newest install or update, under the day it happened. Its
-  // older downloads aren't listed (its Updates tab has every release). Clearing only hides
-  // what's listed.
+  // older downloads aren't listed (its Updates tab has every release).
   const ui = S.settings.ui || {};
-  const kept = hist.filter((h) => (h.when || 0) > (ui.dl_cleared || 0));
-  const shown = latestPerGame(kept).slice(0, 40);
+  const shown = latestPerGame(recentDownloads()).slice(0, 40);
   const builtAfter = ui.built_after || {};
   const builtPill = (h) => (h.update && builtAfter[h.id] === h.tag ? `<span class="scan-pill built" title="${esc(t(BUILT_TIP))}">${BUILT_I}${esc(t('Built'))}</span>` : '');
   const recentRow = (h) => {
@@ -8253,8 +8377,6 @@ async function refreshState() {
   document.body.classList.toggle('mac', S.os === 'macos');
   document.body.classList.toggle('cpu-draw', !!st.cpuDraw);
   S.running = new Set(st.running || []);
-  // This PC's home folders, for taking them out of crash reports. Not S.home: that's Home's layout.
-  S.homeDirs = st.home || {};
   document.body.classList.toggle('playing', S.running.size > 0);
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
@@ -8739,6 +8861,7 @@ function startAtLoginNote() {
   return t('RecompLauncher starts when you sign in and waits by the clock. It also shows in your system\'s startup apps.');
 }
 
+// Says whether they were written: a failed write is told to the player here, and never thrown.
 function saveSettings(patch, quiet) {
   const gameNamesWas = !!(S.settings.ui || {}).game_names;
   S.settings = Object.assign({}, S.settings, patch);
@@ -8747,8 +8870,14 @@ function saveSettings(patch, quiet) {
   // view the player picked by hand (byGame).
   if (!!(S.settings.ui || {}).game_names !== gameNamesWas) S.discBy = null;
   setClock((S.settings.ui || {}).clock);
-  settingsSaving = settingsSaving.then(() => (S.settingsMissing ? null : invoke('save_settings', { settings: S.settings }))).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
-  return settingsSaving;
+  let saved = false;
+  const write = async () => {
+    if (S.settingsMissing) return;
+    await invoke('save_settings', { settings: S.settings });
+    saved = true;
+  };
+  settingsSaving = settingsSaving.then(write).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
+  return settingsSaving.then(() => saved);
 }
 
 // ---------- picking a file or folder: the launcher's own browser ----------
@@ -8784,10 +8913,8 @@ const fbIcon = (k, size = 20) => `<svg width="${size}" height="${size}" viewBox=
 // The files a picker wants: by extension, or anything when it says '*'.
 // Archives show in every picker, to be extracted on the spot.
 const FB_ARCHIVE = /\.(zip|7z|rar)$/i;
-function fbAccepts(opts, e) {
-  if (!e.dir && FB_ARCHIVE.test(e.name)) return true;
-  return fbTakes(opts, e);
-}
+const fbArchive = (e) => !e.dir && FB_ARCHIVE.test(e.name);
+const fbAccepts = (opts, e) => fbArchive(e) || fbTakes(opts, e);
 // What can be picked (an archive only when the picker asks for one).
 function fbTakes(opts, e) {
   if (e.dir) return true;
@@ -8999,7 +9126,7 @@ function fbActivate() {
   const e = fbRows()[FB.sel];
   if (!e) return;
   if (e.dir && !fbProgramBundle(FB.opts, e)) return fbGo(e.path);
-  if (!fbTakes(FB.opts, e) && FB_ARCHIVE.test(e.name)) return fbExtract();
+  if (!fbTakes(FB.opts, e) && fbArchive(e)) return fbExtract();
   fbPick();
 }
 // The file that's selected, or for a folder picker the selected folder (or the one that's open).
@@ -9022,7 +9149,7 @@ function fbFoot() {
   $('.fb-pick', foot).disabled = !p;
   const sel = fbRows()[FB.sel];
   const x = $('.fb-x', foot);
-  if (x) { x.hidden = !(sel && !sel.dir && /\.(zip|7z|rar)$/i.test(sel.name)); x.disabled = !!FB.extracting; }
+  if (x) { x.hidden = !(sel && fbArchive(sel)); x.disabled = !!FB.extracting; }
 }
 // Pinned folders, at the top of the side: kept with the launcher's settings.
 const fbPins = () => ((S.settings.ui || {}).fb_pins || []).filter((p) => typeof p === 'string');
@@ -9573,6 +9700,11 @@ async function keepsSaves(id) {
 const madeForPlugin = (g) => !!(g && g.added_by && g.added_by.folder);
 const folderPicks = (g) => (madeForPlugin(g) ? invoke('plugin_game_folder', { id: g.id }).catch(() => null) : null);
 const picksGoToo = (picks) => (picks && picks.length ? tf('If you delete its folder, these files of yours go too: {files}', { files: picks.join(', ') }) : '');
+// A recomp with several games: they all go with it.
+function gamesGoToo(id) {
+  const games = hasGames(id) ? gamesOf(id, null) : [];
+  return games.length ? tf('Its {n} games are uninstalled with it: {games}.', { n: games.length, games: games.map((x) => x.name).join(', ') }) : '';
+}
 async function askUninstall(id) {
   const picks = await folderPicks(S.library[id]);
   return confirmUninstall(id, picks);
@@ -9583,14 +9715,13 @@ function confirmUninstall(id, picks = null) {
   const g = S.library[id];
   // Already on its way out: a second press would only fail once the first one is done.
   if (!g || S.uninstalling.has(id)) return;
-  // A recomp with several games: they all go with it.
-  const many = hasGames(id) ? gamesOf(id, null) : null;
+  const pack = gamesGoToo(id);
   const stays = staysInLibrary(id);
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(g.added_by ? t('It comes out of your Library.') : stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
-    ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
+    ${pack ? `<p>${esc(pack)}</p>` : ''}
     ${picks || ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del"${picks ? '' : ' checked'}></label>${picks && picks.length ? `<p class="muted">${esc(picksGoToo(picks))}</p>` : ''}<div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
@@ -9641,7 +9772,7 @@ function sayUninstalled(g, r, del) {
   if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
   if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
 }
-// Uninstalls a game and says how it went: the desktop's Uninstall, and switching completely to
+// Uninstalls a game and says how it went: Uninstall on the desktop and in Big Picture, and switching completely to
 // another version (finishSwitch). del: its folder goes; keep: a copy of its saves is made first.
 // -> the core's answer, or null when nothing was uninstalled (the error is said already).
 async function uninstallNow(id, del, keep) {
@@ -9834,7 +9965,8 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // once, before where it goes, for a chosen release too. An update (it's installed) never asks.
   if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id, null, tag))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
-  const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
+  const offered = (S.library[id] && S.updates[id]) || '';
+  const updating = !tag || tag === offered ? offered : '';
   // An update of a recomp with several games: all of them get it.
   if (updating && hasGames(id)) toast(tf('Updating {name} updates all {n} of its games.', { name: S.library[id].name, n: gamesOf(id, null).length }));
   // Asked where it goes: the first time, with more than one library, or always when the player
@@ -9863,6 +9995,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
+  if (!(await clearNewerApk(id, tag))) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
   dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);
@@ -9905,8 +10038,8 @@ function updateAllGames() {
   return ids;
 }
 // What each download was started with, so Resume and Try again go on with the same version and folder.
-// update: it's the update on offer, not a version or a build the player picked.
-function dlArgs(id, args, update = false) { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
+// update: the version on offer when this is that update, '' for a version or a build the player picked.
+function dlArgs(id, args, update = '') { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
 // Carries on a paused download from where it stopped (the part file is still there).
 function resumeDl(id) {
   const args = (S.dlArgs || {})[id] || { id, dir: null, tag: null };
@@ -10465,7 +10598,9 @@ async function addToSteam(id, restart) {
       return;
     }
     S.steamSyncState = undefined;
-    toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
+    // An open Steam added it itself: it only looks for pictures when it starts.
+    if (r === 'added_open') toast(tf('{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.', { name: S.library[id].name }));
+    else toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
   } catch (e) { fail(e); }
 }
 
@@ -11370,25 +11505,9 @@ function evenActs(btns) {
   return btns.join('');
 }
 // A new issue on RecompLauncher's GitHub for a crash, filled in: the versions, the PC, the game and
-// the end of its log. Home folders become "~" and the excerpt loses lines from the top until the
-// address fits in 8 KB, which is about what GitHub and browsers take. This PC's home folder comes
-// from Rust in every form a log shows it (c.home: /var/home/me on Bazzite and Silverblue, Z:\home\me
-// in Wine, \\?\C:\Users\Me on Windows) and goes wherever it is, file:// and -I included, and so does
-// the user name. A path from another PC, guessed from its shape, has its whole start up to its home
-// folder become "~". Web addresses stay as they are.
+// the end of its log. The excerpt loses lines from the top until the address fits in 8 KB, which is
+// about what GitHub and browsers take.
 const ghCrashUrl = (c) => {
-  const me = c.home || {};
-  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Either slash, and a Windows path in any case.
-  const forms = (me.forms || []).filter((f) => f && f.length > 1).map((f) => new RegExp(`${f.split(/[\\/]/).map(esc).join('[\\\\/]')}(?![\\w.-])`, /^([A-Za-z]:|\\)/.test(f) ? 'gi' : 'g'));
-  // A short name or a common word would change ordinary words in the log.
-  const common = ['user', 'users', 'admin', 'administrator', 'deck', 'steam', 'steamuser', 'home', 'root', 'guest', 'public', 'default'];
-  const names = (me.names || []).filter((n) => n && n.length >= 3 && !common.includes(n.toLowerCase())).map((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(n)}(?![\\p{L}\\p{N}_])`, 'giu'));
-  const media = /([\\/]run[\\/]media[\\/])[^\\/\s"'~]+(?=[\\/])/gi;
-  const other = /(^|[^\w.\/\\-]|file:\/\/|\\\\\?\\|-I)(?:[A-Za-z]:)?(?:[\\/][^\\/\s"']+)*?[\\/](?:home|users)[\\/][^\\/\s"']+/gmi;
-  const hide = (s) => names.reduce((t, r) => t.replace(r, '~'), forms.reduce((t, r) => t.replace(r, '~'), s).replace(media, '$1~').replace(other, '$1~'));
-  const url = /((?<![\w+.-])(?!file:)[A-Za-z][\w+.-]*:\/\/[^\/\s"'<>]+[^\s"'<>]*)/i;
-  const home = (s) => String(s || '').split(url).map((p, i) => (i % 2 ? p : hide(p))).join('');
   const reason = String(c.reason || '').replace(/\s+/g, ' ').trim();
   const title = `Crash: ${reason.length > 80 ? `${reason.slice(0, 79)}…` : reason}`;
   const head = [c.note ? `**What happened:** ${c.note}` : '**What happened:** ', '',
@@ -11396,10 +11515,10 @@ const ghCrashUrl = (c) => {
     ...(c.game ? [`- Game: ${c.game}`] : []), ...(c.exit ? [`- ${c.exit}`] : [])];
   const ask = 'Please attach the full log too: drag the file into this box. Open its folder in the crash window shows where it is.';
   const base = 'https://github.com/elripalda/RecompLauncher/issues/new';
-  let lines = c.file ? home(c.text).split('\n').slice(-60) : [];
+  let lines = c.file ? c.text.split('\n').slice(-60) : [];
   for (;;) {
     const ex = lines.join('\n'), fence = ex.includes('```') ? '````' : '```';
-    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${home(c.file)}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
+    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${c.file}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
     const url = `${base}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
     if (url.length <= 8000 || !lines.length) return url;
     // One very long line can't go whole: keep its end.
@@ -11645,7 +11764,9 @@ async function crashModal(p) {
   const entryGone = [-1073741511, 3221225785].includes(Number(p.code));
   // Its developer can't do anything with "a DLL is missing" alone: the names go with it.
   if (lacking.length && !entryGone) codeSent += ` (${lacking.join(', ')})`;
-  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
+  // For whatever leaves the launcher: the log's name and text without the player's name (no_name.rs).
+  const sent = log ? await invoke('hide_name', { texts: log }).catch(() => null) : null;
+  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (sent ? `\n\n${sent[0]}:\n${sent[1]}` : '');
   const dllVC = dll && (entryGone || !lacking.length || runtime === 'vcredist');
   const dllDX = dll && !dllVC && runtime === 'dxruntime';
   let dllOwn = dll && !dllVC && !dllDX;
@@ -11878,15 +11999,15 @@ async function crashModal(p) {
       const url = ghCrashUrl({ reason: `${g.name} closed with code ${codeSent}`, note, version: S.version,
         os: `${OS_NAME[S.os] || S.os}${pc && pc.osver ? ` ${pc.osver}` : ''}${S.arch ? ` (${S.arch})` : ''}`, gpu: pc && pc.gpu,
         game: `${g.name} ${g.tag || ''} (${p.id})`.replace(/\s+/g, ' '), exit: `Closed with code ${codeSent} after ${p.secs} s`,
-        file: log && log[0], text: log && log[1], home: S.homeDirs });
+        file: sent && sent[0], text: sent && sent[1] });
       invoke('open_url', { url }).then(() => toast(t('The report is filled in. Attach the full log, then submit it on the page.'))).catch(fail);
     }
     if (x.dataset.x === 'report' && a) {
       // A new issue on the game's own page, filled in: what happened, the versions and the end of its log.
       const note = String(($('#c-note', m) || {}).value || '').trim();
-      const tail = log ? String(log[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
+      const tail = sent ? String(sent[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
       const title = `Crash: closed with code ${codeSent} after ${p.secs} s`;
-      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${log[0]}:`, '```', tail, '```'] : [])].join('\n');
+      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${sent[0]}:`, '```', tail, '```'] : [])].join('\n');
       // SourceForge, or a report link from the catalog: its page, with the details on the clipboard.
       if (isSF(a.repo) || /^https:\/\//i.test(String(a.report_url || ''))) {
         try { await navigator.clipboard.writeText(`${title}\n\n${body}`); } catch (e) { /* the window has the details anyway */ }
@@ -12578,6 +12699,8 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
+      // It may have ended while the question was up.
+      if (!(await sureToCancelSetup(id)) || !(S.setupJobs || {})[id]) return;
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
       cancelSetup(id);
       const a = byId(id) || { name: (S.library[id] || {}).name || id };
@@ -12620,16 +12743,7 @@ async function act(el, e) {
     case 'hidden-list': return hiddenModal();
     case 'ig-go': return igGo(el.dataset.id);
     case 'sp-go': return invoke('open_url', { url: `${SITE}/api/spons.php?go=${encodeURIComponent(el.dataset.id)}` }).catch(fail);
-    case 'skip-ver': {
-      const id = el.dataset.id, tag = S.updates[id];
-      if (!tag) return;
-      await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
-      delete S.updates[id];
-      S.recent = S.recent.filter((r) => r.id !== id);
-      toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
-      renderSide();
-      return render(true);
-    }
+    case 'skip-ver': return skipUpdate(id, el.dataset.tag);
     case 'ui-toggle':
       return saveUi({ [el.dataset.k]: !(S.settings.ui || {})[el.dataset.k] });
     // Easy Setup in Settings, for new games (stored the other way round, as easy_skip_all). Turning
@@ -12700,8 +12814,11 @@ async function act(el, e) {
     // A build on Downloads: stopped (after an update, or started from its page), or taken out of
     // the queue.
     case 'build-cancel': {
+      const builds = () => S.building === id || !!(S.setupJobs || {})[id];
+      const waits = !builds();
+      if (!waits && (!(await sureToCancelSetup(id)) || !builds())) return;
       S.buildQ = S.buildQ.filter((x) => x !== id);
-      if (S.building === id || (S.setupJobs || {})[id]) cancelSetup(id);
+      if (!waits) cancelSetup(id);
       renderSide();
       return render(true);
     }
@@ -12709,7 +12826,7 @@ async function act(el, e) {
     // between the row being drawn and the click has no window left, so only the page opens.
     case 'build-open': go('game', id); if ((S.setupJobs || {})[id]) setupModal(id); return;
     case 'dl-resume': return resumeDl(id);
-    case 'dl-again': return S.running.has(id) ? toast(t('Close the game first.'), true) : resumeDl(id);
+    case 'dl-again': return downloadAgain(id);
     case 'play': return playGame(id);
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);
@@ -13495,7 +13612,7 @@ onInstall(({ payload: p }) => {
     // The library isn't refreshed yet, so this still says whether it was here before this download.
     const wasInstalled = !!S.library[id];
     // Asked as it started: another version can be on offer by now (Downloads' Try again).
-    p.update = !!(S.dlUpdate || {})[id];
+    p.update = (S.dlUpdate || {})[id] || '';
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       // How to reach the saves it keeps to itself is only known after a look at what's installed,

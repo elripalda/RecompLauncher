@@ -298,7 +298,6 @@
   const pcWhere = (a) => runsOn(a).map((k) => OS_NAME[k]).join(', ') || 'PC';
   const appOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
   // A game the player added from the phone's own apps (Bring Your Own Recomps), not from the list.
-  const ownApp = (id) => String(id).startsWith('android:');
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${consoleColor(k)}"></i>`;
   // What stands before a game's console: its dot, or a pack's several (games.js conDots).
   const conMark = (a) => (manyConsoles(a) ? conDots(shownConsoles(a).slice(0, CON_DOTS)) : oneConsole(a) ? conDot(oneConsole(a)) : '');
@@ -904,7 +903,7 @@
     const a = appOf(b.dataset.id);
     if (!a) return;
     const attr = b.dataset.v ? `data-v="${esc(b.dataset.v)}"` : `data-name="${esc(b.dataset.name)}"`;
-    paint(el.sheet, `<div class="ph-grab"></div>${sheetHead(a)}<h2 class="ph-disp ph-svh">${esc(t('Restore this save?'))}</h2><p class="ph-mut ph-svp">${esc(t('The game goes back to this save. What\'s there now is kept as a copy first, so you can switch back.'))}</p>
+    paint(el.sheet, `<div class="ph-grab"></div>${sheetHead(a)}<h2 class="ph-disp ph-svh">${esc(t('Restore this save?'))}</h2><p class="ph-mut ph-svp">${esc(t(RESTORE_HELP))}</p>
       <button type="button" class="ph-btn pri wide ph-press" data-act="restore-go" data-id="${esc(a.id)}" ${attr} style="margin-top:16px">${esc(t('Restore'))}</button><button type="button" class="ph-btn sec wide ph-press" data-close="1" style="margin-top:10px">${esc(t('Cancel'))}</button>`);
   }
 
@@ -1797,7 +1796,8 @@
     const id = esc(a.id), say = revSay(a), mine = myReviewOf(a.id);
     const head = `<h2>${esc(t('Reviews'))}</h2>`;
     if (!rep || rep === 'loading') return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}<div class="ph-row" style="gap:10px"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div></div>`;
-    const all = runTally(rep.counts), items = written(rep.items || []);
+    const all = runTally(rep.counts), from = reviewsFor(rep);
+    const shown = written(from.list).slice(0, 3);
     const own = mine ? `<div class="ph-revi mine"><div class="top"><b>${esc(t('Your Review'))}</b>${rvPill(mine.verdict)}<small>${esc(mine.version || '')}</small></div>${mine.note ? `<p dir="auto">${esc(mine.note)}</p>` : ''}</div>` : '';
     if (!all.n) {
       // The website answers no for a game it doesn't take reviews for yet (an Android build while
@@ -1805,21 +1805,28 @@
       const why = rep.error && S.offline ? t('Can\'t be reached right now') : S.library[a.id] ? t('Be the first: after you play, say how it ran.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.');
       return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${own}<p class="ph-mut">${esc(why)}</p>${say ? `<div class="ph-row acts">${say}</div>` : ''}</div>`;
     }
-    const more = items.length > 3 ? `<button type="button" class="ph-btn sec ph-press" data-act="rev-all" data-id="${id}" data-key="rall:${id}">${esc(tf('All {n} reviews', { n: fmtNum(all.n) }))}</button>` : '';
-    return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${revScore(a.id)}${own}${items.slice(0, 3).map(revItem).join('')}${say || more ? `<div class="ph-row acts">${say}${more}</div>` : ''}</div>`;
+    const note = from.note ? `<p class="ph-mut">${esc(from.note)}</p>` : '';
+    const more = (rep.items || []).length > shown.length ? `<button type="button" class="ph-btn sec ph-press" data-act="rev-all" data-id="${id}" data-key="rall:${id}">${esc(tf('All {n} reviews', { n: fmtNum(all.n) }))}</button>` : '';
+    return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${revScore(a.id)}${own}${note}${shown.map(revItem).join('')}${say || more ? `<div class="ph-row acts">${say}${more}</div>` : ''}</div>`;
   }
-  // Every review, narrowed to one answer by its chip.
-  function revAllSheet(id, v) {
+  // Every review, narrowed by its chips to one answer, and to the player's own system until they ask
+  // for every system's (`everyone`).
+  function revAllSheet(id, v, everyone) {
     const a = appOf(id), rep = S.reports[id];
     if (!a || !rep || rep === 'loading') return;
-    P.rvAll = { id, v: v || '' };
-    const items = written((rep.items || []).filter((x) => !P.rvAll.v || x.verdict === P.rvAll.v));
+    P.rvAll = { id, v: v || '', everyone: !!everyone };
+    const from = reviewsFor(rep, P.rvAll.everyone);
+    const items = written(from.list.filter((x) => !P.rvAll.v || x.verdict === P.rvAll.v));
     const r = runTally(rep.counts);
     const chip = (k, label, n) => `<button type="button" class="ph-chip ph-press${P.rvAll.v === k ? ' on' : ''}" data-act="rev-v" data-id="${esc(id)}" data-v="${k}"${n || !k ? '' : ' disabled'}>${esc(label)}${k ? ` · ${fmtNum(n)}` : ''}</button>`;
     const chips = chip('', t('All'), r.n) + chip('runs', t('Plays Great'), r.runs) + chip('issues', t('Has Problems'), r.issues) + chip('broken', t('Won\'t Run'), r.broken);
-    const rest = r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum((rep.items || []).length) }))}</p>` : '';
-    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}<div class="ph-chips ph-rvchips">${chips}</div>
-      <div class="ph-revl">${items.length ? items.map(revItem).join('') : `<p class="ph-mut">${esc(t('No reviews yet'))}</p>`}</div>${rest}
+    const sysChip = (all, label) => `<button type="button" class="ph-chip ph-press${P.rvAll.everyone === all ? ' on' : ''}" data-act="rev-sys" data-id="${esc(id)}" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
+    const sysChips = from.pick ? `<div class="ph-chips ph-rvchips">${sysChip(false, t('Your OS'))}${sysChip(true, t('Every OS'))}</div>` : '';
+    const note = from.note ? `<p class="ph-mut">${esc(from.note)}</p>` : '';
+    const list = items.length ? note + items.map(revItem).join('') : `<p class="ph-mut">${esc(from.empty || t('No reviews yet'))}</p>`;
+    const rest = !from.ownOnly && r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum((rep.items || []).length) }))}</p>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}<div class="ph-chips ph-rvchips">${chips}</div>${sysChips}
+      <div class="ph-revl">${list}</div>${rest}
       ${revSay(a)}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}" style="margin-top:10px">${ic('globe', 's')}${esc(t('On recomplauncher.com'))}</button>`);
   }
   // "How did it run?": the three answers as big buttons, a few words (needed for a problem), and
@@ -1974,33 +1981,12 @@
     if (r.loading) redrawRelsWhenRead(P.rels, r.wait);
     else relsSheet(P.rels);
   }, 0));
-  // A release picked from Updates. Newer than the one installed (or nothing installed): installed
-  // over it. Older: Android won't put an older app over a newer one, so it's uninstalled first.
+  // A release picked from Updates.
   function relPick(id, tag) {
-    const a = appOf(id), lib = S.library[id], r = a && S.rels[a.repo];
-    if (!a || !tag) return;
     buzz();
-    const list = (r && r.list) || [];
-    const at = (t0) => list.findIndex((x) => sameTag(x.tag_name, t0));
-    const older = !!lib && !!lib.tag && at(tag) > at(lib.tag) && at(lib.tag) >= 0;
-    if (S.os !== 'android' || !older) { closeSheet(); return startInstall(id, undefined, tag).then(refresh); }
-    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('undo')}</span><h2 class="ph-disp">${esc(tf('Go back to {v}?', { v: tag }))}</h2>
-      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'))}</p>
-      <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1" data-act="down-go" data-id="${esc(id)}" data-tag="${esc(tag)}">${esc(t('Uninstall, then install'))}</button></div>`);
+    closeSheet();
+    return startInstall(id, undefined, tag).then(refresh);
   }
-  // Android's uninstall question first; once the newer one is gone, the older one installs.
-  async function downGo(id, tag) {
-    const waits = autoUpSkipped().has(id);
-    try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { return fail(e); }
-    try { await refreshState(); } catch (e) { /* the next look */ }
-    // The game stays, so its own switch for updates stays off too: turned on by the uninstall, the
-    // next check would put the newer version back.
-    if (waits) await saveUi({ auto_update_skip: [...autoUpSkipped().add(id)] }, true);
-    toast(tf('Installing {v}…', { v: tag }));
-    await startInstall(id, undefined, tag);
-    refresh();
-  }
-
 
   // ---------- first-time setup, made for a phone ----------
   // No language (the phone's own) and no "how will you play" (fingers here, a controller opens Big
@@ -2741,7 +2727,6 @@
       case 'rel-t': { const box = b.closest('.ph-relx'); if (box) { box.classList.toggle('open'); b.setAttribute('aria-expanded', String(box.classList.contains('open'))); } return buzz(); }
       case 'rel-channel': buzz(); await setStableOnly(id, !!b.dataset.on); return relsSheet(id);
       case 'rel-pick': return relPick(id, b.dataset.tag);
-      case 'down-go': return downGo(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);
       case 'ach-all': return achAllSheet(id);
       case 'notes': return notesSheet(id);
@@ -2749,7 +2734,8 @@
       case 'rels': return relsSheet(id);
       case 'rev-say': buzz(); return window.askRun && window.askRun(id, (S.library[id] || {}).played_secs || 0, true);
       case 'rev-all': return revAllSheet(id);
-      case 'rev-v': { const y = el.sheet.scrollTop; revAllSheet(id, b.dataset.v); el.sheet.scrollTop = y; return; }
+      case 'rev-v': { const y = el.sheet.scrollTop; revAllSheet(id, b.dataset.v, P.rvAll && P.rvAll.everyone); el.sheet.scrollTop = y; return; }
+      case 'rev-sys': return revAllSheet(id, P.rvAll && P.rvAll.v, !!b.dataset.on);
       case 'rv-v': buzz(); return rvPickIt(b.dataset.v);
       case 'rv-send': return rvSend();
       case 'rv-del': return rvDelete(b);
