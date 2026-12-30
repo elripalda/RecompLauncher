@@ -31,10 +31,11 @@ const info = new Function(`
   ${block('const PHASE_BADGE = ')}
   ${block('function sinceText(')}
   ${block('function saveBadgeInfo(')}
+  ${block('function savePlace(')}
   ${block('function problemBadge(')}
   ${block('function waitingBadge(')}
   ${line('const badgeTip = ')}
-  return { saveBadgeInfo, sinceText, badgeTip };`)();
+  return { saveBadgeInfo, savePlace, sinceText, badgeTip };`)();
 
 const now = () => Math.floor(Date.now() / 1000);
 const status = (state, more = {}) => ({ state, syncedAt: 0, waiting: 0, retryIn: null, problem: null, newest: null, ...more });
@@ -167,4 +168,22 @@ test('the cloud copy saved after this PC: the cloud one is newer', () => {
 
 test('saved at the same second: neither is marked', () => {
   assert.equal(newerSave({ when: 100 }, { made: 100 }), '');
+});
+
+// ---------- the Saves page ----------
+const place = (state, more = {}) => info.savePlace({ cloudOn: true, ...status(state, more) }).label;
+
+test('the Saves page says "In the cloud" only when the save is there', () => {
+  assert.equal(place('up-to-date'), 'In the cloud');
+  assert.equal(place('signed-out'), 'This PC');
+  assert.equal(place('off'), 'This PC');
+  assert.equal(place('waiting'), 'Waiting to upload');
+  assert.equal(place('conflict'), 'Choose a save');
+  assert.equal(place('problem', { problem: { kind: 'too-big-copy', text: '' } }), 'Too big for the cloud');
+});
+
+test('a copy that couldn\'t be made isn\'t shown as an upload that failed', () => {
+  const b = info.saveBadgeInfo(status('problem', { problem: { kind: 'copy', text: 'Why.' } }));
+  assert.equal(b.label, 'Saves not backed up');
+  assert.equal(b.text, 'Why.');
 });

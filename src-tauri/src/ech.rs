@@ -492,6 +492,7 @@ mod tests {
 
     #[test]
     fn the_setting_reads_as_saved() {
+        let _turn = crate::net::proxy_tests::SETTING.lock().unwrap_or_else(|p| p.into_inner());
         let read = |saved: &str| {
             set_mode(saved);
             mode()

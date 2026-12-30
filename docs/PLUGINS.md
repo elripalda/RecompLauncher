@@ -59,7 +59,7 @@ The launcher keeps `plugin.json` exactly as you wrote it. A field this launcher 
 | `library.read` | See the games in your Library | Names, folders, play time. |
 | `library.add` | Add folders to your Library | Asks the player each time. |
 | `network` | Connect to the listed sites | Asks the player the first time for each site. They can allow it once or always. |
-| `install` | Download and install add-ons from the listed sites | Mods, texture packs and other add-ons. Asks the player each time, naming the file, the site and where it goes. Shows in Downloads, where the player can cancel it. `.zip`, `.7z` and `.rar`, unpacked for the player. |
+| `install` | Download and install add-ons from the listed sites | Mods, texture packs and other add-ons. Asks the player each time, naming the file, the site and where it goes. Shows in Downloads, where the player can cancel it. `.zip`, `.7z` and `.rar`, and on Linux an AppImage as a program of its own. All are unpacked for the player. |
 | `notify` | Show notifications in the launcher | |
 
 ## Talking to the launcher
@@ -88,6 +88,8 @@ await rl.install.zip(url, 'HD Textures', { game: id, sha256: '9f86d081884c7d65â€
                                               // with the file's SHA-256 (all 64 letters and numbers): another file isn't installed
 await rl.install.zip(url, 'Toolkit');         // without game: unpacked into a folder of its own and added to the Library
                                               // (the player sees where and can pick another folder)
+await rl.install.zip(url, 'Toolkit', { manifest: 'toolkit.json' });
+                                              // with a recomplauncher.json from your plugin's folder, for a program that has none
 await rl.install.prefs();                     // { folder, ask }: where downloads go, and whether the player is asked first
 await rl.install.chooseFolder();              // the player picks the folder (the launcher's own window)
 await rl.install.setAsk(false);               // stop asking first (the launcher asks the player to confirm)
@@ -110,6 +112,16 @@ rl.on('progress', ({ name, phase, done, total, speed }) => { /* your rl.install.
 When the player says no, or something fails, the promise rejects with an `Error` whose message says why.
 
 Give `sha256` to `rl.install.zip` whenever you know which file it should be, a pinned version of a tool for example. The launcher checks the download before it unpacks anything. When the file is another one, it's deleted, nothing is installed, and the player is told. Capital or small letters are both fine. A launcher older than 0.95.0-beta.4 leaves `sha256` out and doesn't check, so set `min_launcher` when your plugin counts on it.
+
+Give `manifest` when the program you install has no `recomplauncher.json` of its own. It's the path of a file in your plugin's folder, in the same format a recomp uses ([DEVELOPERS.md](DEVELOPERS.md)). The launcher checks it before it downloads anything and puts it in the program's folder as `recomplauncher.json`, in place of one the download may have. It works only without `game`.
+
+On Linux the address can also be an AppImage, without `game`. The launcher never runs it as it is: it unpacks it into a plain folder, where the program to start is `AppRun`. A program for both systems lists both:
+
+```json
+{ "format": 1, "start": { "program": ["Toolkit.exe", "AppRun"] } }
+```
+
+Pick the right download for the player's system with `(await rl.info()).os`. Both need launcher 0.95.0-beta.4.
 
 ## A mod store
 
@@ -139,7 +151,7 @@ rl.store.serve({
 A game added with `rl.library.addFolder`, or with `rl.install.zip` without `game`, shows your plugin's icon and name on its cover and its page, and Library > From Plugins lists it. Both come from `icon` and `name` in your plugin.json. The launcher keeps them with the game, so they stay when your plugin is off or uninstalled, and a plugin can't set or change them. A plugin without an `icon` gets the launcher's own plugin icon.
 
 - **It's a game of its own.** It's never matched to a game in the Catalog and gets no updates from there.
-- **Easy Setup and Play** follow the `recomplauncher.json` in the game's folder, the same file a recomp puts in its release ([DEVELOPERS.md](DEVELOPERS.md)). Put it in the zip.
+- **Easy Setup and Play** follow the `recomplauncher.json` in the game's folder, the same file a recomp puts in its release ([DEVELOPERS.md](DEVELOPERS.md)). Put it in the zip, or give it with `manifest`.
 - **A folder that's in the Library already** stays the entry it is, with its own name.
 - **Uninstalling keeps the folder** unless the player turns on deleting it. That's offered only for a folder `rl.install.zip` made in one of the launcher's own game folders.
 

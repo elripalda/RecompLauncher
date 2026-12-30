@@ -554,7 +554,9 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder']);
+const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
+// The ones of them that are sent the game's id as `game`.
+const NAMED_GAME = new Set(['ach_report', 'ach_game_web', 'ach_board']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_cloud_delete_older', 'saves_open', 'saves_open_backups']);
 // Customize's pictures: each game of a pack has its own, kept under its full id. Not among GAME_CMDS,
 // as a recomp that is one game in several editions has one set, under the recomp's id.
@@ -567,19 +569,21 @@ function artId(id) {
   return s && s.game.lead ? s.rid + GAME_SEP + s.game.lead : id;
 }
 function gameArgs(cmd, args) {
-  if (!args || typeof args.id !== 'string') return args;
-  const s = subOf(args.id);
+  const key = NAMED_GAME.has(cmd) ? 'game' : 'id';
+  const id = args && args[key];
+  if (typeof id !== 'string') return args;
+  const s = subOf(id);
   if (!s) {
     // A recomp that is one game in several editions: its game's commands go to the edition played
     // (else its first), as a game of several does.
-    const eds = editionsOf(args.id, typeof byId === 'function' ? byId(args.id) : null);
+    const eds = editionsOf(id, typeof byId === 'function' ? byId(id) : null);
     if (!eds.length) return args;
-    const ed = shownEdition(args.id, typeof byId === 'function' ? byId(args.id) : null) || eds[0];
+    const ed = shownEdition(id, typeof byId === 'function' ? byId(id) : null) || eds[0];
     const own = GAME_CMDS.has(cmd) || (SAVE_CMDS.has(cmd) && Array.isArray(ed.saves) && ed.saves.length);
-    return own ? Object.assign({}, args, { id: args.id + GAME_SEP + ed.id }) : args;
+    return own ? Object.assign({}, args, { [key]: id + GAME_SEP + ed.id }) : args;
   }
   if (GAME_CMDS.has(cmd)) return args;
-  if (ART_CMDS.has(cmd)) return Object.assign({}, args, { id: artId(args.id) });
+  if (ART_CMDS.has(cmd)) return Object.assign({}, args, { id: artId(id) });
   if (SAVE_CMDS.has(cmd) && Array.isArray(s.game.saves) && s.game.saves.length) return args;
   return Object.assign({}, args, { id: s.rid });
 }

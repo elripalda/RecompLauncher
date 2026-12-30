@@ -2942,7 +2942,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "그림을 고르세요: PNG, JPG, WebP, GIF, BMP.",
  "Pick the game's folder.": "게임 폴더를 고르세요.",
  "Play the game once first: it makes its settings file then.": "먼저 한 번 플레이하세요. 그때 설정 파일이 만들어집니다.",
- "Plugins can install .zip, .7z and .rar files only.": "플러그인은 .zip, .7z, .rar 파일만 설치할 수 있습니다.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "플러그인은 .zip, .7z, .rar 파일을 설치할 수 있고, Linux에서는 AppImage를 독립된 프로그램으로 설치할 수 있습니다.",
  "Remove shared keys from the shared-key controls.": "공유 키는 공유 키 컨트롤에서 제거하세요.",
  "Close to tray": "닫으면 트레이로",
  "Start with your PC": "PC와 함께 시작",
@@ -3058,6 +3058,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "설치한 게임이 Steam 라이브러리의 RecompLauncher 컬렉션에 들어가고, 제거하면 빠집니다",
  "Keep Steam in Sync": "Steam 계속 동기화",
  "Saves are up to date.": "저장 데이터가 최신 상태입니다.",
+ "Some save files couldn't be read.": "일부 저장 파일을 읽지 못했습니다.",
  "Some save files couldn't be read. Try syncing again.": "일부 저장 파일을 읽지 못했습니다. 다시 동기화해 보세요.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam에 이미 설치한 게임이 모두 있습니다.",
@@ -3151,7 +3152,7 @@
  "Stars on {host}": "{host} 별",
  "The RecompLauncher update is too large. Try again later.": "RecompLauncher 업데이트가 너무 큽니다. 나중에 다시 시도하세요.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "이 Linux 업데이트에는 신뢰할 수 있는 HTTPS AppImage 다운로드가 없습니다. 나중에 다시 시도하세요.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "이 Linux 업데이트는 아직 올바른 체크섬을 게시하지 않았습니다. 나중에 다시 시도하세요.",
+ "This update hasn't published a valid checksum yet. Try again later.": "이 업데이트는 아직 올바른 체크섬을 게시하지 않았습니다. 나중에 다시 시도하세요.",
  "View on {host}": "{host}에서 보기",
  "Add a Recomp": "리컴프 추가",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "그 프로젝트를 읽을 수 없었습니다. 링크를 확인하거나, 내 환경용 빌드가 있는 릴리스가 있는지 확인하세요.",
@@ -3404,6 +3405,7 @@
  "the version it has": "지금 버전",
  "updates paused": "업데이트 일시 중지됨",
  "{file} goes to the {bin}. You can put it back from there.": "{file}이(가) {bin}(으)로 이동합니다. 거기서 복원할 수 있습니다.",
+ "These files go to the {bin}. You can put them back from there.": "이 파일들이 {bin}(으)로 이동합니다. 거기서 복원할 수 있습니다.",
  "{name} gets updates again.": "{name}이(가) 다시 업데이트를 받습니다.",
  "{name} plays from {path} now.": "{name}이(가) 이제 {path}에서 실행됩니다.",
  "{name} stays on the version it has.": "{name}이(가) 지금 버전에 머뭅니다.",
@@ -4468,5 +4470,6 @@
  "Caps": "Caps",
  "Move Left": "왼쪽으로 이동",
  "Move Right": "오른쪽으로 이동",
- "Nothing to paste.": "붙여넣을 내용이 없습니다."
+ "Nothing to paste.": "붙여넣을 내용이 없습니다.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}"
 }
