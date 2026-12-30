@@ -22,6 +22,7 @@ function page(answer = null) {
     esc: (x) => String(x),
     byId: (id) => games[id],
     parentId: (id) => id,
+    updateOf: (id) => c.S.updates[c.parentId(id)],
     toast: (msg) => { did.toasts.push(msg); },
     ask: async (title) => { did.asked.push(title); return answer; },
     playGame: (id) => { did.calls.push(['playGame', id]); },

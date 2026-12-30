@@ -23,7 +23,7 @@ async function loadAccount(fresh) {
   const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
   // Signed in (or out) just now: what the pages knew of its saves and reviews is out of date.
-  if (was !== !!S.account.signedIn) { forgetSaves(); S.myReports = S.myRepNew = null; }
+  if (was !== !!S.account.signedIn) { forgetSaves(); forgetReports(); }
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
@@ -44,14 +44,24 @@ async function loadAccount(fresh) {
 }
 
 // ---------- your reports ----------
+const reportsAsked = newestAsked();
 async function loadMyReports() {
-  if (!(S.account && S.account.signedIn)) { S.myReports = null; return renderAccountBits(); }
+  if (!(S.account && S.account.signedIn)) { forgetReports(); return renderAccountBits(); }
   if (S.myReports && S.myReports.loading) return;
   const had = (S.myReports && S.myReports.list) || null;
   S.myReports = { list: had, loading: true };
+  const newest = reportsAsked();
+  let got;
   // A review just deleted stays out while the website's list may still have it.
-  try { const r = await invoke('my_reports'); S.myReports = { list: ((r && r.reports) || []).filter((x) => !(window.reviewGone && window.reviewGone(x.app))) }; } catch (e) { S.myReports = { list: had, error: String(e && e.message ? e.message : e) }; }
+  try { const r = await invoke('my_reports'); got = { list: ((r && r.reports) || []).filter((x) => !(window.reviewGone && window.reviewGone(x.app))) }; } catch (e) { got = { list: had, error: String(e && e.message ? e.message : e) }; }
+  if (!newest()) return;
+  S.myReports = got;
   renderAccountBits();
+}
+// An answer still on its way is for the account that left, so it's dropped too.
+function forgetReports() {
+  reportsAsked();
+  S.myReports = S.myRepNew = null;
 }
 window.loadMyReports = loadMyReports;
 // A developer answered and the player hasn't looked yet: the newest developer answer on each report, against what was seen.
@@ -213,6 +223,19 @@ function deviceNameRow() {
 const MYREP_FIRST = 30;
 // What the search looks in: the project's name, the game's, and the id.
 const myRepText = (r) => { const a = byId(r.app); return fold([r.name, a && a._name, a && a.name, a && a.game, r.app].filter(Boolean).join(' ')); };
+// A review names the project, also one that has left the catalog since.
+const reviewedName = (r) => { const said = r.name || r.app; return byId(r.app) ? reviewName(r.app, { name: said }) : said; };
+// Changing a review asks how the game ran, so it takes an install, and a release: a local build is the player's own.
+const canEditReview = (id) => !!(S.library[id] && !S.library[id].local);
+// Asks, then deletes the player's review of a project. True when it's gone.
+async function askDeleteReview(id) {
+  const name = reviewedName(myReviewOf(id) || { app: id });
+  const text = tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name });
+  const yes = await ask(t('Delete your review?'), `<p>${esc(text)}</p>`, [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
+  if (!yes) return false;
+  try { await deleteReview(id); } catch (e) { fail(e); return false; }
+  return true;
+}
 function myReportsGroup(group, row) {
   const m = S.myReports;
   if (!m || (!m.list && m.loading)) return group(t('Your Reviews'), `<p class="muted" style="margin:0">${esc(t('Loading…'))}</p>`);
@@ -229,7 +252,7 @@ function myReportsGroup(group, row) {
   // Every review is in the page: searching and the answer chips show and hide them in place.
   const item = (r, i) => {
     const a = byId(r.app);
-    const name = a ? reviewName(r.app, { name: r.name || r.app }) : (r.name || r.app);
+    const name = reviewedName(r);
     const own = (k) => (a ? pickArt(a, k, false) : '');
     const cover = media(thumbOf(own('cover'), 160));
     const fresh = isFresh(r);
@@ -237,9 +260,7 @@ function myReportsGroup(group, row) {
     const answer = (r.replies || []).some((x) => x.dev) ? `<div class="myrep-ans"><textarea class="field" rows="2" maxlength="2000" data-myrep="${r.id}" placeholder="${esc(t('Answer the developer'))}" aria-label="${esc(t('Answer the developer'))}"></textarea><button type="button" class="btn sm" data-act="myrep-send" data-id="${r.id}">${esc(t('Send'))}</button></div>` : '';
     const long = !!r.note && [...r.note].length > REP_LONG;
     const note = r.note ? `<p class="rep-note${long ? ' long' : ''}" dir="auto">${esc(r.note)}</p>${long ? `<button type="button" class="linkbtn rep-open" data-act="rep-open">${esc(t('Show more'))}</button>` : ''}` : '';
-    const g = S.library[r.app];
-    const canEdit = !!(g && !g.local);
-    const edit = canEdit ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
+    const edit = canEditReview(r.app) ? `<button type="button" class="btn sm" data-act="myrep-edit" data-id="${esc(r.app)}">${esc(t('Edit'))}</button>` : '';
     const del = `<button type="button" class="btn sm danger" data-act="myrep-del" data-id="${esc(r.app)}">${esc(t('Delete'))}</button>`;
     const verdict = `<span class="rverdict v-${esc(r.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[r.verdict] || ''))}</span>`;
     const meta = `${repSys(r)}${r.version ? `<span class="rep-ver">${esc(r.version)}</span>` : ''}<small>${esc(when(r.when))}</small>`;
@@ -1120,8 +1141,7 @@ async function askKeepBoth(id, why, words) {
 // (the one A Better Version Is Out was on); otherwise the one played last. tag: a chosen release.
 async function askSwitch(id, prefer, tag) {
   const a = byId(id);
-  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
-  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const others = a ? otherInstalled(a).sort((x, y) => lastPlayed(y.id) - lastPlayed(x.id)) : [];
   const old = others.find((v) => v.id === prefer) || others[0];
   if (!old) return true;
   // Two versions of one game: with Show Game Names on, their shown names would read the same.
@@ -1395,15 +1415,7 @@ window.accountAct = async (act, el) => {
     }
     case 'myrep-game': S.tab = 'overview'; return go('game', id);
     case 'myrep-edit': return window.askRun ? window.askRun(id, (S.library[id] || {}).played_secs || 0, true) : null;
-    case 'myrep-del': {
-      const a = byId(id), r = myReviewOf(id);
-      const name = a ? reviewName(id, { name: (r && r.name) || id }) : ((r && r.name) || id);
-      const yes = await ask(t('Delete your review?'), `<p>${esc(tf('Your review of {name} comes off its page and out of Your Reviews, with any answers on it. This can\'t be undone.', { name }))}</p>`,
-        [{ label: t('Cancel'), v: false, focus: true }, { label: t('Delete Review'), v: true, main: true, bad: true, last: true }]);
-      if (!yes) return;
-      try { await deleteReview(id); } catch (e) { return fail(e); }
-      return;
-    }
+    case 'myrep-del': return askDeleteReview(id);
     case 'myrep-send': {
       const ta = $(`textarea[data-myrep="${CSS.escape(String(id))}"]`);
       const text = ta ? ta.value.trim() : '';

@@ -122,3 +122,21 @@ for (const name of ['playerHTML', 'bpPlayerHTML', 'pagePlayerTV']) {
   test(`${name}: a player's profile shows their badges`, () => assert.match(profile(name), /Early Bird/));
   test(`${name}: recent activity says whether an unlock was Ranked`, () => assert.match(profile(name), /First Win[^]*Kart · Ranked/));
 }
+
+// A recomp with two games, installed: the Library lists its games, not the recomp beside them.
+const PACK = { S: { library: { pack: {}, 'pack--one': {}, 'pack--two': {} }, account: { signedIn: true, user: { username: 'Ada' } } }, libRecs: () => [{}, {}], fmtN: String };
+
+test('the number of games on Account doesn\'t count a recomp beside its games', () => {
+  const c = vm.createContext({ ...PACK, t: (s) => s, savedHere: () => [] });
+  assert.equal(vm.runInContext(`(() => { const reviews = 0; ${line(phone, 'const stats = [[')} return stats; })()`, c)[0][0], 2);
+});
+
+test('the Library of the phone\'s Big Picture doesn\'t either', () => {
+  const none = () => '';
+  const c = vm.createContext({
+    ...PACK, bp: { n: 9, tab: 1 }, bpTabKey: () => 'library', bpGrid: () => [], flowOn: () => false, bpView: () => 'grid', BP_VIEW_ICON: {}, BP_VIEW_NAME: {},
+    t: (s) => s || '', tn: (n, one, many) => many.replace('{n}', n), esc: String, ic: none, savedHere: () => [], bpCover: none, listEnd: none,
+  });
+  vm.runInContext(fn(phone, 'bpGridHTML'), c);
+  assert.match(c.bpGridHTML(), /<span class="ph-mut">2 games<\/span>/);
+});

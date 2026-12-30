@@ -38,7 +38,9 @@ impl SetupTemp {
             if !made_here(&dir) {
                 return Err(NOT_OURS);
             }
-            std::fs::remove_dir_all(&dir).map_err(|_| CANT_MAKE)?;
+            if !take_away(&dir) {
+                return Err(CANT_MAKE);
+            }
         }
         std::fs::create_dir_all(&dir).map_err(|_| CANT_MAKE)?;
         std::fs::write(dir.join(MARK), b"").map_err(|_| CANT_MAKE)?;
@@ -64,9 +66,19 @@ impl SetupTemp {
 impl Drop for SetupTemp {
     fn drop(&mut self) {
         if !self.left && made_here(&self.dir) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+            take_away(&self.dir);
         }
     }
+}
+
+/// Whether the whole folder is gone. When a file in it is still held (an antivirus scan), the rest is
+/// deleted, the mark too: that's put back, or the next setup would take the folder for someone else's.
+fn take_away(dir: &Path) -> bool {
+    let gone = crate::remove_game_folder(dir).is_empty();
+    if !gone {
+        let _ = std::fs::write(dir.join(MARK), b"");
+    }
+    gone
 }
 
 /// A real folder (never a link to somewhere else) with the launcher's mark in it.
@@ -162,6 +174,41 @@ mod tests {
         std::fs::write(t.path().join("unpacked.bin"), b"x").unwrap();
         drop(t);
         assert!(!d.join(FOLDER).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A file as a program has it open that lets nobody else at it.
+    #[cfg(windows)]
+    fn held(file: &Path) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(file).unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_for_a_moment_doesnt_keep_the_folder() {
+        let d = scratch("held-a-moment");
+        let t = SetupTemp::make(&d).unwrap();
+        let file = held(&t.path().join("unpacked.bin"));
+        let scan = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(file);
+        });
+        drop(t);
+        assert!(!d.join(FOLDER).exists());
+        scan.join().unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_that_couldnt_be_taken_away_is_used_by_the_next_setup() {
+        let d = scratch("held");
+        let t = SetupTemp::make(&d).unwrap();
+        let file = held(&t.path().join("unpacked.bin"));
+        drop(t);
+        drop(file);
+        assert_eq!(SetupTemp::make(&d).err(), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 

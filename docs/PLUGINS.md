@@ -2,6 +2,8 @@
 
 A plugin adds a page to the launcher's sidebar, items to a game's right-click menu, or both. It's a small web page (HTML, CSS and JavaScript) packed in a `.rlplugin` file, which is a zip.
 
+Pages, menu items and tabs show on the desktop only. In Big Picture a player can get plugins, turn them on and off and update them, but not open their pages.
+
 Players install it from **Settings → Plugins → Install From File…**, see what it asks for, and can turn it off or uninstall it any time.
 
 There's a working example in [`docs/examples/plugin-example`](examples/plugin-example): Game Notes, which keeps a note for each game.

@@ -31,7 +31,7 @@ function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = 
       styleSheets: [],
     },
     t: (s) => s, esc: (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'),
-    fmtNum: String, fmtTime: (s) => `${Math.round(s / 3600)} hours`, fmtTimeShort: (s) => `${Math.round(s / 3600)} hrs`,
+    fmtNum: String, fmtTime: (s) => `${Math.round(s / 3600)} hours`, fmtTimeShort: (s) => `${Math.round(s / 3600)} hrs`, playedFor: (g) => `${Math.round(g.played_secs / 3600)} hours`,
     byId: (id) => GAMES[id] || null, libApp: (g) => GAMES[g.id] || null,
     webUrl: (u) => u, sharpOf: (u) => u,
     invoke: async (cmd, args) => {
@@ -57,7 +57,7 @@ function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = 
     c.myCard = () => card;
     c.pfHero = () => '<div class="pf-hero"><img src="http://rlimg.localhost/https%3A%2F%2Frecomplauncher.com%2Fmedia%2Fface.jpg"></div>';
   }
-  vm.runInContext(src, c);
+  vm.runInContext(require('./play-order.cjs') + src, c);
   const tick = () => ticks[0]();
   return { c, sent, ticks, opened, tick, timers };
 }

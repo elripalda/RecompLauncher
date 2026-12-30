@@ -107,7 +107,7 @@ function uninstalling(answer) {
   const calls = [], toasts = [];
   const S = { library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), updates: {} };
   const c = vm.createContext({
-    S, calls, toasts, window: {},
+    S, calls, toasts, window: {}, ownApp: () => false,
     t: (x) => x,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     render: () => {}, refreshState: async () => {}, keepOut: async () => {},
@@ -204,7 +204,7 @@ test('pressing uninstall again while it runs does nothing', async () => {
 });
 
 test('the desktop hides its Uninstall buttons while it runs', () => {
-  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && st !== 'uninstalling' \? \['-', \{ act: 'uninstall'/);
+  assert.match(fn(app, 'gameMenu'), /\.\.\.\(g && canUninstall\(id\) \? \['-', \{ act: 'uninstall'/);
   assert.match(fn(app, 'manageTab'), /S\.uninstalling\.has\(id\) \? `<button type="button" class="btn danger" disabled>/);
 });
 

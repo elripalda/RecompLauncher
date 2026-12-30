@@ -9,23 +9,30 @@ const at = src.indexOf('const closed = st.open === false;');
 const end = src.indexOf("t('Loading…');", at);
 const block = src.slice(at, end + "t('Loading…');".length);
 // eslint-disable-next-line no-new-func
-const lineFor = new Function('signed', 'st', 'pending', 't', `${block}\nreturn line;`);
+const lineFor = new Function('signed', 'st', 'pending', 't', 'android', 'onThis', `${block}\nreturn line;`);
+const linePc = (signed, st, pending) => lineFor(signed, st, pending, t, () => false, (pc) => pc);
+const lineDroid = (signed, st, pending) => lineFor(signed, st, pending, t, () => true, (pc, device) => device);
 const t = (s) => s;
 
 test('signed out during the open beta: sign in, nothing to sign up for', () => {
   assert.ok(at > 0 && end > at);
-  assert.equal(lineFor(false, {}, false, t), 'Sign in to start unlocking achievements.');
-  assert.equal(lineFor(false, { open: true }, false, t), 'Sign in to start unlocking achievements.');
+  assert.equal(linePc(false, {}, false), 'Sign in to start unlocking achievements.');
+  assert.equal(linePc(false, { open: true }, false), 'Sign in to start unlocking achievements.');
 });
 
 test('closed to new players: the tester sign-up, worded Sign up', () => {
-  assert.equal(lineFor(false, { open: false }, false, t), 'Sign in, then sign up as a tester on the Achievements page in the desktop view.');
-  assert.equal(lineFor(true, { open: false }, false, t), 'Sign up as a tester on the Achievements page in the desktop view.');
+  assert.equal(linePc(false, { open: false }, false), 'Sign in, then sign up as a tester on the Achievements page in the desktop view.');
+  assert.equal(linePc(true, { open: false }, false), 'Sign up as a tester on the Achievements page in the desktop view.');
+});
+
+test('closed, on Android: the page on a PC, there is no desktop view', () => {
+  assert.equal(lineDroid(false, { open: false }, false), 'Sign in to start unlocking achievements.');
+  assert.equal(lineDroid(true, { open: false }, false), 'Sign up as a tester on the Achievements page on your PC.');
 });
 
 test('signed in while open waits for the website instead of asking to apply', () => {
-  assert.equal(lineFor(true, {}, false, t), 'Loading…');
-  assert.match(lineFor(true, { open: false }, true, t), /on the list/);
+  assert.equal(linePc(true, {}, false), 'Loading…');
+  assert.match(linePc(true, { open: false }, true), /on the list/);
 });
 
 test('the pill says Beta, not Alpha', () => {

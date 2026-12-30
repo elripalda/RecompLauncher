@@ -21,7 +21,7 @@ function load(opts = {}) {
     toast: (m) => toasts.push(m), fail: (e) => { throw e; }, sfx: () => {}, soon: () => {}, focused: () => null, $: () => null,
     stage: () => ({ append() {} }), document: { createElement: () => ({ classList: { add() {} }, remove() {} }) }, TV: {}, CSS: { escape: (x) => x },
     invoke: async (cmd, args) => { calls.push([cmd, args]); return (opts.answers || {})[cmd]; },
-    pickFile: async () => opts.file || null,
+    pickFile: async () => opts.file || null, onThis: (pc) => pc,
     window: {
       ownArt: {
         save: async (id, k, pic) => { kept.push(['save', id, k, pic]); },

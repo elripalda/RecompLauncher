@@ -103,15 +103,22 @@
   const nameIn = (r) => r.username || r.user || r.name || '';
   const profileUrl = (name) => `${WEB_A}/u/${encodeURIComponent(name)}`;
 
+  // The player's best on a leaderboard, with its rank when it's in the website's top list: what this PC
+  // kept, else their row in that list. Null when there is neither.
+  function myBest(kept, web) {
+    const me = (S.account && S.account.user && S.account.user.username) || '';
+    const row = me ? topOf(web).find((r) => nameIn(r) === me) : null;
+    if (!kept && !row) return null;
+    return { rank: row && row.rank, ...(kept || { value: row.value }) };
+  }
   // One leaderboard: its title, the player's best and the top 10.
-  function lbCard(game, b, mineBest) {
+  function lbCard(game, b, kept) {
     const web = ((A.web[game] || {}).leaderboards || []).find((x) => String(x.id) === String(b.id)) || {};
     const fmt = b.format || web.format || 'score';
     const me = (S.account && S.account.user && S.account.user.username) || '';
     const top = topOf(web).slice(0, 10);
-    const myRow = me ? top.find((r) => nameIn(r) === me) : null;
-    if (!mineBest && myRow) mineBest = { value: myRow.value };
-    const best = mineBest ? `<b>${esc(fmtValue(mineBest.value, fmt))}</b>${myRow && myRow.rank ? `<em>#${esc(String(myRow.rank))}</em>` : ''}${mineBest.ranked === false ? `<small>${esc(t('Casual'))}</small>` : ''}` : `<span class="muted">${esc(t('No entry yet'))}</span>`;
+    const mineBest = myBest(kept, web);
+    const best = mineBest ? `<b>${esc(fmtValue(mineBest.value, fmt))}</b>${mineBest.rank ? `<em>#${esc(String(mineBest.rank))}</em>` : ''}${mineBest.ranked === false ? `<small>${esc(t('Casual'))}</small>` : ''}` : `<span class="muted">${esc(t('No entry yet'))}</span>`;
     const rows = top.length
       ? `<ol class="ach-lb-top">${top.map((r, i) => `<li class="${nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || i + 1))}</span><button type="button" class="ach-lb-name" data-player="${esc(nameIn(r))}">${esc(nameIn(r))}</button><b>${esc(r.display || fmtValue(r.value, fmt))}</b></li>`).join('')}</ol>`
       : `<p class="muted ach-lb-none">${esc(A.web[game] ? t('Nobody has an entry yet.') : t('Loading…'))}</p>`;
@@ -1267,6 +1274,7 @@ Your account's Terms and Privacy still apply.`;
     isBonus,
     topOf,
     nameIn,
+    myBest,
     // One game's count for the line under its cover in Cover Flow, from what's here already (asks for nothing).
     count(id) { if (!A.allowed) return null; const g = games().find((x) => x.id === id); return g && g.achievements ? { got: g.unlocked || 0, total: g.achievements } : null; },
     game(id) { if (!A.allowed) return null; if (A.games[id] === undefined) { A.games[id] = null; load(id, true); } const d = A.games[id]; if (d) { d.id = id; const b = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : []; if (b.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); } } return d; },

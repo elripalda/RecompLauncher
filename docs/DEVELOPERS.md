@@ -693,8 +693,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 ```
 
 - `into`: the folder inside your release it goes in.
-- `name`: the name it must have there (it's put in under this name, and a file with another name
-  is refused).
+- `name`: the name it must have there (it's put in under this name). Without a `sha256`, a file with
+  another name is refused.
 - `sha256`: the one known file, checked when it's picked. Only a file picked for an input with
   role `update` is checked against it: a folder isn't, and no other role is.
 - `optional`: the game plays without it, so the player can skip it.
@@ -788,19 +788,21 @@ launcher window first.
 
 ### Paths
 
-These fill in anywhere a path, an argument or a value is written:
+These fill in anywhere a path, an argument or a value is written, but not in `start.program` and
+`prepare.program`, whose paths always start in your release:
 
 | | |
 | --- | --- |
 | `{install}` | Your game's folder |
 | `{data}` | `{install}/recompdata`: everything your game writes (see [Where your game writes](#where-your-game-writes)) |
-| `{input:<id>}` | A file the player picked, by its input's id. For the copy (`{input:game}`): the .iso or the folder; for a .cue, its .bin unless `label` names .cue |
+| `{input:<id>}` | A file the player picked, by its input's id. For the copy (`{input:game}`): the .iso or the folder; for a .cue, its .bin unless `label` names .cue. While the player hasn't picked it, the argument, variable or settings key it's in is left out |
 | `{documents}` | Documents. Read only, never written to |
 | `{local}` | AppData\Local, or ~/.local/share. Read only, never written to |
 | `{config}` | AppData\Roaming, or ~/.config. Read only, never written to |
 | `{appdata}` | Where the system keeps programs' own data, the folder SDL-based games save in: AppData\Roaming, Application Support on a Mac, ~/.local/share on Linux. Read only, never written to |
 | `{home}` | The user's home folder. Read only, never written to |
 | `{pad}` | The controller plugged in: `xbox` or `playstation` |
+| `{game}`, `{game_id}` | A game the player added, only with [`player_games`](#player_games-files-the-player-adds): its file, in `args` there, and its id, in `args`, `saves` and `config` |
 
 Your game may read an old file from `{documents}`, `{local}`, `{config}`, `{appdata}` or `{home}`,
 but it writes only in `{install}` and `{data}` ([Where your game writes](#where-your-game-writes)).
@@ -833,6 +835,11 @@ PC. List folders, single files, or files matching a `*` pattern:
 A `*` matches files in the last part of the path only, like `{data}/saves/*.sav`. One in a folder
 before it (`{data}/profiles/*/saves`) matches nothing, so nothing would be backed up: the
 Developer tab shows it as an error. List the folder above it instead (`{data}/profiles`).
+
+A folder that ends with a slash, like `"{data}/saves/"`, is made by the launcher before every start
+(RecompLauncher 0.95 Beta 4 and later), for a game that saves only in a folder that's there already.
+It has to be in `{data}` or `{install}`. The same goes for the `saves` of one of your
+[`games`](#games-several-games-or-one-game-for-several-consoles).
 
 Its `{data}/cache`, and the launcher's own work folders, are never copied, even when you list the
 whole of `{data}`. When a
@@ -1107,6 +1114,40 @@ doesn't fit (an id that isn't in your list, a missing `console`, two editions fo
 is left out, and its entry shows as a game of its own; the developer tools say why. Launchers older
 than 0.95 Beta 2 show each edition as a game of its own.
 
+### `player_games`: files the player adds
+
+For a program that plays files of the player's own, like an emulator. The player adds their files,
+and each one becomes a game with its own tile, play time and saves. Your program keeps its own tile
+beside them. The launcher never moves, copies or deletes the player's files.
+
+```json
+"start": { "program": ["MyPlayer.exe"], "args": ["--data", "{data}"] },
+"player_games": {
+  "types": ["iso"],
+  "args": ["--play", "{game}", "--card={data}/cards/{game_id}"],
+  "saves": ["{data}/cards/{game_id}"]
+}
+```
+
+- `types`: the file types your program opens.
+- `args`: added after `start.args` when one of these games is played. One of them has to hold
+  `{game}`, the player's file. When your program is opened by itself, none of them are added.
+- `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
+  A slash at the end means the same there. Without it the games share your program's `saves`.
+
+`{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
+it, else one made from the file's name. It's the same on every PC and when the player adds the game
+again, so their saves are found. Two files with the same ID can't both have it: the one added second
+goes by its file's name.
+
+A program that takes the save place from its settings file gets it in [`config`](#config-your-settings-files).
+A value with `{game_id}` is written when one of these games starts, and left as it is when your
+program is opened by itself:
+
+```json
+"config": [{ "format": "ini", "file": [{ "path": "{data}/player.ini" }], "always": { "Cards/Slot1": "{game_id}.card" } }]
+```
+
 ### `system`: what your game needs from the PC
 
 Say what each of your builds needs, so a player with an older PC is told why the game won't start
@@ -1275,7 +1316,26 @@ Each entry is a file the launcher may edit before every start.
   launcher.
 - `new`: keys set only when the file doesn't exist yet. These are your defaults.
 
-Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`.
+Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`. A value for
+an INI file can't have a line break: it's left out.
+
+**A key more than once.** Some games read an INI key once for each line that has it, like a button
+with a key and a controller input. In `new`, give a list and each entry gets its own line. Only for
+INI files, and for RecompLauncher 0.95 Beta 4 and later: an older launcher can't read a file with a
+list there, and sets the game up without it.
+
+```json
+"new": { "Pad1/Up": ["Keyboard/Up", "SDL-0/DPadUp"] }
+```
+
+A value can name a file the player picked, by its input's id:
+
+```json
+"config": [{ "format": "json", "file": [{ "path": "{install}/config.json" }], "always": { "Paths/dlc": "{input:dlc}" } }]
+```
+
+While the player hasn't picked that file, the key isn't written. A key in `always` is taken out again
+when they clear their pick.
 
 ### `settings`: what the player can change
 
@@ -1551,7 +1611,7 @@ disc or building a cache, give the launcher a way to run it without a window:
 }
 ```
 
-It runs on the setup screen as "Getting the extras", after the copy is checked and before the
+It runs on the setup screen as "Building the game", after the copy is checked and before the
 settings are written. It runs again whenever the player changes their copy. Its `program` is
 picked as in [`start`](#start): the first one made for the player's system.
 

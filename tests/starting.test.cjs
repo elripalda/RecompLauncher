@@ -45,7 +45,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     setupModal: async (id) => { seen.opened.push(`setup ${id}`); }, missingModal: stub,
     modal: (html, onClick) => { seen.windows.push((x) => onClick({ dataset: { x } }, stub)); },
     askNewOpts: async () => false, updateBuildDue: () => false, forgetSetup: stub, loadSetup: async () => null, askProgram: stub,
-    parentId: (id) => id, subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
+    parentId: (id) => id, updateOf: () => '', subOf: () => '', byId: (id) => ({ id, name: id }), libAppOf: (id) => ({ id, name: id }),
     COPY_LACKS: '', BUILD_GONE: '', SETUP_CHANGED: '', BUILD_CUT: '', NO_PYTHON: '',
     canSetUpAgain: () => false, isPackPage: () => false, isServer: () => false, easyNotReady: () => false, otherInstalled: () => [],
     MORE: '', PLAY: '', glyph: stub, titleOf: stub, consoleHTML: stub, shownConsoles: () => [], gamePlaytime: () => null, fmtN: String, bannerWords: stub, btn: (key, act) => `btn:${act}`,
@@ -54,7 +54,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     ...more,
   });
   const starting = app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0];
-  vm.runInContext([starting, ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
+  vm.runInContext([starting, app.match(/^const isMissing = .*$/m)[0], ...['status', 'actions', 'tile', 'playGame', 'playGame2'].map(fn), ...['mainActs', 'mainButton', 'mainItem', 'mainWords', 'heroText'].map(tvFn), tvLine('heroKick'), tvLine('playButton'), tvLine('actItem')].join('\n'), c);
   const draw = {
     page: () => c.actions({ id: 'g' }, 'big'),
     home: () => c.actions({ id: 'g' }, 'big', { lone: true }),

@@ -40,7 +40,7 @@ function bigPicture({ ui = {}, ach = null } = {}) {
   vm.runInContext(line(tv, 'const htmlIn =') + fn(gamesJs, 'basedGame', '') + line(appJs, 'const htmlFill =')
     + line(appJs, 'const gameKey =') + fn(appJs, 'ownName', '') + fn(appJs, 'shownName', '')
     + line(tv, 'const flowDet =') + upTo(tv, 'const FACT_ICON =', '\n  };') + line(tv, 'const factIcon =')
-    + fn(tv, 'flowFacts') + fn(tv, 'flowCap') + line(tv, 'const FLOWSZ =') + line(tv, 'const sizeKey =') + line(tv, 'const flowSize =') + fn(tv, 'flowSizeAsk')
+    + fn(tv, 'flowFacts') + fn(tv, 'flowCap') + line(tv, 'const FLOWSZ =') + line(tv, 'const sizeKey =') + line(appJs, 'const parseSize =') + line(appJs, 'const roomOf =') + line(tv, 'const flowSize =') + fn(tv, 'flowSizeAsk')
     + 'Object.assign(globalThis, { flowDet, FACT_ICON, factIcon, FLOWSZ, sizeKey, flowSize });', c);
   return { c, asked, cap };
 }

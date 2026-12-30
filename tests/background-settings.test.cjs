@@ -9,7 +9,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 
 function settingsContext(os, on) {
-  return vm.createContext({ sponsAccountOff: () => false,
+  return vm.createContext({ sponsAccountOff: () => false, onThis: (pc) => pc, shares: () => false, usageText: () => '', statsText: () => '',
     S: {
       os, settings: { close_to_tray: on }, libs: [], library: {}, owned: {},
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab: 'general', view: 'settings',
@@ -31,7 +31,7 @@ for (const os of ['windows', 'linux', 'macos']) {
     vm.runInContext(fn(app, 'pageSettings'), c);
     const off = c.pageSettings();
     assert.match(off, /aria-checked="false" aria-label="Close to tray" data-act="toggle" data-k="close_to_tray"/);
-    assert.match(off, /Quit always exits/);
+    assert.match(off, /Quit still closes it, and asks first/);
     c.S.settings.close_to_tray = true;
     assert.match(c.pageSettings(), /aria-checked="true" aria-label="Close to tray" data-act="toggle" data-k="close_to_tray"/);
   });
