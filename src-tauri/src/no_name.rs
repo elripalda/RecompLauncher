@@ -50,11 +50,13 @@ impl Player {
     }
 
     fn new(homes: Vec<String>, names: Vec<String>) -> Player {
-        let mut names: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
-        names.retain(|n| n.chars().count() >= SHORTEST && !COMMON.contains(&n.as_str()));
+        // The names stay as they're written: some letters are two in lower case (İ), and swap goes letter by letter.
+        let mut names = names;
+        names.retain(|n| n.chars().count() >= SHORTEST && !COMMON.contains(&n.to_lowercase().as_str()));
         names.dedup();
+        let lower_names = names.iter().map(|n| n.to_lowercase());
         let folders = homes.iter().filter_map(|h| h.rsplit(['/', '\\']).next()).map(str::to_lowercase);
-        let mut signs: Vec<String> = ["home", "users", "media"].map(String::from).into_iter().chain(folders).chain(names.clone()).collect();
+        let mut signs: Vec<String> = ["home", "users", "media"].map(String::from).into_iter().chain(folders).chain(lower_names).collect();
         signs.sort();
         signs.dedup();
         Player { homes, names, signs }
@@ -114,7 +116,8 @@ fn web_addresses(line: &str) -> Vec<std::ops::Range<usize>> {
     static ADDRESS: OnceLock<Regex> = OnceLock::new();
     let address = ADDRESS.get_or_init(|| Regex::new(r#"[A-Za-z][\w+.-]*://[^/\s"'<>]+[^\s"'<>]*"#).unwrap());
     let part_of_a_word = |at: usize| line[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || "_+.-".contains(c));
-    address.find_iter(line).map(|m| m.range()).filter(|r| !part_of_a_word(r.start) && !line[r.clone()].starts_with("file:")).collect()
+    let a_file = |at: usize| line[at..].get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
+    address.find_iter(line).map(|m| m.range()).filter(|r| !part_of_a_word(r.start) && !a_file(r.start)).collect()
 }
 
 fn hide_in_text(player: &Player, text: &str) -> String {
@@ -146,7 +149,7 @@ fn without_folder(text: &str, folder: &str) -> String {
     swap(text, folder, same, |_, after| !after.is_some_and(goes_on))
 }
 
-/// `text` with "~" for each `name` (in lower case) that stands on its own, in any case.
+/// `text` with "~" for each `name` that stands on its own, in any case.
 fn without_word(text: &str, name: &str) -> String {
     let same = |a: char, b: char| a.to_lowercase().eq(b.to_lowercase());
     let letter = |c: char| c.is_alphanumeric() || c == '_';
@@ -245,6 +248,18 @@ mod tests {
     fn a_name_with_an_accent_goes_too() {
         let zoe = player("/home/zoë", "/home/zoë", "zoë");
         assert_eq!(hide_for(&zoe, "Hello ZOË at /home/zoë/x"), "Hello ~ at ~/x");
+    }
+
+    #[test]
+    fn a_name_with_a_letter_that_is_two_in_lower_case_goes_too() {
+        let ipek = player("/home/ipek", "/home/ipek", "İpek");
+        assert_eq!(hide_for(&ipek, "Hello İpek, İPEK signed in"), "Hello ~, ~ signed in");
+    }
+
+    #[test]
+    fn a_file_address_in_capitals_is_a_path_like_any_other() {
+        assert_eq!(on_linux("open FILE:///home/marlo/x.html"), "open FILE://~/x.html");
+        assert_eq!(on_linux("open File://localhost/home/marlo/x.html"), "open File://localhost~/x.html");
     }
 
     #[test]
