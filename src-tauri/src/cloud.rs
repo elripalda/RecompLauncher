@@ -1767,21 +1767,11 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     }
     let _writing = Writing::begin();
     let _doing = crate::unfinished::doing(crate::unfinished::Kind::Save, id);
-    let d = copies_dir(&st, id);
-    let not_kept = |path: &Path, e: std::io::Error| Error::Msg(format!("{CLOUD_NOT_KEPT}\n{}: {e}", path.display()));
-    tokio::fs::create_dir_all(&d).await.map_err(|e| not_kept(&d, e))?;
-    let tmp = d.join(format!("cloud-{}.download", c.v.chars().filter(|x| x.is_ascii_alphanumeric()).collect::<String>()));
-    tokio::fs::write(&tmp, &bytes).await.map_err(|e| not_kept(&tmp, e))?;
     let spots = spots_of(&st, id, &g);
     reach(&spots, &g).await?;
-    let (dir, id2, t2) = (st.dir.clone(), id.to_string(), tmp.clone());
+    let (dir, id2, v) = (st.dir.clone(), id.to_string(), c.v.clone());
     let checked = checked.map(String::from);
-    let n = blocking(move || match checked {
-        Some(h) => saves::restore_if_unchanged(&dir, &id2, &t2, &spots, &g, &h),
-        None => saves::restore(&dir, &id2, &t2, &spots, &g),
-    }).await;
-    let _ = tokio::fs::remove_file(&tmp).await;
-    let n = n??;
+    let n = blocking(move || put_in_place(&dir, &id2, &v, &bytes, &spots, &g, checked.as_deref())).await??;
     let mut s = saves::state(&st.dir, id);
     // The save is in place either way; only the new account's notes must not claim it as synced.
     if !still_signed_in_as(&st.dir, &a, id) {
@@ -1792,6 +1782,23 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy
     note_taken(&mut s, c, newest);
     saves::set_state(&st.dir, id, &s);
     Ok(n)
+}
+
+/// The downloaded cloud copy `v` put where the game saves (see `take_cloud` for `checked`). It waits
+/// in the launcher's cache, never with the copies: those can be inside a save place, and the download
+/// would then look like a save that changed.
+fn put_in_place(app_dir: &Path, id: &str, v: &str, bytes: &[u8], spots: &[Spot], g: &Installed, checked: Option<&str>) -> Res<usize> {
+    let d = app_dir.join("cache");
+    let not_kept = |path: &Path, e: std::io::Error| Error::Msg(format!("{CLOUD_NOT_KEPT}\n{}: {e}", path.display()));
+    std::fs::create_dir_all(&d).map_err(|e| not_kept(&d, e))?;
+    let file = d.join(format!("cloud-{}.download", v.chars().filter(|x| x.is_ascii_alphanumeric()).collect::<String>()));
+    std::fs::write(&file, bytes).map_err(|e| not_kept(&file, e))?;
+    let put = match checked {
+        Some(hash) => saves::restore_if_unchanged(app_dir, id, &file, spots, g, hash),
+        None => saves::restore(app_dir, id, &file, spots, g),
+    };
+    let _ = std::fs::remove_file(&file);
+    put
 }
 
 /// What this PC's note says once a cloud copy is in place. Only the newest one makes this PC and
@@ -4567,6 +4574,31 @@ mod put_back_tests {
         fn save(&self) -> String {
             std::fs::read_to_string(self.slot()).unwrap()
         }
+    }
+
+    /// A library game whose save place was picked by hand: the launcher's backup folder of it.
+    fn saves_in_its_backup_folder(dir: &Folder) -> Pc {
+        let library = dir.0.join("lib");
+        let app = dir.0.join("app");
+        let game = Installed { id: "g".into(), path: library.join("Game"), cloud: Some(true), ..Default::default() };
+        std::fs::create_dir_all(&game.path).unwrap();
+        crate::library::add_library_for_tests(&library);
+        sign_in_for_tests(&app, "A");
+        let backups = crate::backups_dir(&app, &game);
+        std::fs::create_dir_all(backups.join("saves")).unwrap();
+        let spots = vec![Spot { template: backups.to_string_lossy().into_owned(), from: "player" }];
+        Pc { app, game, spots }
+    }
+
+    #[test]
+    fn a_cloud_save_can_be_put_in_a_folder_that_holds_the_launchers_copies() {
+        let dir = Folder::new("in-backups");
+        let pc = saves_in_its_backup_folder(&dir);
+        let sent = Pc::new(&dir, "deck").sends("1", "from the deck");
+        let bytes = std::fs::read(&sent.archive).unwrap();
+        let checked = saves::current(&pc.spots, &pc.game).2;
+        let put = put_in_place(&pc.app, "g", "1", &bytes, &pc.spots, &pc.game, Some(&checked));
+        assert_eq!(put.map_err(|e| e.to_string()), Ok(1));
     }
 
     #[test]
