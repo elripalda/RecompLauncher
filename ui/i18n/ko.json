@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher가 트레이에서 계속 실행됩니다",
  "{name} is still setting up.": "{name}: 아직 설정 중입니다.",
  "{name} is still setting up ({pct}%).": "{name}: 아직 설정 중입니다({pct}%).",
- "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다."
+ "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다.",
+ "Also downloads {program}.": "{program}도 다운로드합니다.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}, {site}에서)",
+ "{name} isn't downloaded while every plugin is turned off.": "모든 플러그인이 꺼져 있는 동안에는 {name}을(를) 다운로드하지 않습니다.",
+ "Get More": "더 받기",
+ "Open {name}": "{name} 열기",
+ "Update {name} to {v}": "{name}을(를) {v}(으)로 업데이트",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name}과(와) 거기에 추가한 게임도 남지만, {name}은(는) 더 이상 업데이트되지 않습니다.",
+ "{name} stays too, but gets no more updates.": "{name}도 남지만 더 이상 업데이트되지 않습니다.",
+ "This plugin has no program for this system.": "이 플러그인에는 이 시스템용 프로그램이 없습니다.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "함께 제공하는 프로그램에는 이름, 버전, 그리고 url, sha256, size가 있는 다운로드가 필요합니다.",
+ "To bring a program it needs the install permission.": "프로그램을 함께 제공하려면 install 권한이 필요합니다.",
+ "The program it brings has to come over https from one of the sites it lists.": "함께 제공하는 프로그램은 플러그인이 적어 둔 사이트 중 하나에서 https로 받아야 합니다.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "프로그램의 recomplauncher.json은 플러그인 안에 있는 파일이어야 합니다."
 }

@@ -4245,5 +4245,18 @@
  "RecompLauncher keeps going in the tray": "Το RecompLauncher συνεχίζει στην περιοχή ειδοποιήσεων",
  "{name} is still setting up.": "Το {name} ρυθμίζεται ακόμα.",
  "{name} is still setting up ({pct}%).": "Το {name} ρυθμίζεται ακόμα ({pct}%).",
- "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί."
+ "{name} is waiting to be set up.": "Το {name} περιμένει να ρυθμιστεί.",
+ "Also downloads {program}.": "Κατεβάζει και {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) από {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "Το {name} δεν κατεβαίνει όσο όλα τα πρόσθετα είναι απενεργοποιημένα.",
+ "Get More": "Λήψη περισσότερων",
+ "Open {name}": "Άνοιγμα του {name}",
+ "Update {name} to {v}": "Ενημέρωση του {name} στην {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "Μένουν και το {name} και τα παιχνίδια που του πρόσθεσες, αλλά το {name} δεν παίρνει πια ενημερώσεις.",
+ "{name} stays too, but gets no more updates.": "Μένει και το {name}, αλλά δεν παίρνει πια ενημερώσεις.",
+ "This plugin has no program for this system.": "Αυτό το πρόσθετο δεν έχει πρόγραμμα για αυτό το σύστημα.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Το πρόγραμμα που φέρνει χρειάζεται όνομα, έκδοση και μια λήψη με url, sha256 και size.",
+ "To bring a program it needs the install permission.": "Για να φέρει πρόγραμμα χρειάζεται την άδεια install.",
+ "The program it brings has to come over https from one of the sites it lists.": "Το πρόγραμμα που φέρνει πρέπει να έρχεται μέσω https από έναν από τους ιστότοπους που αναφέρει.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "Το recomplauncher.json του προγράμματος πρέπει να είναι αρχείο μέσα στο πρόσθετο."
 }

@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
  "{name} is still setting up.": "{name} masih disiapkan.",
  "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
- "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan.",
+ "Also downloads {program}.": "Juga mengunduh {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) dari {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} tidak diunduh selama semua plugin dimatikan.",
+ "Get More": "Dapatkan Lainnya",
+ "Open {name}": "Buka {name}",
+ "Update {name} to {v}": "Perbarui {name} ke {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} dan game yang kamu tambahkan ke dalamnya juga tetap ada, tetapi {name} tidak lagi mendapat pembaruan.",
+ "{name} stays too, but gets no more updates.": "{name} juga tetap ada, tetapi tidak lagi mendapat pembaruan.",
+ "This plugin has no program for this system.": "Plugin ini tidak punya program untuk sistem ini.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Program yang dibawanya perlu nama, versi, dan unduhan dengan url, sha256, dan size.",
+ "To bring a program it needs the install permission.": "Untuk membawa program, plugin ini perlu izin install.",
+ "The program it brings has to come over https from one of the sites it lists.": "Program yang dibawanya harus datang lewat https dari salah satu situs yang dicantumkannya.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "recomplauncher.json milik program harus berupa file di dalam plugin."
 }

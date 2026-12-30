@@ -76,6 +76,7 @@ mod repick;
 pub mod ghinfo;
 pub mod ping;
 pub mod plugin_games;
+pub mod plugin_program;
 pub mod plugin_info;
 pub mod plugins;
 pub mod push;
@@ -15048,6 +15049,7 @@ pub fn run() {
             plugins::plugin_add_folder,
             plugin_games::plugin_game_folder,
             plugins::plugin_install_zip,
+            plugins::plugin_program_install,
             plugins::plugin_game_files,
             locate_game,
             forget_game,

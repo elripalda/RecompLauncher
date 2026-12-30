@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher continua nell'area di notifica",
  "{name} is still setting up.": "{name} è ancora in configurazione.",
  "{name} is still setting up ({pct}%).": "{name} è ancora in configurazione ({pct}%).",
- "{name} is waiting to be set up.": "{name} è in attesa della configurazione."
+ "{name} is waiting to be set up.": "{name} è in attesa della configurazione.",
+ "Also downloads {program}.": "Scarica anche {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) da {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} non viene scaricato finché tutti i plugin sono disattivati.",
+ "Get More": "Ottieni altri",
+ "Open {name}": "Apri {name}",
+ "Update {name} to {v}": "Aggiorna {name} a {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "Restano anche {name} e i giochi che ci hai aggiunto, ma {name} non riceve più aggiornamenti.",
+ "{name} stays too, but gets no more updates.": "Resta anche {name}, ma non riceve più aggiornamenti.",
+ "This plugin has no program for this system.": "Questo plugin non ha un programma per questo sistema.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Il programma che porta ha bisogno di un nome, una versione e un download con url, sha256 e size.",
+ "To bring a program it needs the install permission.": "Per portare un programma gli serve il permesso install.",
+ "The program it brings has to come over https from one of the sites it lists.": "Il programma che porta deve arrivare via https da uno dei siti che elenca.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "Il recomplauncher.json del programma deve essere un file dentro il plugin."
 }

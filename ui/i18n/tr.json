@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher sistem tepsisinde çalışmaya devam ediyor",
  "{name} is still setting up.": "{name} hâlâ kuruluyor.",
  "{name} is still setting up ({pct}%).": "{name} hâlâ kuruluyor (%{pct}).",
- "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor."
+ "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor.",
+ "Also downloads {program}.": "Şunu da indirir: {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}), kaynak: {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "Tüm eklentiler kapalıyken {name} indirilmez.",
+ "Get More": "Daha Fazlasını Al",
+ "Open {name}": "{name} Uygulamasını Aç",
+ "Update {name} to {v}": "{name} Uygulamasını {v} Sürümüne Güncelle",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} ve ona eklediğin oyunlar da kalır, ama {name} artık güncelleme almaz.",
+ "{name} stays too, but gets no more updates.": "{name} de kalır, ama artık güncelleme almaz.",
+ "This plugin has no program for this system.": "Bu eklentinin bu sistem için bir programı yok.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Getirdiği programın bir adı, bir sürümü ve url, sha256 ve size içeren bir indirmesi olmalı.",
+ "To bring a program it needs the install permission.": "Program getirmek için install iznine ihtiyacı var.",
+ "The program it brings has to come over https from one of the sites it lists.": "Getirdiği program, listelediği sitelerden birinden https ile gelmeli.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "Programın recomplauncher.json dosyası eklentinin içinde olmalı."
 }

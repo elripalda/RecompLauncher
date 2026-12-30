@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tiếp tục chạy trong khay hệ thống",
  "{name} is still setting up.": "{name} vẫn đang được thiết lập.",
  "{name} is still setting up ({pct}%).": "{name} vẫn đang được thiết lập ({pct}%).",
- "{name} is waiting to be set up.": "{name} đang chờ được thiết lập."
+ "{name} is waiting to be set up.": "{name} đang chờ được thiết lập.",
+ "Also downloads {program}.": "Cũng tải xuống {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) từ {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} không được tải xuống khi mọi plugin đang tắt.",
+ "Get More": "Lấy thêm",
+ "Open {name}": "Mở {name}",
+ "Update {name} to {v}": "Cập nhật {name} lên {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} và các trò chơi bạn đã thêm vào đó cũng ở lại, nhưng {name} không còn nhận bản cập nhật.",
+ "{name} stays too, but gets no more updates.": "{name} cũng ở lại, nhưng không còn nhận bản cập nhật.",
+ "This plugin has no program for this system.": "Plugin này không có chương trình cho hệ thống này.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Chương trình mà nó mang theo cần có tên, phiên bản và một bản tải xuống có url, sha256 và size.",
+ "To bring a program it needs the install permission.": "Để mang theo một chương trình, nó cần quyền install.",
+ "The program it brings has to come over https from one of the sites it lists.": "Chương trình mà nó mang theo phải đến qua https từ một trong các trang mà nó liệt kê.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "recomplauncher.json của chương trình phải là một tệp bên trong plugin."
 }

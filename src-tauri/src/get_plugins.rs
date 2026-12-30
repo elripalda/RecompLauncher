@@ -9,6 +9,7 @@
 //! installed plugins keep working. How the site
 //! makes the list: docs/backend/58-launcher-plugins.md in the site's repository.
 
+use crate::plugin_program;
 use crate::plugins::{self, Expected, Manifest, Why};
 use crate::{App, Error, Res};
 use serde::{Deserialize, Serialize};
@@ -536,7 +537,8 @@ fn row(dir: &Path, e: &Listed) -> Value {
     let update = have.as_ref().is_some_and(|m| is_newer(e, m));
     let (more_permissions, more_sites) = have.as_ref().map(|m| asks_more(e, m)).unwrap_or_default();
     let needs = needs_newer(&e.min_launcher, env!("CARGO_PKG_VERSION"));
-    json!({"plugin": e, "kind": plugins::listed_kind(&e.provides), "ours": plugins::ours(&e.id), "installed": installed, "update": update, "needs_newer": needs, "more": {"permissions": more_permissions, "sites": more_sites}})
+    let program = plugin_program::program_in(e.provides.as_array().map_or(&[], Vec::as_slice), &e.permissions, &e.sites).unwrap_or_default();
+    json!({"plugin": e, "program": program, "kind": plugins::listed_kind(&e.provides), "ours": plugins::ours(&e.id), "installed": installed, "update": update, "needs_newer": needs, "more": {"permissions": more_permissions, "sites": more_sites}})
 }
 
 /// Get Plugins: the list kept, without the plugins that aren't made for this system. `state` is

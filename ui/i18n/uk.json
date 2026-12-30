@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher і далі працює в треї",
  "{name} is still setting up.": "{name}: налаштування ще триває.",
  "{name} is still setting up ({pct}%).": "{name}: налаштування ще триває ({pct}%).",
- "{name} is waiting to be set up.": "{name} чекає на налаштування."
+ "{name} is waiting to be set up.": "{name} чекає на налаштування.",
+ "Also downloads {program}.": "Також завантажує {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) з {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} не завантажується, доки всі плагіни вимкнено.",
+ "Get More": "Отримати більше",
+ "Open {name}": "Відкрити {name}",
+ "Update {name} to {v}": "Оновити {name} до {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} і додані до нього ігри теж залишаються, але {name} більше не отримує оновлень.",
+ "{name} stays too, but gets no more updates.": "{name} теж залишається, але більше не отримує оновлень.",
+ "This plugin has no program for this system.": "Цей плагін не має програми для цієї системи.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Програмі, яку він приносить, потрібні назва, версія та завантаження з полями url, sha256 і size.",
+ "To bring a program it needs the install permission.": "Щоб принести програму, йому потрібен дозвіл install.",
+ "The program it brings has to come over https from one of the sites it lists.": "Програма, яку він приносить, має надходити через https з одного із зазначених ним сайтів.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "recomplauncher.json програми має бути файлом усередині плагіна."
 }

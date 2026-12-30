@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher 會在系統匣中繼續執行",
  "{name} is still setting up.": "{name} 仍在設定。",
  "{name} is still setting up ({pct}%).": "{name} 仍在設定（{pct}%）。",
- "{name} is waiting to be set up.": "{name} 正在等待設定。"
+ "{name} is waiting to be set up.": "{name} 正在等待設定。",
+ "Also downloads {program}.": "還會下載 {program}。",
+ "{name} {v} ({size}) from {site}": "{name} {v}（{size}，來自 {site}）",
+ "{name} isn't downloaded while every plugin is turned off.": "所有外掛都關閉時不會下載 {name}。",
+ "Get More": "取得更多",
+ "Open {name}": "開啟 {name}",
+ "Update {name} to {v}": "將 {name} 更新到 {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} 和你加入其中的遊戲也會保留，但 {name} 不再獲得更新。",
+ "{name} stays too, but gets no more updates.": "{name} 也會保留，但不再獲得更新。",
+ "This plugin has no program for this system.": "此外掛沒有適用於此系統的程式。",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "它附帶的程式需要名稱、版本，以及帶有 url、sha256 和 size 的下載。",
+ "To bring a program it needs the install permission.": "要附帶程式，它需要 install 權限。",
+ "The program it brings has to come over https from one of the sites it lists.": "它附帶的程式必須透過 https 來自它列出的某個網站。",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "程式的 recomplauncher.json 必須是外掛內的檔案。"
 }

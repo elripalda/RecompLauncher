@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher draait verder in het systeemvak",
  "{name} is still setting up.": "{name} wordt nog ingesteld.",
  "{name} is still setting up ({pct}%).": "{name} wordt nog ingesteld ({pct}%).",
- "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden."
+ "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden.",
+ "Also downloads {program}.": "Downloadt ook {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) van {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} wordt niet gedownload zolang alle plugins uit staan.",
+ "Get More": "Meer ophalen",
+ "Open {name}": "{name} openen",
+ "Update {name} to {v}": "{name} bijwerken naar {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} en de games die je eraan hebt toegevoegd blijven ook, maar {name} krijgt geen updates meer.",
+ "{name} stays too, but gets no more updates.": "{name} blijft ook, maar krijgt geen updates meer.",
+ "This plugin has no program for this system.": "Deze plugin heeft geen programma voor dit systeem.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Het programma dat hij meebrengt heeft een naam, een versie en een download met url, sha256 en size nodig.",
+ "To bring a program it needs the install permission.": "Om een programma mee te brengen heeft hij de toestemming install nodig.",
+ "The program it brings has to come over https from one of the sites it lists.": "Het programma dat hij meebrengt moet via https komen van een van de sites die hij noemt.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "De recomplauncher.json van het programma moet een bestand in de plugin zijn."
 }

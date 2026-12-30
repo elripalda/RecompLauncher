@@ -432,5 +432,18 @@
  "Caps": "Caps",
  "Move Left": "Move Left",
  "Move Right": "Move Right",
- "Nothing to paste.": "Nothing to paste."
+ "Nothing to paste.": "Nothing to paste.",
+ "Also downloads {program}.": "Also downloads {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) from {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} isn't downloaded while every plugin is turned off.",
+ "Get More": "Get More",
+ "Open {name}": "Open {name}",
+ "Update {name} to {v}": "Update {name} to {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} and the games you added to it stay too, but {name} gets no more updates.",
+ "{name} stays too, but gets no more updates.": "{name} stays too, but gets no more updates.",
+ "This plugin has no program for this system.": "This plugin has no program for this system.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "The program it brings needs a name, a version and a download with its url, sha256 and size.",
+ "To bring a program it needs the install permission.": "To bring a program it needs the install permission.",
+ "The program it brings has to come over https from one of the sites it lists.": "The program it brings has to come over https from one of the sites it lists.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "The program's recomplauncher.json has to be a file inside the plugin."
 }

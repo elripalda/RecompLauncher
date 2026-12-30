@@ -1865,5 +1865,18 @@
  "The {n} games you added leave your Library with it. Their files stay where they are.": "Les {n} jeux que tu as ajoutés quittent aussi ta bibliothèque. Leurs fichiers restent où ils sont.",
  "Emulators": "Émulateurs",
  "1 emulator. Right-click one to pin it, add a shortcut and more.": "1 émulateur. Faites un clic droit dessus pour l'épingler, créer un raccourci et plus.",
- "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} émulateurs. Faites un clic droit sur l'un d'eux pour l'épingler, créer un raccourci et plus."
+ "{n} emulators. Right-click one to pin it, add a shortcut and more.": "{n} émulateurs. Faites un clic droit sur l'un d'eux pour l'épingler, créer un raccourci et plus.",
+ "Also downloads {program}.": "Télécharge aussi {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) depuis {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} n'est pas téléchargé tant que tous les plugins sont désactivés.",
+ "Get More": "En obtenir plus",
+ "Open {name}": "Ouvrir {name}",
+ "Update {name} to {v}": "Mettre à jour {name} vers {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} et les jeux que vous y avez ajoutés restent aussi, mais {name} ne reçoit plus de mises à jour.",
+ "{name} stays too, but gets no more updates.": "{name} reste aussi, mais ne reçoit plus de mises à jour.",
+ "This plugin has no program for this system.": "Ce plugin n'a pas de programme pour ce système.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "Le programme qu'il apporte a besoin d'un nom, d'une version et d'un téléchargement avec ses url, sha256 et size.",
+ "To bring a program it needs the install permission.": "Pour apporter un programme, il lui faut la permission install.",
+ "The program it brings has to come over https from one of the sites it lists.": "Le programme qu'il apporte doit venir en https de l'un des sites qu'il indique.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "Le recomplauncher.json du programme doit être un fichier dans le plugin."
 }

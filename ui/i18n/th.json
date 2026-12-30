@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
  "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
  "{name} is still setting up ({pct}%).": "{name} ยังตั้งค่าอยู่ ({pct}%)",
- "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า"
+ "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า",
+ "Also downloads {program}.": "ดาวน์โหลด {program} ด้วย",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) จาก {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "{name} จะไม่ถูกดาวน์โหลดขณะที่ปลั๊กอินทั้งหมดปิดอยู่",
+ "Get More": "รับเพิ่ม",
+ "Open {name}": "เปิด {name}",
+ "Update {name} to {v}": "อัปเดต {name} เป็น {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} และเกมที่คุณเพิ่มไว้ในนั้นก็ยังอยู่ แต่ {name} จะไม่ได้รับการอัปเดตอีก",
+ "{name} stays too, but gets no more updates.": "{name} ก็ยังอยู่ แต่จะไม่ได้รับการอัปเดตอีก",
+ "This plugin has no program for this system.": "ปลั๊กอินนี้ไม่มีโปรแกรมสำหรับระบบนี้",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "โปรแกรมที่มากับปลั๊กอินต้องมีชื่อ เวอร์ชัน และไฟล์ดาวน์โหลดที่มี url, sha256 และ size",
+ "To bring a program it needs the install permission.": "หากจะนำโปรแกรมมาด้วย ปลั๊กอินต้องมีสิทธิ์ install",
+ "The program it brings has to come over https from one of the sites it lists.": "โปรแกรมที่มากับปลั๊กอินต้องมาทาง https จากหนึ่งในเว็บไซต์ที่ปลั๊กอินระบุไว้",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "recomplauncher.json ของโปรแกรมต้องเป็นไฟล์ภายในปลั๊กอิน"
 }

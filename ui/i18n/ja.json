@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher はトレイで実行を続けます",
  "{name} is still setting up.": "{name} はまだセットアップ中です。",
  "{name} is still setting up ({pct}%).": "{name} はまだセットアップ中です（{pct}%）。",
- "{name} is waiting to be set up.": "{name} はセットアップ待ちです。"
+ "{name} is waiting to be set up.": "{name} はセットアップ待ちです。",
+ "Also downloads {program}.": "{program} もダウンロードします。",
+ "{name} {v} ({size}) from {site}": "{name} {v}（{size}、{site} から）",
+ "{name} isn't downloaded while every plugin is turned off.": "すべてのプラグインがオフの間は {name} をダウンロードしません。",
+ "Get More": "もっと入手",
+ "Open {name}": "{name} を開く",
+ "Update {name} to {v}": "{name} を {v} に更新",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "{name} と、そこに追加したゲームも残りますが、{name} は今後更新されません。",
+ "{name} stays too, but gets no more updates.": "{name} も残りますが、今後は更新されません。",
+ "This plugin has no program for this system.": "このプラグインには、このシステム用のプログラムがありません。",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "付属のプログラムには、名前、バージョン、そして url、sha256、size を持つダウンロードが必要です。",
+ "To bring a program it needs the install permission.": "プログラムを付属させるには install 権限が必要です。",
+ "The program it brings has to come over https from one of the sites it lists.": "付属のプログラムは、記載したサイトのいずれかから https で取得する必要があります。",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "プログラムの recomplauncher.json は、プラグイン内のファイルでなければなりません。"
 }

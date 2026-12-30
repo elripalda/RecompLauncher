@@ -4492,5 +4492,18 @@
  "RecompLauncher keeps going in the tray": "يواصل RecompLauncher العمل في علبة النظام",
  "{name} is still setting up.": "لا يزال إعداد {name} جاريًا.",
  "{name} is still setting up ({pct}%).": "لا يزال إعداد {name} جاريًا ({pct}%).",
- "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد."
+ "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد.",
+ "Also downloads {program}.": "يُنزّل أيضًا {program}.",
+ "{name} {v} ({size}) from {site}": "{name} {v} ({size}) من {site}",
+ "{name} isn't downloaded while every plugin is turned off.": "لا يُنزَّل {name} ما دامت كل الإضافات متوقفة.",
+ "Get More": "احصل على المزيد",
+ "Open {name}": "فتح {name}",
+ "Update {name} to {v}": "تحديث {name} إلى {v}",
+ "{name} and the games you added to it stay too, but {name} gets no more updates.": "يبقى أيضًا {name} والألعاب التي أضفتها إليه، لكن {name} لا يحصل على تحديثات بعد ذلك.",
+ "{name} stays too, but gets no more updates.": "يبقى {name} أيضًا، لكنه لا يحصل على تحديثات بعد ذلك.",
+ "This plugin has no program for this system.": "ليس لهذه الإضافة برنامج لهذا النظام.",
+ "The program it brings needs a name, a version and a download with its url, sha256 and size.": "البرنامج الذي تجلبه يحتاج إلى اسم وإصدار وتنزيل فيه url وsha256 وsize.",
+ "To bring a program it needs the install permission.": "لجلب برنامج تحتاج إلى إذن install.",
+ "The program it brings has to come over https from one of the sites it lists.": "يجب أن يأتي البرنامج الذي تجلبه عبر https من أحد المواقع التي تذكرها.",
+ "The program's recomplauncher.json has to be a file inside the plugin.": "يجب أن يكون recomplauncher.json الخاص بالبرنامج ملفًا داخل الإضافة."
 }
