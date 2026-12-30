@@ -179,6 +179,7 @@ for (const bigPicture of [false, true]) {
     await w.prints(0.2);
     await w.wait(1000);
     await (bigPicture ? w.pick(1) : w.press('up', 'close'));
+    if (bigPicture) await w.pick(1);
     assert.equal(w.count('setup_cancel'), 1);
     assert.deepEqual([w.isOpen(), w.started(), w.says()], [false, false, 'Play']);
     await w.play();
