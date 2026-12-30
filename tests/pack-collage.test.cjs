@@ -218,7 +218,7 @@ function backgrounds(more) {
   c.a = vm.runInContext("byId('p')", c);
   Object.assign(c, { heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, ago: none, verText: none });
   const tvBox = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${fn(tv, 'card')} ${fn(tv, 'listPane')} return { card, listPane }; })()`, c);
-  const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', sizeOf = () => '', libApp = () => a;
+  const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', sizeOf = () => '', versionOf = () => '', libApp = () => a;
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
     ${fn(phone, 'continueRow')} ${fn(phone, 'bpListPanel')} ${line(phone, 'jump')} return { row: continueRow(), jump, panel: bpListPanel(a) }; })()`, c);
   const covers = (html) => pics(html).filter((u) => !/logo/.test(u));
