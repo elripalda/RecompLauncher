@@ -10830,6 +10830,21 @@ function updateToast(v) {
   // Otherwise no toast: the start window and the Update pill in the title bar already announce it.
 }
 
+// Settings back to how they start, or first-time setup again, for the desktop and the phone: the
+// core puts its own part back at once (settings_to_start), and this is the window's.
+async function resetSettings(what) {
+  S.settings = await invoke('reset_settings', { what });
+  if (what === 'setup') return location.reload();
+  const ui = S.settings.ui || {};
+  applyEasySkip();
+  setClock(ui.clock);
+  S.discBy = null;
+  S.lib.sort = 'played';
+  applyLighter();
+  await sendLimits();
+  await invoke('set_ui_scale', { scale: uiScale() }).catch(() => {});
+  await renewSupport();
+}
 function resetModal(what) {
   const setup = what === 'setup';
   modal(`<h2>${esc(setup ? t('Run first-time setup again?') : t('Reset settings?'))}</h2>
@@ -10838,9 +10853,8 @@ function resetModal(what) {
     if (x.dataset.x !== 'yes') return;
     close();
     try {
-      S.settings = await invoke('reset_settings', { what });
-      if (setup) return location.reload();
-      await renewSupport();
+      await resetSettings(what);
+      if (setup) return;
       toast(t('Settings are back to how they started.'));
       render(true);
     } catch (e) { fail(e); }
