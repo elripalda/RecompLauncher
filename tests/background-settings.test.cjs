@@ -31,7 +31,7 @@ for (const os of ['windows', 'linux', 'macos']) {
     vm.runInContext(fn(app, 'pageSettings'), c);
     const off = c.pageSettings();
     assert.match(off, /aria-checked="false" aria-label="Close to tray" data-act="toggle" data-k="close_to_tray"/);
-    assert.match(off, /Quit always exits/);
+    assert.match(off, /Quit still closes it, and asks first/);
     c.S.settings.close_to_tray = true;
     assert.match(c.pageSettings(), /aria-checked="true" aria-label="Close to tray" data-act="toggle" data-k="close_to_tray"/);
   });

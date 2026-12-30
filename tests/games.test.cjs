@@ -465,7 +465,7 @@ test('in the versions menu, a version from a recomp of several says which and ho
   assert.match(tv, /sub: \[.*packLine\(v\)/);
 });
 
-test('installing a recomp of several games doesn\'t put all of them in Jump back in', () => {
+test('installing a recomp of several games doesn\'t put all of them in Continue Playing', () => {
   const c = ctx();
   install(c);
   c.ids = new Map([['cogbox', COG]]);

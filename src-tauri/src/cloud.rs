@@ -12,7 +12,7 @@
 
 use crate::library::Installed;
 use crate::saves::{self, Spot};
-use crate::{catalog, App, Error};
+use crate::{catalog, notice, App, Error};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -3245,7 +3245,7 @@ pub fn watch_inbox(app: AppHandle) {
                         if hidden {
                             for i in &fresh {
                                 let name = i.get("name").and_then(Value::as_str).unwrap_or("A game");
-                                crate::ingame::notify(&app, &format!("{name} is installing"), "Sent from recomplauncher.com.");
+                                crate::ingame::notify(&app, &notice::fill("{name} is installing", &[("name", name)]), &notice::word("Sent from recomplauncher.com."));
                             }
                         }
                         let _ = app.emit("inbox", json!({"items": fresh}));

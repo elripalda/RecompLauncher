@@ -196,6 +196,8 @@ async function pump() {
       try { queue.push(...(await invoke('ach_toast_take'))); } catch (e) { /* none */ }
     }
     if (!queue.length) break;
+    // This window stays open, and the player may have picked another language since the last one.
+    await lang();
     await show(queue.shift());
   }
   busy = false;

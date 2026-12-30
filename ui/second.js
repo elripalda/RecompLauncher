@@ -69,8 +69,8 @@
   // A game in Continue Playing: its wide art, how long it was played, and Play when it's ready to.
   function wideHTML({ g, a }) {
     const art = webPic(a.hero, 260) || webPic(a.cover, 160);
-    const secs = recompPlaytime(g.id).played_secs;
-    const played = secs ? fmtTime(secs) : '';
+    const time = recompPlaytime(g.id);
+    const played = time.played_secs ? playedFor(time) : '';
     const ready = !(S.jobs || {})[a.id];
     const play = ready ? `<span class="ss-play" data-play="${esc(a.id)}" role="button" aria-label="${esc(t('Play'))}">${ICON.play}</span>` : '';
     return `<button type="button" class="ss-wide" data-open="${esc(a.id)}">${pic(art)}<span class="ft"><span class="nm"><b>${esc(a.name)}</b>${played ? `<small>${esc(played)}</small>` : ''}</span>${play}</span></button>`;

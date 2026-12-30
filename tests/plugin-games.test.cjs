@@ -48,7 +48,7 @@ function library(games, filter = 'all') {
     index: () => ({ titles: new Map() }), devOn: () => false, originName: String, SEARCH: '', BRANCH_S: '', STAR: '', libWide: () => false, libTile: () => 168,
   });
   c.libraryGrid = () => c.libList().map((x) => `<i data-game="${x.a.id}"></i>`).join('');
-  const consts = ['playsAlready', 'setupStatus', 'easyNotReady'].map(line);
+  const consts = ['playsAlready', 'setupStatus', 'easyNotReady', 'isMissing'].map(line);
   const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'readyUpdates', 'updatesForAll', 'pageLibrary'].map((n) => fn(n));
   vm.runInContext([...consts, ...fns].join('\n'), c);
   const html = c.pageLibrary();
@@ -72,7 +72,7 @@ function manage(g) {
   const none = () => [];
   const c = vm.createContext({
     S: { library: { [g.id]: g }, shots: { [g.id]: [] }, uninstalling: new Set(), os: 'linux' }, t: (s) => s, tf: say, esc, loadBuilds() {}, loadShots() {}, staysInLibrary: () => false,
-    manageStartRows: none, manageFileRows: none, hostName: () => 'GitHub',
+    canUninstall: () => true, manageStartRows: none, manageFileRows: none, hostName: () => 'GitHub',
   });
   vm.runInContext([line('madeForPlugin'), fn('manageUpdateRows'), fn('manageTab')].join('\n'), c);
   return c.manageTab({ id: g.id });

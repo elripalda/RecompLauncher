@@ -42,7 +42,7 @@ test("a message is text, whatever is in it", () => {
 
 test('both phone pages have it, and it follows the install', () => {
   assert.match(phone, /data-failed="\$\{id\}">\$\{failBox\(a\)\}/);
-  assert.match(phone, /\$\{full \? failBox\(a\) : ''\}/);
+  assert.match(phone, /\$\{full \? failBox\(a\) \+ noticeBox\(a\) : ''\}/);
   // The page's own refresh, on a page that has the game's box.
   const line = phone.match(/^ {4}for \(const box of root\.querySelectorAll\('\[data-failed\]'\)\).*$/m)[0];
   const b = { dataset: { failed: 'game' }, html: '' };
