@@ -131,14 +131,16 @@ function bigPicture(game) {
     S: { library: game.library || {}, setup: { sky: game.su }, shots: { sky: [] }, mods: { sky: null }, info: { sky: null }, updates: {} },
     window: { followLink: nothing }, GENRES: {}, DISC_S: '', byId: () => a, parentId: (id) => id, readyRows: () => rows,
     t: (s) => s, esc: String, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
-    haveFile: () => ({}), relFile: () => ({}), region: (html) => html,
-    ...Object.fromEntries(['wantCounts', 'conChip', 'mainButton', 'btn', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
-    ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain'].map((k) => [k, nothing])),
+    haveFile: () => ({}), relFile: () => ({}), region: (html) => html, status: () => (game.library ? 'installed' : 'get'), playInside: (icon, word) => word,
+    ...Object.fromEntries(['wantCounts', 'conChip', 'glyph', 'svg', 'startingAttrs', 'wantTag', 'backdrop', 'gameBar', 'titleOf', 'tvPartOf', 'tvRuns', 'tvSysReq', 'ownAbout', 'achGameTV', 'hints', 'date', 'storeVersion', 'notesLine'].map((k) => [k, none])),
+    ...Object.fromEntries(['devOf', 'devPic', 'projectState', 'greatOnDeck', 'isPackPage', 'gamePlaytime', 'verGroup', 'hasSettings', 'looksHere', 'replacedBy', 'basedGame', 'canSetUpAgain', 'isServer', 'easyNotReady', 'turnkey', 'isSaved', 'wantCount'].map((k) => [k, nothing])),
     ...Object.fromEntries(['playtimeRows', 'storeFacts', 'tagsOf', 'gamesOf', 'moreLike'].map((k) => [k, empty])),
   });
   const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
-  const pageGame = tv.match(/^  function pageGame\([^]*?^  }/m)[0];
-  vm.runInContext([okMark, fn(app, 'readyTodo'), pageGame].join('\n'), c);
+  // Its buttons are the page's own too (mainActs).
+  const page = ['mainActs', 'mainButton', 'sideButtons', 'pageGame'].map((name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0]);
+  const buttons = ['btn', 'playButton'].map((name) => tv.match(new RegExp(`^  const ${name} = .*$`, 'm'))[0]);
+  vm.runInContext([okMark, fn(app, 'readyTodo'), ...buttons, ...page].join('\n'), c);
   return c.pageGame('sky');
 }
 
