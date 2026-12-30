@@ -1776,6 +1776,18 @@ fn near_config(path: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Whether Play starts this program through Proton: not a Windows script with a Linux one beside it.
+fn plays_through_proton(exe: &Path) -> bool {
+    crate::proton::needed_for(&crate::for_this_system(exe.to_path_buf()))
+}
+
+/// A settings file as it is, also when the game wrote it in another letter case.
+fn open_config(c: &Config, install: &Path) -> Option<File> {
+    let path = place(&c.file, install)?;
+    let path = if path.exists() { path } else { near_config(&path).unwrap_or(path) };
+    Some(File::open(path, &c.format))
+}
+
 /// A real folder (not a link) with nothing in it.
 fn empty_dir(p: &Path) -> bool {
     p.symlink_metadata().map(|m| m.is_dir() && !m.file_type().is_symlink()).unwrap_or(false) && std::fs::read_dir(p).map(|mut r| r.next().is_none()).unwrap_or(false)
@@ -2061,10 +2073,7 @@ impl Profile {
     }
 
     pub fn config_file(&self, id: &str, install: &Path) -> Option<File> {
-        let c = self.config.iter().find(|c| c.id == id)?;
-        let path = place(&c.file, install)?;
-        let path = if path.exists() { path } else { near_config(&path).unwrap_or(path) };
-        Some(File::open(path, &c.format))
+        open_config(self.config.iter().find(|c| c.id == id)?, install)
     }
 
     fn program_for(&self, install: &Path, windows_build: bool) -> Option<PathBuf> {
@@ -2081,8 +2090,7 @@ impl Profile {
     /// The selected program is a Windows one that plays through Proton here. Leftover Windows
     /// files must not turn a native build's config, environment or input paths into Windows paths.
     pub fn through_proton(&self, install: &Path) -> bool {
-        !cfg!(windows) && self.program_for(install, self.windows_build.unwrap_or(true))
-            .is_some_and(|e| e.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")))
+        self.program_for(install, self.windows_build.unwrap_or(true)).is_some_and(|e| plays_through_proton(&e))
     }
 
     /// The file the game is given for the player's copy, by its `game` (`GameCopy::file_for`).
@@ -2101,8 +2109,7 @@ impl Profile {
                 let f = fill(v, install, game);
                 if c.format != "ini" && ["{install}", "{data}", "{game}", "{documents}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k)) { f.replace('\\', "/") } else { f }
             };
-            let Some(path) = place(&c.file, install) else { continue };
-            let mut f = File::open(path, &c.format);
+            let Some(mut f) = open_config(c, install) else { continue };
             let mut set = false;
             for (k, v) in &c.ensure {
                 if f.get(k).map(|x| x.is_empty()).unwrap_or(true) {
@@ -2313,7 +2320,9 @@ impl Profile {
             let twin = matches!(low(want, true).as_str(), "appimage" | "");
             // The program inside Game.app, for "Game.app", as named_program finds it.
             let in_bundle = want_name.ends_with(".app") && exe.ancestors().any(|a| low(a, false) == want_name);
-            want_name == name || in_bundle || (twin && !base.is_empty() && name.starts_with(base) && low(want, true) == low(exe, true))
+            // The native build Play finds for the Windows name it gives (Game.x86_64 for "Game.exe").
+            let native = || !cfg!(windows) && exe.parent().and_then(|d| native_twin(d, p)).is_some_and(|t| t == exe);
+            want_name == name || in_bundle || native() || (twin && !base.is_empty() && name.starts_with(base) && low(want, true) == low(exe, true))
         })
     }
 
@@ -2335,7 +2344,7 @@ impl Profile {
 
     pub fn command_for(&self, install: &Path, game: Option<&Path>, picks: &BTreeMap<String, usize>, windows_build: bool) -> Option<(PathBuf, Vec<String>)> {
         let exe = self.program_for(install, windows_build)?;
-        let through_proton = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+        let through_proton = plays_through_proton(&exe);
         crate::boot::runnable(&exe);
         Some((exe, self.expanded_args(install, game, picks, through_proton)))
     }
@@ -3954,6 +3963,58 @@ mod tests {
         std::fs::remove_file(dir.join("game")).unwrap();
         assert!(p.through_proton(&dir));
         assert_eq!(p.command(&dir, Some(&copy), &picks).unwrap(), windows);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_script_through_proton_gets_windows_paths() {
+        let dir = tmp("script-arguments");
+        std::fs::write(dir.join("Launcher.cmd"), b"Game.exe %*").unwrap();
+        let copy = dir.join("disc.iso");
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["Launcher.cmd"],"args":["{game}"]}}"#).unwrap();
+        let (exe, args) = p.command_for(&dir, Some(&copy), &BTreeMap::new(), true).unwrap();
+        assert_eq!((exe, args), (dir.join("Launcher.cmd"), vec![wine_path(&copy.to_string_lossy())]));
+        assert!(p.through_proton(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_script_with_a_linux_one_beside_it_keeps_linux_paths() {
+        let dir = tmp("script-twin");
+        std::fs::write(dir.join("Launcher.cmd"), b"Game.exe %*").unwrap();
+        std::fs::write(dir.join("launcher.sh"), b"#!/bin/sh\n./game \"$@\"\n").unwrap();
+        std::fs::write(dir.join("game"), [b"\x7fELF".as_slice(), &[0; 64]].concat()).unwrap();
+        let copy = dir.join("disc.iso");
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["Launcher.cmd"],"args":["{game}"]}}"#).unwrap();
+        let (exe, args) = p.command_for(&dir, Some(&copy), &BTreeMap::new(), true).unwrap();
+        assert_eq!((exe, args), (dir.join("Launcher.cmd"), vec![copy.to_string_lossy().to_string()]));
+        assert!(!p.through_proton(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_native_build_of_the_program_it_names_is_not_the_players_own() {
+        let dir = tmp("picked-twin");
+        std::fs::write(dir.join("Game.x86_64"), b"\x7fELF").unwrap();
+        std::fs::write(dir.join("Editor.x86_64"), b"\x7fELF").unwrap();
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["Game.exe"]}}"#).unwrap();
+        assert!(p.starts_program(&dir.join("Game.x86_64")));
+        assert!(!p.starts_program(&dir.join("Editor.x86_64")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn settings_are_written_to_the_file_they_are_read_from() {
+        let dir = tmp("config-other-case");
+        std::fs::write(dir.join("Game.INI"), "vsync=0\n").unwrap();
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["game.exe"]},
+            "config":[{"format":"ini","file":[{"path":"{install}/game.ini"}],"always":{"vsync":"1"}}]}"#).unwrap();
+        p.prepare(&dir, None).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("Game.INI")).unwrap().trim(), "vsync=1");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
