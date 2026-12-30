@@ -3989,6 +3989,20 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_file_in_another_letter_case_gets_the_file_the_player_picked() {
+        let dir = tmp("config-inputs-case");
+        std::fs::write(dir.join("CONFIG.INI"), "[Paths]\nvsync=1\n").unwrap();
+        let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"ini","file":[{"path":"{install}/config.ini"}],"always":{"Paths/disc":"{input:disc}"}}]}"#).unwrap();
+        p.input_paths.insert("disc".into(), PathBuf::from("one.iso"));
+        p.prepare(&dir, None).unwrap();
+        let files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+        assert_eq!(files, [dir.join("CONFIG.INI")]);
+        let settings = std::fs::read_to_string(&files[0]).unwrap();
+        assert!(settings.contains("vsync=1") && settings.contains("one.iso"), "{settings}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_file_that_is_not_picked_any_more_leaves_the_settings_file() {
         for (format, name) in [("json", "config.json"), ("ini", "config.ini"), ("toml", "config.toml")] {
             let dir = tmp(&format!("config-unpicked-{format}"));
