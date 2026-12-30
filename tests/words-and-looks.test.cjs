@@ -89,7 +89,13 @@ test('without an entry there is no best', () => {
 });
 
 test('Big Picture takes the best from there too', () => {
-  assert.match(tv, /const best = AT\.myBest\(/);
+  const board = { id: 7, title: 'Fastest Lap' };
+  const parts = { shown: [1], main: [1], bonus: [], has: () => true, got: 1, canHide: false, hideGot: false, need: [], of: 1 };
+  const d = { list: { leaderboards: [board] } }, web = { leaderboards: [{ id: 7, ...BOARD }] };
+  const c = vm.createContext({ ...words, S: { account: { user: { username: 'Ada' } } }, achBar: () => '' });
+  vm.runInContext([line(ach, 'topOf', '  '), line(ach, 'nameIn', '  '), fn(ach, 'myBest', '  '), fn(tv, 'achGameTV', '  ')].join('\n'), c);
+  c.window = { achTV: { game: () => d, partsOf: () => parts, topOf: vm.runInContext('topOf', c), nameIn: vm.runInContext('nameIn', c), myBest: c.myBest, fmtValue: String, A: { web: { hopper: web } } } };
+  assert.match(c.achGameTV('hopper'), /Your Best<\/span><em>70<\/em>/);
 });
 
 // Big Picture's question about sharing: what it asks, and what Save sends.
@@ -139,16 +145,29 @@ test('a game played for half a minute says so over its title too', () => {
   assert.equal(heroLine(120), 'Played today · 2 min');
 });
 
-test('the achievement popup looks at the language again before each card', async () => {
-  const shown = [];
+test('the achievement popup takes over a language picked between two cards', async () => {
+  const shown = [], heard = {};
   let now = 'en';
   const c = vm.createContext({
-    busy: false, ready: Promise.resolve(), queue: [1, 2], lang: async () => { now = shown.length ? 'nl' : 'en'; },
-    show: async () => { shown.push(now); }, invoke: async () => [],
+    busy: false, queue: [1, 2], lang: async () => { now = shown.length ? 'nl' : 'en'; }, invoke: async () => [],
+    T: { event: { listen: (name, run) => { heard[name] = run; } } }, show: async () => { shown.push(now); heard.language(); },
   });
-  vm.runInContext(read('ui/toast.js').match(/^async function pump\(\) \{[^]*?^}/m)[0], c);
+  const toast = read('ui/toast.js');
+  const start = toast.match(/^let ready = [^]*?^T\.event\.listen\('language', .*$/m)[0];
+  vm.runInContext(start + '\n' + toast.match(/^async function pump\(\) \{[^]*?^}/m)[0], c);
   await c.pump();
   assert.deepEqual(shown, ['en', 'nl']);
+});
+
+test('picking a language tells the other windows, once it is saved', async () => {
+  const did = [];
+  const c = vm.createContext({
+    S: { settings: {} }, invoke: async (name) => { did.push(name); }, T: { event: { emit: async (name) => { did.push(name); } } }, window: {},
+    loadLang: async () => {}, systemLang: () => 'en', tDom() {}, render() {}, trayWords() {}, fail() {},
+  });
+  vm.runInContext(app.match(/^async function setLanguage\(code\) \{[^]*?^}/m)[0], c);
+  await c.setLanguage('nl');
+  assert.deepEqual(did, ['save_settings', 'language']);
 });
 
 test('the window sends the words of every notification the core shows', () => {
@@ -171,7 +190,7 @@ test('no notification of the core is written in English only', () => {
 test('the scores and the save state are dark enough to read in the light theme, in Big Picture too', () => {
   const css = read('ui/app.css'), big = read('ui/tv.css');
   assert.match(css, /body\.light\{--vt-runs:#127a45;--vt-issues:#9a6200;--vt-broken:#c53030\}/);
-  assert.match(css, /body\.light :is\(\.sbadge,\.svs,\.tv-sbadge,\.tv-svs\)\{--sb-ok:#127a45;/);
+  assert.match(css, /body\.light \.sbadge,body\.light \.svs,body\.light \.tv-sbadge,body\.light \.tv-svs\{--sb-ok:#127a45;/);
   assert.match(big, /\.tv-runs-l b\.mid\{color:var\(--vt-issues\)\}/);
-  assert.match(big, /:is\(\.tv-sbadge,\.tv-svs\)\.sb-ok\{--c:var\(--sb-ok\)\}/);
+  assert.match(big, /\.tv-sbadge\.sb-ok,\.tv-svs\.sb-ok\{--c:var\(--sb-ok\)\}/);
 });

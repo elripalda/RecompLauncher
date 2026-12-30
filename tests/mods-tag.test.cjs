@@ -12,18 +12,18 @@ const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0
 
 // The desktop page's own lines under a game's name and in its side column, with everything else on
 // them left empty.
-function page() {
+function page(cat, lang = 'en') {
   const nothing = () => '';
   const c = vm.createContext({
-    S: { library: {}, setup: {}, settings: { ui: {} }, tab: 'overview' }, window: {},
-    t: (s) => s, tf: (s, v) => s.replace('{tag}', v.tag), esc: (s) => String(s),
+    S: { cat, library: {}, setup: {}, settings: { ui: {} }, tab: 'overview' }, window: {}, curLang: () => lang,
+    t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
     statePill: nothing, easyTag: nothing, greatOnDeck: nothing, greatHandheld: nothing, lookChip: nothing, isAI: nothing,
     partOfLine: nothing, based: nothing, devLine: nothing, verPill: nothing, featIcon: (tg) => `<svg data-icon="${tg}"></svg>`,
     topSpot: nothing, readyCard: nothing, igSlot: nothing, supportCard: nothing, verText: nothing, storeVersion: nothing,
     date: nothing, fmtNum: nothing, fmtN: nothing, playersText: nothing, starsLabel: nothing, starsText: nothing,
     OS_NAME: {}, osIcon: nothing,
   });
-  const words = [line('tagsOf'), line('launcherMods'), line('tagWord'), fn('tagTip'), fn('gameTitle'), fn('gameRail')];
+  const words = [line('tagsOf'), line('launcherMods'), line('tagWord'), fn('tagMeaning'), fn('tagTip'), fn('gameTitle'), fn('gameRail')];
   vm.runInContext(words.join('\n'), c);
   return c;
 }

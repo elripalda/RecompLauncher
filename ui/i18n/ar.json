@@ -1254,6 +1254,7 @@
  "Mods in the Game": "تعديلات داخل اللعبة",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "يمكن لـ RecompLauncher تثبيت التعديلات لهذه اللعبة. اضغط لعرض كل الألعاب المعاد تجميعها التي تحمل Mods.",
  "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "تضيف التعديلات داخل اللعبة أو في مجلدها، لا من RecompLauncher. اضغط لعرض كل الألعاب المعاد تجميعها التي تحمل Mods.",
+ "{meaning} Press to see all recomps with it.": "{meaning} اضغط لعرض كل الألعاب المعاد تجميعها التي تحملها.",
  "Take a screenshot": "التقاط لقطة شاشة",
  "Take it off this PC": "إزالتها من هذا الكمبيوتر",
  "Taken before every update: the saves in its folder.": "تُؤخذ قبل كل تحديث: الحفظات الموجودة في مجلدها.",

@@ -31,6 +31,15 @@ const install = (c) => {
   c.S.gameSets = { cogbox: { games: COG.games, ready: { gow1: true, gow2: false, gow3: true, gowj: true } } };
 };
 
+// The same cases as the core's (games.rs).
+for (const { about, list, kept } of JSON.parse(fs.readFileSync(path.join(__dirname, '../src-tauri/src/games_list_cases.json'), 'utf8'))) {
+  test(`a games list with ${about} is read as the core reads it`, () => {
+    const c = ctx();
+    c.list = list;
+    assert.equal(vm.runInContext('gameList(list).map((g) => g.id).join()', c), kept.join());
+  });
+}
+
 test('a list with bad or repeated ids keeps the rest, and one game is none', () => {
   const c = ctx();
   c.list = [{ id: 'a', name: 'A' }, { id: 'a', name: 'Again' }, { id: 'B!', name: 'Bad' }, { id: 'c', name: 'C' }, { id: 'd' }];

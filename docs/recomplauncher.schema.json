@@ -511,15 +511,15 @@
           },
           "ensure": {
             "$ref": "#/definitions/values",
-            "description": "Set when missing or empty."
+            "description": "Set when missing or empty. A value with {input:<id>} is left out while the player hasn't picked that file."
           },
           "always": {
             "$ref": "#/definitions/values",
-            "description": "Set on every start."
+            "description": "Set on every start. A value with {input:<id>} is taken out while the player hasn't picked that file."
           },
           "new": {
             "$ref": "#/definitions/values",
-            "description": "Set when the file is created."
+            "description": "Set when the file is created. A value with {input:<id>} is left out while the player hasn't picked that file."
           }
         },
         "additionalProperties": false
@@ -738,7 +738,7 @@
     },
     "saves": {
       "type": "array",
-      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these. To move them in a later release, keep the same number of entries in the same order and change each path in place: copies are matched by position. Never keep the old place listed.",
+      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these. To move them in a later release, keep the same number of entries in the same order and change each path in place: copies are matched by position. Never keep the old place listed. A folder in {data} or {install} that ends with a slash is made before every start (RecompLauncher 0.95 Beta 4 and later).",
       "items": {
         "type": "string"
       },

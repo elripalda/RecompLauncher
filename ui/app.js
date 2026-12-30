@@ -167,10 +167,19 @@ const launcherMods = (a) => !!(a && ((a.support && a.support.mods) || Object.val
 // The store's "Mods" tag only says a game can have mods, so its page says when they aren't the
 // launcher's to install. Only the words change: the tag stays "Mods" for the icon and the filter.
 const tagWord = (tg, a) => (tg === 'Mods' && !launcherMods(a) ? t('Mods in the Game') : tg);
+// What a tag means, as the catalog says it: in the player's language or its base one (es for
+// es-419), else in English. '' when the catalog doesn't say, as an older one never does.
+function tagMeaning(tg) {
+  const cat = S.cat || {}, byLang = cat.tag_means_tr || {}, lang = curLang(), base = lang.split('-')[0];
+  const found = [byLang[lang], byLang[base], cat.tag_means].map((words) => words && words[tg]);
+  return found.find((line) => typeof line === 'string' && line.trim()) || '';
+}
 function tagTip(tg, a) {
-  if (tg !== 'Mods') return tf('All recomps with {tag}', { tag: tg });
-  if (launcherMods(a)) return t('RecompLauncher can install mods for this game. Press to see all recomps with Mods.');
-  return t('You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.');
+  if (tg === 'Mods' && launcherMods(a)) return t('RecompLauncher can install mods for this game. Press to see all recomps with Mods.');
+  if (tg === 'Mods') return t('You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.');
+  const meaning = tagMeaning(tg);
+  if (!meaning) return tf('All recomps with {tag}', { tag: tg });
+  return tf('{meaning} Press to see all recomps with it.', { meaning });
 }
 // Where the facts about the original game came from, for the line under them: LaunchBox's
 // database when the store got them there (src "launchbox"), else IGDB's page for the game.
@@ -8867,6 +8876,7 @@ async function setLanguage(code) {
   const next = Object.assign({}, S.settings, { ui });
   try { if (!S.settingsMissing) await invoke('save_settings', { settings: next }); S.settings = next; } catch (e) { return fail(e); }
   await loadLang(code === 'auto' ? systemLang() : code);
+  T.event.emit('language').catch(() => {});
   tDom();
   render(true);
   trayWords();
@@ -11929,31 +11939,14 @@ async function crashModal(p) {
   const lostAfter = new RegExp(`(${COPY_FILE})['")]{0,3}:?[ \\t]+(?:file[ \\t]+)?(?:(?:is|was)[ \\t]+)?(?:not found|missing|cannot be opened)`, 'i');
   // "No eboot.bin in ../game".
   const lostIn = new RegExp(`^No (${COPY_FILE}) in `, 'im');
-  // Lines a game carries on after ("mods: game folder not found, skipping", "cannot open
-  // shader_cache.bin, starting fresh") don't say why it stopped.
-  const CARRIES_ON = /\b(?:skipp(?:ed|ing)|ignor(?:ed|ing)|starting fresh|carrying on|continuing)\b/i;
-  const stopLines = (text) => String(text || '').split('\n').filter((l) => !CARRIES_ON.test(l)).join('\n');
+  // A game carries on after some lines, and those don't say why it stopped (setup-said.js).
   const logLines = stopLines(log && log[1]);
   const miss = logLines.match(lostBefore) || logLines.match(lostAfter) || logLines.match(lostIn);
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
-  // A game that isn't set up yet says so in other words too: not built yet, no built game, its
-  // files, folder or a disc not found, no ROM given. About the game itself, not its gamepad or a
-  // pipeline.
-  const NOT_SET_UP = /\bgame(?:\/\S{1,80}| code| data| files?)? (?:is not|isn't|are not|aren't) (?:set up|built) yet|no built game|(?:game files (?:were|are)|\brom) not found|game (?:folder|directory) not found|not found in the game data|\bdiscs?(?:\(s\))? \d[\d, ]{0,40} ?(?:is|are) missing|no rom (?:was )?(?:given|provided)|missing rom file/i;
-  // Or it asks for the copy: "Put your decrypted game dump in the games folder". Not "Put your music
-  // next to the ROM", a crash dump or a ROM hack.
-  const ASKS_COPY = /\b(?:put|place|copy) your (?:(?!(?:next|to|in|into|crash|memory|core)\b)[\w'-]+ ){0,6}(?:dump|rom|iso|disc image|game files)\b(?! hack)/i;
-  // Or it says to run its setup. A setup can be for anything, so the line has to name the copy too.
-  const RUN_SETUP = /\brun (?:the |its |your )?[\w-]*set-?up\b/i;
-  const NAMES_COPY = /\b(?:disc|iso|rom|dump|game(?:'s)? (?:files?|data)|(?:your|pc|game) copy)\b/i;
-  const SET_UP_AGAIN = /\bset the game up again\b/i;
-  const NO_NEED = /(?:n't|\bnot|\bno) (?:need|have) to\b/i;
-  const asksSetup = (l) => !NO_NEED.test(l) && (SET_UP_AGAIN.test(l) || (RUN_SETUP.test(l) && NAMES_COPY.test(l)));
-  // "Longshot isn't set up yet": the game by its name.
-  const notReady = [...stopLines(said).matchAll(/([^\n:]{1,80}) (?:is not|isn't) (?:set up|built) yet/gi)];
-  const named = notReady.some((m) => [g.name, p.id].some((n) => n && m[1].trim().toLowerCase() === String(n).toLowerCase()));
+  // A game that isn't set up yet says so in other words too (setup-said.js).
+  const named = namedNotReady(stopLines(said), [g.name, p.id]);
   // A crash told by its signal's number: one of those codeMeaning knows.
   const bySignal = S.os !== 'windows' && Number(p.code) > 128 && Number(p.code) < 160 && !!meaning;
   // A memory crash, by its exit code or in the game's own words (some end with a plain code).
@@ -11962,14 +11955,14 @@ async function crashModal(p) {
   // print a setup status and then crash, or run for an hour. What its developer says its exit code
   // means always counts.
   const otherCause = memoryCrash || gpu || gpuReset || gl || vkLoader || vram || oom || dotnet || noWrite || python || noLib || noCmd;
-  const logCounts = p.secs < 60 && !otherCause;
+  const logCounts = stoppedEarly(p.secs) && !otherCause;
   // What's wrong with the copy it has says more than asking for another one, so that comes first.
   const copyIsWrong = wrongDisc || wrongCopy || otherBuild || eboot || needTU || noRom;
   const easy = !!(S.easy && S.easy.has(p.id));
   // Started with nothing, some print how they're used: Easy Setup knows what to start them with.
-  const askedForCopy = !copyIsWrong && ((easy && printedUsage) || logLines.split('\n').some((l) => ASKS_COPY.test(l) || asksSetup(l)));
-  const notSetUp = NOT_SET_UP.test(String(p.said || '')) || (logCounts && (named || NOT_SET_UP.test(logLines) || askedForCopy));
-  const noFiles = !rootFlag && (notSetUp || /entrypoint xex not found|game files (?:are )?not (?:found|installed)|game data was not found|no game in .{0,160}asking for it|no executable found \(probed|game files not found at|cannot load [^\n]{0,200}default\.xbe|the \.dat file is missing|the game is not set up yet|the game is not built yet/i.test(said));
+  const askedForCopy = !copyIsWrong && ((easy && printedUsage) || asksForCopy(logLines));
+  const notSetUp = notSetUpYet(String(p.said || '')) || (logCounts && (named || notSetUpYet(logLines) || askedForCopy));
+  const noFiles = !rootFlag && (notSetUp || startedWithoutFiles(said));
   // A laptop with two graphics cards, the game not set to the faster one yet.
   let gpuc = null;
   if ((gpu || vkLoader) && S.os === 'windows') { try { gpuc = await invoke('gpu_choice', { id: p.id }); } catch (e) { /* none */ } }
@@ -12002,7 +11995,7 @@ async function crashModal(p) {
   const ONLY_CRASHED = /\[crash\] [^,;]{0,60}\b(?:crashed|because of an error)$|(?:^|[\]>)] ?|\d |\b(?:error|critical|fatal|warn|info) )(?:\S{1,100}: +){0,3}(?:(?:the|your|this) )?(?:game|program|app|application|process) (?:has )?(?:crashed|stopped|closed|quit|exited)(?: unexpectedly| because of an error)?[.!]?$/i;
   // The calls a .NET exception came through ("at Game.Main.Run()") are part of it, not lines after it.
   const lastLines = gameLines(log && log[1]).map((l) => l.slice(0, 2000)).filter((l) => /[a-z]/i.test(l) && !l.startsWith('at ') && !ONLY_CRASHED.test(l)).slice(-8);
-  const wentOn = (l) => CARRIES_ON.test(l) || says.carriedOn(l);
+  const wentOn = (l) => carriesOn(l) || says.carriedOn(l);
   const isError = (l, i) => !hasLevel(WARNING, l) && !COUNT_OF_NONE.test(l) && !wentOn(l) && !wentOn(lastLines[i + 1] || '');
   const markedLine = lastLines.filter((l, i) => MARKED.test(l) && isError(l, i)).pop();
   const lastLine = lastLines[lastLines.length - 1] || '';

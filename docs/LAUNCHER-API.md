@@ -158,16 +158,16 @@ accounts are turned off on the website, and are rate limited per IP.
   `{ok: false, error}` with words the launcher shows as they are (already requested, too many
   requests today). Until the site has it, the launcher says the request didn't go through.
 
-Hello and events only go when "Share usage and diagnostics" is on (Settings, General; on by default,
-and in first-time setup). Turning it off deletes the events still waiting in `cache/events.json`, so
+Hello and events only go when "Share usage and diagnostics" is on (Settings, General; off until the
+player turns it on there or in first-time setup). Turning it off deletes the events still waiting in `cache/events.json`, so
 they aren't sent then, nor after it's turned on again. The admin page shows them on its Players and
 Problems tabs.
 
 ## RecompLauncher's own updates
 
 `GET /launcher/version.json` → `{version, notes, url, sha256, size, date}`. The launcher checks on
-start (reusing an answer from the last hour) and about every 6 hours, downloads `url`, checks `sha256`, and runs the installer with `/P /R`
-(quiet, then opens again). `notes` (Markdown) shows once as What's new. The admin page's Updates
+start (reusing an answer from the last hour) and about every 6 hours, downloads `url`, checks `sha256`, and runs the installer with
+`/S /UPDATE /R /ARGS --desktop` or `--bigpicture` (no window, then opens again in the mode it was in). `notes` (Markdown) shows once as What's new. The admin page's Updates
 tab uploads an installer to `/launcher/` and publishes version.json.
 
 For Linux, publish a `linux` object with an HTTPS AppImage `url` (from GitHub, this site, or the
