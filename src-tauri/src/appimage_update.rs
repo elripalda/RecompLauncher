@@ -39,15 +39,9 @@ fn metadata(entry: &Value, base: &str) -> Res<Offer> {
     {
         return Err(Error::Msg("RecompLauncher is already up to date.".into()));
     }
-    let checksum = crate::str_of(entry, "sha256").to_ascii_lowercase();
-    if checksum.len() != 64 || !checksum.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err(Error::Msg(
-            "This Linux update hasn't published a valid checksum yet. Try again later.".into(),
-        ));
-    }
     Ok(Offer {
         url: raw.into(),
-        sha256: checksum,
+        sha256: crate::update_checksum(entry)?,
         version: version.trim_start_matches('v').into(),
     })
 }
@@ -206,7 +200,7 @@ impl Staged {
         Ok(staged)
     }
 
-    fn command(&self, data: &Path, big_picture: bool, reopen: bool) -> Command {
+    fn command(&self, data: &Path, mode: &str, reopen: bool) -> Command {
         let mut command = Command::new("/bin/sh");
         crate::sysenv::clean_std(&mut command);
         // Extraction is needed on systems without FUSE; retain an explicit runtime choice too.
@@ -223,11 +217,7 @@ impl Staged {
             .arg(data.join("launcher-trail.log"))
             .arg(if reopen { "1" } else { "0" })
             .arg(data.join("update-pending.json"))
-            .arg(if big_picture {
-                "--bigpicture"
-            } else {
-                "--desktop"
-            })
+            .arg(mode)
             .current_dir(self.target.parent().unwrap())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -236,8 +226,8 @@ impl Staged {
         command
     }
 
-    fn launch(mut self, data: &Path, big_picture: bool, reopen: bool) -> Res<()> {
-        self.command(data, big_picture, reopen)
+    fn launch(mut self, data: &Path, mode: &str, reopen: bool) -> Res<()> {
+        self.command(data, mode, reopen)
             .spawn()
             .map_err(|e| Error::Msg(format!("Couldn't start the AppImage update helper: {e}")))?;
         self.handed_off = true;
@@ -250,7 +240,6 @@ pub async fn update(
     state: &crate::App,
     target: &Path,
     entry: &Value,
-    big_picture: bool,
 ) -> Res<()> {
     if UPDATING.swap(true, Ordering::SeqCst) {
         return Err(Error::Msg("RecompLauncher is already updating.".into()));
@@ -293,7 +282,7 @@ pub async fn update(
     let pending = state.dir.join("update-pending.json");
     let note = json!({"to": offer.version, "from": env!("CARGO_PKG_VERSION"), "at": crate::now(), "installer": "", "url": offer.url, "sha256": offer.sha256});
     let _ = fs::write(&pending, note.to_string());
-    if let Err(e) = staged.launch(&state.dir, big_picture, crate::reopen_after_update(app)) {
+    if let Err(e) = staged.launch(&state.dir, crate::mode_now(), crate::reopen_after_update(app)) {
         let _ = fs::remove_file(&pending);
         return Err(e);
     }
@@ -378,8 +367,8 @@ mod tests {
                     & 0o777,
                 0o755
             );
-            for (big, flag) in [(true, "--bigpicture"), (false, "--desktop")] {
-                let command = staged.command(&dir.0, big, true);
+            for flag in ["--bigpicture", "--desktop"] {
+                let command = staged.command(&dir.0, flag, true);
                 assert_eq!(command.get_program(), "/bin/sh");
                 assert_eq!(command.get_args().last().unwrap(), flag);
             }

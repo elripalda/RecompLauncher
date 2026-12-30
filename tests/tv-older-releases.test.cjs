@@ -17,6 +17,7 @@ const nightly = (n) => rel(`nightly-${n}`, { prerelease: true });
 function bigPicture({ list, info = {}, S = {}, tag = 'v1.0', store = '' }) {
   const did = [], sheets = [];
   const c = vm.createContext({
+    TV: { on: true, view: 'game', arg: 'g' },
     S: { os: 'windows', library: { g: { id: 'g', tag, repo: 'x/g' } }, jobs: {}, updates: {}, running: new Set(), updInfo: {}, settings: { ui: {} }, ...S },
     t: (s) => s, date: () => '', parentId: (id) => id.split('--')[0], libAppOf: () => ({ id: 'g', repo: 'x/g', tag: store }), relsFor: () => ({ list }), viaPx: () => false,
     scanTag: () => '', haveFile: () => ({}), nextFile: () => ({}), toast: (s) => did.push(s), showTab() {},
@@ -29,7 +30,7 @@ function bigPicture({ list, info = {}, S = {}, tag = 'v1.0', store = '' }) {
     tv.match(/^  async function versionsSheet\([^]*?^  }/m)[0],
   ].join('\n'), c);
   const open = async (id = 'g') => { await c.versionsSheet(id); return sheets.at(-1); };
-  return { S: c.S, did, open };
+  return { S: c.S, TV: c.TV, did, sheets, open };
 }
 const names = (items) => items.map((x) => x.label);
 
@@ -38,6 +39,17 @@ test('the last stable release is there after ten nightlies', async () => {
   const items = await bigPicture({ list, tag: 'nightly-50' }).open();
   assert.ok(names(items).includes('v1.0'));
 });
+
+// The player goes somewhere else while the list is still being read.
+for (const [where, to] of [['another page', { view: 'home', arg: null }], ['another game', { arg: 'other' }], ['the desktop', { on: false }]]) {
+  test(`the list stays away once the player went to ${where}`, async () => {
+    const bp = bigPicture({ list: [rel('v1.0'), rel('v0.9')] });
+    const opening = bp.open();
+    Object.assign(bp.TV, to);
+    await opening;
+    assert.deepEqual([bp.sheets, bp.did], [[], []]);
+  });
+}
 
 test('a pre-release says so', async () => {
   const items = await bigPicture({ list: [nightly(2), rel('v1.0')] }).open();

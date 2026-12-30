@@ -62,8 +62,8 @@ function askClosing({ work, tray }) {
 // Runs an update that closes the launcher. The core answers 'asks' when that would cut something
 // short; `asking` hears that the question comes up (true), and that the update goes on (false).
 // Gives back the core's answer, or 'cancelled'.
-async function updateAsking(cmd, args, asking) {
-  const said = await (args ? invoke(cmd, args) : invoke(cmd));
+async function updateAsking(cmd, asking) {
+  const said = await invoke(cmd);
   if (said !== 'asks') return said;
   asking(true);
   const work = await invoke('closing_work');
@@ -71,7 +71,7 @@ async function updateAsking(cmd, args, asking) {
   const yes = !work.length || await askAboutWork('updating-q', t('Close RecompLauncher to Update?'), work, buttons);
   if (!yes) return 'cancelled';
   asking(false);
-  return invoke(cmd, { ...args, anyway: true });
+  return invoke(cmd, { anyway: true });
 }
 
 async function answerClosing(question) {

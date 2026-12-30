@@ -20,8 +20,8 @@ async function loadAccount(fresh) {
   const was = !!(S.account && S.account.signedIn);
   const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
-  // Signed in (or out) just now: what each game's Saves tab knew is out of date.
-  if (was !== !!S.account.signedIn) { S.saves = {}; S.savesAll = null; S.myReports = null; forgetSaveStatus(); }
+  // Signed in (or out) just now: what the pages knew of its saves and reviews is out of date.
+  if (was !== !!S.account.signedIn) { forgetSaves(); S.myReports = S.myRepNew = null; }
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
@@ -144,15 +144,12 @@ async function signIn(create) {
   SIGN.timer = setTimeout(tick, s.interval * 1000);
 }
 
+// The core says it's done with its `account` event, and loadAccount clears the pages then.
 async function signOut() {
-  try { await invoke('account_signout'); } catch (e) { /* signed out here anyway */ }
-  S.account = { signedIn: false };
-  S.saves = {};
-  forgetSaveStatus();
+  try { await invoke('account_signout'); } catch (e) { return fail(e); }
   // The next sign-in merges this PC's saved list with that account's again.
   saveUi({ lib_synced: null, lib_queue: [] }, true).catch(() => {});
   toast(t('Signed out. Your saves stay on this PC.'));
-  renderAccountBits();
 }
 
 // ---------- Settings > Account ----------
@@ -369,10 +366,6 @@ function unknownCard(id) {
   return `<div class="card svs sb-bad" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon('alert', 30)}</span><div class="k"><b>${esc(t(SAVES_UNKNOWN))}</b><span>${esc(t(SAVES_UNKNOWN_HELP))}</span></div><span class="acts"><button type="button" class="btn sm main" data-act="saves-place" data-id="${esc(id)}">${esc(t(SAVES_PICK))}</button></span></div></div>`;
 }
 
-// A folder its developer set that's too big to look through: the player can't change it, so
-// the way out is telling the developer.
-const FOLDER_SET_TOO_BIG = N_('Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.');
-
 const cardLabel = (b) => `${esc(b.label)}${b.note ? ` <small>· ${esc(b.note)}</small>` : ''}`;
 
 // The Saves tab's status heading alone, for the percentage of a save going up.
@@ -394,7 +387,7 @@ function saveStatusCard(id, s) {
   const next = incomingSave(S.saveNext[sid], st, phase, running);
   const picked = s.spots.some((p) => p.from === 'player');
   const rows = b.rows.map(([k, v]) => `${k}: ${v}`).join(' · ');
-  const text = statusCardText(st, b, picked);
+  const text = statusCardText(st, b);
   const offline = st.problem && st.problem.kind === 'offline' && s.status;
   const help = offline ? `<p class="set-note">${esc(t('Still no answer. Check whether the website is having trouble:'))} <button type="button" class="linkish" data-act="url" data-url="${esc(s.status)}">${esc(s.status.replace(/^https:\/\//, ''))}</button></p>` : '';
   const space = s.signedIn && s.cloudOn === true ? cloudSpace() : '';
@@ -426,12 +419,10 @@ function incomingBadge(c) {
 }
 
 // The status's line on the tab: the badge's, except where the badge points somewhere else.
-function statusCardText(st, b, picked) {
+function statusCardText(st, b) {
   // On the tab the way to pick is the button beside it, not "Play, or Sync Now".
   if (st.state === 'conflict') return t('This PC and the cloud both changed since they last synced. Pick the one to keep; the other stays as a copy on this PC.');
   if (st.state === 'off') return t('The launcher still keeps a copy after every session. Turn cloud saves on to have it on any PC.');
-  const kind = st.state === 'problem' && st.problem && st.problem.kind;
-  if (kind === 'too-big-folder' && !picked) return t(FOLDER_SET_TOO_BIG);
   return b.text;
 }
 
@@ -698,6 +689,8 @@ const PROBLEM_BADGE = {
   'too-big-copy': { label: N_('Too big for the cloud'), head: N_('This save is too big for the cloud') },
   'too-big-folder': { label: N_('Sync paused'), head: N_('Cloud saves are paused for this game') },
   paused: { label: N_('Cloud saves paused'), head: N_('Cloud saves are paused for now') },
+  // The copy on this PC wasn't made: there was nothing to send.
+  copy: { label: N_('Saves not backed up'), head: N_('Saves not backed up') },
   error: { label: N_('Can\'t upload'), head: N_('The last upload didn\'t go through') },
 };
 
@@ -830,8 +823,10 @@ function refreshSavesTab(sid) {
   if (saveIdOf(S.arg) === sid) refreshGame();
 }
 
-// Signed in or out, or the cloud changed: every game's status is asked again.
-function forgetSaveStatus() {
+// Signed in or out, or the cloud changed: every game's saves and their status are asked again.
+function forgetSaves() {
+  S.saves = {};
+  S.savesAll = null;
   S.saveStat = {};
   S.savePhase = {};
   S.saveNext = {};
@@ -889,6 +884,14 @@ function savesWait() {
     <div class="card"><div class="set-row"><div class="k"><b>${esc(t('Backup Folder'))}</b>${bar}${bar}${bar}</div></div></div>
     <section class="shelf"><div class="shelf-h">${bar}</div><div class="slots">${row.repeat(6)}</div></section></div>`;
 }
+// Where a game in Saves stands, from the state the core worked out, on the desktop and in Big
+// Picture: what's wrong or waiting in the words of its own page.
+function savePlace(x) {
+  if (x.state === 'up-to-date') return { tone: 'on', label: t('In the cloud') };
+  if (['signed-out', 'off', 'none'].includes(x.state)) return { tone: '', label: t('This PC') };
+  const b = saveBadgeInfo(x);
+  return { tone: { bad: 'ended', warn: 'wait' }[b.tone] || '', label: b.label };
+}
 function pageSaves() {
   const o = S.savesAll;
   if (!o) { loadSavesAll(); return savesWait(); }
@@ -913,11 +916,11 @@ function pageSaves() {
   const cover = (a) => (a.cover ? pic(sharpOf(a.cover, 52)) : '');
   const slot = (x, i) => {
     const a = x.a || { id: x.id, name: x.g.name }, n = x.newest;
-    const cloud = x.cloudOn === true ? (x.pending ? `<span class="tag wait">${esc(t('Going up'))}</span>` : `<span class="tag on">${esc(t('In the cloud'))}</span>`) : `<span class="tag">${esc(t('This PC'))}</span>`;
+    const place = savePlace(x);
     return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span>
         <span class="slot-txt"><b>${esc(a.name)}</b><span title="${esc(whenText(n.when))}">${esc(tf('Last saved {when}', { when: ago(n.when) }))}${n.device ? ' · ' + esc(n.device) : ''}</span></span>
-        <span class="slot-meta">${cloud}<span class="slot-n">${esc(tn(x.copies, '1 copy', '{n} copies'))}<small>${esc(fmtB(x.size))}</small></span></span></button>
-      <button type="button" class="icon-btn" data-act="saves-now" data-id="${esc(x.id)}" title="${esc(t('Back up now'))}" aria-label="${esc(t('Back up now'))} · ${esc(a.name)}"${S.running.has(x.id) || x.known === false ? ' disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/></svg></button></div>`;
+        <span class="slot-meta"><span class="tag ${place.tone}">${esc(place.label)}</span><span class="slot-n">${esc(tn(x.copies, '1 copy', '{n} copies'))}<small>${esc(fmtB(x.size))}</small></span></span></button>
+      <button type="button" class="icon-btn" data-act="saves-now" data-id="${esc(x.id)}" title="${esc(t('Back up now'))}" aria-label="${esc(t('Back up now'))} · ${esc(a.name)}"${S.running.has(parentId(x.id)) || x.known === false ? ' disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/></svg></button></div>`;
   };
   const empty = !games.length
     ? `<div class="empty">${CARD_ICON.replace('width="20" height="20"', 'width="44" height="44"')}<h2>${esc(t('No games yet'))}</h2><p>${esc(t('Install a game and play it once. Its saves are copied here after every session.'))}</p></div>`
@@ -956,7 +959,7 @@ async function setCloudAll(on) {
   for (const g of Object.values(S.library)) g.cloud = null;
   await saveUi({ cloud_all: on }, true);
   // Each game's Saves tab and badge knew the old answer.
-  S.saves = {}; S.savesAll = null; forgetSaveStatus();
+  forgetSaves();
 }
 
 // Waits until nothing else covers the window (setup, signing in, another question).
@@ -1186,8 +1189,6 @@ async function finishSwitch(id) {
   toast(tf('You\'re on {name} now.', words));
   return true;
 }
-// An error as the player reads it: without its code, in their language.
-const errText = (e) => t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 async function beforePlay(id) {
   const cloud = await beforeCloudPlay(id);
   if (!cloud) return false;
@@ -1480,7 +1481,7 @@ window.accountAct = async (act, el) => {
   return null;
 };
 
-T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); } else loadAccount(true); });
+T.event.listen('account', () => loadAccount(true));
 T.event.listen('saves', ({ payload }) => {
   if (S.view === 'saves') loadSavesAll();
   const sid = payload && idOnPage(payload.id);

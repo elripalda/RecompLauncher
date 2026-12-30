@@ -17,7 +17,7 @@ function library(ids, { easy = [], missing = [], saved = [], own = {}, setup = {
   const game = (id) => ({ id, name: id, title: titles[id] });
   const S = {
     lq: '', lib: { filter, sort: 'az', origin: '' }, library: Object.fromEntries(ids.map((id) => [id, { id, name: id, ...own[id] }])),
-    updates: {}, setup, easy: new Set(easy), missing: new Set(missing), settings: { ui: {} },
+    updates: {}, jobs: {}, running: new Set(), uninstalling: new Set(), setup, easy: new Set(easy), missing: new Set(missing), settings: { ui: {} },
   };
   const c = vm.createContext({
     S, N_: (s) => s, t: (s) => s, esc: String, tf: (s, v) => s.replace('{n}', v.n), tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n), fmtNum: String,
@@ -28,7 +28,7 @@ function library(ids, { easy = [], missing = [], saved = [], own = {}, setup = {
   });
   c.libraryGrid = () => c.libList().map((x) => `<i data-game="${x.a.id}"></i>`).join('');
   const consts = ['playsAlready', 'setupStatus', 'easyNotReady'].map(line);
-  const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'pageLibrary'].map(fn);
+  const fns = ['gameCount', 'needsCopySetup', 'readyToPlay', 'readyGames', 'libFilterOk', 'sortLib', 'libList', 'settingUp', 'readyUpdates', 'updatesForAll', 'pageLibrary'].map(fn);
   vm.runInContext([...consts, ...fns].join('\n'), c);
   const draw = () => {
     const html = c.pageLibrary();

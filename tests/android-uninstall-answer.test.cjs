@@ -14,10 +14,11 @@ const STILL = 'It\'s still installed, so nothing changed.';
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 // An older version picked over v0.2.0, with the player's answer (`picks`) and Android's (`uninstall`)
-// given by the test. The real startInstall, whichever page it was picked on.
-async function goBack(uninstall, { tag = 'v0.1.11', os = 'android', picks = 'go' } = {}) {
+// given by the test. The real startInstall, whichever page it was picked on. `waits`: the games whose
+// own switch for automatic updates is off (ui.auto_update_skip).
+async function goBack(uninstall, { tag = 'v0.1.11', os = 'android', picks = 'go', waits = [] } = {}) {
   const said = [], installs = [], asked = [];
-  const S = { os, library: { 'mkw-recomp': { tag: 'v0.2.0', repo: 'x/mkw' } }, updates: {}, jobs: {}, running: new Set(), settings: { asked_location: true } };
+  const S = { os, library: { 'mkw-recomp': { tag: 'v0.2.0', repo: 'x/mkw' } }, updates: {}, jobs: {}, running: new Set(), settings: { asked_location: true, ui: { auto_update_skip: waits } } };
   const rels = { list: ['v0.3.0', 'v0.2.0', 'v0.1.11'].map((tag_name) => ({ tag_name })) };
   const c = vm.createContext({
     S, window: {}, t: String, tf: (x, o) => x.replace('{v}', o.v), esc: String, render: () => {}, dlArgs: () => {},
@@ -25,15 +26,32 @@ async function goBack(uninstall, { tag = 'v0.1.11', os = 'android', picks = 'go'
     ask: async (title) => { asked.push(title); return picks; },
     invoke: async (cmd, x) => { if (cmd === 'uninstall') return uninstall(S); installs.push([x.id, x.tag, !!S.library[x.id]]); },
     refreshState: async () => {}, fail: (e) => said.push(String(e)), toast: (x) => said.push(x),
+    saveUi: async (patch) => { S.settings.ui = { ...S.settings.ui, ...patch }; },
   });
-  vm.runInContext([app.match(/^const relKey = .*$/m)[0], fn('clearNewerApk'), fn('startInstall')].join('\n'), c);
+  vm.runInContext([app.match(/^const relKey = .*$/m)[0], app.match(/^const autoUpSkipped = .*$/m)[0], fn('clearNewerApk'), fn('startInstall')].join('\n'), c);
   await c.startInstall('mkw-recomp', undefined, tag);
-  return { said, installs, asked };
+  return { said, installs, asked, waits: [...S.settings.ui.auto_update_skip] };
 }
 
 test('a yes installs the older version, once the newer one is gone', async () => {
   const { installs } = await goBack(async (S) => { delete S.library['mkw-recomp']; });
   assert.deepEqual(installs, [['mkw-recomp', 'v0.1.11', false]]);
+});
+
+// What the core does once the game is gone: it leaves the Library and the list of games that wait.
+const gone = async (S) => {
+  delete S.library['mkw-recomp'];
+  S.settings = { ui: { auto_update_skip: S.settings.ui.auto_update_skip.filter((id) => id !== 'mkw-recomp') } };
+};
+
+test('a game that waits for the player with its updates still does after going back', async () => {
+  const { waits } = await goBack(gone, { waits: ['other', 'mkw-recomp'] });
+  assert.deepEqual(waits, ['other', 'mkw-recomp']);
+});
+
+test('a game that updates by itself isn\'t made to wait by going back', async () => {
+  const { waits } = await goBack(gone, { waits: ['other'] });
+  assert.deepEqual(waits, ['other']);
 });
 
 test('a no installs nothing and says so', async () => {

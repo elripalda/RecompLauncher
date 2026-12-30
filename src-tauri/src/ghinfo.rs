@@ -1,44 +1,8 @@
 //! Working out what a GitHub repo is a recomp of: the game and its console, from the repo's
 //! description, topics and README. Art from SteamGridDB, with the player's own key.
 
+use crate::consoles::CONSOLES;
 use serde_json::{json, Value};
-
-/// Consoles by the words people use for them: (id, name, words).
-pub const CONSOLES: &[(&str, &str, &[&str])] = &[
-    ("n64", "Nintendo 64", &["nintendo 64", "n64"]),
-    ("atari2600", "Atari 2600", &["atari 2600", "atari2600", "atari vcs", "atari vcs 2600", "vcs", "2600"]),
-    ("x360", "Xbox 360", &["xbox 360", "xbox360", "x360"]),
-    // Before Xbox: at the same spot, the first in this list wins ("Xbox Series X" isn't the original Xbox).
-    ("xseries", "Xbox Series X|S", &["xbox series x|s", "xbox series x/s", "xbox series x", "xbox series s", "xbox series", "series x|s"]),
-    ("xone", "Xbox One", &["xbox one"]),
-    ("xbox", "Xbox", &["original xbox", "xbox"]),
-    // Every other PlayStation before the first one, whose name theirs start with.
-    ("ps5", "PlayStation 5", &["playstation 5", "ps5"]),
-    ("ps4", "PlayStation 4", &["playstation 4", "ps4"]),
-    ("ps3", "PlayStation 3", &["playstation 3", "ps3"]),
-    ("ps2", "PlayStation 2", &["playstation 2", "ps2"]),
-    ("vita", "PS Vita", &["playstation vita", "ps vita", "psvita"]),
-    ("psp", "PSP", &["playstation portable", "psp"]),
-    ("ps1", "PlayStation", &["playstation 1", "playstation one", "psx", "ps1", "playstation"]),
-    ("wiiu", "Wii U", &["wii u", "wiiu"]),
-    ("wii", "Wii", &["wii"]),
-    ("gc", "GameCube", &["gamecube", "game cube", "ngc"]),
-    ("switch2", "Nintendo Switch 2", &["nintendo switch 2", "switch 2", "switch2"]),
-    ("switch", "Nintendo Switch", &["nintendo switch", "switch"]),
-    ("3ds", "Nintendo 3DS", &["nintendo 3ds", "3ds"]),
-    ("ds", "Nintendo DS", &["nintendo ds", "nds"]),
-    ("gba", "Game Boy Advance", &["game boy advance", "gameboy advance", "gba"]),
-    ("gb", "Game Boy", &["game boy color", "gameboy color", "game boy", "gameboy", "gbc"]),
-    ("snes", "Super Nintendo", &["super nintendo", "super nes", "snes", "super famicom"]),
-    ("nes", "NES", &["nintendo entertainment system", "famicom", "nes"]),
-    ("genesis", "Sega Genesis", &["mega drive", "megadrive", "genesis"]),
-    ("saturn", "Sega Saturn", &["sega saturn", "saturn"]),
-    ("dc", "Dreamcast", &["dreamcast"]),
-    ("pce", "TurboGrafx-16", &["turbografx 16", "turbografx cd", "turbografx", "pc engine", "pcengine"]),
-    // Phone games: only words about where the game came from, since a PC port often has an Android build too.
-    ("mobile", "Mobile", &["j2me", "java me", "nokia", "n gage", "iphone game", "ipad version", "ios game", "ios version", "android game", "android version", "phone game", "mobile game"]),
-    ("pc", "PC", &["ms-dos", "dos game", "windows game"]),
-];
 
 /// `word` in `text` as a word of its own (not part of another).
 fn has_word(text: &str, word: &str) -> bool {
@@ -83,8 +47,8 @@ pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<
     for (n, text) in [topics, description.to_lowercase(), readme_top.to_lowercase()].into_iter().enumerate() {
         // The earliest mention wins ("a PS2 game, also on GameCube" is a PS2 recomp).
         let mut best: Option<(usize, &str)> = None;
-        for (id, _, words) in CONSOLES {
-            for w in *words {
+        for console in CONSOLES {
+            for w in console.words {
                 let found = if whole_topic_only.contains(w) {
                     if n == 0 { whole_topic_at(w) } else { None }
                 } else if n > 0 && unsure.contains(w) || n == 2 && controllers.contains(w) {
@@ -94,7 +58,7 @@ pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<
                 };
                 if let Some(at) = found {
                     if best.map(|(b, _)| at < b).unwrap_or(true) {
-                        best = Some((at, id));
+                        best = Some((at, console.id));
                     }
                 }
             }
@@ -414,6 +378,21 @@ mod tests {
         assert_eq!(console_of(&[], "Atari 2600 recomp", ""), Some("atari2600"));
         assert_eq!(console_of(&["atari-2600".into()], "", ""), Some("atari2600"));
         assert_eq!(console_of(&[], "Atari VCS homebrew", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_game_boy_color_game_is_not_a_game_boy_one() {
+        assert_eq!(console_of(&[], "A Game Boy Color recomp", ""), Some("gbc"));
+        assert_eq!(console_of(&["gbc".into()], "", ""), Some("gbc"));
+        assert_eq!(console_of(&[], "A Game Boy recomp", ""), Some("gb"));
+        assert_eq!(console_of(&[], "A Game Boy Advance recomp", ""), Some("gba"));
+    }
+
+    #[test]
+    fn a_32x_game_is_not_a_genesis_one() {
+        assert_eq!(console_of(&[], "A Sega 32X recomp", ""), Some("s32x"));
+        assert_eq!(console_of(&["genesis-32x".into()], "", ""), Some("s32x"));
+        assert_eq!(console_of(&[], "A Mega Drive recomp", ""), Some("genesis"));
     }
 
     #[test]

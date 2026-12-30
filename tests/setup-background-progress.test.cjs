@@ -106,14 +106,15 @@ function tvWhile(ev) {
     t: (s) => s,
     esc: String,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]),
-    btn: (key, act, label) => `[btn ${act} ${label}]`,
+    btn: (key, act, label) => `[btn ${act} ${label}]`, isPackPage: () => false,
     forOS: () => true,
   });
   const fnStatus = appSrc.match(/function status\(a\) \{[^]*?\n\}/)[0];
   const fnProg = appSrc.match(/^function setupProg\([^]*?^}/m)[0] + appSrc.match(/^function setupLine\([^]*?^}/m)[0];
+  const mainActs = tvSrc.match(/function mainActs\(a\) \{[^]*?\n  \}/)[0];
   const mainButton = tvSrc.match(/function mainButton\(a, key[^)]*\) \{[^]*?\n  \}/)[0];
   const mainWords = tvSrc.match(/function mainWords\(a\) \{[^]*?\n  \}/)[0];
-  vm.runInContext(fnStatus + fnProg + mainButton + mainWords, c);
+  vm.runInContext(fnStatus + fnProg + mainActs + mainButton + mainWords, c);
   return c;
 }
 
