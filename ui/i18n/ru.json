@@ -1254,6 +1254,7 @@
  "Mods in the Game": "Моды в самой игре",
  "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher может устанавливать моды для этой игры. Нажмите, чтобы увидеть все рекомпиляции с тегом Mods.",
  "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Моды добавляются в самой игре или в её папке, а не в RecompLauncher. Нажмите, чтобы увидеть все рекомпиляции с тегом Mods.",
+ "{meaning} Press to see all recomps with it.": "{meaning} Нажмите, чтобы увидеть все рекомпиляции с этим тегом.",
  "Take a screenshot": "Сделать скриншот",
  "Take it off this PC": "Удалить с этого ПК",
  "Taken before every update: the saves in its folder.": "Создаются перед каждым обновлением: сохранения в папке игры.",
