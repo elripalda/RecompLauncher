@@ -2774,7 +2774,7 @@ pub async fn ach_games(app: AppHandle) -> Res<Value> {
 /// The leaderboard (a=board), overall or for one game.
 #[tauri::command]
 pub async fn ach_board(app: AppHandle, game: Option<String>, by: Option<String>) -> Res<Value> {
-    let g = game.unwrap_or_default();
+    let g = achievements_id(&app.state::<App>().dir, game.unwrap_or_default());
     let safe: String = g.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     let by = if by.as_deref() == Some("score") { "score" } else { "points" };
     let mut q: Vec<(&str, &str)> = if safe.is_empty() { vec![] } else { vec![("game", safe.as_str())] };
@@ -2787,6 +2787,7 @@ pub async fn ach_board(app: AppHandle, game: Option<String>, by: Option<String>)
 /// A game's public page data (a=game): its leaderboards with their top 10.
 #[tauri::command]
 pub async fn ach_game_web(app: AppHandle, game: String) -> Res<Value> {
+    let game = achievements_id(&app.state::<App>().dir, game);
     let safe: String = game.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     if safe.is_empty() {
         return Ok(Value::Null);
@@ -2819,6 +2820,7 @@ pub async fn ach_report(app: AppHandle, game: String, id: u32, kind: String, not
     let recomp = crate::recomp_of(&app.state::<App>(), &game);
     let version = app.state::<App>().lib.lock().unwrap().installed.get(&recomp).map(|g| g.tag.clone()).unwrap_or_default();
     let note: String = note.unwrap_or_default().trim().chars().take(600).collect();
+    let game = achievements_id(&app.state::<App>().dir, game);
     match call(&app, "POST", "report", &[], Some(json!({"game": game, "id": id, "kind": kind, "note": note, "version": version}))).await? {
         (_, v) if v.get("error").is_some() => Ok(json!({"error": v["error"]})),
         (200..=299, v) => {
@@ -2838,8 +2840,7 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         return Ok(json!({"allowed": false}));
     }
     let dir = app.state::<App>().dir.clone();
-    // A copy the player added of a listed game: its achievements go by the listing's id.
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     if fresh.unwrap_or(false) {
         let (a, g) = (app.clone(), id.clone());
         tauri::async_runtime::spawn(async move {
@@ -2936,6 +2937,12 @@ pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
     Ok(json!({}))
 }
 
+/// The id a game's achievements go by: its own, or the listing's for a copy of a listed game the
+/// player added (set_alias). Every command about one game's achievements asks this first.
+fn achievements_id(dir: &Path, id: String) -> String {
+    with_store(dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false))
+}
+
 /// A game the player added themselves that's a copy of a listing: its achievements (session,
 /// list, unlocks) go by the listing's id from now on.
 pub fn set_alias(dir: &Path, custom: &str, listing: &str) {
@@ -2968,7 +2975,7 @@ fn unlock_files_from(place: &Path) -> Vec<PathBuf> {
 #[tauri::command]
 pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: Option<String>) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     let title = with_store(&dir, |d| (d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone()), false));
     let place = PathBuf::from(&path);
     let files = tokio::task::spawn_blocking(move || unlock_files_from(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
@@ -2999,6 +3006,8 @@ pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: O
 /// session, so the website makes the game's list without another play.
 #[tauri::command]
 pub async fn ach_set_disc(app: AppHandle, id: String, path: String) -> Res<Value> {
+    let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
     let place = PathBuf::from(&path);
     let read = tokio::task::spawn_blocking(move || crate::xex::table_from_place(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
     let (src, t) = match read {
@@ -3009,7 +3018,6 @@ pub async fn ach_set_disc(app: AppHandle, id: String, path: String) -> Res<Value
     if names.is_empty() {
         return Ok(json!({"ok": false}));
     }
-    let dir = app.state::<App>().dir.clone();
     with_store(&dir, |d| {
         d.disc.insert(id.clone(), src.to_string_lossy().to_string());
         d.native.insert(id.clone(), names);
@@ -3038,6 +3046,7 @@ pub fn ach_log(app: AppHandle, id: String) -> Vec<Value> {
     if !dev_ok(&app) {
         return vec![];
     }
+    let id = achievements_id(&app.state::<App>().dir, id);
     live(|m| m.get(&id).map(|l| l.log.iter().map(|(at, d, s)| json!({"at": at, "dir": d, "line": s})).collect()).unwrap_or_default())
 }
 
@@ -3060,6 +3069,7 @@ pub async fn ach_peek(app: AppHandle, id: String, address: u32, size: u32) -> Re
     if !dev_ok(&app) {
         return Err(Error::Msg("Not available.".into()));
     }
+    let id = achievements_id(&app.state::<App>().dir, id);
     let b = peek(&app, &id, address, size).await?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
@@ -3071,6 +3081,7 @@ pub async fn ach_rule(app: AppHandle, id: String, rule: String) -> Res<Value> {
         return Err(Error::Msg("Not available.".into()));
     }
     let r = rule::parse(&rule).map_err(Error::Msg)?;
+    let id = achievements_id(&app.state::<App>().dir, id);
     let mut cache: HashMap<u32, Vec<u8>> = HashMap::new();
     // Each address read once, in 16-byte lines.
     let needs = rule::addresses(&r);
@@ -3118,7 +3129,9 @@ pub fn ach_reset(app: AppHandle, id: String) {
     if !dev_ok(&app) {
         return;
     }
-    with_store(&app.state::<App>().dir, |d| {
+    let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
+    with_store(&dir, |d| {
         d.unlocks.retain(|u| u.game != id);
         d.progress.remove(&id);
         d.broken.remove(&id);
@@ -3164,7 +3177,7 @@ fn set_aside_name(f: &Path, at: u64) -> PathBuf {
 #[tauri::command]
 pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     if live(|m| m.contains_key(&id)) {
         return Ok(json!({"error": "running"}));
     }
@@ -3213,6 +3226,7 @@ pub fn ach_test_toast(app: AppHandle, id: String, mastered: Option<bool>) {
         return;
     }
     let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
     let list = effective(&dir, &id, list_for(&dir, &id));
     let first = list.as_ref().map(entries).unwrap_or_default().into_iter().next();
     if mastered.unwrap_or(false) {
@@ -3753,6 +3767,16 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         d
     }
+
+    #[test]
+    fn a_copy_of_a_listed_game_goes_by_the_listings_achievements() {
+        let d = tmp("alias");
+        set_alias(&d, "my-copy", "listed");
+        assert_eq!(achievements_id(&d, "my-copy".into()), "listed");
+        assert_eq!(achievements_id(&d, "pack--game".into()), "pack--game", "any other game goes by its own");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     fn unlock(dir: &Path, title: &str, body: &str) -> PathBuf {
         std::fs::create_dir_all(dir.join("achievements")).unwrap();
         let f = dir.join("achievements").join(format!("{title}.toml"));
