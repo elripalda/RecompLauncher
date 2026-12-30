@@ -4465,5 +4465,6 @@
  "Move Left": "เลื่อนไปทางซ้าย",
  "Move Right": "เลื่อนไปทางขวา",
  "Nothing to paste.": "ไม่มีอะไรให้วาง",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}",
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} อยู่ในโฟลเดอร์ม็อดของเกมแล้ว จากม็อดอื่น นำม็อดนั้นออกก่อน"
 }

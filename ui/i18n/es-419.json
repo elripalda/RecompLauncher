@@ -4361,5 +4361,6 @@
  "Caps": "Bloq Mayús",
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
- "Nothing to paste.": "No hay nada para pegar."
+ "Nothing to paste.": "No hay nada para pegar.",
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} ya está en la carpeta de mods del juego, de otro mod. Quita ese primero."
 }

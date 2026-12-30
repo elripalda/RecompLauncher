@@ -811,7 +811,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_mod_replaces_the_copy_the_player_put_there_by_hand() {
-        let (dir, done) = cool_over("by-hand", &[]).await;
+        let (dir, done) = cool_over("over-by-hand", &[]).await;
         assert!(done.is_ok());
         assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"new");
     }

@@ -4465,5 +4465,6 @@
  "Move Left": "Ліворуч",
  "Move Right": "Праворуч",
  "Nothing to paste.": "Немає чого вставляти.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json від {plugin} не можна використати, тому нічого не завантажено: {why}",
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} вже є в папці модів гри, з іншого мода. Спочатку приберіть його."
 }

@@ -4465,5 +4465,6 @@
  "Move Left": "Sposta a sinistra",
  "Move Right": "Sposta a destra",
  "Nothing to paste.": "Niente da incollare.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Il recomplauncher.json di {plugin} non è utilizzabile, quindi non è stato scaricato nulla: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Il recomplauncher.json di {plugin} non è utilizzabile, quindi non è stato scaricato nulla: {why}",
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} è già nella cartella delle mod del gioco, da un'altra mod. Togli prima quella."
 }

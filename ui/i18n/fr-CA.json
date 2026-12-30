@@ -1843,5 +1843,6 @@
  "Caps": "Verr. Maj",
  "Move Left": "Aller à gauche",
  "Move Right": "Aller à droite",
- "Nothing to paste.": "Rien à coller."
+ "Nothing to paste.": "Rien à coller.",
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} est déjà dans le dossier des mods du jeu, d'un autre mod. Retirez d'abord celui-là."
 }

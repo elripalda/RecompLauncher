@@ -4465,5 +4465,6 @@
  "Move Left": "左移",
  "Move Right": "右移",
  "Nothing to paste.": "沒有可貼上的內容。",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}",
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} 已經在遊戲的模組資料夾中，來自另一個模組。請先移除那個模組。"
 }

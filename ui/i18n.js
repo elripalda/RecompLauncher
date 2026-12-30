@@ -67,6 +67,7 @@
     '{program} isn\'t built for this PC\'s processor (Exec format error). Pick the build for your system on the game\'s page, or choose another program in Troubleshoot.',
     '{name} is still open. Close it, then uninstall it.',
     'There\'s already a {file} in this folder.',
+    '{file} is already in the game\'s mods folder, from another mod. Take that one out first.',
     'There isn\'t enough space on that drive to extract it ({free} free).',
     '{why} Nothing was changed: the game is as it was before the update.',
     '{why} The update was undone: the game is as it was before it.',
