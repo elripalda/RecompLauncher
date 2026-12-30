@@ -159,6 +159,7 @@
  "Sort & Filter": "Sort & Filter",
  "Space": "Space",
  "Start Server": "Start Server",
+ "Starting…": "Starting…",
  "Still pictures and no animations, and nothing moves on Home while a game runs. Good for handhelds and older PCs.": "Still pictures and no animations, and nothing moves on Home while a game runs. Good for handhelds and older PCs.",
  "Storage": "Storage",
  "Support": "Support",
@@ -249,6 +250,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them",
  "Keep Steam in Sync": "Keep Steam in Sync",
  "Saves are up to date.": "Saves are up to date.",
+ "Some save files couldn't be read.": "Some save files couldn't be read.",
  "Some save files couldn't be read. Try syncing again.": "Some save files couldn't be read. Try syncing again.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam already has all your installed games.",
@@ -421,5 +423,15 @@
  "+{n}": "+{n}",
  "Consoles Under Names": "Consoles Under Names",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.",
- "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on."
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.",
+ "Sounds can't play: GStreamer's base plugins are missing.": "Sounds can't play: GStreamer's base plugins are missing.",
+ "Customize Your Profile": "Customise Your Profile",
+ "Supporter Name Color": "Supporter Name Colour",
+ "The Patreon tiers, Ko-fi, and everyone who helps keep it running.": "The Patreon tiers, Ko-fi, and everyone who helps keep it running.",
+ "Paste": "Paste",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Move Left",
+ "Move Right": "Move Right",
+ "Nothing to paste.": "Nothing to paste."
 }

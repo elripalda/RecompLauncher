@@ -36,5 +36,5 @@ test('the colour of the game in view changes at once in Big Picture when drawn o
 test('the only thing that rule stops is the fade of the colour of the game in view', () => {
   // #tv's own transitions, all of them: a new one here would stop on the processor too.
   const own = [...tvCss.matchAll(/(?:^|\})#tv\{([^}]*)\}/gm)].map((m) => m[1]).filter((b) => b.includes('transition'));
-  assert.deepEqual(own, ['--acc:#34F2E8;--accd:#0B1220;--accink:#08101C;transition:--acc .8s ease,--accd .8s ease']);
+  assert.deepEqual(own, ['--acc:#34F2E8;--accd:#0B1220;--accink:#08101C;transition:--acc .8s steps(6,start),--accd .8s steps(6,start)']);
 });

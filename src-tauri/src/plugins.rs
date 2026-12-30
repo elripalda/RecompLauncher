@@ -10,6 +10,7 @@ use crate::library::{now, Installed};
 use crate::{App, Error, Res};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -1112,16 +1113,10 @@ pub fn plugin_library(st: State<'_, App>, id: String) -> Res<Value> {
 
 /// A folder the player confirmed, added to the Library for a plugin (with "library.add").
 #[tauri::command(async)]
-pub fn plugin_add_folder(st: State<'_, App>, id: String, folder: String, name: Option<String>) -> Res<Installed> {
-    allowed(&st.dir, &id, "library.add")?;
-    let mut g = crate::devtools::add_folder(&st, folder, None, "own")?;
-    if let Some(n) = name.map(|n| n.trim().chars().take(80).collect::<String>()).filter(|n| !n.is_empty()) {
-        if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&g.id) {
-            x.name = n.clone();
-        }
-        g.name = n;
-        st.save();
-    }
+pub fn plugin_add_folder(app: AppHandle, st: State<'_, App>, id: String, folder: String, name: Option<String>, igdb: Option<u32>) -> Res<Installed> {
+    let m = allowed(&st.dir, &id, "library.add")?;
+    let g = crate::plugin_games::add(&st, &m, Path::new(&folder), &name.unwrap_or_default(), false, igdb)?;
+    crate::plugin_info::ask_about(&app, &g.id);
     Ok(g)
 }
 
@@ -1162,15 +1157,18 @@ fn sub_folder(into: &str) -> Res<PathBuf> {
     Ok(p)
 }
 
-/// Downloads a zip (or .7z) a plugin points at (with "install"): into an installed game's folder
-/// (a mod, a texture pack), or as its own entry in the Library, in the folder the player picked
-/// (`dir`, from the launcher's own question, never from the plugin). The player said yes to this
-/// exact download first. It shows in Downloads like any other, and can be cancelled there.
+/// Downloads a zip (or .7z, or on Linux an AppImage) a plugin points at (with "install"): into an
+/// installed game's folder (a mod, a texture pack), or as its own entry in the Library, in the
+/// folder the player picked (`dir`, from the launcher's own question, never from the plugin). The
+/// player said yes to this exact download first. It shows in Downloads like any other, and can be
+/// cancelled there.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>) -> Res<Installed> {
+pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, url: String, name: String, headers: Option<BTreeMap<String, String>>, game: Option<String>, into: Option<String>, dir: Option<String>, sha256: Option<String>, manifest: Option<String>, igdb: Option<u32>) -> Res<Installed> {
     let m = allowed(&st.dir, &id, "install")?;
     let u = check_url(&st.dir, &m, &url)?;
+    let want = sha256.as_deref().map(checksum).transpose()?;
+    let manifest = manifest.map(|file| brought_manifest(&st.dir, &m, &file)).transpose()?;
     let name: String = name.trim().chars().take(80).collect();
     if name.is_empty() {
         return Err(Error::Msg("It needs a name.".into()));
@@ -1192,19 +1190,66 @@ pub async fn plugin_install_zip(app: AppHandle, st: State<'_, App>, id: String, 
         }
     };
     tell("prepare", 0, 0, 0, None);
-    let r = install_zip(&st, &m, u, &name, headers, game, into, dir, &job, cancel, &tell).await;
+    let r = install_zip(&st, &m, u, &name, headers, game, into, dir, want, manifest, igdb, &job, cancel, &tell).await;
     st.jobs.lock().unwrap().remove(&job);
     match &r {
-        Ok(_) => tell("done", 0, 0, 0, None),
+        Ok(g) => {
+            crate::plugin_info::ask_about(&app, &g.id);
+            tell("done", 0, 0, 0, None)
+        }
         Err(Error::Cancelled) => tell("cancelled", 0, 0, 0, None),
         Err(e) => tell("error", 0, 0, 0, Some(e.to_string())),
     }
     r
 }
 
+/// The SHA-256 a plugin gave for a download, as the launcher writes them (small letters).
+fn checksum(sha256: &str) -> Res<String> {
+    let sum = sha256.trim().to_lowercase();
+    if sum.len() != 64 || !sum.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(Error::Msg("The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.".into()));
+    }
+    Ok(sum)
+}
+
+/// The recomplauncher.json a plugin brings for a program whose own release has none: a file in the
+/// plugin's folder, read before anything downloads.
+fn brought_manifest(dir: &Path, m: &Manifest, file: &str) -> Res<Vec<u8>> {
+    let unusable = |why: &str| Error::Msg(format!("The recomplauncher.json from {} can't be used, so nothing was downloaded: {why}", m.name));
+    let bytes = plugin_file(dir, &m.id, file).and_then(|f| std::fs::read(f).ok());
+    let bytes = bytes.ok_or_else(|| unusable(&format!("{file} isn't in its folder.")))?;
+    crate::profile::check_release_file(&bytes).map_err(|why| unusable(&why))?;
+    Ok(bytes)
+}
+
+/// Puts a plugin's recomplauncher.json in the folder just unpacked, in place of the one the
+/// download may have. That one goes first: in an AppImage it can be a link, and writing through it
+/// would change a file somewhere else on the PC.
+fn put_manifest(folder: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let file = folder.join(crate::appimage::MANIFEST);
+    if file.symlink_metadata().is_ok() {
+        std::fs::remove_file(&file)?;
+    }
+    std::fs::write(file, bytes)
+}
+
+/// The folders a finished download was put and unpacked in: they go however the install ends, also
+/// when the file can't be unpacked.
+struct Cleared([PathBuf; 2]);
+
+impl Drop for Cleared {
+    fn drop(&mut self) {
+        for folder in &self.0 {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
+/// `want`: the file's SHA-256, when the plugin gave it. Another file isn't unpacked. `manifest`: the
+/// recomplauncher.json the plugin brings for it.
 #[allow(clippy::too_many_arguments)]
 async fn install_zip(
-    st: &State<'_, App>,
+    st: &App,
     m: &Manifest,
     u: reqwest::Url,
     name: &str,
@@ -1212,6 +1257,9 @@ async fn install_zip(
     game: Option<String>,
     into: Option<String>,
     dir: Option<String>,
+    want: Option<String>,
+    manifest: Option<Vec<u8>>,
+    igdb: Option<u32>,
     job: &str,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     tell: &(dyn Fn(&str, u64, u64, u64, Option<String>) + Send + Sync),
@@ -1229,10 +1277,17 @@ async fn install_zip(
     };
     let file_name = u.path_segments().and_then(|s| s.last()).filter(|s| !s.is_empty()).unwrap_or("download.zip").to_string();
     let low = file_name.to_lowercase();
-    if !(low.ends_with(".zip") || low.ends_with(".7z") || low.ends_with(".rar")) {
-        return Err(Error::Msg("Plugins can install .zip, .7z and .rar files only.".into()));
+    let archive = [".zip", ".7z", ".rar"].iter().any(|end| low.ends_with(end));
+    // Only as an entry of its own, where it's unpacked into a plain folder like a release's.
+    let appimage = cfg!(target_os = "linux") && into_game.is_none() && low.ends_with(".appimage");
+    if !archive && !appimage {
+        return Err(Error::Msg("Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.".into()));
     }
-    let dl_dir = st.dir.join("cache").join("plugin-downloads");
+    // Folders of this download's own: another one with the same file name can't put its file, or
+    // what it unpacks, in the place of the one checked here.
+    let own = &hex::encode(Sha256::digest(job.as_bytes()))[..10];
+    let dl_dir = st.dir.join("cache").join("plugin-downloads").join(own);
+    let staging = st.dir.join("cache").join("plugin-unpack").join(own);
     // Where the file really is, after the site's redirects (each one checked).
     let client = client_for(&headers.unwrap_or_default())?;
     let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, std::time::Duration::from_secs(60)).await?;
@@ -1243,8 +1298,11 @@ async fn install_zip(
         Some(g) => g,
         None => crate::install::download(&client, &asset, &dl_dir, job, cancel, &report).await?,
     };
+    let _cleared = Cleared([dl_dir, staging.clone()]);
+    if want.is_some_and(|w| w != got.sha256) {
+        return Err(Error::Msg(format!("{} isn't the file {} expected, so nothing was installed.", asset.name, m.name)));
+    }
     tell("unpack", 0, 0, 0, None);
-    let staging = st.dir.join("cache").join("plugin-unpack");
     let file = got.file.clone();
     if let Some((g, target)) = into_game {
         tokio::task::spawn_blocking(move || {
@@ -1253,7 +1311,6 @@ async fn install_zip(
         })
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-        let _ = std::fs::remove_file(&got.file);
         return Ok(g);
     }
     let lib_dir = match dir.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
@@ -1263,20 +1320,30 @@ async fn install_zip(
     std::fs::create_dir_all(&lib_dir)?;
     let mut target = lib_dir.join(crate::library::folder_name(name));
     let mut n = 2;
-    while target.exists() {
+    // Made in the same step that finds it free, so two downloads of one name never share a folder.
+    while let Err(e) = std::fs::create_dir(&target) {
+        if e.kind() != std::io::ErrorKind::AlreadyExists {
+            return Err(e.into());
+        }
         target = lib_dir.join(format!("{}-{n}", crate::library::folder_name(name)));
         n += 1;
     }
     let t2 = target.clone();
-    tokio::task::spawn_blocking(move || crate::install::unpack(&file, &t2, &staging)).await.map_err(|e| Error::Msg(e.to_string()))??;
-    let _ = std::fs::remove_file(&got.file);
-    let mut g = crate::devtools::add_folder(st, target.to_string_lossy().to_string(), None, "own")?;
-    if let Some(x) = st.lib.lock().unwrap().installed.get_mut(&g.id) {
-        x.name = name.to_string();
-    }
-    g.name = name.to_string();
-    st.save();
-    Ok(g)
+    let unpacked = tokio::task::spawn_blocking(move || {
+        let put = |bytes: Vec<u8>| put_manifest(&t2, &bytes).map_err(Error::from);
+        let done = crate::install::unpack(&file, &t2, &staging).and_then(|_| manifest.map_or(Ok(()), put));
+        if done.is_err() {
+            // Without all of it the program can't be played, so the folder made for it goes again.
+            let _ = std::fs::remove_dir_all(&t2);
+        }
+        done
+    });
+    let unpacked = unpacked.await.map_err(|e| Error::Msg(e.to_string()))?;
+    unpacked.map_err(|e| match e.to_string().strip_prefix(crate::install::APPIMAGE_UNPACK) {
+        Some(why) => Error::Msg(format!("Couldn't unpack it: {why}")),
+        None => e,
+    })?;
+    crate::plugin_games::add(st, m, &target, name, true, igdb)
 }
 
 // ---------- serving a plugin's files ----------
@@ -1312,10 +1379,10 @@ pub const SDK: &str = r#"(() => {
   });
   const call = (method, args) => new Promise((ok, no) => { const k = ++n; wait.set(k, [ok, no]); parent.postMessage({ rl: 1, n: k, call: method, args: args || {} }, '*'); });
   window.rl = Object.freeze({
-    library: Object.freeze({ list: () => call('library.list'), addFolder: (folder, name) => call('library.addFolder', { folder, name }), files: (game, sub) => call('library.files', { game, sub: sub || '' }) }),
+    library: Object.freeze({ list: () => call('library.list'), addFolder: (folder, name, o) => call('library.addFolder', { folder, name, igdb: (o && o.igdb) || null }), files: (game, sub) => call('library.files', { game, sub: sub || '' }) }),
     net: Object.freeze({ fetch: (url, o) => call('net.fetch', Object.assign({ url }, o || {})) }),
     install: Object.freeze({
-      zip: (url, name, o) => call('install.zip', { url, name, headers: (o && o.headers) || null, game: (o && o.game) || null, into: (o && o.into) || null }),
+      zip: (url, name, o) => call('install.zip', { url, name, headers: (o && o.headers) || null, game: (o && o.game) || null, into: (o && o.into) || null, sha256: o && 'sha256' in o ? String(o.sha256) : null, manifest: (o && o.manifest) || null, igdb: (o && o.igdb) || null }),
       prefs: () => call('install.prefs'),
       chooseFolder: () => call('install.chooseFolder'),
       setAsk: (ask) => call('install.setAsk', { ask: !!ask }),
@@ -1359,6 +1426,16 @@ fn mime(p: &Path) -> &'static str {
     }
 }
 
+/// A file in a plugin's own folder, never one a link leads to outside it.
+pub(crate) fn plugin_file(dir: &Path, id: &str, rel: &str) -> Option<PathBuf> {
+    if !good_id(id) || !good_rel(rel) {
+        return None;
+    }
+    let base = root(dir).join(id).canonicalize().ok()?;
+    let file = base.join(rel).canonicalize().ok()?;
+    (file.starts_with(&base) && file.is_file()).then_some(file)
+}
+
 /// rlplug://localhost/<plugin>/<file>: a file of a plugin that's on.
 pub fn serve(dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
     let bad = || tauri::http::Response::builder().status(404).body(Vec::new()).unwrap();
@@ -1367,15 +1444,10 @@ pub fn serve(dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
         return tauri::http::Response::builder().header("Content-Type", "text/javascript; charset=utf-8").header("Cache-Control", "no-store").body(SDK.as_bytes().to_vec()).unwrap();
     }
     let Some((id, rel)) = path.split_once('/') else { return bad() };
-    if !good_rel(rel) || allowed(dir, id, "").is_err() {
+    if allowed(dir, id, "").is_err() {
         return bad();
     }
-    let base = root(dir).join(id);
-    let file = base.join(rel);
-    let (Ok(b), Ok(f)) = (base.canonicalize(), file.canonicalize()) else { return bad() };
-    if !f.starts_with(&b) || !f.is_file() {
-        return bad();
-    }
+    let Some(f) = plugin_file(dir, id, rel) else { return bad() };
     let Ok(bytes) = std::fs::read(&f) else { return bad() };
     tauri::http::Response::builder()
         .header("Content-Type", mime(&f))
@@ -2446,6 +2518,254 @@ mod tests {
             let (d, pkg) = package("older", &json);
             assert!(unpack(&d, &pkg, false).is_ok(), "min_launcher {min:?} was refused");
             let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    /// A site on this PC that answers every request with `body`, as `/<name>.zip`.
+    fn site_with(name: &str, body: Vec<u8>) -> reqwest::Url {
+        use std::io::Write as _;
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/{name}.zip", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                let mut asked = [0; 4096];
+                let _ = stream.read(&mut asked);
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body));
+            }
+        });
+        url.parse().unwrap()
+    }
+
+    fn zip_with(file: &str, says: &str) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        z.start_file(file, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(says.as_bytes()).unwrap();
+        z.finish().unwrap().into_inner()
+    }
+
+    fn sha256_of(bytes: &[u8]) -> String {
+        hex::encode(Sha256::digest(bytes))
+    }
+
+    /// A launcher in a folder of its own, with an empty Library folder and one game in it.
+    fn launcher(name: &str) -> (PathBuf, App) {
+        let d = std::env::temp_dir().join(format!("rl-plugin-zip-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("hopper")).unwrap();
+        let mut lib = crate::library::Library::default();
+        lib.settings.library_dir = d.join("games");
+        lib.installed.insert("hopper".into(), Installed { id: "hopper".into(), path: d.join("hopper"), ..Default::default() });
+        let app = crate::tests::app_in(&d, lib);
+        (d, app)
+    }
+
+    fn files_in(dir: &Path) -> usize {
+        let inside = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+        inside.map(|p| if p.is_dir() { files_in(&p) } else { 1 }).sum()
+    }
+
+    /// rl.install.zip as the plugin asks for it, once the player said yes.
+    async fn install(app: &App, url: reqwest::Url, game: Option<&str>, sha256: Option<&str>) -> Res<Installed> {
+        install_named("Toolkit", app, url, game, sha256).await
+    }
+
+    async fn install_named(name: &str, app: &App, url: reqwest::Url, game: Option<&str>, sha256: Option<&str>) -> Res<Installed> {
+        let job = format!("plugin-example-tools-{name}");
+        let want = sha256.map(checksum).transpose()?;
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        install_zip(app, &m(), url, name, None, game.map(String::from), None, None, want, None, None, &job, cancel, &|_, _, _, _, _| {}).await
+    }
+
+    #[tokio::test]
+    async fn a_download_with_the_right_checksum_is_installed() {
+        let (d, app) = launcher("right");
+        let zip = zip_with("tool.txt", "a tool");
+        let g = install(&app, site_with("toolkit", zip.clone()), None, Some(&sha256_of(&zip))).await.unwrap();
+        assert_eq!(std::fs::read_to_string(g.path.join("tool.txt")).unwrap(), "a tool");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_checksum_in_capital_letters_is_the_same_one() {
+        let (d, app) = launcher("capitals");
+        let zip = zip_with("tool.txt", "a tool");
+        let sum = sha256_of(&zip).to_uppercase();
+        assert!(install(&app, site_with("toolkit", zip), None, Some(&sum)).await.is_ok());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn another_file_than_the_checksums_leaves_nothing_behind() {
+        let (d, app) = launcher("other");
+        let url = site_with("toolkit", zip_with("tool.txt", "something else"));
+        let said = install(&app, url, None, Some(&"0".repeat(64))).await.unwrap_err().to_string();
+        assert_eq!(said, "toolkit.zip isn't the file Example Tools expected, so nothing was installed.");
+        assert!(!d.join("games").exists(), "no folder is made for it");
+        assert_eq!(app.lib.lock().unwrap().installed.len(), 1, "it isn't in the Library");
+        assert_eq!(files_in(&d.join("cache")), 0, "the download is gone");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn another_file_than_the_checksums_never_reaches_a_games_folder() {
+        let (d, app) = launcher("other-game");
+        std::fs::write(d.join("hopper/tool.txt"), "the game's own").unwrap();
+        let url = site_with("toolkit", zip_with("tool.txt", "something else"));
+        assert!(install(&app, url, Some("hopper"), Some(&"0".repeat(64))).await.is_err());
+        assert_eq!(std::fs::read_to_string(d.join("hopper/tool.txt")).unwrap(), "the game's own");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_download_without_a_checksum_is_installed_as_before() {
+        let (d, app) = launcher("none");
+        let url = site_with("toolkit", zip_with("tool.txt", "a tool"));
+        assert!(install(&app, url, None, None).await.is_ok());
+        assert_eq!(files_in(&d.join("cache")), 0, "the download is deleted once it's unpacked");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cant_be_unpacked_leaves_no_download_behind() {
+        let (d, app) = launcher("broken");
+        let url = site_with("toolkit", b"not a zip".to_vec());
+        assert!(install(&app, url, None, None).await.is_err());
+        assert_eq!(files_in(&d.join("cache")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cant_be_unpacked_leaves_no_folder_behind() {
+        let (d, app) = launcher("broken-folder");
+        assert!(install(&app, site_with("toolkit", b"not a zip".to_vec()), None, None).await.is_err());
+        assert_eq!(std::fs::read_dir(d.join("games")).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn two_downloads_of_one_name_get_a_folder_each() {
+        let (d, app) = launcher("same-name");
+        let get = |says: &str, job: &'static str| {
+            let (app, url) = (&app, site_with("toolkit", zip_with("tool.txt", says)));
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            async move { install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, None, None, job, cancel, &|_, _, _, _, _| {}).await.unwrap() }
+        };
+        let (one, two) = tokio::join!(get("one", "plugin-a-toolkit"), get("two", "plugin-b-toolkit"));
+        assert_ne!(one.path, two.path);
+        assert_eq!(std::fs::read_to_string(one.path.join("tool.txt")).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(two.path.join("tool.txt")).unwrap(), "two");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cant_be_unpacked_into_a_game_leaves_no_download_behind() {
+        let (d, app) = launcher("broken-game");
+        let url = site_with("toolkit", b"not a zip".to_vec());
+        assert!(install(&app, url, Some("hopper"), None).await.is_err());
+        assert_eq!(files_in(&d.join("cache")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn two_downloads_with_the_same_file_name_keep_to_their_own_files() {
+        let (d, app) = launcher("twins");
+        let (one, two) = (zip_with("tool.txt", "one"), zip_with("tool.txt", "two"));
+        let (sum1, sum2) = (sha256_of(&one), sha256_of(&two));
+        let first = install_named("One", &app, site_with("toolkit", one), None, Some(&sum1));
+        let second = install_named("Two", &app, site_with("toolkit", two), None, Some(&sum2));
+        let (first, second) = tokio::join!(first, second);
+        assert_eq!(std::fs::read_to_string(first.unwrap().path.join("tool.txt")).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(second.unwrap().path.join("tool.txt")).unwrap(), "two");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// rl.install.zip for a program of its own, with the recomplauncher.json its plugin brings.
+    async fn install_with(app: &App, url: reqwest::Url, manifest: &str) -> Res<Installed> {
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        install_zip(app, &m(), url, "Toolkit", None, None, None, None, None, Some(manifest.into()), None, "plugin-example-tools-toolkit", cancel, &|_, _, _, _, _| {}).await
+    }
+
+    const BROUGHT: &str = r#"{"format":1,"start":{"program":["tool"]}}"#;
+
+    #[tokio::test]
+    async fn the_recomplauncher_json_a_plugin_brings_is_the_one_in_the_folder() {
+        let (d, app) = launcher("brought");
+        let url = site_with("toolkit", zip_with("recomplauncher.json", r#"{"format":1}"#));
+        let g = install_with(&app, url, BROUGHT).await.unwrap();
+        assert_eq!(std::fs::read_to_string(g.path.join("recomplauncher.json")).unwrap(), BROUGHT);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_plugins_recomplauncher_json_is_read_from_its_own_folder_and_checked() {
+        let (d, _app) = launcher("brought-file");
+        let folder = root(&d).join("example-tools");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("good.json"), BROUGHT).unwrap();
+        // A key written twice: the launcher reads such a file, so a plugin may bring one.
+        std::fs::write(folder.join("twice.json"), r#"{"format":1,"format":1}"#).unwrap();
+        assert!(brought_manifest(&d, &m(), "twice.json").is_ok());
+        std::fs::write(folder.join("later.json"), r#"{"format":2}"#).unwrap();
+        std::fs::write(root(&d).join("outside.json"), BROUGHT).unwrap();
+        assert_eq!(brought_manifest(&d, &m(), "good.json").unwrap(), BROUGHT.as_bytes());
+        for bad in ["later.json", "missing.json", "../outside.json"] {
+            assert!(brought_manifest(&d, &m(), bad).is_err(), "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_manifests_place_is_replaced_not_written_through() {
+        let (d, _app) = launcher("brought-link");
+        let theirs = d.join("the-players-file");
+        std::fs::write(&theirs, "theirs").unwrap();
+        std::os::unix::fs::symlink(&theirs, d.join("hopper/recomplauncher.json")).unwrap();
+        put_manifest(&d.join("hopper"), BROUGHT.as_bytes()).unwrap();
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
+        assert_eq!(std::fs::read_to_string(d.join("hopper/recomplauncher.json")).unwrap(), BROUGHT);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_appimage_is_unpacked_into_a_folder_of_its_own() {
+        let (d, app) = launcher("appimage");
+        let url = site_with("toolkit", crate::appimage::tests::game_image()).join("Tool-x86_64.AppImage").unwrap();
+        let g = install_with(&app, url, BROUGHT).await.unwrap();
+        assert_eq!(std::fs::read_to_string(g.path.join("usr/data.bin")).unwrap(), "data");
+        assert_eq!(std::fs::read_to_string(g.path.join("recomplauncher.json")).unwrap(), BROUGHT);
+        assert!(!g.path.join("Tool-x86_64.AppImage").exists(), "the AppImage itself isn't kept");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_appimage_that_wont_unpack_says_so_and_leaves_nothing_behind() {
+        let (d, app) = launcher("appimage-broken");
+        let url = site_with("toolkit", b"not an AppImage".to_vec()).join("Tool.AppImage").unwrap();
+        let said = install(&app, url, None, None).await.unwrap_err().to_string();
+        assert!(said.starts_with("Couldn't unpack it: Tool.AppImage"), "{said}");
+        assert_eq!(files_in(&d.join("games")) + files_in(&d.join("cache")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    async fn an_appimage_never_goes_into_another_games_folder() {
+        let (d, app) = launcher("appimage-game");
+        let url = site_with("toolkit", vec![]).join("Tool.AppImage").unwrap();
+        assert!(install(&app, url, Some("hopper"), None).await.is_err());
+        assert_eq!(files_in(&d.join("hopper")), 0);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_checksum_that_isnt_a_sha256_is_refused() {
+        for bad in ["", "undefined", "abc123", &"g".repeat(64), &"0".repeat(63)] {
+            assert!(checksum(bad).is_err(), "{bad:?}");
         }
     }
 }

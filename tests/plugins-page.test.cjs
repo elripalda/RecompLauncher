@@ -17,7 +17,7 @@ const emptyDoc = { addEventListener() {}, getElementsByClassName: () => [] };
 // plugins.js loaded in a sandbox of its own, with S and the window's other parts it uses.
 function load(S, extra = {}) {
   const watcher = class { observe() {} };
-  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, MutationObserver: watcher, document: emptyDoc, T: { event: { listen() {} } }, addEventListener() {} }, extra));
+  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, MutationObserver: watcher, document: emptyDoc, T: { event: { listen() {} } }, addEventListener() {}, PUZZLE: '' }, extra));
   vm.runInContext(src, ctx);
   return ctx;
 }
@@ -204,6 +204,27 @@ test('an update in the list shows under the plugin, and as a dot on the Installe
 test('an update that asks for more says so', () => {
   const cat = { state: 'ok', plugins: [listed('saves-sync', { installed: '1.0.0', update: true, more: { permissions: ['install'], sites: [] } })] };
   assert.match(settings({}, { cat }).draw(), /It wants to do more than this one\./);
+});
+
+test('an update that\'s out has its Update button on Installed too', () => {
+  const cat = { state: 'ok', plugins: [listed('saves-sync', { installed: '1.0.0', update: true })] };
+  cat.plugins[0].plugin.version = '1.1.0';
+  assert.match(settings({}, { cat }).draw(), /data-act="plug-update" data-id="saves-sync">Update to 1\.1\.0</);
+});
+
+test('an installed plugin with no update has no Update button', () => {
+  const cat = { state: 'ok', plugins: [listed('saves-sync', { installed: '1.0.0' })] };
+  assert.doesNotMatch(settings({}, { cat }).draw(), /data-act="plug-update"|plug-have/);
+});
+
+test('an update for a newer launcher has no button on Installed', () => {
+  const cat = { state: 'ok', plugins: [listed('saves-sync', { installed: '1.0.0', update: true, needs_newer: true })] };
+  assert.doesNotMatch(settings({}, { cat }).draw(), /data-act="plug-update"|Needs a newer launcher/);
+});
+
+test('an expired list has no Update button on Installed', () => {
+  const cat = { state: 'expired', plugins: [listed('saves-sync', { installed: '1.0.0', update: true })] };
+  assert.doesNotMatch(settings({}, { cat }).draw(), /data-act="plug-update"/);
 });
 
 test('a pulled version turned off says why and can be turned on anyway', () => {

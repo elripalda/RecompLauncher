@@ -331,3 +331,14 @@ test('the question before closing goes ahead of one that waits, which comes afte
   c.tick();
   assert.deepEqual([...c.drawn], ['One', 'Close RecompLauncher?', 'Two']);
 });
+
+// The Mac's own Quit ends the app with no word to the launcher, so the menu bar has one that asks.
+test('Quit in the Mac menu bar asks like the other ways to close', () => {
+  const rs = (f) => fs.readFileSync(path.join(__dirname, '../src-tauri/src', f), 'utf8');
+  const menu = rs('closing.rs').match(/pub fn mac_menu\([^]*?\n}/)[0];
+  assert.match(menu, /own\.remove_at\(last\)/);
+  assert.match(menu, /MenuItem::with_id\(app, MAC_QUIT, "Quit RecompLauncher", true, Some\("Cmd\+Q"\)\)/);
+  assert.match(rs('lib.rs'), /builder\.menu\(closing::mac_menu\)[^]{0,120}closing::MAC_QUIT \{\s*closing::asked\(app, closing::Way::Quit\)/);
+  // The tray's handler hears this menu too, and closes on "quit": one press, one question.
+  assert.doesNotMatch(rs('closing.rs'), /MAC_QUIT: &str = "quit"/);
+});

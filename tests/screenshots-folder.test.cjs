@@ -55,7 +55,7 @@ function tvSettingsPage(os) {
     svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
   });
   c.window = c;
-  c.monitorPicked = () => ''; c.monitorName = () => ''; c.touchHere = () => false;
+  c.monitorPicked = () => ''; c.monitorName = () => ''; c.buildsAloneNote = () => ''; c.touchHere = () => false;
   vm.runInContext(fn(tv, 'pageSettings', '  '), c);
   return c.pageSettings();
 }

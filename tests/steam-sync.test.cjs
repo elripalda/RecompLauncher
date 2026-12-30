@@ -66,6 +66,15 @@ test('with Steam open and Later picked, nothing is restarted', async () => {
   assert.deepEqual(calls, [false]);
 });
 
+test('while Steam is being synced already, Sync Now says so', async () => {
+  const c = context(true);
+  const said = [];
+  c.toast = (text) => said.push(text);
+  c.invoke = async () => 'busy';
+  await c.steamSync(false);
+  assert.deepEqual(said, ['Steam is being synced right now. Try again in a moment.']);
+});
+
 test('Remove from Steam shows with sync off, counting the launcher\'s games', () => {
   const c = context(false, { steam: true, ours: 4, launcher: false });
   const html = c.steamSyncGroup(c.group, c.row, c.sw);
@@ -135,7 +144,7 @@ test('Big Picture shows the setting, and Sync Now once it is on', () => {
     t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
-    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English', clockSelect: () => '', clockRow: () => '', hideNameItem: () => '', setClock: () => {}, window: { monitorPicked: () => null, monitorName: () => '' },
+    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English', clockSelect: () => '', clockRow: () => '', hideNameItem: () => '', buildsAloneNote: () => '', setClock: () => {}, window: { monitorPicked: () => null, monitorName: () => '' },
     svg: () => '', hints: () => '', HEART: '',
   });
   vm.runInContext(fn(tv, 'pageSettings', '  '), c);

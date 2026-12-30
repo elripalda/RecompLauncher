@@ -561,7 +561,7 @@
   // ---------- Library ----------
   // The player's games: installed ones, the latest played first, then ones still on their way.
   function mineList() {
-    const have = Object.values(S.library).sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map(libApp).filter(Boolean);
+    const have = libRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map(libApp).filter(Boolean);
     const coming = Object.keys(S.jobs).filter((id) => !S.library[id]).map(appOf).filter(Boolean);
     return [...coming, ...have];
   }
@@ -601,13 +601,13 @@
     return list.map(dlRow).join('');
   }
   function updatesList() {
-    return Object.keys(S.library).map(appOf).filter((a) => a && stateOf(a) === 'update');
+    return readyUpdates().map(appOf).filter(Boolean);
   }
   function paneUpdates() {
     const ups = updatesList();
     if (!ups.length) return empty('check', esc(t('Everything is up to date.')));
     const one = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')) + scanOf(a), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
-    return `<div class="ph-libh"><span class="ph-mut">${esc(tn(ups.length, '1 update ready', '{n} updates ready'))}</span>${ups.length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>${ups.map(one).join('')}`;
+    return `<div class="ph-libh"><span class="ph-mut">${esc(tn(ups.length, '1 update ready', '{n} updates ready'))}</span>${updatesForAll().length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>${ups.map(one).join('')}`;
   }
   // Saved games this device can get: the ones Saved for Later lists, and the number Account shows.
   // The saved list itself is the account's, from every system (a PC's saves too).
@@ -626,8 +626,8 @@
     return jump + games + later;
   }
   function viewLibrary() {
-    const n = Object.keys(S.library).length;
-    const bytes = Object.keys(S.library).map(appOf).reduce((sum, a) => sum + (a ? parseSize(sizeOf(a)) : 0), 0);
+    const n = libRecs().length;
+    const bytes = libInstalls().map((g) => appOf(g.id)).reduce((sum, a) => sum + (a ? parseSize(sizeOf(a)) : 0), 0);
     const sub = [tn(n, '1 game', '{n} games'), bytes ? tf('{size} on this device', { size: fmtB(bytes) }) : ''].filter(Boolean).join(' · ');
     const dls = uniq([...Object.keys(S.jobs), ...Object.keys(S.paused || {})]).length, ups = updatesList().length;
     const count = (c) => (c ? `<span class="ph-cnt">${c}</span>` : '');
@@ -925,9 +925,10 @@
     { k: 'stor', icon: 'box', c: '#f5b928', title: N_('Storage'), line: N_('Your game copies and the space your games take') },
     { k: 'ease', icon: 'eye', c: '#ff5c8a', title: N_('Accessibility'), line: N_('Bold text, contrast, motion and Optimization Mode') },
     { k: 'help', icon: 'shield', c: '#8a97a8', title: N_('Help and Privacy'), line: N_('Report a problem, logs and what\'s shared') },
+    { k: 'support', icon: 'heart', c: '#ff5e7a', title: N_('Support Us'), line: N_('The Patreon tiers, Ko-fi, and everyone who helps keep it running.') },
     { k: 'about', icon: 'phone', c: '#5d7bff', title: N_('About'), line: N_('Language, Discord, the version and starting over') },
   ];
-  const SET_SPLIT = [['look', 'covers', 'bp'], ['cat', 'stor'], ['ease', 'help', 'about']];
+  const SET_SPLIT = [['look', 'covers', 'bp'], ['cat', 'stor'], ['ease', 'help', 'support', 'about']];
   function viewSettings() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const face = user && user.avatar ? img(user.avatar) : user ? esc((user.username || '?').slice(0, 1).toUpperCase()) : ic('user');
@@ -987,9 +988,9 @@
         ${link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
         ${srow(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), sw('usage', !!S.settings.share_usage))}
         ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}`),
+      support: () => supportPhone(panel, link),
       about: () => panel('about', '', `${link('lang', t('Language'), lang, 'data-act="lang"')}
         ${link('discord', 'Discord', t('Help, news and other players'), 'data-act="discord"')}
-        ${link('heart', t('Support Us'), t('Help keep it running and growing'), 'data-act="support"')}
         ${link('globe', 'recomplauncher.com', '', 'data-act="site"')}
         ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}`) + panel('over', t('Start Over'), `${link('undo', t('Reset Settings'), t('Every setting goes back to how it started. Your games and saves stay.'), 'data-act="reset-set"')}
         ${link('spark', t('Run First-Time Setup Again'), t('Nothing is deleted.'), 'data-act="reset-setup"')}`),
@@ -1531,6 +1532,7 @@
   function openSub(s) {
     const sp = el.sp;
     buzz();
+    if (s.t === 'set' && s.k === 'support') supportOpen();
     // A console's games, from the Catalog with PC chosen (or a page opened from there): its PC games.
     if ((s.t === 'con' || s.t === 'cons') && s.pc == null) s.pc = P.subs.length ? !!P.subs[P.subs.length - 1].pc : P.tab === 'catalog' && !P.search && pcView();
     if (P.subs.length) {
@@ -1569,11 +1571,10 @@
       const browse = cons.length ? `<div class="ph-in"><button type="button" class="ph-panel ph-note ph-press ph-socons" data-act="search-cons"><span class="ib">${ic('library', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Consoles'))}</b><small>${esc(cons.slice(0, 4).map((c) => c.name).join(' · '))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button></div>` : '';
       return `${browse}<h2>${esc(t('People Are Playing'))}</h2><div class="ph-in">${ranked().slice(0, 6).map((a) => lrow(a, { right: '' })).join('')}</div>`;
     }
-    const hay = (a) => `${a.name} ${a.game || ''} ${devName(a)} ${shownConsoles(a).map(originName).join(' ')} ${GENRES[a.genre] || ''}`;
     // Every version, not only the one each game opens on, so a recomp is found by its own name; a
     // game's versions stay side by side.
-    const found = sideBySide(visible().filter((a) => forOS(a) && !a.soon).map((a) => byId(a.id) || a).filter((a) => sMatch(hay(a), q)).sort(byDl));
-    const onPc = pcOn() ? pcPool().filter((a) => sMatch(hay(a), q)).sort(byDl) : [];
+    const found = sideBySide(visible().filter((a) => forOS(a) && !a.soon).map((a) => byId(a.id) || a).filter((a) => sMatch(searchText(a), q)).sort(byDl));
+    const onPc = pcOn() ? pcPool().filter((a) => sMatch(searchText(a), q)).sort(byDl) : [];
     if (!found.length && !onPc.length) return `<div class="ph-in">${empty('search', esc(t('Nothing matches that. Try a game, a console or a developer.')))}</div>`;
     const pcPart = onPc.length ? `<h2>${esc(t('On PC'))}</h2><div class="ph-in">${onPc.slice(0, 30).map((a) => lrow(a)).join('')}</div>` : '';
     return `<p class="n">${esc(tn(found.length + onPc.length, '1 result', '{n} results'))}</p>${found.length ? `<div class="ph-in">${found.slice(0, 60).map((a) => lrow(a)).join('')}</div>` : ''}${pcPart}`;
@@ -1633,7 +1634,9 @@
     if (st === 'get') rows.push(item('downloads', t('Install'), `data-act="install" data-id="${eid}"`));
     if (!P.stack.includes(a.id)) rows.push(item('chev', t('Details'), `data-open="${eid}"`));
     if (!S.library[a.id] && !a.custom) rows.push(item('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${eid}"`, isSaved(a.id) ? 'on' : ''));
-    if (a.repo && !a.local) rows.push(item('globe', t('Open the Project Page'), `data-act="project" data-id="${eid}"`));
+    const gone = a.repo ? goneLine(a, repoHome(a.repo)) : '';
+    const why = gone ? `<span class="ph-col"><b>${esc(t('Open the Project Page'))}</b><small>${esc(gone)}</small></span>` : '';
+    if (a.repo && !a.local) rows.push(gone ? `<button type="button" class="ph-step has-why" disabled>${ic('globe', 's')}${why}</button>` : item('globe', t('Open the Project Page'), `data-act="project" data-id="${eid}"`));
     if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
     sheet(sheetHead(a) + rows.join(''));
   }
@@ -1651,7 +1654,9 @@
     const r = S.readme[a.repo];
     P.readme = id;
     const body = r === 'loading' || r === undefined ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>` : r ? `<div class="ph-md md">${md(r)}</div>` : `<p class="ph-mut" style="margin-top:12px;line-height:1.5">${esc(t('This project has no README to show.'))}</p>`;
-    sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="project" data-id="${esc(a.id)}" style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>`);
+    const gone = goneLine(a, repoHome(a.repo));
+    const why = gone ? `<p class="ph-mut ph-why">${esc(gone)}</p>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press${gone ? ' has-why' : ''}" data-close="1" data-act="project" data-id="${esc(a.id)}"${gone ? ' disabled' : ''} style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>${why}`);
   }
   // Catalog's Sort: the orders to pick from, the one in use ticked.
   function sortSheet() {
@@ -1874,9 +1879,9 @@
     } catch (e) {
       r.busy = false;
       const need = window.needSignIn(e);
-      if (need != null) { closeSheet(); return phoneSignInAsk(need || t('Sign in to your RecompLauncher account to write a review. Your name isn\'t shown with it.')); }
+      if (need != null) { closeSheet(); return phoneSignInAsk(t(need) || t('Sign in to your RecompLauncher account to write a review. Your name isn\'t shown with it.')); }
       const err = $('.ph-rverr', box);
-      err.textContent = String(e && e.message ? e.message : e);
+      err.textContent = t(String(e && e.message ? e.message : e));
       err.hidden = false;
       rvCheck();
     }
@@ -2187,9 +2192,9 @@
   }
   async function resetGo(setup) {
     try {
-      S.settings = await invoke('reset_settings', { what: setup ? 'setup' : 'settings' });
+      await resetSettings(setup ? 'setup' : 'settings');
     } catch (e) { return fail(e); }
-    if (setup) return location.reload();
+    if (setup) return;
     poolMemo = null;
     paintTheme();
     applyLook();
@@ -2643,7 +2648,7 @@
       case 'search-cons': closeSearch(); return openSub({ t: 'cons', pc: false });
       case 'install': buzz(); await startInstall(id); return refresh();
       case 'update': buzz(); await updateGame(id); return refresh();
-      case 'update-all': buzz(); for (const a of updatesList()) await updateGame(a.id); return refresh();
+      case 'update-all': buzz(); for (const id of updatesForAll()) await updateGame(id); return refresh();
       case 'play': buzz('ok'); return playGame(id);
       case 'cancel': await cancelDownload(id); return soon();
       case 'resume': resumeDl(id); return refresh();
@@ -3223,8 +3228,8 @@
   function bpPool() {
     let list = sortList(pool());
     if (bp.con) list = list.filter((a) => shownConsoles(a).includes(bp.con));
-    const q = (bp.q || '').trim().toLowerCase();
-    if (q) list = list.filter((a) => [a.name, a.game, ...shownConsoles(a).map(originName), devName(a)].join(' ').toLowerCase().includes(q));
+    const q = (bp.q || '').trim();
+    if (q) list = list.filter((a) => sMatch(searchText(a), q));
     return list;
   }
   const bpGrid = () => (bpTabKey() === 'library' ? mineList() : bpPool());
@@ -3481,7 +3486,7 @@
     return `<div class="ph-bpscroll" data-key="dl"><div class="ph-bplist">
       <div class="ph-bphead" data-key="dh"><h2>${esc(t('Downloads'))}</h2><span class="ph-mut">${esc(t('Downloads keep going while you browse.'))}</span></div>
       ${dls.length ? dls.map(dlRow).join('') : `<div class="ph-bpempty" data-f data-key="dnone">${ic('downloads')}<span>${esc(t('Nothing is downloading.'))}</span></div>`}
-      <div class="ph-bphead" data-key="uh"><h2>${esc(t('Updates'))}</h2>${ups.length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>
+      <div class="ph-bphead" data-key="uh"><h2>${esc(t('Updates'))}</h2>${updatesForAll().length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>
       ${ups.length ? ups.map(up).join('') : `<button type="button" class="ph-bpempty ph-press" data-act="check-upd" data-key="unone">${ic('check')}<span>${esc(t('Everything is up to date.'))}<small>${esc(t('Check for Game Updates'))}</small></span></button>`}
     </div></div>`;
   }
@@ -3629,7 +3634,9 @@
     if (reviewable(a) && S.reports[a.id] && (S.reports[a.id].items || []).length) rows.push(row('star', t('Reviews'), `data-act="rev-all" data-id="${id}"`));
     if (a.repo && !a.local) rows.push(row('file', t('Read the README'), `data-readme="${id}"`), row('up', t('Updates'), `data-act="rels" data-id="${id}"`));
     if (!lib && !a.custom) rows.push(row('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${id}"`));
-    if (a.repo && !a.local) rows.push(row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
+    const gone = a.repo ? goneLine(a, repoHome(a.repo)) : '';
+    const why = gone ? `<span>${esc(t('Open the Project Page'))}<small>${esc(gone)}</small></span>` : '';
+    if (a.repo && !a.local) rows.push(gone ? `<button type="button" class="ph-bprow has-why" disabled>${ic('globe', 's')}${why}</button>` : row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
     if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
     revLoad(a);
     return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
@@ -4561,4 +4568,6 @@
   // Back from Android's settings page: All files access may have just been allowed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && P.on) filesCheck(); });
   window.phoneRefresh = soon;
+  // Whether Support Us is the page showing (support.js draws it again when the names come in).
+  window.phoneSupport = () => { const s = P.subs[P.subs.length - 1]; return !!s && s.t === 'set' && s.k === 'support'; };
 })();

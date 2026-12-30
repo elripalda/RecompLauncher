@@ -14,7 +14,7 @@ const appCss = fs.readFileSync(path.join(__dirname, '..', 'ui/app.css'), 'utf8')
 const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const fn = (src, name) => src.match(new RegExp(`^function ${name}\\([^)]*\\) \\{[\\s\\S]*?^\\}$`, 'm'))[0];
 const HELPERS = ['webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'sharpOf', 'media', 'LOADED', 'pic'].map((n) => line(appJs, n)).join('\n');
-const PAGE = ['blocks', 'rootCard', 'noSavesLine', 'pageSaves'].map((n) => fn(accountJs, n)).join('\n');
+const PAGE = ['blocks', 'rootCard', 'noSavesLine', 'saveBadgeInfo', 'savePlace', 'pageSaves'].map((n) => fn(accountJs, n)).join('\n');
 
 const SITE = 'https://recomplauncher.com';
 const THUMBS = `${SITE}/thumb.php`;
@@ -24,10 +24,11 @@ function savesPage(games, dpr = 1) {
   const library = {}, catalog = {};
   for (const g of games) { library[g.id] = { name: g.name }; catalog[g.id] = { id: g.id, name: g.name, cover: g.cover }; }
   const context = {
-    S: { site: SITE, thumbs: THUMBS, account: { signedIn: false }, library, running: new Set(), savesAll: { games: games.map((g) => ({ id: g.id, copies: g.copies, size: 1024, newest: g.copies ? { when: 1, device: 'PC' } : null })) } },
+    S: { site: SITE, thumbs: THUMBS, account: { signedIn: false }, library, running: new Set(), savesAll: { games: games.map((g) => ({ id: g.id, copies: g.copies, size: 1024, state: 'signed-out', newest: g.copies ? { when: 1, device: 'PC' } : null })) } },
     T: { core: {} },
     window: { devicePixelRatio: dpr },
     fileSrc: (p) => p,
+    parentId: (id) => id,
     byId: (id) => catalog[id],
     esc: (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'),
     t: (s) => s,

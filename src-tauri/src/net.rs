@@ -123,6 +123,12 @@ pub fn busy() -> bool {
     OFFLINE.load(Ordering::Relaxed) && BUSY.load(Ordering::Relaxed)
 }
 
+/// While resting: did the last tries get no answer at all? Asking such a site again usually costs
+/// the whole of a request's time, where a busy one says so within moments.
+pub fn silent() -> bool {
+    offline() && !busy()
+}
+
 /// A random number from 0 up to (not including) 1.
 pub fn random() -> f64 {
     use std::hash::{BuildHasher, Hasher};
@@ -796,6 +802,26 @@ mod tests {
     }
 
     #[test]
+    fn a_site_is_silent_only_while_it_gives_no_answer() {
+        let _one = SITE.lock().unwrap_or_else(|e| e.into_inner());
+        let list = format!("{}/pc-catalog.json", base());
+        let fails = |kind: Failed| {
+            went_badly_as(&list, None, Mark::now(), kind, "");
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        went_well(&list);
+        fails(Failed::NoAnswer);
+        assert!(!silent(), "one hiccup isn't Offline");
+        fails(Failed::NoAnswer);
+        assert!(silent());
+        fails(Failed::Busy);
+        assert!(!silent(), "it answered, if only that it's busy");
+        fails(Failed::NoAnswer);
+        went_well(&list);
+        assert!(!silent());
+    }
+
+    #[test]
     fn trouble_once_the_connection_is_back_starts_its_waits_low() {
         let u = "https://lost-then-slow-test.example/a";
         for _ in 0..6 {
@@ -1005,6 +1031,11 @@ pub fn set_proxy(mode: &str, url: &str, user: &str, pass: &str) -> Result<(), St
     let p = parse_proxy(mode, url, user, pass)?;
     *PROXY.write().unwrap() = Some(p);
     Ok(())
+}
+
+#[cfg(test)]
+pub fn proxy_is_off() -> bool {
+    matches!(*PROXY.read().unwrap(), Some(Proxy::Off))
 }
 
 pub fn parse_proxy(mode: &str, url: &str, user: &str, pass: &str) -> Result<Proxy, String> {
@@ -1325,11 +1356,11 @@ mod connection_failure_tests {
 }
 
 #[cfg(test)]
-mod proxy_tests {
+pub(crate) mod proxy_tests {
     use super::*;
 
     /// The proxy is one setting for the whole program: tests that change it take turns.
-    pub(super) static SETTING: Mutex<()> = Mutex::new(());
+    pub(crate) static SETTING: Mutex<()> = Mutex::new(());
 
     #[test]
     fn the_proxy_setting_reads_and_rejects_clearly() {

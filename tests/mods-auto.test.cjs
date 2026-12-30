@@ -410,3 +410,9 @@ test('a mod that needed the player is tried again once a newer version is out', 
   await r.autoUpdateMods('g');
   assert.equal(r.did.invoked.length, 2);
 });
+
+test('a launcher a shortcut started with no window updates no mods by itself', async () => {
+  const run = autoRun(state({ noWindow: true }));
+  await run.autoUpdateMods('g');
+  assert.deepEqual(run.did.invoked, []);
+});

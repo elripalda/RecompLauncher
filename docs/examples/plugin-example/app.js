@@ -58,4 +58,8 @@ $('#check').onclick = async () => {
 // A game's right-click menu → Write a Note.
 rl.on('menu', (d) => { if (d.item === 'note') pick(d.game.id); });
 
+// A plugin that gives a tool (with "install" in its permissions) names the exact file with its
+// SHA-256, so another file is never installed:
+//   await rl.install.zip('https://example.com/toolkit-1.2.zip', 'Toolkit', { sha256: '...' });
+
 load();

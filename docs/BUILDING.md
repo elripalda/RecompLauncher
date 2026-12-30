@@ -171,8 +171,9 @@ in as `RL_ANDROID_KEYSTORE` (from the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEY
 secrets; alias `recomplauncher`, key password the same as the keystore's). Android only installs
 an update signed with the same key as the installed app, so that key never changes. A test APK
 and a release are signed differently: going from one to the other means uninstalling first.
-Each release's `versionCode` is made from its version so it always goes up: 0.95.0-beta.1 is
-9500001, 0.95.0-beta.2 is 9500002, 0.95.0 is 9500999. The release APK is
+Each release's `versionCode` is made from its version so it always goes up: 0.95.0-beta.4 is
+9500040, a fix for it (0.95.0-beta.4.1) 9500041, 0.95.0-rc.1 9500910, 0.95.0 9500999
+(`bash tools/release-version.sh android <version>`). The release APK is
 `RecompLauncher_<version>_arm64.apk`.
 
 On Android there's no desktop view. There are two layouts instead:
@@ -204,7 +205,8 @@ On Android there's no desktop view. There are two layouts instead:
   cover opens with the copy that was just tapped and swaps to the sharp one once it has decoded
   (`shownFirst`, `sharpen`), so it never flashes empty. Labels, buttons and headings on the phone
   are in title case (Display Size, Vibrate on Taps, Critic and Player Score); descriptions stay in
-  sentence case. About has Support Us (it opens recomplauncher.com/support; the website decides where that goes).
+  sentence case. Settings has Support Us (`supportPhone` in support.js): the tiers, the membership, and the names on
+  the Thank You wall. In Big Picture it opens recomplauncher.com/support.
   The launcher's window opens before the core has finished starting, so the first `get_state` can
   come too early on a slow phone or emulator: app.js asks again for a few seconds. Settings that
   never came in are never written back (`S.settingsMissing`): a half-empty copy would be refused.

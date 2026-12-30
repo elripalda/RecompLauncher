@@ -111,6 +111,8 @@ through us, and every release you publish reaches players the next time the laun
   `["MyRecomp-x86_64.AppImage", "MyRecomp"]`.
 - **One folder on top is fine.** A zip with everything inside `MyRecomp-v1.2.0/` is unwrapped, so
   your program lands in the game's folder either way.
+- **A Linux build packed twice is fine too.** A zip whose program is in one `.tar.gz` inside it, as
+  GitHub Actions uploads often are, is unpacked all the way (RecompLauncher 0.95 Beta 3 and later).
 - **Keep extras out of the way.** Files with `debug`, `symbols`, `pdb` or `source` in the name, and
   `.sha256`, `.sig` and `.asc` files, are never taken for the game. So a source archive you upload
   yourself says `source` in its name: `MyRecomp-v1.2.0-source.tar.gz`.
@@ -272,14 +274,16 @@ Keep `recomplauncher.json` in your repo all the same, and have your release work
 script copy it into every release: at the top of the zip, and at the AppImage root. Don't add it to
 the archive by hand each time. A release made by hand forgets the file or ships an old copy.
 
-For a game whose project won't ship a file (it declined, or it no longer updates), the store can
-turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
-release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
-never anything you wrote. Launcher Support marks those parts as RecompLauncher's. Its mods part
-(`mods`, and where mods go in `folders.mods`) is the game's, not one build's, so a player on another
-release keeps the Mods tab; the rest of it stays with its release. Ours' mods folder comes only
-with ours' `mods`: when your file has `mods` of its own, your loader decides where mods go. If a
-release of yours can't load mods, say so in its own file, and ours stays out of that release:
+The file is your choice: without one, your game stays in the store as it is, and players set it up
+the way your README says. The store adds no profiles for active projects. Only for a project that
+is stale or abandoned, and only when it's critical, can it turn on a profile of its own, by hand.
+It's tied to one release, and when your release does have a file, ours only fills in a part yours
+leaves out entirely (a save folder, say), never anything you wrote. Launcher Support marks those
+parts as RecompLauncher's. Its mods part (`mods`, and where mods go in `folders.mods`) is the
+game's, not one build's, so a player on another release keeps the Mods tab; the rest of it stays
+with its release. Ours' mods folder comes only with ours' `mods`: when your file has `mods` of its
+own, your loader decides where mods go. If a release of yours can't load mods, say so in its own
+file, and ours stays out of that release:
 
 ```json
 { "format": 1, "mods": false }
@@ -837,7 +841,8 @@ for the saves to go too, and its Saves tab puts it back after a reinstall.
 
 Without it (and without a catalog entry that says), the launcher doesn't guess: the game's Saves tab
 says it doesn't know where the game saves, and nothing is backed up or synced until the player picks
-the folder. So say where. Only list saves and small settings: game files, programs and archives are
+the folder. No copy can be made on uninstall either: the player is only warned that saves in its folder
+go with it. So say where. Only list saves and small settings: game files, programs and archives are
 never copied, and nothing over 64 MB.
 
 You can move them in a later release. Keep the same number of entries in the same order, and change
@@ -1629,12 +1634,26 @@ picked as in [`start`](#start): the first one made for the player's system.
   copy, see `keeps_copy` below.
 - **Every new release builds again.** When a player installs a new release of your game (or goes
   back to an older one), the step runs again before it plays: you have nothing to bump. The game's
-  page keeps its Play button, with "Needs a new build after the update" under it, and the next Play
-  opens a small Finish the Update window: Build Now builds it again (from what the step kept, with
-  `keeps_copy`, or from the player's files), asks about any option the update added, and starts the
-  game when it's done. Players can turn on Build Again After Updates in the game's Manage tab to
-  have it built in the background right after the update downloads. Reinstalling the same release
-  doesn't build again.
+  page keeps its Play button. The next Play says "Starting…" and runs your step (from what the step
+  kept, with `keeps_copy`, or from the player's files) without asking anything. When there's
+  nothing to build and your step says so within a few seconds, the game starts and the player saw no
+  window. When it's a real build, a window with its progress opens by itself, with Cancel and
+  Minimize, and the game starts when it's done.
+  An option the update added (`prepare.options`) is asked about first, and a step that fails opens
+  the window with your reason.
+  How the launcher tells a check from a build: a check stays on one number, like
+  `progress 0.01 Checking your copy`, and then says `progress 1 Already built`. Once your step has
+  printed two different numbers between 0 and 1, it counts as building, and the window opens. So
+  don't move the number while you only check, and move it as soon as you build. The window never
+  opens in the first second, so a build that's done by then shows none. It always opens after 5
+  seconds, also for a check that takes that long. It opens after the first second too when the
+  launcher reads the player's whole copy first, or when another game's build has to finish.
+  Players can turn on Build Again After Updates in the game's Manage tab to
+  have it built in the background right after the update downloads. Build All Games Again After
+  Updates in Settings does that for every game Easy Setup sets up, except the ones turned off in
+  their Manage tab. With Update All Games Automatically on too, a big build can start by itself while
+  the player is doing something else, and Settings says so at the switch. Both are off at first.
+  Reinstalling the same release doesn't build again.
 - **Every new release runs your setup step again**, so make it check before it builds. Keep a build
   version of your own (your recompiler's version, or a number you bump when what the build makes
   changes). If the game in your folder has the same build version, built from the same copy and
@@ -1657,11 +1676,17 @@ picked as in [`start`](#start): the first one made for the player's system.
   (its `folders.game`: of a list, the first entry whose `if` exists) and can run again from there without it, like an update that rebuilds
   from what the first build unpacked. Then a player who deleted their copy to save space isn't
   asked for it again: when a new release is installed, or a file of `done` is missing, Play builds
-  the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked. The
+  the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked.
+  Free Up Space on the game's page offers to delete only the copies of the game the player picked (roles `game`,
+  `disc`, `update` and `dlc`): a `key` or `other` file stays picked, and your step still gets it. The
   launcher leaves out every argument (and `prepare.env` value) with `{input:game}` in it, so write the copy as one argument
   (`--game={input:game}`, not `"--game", "{input:game}"`); option args (`--fetch-ngx-sdk`) are still added. List
   `done` too, so the launcher can tell when the build is finished. When your build folder is gone,
   or the run fails, the player is asked for their copy and the game is built from that.
+  Don't set it when the game keeps reading the player's folder (through links or a saved path), because Free
+  Up Space would offer to delete that folder. If your step unpacks images but uses a folder in place, list only
+  the unpacked folder as `folders.game`, and remove it once the game is built from a folder: the offer comes
+  only while it exists.
 
   ```json
   "start": { "program": ["YourGame.exe"], "args": ["--play", "{install}/YourGame"] },
@@ -1964,8 +1989,9 @@ reimplementation: new code that is neither a decomp nor a recomp. If yours isn't
 
 1. **Make your source public.** All the code that builds the program has to be in your public git
    repo, as normal files rather than a source zip, so anyone can read it and see what changed.
-   Any license is fine. We ask for one, but don't require it. What counts, and why we ask this, is in
-   [Why We Only List Open Source Projects](OPEN-SOURCE.md).
+   Please also let a CI, for example GitHub Actions, build your releases from that code, rather than
+   uploading a zip made by hand. Any license is fine. We ask for one, but don't require it. What
+   counts, and why we ask this, is in [Why We Only List Open Source Projects](OPEN-SOURCE.md).
 2. **Put `recomplauncher.json` in your release first** (see [Where the file goes](#where-the-file-goes)).
    Without it, players set your game up by hand. A pack needs it: its games come only from there.
 3. **Make a free [developer account](https://recomplauncher.com/developers?signup=1)** and sign in

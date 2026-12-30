@@ -211,9 +211,9 @@ test('older versions start closed', () => {
   assert.match(html, /<div class="rel" data-key="self@v0\.90\.0-beta\.64"/);
 });
 
-test('the Changelog sits in Settings just above About', () => {
+test('the Changelog sits in Settings just above Support Us and About', () => {
   const sections = app.match(/^const SET_SECTIONS = (.*);$/m)[1];
-  assert.match(sections, /\['changelog', N_\('Changelog'\)\], \['about', N_\('About'\)\]\]$/);
+  assert.match(sections, /\['changelog', N_\('Changelog'\)\], \['support', N_\('Support Us'\)\], \['about', N_\('About'\)\]\]$/);
 });
 
 // The download's progress while the update window is open goes to the window, not a window of its own.

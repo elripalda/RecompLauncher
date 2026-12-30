@@ -63,6 +63,7 @@ test('Options opens without waiting for a slow answer, and adds Change Build whe
   const c = vm.createContext({
     TV: { on: true, sheet: null, view: 'game', arg: 'g' }, sfx: () => {}, setTimeout: (run) => run(),
     loadStartWith: () => Promise.resolve(), loadBuilds: () => new Promise((done) => { answer = done; }),
+    S: { easy: new Set(), library: {}, setup: {} },
     gameSheet: () => log.push('open'), addChangeBuild: () => log.push('add'),
   });
   vm.runInContext(fn('openGameSheet'), c);
@@ -71,4 +72,18 @@ test('Options opens without waiting for a slow answer, and adds Change Build whe
   answer();
   await new Promise((done) => setImmediate(done));
   assert.deepEqual(log, ['open', 'add']);
+});
+
+test('Options reads the game\'s setup first when it isn\'t read yet', async () => {
+  const log = [];
+  const c = vm.createContext({
+    TV: { on: true, sheet: null, view: 'home', arg: '' }, sfx: () => {}, setTimeout: () => {},
+    S: { easy: new Set(['g']), library: { g: {} }, setup: {} },
+    loadStartWith: () => Promise.resolve(), loadBuilds: () => Promise.resolve(),
+    loadSetup: async (id) => { log.push('setup ' + id); },
+    gameSheet: () => log.push('open'), addChangeBuild: () => {},
+  });
+  vm.runInContext(fn('openGameSheet'), c);
+  await c.openGameSheet('g');
+  assert.deepEqual(log, ['setup g', 'open']);
 });

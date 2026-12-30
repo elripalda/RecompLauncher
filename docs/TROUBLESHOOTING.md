@@ -68,6 +68,14 @@ If it shows a box instead of its window, the box says why:
 
 If Play says **This release is an installer**, the recomp's download is only a setup program (an `.msi` or a setup `.exe`). RecompLauncher plays recomps that come as portable files and doesn't run installers. Run its setup yourself from **Open Its Folder** on the game's page, then choose the program it installed with **Set Game Executable** in the game's Manage tab. You can also ask the recomp's developer for a zip.
 
+## A button does two things at once in a game
+
+For example, B is the game's own B and also opens its menu. While Steam is open, its **Desktop Layout** turns the buttons of a Steam Controller or a Steam Deck into keyboard keys (B is Escape). Steam doesn't know about a game you start with the launcher's own Play, so it leaves that layout on, and the game gets both the button and the key.
+
+- Hold the **Menu** button (Start on some controllers) for a few seconds in the game. That switches Steam to its gamepad layout.
+- Or use **Add to Steam** in the game's menu and start the game from Steam, which then picks the gamepad layout by itself.
+- To change it for good, edit the Desktop Layout in Steam's own controller settings.
+
 ## Windows recomps on Linux won't start
 
 Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher says the Steam Runtime didn't finish downloading, use **Repair Runtime** in Settings and start the game again.

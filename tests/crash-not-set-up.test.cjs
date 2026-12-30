@@ -47,6 +47,27 @@ for (const line of [
   });
 }
 
+// #681, #870, #1031: the game itself, started with nothing, said how it wants to be started.
+test('a game that printed how it\'s used is one not set up, and Easy Setup is offered', async () => {
+  const html = await crashWindow(2, 0, ['error: \'harbor\' requires a subcommand but one was not provided', 'Usage: harbor [OPTIONS] <COMMAND>']);
+  assert.ok(html.includes(NOT_SET_UP));
+  assert.ok(html.includes(SET_UP));
+});
+
+// #1855: its build step needs a program this PC doesn't have, and its usage line comes after.
+test('a command PowerShell couldn\'t find says so, also with a usage line after it', async () => {
+  const html = await crashWindow(2, 40, ['& : The term \'ninja.exe\' is not recognized as the name of a cmdlet, function, script file, or operable', 'usage: harbor [--disc PATH]']);
+  assert.ok(html.includes('It runs a command that isn\'t installed on this PC.'));
+  assert.ok(!html.includes(SET_UP));
+  assert.ok(!html.includes('data-x="opts"'));
+});
+
+// #633: its own script is missing.
+test('a script PowerShell couldn\'t find isn\'t a command to install', async () => {
+  const html = await crashWindow(1, 40, ['. : The term \'C:\\Games\\harbor\\update.ps1\' is not recognized as the name of a cmdlet, function']);
+  assert.ok(!html.includes('It runs a command that isn\'t installed on this PC.'));
+});
+
 test('a file of the copy it couldn\'t open offers Easy Setup when it sets the game up', async () => {
   const html = await crashWindow(1, 0, ['cannot open the disc image disc/game.iso (use --iso <file>)']);
   assert.ok(html.includes(SET_UP));
