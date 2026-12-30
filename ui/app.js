@@ -9529,9 +9529,11 @@ function newestAsked() {
     return () => mine === turn;
   };
 }
-// A folder in one way of writing it, to compare two: letter case counts on Linux only (the core's same_path).
+// A folder in one way of writing it, to compare two, as the core's same_path does: letter case counts
+// on Linux only, and a backslash stands between folders on Windows only.
 function pathKey(p) {
-  const key = String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  const text = String(p || '');
+  const key = (S.os === 'windows' ? text.replace(/\\/g, '/') : text).replace(/\/+$/, '');
   return S.os === 'linux' ? key : key.toLowerCase();
 }
 // The game's folder is its own, right inside one of the libraries (so the launcher may delete it).
@@ -10433,7 +10435,7 @@ window.moveGame = moveGame;
 async function moveModal(id) {
   const g = S.library[id];
   await loadLibs();
-  const parent = pathKey(g.path.replace(/[\\/][^\\/]+$/, ''));
+  const parent = pathKey(g.path).replace(/\/[^/]*$/, '');
   const others = S.libs.filter((l) => pathKey(l.path) !== parent);
   const draw = () => `<h2>${esc(tf('Move {name}', { name: g.name }))}</h2>
     <p>${esc(tf('Its saves, settings and play time go with it. It\'s at {path}.', { path: g.path }))}</p>

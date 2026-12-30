@@ -11968,7 +11968,8 @@ fn folder_busy(st: &App, id: &str) -> Option<&'static str> {
 /// `recomp` is the id it runs under (recomp_of). The caller looks that up before it takes STARTING:
 /// the lookup needs the library, which others hold while they ask for STARTING.
 pub(crate) fn in_use(st: &App, id: &str, recomp: &str, starting: &[String]) -> Option<&'static str> {
-    if st.running.lock().unwrap().contains_key(recomp) {
+    // Close Game takes it out of `running` at once; its process counts until it has really ended.
+    if st.running.lock().unwrap().contains_key(recomp) || st.pids.lock().unwrap().contains_key(recomp) {
         return Some(CLOSE_FIRST);
     }
     starting.iter().any(|k| k == id || k == recomp).then_some(STARTING_OR_SAVES)

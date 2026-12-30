@@ -999,9 +999,11 @@ impl Settings {
 }
 
 /// The same folder, however it's written: a trailing slash doesn't matter, nor does letter case but
-/// on Linux, where Recomps and recomps are two folders.
+/// on Linux, where Recomps and recomps are two folders. A backslash stands between folders on Windows
+/// only; elsewhere it's a letter of a name.
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    let n = |x: &Path| x.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string();
+    let sep = |s: &str| if cfg!(windows) { s.replace('\\', "/") } else { s.to_string() };
+    let n = |x: &Path| sep(&x.to_string_lossy()).trim_end_matches('/').to_string();
     let (a, b) = (n(a), n(b));
     a == b || (!cfg!(target_os = "linux") && a.to_lowercase() == b.to_lowercase())
 }
@@ -1315,6 +1317,11 @@ pub fn folder_name(id: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_backslash_stands_between_folders_on_windows_only() {
+        assert_eq!(super::same_path("/games/a\\b".as_ref(), "/games/a/b".as_ref()), cfg!(windows));
+    }
+
     #[test]
     fn a_library_written_twice_is_listed_once_where_letter_case_doesnt_count() {
         let s = super::Settings { library_dir: "/Games/Recomps".into(), library_dirs: vec!["/games/recomps/".into()], ..Default::default() };

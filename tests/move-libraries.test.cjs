@@ -22,6 +22,10 @@ test('Windows: its own library in other letter case is not offered', async () =>
   assert.deepEqual(await offered('windows', 'D:\\Recomps\\hopper', ['D:\\recomps', 'E:\\Games']), ['E:\\Games']);
 });
 
+test('Linux: a backslash in a folder\'s name does not make it another library', async () => {
+  assert.deepEqual(await offered('linux', '/games/a\\b/hopper', ['/games/a\\b', '/games/a/b']), ['/games/a/b']);
+});
+
 test('Linux: a library in other letter case is another folder', async () => {
   assert.deepEqual(await offered('linux', '/games/Recomps/hopper', ['/games/Recomps', '/games/recomps']), ['/games/recomps']);
 });

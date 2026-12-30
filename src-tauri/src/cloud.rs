@@ -3593,6 +3593,15 @@ mod child_retry_tests {
     }
 
     #[test]
+    fn a_sync_waits_until_a_game_told_to_close_has_ended() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        st.pids.lock().unwrap().insert("series".into(), 42);
+        let Err(Error::Msg(why)) = reserve_sync(st, "series") else { panic!("the sync went ahead") };
+        assert_eq!(why, crate::CLOSE_FIRST);
+    }
+
+    #[test]
     fn a_second_sync_says_the_saves_are_being_checked() {
         // Its own id: STARTING is shared by every test.
         let fixture = Fixture::new(games());
