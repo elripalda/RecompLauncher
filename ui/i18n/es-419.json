@@ -4365,6 +4365,7 @@
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
  "Nothing to paste.": "No hay nada para pegar.",
+ "Only the first 2,000 items are shown.": "Solo se muestran los primeros 2,000 elementos.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Seguridad de Windows bloqueó {file}: cree que el archivo es dañino.",
  "RecompLauncher keeps going in the tray": "RecompLauncher sigue en la bandeja",
  "{name} is still setting up.": "{name} aún se está configurando.",

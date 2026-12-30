@@ -4469,6 +4469,7 @@
  "Move Right": "Вправо",
  "Nothing to paste.": "Вставлять нечего.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файл recomplauncher.json от {plugin} нельзя использовать, поэтому ничего не загружено: {why}",
+ "Only the first 2,000 items are shown.": "Показаны только первые 2000 элементов.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "«Безопасность Windows» заблокировала {file}: файл показался ей вредоносным.",
  "RecompLauncher keeps going in the tray": "RecompLauncher продолжает работать в трее",
  "{name} is still setting up.": "{name}: настройка ещё идёт.",

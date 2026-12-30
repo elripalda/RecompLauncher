@@ -1978,30 +1978,32 @@
   }
   // What A does for the launcher's own update: where it can't update itself, the browser downloads it.
   const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
+  // What A does on a row, as a button drawn at its end.
+  const dlGo = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
     const ups = readyUpdates(), lu = S.launcherUpd;
-    const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
       const scan = scanTag(nextFile(id, S.updates[id], { update: true }));
-      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + go(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
+      return dlRow(id, 'u:' + id, { sub: fromTo, end: scan + dlGo(t('Update')), more: ` data-tvact="dl-update" data-id="${esc(id)}"` });
     });
     // The launcher's own update is counted in the Downloads badge, so it needs a row here too, or the
     // badge points at a page with nothing to press. Same words and same selfUpdate() as the desktop.
     const selfSub = S.updatesItself ? tf('You have {version}. It updates in a moment and opens again by itself.', { version: verName(S.version) }) : tf('You\'re on {version}.', { version: verName(S.version) });
-    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${go(selfGo())}</button>`);
+    if (lu) rows.push(`<button type="button" class="tv-item tv-dlrow" data-f data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img/mark.svg" alt=""></span><span class="k">${esc(tf('RecompLauncher {version} is ready', { version: verName(lu.version) }))}<small>${esc(selfSub)}</small></span>${dlGo(selfGo())}</button>`);
     // Games only: the launcher's own update closes it, so that one is always pressed by itself.
     const forAll = updatesForAll().length;
     const all = forAll > 1 ? `<button type="button" class="tv-chip tool" data-f data-key="u:@all" data-tvact="dl-update-all">${svg('down', 22)}${esc(tf('Update All {n} Games', { n: forAll }))}</button>` : '';
     return dlPart(t('Updates ready'), rows, all);
   }
+  // Each tried again with A. Skip This Version is in its options (X).
   function dlFailed() {
-    const failed = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error').slice(0, 6);
-    return dlPart(t('Didn\'t finish'), failed.map((r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)) })));
+    const row = (r) => dlRow(r.id, 'r:' + r.id, { sub: esc(cleanMsg(r.msg)), end: dlGo(t('Try Again')), more: ` data-tvact="dl-again" data-id="${esc(r.id)}"` });
+    return dlPart(t('Didn\'t finish'), failedDownloads().slice(0, 6).map(row));
   }
   // The history: each game's newest download.
-  const pastOnes = () => latestPerGame((S.dlHist || []).filter((h) => h.tag)).slice(0, 6);
+  const pastOnes = () => latestPerGame(recentDownloads().filter((h) => h.tag)).slice(0, 6);
   const pastKey = (h) => `scan:${h.id}@${h.tag}`;
   // Each with what it did and when. Smaller, without boxes and without the store's mark, so nothing
   // in it looks like an update that's ready.
@@ -2026,7 +2028,7 @@
   }
   // What the buttons do for the row in focus: A updates one, opens another.
   function dlHints(el) {
-    const does = { 'dl-update': t('Update'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
+    const does = { 'dl-update': t('Update'), 'dl-again': t('Try Again'), selfupdate: selfGo(), 'dl-update-all': t('Update All') };
     const a = (el && does[el.dataset.tvact]) || t('Open');
     const x = el && el.dataset.goGame ? [['X', t('Options')]] : [];
     return [['A', a], ...x, ['Y', t('Check for Updates')], ['B', t('Back')], ['LB+RB', t('Sections')]];
@@ -2928,12 +2930,14 @@
     // Options goes first instead (as in the desktop's "…" menu), marked while there's a new option.
     const fresh = g && canSetUpAgain(id) ? newPrepOpts(S.setup[id]).length : 0;
     const setupItem = g && canSetUpAgain(id) ? [{ label: t('Setup Options'), sub: t('Your copy and its options'), tag: fresh ? t('New option') : '', icon: 'disc', run: () => { closeSheet(); setTimeout(() => tvSetup(id), 250); } }] : [];
+    const offered = S.updates[id];
     const items = [
       ...mainActs(a).filter((m, i) => m.act && !m.page && !(m.play && i === 0)).map((m) => actItem(a, m)),
       ...setupItem,
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
+      ...(canSkipUpdate(id) ? [{ label: t('Skip This Version'), sub: offered, icon: 'chevR', run: () => skipUpdate(id, offered) }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
@@ -3352,6 +3356,8 @@
   // picks, B goes up a folder (and leaves at the top), X uses the open folder, Y opens Options: copy
   // or cut what's focused, paste it into the open folder, or jump to places.
   const TB = { el: null };
+  // A long folder is drawn this many rows at a time: every move of the focus measures all of them.
+  const TB_ROWS = 400;
   window.tvBrowse = async (opts) => {
     let places;
     try { places = await invoke('fs_places'); } catch (e) { return null; }
@@ -3360,7 +3366,7 @@
       const el = document.createElement('div');
       el.className = 'tv-sheet tv-browse';
       stage().append(el);
-      Object.assign(TB, { el, opts, places, path: '', list: null, games: {}, resolve, prevSheet: TV.sheet, prevKey: (focused() || {}).dataset?.key, n: 0, menu: null, busy: '' });
+      Object.assign(TB, { el, opts, places, path: '', list: null, games: {}, rows: TB_ROWS, resolve, prevSheet: TV.sheet, prevKey: (focused() || {}).dataset?.key, n: 0, menu: null, busy: '' });
       sfx('open');
       tbGo(fbStart(opts, places));
     });
@@ -3395,6 +3401,7 @@
     TB.opening = false;
     if (!v) v = { path, parent: null, entries: [], denied: true, games: {} };
     const from = TB.path;
+    if (from !== v.path) TB.rows = TB_ROWS;
     Object.assign(TB, { list: v, games: v.games || {}, path: v.path });
     tbDraw(keepKey || (from && from.startsWith(v.path) && from !== v.path ? 'tb:e:' + from : null));
   }
@@ -3413,15 +3420,25 @@
     const pins = fbPins().map((p) => ({ path: p, name: p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p, kind: 'folder' }));
     const side = sec(t('Pinned'), pins) + sec(t('Your game folders'), P.games) + sec(t('Quick access'), P.quick) + sec(t('Drives'), P.drives) + sec(t('Game library'), P.library);
     const L = TB.list || { entries: [] };
-    const rows = L.entries.filter((e) => fbTakes(o, e));
+    const rows = L.entries.filter((e) => fbAccepts(o, e));
+    // Far enough down for the row the focus goes to.
+    const at = rows.findIndex((e) => 'tb:e:' + e.path === focusKey);
+    if (at >= TB.rows) TB.rows = Math.ceil((at + 1) / TB_ROWS) * TB_ROWS;
+    const cut = L.more && rows.length <= TB.rows ? `<p class="tv-empty">${esc(t('Only the first 2,000 items are shown.'))}</p>` : '';
     const list = L.denied ? `<p class="tv-empty">${esc(t('This folder can\'t be opened.'))}</p>`
       : !rows.length ? `<p class="tv-empty">${esc(o.directory ? t('No folders in here. Use this one, or go up.') : t('Nothing you can pick in here.'))}</p>`
-        : rows.slice(0, 400).map((e) => {
+        : rows.slice(0, TB.rows).map((e) => {
           const g = TB.games[e.path];
           const icon = e.dir ? (e.kind === 'game' ? 'disc' : 'folder') : g || e.kind === 'disc' ? 'disc' : 'file';
           const folder = e.dir && !fbProgramBundle(o, e);
-          return item('tb:e:' + e.path, `${svg(icon, 24)}<span class="k">${esc(e.name)}${g ? `<small class="tb-game">${esc(g.name)}</small>` : !e.dir && e.size ? `<small>${esc(fmtB(e.size))}</small>` : ''}</span>${folder ? svg('chevR', 22) : ''}`, () => (folder ? tbGo(e.path) : tbPick(e.path)), g ? 'has' : '');
-        }).join('');
+          const unpacks = fbArchive(e) && !fbTakes(o, e);
+          const open = () => (folder ? tbGo(e.path) : unpacks ? tbExtract(e.path) : tbPick(e.path));
+          const size = !e.dir && e.size ? fmtB(e.size) : '';
+          const sub = [size, unpacks ? t('Extract here') : ''].filter(Boolean).join(' · ');
+          return item('tb:e:' + e.path, `${svg(icon, 24)}<span class="k">${esc(e.name)}${g ? `<small class="tb-game">${esc(g.name)}</small>` : sub ? `<small>${esc(sub)}</small>` : ''}</span>${folder ? svg('chevR', 22) : ''}`, open, g ? 'has' : '');
+        }).join('') + (rows.length > TB.rows
+          ? item('tb:more', `<span class="k">${esc(t('Show More'))}<small>${esc(tf('{a} of {b}', { a: TB.rows, b: rows.length }))}</small></span>`, () => tbMore(rows))
+          : '');
     const refresh = item('tb:refresh', `${svg('refresh', 24)}<span class="k">${esc(t('Refresh'))}</span>`, () => tbAgain('tb:refresh'));
     const useHere = o.directory ? item('tb:use', `<span class="k">${esc(t('Use this folder'))}<small>${esc(TB.path)}</small></span>`, () => tbPick(TB.path), 'main') : '';
     // Options (Y) on what's focused: copy or cut it, paste what was copied into this folder.
@@ -3435,6 +3452,7 @@
       // since that pulls Steam out from under itself, and Steam's folder isn't copied whole.
       const entry = M.path ? L.entries.find((e) => e.path === M.path) : null;
       menu = `<div class="tb-menu"><h3>${esc(t('Options'))}</h3>${name ? `<p>${esc(name)}</p>` : ''}${[
+        entry && fbArchive(entry) ? mi('extract', t('Extract here'), '', () => tbExtract(M.path)) : '',
         entry && entry.copy ? mi('copy', t('Copy'), t('Then paste it into another folder'), () => { TB.clip = { path: M.path, cut: false, name }; tbMenuClose(); toast(tf('{name} copied. Open a folder and press Y to paste it.', { name })); }) : '',
         entry && entry.cut ? mi('cut', t('Cut'), t('Move it to another folder'), () => { TB.clip = { path: M.path, cut: true, name }; tbMenuClose(); toast(tf('{name} cut. Open a folder and press Y to paste it.', { name })); }) : '',
         TB.clip && !L.denied ? mi('paste', TB.clip.cut ? t('Move Here') : t('Paste Here'), tf('{name} into {folder}', { name: TB.clip.name, folder: into }), () => tbPaste()) : '',
@@ -3444,7 +3462,7 @@
     // Redrawn in place (the Options menu, a paste): both lists stay where they were scrolled to.
     const keep = TB.path === TB.drawn ? [$('.tb-side', el), $('.tb-list', el)].map((x) => (x ? x.scrollTop : 0)) : null;
     TB.drawn = TB.path;
-    el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}</div></section></div>${menu}
+    el.innerHTML = `<div class="tb-in"><aside class="tb-side">${side}</aside><section class="tb-main"><div class="tb-head"><h2>${esc(o.title || t('Choose'))}</h2><p class="${TB.busy ? 'tb-busy' : ''}">${esc(TB.busy || TB.path)}</p></div>${useHere}${refresh}<div class="tb-list">${list}${cut}</div></section></div>${menu}
       ${hints(M ? [['A', t('Select')], ['B', t('Back')]] : [['A', t('Open')], ['B', L.parent ? t('Up a folder') : t('Back')]].concat(o.directory ? [['X', t('Use this folder')]] : [], [['Y', t('Options')]]))}`;
     TV.sheet = {
       items, keep: true, browse: true, prev: TB.prevKey,
@@ -3481,9 +3499,40 @@
     sfx('back');
     tbDraw(back);
   }
+  function tbMore(rows) {
+    const next = rows[TB.rows];
+    TB.rows += TB_ROWS;
+    tbDraw('tb:e:' + next.path);
+  }
+  // Unpacks an archive next to itself and opens what came out, unless the player went on meanwhile
+  // (also to a folder that's still opening).
+  async function tbExtract(path) {
+    if (TB.busy) return;
+    const { el, path: dir } = TB, key = 'tb:e:' + path;
+    TB.menu = null;
+    TB.busy = t('Extracting…');
+    tbDraw(key);
+    try {
+      const to = await invoke('fs_extract', { path });
+      toast(t('Extracted.'));
+      if (TB.el !== el) return;
+      TB.busy = '';
+      if (TB.path === dir && !TB.opening) {
+        // The Options menu is about a row of the folder that's left now.
+        TB.menu = null;
+        tbDraw(key);
+        return tbGo(to);
+      }
+    } catch (e) {
+      fail(e);
+      if (TB.el !== el) return;
+      TB.busy = '';
+    }
+    tbDraw((focused() || {}).dataset?.key);
+  }
   // Paste what was copied or cut into the open folder; a big disc image takes a while.
   async function tbPaste() {
-    const c = TB.clip, dir = TB.path;
+    const c = TB.clip, { el, path: dir } = TB;
     if (!c || !dir) return;
     TB.menu = null;
     TB.busy = c.cut ? tf('Moving {name}…', { name: c.name }) : tf('Copying {name}…', { name: c.name });
@@ -3491,13 +3540,15 @@
     try {
       const to = await invoke('fs_paste', { from: c.path, toDir: dir, cut: c.cut });
       if (c.cut) TB.clip = null;
-      TB.busy = '';
       toast(c.cut ? tf('Moved {name} here.', { name: c.name }) : tf('Copied {name} here.', { name: c.name }));
-      if (TB.el) tbGo(TB.path, 'tb:e:' + to);
-    } catch (e) {
+      if (TB.el !== el) return;
       TB.busy = '';
+      tbAgain('tb:e:' + to);
+    } catch (e) {
       fail(e);
-      if (TB.el) tbDraw();
+      if (TB.el !== el) return;
+      TB.busy = '';
+      tbDraw();
     }
   }
 
@@ -3877,16 +3928,37 @@
   window.tvSetupId = () => (TV.on ? TS.id : null);
   window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
-  // The list can take a while: once the player is on another page, it and its messages stay away.
+  // Older Releases: the desktop's Updates tab as a sheet. Releases with no build for this PC are left
+  // out before the newest few are taken, so the ones there can all be picked. The list can take a while:
+  // once the player is on another page, it and its messages stay away.
   async function versionsSheet(id) {
     const { view, arg } = TV, left = () => !TV.on || TV.view !== view || TV.arg !== arg;
-    let list = [];
-    try { list = await invoke('versions', { id }); } catch (e) { return left() ? undefined : fail(e); }
+    const g = S.library[id], a = libAppOf(id);
+    if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
+    await relsFor(a.repo).wait;
+    if (!(S.updInfo || {})[id]) await askUpdInfo(id);
+    // A newer release list that comes in meanwhile drops the answer: asked again, about that one.
+    while (S.updInfo[id] == null && !left()) await askUpdInfo(id);
     if (left()) return;
-    const g = S.library[id];
-    // By name, the newest too: with no version the install goes to the one the store let out (#393).
-    const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), pill: scanTag(g && !g.local && g.tag === v.tag ? haveFile(g) : nextFile(id, v.tag)), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));
-    if (!items.length) return toast(t('No other versions for this PC.'));
+    const r = relsFor(a.repo);
+    const list = r.list.filter((x) => relOffer(id, g, r.list, x).why !== 'nobuild');
+    if (!list.length) return toast(r.error ? t(r.error) : t('No other versions for this PC.'), !!r.error);
+    const on = relPickOn(id, list), latest = latestRel(a, list, g);
+    const item = (x, i) => {
+      const o = relOffer(id, g, r.list, x), have = o.why === 'have', name = x.name || x.tag_name;
+      const words = [name === x.tag_name ? '' : x.tag_name, x.tag_name === latest ? t('Latest version') : '', x.prerelease ? t('Pre-release') : '', have ? t('Installed') : '', o.why === 'checking' ? t('Still being checked') : '', date(x.published_at)];
+      return { label: name, sub: words.filter(Boolean).join(' · '), focus: i === 0, pill: scanTag(have && !g.local ? haveFile(g) : nextFile(id, x.tag_name)), run: () => {
+        if (have) return null;
+        // A download can have started since the sheet opened.
+        if (relBusy(id)) return toast(t('Close the game and wait for its downloads first.'), true);
+        // So can a newer update have come: this row still installs the release it names.
+        const offered = o.why === 'update' && S.updates[parentId(id)] === x.tag_name;
+        return offered ? updateGame(id) : startInstall(id, undefined, x.tag_name);
+      } };
+    };
+    const items = shownRels(list, 10, g.tag, on).map(item);
+    // The same pick as the desktop's chips, drawn as what choosing it shows.
+    if (relChipsNeeded(list)) items.unshift({ label: on ? t('All Versions') : t('Stable Only'), icon: 'filter', run: () => setStableOnly(id, !on).then(() => versionsSheet(id)) });
     sheet(t('Other versions'), items);
   }
 
@@ -4755,6 +4827,7 @@
     switch (act) {
       case 'selfupdate': sfx('select'); return selfUpdate();
       case 'dl-update': sfx('select'); return updateGame(id).then(() => draw(true));
+      case 'dl-again': sfx('select'); return downloadAgain(id).then(() => draw(true));
       case 'dl-update-all': sfx('select'); updateAllGames(); return draw(true);
       case 'page': return go('game', id);
       case 'player': if (window.achTV && window.achTV.isMine(id)) return go('achievements'); return go('player', id);

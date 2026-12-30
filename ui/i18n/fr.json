@@ -4469,6 +4469,7 @@
  "Move Right": "Aller à droite",
  "Nothing to paste.": "Rien à coller.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Le recomplauncher.json de {plugin} est inutilisable, donc rien n'a été téléchargé : {why}",
+ "Only the first 2,000 items are shown.": "Seuls les 2 000 premiers éléments sont affichés.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Sécurité Windows a bloqué {file} : il pense que le fichier est dangereux.",
  "RecompLauncher keeps going in the tray": "RecompLauncher continue de tourner dans la zone de notification",
  "{name} is still setting up.": "{name} est encore en cours de configuration.",

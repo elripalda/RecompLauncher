@@ -4469,6 +4469,7 @@
  "Move Right": "เลื่อนไปทางขวา",
  "Nothing to paste.": "ไม่มีอะไรให้วาง",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}",
+ "Only the first 2,000 items are shown.": "แสดงแค่ 2,000 รายการแรก",
  "Windows Security blocked {file}: it thinks the file is harmful.": "ความปลอดภัยของ Windows บล็อก {file} เพราะคิดว่าไฟล์นี้เป็นอันตราย",
  "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
  "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
