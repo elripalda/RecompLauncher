@@ -136,7 +136,7 @@ function desktop() {
   vm.createContext(c);
   vm.runInContext([
     left, line(app, /^const SU_TICK = .*$/m), line(app, /^function suTickStop\(\) \{.*\}$/m),
-    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), line(app, /^const CANCEL_LOSES = .*$/m), fn(app, 'sureToCancelSetup'), fn(app, 'closeSetup'), 'function nextInLine() {} function quietCancelled() {}', fn(app, 'cancelSetup'), fn(app, 'suAct'),
+    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), line(app, /^const CANCEL_LOSES = .*$/m), fn(app, 'sureToCancelSetup'), fn(app, 'setupOver'), fn(app, 'closeSetup'), 'function nextInLine() {} function quietCancelled() {}', fn(app, 'cancelSetup'), fn(app, 'suAct'),
   ].join('\n'), c);
   return c;
 }
@@ -215,6 +215,15 @@ test('desktop: the X while it runs, answered Yes, cancels the setup', async () =
   assert.deepEqual(c.toasts, ['Setup for Test Game was cancelled.']);
 });
 
+test('desktop: Yes cancels nothing while the last step before the end still shows', async () => {
+  const c = desktop();
+  c.answer = 'yes';
+  const asked = c.ask;
+  c.ask = (...a) => { c.SU.q.push({ step: 'done' }); return asked(...a); };
+  await c.closeSetup();
+  assert.ok(!c.invoked.includes('setup_cancel'));
+});
+
 test('desktop: Yes after the run ended in the meantime cancels nothing', async () => {
   const c = desktop();
   c.answer = 'yes';
@@ -269,7 +278,7 @@ function bigPicture() {
   vm.createContext(c);
   vm.runInContext([
     left, line(tv, /^ {2}const TS_ORDER = .*$/m), line(tv, /^ {2}const TS_TICK = .*$/m),
-    line(app, /^const CANCEL_LOSES = .*$/m), fn(app, 'setupWaits'), fn(app, 'cancelSetup'), 'function quietCancelled() {}', fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
+    line(app, /^const CANCEL_LOSES = .*$/m), fn(app, 'setupWaits'), fn(app, 'setupOver'), fn(app, 'cancelSetup'), 'function quietCancelled() {}', fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
   ].join('\n'), c);
   c.line = () => st.el.tks[2].span.textContent;
   return c;
@@ -301,6 +310,27 @@ test('Big Picture: Cancel Setup asks first, and No goes back to the running setu
   c.TV.sheet.items[0].run();
   assert.match(c.stage().el.html, /Run in Background/);
   assert.ok(!c.invoked.includes('setup_cancel'));
+});
+
+test('Big Picture: Yes changes nothing once the setup has ended', () => {
+  const c = bigPicture();
+  send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.TV.sheet.items[1].run();
+  // Done, while the step before still shows for a moment.
+  send(c, 'TS', { step: 'done' }); c.tsPump();
+  c.TV.sheet.items[1].run();
+  assert.equal(c.TS.stage, 'run');
+  assert.ok(!c.invoked.includes('setup_cancel'));
+});
+
+test('Big Picture: B goes back a step of the setup, and on the first one closes it', () => {
+  const c = bigPicture();
+  send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.tsDraw = () => {};
+  Object.assign(c.TS, { stage: 'steps', named: { at: 1 } });
+  assert.equal(c.TV.sheet.back(), true);
+  assert.equal(c.TS.named.at, 0);
+  assert.equal(c.TV.sheet.back(), false);
 });
 
 test('Big Picture: B on that question is No', () => {

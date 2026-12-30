@@ -3605,6 +3605,7 @@
       items = TS.asks ? [
         { run: () => showAsk(false) },
         { run: () => {
+          if (setupOver(TS)) return showAsk(false);
           TS.stage = 'cancelled';
           closeSheet();
           cancelSetup(id);

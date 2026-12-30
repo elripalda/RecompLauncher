@@ -4867,6 +4867,10 @@ async function sureToCancelSetup(id, text = t(CANCEL_LOSES)) {
   const buttons = [{ label: t('No'), v: 'no', focus: true }, { label: t('Yes'), v: 'yes', bad: true }];
   return (await ask(tf('Cancel setup for {name}?', { name: a.name }), `<p>${esc(text)}</p>`, buttons)) === 'yes';
 }
+// It ended, also while the window still shows the step before for a moment (suPump, tsPump).
+function setupOver(w) {
+  return w.step === 'done' || w.q.some((ev) => ev.step === 'done' || ev.step === 'error');
+}
 async function closeSetup(quiet) {
   if (!SU.el) { suDrive.stop(); suTickStop(); return; }
   // The X while it runs (Easy Setup's or the update window's): only a question, cancel it or not.
@@ -4876,7 +4880,7 @@ async function closeSetup(quiet) {
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
     const sure = await sureToCancelSetup(id, t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'));
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
-    if (!sure || !SU.el || SU.id !== id || SU.stage !== 'run') return;
+    if (!sure || !SU.el || SU.id !== id || SU.stage !== 'run' || setupOver(SU)) return;
     suDrive.stop(); suTickStop();
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
