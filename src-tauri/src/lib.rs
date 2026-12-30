@@ -4625,8 +4625,7 @@ fn start_game_with_monitor_context(
             trail::note(format!("Play {id}: its build is already on this PC, no copy needed"));
         }
         // Built: the files it no longer reads may be gone (Free Up Space), and aren't placed.
-        let rows = inputs::rows(p, &g, &st.dir).map_err(Error::Msg)?;
-        let now = without_freed(p, &rows);
+        let now = play_profile(p, &g, &st.dir).map_err(Error::Msg)?;
         let mut staged = g.clone();
         inputs::stage(&now, &mut staged, &st.dir).map_err(Error::Msg)?;
         // DLSS wanted but not fetched yet (setup ran offline, or it was removed): fetched in the
@@ -8187,6 +8186,14 @@ fn without_freed(p: &profile::Profile, rows: &[inputs::Row]) -> profile::Profile
     now
 }
 
+/// The profile Play places a built game's files with: without the ones gone since, or that its copy,
+/// gone too, may never have needed.
+fn play_profile(p: &profile::Profile, g: &Installed, dir: &Path) -> Result<profile::Profile, String> {
+    let mut now = without_freed(p, &inputs::rows(p, g, dir)?);
+    inputs::leave_out_unasked(&mut now, p, g, dir)?;
+    Ok(now)
+}
+
 /// The files the player picks that aren't optional and have no file now.
 fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
     let has = |id: &str| rows.iter().any(|r| r.id == id && r.path.is_some());
@@ -8196,10 +8203,11 @@ fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
 /// Check the same inputs before an automatic update and when setup runs. Leaving out the
 /// original copy can change which other files are required, so resolve the remaining inputs last.
 fn setup_run_profile(p: &profile::Profile, g: &Installed, dir: &Path, from_kept: bool) -> Result<profile::Profile, String> {
-    let run = match p.main_input().filter(|_| from_kept) {
-        Some(m) => from_kept_run(p, g, &inputs::rows(p, g, dir)?, &m.id),
-        None => p.clone(),
-    };
+    let mut run = p.clone();
+    if let Some(m) = p.main_input().filter(|_| from_kept) {
+        run = from_kept_run(p, g, &inputs::rows(p, g, dir)?, &m.id);
+        inputs::leave_out_unasked(&mut run, p, g, dir)?;
+    }
     inputs::resolve(&run, g, dir)?;
     Ok(run)
 }
@@ -9516,6 +9524,18 @@ impl Check {
     }
 }
 
+/// What the problem check says about a copy that's gone and that Play doesn't ask for: the game is
+/// built, or is built again from what its setup step kept. None when Play needs the copy.
+fn copy_not_needed(status: &setup_state::Status) -> Option<Check> {
+    let from_kept = "Your copy isn't needed: it's built again from what it kept last time.";
+    match (status.reason, status.detail.as_str()) {
+        ("built", _) => Some(check("ok", "The game's files are in its folder", "The game was built from your copy and plays without it.", "")),
+        ("rebuild", "kept") if status.changed => Some(check("info", "Builds when you press Play", from_kept, "")),
+        ("rebuild", "kept") => Some(check("bad", "The game built from your copy isn't there anymore", from_kept, "")),
+        _ => None,
+    }
+}
+
 /// Starts that skip the player's Look and launch options, once each (Troubleshoot's Clean Start).
 static CLEAN_START: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -9785,8 +9805,12 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         out.push(check("warn", "Your graphics driver doesn't have Vulkan", "Many recomps draw with Vulkan. Updating the graphics driver adds it.", "driver"));
     }
     // The player's copy of the game.
-    if let Some((need, main)) = prof.as_ref().and_then(|p| Some((p.main_copy()?, p.main_input()?.id.clone()))) {
+    if let Some((p, need, main)) = prof.as_ref().and_then(|p| Some((p, p.main_copy()?, p.main_input()?.id.clone()))) {
+        // Gone, but Play may not need it: the same answer Play gives.
+        let gone = inputs::picked(&g, &main).is_none();
+        let not_needed = gone.then(|| copy_not_needed(&game_status(st, &g, p, None))).flatten();
         match g.setup_inputs.get(&main) {
+            _ if not_needed.is_some() => out.extend(not_needed),
             Some(c) if !c.exists() => out.push(check("bad", "Your copy of the game isn't there anymore", c.display().to_string(), "copy")),
             Some(c) => match copy_ok(&need, c, &g.path, false) {
                 Ok(()) if profile::odd_snes_size(c) => out.push(check("warn", "Your copy of the game may be incomplete", "Its size isn't one a full dump of the cartridge has. If the game won't start, try another copy of your own cartridge.", "copy")),
@@ -11233,6 +11257,42 @@ pub(crate) async fn newer_launcher(st: &App, max_age: u64, player: bool) -> Opti
     (!newest.is_empty() && version_key(&newest) > version_key(env!("CARGO_PKG_VERSION"))).then_some(v)
 }
 
+/// The newest RecompLauncher the player has been told about while this one runs.
+static LAUNCHER_TOLD: Mutex<String> = Mutex::new(String::new());
+
+/// Whether this version is news. Asking makes it known, so it's said once, whoever found it.
+fn launcher_is_news(told: &Mutex<String>, version: &str) -> bool {
+    let mut told = told.lock().unwrap();
+    let news = *told != version;
+    *told = version.to_string();
+    news
+}
+
+fn main_window_hidden(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true))
+}
+
+/// Looks for a newer RecompLauncher (every few hours, and when a push says there is one) and tells
+/// the player: in the window, and with a notification while that's hidden.
+pub(crate) async fn look_for_launcher(app: &AppHandle) {
+    let Some(v) = newer_launcher(&app.state::<App>(), 0, false).await else { return };
+    let notify = |title: &str| ingame::notify(app, title, "Open RecompLauncher to update.");
+    let to_window = |v: &Value| {
+        let _ = app.emit("launcher-update", v);
+    };
+    tell_launcher(&LAUNCHER_TOLD, &v, main_window_hidden(app), notify, to_window);
+}
+
+/// The window gets every find, and shows a version's message once itself: a file corrected under the same
+/// version brings back the Update button a bad one took away.
+fn tell_launcher(told: &Mutex<String>, v: &Value, hidden: bool, notify: impl Fn(&str), to_window: impl Fn(&Value)) {
+    let version = str_of(v, "version");
+    if launcher_is_news(told, version) && hidden {
+        notify(&format!("RecompLauncher {version} is out"));
+    }
+    to_window(v);
+}
+
 /// Programs a game leaves behind that aren't the game: crash reporters and the like.
 fn leftover_helper(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -11391,25 +11451,30 @@ fn installer_is_version(bytes: &[u8], version: &str) -> bool {
 /// The window asks as it opens (an answer from the last hour is reused, so opening it again and
 /// again doesn't ask again), and with `force` when the player presses Check for Updates.
 #[tauri::command]
-async fn launcher_update(st: State<'_, App>, force: Option<bool>) -> Res<Option<Value>> {
+async fn launcher_update(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<Option<Value>> {
     let force = force.unwrap_or(false);
-    Ok(newer_launcher(&st, if force { 0 } else { 3600 }, force).await)
+    let newer = newer_launcher(&st, if force { 0 } else { 3600 }, force).await;
+    // The window says it itself, so it's no news any more, unless nobody sees the window.
+    if let Some(v) = newer.as_ref().filter(|_| !main_window_hidden(&app)) {
+        launcher_is_news(&LAUNCHER_TOLD, str_of(v, "version"));
+    }
+    Ok(newer)
 }
 
-/// version.json's Linux build as an entry of its own: its version (or the shared one), url and sha256.
-fn linux_entry(v: &Value) -> Option<Value> {
-    let l = v.get("linux")?;
-    let url = str_of(l, "url");
-    if url.is_empty() {
+/// version.json's build for another system than Windows as an entry of its own: its version and
+/// notes (or the shared ones), and only its own address, checksum, minimum and size. The ones at the
+/// top are the Windows installer's.
+fn build_entry(v: &Value, system: &str) -> Option<Value> {
+    let build = v.get(system)?;
+    if str_of(build, "url").is_empty() {
         return None;
     }
     let mut out = v.clone();
-    // A Linux download must never inherit the Windows checksum or required minimum.
-    for k in ["linux", "macos", "url", "sha256", "min", "size"] {
+    for k in ["linux", "macos", "android", "url", "sha256", "min", "size"] {
         out.as_object_mut()?.remove(k);
     }
     for k in ["version", "url", "sha256", "notes", "min", "size"] {
-        if let Some(x) = l.get(k) {
+        if let Some(x) = build.get(k) {
             out[k] = x.clone();
         }
     }
@@ -11427,41 +11492,11 @@ fn older_version(offer: &str, have: &str) -> bool {
 fn launcher_platform_entry(v: &Value, os: &str, arch: &str) -> Option<Value> {
     match os {
         "windows" => Some(v.clone()),
-        "linux" => linux_entry(v),
-        "macos" => {
-            let mac = v.get("macos")?;
-            if str_of(mac, "url").is_empty() || ![arch, "universal"].contains(&str_of(mac, "arch")) {
-                return None;
-            }
-            let mut out = v.clone();
-            for key in ["linux", "macos", "url", "sha256", "min"] {
-                out.as_object_mut()?.remove(key);
-            }
-            for key in ["version", "url", "sha256", "notes", "min"] {
-                if let Some(value) = mac.get(key) {
-                    out[key] = value.clone();
-                }
-            }
-            Some(out)
-        }
+        "linux" => build_entry(v, "linux"),
+        "macos" if [arch, "universal"].contains(&str_of(v.get("macos")?, "arch")) => build_entry(v, "macos"),
         // Android's APK, when one is published: the player downloads it and Android installs it over
         // this one (the launcher can't replace its own app).
-        "android" => {
-            let apk = v.get("android")?;
-            if str_of(apk, "url").is_empty() {
-                return None;
-            }
-            let mut out = v.clone();
-            for key in ["linux", "macos", "android", "url", "sha256", "min", "size"] {
-                out.as_object_mut()?.remove(key);
-            }
-            for key in ["version", "url", "sha256", "notes", "min", "size"] {
-                if let Some(value) = apk.get(key) {
-                    out[key] = value.clone();
-                }
-            }
-            Some(out)
-        }
+        "android" => build_entry(v, "android"),
         _ => None,
     }
 }
@@ -12509,15 +12544,15 @@ const UPDATE_OPENED: &str = "opened";
 /// place of this one on Linux, the .app from the disk image in place of this one on a Mac. Anything
 /// else opens the download page.
 #[tauri::command]
-async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
-    let result = update_launcher_inner(&app, &st, big_picture, anyway).await;
+async fn update_launcher(app: AppHandle, st: State<'_, App>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+    let result = update_launcher_inner(&app, &st, anyway).await;
     if result.is_err() {
         let _ = app.emit("self-update", json!({"failed": true}));
     }
     result
 }
 
-async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>, anyway: Option<bool>) -> Res<Option<&'static str>> {
+async fn update_launcher_inner(app: &AppHandle, st: &App, anyway: Option<bool>) -> Res<Option<&'static str>> {
     if flatpak::sandboxed() {
         return Err(Error::Msg("RecompLauncher updates through Flatpak. Update it from your software center, or run: flatpak update".into()));
     }
@@ -12536,8 +12571,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         }
         // An AppImage reports missing/invalid metadata in the launcher and can be retried there.
         // A missing image on disk is an error too, not a reason to open a browser.
-        let big_picture = _big_picture.unwrap_or_else(|| BIG_PICTURE.load(Ordering::Relaxed));
-        return appimage_update::update(app, st, Path::new(&target), &v, big_picture).await.map(|()| None);
+        return appimage_update::update(app, st, Path::new(&target), &v).await.map(|()| None);
     }
     let file_url = str_of(&v, "url").to_string();
     let ok_host = trusted_update_url(&file_url, &catalog::base());
@@ -12606,7 +12640,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         // Noted, so that if the new version fails to start and this one is put back, its next
         // start tells the player (see update_check_last). No installer to run again on a Mac.
         let _ = std::fs::write(st.dir.join("update-pending.json"), json!({"to": to_ver, "from": env!("CARGO_PKG_VERSION"), "at": now(), "installer": "", "url": file_url, "sha256": want}).to_string());
-        if let Err(e) = mac_update::start_and_watch(&bundle, &st.dir) {
+        if let Err(e) = mac_update::start_and_watch(&bundle, &st.dir, mode_now()) {
             mac_update::forget_old(&bundle);
             let _ = std::fs::remove_file(st.dir.join("update-pending.json"));
             return Err(Error::Msg(format!("The new version is in place, but it didn't start: {e}. Open RecompLauncher again.")));
@@ -12630,7 +12664,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
     // Noted, so the next start can tell whether it went in (see update_check_last).
     let _ = std::fs::write(st.dir.join("update-pending.json"), json!({"to": str_of(&v, "version").trim_start_matches('v'), "from": env!("CARGO_PKG_VERSION"), "at": now(), "installer": file, "url": file_url, "sha256": want}).to_string());
     let portable = portable_dir().and_then(|_| exe_dir());
-    let reopen = reopen_after_update(&app);
+    let reopen = reopen_after_update(&app).then(mode_now);
     update_launch::installer_command(&file, portable.as_deref(), update_launch::Install::Quiet { reopen })
         .spawn()
         .map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
@@ -12702,6 +12736,11 @@ fn replaces_itself() -> bool {
     cfg!(windows)
 }
 
+/// What the launcher is started with to be in the mode it's in now.
+pub(crate) fn mode_now() -> &'static str {
+    update_launch::mode_arg(LAUNCHER_IN_TV.load(Ordering::Relaxed))
+}
+
 /// Whether the launcher opens again after its own update: only while the player still has its
 /// window. Checked as the update goes in, so a window opened again from the tray counts.
 fn reopen_after_update(app: &AppHandle) -> bool {
@@ -12765,8 +12804,8 @@ fn state_of(st: &App) -> Value {
         "noWindow": st.headless.load(Ordering::Relaxed),
         "canStartAtLogin": autostart::supported(),
         "missing": missing,
-        // Where the web view can't play a sound (an AppImage, run as one or unpacked, or a PC
-        // without GStreamer's base plugins) it stops the moment one starts. The page then plays none.
+        // The web view can't play a sound here, or stops the moment one starts (see
+        // sysenv::sound_works). The page then plays none.
         "noSound": no_sound(),
         // Where the web view draws on the processor, the page leaves out what keeps moving.
         "cpuDraw": cpu_draw(),
@@ -13506,25 +13545,6 @@ fn skip_backup() {
 #[tauri::command(async)]
 fn is_handheld() -> bool {
     HANDHELD.load(Ordering::Relaxed)
-}
-
-/// The window was closed to the tray: says which setups go on there.
-#[cfg(desktop)]
-fn say_setups_go_on(app: &AppHandle) {
-    let jobs = SETUP_STATUS.lock().unwrap().clone().unwrap_or_default();
-    let Some((id, ev)) = jobs.iter().next() else { return };
-    let msg = if jobs.len() == 1 {
-        let pct = (ev.pct * 100.0).round() as u32;
-        let name = app.state::<App>().lib.lock().unwrap().installed.get(id.as_str()).map(|g| g.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-        format!("{name} is still setting up ({pct}%). RecompLauncher keeps going in the tray.")
-    } else {
-        format!("{} recomps are still setting up. RecompLauncher keeps going in the tray.", jobs.len())
-    };
-    let _ = tauri_plugin_notification::NotificationExt::notification(app)
-        .builder()
-        .title("RecompLauncher")
-        .body(msg)
-        .show();
 }
 
 fn away(w: &tauri::Window, now: bool) {
@@ -14653,21 +14673,9 @@ pub fn run() {
             {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut told = String::new();
                     loop {
                         clock::wait(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
-                        let st = h.state::<App>();
-                        if let Some(v) = newer_launcher(&st, 0, false).await {
-                            let ver = str_of(&v, "version").to_string();
-                            if ver != told {
-                                told = ver.clone();
-                                let hidden = h.get_webview_window("main").map(|w| !w.is_visible().unwrap_or(true)).unwrap_or(true);
-                                if hidden {
-                                    ingame::notify(&h, &format!("RecompLauncher {ver} is out"), "Open RecompLauncher to update.");
-                                }
-                                let _ = h.emit("launcher-update", v);
-                            }
-                        }
+                        look_for_launcher(&h).await;
                     }
                 });
             }
@@ -15817,6 +15825,62 @@ mod tests {
         let now = super::from_kept_run(&p, &g, &rows, "game");
         assert!(!now.skipped_inputs.contains(&"prod-keys".to_string()));
         assert_eq!(crate::inputs::resolve(&now, &g, &dir), Err("Choose prod.keys before continuing.".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A Switch game whose .xci needs prod.keys, and whose .nsp title.keys too. Its copy is gone and
+    /// prod.keys is still picked; title.keys never was.
+    fn switch_game_without_title_keys(test: &str) -> (profile::Profile, Installed, PathBuf) {
+        let p: profile::Profile = serde_json::from_value(json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Your game", "formats": [
+                    { "type": "file", "extensions": ["xci"], "requires": ["prod-keys"] },
+                    { "type": "file", "extensions": ["nsp"], "requires": ["prod-keys", "title-keys"] }
+                ] },
+                { "id": "prod-keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+                { "id": "title-keys", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+            ],
+            "prepare": { "program": ["build.sh"], "args": ["--game={input:game}", "--keys={input:prod-keys}", "--title={input:title-keys}"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] }
+        }))
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("rl-title-keys-{test}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("prod.keys"), b"keys").unwrap();
+        let mut g = Installed { path: dir.join("install"), ..Default::default() };
+        g.setup_inputs.insert("prod-keys".into(), dir.join("prod.keys"));
+        (p, g, dir)
+    }
+
+    /// The setup step's arguments for a build from what it kept, or what it asks for.
+    fn kept_run_args(p: &profile::Profile, g: &Installed, dir: &Path) -> Result<Vec<String>, String> {
+        let run = super::setup_run_profile(p, g, dir, true)?;
+        let files = crate::inputs::resolve(&run, g, dir)?;
+        Ok(crate::inputs::arguments(&run.prepare.unwrap().args, &files, false))
+    }
+
+    #[test]
+    fn a_rebuild_after_free_up_space_asks_for_no_key_the_copy_may_not_have_needed() {
+        let (p, mut g, dir) = switch_game_without_title_keys("freed");
+        g.freed_inputs.insert("game".into());
+        assert_eq!(kept_run_args(&p, &g, &dir), Ok(vec![format!("--keys={}", dir.join("prod.keys").display())]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_with_the_xci_deleted_asks_for_no_key_only_an_nsp_needs() {
+        let (p, mut g, dir) = switch_game_without_title_keys("xci");
+        g.setup_inputs.insert("game".into(), dir.join("gone.xci"));
+        assert_eq!(kept_run_args(&p, &g, &dir), Ok(vec![format!("--keys={}", dir.join("prod.keys").display())]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_with_the_nsp_deleted_still_asks_for_the_key_an_nsp_needs() {
+        let (p, mut g, dir) = switch_game_without_title_keys("nsp");
+        g.setup_inputs.insert("game".into(), dir.join("gone.nsp"));
+        assert_eq!(kept_run_args(&p, &g, &dir), Err("Choose title.keys before continuing.".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -20078,6 +20142,26 @@ mod tests {
     }
 
     #[test]
+    fn a_file_corrected_under_the_same_version_reaches_the_window_with_no_second_notification() {
+        let told = Mutex::new(String::new());
+        let (said, seen) = (Mutex::new(vec![]), Mutex::new(vec![]));
+        for sha in ["bad", "good"] {
+            let v = json!({ "version": "2.0", "sha256": sha });
+            tell_launcher(&told, &v, true, |title| said.lock().unwrap().push(title.to_string()), |v| seen.lock().unwrap().push(str_of(v, "sha256").to_string()));
+        }
+        assert_eq!(*said.lock().unwrap(), ["RecompLauncher 2.0 is out"]);
+        assert_eq!(*seen.lock().unwrap(), ["bad", "good"]);
+    }
+
+    #[test]
+    fn a_new_launcher_is_news_once() {
+        let told = Mutex::new(String::new());
+        assert!(launcher_is_news(&told, "2.0"));
+        assert!(!launcher_is_news(&told, "2.0"), "a push after the usual look");
+        assert!(launcher_is_news(&told, "2.1"));
+    }
+
+    #[test]
     fn android_launcher_updates_use_only_the_apk_entry() {
         let feed = json!({"version":"2.0", "url":"https://example.com/windows.exe", "min":"2.0", "linux":{"url":"https://example.com/linux.AppImage"}});
         assert!(launcher_platform_entry(&feed, "android", "arm64").is_none());
@@ -20140,14 +20224,22 @@ mod tests {
     fn linux_launcher_update_uses_its_own_checksum_and_minimum() {
         let feed = json!({"version":"999.0", "sha256":"windows-sha", "min":"999.0", "size":12,
             "linux":{"url":"https://github.com/owner/repo/Launcher.AppImage"}});
-        let linux = linux_entry(&feed).unwrap();
+        let linux = build_entry(&feed, "linux").unwrap();
         assert_eq!(linux["version"], "999.0");
         for key in ["sha256", "min", "size", "linux"] { assert!(linux.get(key).is_none(), "{key}"); }
         let mut own = feed;
         own["linux"]["sha256"] = json!("linux-sha");
         own["linux"]["min"] = json!("1.0");
-        assert_eq!(linux_entry(&own).unwrap()["sha256"], "linux-sha");
-        assert_eq!(linux_entry(&own).unwrap()["min"], "1.0");
+        assert_eq!(build_entry(&own, "linux").unwrap()["sha256"], "linux-sha");
+        assert_eq!(build_entry(&own, "linux").unwrap()["min"], "1.0");
+    }
+
+    #[test]
+    fn a_mac_never_shows_the_size_of_the_windows_installer() {
+        let mut feed = json!({"version":"2.0", "size":12, "macos":{"arch":"arm64", "url":"https://example.com/mac.dmg"}});
+        assert!(launcher_platform_entry(&feed, "macos", "arm64").unwrap().get("size").is_none());
+        feed["macos"]["size"] = json!(34);
+        assert_eq!(launcher_platform_entry(&feed, "macos", "arm64").unwrap()["size"], 34);
     }
 
     #[test]

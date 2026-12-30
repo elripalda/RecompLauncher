@@ -22,7 +22,8 @@ const CODE = [
   between('function leadOf(', 'const forOS = '),
   between('// Discover by game: one tile', 'const RUNS_ICO'),
   between('function isPackPage(', '// Whether the picture a pack'),
-  read('tv.js').match(/^ {2}const pool = .*$/m)[0],
+  read('app.js').match(/^const soonLast = .*$/m)[0],
+  read('tv.js').match(/^ {2}const findable = .*\r?\n {2}const pool = .*$/m)[0],
   read('games.js'), read('customize.js'), read('adopt.js').match(/^function projectPicker\([\s\S]*?^}$/m)[0],
 ].join('\n');
 

@@ -339,11 +339,11 @@
   }
   // The line under a game in a list: its console, then the number the list is ranked by:
   // downloads (Popular, and most rows), or how many play it (Most Played). Players under a list
-  // ranked by downloads made the order look wrong.
+  // ranked by downloads made the order look wrong. One that isn't out has neither, and says so.
   function listLine(a, by = pref.sort() === 'played' ? 'players' : 'dl') {
     const n = Number(a.players) || 0;
     const pl = n > 0 ? tn(n, '1 player', '{n} players') : '', dl = a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '';
-    const who = by === 'players' ? pl || dl : dl || pl;
+    const who = a.soon ? t('Coming Soon') : by === 'players' ? pl || dl : dl || pl;
     return `${conMark(a)} ${[consoleHTML(a), esc(who)].filter(Boolean).join(' · ')}`.trim();
   }
   // What a download is doing right now, in a few words.
@@ -370,6 +370,7 @@
       case 'installed': case 'running': return `<button type="button" class="ph-gb op ph-press" data-act="play" data-id="${id}">${esc(t('Open'))}</button>`;
       case 'get': return `<button type="button" class="ph-gb ph-press" data-act="install" data-id="${id}">${esc(t('Get'))}</button>`;
       case 'uninstalling': case 'settingup': return '<span class="ph-gb"><span class="ph-spin s"></span></span>';
+      case 'soon': return `<button type="button" class="ph-gb${isSaved(a.id) ? ' op' : ''} ph-press" data-act="save" data-id="${id}">${esc(isSaved(a.id) ? t('Saved') : t('Save'))}</button>`;
       case 'nobuild': return a.pc_only ? `<span class="ph-gb pc" title="${esc(pcWhere(a))}">${ic('tv', 's')}PC</span>` : '';
       default: return '';
     }
@@ -640,8 +641,7 @@
     const list = visible().filter((a) => a.soon && forOS(a)).sort((x, y) => Number(isSaved(y.id)) - Number(isSaved(x.id)) || x.name.localeCompare(y.name));
     const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Coming Soon'))}</h1><p class="ph-vs">${esc(t('Save a game and we\'ll let you know when it comes out.'))}</p></header>`;
     if (!list.length) return head + empty('soon', esc(t('Nothing is announced right now.')));
-    const save = (a) => `<button type="button" class="ph-gb${isSaved(a.id) ? ' op' : ''} ph-press" data-act="save" data-id="${esc(a.id)}">${esc(isSaved(a.id) ? t('Saved') : t('Save'))}</button>`;
-    return head + list.map((a) => lrow(a, { right: save(a) })).join('');
+    return head + list.map((a) => lrow(a)).join('');
   }
   // ---------- Easy Setup: the player's own copies of their games ----------
   // Found anywhere on the phone (android_copies, phone_copies.rs) and offered in Android's file
@@ -1572,7 +1572,7 @@
     }
     // Every version, not only the one each game opens on, so a recomp is found by its own name; a
     // game's versions stay side by side.
-    const found = sideBySide(visible().filter((a) => forOS(a) && !a.soon).map((a) => byId(a.id) || a).filter((a) => sMatch(searchText(a), q)).sort(byDl));
+    const found = sideBySide(visible().filter(forOS).map((a) => byId(a.id) || a).filter((a) => sMatch(searchText(a), q)).sort((x, y) => soonLast(x, y) || byDl(x, y)));
     const onPc = pcOn() ? pcPool().filter((a) => sMatch(searchText(a), q)).sort(byDl) : [];
     if (!found.length && !onPc.length) return `<div class="ph-in">${empty('search', esc(t('Nothing matches that. Try a game, a console or a developer.')))}</div>`;
     const pcPart = onPc.length ? `<h2>${esc(t('On PC'))}</h2><div class="ph-in">${onPc.slice(0, 30).map((a) => lrow(a)).join('')}</div>` : '';
@@ -3229,9 +3229,11 @@
     return mine.concat(ranked().filter((a) => !have.has(a.id))).slice(0, 24);
   }
   function bpPool() {
-    let list = sortList(pool());
-    if (bp.con) list = list.filter((a) => shownConsoles(a).includes(bp.con));
     const q = (bp.q || '').trim();
+    // A search finds the Coming Soon games too, behind the ones that can be played.
+    const soon = q ? visible().filter((a) => a.soon && forOS(a)).map((a) => byId(a.id) || a) : [];
+    let list = sortList(pool().concat(soon)).sort(soonLast);
+    if (bp.con) list = list.filter((a) => shownConsoles(a).includes(bp.con));
     if (q) list = list.filter((a) => sMatch(searchText(a), q));
     return list;
   }
