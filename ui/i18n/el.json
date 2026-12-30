@@ -2004,7 +2004,7 @@
  "Plays recomps that only have a Windows version. Steam's Proton, GE-Proton, umu-launcher or Wine.": "Παίζει recomp που έχουν μόνο έκδοση για Windows. Proton του Steam, GE-Proton, umu-launcher ή Wine.",
  "Plugin": "Πρόσθετο",
  "Plugins": "Πρόσθετα",
- "Plugins can install .zip, .7z and .rar files only.": "Τα πρόσθετα μπορούν να εγκαταστήσουν μόνο αρχεία .zip, .7z και .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Τα πρόσθετα μπορούν να εγκαταστήσουν αρχεία .zip, .7z και .rar, και στο Linux ένα AppImage ως ξεχωριστό πρόγραμμα.",
  "Plus": "Plus",
  "Point RecompLauncher to your game files to show this game's achievements.": "Δείξε στο RecompLauncher τα αρχεία του παιχνιδιού σου για να εμφανιστούν τα επιτεύγματά του.",
  "Point it at your game backups and it spots the ones with recomps.": "Δείξε του τα αντίγραφα των παιχνιδιών σου και βρίσκει όσα έχουν recomp.",
@@ -3014,7 +3014,7 @@
  "This Game Needs Python": "Αυτό το παιχνίδι χρειάζεται Python",
  "This Linux build was made for a newer Linux than yours (it needs a newer glibc). Its Windows version usually runs fine through Proton: switch to it on the game's page, or update your system.": "Αυτό το build για Linux φτιάχτηκε για νεότερο Linux από το δικό σου (χρειάζεται νεότερη glibc). Η έκδοσή του για Windows συνήθως τρέχει μια χαρά μέσω Proton: άλλαξε σε αυτή στη σελίδα του παιχνιδιού ή ενημέρωσε το σύστημά σου.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Αυτή η ενημέρωση για Linux δεν έχει αξιόπιστη λήψη AppImage μέσω HTTPS. Δοκίμασε ξανά αργότερα.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Αυτή η ενημέρωση για Linux δεν έχει δημοσιεύσει ακόμα έγκυρο checksum. Δοκίμασε ξανά αργότερα.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Αυτή η ενημέρωση δεν έχει δημοσιεύσει ακόμα έγκυρο checksum. Δοκίμασε ξανά αργότερα.",
  "This Looks Like Another Copy": "Αυτό μοιάζει με άλλο αντίγραφο",
  "This Month": "Αυτόν τον μήνα",
  "This PC": "Αυτός ο υπολογιστής",
@@ -4224,5 +4224,6 @@
  "Caps": "Caps",
  "Move Left": "Μετακίνηση αριστερά",
  "Move Right": "Μετακίνηση δεξιά",
- "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση."
+ "Nothing to paste.": "Δεν υπάρχει τίποτα για επικόλληση.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Το recomplauncher.json από το {plugin} δεν μπορεί να χρησιμοποιηθεί, οπότε δεν έγινε λήψη: {why}"
 }
