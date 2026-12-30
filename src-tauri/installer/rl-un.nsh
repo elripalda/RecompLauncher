@@ -65,6 +65,40 @@ Function un.RLConfirmLeave
   ${EndIf}
 FunctionEnd
 
+; The launcher's own folder without its settings and game list. The save copies in it stay, as they can
+; be the only ones left: "backups" has those of games kept outside a Recomp Library (backups_dir in
+; lib.rs), "saves" those of a developer's own build and of games that aren't installed anymore (home in
+; saves.rs). Without /r a folder with something in it stays.
+Function un.RLDeleteSettings
+  ; Beside the copies in "saves": this PC's notes about them, which are settings, and what a copy that
+  ; broke off left behind.
+  FindFirst $0 $1 "$APPDATA\${BUNDLEID}\saves\*.*"
+  ${DoWhile} $1 != ""
+    ${If} $1 != "."
+    ${AndIf} $1 != ".."
+      Delete "$APPDATA\${BUNDLEID}\saves\$1\state.json"
+      Delete "$APPDATA\${BUNDLEID}\saves\$1\*.part"
+      RmDir "$APPDATA\${BUNDLEID}\saves\$1"
+    ${EndIf}
+    FindNext $0 $1
+  ${Loop}
+  FindClose $0
+  RmDir "$APPDATA\${BUNDLEID}\saves"
+  FindFirst $0 $1 "$APPDATA\${BUNDLEID}\*.*"
+  ${DoWhile} $1 != ""
+    ${If} $1 != "."
+    ${AndIf} $1 != ".."
+    ${AndIf} $1 != "backups"
+    ${AndIf} $1 != "saves"
+      RmDir /r "$APPDATA\${BUNDLEID}\$1"
+      Delete "$APPDATA\${BUNDLEID}\$1"
+    ${EndIf}
+    FindNext $0 $1
+  ${Loop}
+  FindClose $0
+  RmDir "$APPDATA\${BUNDLEID}"
+FunctionEnd
+
 ; 3. Done.
 Function un.RLBye
   Call un.RLInstGone
