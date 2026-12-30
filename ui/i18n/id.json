@@ -1361,7 +1361,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Penggeser di kanan bawah Pustaka, untuk ukuran sampul dan untuk beralih ke ubin lebar.",
  "The start-up sound and a soft click as you move around": "Suara pembuka dan klik lembut saat kamu berpindah",
  "The start-up sound and a soft click as you move around.": "Suara pembuka dan klik lembut saat kamu berpindah.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Suara tidak bisa diputar: plugin dasar GStreamer tidak ada.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Suara tidak bisa diputar: plugin base atau good GStreamer tidak ada.",
  "The website didn't answer properly. Try again in a moment.": "Situs web tidak menjawab dengan benar. Coba lagi sebentar lagi.",
  "Theme": "Tema",
  "Then paste it into another folder": "Lalu tempel di folder lain",
@@ -4462,5 +4462,10 @@
  "Move Left": "Ke kiri",
  "Move Right": "Ke kanan",
  "Nothing to paste.": "Tidak ada yang bisa ditempel.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "recomplauncher.json dari {plugin} tidak bisa dipakai, jadi tidak ada yang diunduh: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "recomplauncher.json dari {plugin} tidak bisa dipakai, jadi tidak ada yang diunduh: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Keamanan Windows memblokir {file}: file itu dianggap berbahaya.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
+ "{name} is still setting up.": "{name} masih disiapkan.",
+ "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
 }

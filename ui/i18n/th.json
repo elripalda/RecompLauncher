@@ -1361,7 +1361,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "แถบเลื่อนที่มุมขวาล่างของคลัง สำหรับปรับขนาดหน้าปกและสลับเป็นไทล์แบบกว้าง",
  "The start-up sound and a soft click as you move around": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
  "The start-up sound and a soft click as you move around.": "เสียงตอนเริ่มต้นและเสียงคลิกเบาๆ ตอนเลื่อนไปมา",
- "Sounds can't play: GStreamer's base plugins are missing.": "เล่นเสียงไม่ได้: ไม่มีปลั๊กอินพื้นฐานของ GStreamer",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "เล่นเสียงไม่ได้: ไม่มีปลั๊กอิน base หรือ good ของ GStreamer",
  "The website didn't answer properly. Try again in a moment.": "เว็บไซต์ตอบกลับไม่ถูกต้อง ลองอีกครั้งในอีกสักครู่",
  "Theme": "ธีม",
  "Then paste it into another folder": "แล้ววางในโฟลเดอร์อื่น",
@@ -4462,5 +4462,10 @@
  "Move Left": "เลื่อนไปทางซ้าย",
  "Move Right": "เลื่อนไปทางขวา",
  "Nothing to paste.": "ไม่มีอะไรให้วาง",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "ใช้ recomplauncher.json จาก {plugin} ไม่ได้ จึงไม่ได้ดาวน์โหลดอะไร: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "ความปลอดภัยของ Windows บล็อก {file} เพราะคิดว่าไฟล์นี้เป็นอันตราย",
+ "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
+ "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
+ "{name} is still setting up ({pct}%).": "{name} ยังตั้งค่าอยู่ ({pct}%)",
+ "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า"
 }

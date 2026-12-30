@@ -1361,7 +1361,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "الشريط في أسفل يمين المكتبة، لتغيير حجم الأغلفة والتبديل إلى المربعات العريضة.",
  "The start-up sound and a soft click as you move around": "صوت البدء ونقرة ناعمة أثناء التنقل",
  "The start-up sound and a soft click as you move around.": "صوت البدء ونقرة ناعمة أثناء التنقل.",
- "Sounds can't play: GStreamer's base plugins are missing.": "تعذّر تشغيل الأصوات: إضافات GStreamer الأساسية مفقودة.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "تعذّر تشغيل الأصوات: إضافات GStreamer من حزمة base أو good مفقودة.",
  "The website didn't answer properly. Try again in a moment.": "لم يستجب الموقع بشكل صحيح. حاول مرة أخرى بعد قليل.",
  "Theme": "السمة",
  "Then paste it into another folder": "ثم ألصقه في مجلد آخر",
@@ -4462,5 +4462,10 @@
  "Move Left": "تحريك إلى اليسار",
  "Move Right": "تحريك إلى اليمين",
  "Nothing to paste.": "لا يوجد شيء للصقه.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "لا يمكن استخدام ملف recomplauncher.json من {plugin}، لذلك لم يُنزَّل أي شيء: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "حظر أمان Windows {file}: يعتقد أن الملف ضار.",
+ "RecompLauncher keeps going in the tray": "يواصل RecompLauncher العمل في علبة النظام",
+ "{name} is still setting up.": "لا يزال إعداد {name} جاريًا.",
+ "{name} is still setting up ({pct}%).": "لا يزال إعداد {name} جاريًا ({pct}%).",
+ "{name} is waiting to be set up.": "ينتظر {name} دوره في الإعداد."
 }
