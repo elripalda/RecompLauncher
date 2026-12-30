@@ -9,7 +9,7 @@ function setupReads() {
   const app = read('app.js').replace(/\r\n/g, '\n');
   const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
   const line = app.match(/^const SETUP_READS = .*$/m)[0];
-  return [line, ...['loadSetup', 'forgetSetup', 'readSetup'].map(fn)].join('\n');
+  return [line, ...['loadSetup', 'forgetSetup', 'readSetup', 'hasItsFiles', 'addedPrepOpts'].map(fn)].join('\n');
 }
 
 function stepsContext(owned = {}, extra = {}) {

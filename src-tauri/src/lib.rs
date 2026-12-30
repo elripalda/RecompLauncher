@@ -4733,7 +4733,7 @@ fn start_game_with_monitor_context(
     };
     // The player's look: ReShade where the game will load it, for this start only.
     let mut look_route: Option<&'static str> = None;
-    let look_run = match if clean { Ok(None) } else { look_plan(&st, id, &g, prof.as_ref(), &exe) } {
+    let look_run = match if clean { Ok(None) } else { look_plan(&st, id, &g, &exe) } {
         Ok(Some((look, lines, api))) => {
             // A game that can go either way: the way in that last worked for it.
             let (api, route) = looks::route_for(&st.dir, id, api);
@@ -7434,22 +7434,15 @@ fn ui_data(name: String) -> Res<Value> {
 #[tauri::command(async)]
 fn looks_info(app: AppHandle, st: State<'_, App>, id: String) -> Res<LooksInfo> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let prof = profile_of(&st, &id, &g);
-    let pl = prof.as_ref().and_then(|p| p.looks.clone());
+    let pl = game_looks(&st, &id, profile_of(&st, &id, &g).as_ref());
     let why = if cfg!(target_os = "macos") {
         "Shaders work on Windows and Linux.".to_string()
-    } else if !cfg!(windows) && !looks::vkbasalt_installed() {
-        VKBASALT_MISSING.to_string()
-    } else if let Some(pl) = pl.as_ref().filter(|p| !p.allowed) {
-        if pl.reason.is_empty() { "This game doesn't work with shaders.".into() } else { pl.reason.clone() }
     } else {
-        String::new()
+        looks_refused(&pl).unwrap_or_default()
     };
-    let cat = cached_catalog(&st);
-    let lines = pl.as_ref().map(|p| p.lines).filter(|&n| n > 0).unwrap_or_else(|| looks::lines_for(catalog::app(&cat, &id).map(|e| str_of(e, "origin")).unwrap_or("")));
     let skip = looks::shots_with_look(&st.dir, &id);
     let shot = shots_shown(&app, &g.name).into_iter().find(|p| !skip.iter().any(|s| p.file_name().and_then(|n| n.to_str()) == Some(s))).map(|p| p.display().to_string());
-    Ok(LooksInfo { ok: why.is_empty(), why, look: g.look.clone(), amount: g.look_amount, lines, reshade: looks::have_version(&st.dir), shot })
+    Ok(LooksInfo { ok: why.is_empty(), why, look: g.look.clone(), amount: g.look_amount, lines: pl.lines, reshade: looks::have_version(&st.dir), shot })
 }
 
 #[tauri::command(async)]
@@ -9135,33 +9128,47 @@ fn reshade_mirror(st: &App) -> Option<looks::Source> {
 /// Why looks are off on a Linux PC without vkBasalt.
 const VKBASALT_MISSING: &str = "Shaders on Linux use vkBasalt. Install it from your distro's packages (it's usually called vkbasalt), then start the game again.";
 
-/// The look a game starts with: Ok(None) for none, Err with a reason when it has one that can't be used.
-fn look_plan(st: &App, id: &str, g: &Installed, prof: Option<&profile::Profile>, exe: &Path) -> Result<Option<(&'static looks::LookDef, u32, looks::Api)>, Option<String>> {
+/// What a game's setup file says about shaders, with the screen's lines worked out when it doesn't.
+fn game_looks(st: &App, id: &str, prof: Option<&profile::Profile>) -> looks::ProfileLooks {
+    let mut pl = prof.and_then(|p| p.looks.clone()).unwrap_or_else(|| looks::ProfileLooks { allowed: true, r#in: "main".into(), ..Default::default() });
+    if pl.lines == 0 {
+        let cat = cached_catalog(st);
+        pl.lines = looks::lines_for(catalog::app(&cat, id).map(|e| str_of(e, "origin")).unwrap_or(""));
+    }
+    pl
+}
+
+/// Why this game can't have a shader here, for its Shaders tab and for Play. The game's own reason
+/// comes first: installing vkBasalt wouldn't help a game that doesn't work with shaders.
+fn looks_refused(pl: &looks::ProfileLooks) -> Option<String> {
+    if !pl.allowed {
+        return Some(if pl.reason.is_empty() { "This game doesn't work with shaders.".into() } else { pl.reason.clone() });
+    }
+    let missing = !cfg!(windows) && !looks::vkbasalt_installed();
+    missing.then(|| VKBASALT_MISSING.into())
+}
+
+/// The look a game starts with: Ok(None) for none, Err with a reason when it has one that can't be
+/// used. What the setup file says about shaders is about the game, not about setting it up, so it
+/// counts too when Easy Setup is skipped and for a program the player picked.
+fn look_plan(st: &App, id: &str, g: &Installed, exe: &Path) -> Result<Option<(&'static looks::LookDef, u32, looks::Api)>, Option<String>> {
     let Some(look) = looks::find(&g.look) else { return Ok(None) };
     if cfg!(target_os = "macos") {
         return Err(None);
     }
-    if !cfg!(windows) && !looks::vkbasalt_installed() {
-        return Err(Some(VKBASALT_MISSING.into()));
-    }
-    let pl = prof.and_then(|p| p.looks.clone()).unwrap_or_else(|| looks::ProfileLooks { allowed: true, r#in: "main".into(), ..Default::default() });
-    if !pl.allowed {
-        return Err(Some(if pl.reason.is_empty() { "This game doesn't work with shaders.".into() } else { pl.reason.clone() }));
+    let prof = profile_of(st, id, g);
+    let pl = game_looks(st, id, prof.as_ref());
+    if let Some(why) = looks_refused(&pl) {
+        return Err(Some(why));
     }
     if cfg!(windows) && looks::have_version(&st.dir).is_none() {
         return Err(None);
     }
-    let lines = if pl.lines > 0 {
-        pl.lines
-    } else {
-        let cat = cached_catalog(st);
-        looks::lines_for(catalog::app(&cat, id).map(|e| str_of(e, "origin")).unwrap_or(""))
-    };
     let from_setting = (!pl.graphics_key.is_empty())
-        .then(|| prof.and_then(|p| p.config_file(&pl.r#in, &g.path)).and_then(|f| f.get(&pl.graphics_key)).and_then(|v| looks::Api::from_name(&v)))
+        .then(|| prof.as_ref().and_then(|p| p.config_file(&pl.r#in, &g.path)).and_then(|f| f.get(&pl.graphics_key)).and_then(|v| looks::Api::from_name(&v)))
         .flatten();
     let api = from_setting.or_else(|| looks::Api::from_name(&pl.graphics)).unwrap_or_else(|| looks::detect(exe));
-    Ok(Some((look, lines, api)))
+    Ok(Some((look, pl.lines, api)))
 }
 
 /// Back to the game: the launcher steps aside (the game is the window under it).
@@ -19035,6 +19042,16 @@ mod tests {
         let (d, app, g) = started_exe_case("skipped", true, false, library::SetupMode::Own);
         assert_eq!(own_road(&app, "g", &g), Some(None));
         assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/mine.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_game_that_takes_no_shader_starts_without_one_when_easy_setup_is_skipped() {
+        let (d, app, mut g) = started_exe_case("no-shader", true, false, library::SetupMode::Own);
+        std::fs::write(d.join("game/recomplauncher.json"), r#"{"format":1,"start":{"program":["theirs.exe"]},"looks":{"allowed":false,"reason":"It has its own filters."}}"#).unwrap();
+        g.look = "crt".into();
+        assert_eq!(look_plan(&app, "g", &g, &d.join("game/mine.exe")).err(), Some(Some("It has its own filters.".into())));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -7,7 +7,7 @@ const app = read('app.js');
 const tv = read('tv.js');
 
 // The two rules behind Set Up Again and its New mark, with the state they read.
-const src = app.slice(app.indexOf('// Options its project added since the game was set up'), app.indexOf('// Before it plays: each new option'));
+const src = app.slice(app.indexOf('// Whether a game can be set up again as it is'), app.indexOf('// Before it plays: each new option'));
 const load = (S) => new Function('S', `${src} return { newPrepOpts, canSetUpAgain };`)(S);
 const opts = [{ id: 'hd', new: false }, { id: 'dlss', new: true }];
 

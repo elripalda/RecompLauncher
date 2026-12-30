@@ -84,7 +84,7 @@ function stepsModel(id, su, ns) {
   const missing = needed.filter((r) => !r.path && !r.included && !(kept && r.legacy && r.id === 'game'));
   const reqOff = prepBlocked(su);
   // Options its project added since the player set it up: the Extras step has a dot.
-  const fresh = opts.filter((o) => o.new && (su.copy || su.inputs_ready));
+  const fresh = addedPrepOpts(su);
   const steps = [{ id: 'game', name: discRows(own).length > 1 ? t('Discs') : t('Game') }];
   if (addons.length) steps.push({ id: 'addons', name: t('Add-ons') });
   if (opts.length || runtime.length) steps.push({ id: 'extras', name: t('Extras') });

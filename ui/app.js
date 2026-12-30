@@ -4919,11 +4919,18 @@ function pickChoices(picks) {
   if (picks.length === 1) return `<div class="picks one">${picks[0]}</div>`;
   return `<div class="picks either">${picks.join(`<span class="picks-or">${esc(t('or'))}</span>`)}</div>`;
 }
-// Options its project added since the game was set up: ones the player hasn't answered yet.
+// Whether a game can be set up again as it is: it has its copy, or it kept what it needs to build
+// without it (kept: the copy was deleted after the build).
+function hasItsFiles(su) {
+  return !!(su && su !== 'loading' && (su.copy || su.inputs_ready || su.kept));
+}
+// Options its project added since the game was set up, for the setup window's New marks.
+function addedPrepOpts(su) {
+  return hasItsFiles(su) ? (su.prepare_options || []).filter((o) => o.new) : [];
+}
+// The ones of those the player hasn't answered yet.
 function newPrepOpts(su) {
-  // (kept: its copy was deleted after the build, and it builds again from what it kept)
-  if (!su || su === 'loading' || !(su.copy || su.inputs_ready || su.kept)) return [];
-  return (su.prepare_options || []).filter((o) => o.new && !o.seen);
+  return addedPrepOpts(su).filter((o) => !o.seen);
 }
 // The player reached the Extras step of Setup Options, where the new options are: they've seen
 // them. Each is kept as it is (off unless they turn it on), so the dots go and Play doesn't ask
@@ -4940,7 +4947,7 @@ async function seenNewOpts(id, list) {
 // An Easy Setup game that's set up: Setup Options is in its "…" menu.
 function canSetUpAgain(id) {
   const su = S.setup[id];
-  return S.easy.has(id) && !!su && su !== 'loading' && !!su.needs && !!(su.copy || su.inputs_ready);
+  return S.easy.has(id) && hasItsFiles(su) && !!su.needs;
 }
 // Before it plays: each new option is asked about once. Turn on keeps the tick and opens Set Up
 // Again; Not now keeps it off and the game starts as it is. True when it shouldn't start now.

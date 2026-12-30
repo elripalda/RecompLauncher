@@ -91,7 +91,7 @@ test('a menu row with nothing new has no dot', () => {
 test('the setup window marks the Extras step when it has new options', () => {
   const steps = fs.readFileSync(path.join(__dirname, '../ui/setup-steps.js'), 'utf8');
   assert.match(steps, /\$\{s\.id === 'extras' && m\.fresh\.length \? ' new' : ''\}/);
-  assert.match(steps, /const fresh = opts\.filter\(\(o\) => o\.new && \(su\.copy \|\| su\.inputs_ready\)\);/);
+  assert.match(steps, /const fresh = addedPrepOpts\(su\);/);
 });
 
 test('Customize is called Edit Name and Artwork', () => {

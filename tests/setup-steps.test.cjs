@@ -252,3 +252,32 @@ test('both screens set a game with named inputs up with setup_inputs_run and the
     assert.ok(src.includes(`kept: stepsFromKept(${who}.id, path)`));
   }
 });
+
+// A game built from a copy that was deleted since: it kept what it needs to build again.
+const keptGame = () => copy({ kept: true, prepare_options: [{ id: 'fsr', label: 'FSR 3', new: true, on: false }] });
+
+test('an option added since is marked New for a game that kept what it builds from', () => {
+  const m = context().stepsModel('g', keptGame(), {});
+  assert.deepEqual(Array.from(m.fresh, (o) => o.id), ['fsr']);
+});
+
+test('the option stays marked New in the window it was seen in', () => {
+  const su = keptGame();
+  su.prepare_options[0].seen = true;
+  const m = context().stepsModel('g', su, {});
+  assert.deepEqual(Array.from(m.fresh, (o) => o.id), ['fsr']);
+});
+
+test('a game set up for the first time marks no option as New', () => {
+  const su = keptGame();
+  su.kept = false;
+  assert.equal(context().stepsModel('g', su, {}).fresh.length, 0);
+});
+
+test('Setup Options is in the menu for a game that kept what it builds from', () => {
+  const app = read('app.js');
+  const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
+  const S = { easy: new Set(['g']), setup: { g: keptGame() } };
+  const canSetUpAgain = new Function('S', `${fn('hasItsFiles')}\n${fn('canSetUpAgain')} return canSetUpAgain;`)(S);
+  assert.equal(canSetUpAgain('g'), true);
+});
