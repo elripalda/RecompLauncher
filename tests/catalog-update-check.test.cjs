@@ -161,6 +161,7 @@ async function modsAfter(list, was) {
     S: { cat: { updated: STAMP }, mods: was, library: {}, view: 'home' },
     window: {},
     ownedHere: (x) => x,
+    spellTagsAlike: () => {},
     uniq: (x) => x,
     invoke: async (cmd, { id }) => {
       if (cmd === 'get_catalog') return { data: { ...list, apps: [] } };
