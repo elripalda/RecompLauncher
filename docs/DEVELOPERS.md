@@ -442,12 +442,14 @@ The first entry that exists on the player's system runs, so one file covers a Ma
 If your game updates itself (Sparkle, say), skip that when `RECOMPLAUNCHER` is set: the
 launcher installs your releases over the app, and two updaters on one app fight.
 
-Two examples are worth reading:
+Three examples are worth reading:
 
 - [fifawc14.json](examples/fifawc14.json): 2014 FIFA World Cup (Xbox 360), with a settings file
   and eight settings
 - [streetball.json](examples/streetball.json): NBA Street Vol. 2 (PS2), with settings passed on
   the command line
+- [achievements.json](examples/achievements.json): a made-up game with [achievements](#achievements)
+  and leaderboards
 
 Add `"$schema": "https://recomplauncher.com/schema/recomplauncher.json"` at the top and your
 editor will complete fields and flag mistakes as you type. The schema is also in this folder:
@@ -2120,7 +2122,7 @@ rl_ach_event("beat_final_boss");
 | `bonus` | No | `true`: not needed for Mastered. A `win` can't be a bonus |
 | `icon` | No | A built-in icon, with a colour if you like: `trophy`, `trophy:blue`. The names are in the [list format](https://github.com/elripalda/RecompAchievements/blob/main/docs/SPEC.md) |
 
-A list has 1 to 300 achievements.
+A list has 1 to 300 achievements. [examples/achievements.json](examples/achievements.json) is a whole file with a list.
 
 **A number never changes.** Players' unlocks are stored by `id`, not by title. Give number 3 to another achievement and everyone who had the old one now has the new one, without earning it. So keep every number as it is, give a new achievement a number you never used, and don't use a removed one's number again. Titles, descriptions, icons and points can change.
 
@@ -2135,6 +2137,28 @@ A list has 1 to 300 achievements.
 | One game | At the top of the file |
 | A pack ([`games`](#games-several-games-or-one-game-for-several-consoles)) | In each game's own entry. One at the top counts for nothing |
 | One game in editions | In each edition's own entry. Editions share nothing, so an edition without a list has no achievements |
+
+In a pack it looks like this. The second game has no leaderboards, so it leaves them out:
+
+```json
+"games": [
+  {
+    "id": "one", "name": "My Game", "args": ["--game=one"],
+    "achievements": [
+      { "id": 1, "title": "Credits Roll", "description": "Beat the game", "points": 50, "type": "win", "event": "beat_final_boss" }
+    ],
+    "leaderboards": [
+      { "id": 1, "title": "Fastest Run", "format": "millisecs" }
+    ]
+  },
+  {
+    "id": "two", "name": "My Game 2", "args": ["--game=two"],
+    "achievements": [
+      { "id": 1, "title": "The Sequel", "description": "Beat the second game", "points": 50, "type": "win", "event": "beat_second_game" }
+    ]
+  }
+]
+```
 
 Each list has its own numbers, so two games of a pack can both have a number 1.
 
@@ -2168,7 +2192,7 @@ rl_ach_lboard(1, run_in_milliseconds);
 | `lower_is_better` | No | `true` or `false`. Left out: `true` for a time, `false` for `score` and `value` |
 | `mem` | No | A rule on the console's memory that finds the result by itself, in one string as the List Builder writes it: `STA:...::CAN:...::SUB:...::VAL:...`, up to 4000 letters. Left out: your code sends the results. Not for Xbox 360 and Dreamcast games |
 
-A game can have 1 to 100 leaderboards, and they need `achievements` beside them. One mistake in either and none of the list is used.
+A game can have 1 to 100 leaderboards, and they need `achievements` beside them. One mistake in either and none of the list is used. Both together are in [examples/achievements.json](examples/achievements.json).
 
 **Only what a leaderboard is goes in the file.** Players' results, their ranks and what counts as Ranked stay on our website. Another launcher can read the same leaderboards and keep results of its own players.
 
@@ -2189,9 +2213,11 @@ Each unlock is written to the console and to `rl_achievements_test.log`, with th
 **In the launcher.** The launcher doesn't take the list from a build you added, so put it where it looks for lists being tried:
 
 1. Sign in with an account that has achievements, and [add your build](#checking-your-file).
-2. Copy your `recomplauncher.json` to `achievements/dev-lists/<game id>.json` in the [launcher's data folder](TROUBLESHOOTING.md). The game id is the one in your game's links (`recomplauncher://game/<game id>`). For a game that isn't listed yet it's `local-` and the build's name, like `local-hopper`.
-3. For a game of a pack or an edition, always use the build's name and the `id` of its entry in `games`, like `local-hopper-collection--one.json`, and put only that entry's lists in it: `{ "achievements": [ ... ], "leaderboards": [ ... ] }`.
+2. Copy your `recomplauncher.json` to `achievements/dev-lists/<game id>.json` in the [launcher's data folder](TROUBLESHOOTING.md). The game id is the one in your game's links (`recomplauncher://game/<game id>`). For a game that isn't listed yet it's `local-` and the build's name, like `local-hopper`. For an Xbox 360 game, add `"console": "x360"` beside `achievements` in this copy.
+3. For a game of a pack or an edition, always use the build's name and the `id` of its entry in `games`, like `local-hopper-collection--one.json`, and put only that entry's lists in it: `{ "achievements": [ ... ], "leaderboards": [ ... ] }`. For an Xbox 360 game: `{ "console": "x360", "achievements": [ ... ], "leaderboards": [ ... ] }`.
 4. Press Play. What you unlock shows on the game's Achievements tab. An achievement without `points` shows 0 there while you test, and 5 once it's live.
+
+That `"console"` line is only for the test list: don't add it beside `achievements` at the top of your `recomplauncher.json`. Without it the launcher doesn't know in a test that the game has achievements of its own, so those can be missing and Mastered can come too early. Once your list is live, the website takes care of it.
 
 Take the file out again when you're done: it goes before the website's list. In a game that's listed, what you unlock this way can count on your account like any other unlock.
 

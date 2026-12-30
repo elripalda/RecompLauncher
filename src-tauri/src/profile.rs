@@ -908,6 +908,8 @@ const FIFA: &str = include_str!("../../docs/examples/fifawc14.json");
 #[cfg(test)]
 const STREETBALL: &str = include_str!("../../docs/examples/streetball.json");
 #[cfg(test)]
+const ACHIEVEMENTS: &str = include_str!("../../docs/examples/achievements.json");
+#[cfg(test)]
 fn as_release(text: &str) -> Value {
     serde_json::json!({ "tag": "v1", "launcher_from": "release", "launcher": serde_json::from_str::<Value>(text).unwrap() })
 }
@@ -5183,6 +5185,15 @@ mod tests {
     }
 
     #[test]
+    fn the_achievements_example_starts_and_its_lists_have_no_mistakes() {
+        let p = find(Path::new("/nope"), "", &as_release(ACHIEVEMENTS), "windows").unwrap();
+        assert!(crate::inputs::validate(&p).is_ok());
+        let file: Value = serde_json::from_str(ACHIEVEMENTS).unwrap();
+        assert!(crate::ach_section::KEYS.iter().all(|key| file.get(key).is_some()));
+        assert_eq!(crate::ach_section::check(&file, ""), crate::ach_section::Checked::default());
+    }
+
+    #[test]
     fn sections_and_top_level_keys() {
         let d = tmp("sections");
         let p = d.join("config.ini");
@@ -5860,7 +5871,7 @@ mod lift_tests {
 
     #[test]
     fn the_examples_lift_with_every_rule() {
-        for (n, text) in [FIFA, STREETBALL].iter().enumerate() {
+        for (n, text) in [FIFA, STREETBALL, ACHIEVEMENTS].iter().enumerate() {
             let p: Profile = serde_json::from_str(text).unwrap();
             lifts_the_same(&format!("example {n}"), &p);
         }
