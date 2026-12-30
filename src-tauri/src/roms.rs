@@ -4,6 +4,7 @@
 //! is called). Extracted PlayStation games are identified by their local metadata. Other disc images
 //! and game folders are matched on their file or folder name. Nothing leaves the PC.
 
+use crate::consoles::{console, CONSOLES};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -709,24 +710,19 @@ pub fn folder_names() -> Vec<(&'static str, &'static str)> {
     words.chain(cartridge).chain(switch).collect()
 }
 
-/// The folder Make Console Folders makes for each console, with the names ES-DE and EmuDeck use, so
-/// a player who has those already shares one tree. A disc console's name is one the scanner falls
-/// back on (tests hold it to that); a cartridge console's mostly helps sort, as its files say what
-/// they are (see `CART_FOLDER_WORDS` for the ones that don't).
-pub const CONSOLE_FOLDERS: [(&str, &str); 31] = [
-    ("n64", "n64"), ("snes", "snes"), ("nes", "nes"), ("atari2600", "atari2600"), ("gb", "gb"), ("gbc", "gbc"), ("gba", "gba"),
-    ("ds", "nds"), ("3ds", "n3ds"), ("vb", "virtualboy"), ("gc", "gc"), ("wii", "wii"), ("wiiu", "wiiu"),
-    ("switch", "switch"), ("switch2", "switch2"), ("ps1", "psx"), ("ps2", "ps2"), ("ps3", "ps3"), ("ps4", "ps4"),
-    ("ps5", "ps5"), ("psp", "psp"), ("xbox", "xbox"), ("x360", "xbox360"), ("genesis", "genesis"), ("s32x", "sega32x"),
-    ("gg", "gamegear"), ("sms", "mastersystem"), ("saturn", "saturn"), ("dc", "dreamcast"), ("amiga", "amiga"), ("arcade", "arcade"),
-];
+/// The folder Make Console Folders makes for each console that has one, as (console, name). A disc
+/// console's name is one the scanner falls back on (tests hold it to that); a cartridge console's
+/// mostly helps sort, as its files say what they are (see `CART_FOLDER_WORDS` for the ones that don't).
+fn console_folders() -> impl Iterator<Item = (&'static str, &'static str)> {
+    CONSOLES.iter().filter(|c| !c.folder.is_empty()).map(|c| (c.id, c.folder))
+}
 
 /// Makes a folder for each console inside `root` (and `root` itself). Ones already there, and the
 /// files in them, are left as they are. Gives back the names that couldn't be made, so the player
 /// hears which, while the rest are still made.
 pub fn make_console_folders(root: &Path) -> Vec<String> {
     let mut failed = vec![];
-    for (_, name) in CONSOLE_FOLDERS {
+    for (_, name) in console_folders() {
         if fs::create_dir_all(root.join(name)).is_err() {
             failed.push(name.to_string());
         }
@@ -763,7 +759,7 @@ pub fn console_folders_state(dir: &Path, home: Option<&Path>) -> &'static str {
         if left_by_the_system(&name) {
             continue;
         }
-        if e.path().is_dir() && CONSOLE_FOLDERS.iter().any(|(_, f)| name.eq_ignore_ascii_case(f)) {
+        if e.path().is_dir() && console_folders().any(|(_, f)| name.eq_ignore_ascii_case(f)) {
             consoles = true;
             continue;
         }
@@ -1098,9 +1094,6 @@ pub fn fold_sets(found: Vec<RomFile>) -> Vec<RomFile> {
     found.into_iter().filter(|r| !is_disc_file(&r.path) || !inside.contains(&key(&r.path))).collect()
 }
 
-/// Consoles whose games come on cartridges (or as cartridge files): a disc image is never one of theirs.
-const CART_ORIGINS: [&str; 15] = ["n64", "snes", "nes", "atari2600", "gb", "gbc", "gba", "ds", "3ds", "vb", "genesis", "s32x", "switch", "switch2", "amiga"];
-
 /// Can this file be a game for that console? The same console, or one that plays its games
 /// (Game Boy and Game Boy Color), or a disc image of unknown kind for a console that uses discs.
 pub(crate) fn fits(rom: &RomFile, origin: &str) -> bool {
@@ -1127,7 +1120,7 @@ pub(crate) fn fits(rom: &RomFile, origin: &str) -> bool {
         }
     };
     match sys {
-        "" => !CART_ORIGINS.contains(&origin),
+        "" => !console(origin).is_some_and(|c| c.cartridge),
         // One of two: an Xbox or Xbox 360 disc, a PlayStation or PS2 one.
         "xdvdfs" => matches!(origin, "xbox" | "x360"),
         "playstation" => matches!(origin, "ps1" | "ps2"),
@@ -3609,6 +3602,14 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_disc_image_never_fits_a_game_gear_or_master_system_game() {
+        let disc = RomFile { path: PathBuf::from("E:/Harbor.iso"), system: String::new(), title: "Harbor".into(), region: String::new(), size: 1 << 30 };
+        assert!(!fits(&disc, "gg"));
+        assert!(!fits(&disc, "sms"));
+        assert!(fits(&disc, "saturn"));
+    }
+
+    #[test]
     fn a_chd_in_a_saturn_folder_is_a_saturn_disc() {
         // A .chd is compressed, so what's on the disc can't be read: its folder says the console.
         let d = tmp("saturn-chd");
@@ -3625,15 +3626,15 @@ pub(crate) mod tests {
 
     #[test]
     fn every_made_disc_folder_is_read_as_its_console() {
-        for (console, name) in CONSOLE_FOLDERS.iter().filter(|(c, _)| BY_FOLDER.contains(c)) {
+        for (console, name) in console_folders().filter(|(c, _)| BY_FOLDER.contains(c)) {
             let disc = PathBuf::from("/roms").join(name).join("Game.chd");
-            assert_eq!(folder_kind(&disc), *console, "{name}");
+            assert_eq!(folder_kind(&disc), console, "{name}");
         }
     }
 
     #[test]
     fn a_made_cartridge_folder_never_steers_a_disc() {
-        for (_, name) in CONSOLE_FOLDERS.iter().filter(|(c, _)| !BY_FOLDER.contains(c)) {
+        for (_, name) in console_folders().filter(|(c, _)| !BY_FOLDER.contains(c)) {
             let disc = PathBuf::from("/roms").join(name).join("Game.chd");
             assert_eq!(folder_kind(&disc), "", "{name}");
         }
@@ -3642,8 +3643,8 @@ pub(crate) mod tests {
     #[test]
     fn the_made_switch_folders_are_the_ones_extracted_games_sit_under() {
         for console in ["switch", "switch2"] {
-            let (_, name) = CONSOLE_FOLDERS.iter().find(|(c, _)| *c == console).unwrap();
-            assert!(SWITCH_FOLDERS.contains(&(*name, console)), "{name}");
+            let (_, name) = console_folders().find(|(c, _)| *c == console).unwrap();
+            assert!(SWITCH_FOLDERS.contains(&(name, console)), "{name}");
         }
     }
 
@@ -3661,7 +3662,7 @@ pub(crate) mod tests {
     fn makes_a_folder_for_each_console() {
         let d = tmp("console-folders");
         let failed = make_console_folders(&d);
-        let all_there = CONSOLE_FOLDERS.iter().all(|(_, name)| d.join(name).is_dir());
+        let all_there = console_folders().all(|(_, name)| d.join(name).is_dir());
         let _ = fs::remove_dir_all(&d);
         assert!(failed.is_empty());
         assert!(all_there);
