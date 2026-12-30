@@ -12,11 +12,12 @@
 //! - `folder`: games whose mods are plain files (replacement files, texture packs, patches): each
 //!   mod is a folder of its own in the game's mods folder, the one `folders.mods` names.
 
+use crate::install::{self, Room};
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::io::{Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,126 +135,10 @@ pub async fn download(r: reqwest::Response, file: &File, to: &Path, progress: &(
 
 // ---------- unpacking ----------
 
-/// A path inside an archive, made safe: relative, no "..", no drive letters.
-fn safe(p: &Path) -> Option<PathBuf> {
-    let mut out = PathBuf::new();
-    for c in p.components() {
-        match c {
-            Component::Normal(x) => out.push(x),
-            Component::CurDir => {}
-            _ => return None,
-        }
-    }
-    (!out.as_os_str().is_empty()).then_some(out)
-}
-
-/// The most an unpacked mod may take, and the most files: an archive that unpacks to more is
-/// refused rather than filling the disk.
-const UNPACK_MAX: u64 = 16 << 30;
-const UNPACK_FILES: usize = 100_000;
-
-fn too_big() -> Error {
-    Error::Msg("This mod unpacks to more than the launcher will put on your disk.".into())
-}
-
-/// Copy at most `left` bytes; past that, the mod is too big.
-fn copy_capped(r: &mut dyn Read, dest: &Path, left: &mut u64) -> std::io::Result<bool> {
-    let mut f = std::fs::File::create(dest)?;
-    let n = std::io::copy(&mut r.take(*left + 1), &mut f)?;
-    if n > *left {
-        drop(f);
-        let _ = std::fs::remove_file(dest);
-        return Ok(false);
-    }
-    *left -= n;
-    Ok(true)
-}
-
-/// Unpack a zip, 7z or rar (told apart by their first bytes) into `to`.
+/// Unpack a downloaded mod (a zip, 7z or rar) into `to`. One that unpacks to more than a mod ever
+/// needs is refused rather than filling the disk.
 pub fn extract(archive: &Path, to: &Path) -> Result<(), Error> {
-    let mut head = [0u8; 8];
-    std::fs::File::open(archive)?.read_exact(&mut head).map_err(|_| Error::Msg("The download was empty.".into()))?;
-    std::fs::create_dir_all(to)?;
-    let bad = |e: String| Error::Msg(format!("Couldn't unpack it: {e}"));
-    let mut left = UNPACK_MAX;
-    if head.starts_with(b"PK") {
-        let mut z = zip::ZipArchive::new(std::fs::File::open(archive)?).map_err(|e| bad(e.to_string()))?;
-        if z.len() > UNPACK_FILES {
-            return Err(too_big());
-        }
-        for i in 0..z.len() {
-            let mut e = z.by_index(i).map_err(|e| bad(e.to_string()))?;
-            let Some(rel) = e.enclosed_name().and_then(|p| safe(&p)) else { continue };
-            let dest = to.join(rel);
-            if e.is_dir() {
-                std::fs::create_dir_all(&dest)?;
-                continue;
-            }
-            if let Some(p) = dest.parent() {
-                std::fs::create_dir_all(p)?;
-            }
-            if !copy_capped(&mut e, &dest, &mut left)? {
-                return Err(too_big());
-            }
-        }
-        Ok(())
-    } else if head.starts_with(b"7z\xBC\xAF\x27\x1C") {
-        let mut count = 0usize;
-        let mut over = false;
-        let io = |e: std::io::Error| sevenz_rust::Error::other(e.to_string());
-        let r = sevenz_rust::decompress_file_with_extract_fn(archive, to, |entry, reader, _| {
-            // Every entry is read through, even one that's skipped: in a solid archive the next
-            // file's bytes follow on from this one's.
-            let rel = safe(Path::new(entry.name()));
-            count += 1;
-            if over || count > UNPACK_FILES || rel.is_none() || entry.is_directory() {
-                if let Some(rel) = rel.filter(|_| entry.is_directory() && !over) {
-                    std::fs::create_dir_all(to.join(rel)).map_err(io)?;
-                }
-                over |= count > UNPACK_FILES;
-                std::io::copy(reader, &mut std::io::sink()).map_err(io)?;
-                return Ok(true);
-            }
-            let dest = to.join(rel.unwrap_or_default());
-            if let Some(p) = dest.parent() {
-                std::fs::create_dir_all(p).map_err(io)?;
-            }
-            if !copy_capped(reader, &dest, &mut left).map_err(io)? {
-                over = true;
-                std::io::copy(reader, &mut std::io::sink()).map_err(io)?;
-            }
-            Ok(true)
-        });
-        if over {
-            return Err(too_big());
-        }
-        r.map_err(|e| bad(e.to_string()))
-    } else if head.starts_with(b"Rar!\x1A\x07") {
-        let mut a = unrar::Archive::new(archive).open_for_processing().map_err(|e| bad(e.to_string()))?;
-        let mut count = 0usize;
-        while let Some(h) = a.read_header().map_err(|e| bad(e.to_string()))? {
-            let entry = h.entry();
-            count += 1;
-            if count > UNPACK_FILES || entry.unpacked_size > left {
-                return Err(too_big());
-            }
-            let rel = safe(&entry.filename);
-            a = match rel {
-                Some(rel) if !entry.is_directory() => {
-                    left -= entry.unpacked_size;
-                    let dest = to.join(rel);
-                    if let Some(p) = dest.parent() {
-                        std::fs::create_dir_all(p)?;
-                    }
-                    h.extract_to(&dest).map_err(|e| bad(e.to_string()))?
-                }
-                _ => h.skip().map_err(|e| bad(e.to_string()))?,
-            };
-        }
-        Ok(())
-    } else {
-        Err(Error::Msg("That download isn't a zip, 7z or rar.".into()))
-    }
+    install::extract(archive, to, &mut Room::for_a_mod())
 }
 
 /// The files under a folder. Links are left alone, so a link back up can't loop.

@@ -2787,7 +2787,7 @@ async fn fs_extract(path: String) -> Res<String> {
         }
     }
     let d2 = dest.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || gamebanana::extract(&file, &d2)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    let r = tauri::async_runtime::spawn_blocking(move || install::extract(&file, &d2, &mut install::Room::endless())).await.map_err(|e| Error::Msg(e.to_string()))?;
     if let Err(e) = r {
         let _ = std::fs::remove_dir_all(&dest);
         return Err(e);
@@ -8778,7 +8778,7 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
         return Ok(found);
     }
     let staging = st.dir.join("cache").join("unpack-copy");
-    install::unpack(file, &target, &staging).map_err(|e| format!("Couldn't unpack it: {e}"))?;
+    install::unpack(file, &target, &staging).map_err(|e| e.to_string())?;
     copy_in(need, i, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
 }
 
