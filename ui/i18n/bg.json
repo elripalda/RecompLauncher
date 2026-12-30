@@ -3911,6 +3911,7 @@
  "{name} is in your Library. Press Play.": "{name} е в библиотеката ти. Натисни „Играй“.",
  "{name} is in your Start menu.": "{name} е в менюто „Старт“.",
  "{name} is in your Steam library.": "{name} е в библиотеката ти в Steam.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} е в библиотеката ти в Steam, при игрите извън Steam. Картинките му ще се покажат при следващото стартиране на Steam.",
  "{name} is in your app menu.": "{name} е в менюто с приложенията ти.",
  "{name} is installed and on.": "{name} е инсталирана и включена.",
  "{name} is installed.": "Инсталирането на {name} завърши.",

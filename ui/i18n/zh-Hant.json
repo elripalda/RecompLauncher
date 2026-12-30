@@ -1735,6 +1735,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} 已在你的收藏庫中。隨時都可以安裝。",
  "{name} is in your Start menu.": "{name} 已新增至您的「開始」功能表。",
  "{name} is in your Steam library.": "{name} 已加入您的 Steam 收藏庫。",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} 已加入您的 Steam 收藏庫中的「非 Steam」分類。圖片會在下次啟動 Steam 時顯示。",
  "{name} is in your app menu.": "{name} 已新增至您的應用程式選單。",
  "{name} is installed and on.": "{name} 已安裝並開啟。",
  "{name} is installed. Set it up from its page.": "{name} 已安裝。請在它的頁面上完成設定。",

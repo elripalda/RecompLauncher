@@ -1735,6 +1735,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} をライブラリに追加しました。好きなときにインストールできます。",
  "{name} is in your Start menu.": "{name} をスタート メニューに追加しました。",
  "{name} is in your Steam library.": "{name} を Steam ライブラリに追加しました。",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} を Steam ライブラリの「非Steam」に追加しました。画像は次に Steam を起動したときに表示されます。",
  "{name} is in your app menu.": "{name} をアプリメニューに追加しました。",
  "{name} is installed and on.": "{name} をインストールしてオンにしました。",
  "{name} is installed. Set it up from its page.": "{name} をインストールしました。ゲームページからセットアップしてください。",

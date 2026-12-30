@@ -1735,6 +1735,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} đã có trong Thư viện. Cài đặt bất cứ lúc nào bạn muốn.",
  "{name} is in your Start menu.": "{name} đã có trong menu Bắt đầu.",
  "{name} is in your Steam library.": "{name} đã có trong thư viện Steam của bạn.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} đã có trong thư viện Steam của bạn, ở mục Ngoài Steam. Hình ảnh sẽ hiện vào lần tới Steam khởi động.",
  "{name} is in your app menu.": "{name} đã có trong menu ứng dụng.",
  "{name} is installed and on.": "Đã cài đặt và bật {name}.",
  "{name} is installed. Set it up from its page.": "Đã cài {name}. Hãy thiết lập từ trang của trò chơi.",

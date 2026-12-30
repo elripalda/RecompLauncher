@@ -653,6 +653,79 @@ pub fn want_for(data: &Path, id: &str, name: &str) -> Want {
     Want { id: id.to_string(), name: name.to_string(), exe: start.exe.to_string_lossy().to_string(), launch: start.launch }
 }
 
+/// How long an open Steam gets to add a game. It takes a second or two.
+const OPEN_STEAM_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// One game's entries in the lists of all accounts, with the config folder each is in. An account
+/// whose list can't be read has none.
+fn entries_of(steam: &Path, data: &Path, id: &str) -> Vec<(PathBuf, Owned)> {
+    let mut out = vec![];
+    for user in shortcuts::steam_users(steam) {
+        let cfg = user.join("config");
+        let Some(list) = shortcuts::steam_file(&cfg.join("shortcuts.vdf")).ok().and_then(|b| entries(b.as_deref())) else { continue };
+        out.extend(owned(&list, &|exe| shortcuts::script_game(data, exe)).into_iter().filter(|o| o.id == id).map(|o| (cfg.clone(), o)));
+    }
+    out
+}
+
+/// What Add to Steam does while Steam is open, and what add_while_open says it did.
+#[derive(Debug, PartialEq)]
+pub enum WhileOpen {
+    /// Steam doesn't have the game: it can add it itself.
+    Add,
+    /// It's there as it should be: only its pictures are written again.
+    There,
+    /// Only a closed Steam will do.
+    Close,
+}
+
+fn while_open(there: &[(PathBuf, Owned)], want: &Want) -> WhileOpen {
+    // Steam writes launch options its own way, and the launcher couldn't tell the entry is its own then.
+    // The launch script (Linux, from the AppImage) has none.
+    if !want.launch.is_empty() {
+        return WhileOpen::Close;
+    }
+    if there.is_empty() {
+        return WhileOpen::Add;
+    }
+    // An older entry has to go, and an open Steam only adds: the game would be there twice.
+    let right = |o: &Owned| o.exe == want.exe && o.launch == want.launch && o.name == want.name;
+    if there.iter().all(|(_, o)| right(o)) { WhileOpen::There } else { WhileOpen::Close }
+}
+
+/// Add to Steam with Steam open, without closing it (so in Gaming Mode too): Steam adds the game to
+/// the account that's signed in. It goes in the RecompLauncher collection at the next sync, as Steam
+/// reads its collections (and new pictures) only when it starts. Close: nothing was done, it takes a
+/// closed Steam (add_game).
+/// `_busy` as in add_game.
+pub async fn add_while_open(_busy: &Busy, steam: &Path, data: &Path, want: &Want, art: &[(&'static str, Vec<u8>, &'static str)], icon: &str) -> Result<WhileOpen, Error> {
+    let how = while_open(&entries_of(steam, data, &want.id), want);
+    match how {
+        WhileOpen::Close => return Ok(how),
+        WhileOpen::There => {}
+        WhileOpen::Add => {
+            if !shortcuts::add_to_open_steam(steam, &want.name, Path::new(&want.exe), icon)? {
+                return Ok(WhileOpen::Close);
+            }
+        }
+    }
+    let asked = std::time::Instant::now();
+    loop {
+        // Steam picks the app id itself, and the pictures are named after it: the entry it wrote has it.
+        let there = entries_of(steam, data, &want.id);
+        if !there.is_empty() {
+            for (cfg, o) in &there {
+                shortcuts::save_art(cfg, o.app_id, art)?;
+            }
+            return Ok(how);
+        }
+        if asked.elapsed() > OPEN_STEAM_WAIT {
+            return Ok(WhileOpen::Close);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+}
+
 /// Add to Steam (Steam already closed): written through the sync's own steps, so the game lands in
 /// the RecompLauncher collection, turning Keep Steam in Sync on later finds it already there (no
 /// second entry), and the sync takes it out again once it's uninstalled. The accounts written for.
@@ -870,6 +943,51 @@ mod tests {
         let p = plan_one(&owned_in(&bytes), &want("banjo", "Banjo-Kazooie"));
         assert_eq!(p.add[0].name, "Banjo-Kazooie");
         assert_eq!(p.remove.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), vec!["Banjo"]);
+    }
+
+    /// A Steam folder with one account, and the launcher's data folder with a launch script for "banjo".
+    fn open_steam(name: &str) -> (PathBuf, PathBuf, Want) {
+        let d = steam_account(name);
+        fs::create_dir_all(d.join("steam/userdata/11/config")).unwrap();
+        let exe = shortcuts::write_steam_script(&d, "Banjo", "banjo", Path::new("/opt/RecompLauncher.AppImage")).unwrap();
+        let want = Want { id: "banjo".into(), name: "Banjo".into(), exe: exe.to_string_lossy().to_string(), launch: String::new() };
+        (d.join("steam"), d, want)
+    }
+
+    /// The list as Steam itself writes it: an app id of its own choice, and no tag.
+    fn steam_writes(steam: &Path, want: &Want, app_id: u32) {
+        let entry = Node::Map(vec![("appid".into(), Node::Int(app_id as i32)), ("AppName".into(), Node::Str(want.name.clone())), ("Exe".into(), Node::Str(format!("\"{}\"", want.exe))), ("LaunchOptions".into(), Node::Str(String::new()))]);
+        fs::write(steam.join("userdata/11/config/shortcuts.vdf"), shortcuts::write_vdf(&[("shortcuts".to_string(), Node::Map(vec![("0".to_string(), entry)]))])).unwrap();
+    }
+
+    #[test]
+    fn an_open_steam_adds_only_a_game_it_does_not_have() {
+        let (steam, data, want) = open_steam("while-open");
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::Add);
+        steam_writes(&steam, &want, 3877313523);
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &want), WhileOpen::There);
+        // Renamed since: the old entry has to go first.
+        let renamed = Want { name: "Banjo-Kazooie".into(), ..want.clone() };
+        assert_eq!(while_open(&entries_of(&steam, &data, "banjo"), &renamed), WhileOpen::Close);
+        // Not through a launch script.
+        assert_eq!(while_open(&[], &Want { launch: "--play banjo".into(), ..want }), WhileOpen::Close);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_game_steam_added_gets_its_pictures_under_the_id_steam_gave_it() {
+        let (steam, data, want) = open_steam("steams-id");
+        steam_writes(&steam, &want, 3877313523);
+        assert_ne!(want.app_id(), 3877313523);
+        let busy = Busy(());
+        let art = [("p", vec![1u8, 2], "png")];
+        assert_eq!(tauri::async_runtime::block_on(add_while_open(&busy, &steam, &data, &want, &art, "")).unwrap(), WhileOpen::There);
+        assert_eq!(fs::read(steam.join("userdata/11/config/grid/3877313523p.png")).unwrap(), [1, 2]);
+        // The sync takes it for its own: no second entry, and it leaves when the game does.
+        let user = steam.join("userdata/11");
+        assert!(account(&user, &data, std::slice::from_ref(&want), &BTreeSet::new()).unwrap().plan.is_empty());
+        assert_eq!(account(&user, &data, &[], &BTreeSet::new()).unwrap().plan.remove[0].app_id, 3877313523);
+        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]

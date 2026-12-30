@@ -1735,6 +1735,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} อยู่ในคลังของคุณแล้ว ติดตั้งเมื่อไหร่ก็ได้",
  "{name} is in your Start menu.": "{name} อยู่ในเมนูเริ่มของคุณแล้ว",
  "{name} is in your Steam library.": "{name} อยู่ในคลัง Steam ของคุณแล้ว",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} อยู่ในคลัง Steam ของคุณแล้ว ในหมวดเกมนอก Steam รูปภาพจะแสดงเมื่อ Steam เริ่มทำงานครั้งถัดไป",
  "{name} is in your app menu.": "{name} อยู่ในเมนูแอปของคุณแล้ว",
  "{name} is installed and on.": "ติดตั้งและเปิด {name} แล้ว",
  "{name} is installed. Set it up from its page.": "ติดตั้ง {name} แล้ว ตั้งค่าได้จากหน้าของเกม",

@@ -1735,6 +1735,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name}: в вашей библиотеке. Установите, когда захотите.",
  "{name} is in your Start menu.": "{name} теперь в вашем меню «Пуск».",
  "{name} is in your Steam library.": "{name} теперь в вашей библиотеке Steam.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} теперь в вашей библиотеке Steam, среди сторонних игр. Изображения появятся при следующем запуске Steam.",
  "{name} is in your app menu.": "{name} теперь в вашем меню приложений.",
  "{name} is installed and on.": "Плагин {name} установлен и включён.",
  "{name} is installed. Set it up from its page.": "{name}: установлено. Настройте игру на её странице.",

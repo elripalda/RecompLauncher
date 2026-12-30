@@ -1735,6 +1735,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} ist in deiner Bibliothek. Installier es, wann immer du willst.",
  "{name} is in your Start menu.": "{name} ist in deinem Startmenü.",
  "{name} is in your Steam library.": "{name} ist in deiner Steam-Bibliothek.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name} ist in deiner Steam-Bibliothek, unter Steam-fremd. Die Bilder erscheinen beim nächsten Start von Steam.",
  "{name} is in your app menu.": "{name} ist in deinem App-Menü.",
  "{name} is installed and on.": "{name} ist installiert und eingeschaltet.",
  "{name} is installed. Set it up from its page.": "{name} ist installiert. Richte es auf seiner Seite ein.",

@@ -1735,6 +1735,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name} في مكتبتك. ثبّتها متى شئت.",
  "{name} is in your Start menu.": "أصبحت {name} في قائمة ابدأ.",
  "{name} is in your Steam library.": "أصبحت {name} في مكتبة Steam.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "أصبحت {name} في مكتبة Steam، ضمن الألعاب من خارج Steam. ستظهر صورها عند تشغيل Steam في المرة القادمة.",
  "{name} is in your app menu.": "أصبحت {name} في قائمة التطبيقات.",
  "{name} is installed and on.": "تم تثبيت {name} وتفعيلها.",
  "{name} is installed. Set it up from its page.": "تم تثبيت {name}. أعدها من صفحتها.",

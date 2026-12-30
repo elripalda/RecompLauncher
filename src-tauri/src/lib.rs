@@ -3806,9 +3806,10 @@ async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
     Ok(steam_sync::refresh_art(&st).await)
 }
 
-/// Add the game to Steam. If Steam is open and `restart` is false, nothing changes and the answer
-/// is "steam_running", so the window can ask first; with `restart`, Steam is closed, the game
-/// added, and Steam started again.
+/// Add the game to Steam. An open Steam adds it itself where it can (steam_sync::add_while_open),
+/// and the answer is "added_open": its pictures wait for Steam's next start.
+/// Where it can't and `restart` is false, nothing changes and the answer is "steam_running", so the
+/// window can ask first; with `restart`, Steam is closed, the game added, and Steam started again.
 #[tauri::command]
 async fn add_to_steam(st: State<'_, App>, id: String, restart: bool) -> Res<String> {
     let steam = shortcuts::steam_dir().ok_or_else(|| Error::Msg("Steam isn't installed on this PC.".into()))?;
@@ -3820,6 +3821,20 @@ async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<S
     // Its turn before looking whether Steam is open, as for the launcher itself (launcher_in_steam).
     let busy = steam_sync::Busy::wait().await?;
     let was_running = shortcuts::steam_running();
+    let name = shown_name(st, id, &g).await;
+    let want = steam_sync::want_for(&st.dir, id, &name);
+    let (art, icon) = steam_art(st, id, &g).await;
+    if was_running {
+        match steam_sync::add_while_open(&busy, steam, &st.dir, &want, &art, &icon).await {
+            Ok(steam_sync::WhileOpen::Add) => {
+                trail::note(format!("Add to Steam ({id}): added by Steam itself"));
+                return Ok("added_open".into());
+            }
+            Ok(steam_sync::WhileOpen::There) => return Ok("added:1".into()),
+            Ok(steam_sync::WhileOpen::Close) => {}
+            Err(e) => trail::note(format!("Add to Steam ({id}), with Steam open: {e}")),
+        }
+    }
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
             return Err(Error::Msg(why.into()));
@@ -3828,7 +3843,6 @@ async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<S
     if was_running && !restart {
         return Ok("steam_running".into());
     }
-    let (art, icon) = steam_art(st, id, &g).await;
     if was_running {
         if let Some(why) = shortcuts::cant_restart_steam() {
             return Err(Error::Msg(why.into()));
@@ -3836,8 +3850,6 @@ async fn game_in_steam(st: &App, steam: &Path, id: &str, restart: bool) -> Res<S
         trail::note(format!("Add to Steam ({id}): closing Steam"));
         shortcuts::close_steam(steam).await.inspect_err(|e| trail::note(format!("Add to Steam: {e}")))?;
     }
-    let name = shown_name(st, id, &g).await;
-    let want = steam_sync::want_for(&st.dir, id, &name);
     let n = steam_sync::add_game(&busy, steam, &st.dir, &want, art, icon).inspect_err(|e| trail::note(format!("Add to Steam ({id}): {e}")))?;
     trail::note(format!("Add to Steam ({id}): written for {n} account(s) in {}{}", dirs::home_dir().and_then(|h| steam.strip_prefix(h).ok().map(|r| format!("~/{}", r.display()))).unwrap_or_else(|| steam.display().to_string()), if was_running { "" } else { " (Steam was closed)" }));
     if was_running {

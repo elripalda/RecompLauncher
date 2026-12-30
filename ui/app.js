@@ -10442,7 +10442,9 @@ async function addToSteam(id, restart) {
       return;
     }
     S.steamSyncState = undefined;
-    toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
+    // An open Steam added it itself: it only looks for pictures when it starts.
+    if (r === 'added_open') toast(tf('{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.', { name: S.library[id].name }));
+    else toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
   } catch (e) { fail(e); }
 }
 
