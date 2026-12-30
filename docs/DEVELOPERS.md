@@ -1636,10 +1636,21 @@ picked as in [`start`](#start): the first one made for the player's system.
   copy, see `keeps_copy` below.
 - **Every new release builds again.** When a player installs a new release of your game (or goes
   back to an older one), the step runs again before it plays: you have nothing to bump. The game's
-  page keeps its Play button, with "Needs a new build after the update" under it, and the next Play
-  opens a small Finish the Update window: Build Now builds it again (from what the step kept, with
-  `keeps_copy`, or from the player's files), asks about any option the update added, and starts the
-  game when it's done. Players can turn on Build Again After Updates in the game's Manage tab to
+  page keeps its Play button. The next Play says "Starting…" and runs your step (from what the step
+  kept, with `keeps_copy`, or from the player's files) without asking anything. When there's
+  nothing to build and your step says so within a few seconds, the game starts and the player saw no
+  window. When it's a real build, a window with its progress opens by itself, with Cancel and
+  Minimize, and the game starts when it's done.
+  An option the update added (`prepare.options`) is asked about first, and a step that fails opens
+  the window with your reason.
+  How the launcher tells a check from a build: a check stays on one number, like
+  `progress 0.01 Checking your copy`, and then says `progress 1 Already built`. Once your step has
+  printed two different numbers between 0 and 1, it counts as building, and the window opens. So
+  don't move the number while you only check, and move it as soon as you build. The window never
+  opens in the first second, so a build that's done by then shows none. It always opens after 5
+  seconds, also for a check that takes that long. It opens after the first second too when the
+  launcher reads the player's whole copy first, or when another game's build has to finish.
+  Players can turn on Build Again After Updates in the game's Manage tab to
   have it built in the background right after the update downloads. Build All Games Again After
   Updates in Settings does that for every game Easy Setup sets up, except the ones turned off in
   their Manage tab. With Update All Games Automatically on too, a big build can start by itself while
@@ -1667,7 +1678,9 @@ picked as in [`start`](#start): the first one made for the player's system.
   (its `folders.game`: of a list, the first entry whose `if` exists) and can run again from there without it, like an update that rebuilds
   from what the first build unpacked. Then a player who deleted their copy to save space isn't
   asked for it again: when a new release is installed, or a file of `done` is missing, Play builds
-  the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked. The
+  the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked.
+  Free Up Space on the game's page offers to delete only the copies of the game the player picked (roles `game`,
+  `disc`, `update` and `dlc`): a `key` or `other` file stays picked, and your step still gets it. The
   launcher leaves out every argument (and `prepare.env` value) with `{input:game}` in it, so write the copy as one argument
   (`--game={input:game}`, not `"--game", "{input:game}"`); option args (`--fetch-ngx-sdk`) are still added. List
   `done` too, so the launcher can tell when the build is finished. When your build folder is gone,

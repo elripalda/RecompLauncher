@@ -24,6 +24,7 @@ pub mod clock;
 #[cfg(desktop)]
 mod closing;
 pub mod cloud;
+pub mod consoles;
 mod crypto_start;
 pub mod devtools;
 pub mod display;
@@ -75,6 +76,7 @@ mod repick;
 pub mod ghinfo;
 pub mod ping;
 pub mod plugin_games;
+pub mod plugin_info;
 pub mod plugins;
 pub mod push;
 pub mod prof;
@@ -491,14 +493,9 @@ pub(crate) fn beside_backups(g: &Installed) -> PathBuf {
     g.path.parent().unwrap_or(Path::new(".")).join(".backups").join(g.path.file_name().unwrap_or_default())
 }
 
-/// Every save place of an installed game: its own, and those of each of its games that keep their
-/// own saves (one recomp with several games in it).
+/// Every save place of an installed game, with those of its games (see cloud::save_ids).
 fn all_save_spots(st: &App, g: &Installed) -> Vec<saves::Spot> {
-    let mut spots = cloud::spots_of(st, &g.id, g);
-    for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
-        spots.extend(cloud::spots_of(st, &games::full(&g.id, &game.id), g));
-    }
-    spots
+    cloud::save_ids(st, g).iter().flat_map(|id| cloud::spots_of(st, id, g)).collect()
 }
 
 // ---------- installing ----------
@@ -1036,7 +1033,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
         let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(&st.dir, p));
-        let made = tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await;
+        let made = tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await;
         if let Ok(Err(e)) = made {
             trail::note(format!("Install {id}: no backup of its saves before the update ({e})"));
         }
@@ -1267,11 +1264,8 @@ fn os_for(st: &App, entry: &Value, id: &str) -> &'static str {
     // the versions list, whatever the list says the recomp is for (it may not know about the
     // Linux build yet).
     if let Some(g) = l.installed.get(id) {
-        if g.proton {
-            return "windows";
-        }
-        if looks_linux(&g.asset) {
-            return "linux";
+        if g.proton || is_linux_build(g) {
+            return build_os(g);
         }
     }
     first_build_os(here, l.settings.proton, entry)
@@ -1300,10 +1294,10 @@ fn is_windows_build(g: &Installed) -> bool {
     crate::boot::windows_build(g.proton)
 }
 
-/// A release file that says it's for Linux (its name, or an AppImage).
-fn looks_linux(asset: &str) -> bool {
-    let n = asset.to_lowercase();
-    !n.is_empty() && (n.contains("linux") || n.ends_with(".appimage") || n.ends_with(".flatpak"))
+/// Whether an installed game is a Linux build: the program it starts isn't a Windows one, or its
+/// release file says so. A game brought in from a folder has no release file, only its program.
+fn is_linux_build(g: &Installed) -> bool {
+    g.exe.as_deref().is_some_and(|e| !proton::is_windows_program(e)) || assets::says_os(&g.asset, "linux")
 }
 
 /// A folder in `dir` (or `dir` itself), up to `depth` levels down, that has every one of `want`
@@ -2035,9 +2029,9 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         let in_lib = g.path.parent().map(|p| libs.iter().any(|l| library::same_path(l, p))).unwrap_or(false);
         let made_here = !g.asset.is_empty() && g.path.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case(&library::folder_name(&id))).unwrap_or(false);
         let ok = (in_lib || made_here) && !library::shared_folder(&g.path, &libs) && g.path.is_dir();
-        // The player's own files (their copy of the game, its update) kept inside the game's
-        // folder are theirs: moved out to "Game Copies" beside it first, and if one can't be, the
-        // folder stays. Only files: a folder there is the launcher's unpack of their disc.
+        // The player's own files and folders (their copy of the game, its update) kept inside the
+        // game's folder are theirs: moved out to "Game Copies" beside it first, and if one can't
+        // be, the folder stays. What the launcher unpacked from their disc goes with the game.
         let mut keep_failed = false;
         // Its saves inside the folder ({data}/saves, say): a copy beside the library first, which
         // uninstalling leaves and the Saves tab puts back after a reinstall. Asked for unless the
@@ -2053,8 +2047,9 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
             }
         }
         if ok && !keep_failed {
-            for c in g.setup_inputs.values() {
-                if !(library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+            let prof = profile_of(st, &id, &g);
+            for (input, c) in &g.setup_inputs {
+                if !players_own_inside(prof.as_ref(), &g, input, c) {
                     continue;
                 }
                 match save_copy_out(&g.path, &id, c) {
@@ -2090,7 +2085,7 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
 /// deleting it can't count as having kept them. The ones that are known are copied all the same.
 fn keep_saves_inside(st: &App, g: &Installed) -> Result<usize, Error> {
     let places = save_places(st, g);
-    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own)?;
+    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own, true)?;
     if !places.all_known() {
         return Err(Error::Msg("nobody has said where all of it saves".into()));
     }
@@ -2137,41 +2132,55 @@ fn uninstall_keeps_saves(st: State<'_, App>, id: String) -> Res<bool> {
     Ok(save_places(&st, &g).any_known())
 }
 
-/// `keep_saves_inside` once the save places are known: each game with saves of its own first, then
-/// the recomp's own places. A recomp that lists its saves and lets each game list its own too
+/// A copy of the saves in the game's folder now (none where the newest copy already holds them):
+/// each game with saves of its own first, then the recomp's own places. A recomp that lists its saves and lets each game list its own too
 /// usually names the same files twice (the recomp's list is what its developer tab asks for), so
 /// the recomp's copy is made only when it holds a file in the folder that no game's copy has.
 /// Then it's made whole: a restore clears what the copy doesn't have from its folders, so a copy
 /// of just the files left over would take the games' saves away when it's put back.
-fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)]) -> Result<usize, Error> {
+/// `folder_goes`: the game's folder is deleted next, so no copy goes into it.
+fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)], folder_goes: bool) -> Result<usize, Error> {
     let mut kept = 0;
     let mut covered: HashSet<PathBuf> = HashSet::new();
     for (id, spots) in own {
-        let files = saves::files_inside(spots, g);
+        let (now, files) = saves_inside_now(spots, g)?;
         if files.is_empty() {
             continue;
         }
-        keep_save_copy(app_dir, id, spots, g)?;
+        keep_save_copy(app_dir, id, spots, g, &now, folder_goes)?;
         covered.extend(files.iter().map(|f| same_file(&g.path.join(f))));
         kept += 1;
     }
-    let files = saves::files_inside(recomp, g);
+    let (now, files) = saves_inside_now(recomp, g)?;
     let left_over = files.iter().any(|f| !covered.contains(&same_file(&g.path.join(f))));
     if !left_over {
         return Ok(kept);
     }
-    keep_save_copy(app_dir, &g.id, recomp, g)?;
+    keep_save_copy(app_dir, &g.id, recomp, g, &now, folder_goes)?;
     Ok(kept + 1)
 }
 
-/// One save copy made before the game's folder goes, never inside that folder.
-fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed) -> Result<(), Error> {
+/// The saves as they are now, and which of them are in the game's folder. An error when a place in
+/// the folder was too big to look through: its saves would be deleted without a copy.
+fn saves_inside_now(spots: &[saves::Spot], g: &Installed) -> Result<(saves::Current, Vec<PathBuf>), Error> {
+    let now = saves::current(spots, g);
+    let (files, not_seen) = saves::inside(&now.0, &now.3, spots, g);
+    not_seen.map_or(Ok((now, files)), Err)
+}
+
+/// One save copy made before the saves are deleted or written over. A save that can't be read would
+/// be missing from it, so then there is none.
+fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed, now: &saves::Current, folder_goes: bool) -> Result<(), Error> {
     let copies = saves::dir_of(app_dir, id, g);
-    if library::inside(&copies, &g.path) {
+    if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
     }
+    let (found, read, ..) = now;
+    if read.len() < found.len() {
+        return Err(Error::Msg("Some save files couldn't be read.".into()));
+    }
     // None: nothing changed since the newest copy, which already holds them.
-    saves::backup(app_dir, id, spots, g)?;
+    saves::backup_current(app_dir, id, spots, g, now, &[])?;
     Ok(())
 }
 
@@ -2179,6 +2188,20 @@ fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed
 /// {data}/saves on a game whose data is its folder, other letter case on Windows) match.
 fn same_file(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// A file or folder the player picked that's really inside the game's folder, so it would go with
+/// it. Not a link, or something behind one: only the link goes. Nor what the launcher unpacked.
+fn players_own_inside(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
+    let there = (pick.is_file() || pick.is_dir()) && !pick.is_symlink();
+    there && library::inside(&same_file(pick), &same_file(&g.path)) && !unpacked_by_launcher(p, g, input, pick)
+}
+
+/// A folder the launcher unpacked a disc image to (unpack_picked). Without the game's profile it
+/// can't be told from one of the player's, so it isn't taken for the launcher's.
+fn unpacked_by_launcher(p: Option<&profile::Profile>, g: &Installed, input: &str, pick: &Path) -> bool {
+    let unpacks = p.and_then(|p| p.inputs.iter().find(|i| i.id == input && !i.extract.is_empty()));
+    pick.is_dir() && g.unpacked_from.contains_key(input) && unpacks.is_some_and(|i| same_file(pick) == same_file(&unpack_folder(i, &g.path)))
 }
 
 /// Move the player's copy out of a game folder that's about to go, to "Game Copies/<id>" beside
@@ -2302,19 +2325,10 @@ async fn game_sizes(st: State<'_, App>) -> Res<serde_json::Value> {
     let games: Vec<(String, PathBuf)> = st.lib.lock().unwrap().installed.iter().map(|(id, g)| (id.clone(), g.path.clone())).collect();
     let out = tokio::task::spawn_blocking(move || {
         let mut sizes = serde_json::Map::new();
-        let mut drives: Vec<(String, u64)> = Vec::new();
-        for (id, p) in games {
-            if !p.is_dir() {
-                continue;
-            }
-            sizes.insert(id, json!(manage::game_size(&p)));
-            let root = p.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
-            if !drives.iter().any(|(r, _)| *r == root) {
-                if let Some(f) = manage::free_space(&p) {
-                    drives.push((root, f));
-                }
-            }
+        for (id, p) in games.iter().filter(|(_, p)| p.is_dir()) {
+            sizes.insert(id.clone(), json!(manage::game_size(p)));
         }
+        let drives = manage::drives_of(games.iter().map(|(_, p)| p.as_path()));
         json!({ "sizes": sizes, "drives": drives.into_iter().map(|(r, f)| json!({ "drive": r, "free": f })).collect::<Vec<_>>() })
     })
     .await
@@ -2468,11 +2482,20 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
         return Err(Error::Msg(cloud::SAVES_UNKNOWN.into()));
     }
     let bdir = backups_dir(&st.dir, &g);
-    tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await.map_err(|e| Error::Msg(e.to_string()))?
+    tokio::task::spawn_blocking(move || backup_in_folder(&g, &spots, &bdir)).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// The backup before an update, of the saves in the game's folder. An error also when a place there
+/// was too big to look through: the saves that were found are backed up all the same.
+fn backup_in_folder(g: &Installed, spots: &[saves::Spot], backups: &Path) -> Res<Option<manage::Backup>> {
+    let (files, not_seen) = saves::files_inside(spots, g);
+    let made = manage::backup(&g.path, &files, backups, 5)?;
+    not_seen.map_or(Ok(made), Err)
 }
 
 #[tauri::command]
-async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usize> {
+async fn restore_backup(app: AppHandle, id: String, name: String) -> Res<usize> {
+    let st = app.state::<App>();
     if st.running.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg("Close the game first.".into()));
     }
@@ -2481,8 +2504,28 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
         return Err(Error::Msg("That isn't one of its backups.".into()));
     }
     let file = backups_dir(&st.dir, &g).join(&name);
+    let _busy = cloud::busy().await?;
+    // Asked again: that can wait a while, and the game may have been started since.
+    let _reserved = cloud::reserve_sync(&st, &id)?;
     let _doing = unfinished::doing(unfinished::Kind::Save, &id);
-    tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let st = app.state::<App>();
+        restore_over_kept_saves(&st.dir, &g, &save_places(&st, &g), &file)
+    }).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// Puts a backup from before an update back. The saves there now are kept as copies first, which
+/// the Saves tab lists, so this can be undone. Nothing is written over a save that has no copy.
+fn restore_over_kept_saves(app_dir: &Path, g: &Installed, places: &SavePlaces, backup: &Path) -> Res<usize> {
+    let not_kept = |why: String| Error::Msg(format!("{}\n{why}", saves::CURRENT_NOT_KEPT));
+    keep_saves_of(app_dir, g, &places.recomp, &places.own, false).map_err(|why| not_kept(why.to_string()))?;
+    let every_place = places.own.iter().map(|(_, spots)| spots).chain([&places.recomp]);
+    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g).0).map(|f| same_file(&g.path.join(f))).collect();
+    if let Some(file) = manage::lost_by_restore(backup, &g.path, |f| kept.contains(&same_file(f)))? {
+        return Err(not_kept(file.display().to_string()));
+    }
+    manage::restore(backup, &g.path)
 }
 
 /// What a Text Size of 100% zooms the window to on a computer: a little under the web engine's own
@@ -5759,6 +5802,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     // An edition set up: the player plays it from now on, so its game's other editions give up
     // their setup (edition_pick only kept the pick, so a switch looked at and left costs nothing).
     let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
+    let whole = job.sub.and_then(|_| profile_of(&st, job.rid, g));
     let mut l = st.lib.lock().unwrap();
     let x = l.installed.get_mut(job.rid).ok_or("The game was removed during setup.")?;
     // Checked before anything is written: a run that lost its release leaves the new one's record
@@ -5774,7 +5818,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
             own.build_cut = false;
             if games::is_edition(&all, s) {
                 x.editions.insert(games::lead(all.iter().find(|e| e.id == s).unwrap()).to_string(), s.to_string());
-                for to in drop_editions(x, &all, s) {
+                for to in drop_editions(x, whole.as_ref(), &all, s) {
                     trail::note(format!("Edition of {}: kept the player's file in {}", job.rid, to.display()));
                 }
             }
@@ -8014,7 +8058,7 @@ fn edition_pick(st: State<'_, App>, id: String) -> Res<()> {
 /// copy, which nothing would know of any more (uninstall finds them through the links), so it's
 /// moved out to Game Copies first, as uninstall does; if it can't be, its link stays. Gives where
 /// each one went.
-fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
+fn drop_editions(g: &mut Installed, p: Option<&profile::Profile>, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
     let mut moved = vec![];
     let Some(game) = all.iter().find(|x| x.id == keep) else { return moved };
     for other in games::group(all, games::lead(game)).into_iter().filter(|x| x.id != keep) {
@@ -8024,7 +8068,12 @@ fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<Path
         }
         // Only the files no other game asks for: a shared one (an update both read) stays.
         for input in other.inputs.iter().filter(|i| !all.iter().any(|x| x.id != other.id && x.inputs.contains(i))) {
-            if let Some(c) = g.setup_inputs.get(input).filter(|c| library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+            // A folder with another pick in it stays, link and all: moving it would lose that one.
+            let holds_another = |c: &PathBuf| g.setup_inputs.iter().any(|(k, v)| k != input && library::inside(v, c));
+            if g.setup_inputs.get(input).is_some_and(holds_another) {
+                continue;
+            }
+            if let Some(c) = g.setup_inputs.get(input).filter(|c| players_own_inside(p, g, input, c)) {
                 match save_copy_out(&g.path, &g.id, c) {
                     Some(to) => moved.push(to),
                     None => continue,
@@ -8293,10 +8342,10 @@ struct Setup {
 struct SpareCopy {
     /// The first of them, for the card.
     path: PathBuf,
-    /// The rest: every file goes or none does, since a rebuild without one of them can't work.
+    /// The rest: every copy goes or none does, since a rebuild without one of them can't work.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     more: Vec<PathBuf>,
-    /// Their size in bytes (folders aren't added up just to show the card).
+    /// Their size in bytes, 0 when one is a folder (not added up just to show the card).
     size: u64,
     /// "built": the game was built from them, starts without them, and its setup step keeps what
     /// it needs to build again (prepare.keeps_copy). "unpacked": the launcher unpacked the disc
@@ -8304,11 +8353,19 @@ struct SpareCopy {
     why: &'static str,
 }
 
-/// Free Up Space: the player's files, when a new release can build the game again without them.
+/// Whether `x` goes when `copy` does: the same path, or one inside it. A path that steps back up
+/// (..) can't be told by its names, so it counts: a wrong no would send a file to the trash.
+fn may_hold(copy: &Path, x: &Path) -> bool {
+    let steps_up = |p: &Path| p.components().any(|c| c == std::path::Component::ParentDir);
+    library::same_path(copy, x) || library::inside(x, copy) || steps_up(copy) || steps_up(x)
+}
+
+/// Free Up Space: the player's copies of the game (Input::is_game_copy), when a new release can
+/// build it again without them. What else they picked, like a key or a program, stays picked.
 /// Every release builds again, so only a game whose setup step keeps what it needs
 /// (prepare.keeps_copy), set up on the release installed and not reading the files when it
 /// starts, or a disc image the launcher unpacked into the game's folder, offers it. Never a file
-/// another game, or the game's own folder, uses.
+/// another game, the game's own folder or a pick that stays uses.
 fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Option<SpareCopy> {
     if g.local || p.start.is_none() {
         return None;
@@ -8317,7 +8374,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     let built = keeps && g.set_up == g.tag && p.build_done(&g.path) == Some(true);
     let (files, why): (Vec<PathBuf>, &'static str) = if built {
         let mut picked = vec![];
-        for i in p.inputs.iter().filter(|i| i.picked()) {
+        for i in p.inputs.iter().filter(|i| i.is_game_copy()) {
             let Some(path) = inputs::picked(g, &i.id) else { continue };
             // One the game reads when it starts can't go, and the rest are kept with it.
             if setup_state::start_needs(p, &i.id) {
@@ -8331,7 +8388,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
         let unpacked = |id: &str| {
             let folder = inputs::picked(g, id).filter(|f| f.is_dir() && std::fs::read_dir(f).is_ok_and(|mut d| d.next().is_some()));
             let input = p.inputs.iter().find(|i| i.id == id);
-            folder.is_some() && input.is_some_and(|i| profile::missing_in(&i.as_copy(), &g.path).is_empty())
+            folder.is_some() && input.is_some_and(|i| i.is_game_copy() && profile::missing_in(&i.as_copy(), &g.path).is_empty())
         };
         let images: Vec<PathBuf> = g.unpacked_from.iter().filter(|(id, _)| unpacked(id)).map(|(_, x)| x.clone()).filter(|x| x.is_file()).collect();
         (images, "unpacked")
@@ -8339,16 +8396,21 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     if files.is_empty() {
         return None;
     }
-    let overlaps = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
-    let ours = |x: &Path| files.iter().any(|f| overlaps(f, x));
+    let ours = |x: &Path| files.iter().any(|f| may_hold(f, x) || may_hold(x, f));
     if ours(&g.path) {
+        return None;
+    }
+    // A key or a program picked from inside a copy's folder would go with it.
+    let mut staying = p.inputs.iter().filter(|i| !i.is_game_copy()).filter_map(|i| inputs::picked(g, &i.id));
+    if staying.any(|x| files.iter().any(|f| may_hold(f, &x))) {
         return None;
     }
     let used_elsewhere = others.iter().filter(|o| o.id != g.id).any(|o| o.setup_inputs.values().chain(o.unpacked_from.values()).chain(std::iter::once(&o.path)).any(|x| ours(x)));
     if used_elsewhere {
         return None;
     }
-    let size = files.iter().map(|f| std::fs::metadata(f).map(|m| if m.is_file() { m.len() } else { 0 }).unwrap_or(0)).sum();
+    let file_size = |f: &PathBuf| std::fs::metadata(f).ok().filter(|m| m.is_file()).map(|m| m.len());
+    let size = files.iter().map(file_size).sum::<Option<u64>>().unwrap_or(0);
     let mut files = files.into_iter();
     let path = files.next()?;
     Some(SpareCopy { path, more: files.collect(), size, why })
@@ -8518,7 +8580,7 @@ fn install_room(st: State<'_, App>, id: String) -> Option<Room> {
     Some(Room { free, drive: manage::drive_of(&place) })
 }
 
-/// Free Up Space: the player's files go to the Recycle Bin (the trash on Linux and macOS), once
+/// Free Up Space: the player's copies go to the Recycle Bin (the trash on Linux and macOS), once
 /// it's checked again that a new release can build the game without them. Every one goes or none
 /// does. Gives back what it freed, in bytes.
 #[tauri::command]
@@ -8560,7 +8622,6 @@ fn forget_files(st: &App, id: &str, gone: &[PathBuf]) {
 fn forget_picks(x: &mut Installed, gone: &[PathBuf]) {
     let freed: Vec<String> = x.setup_inputs.iter().filter(|(_, v)| gone.contains(v)).map(|(k, _)| k.clone()).collect();
     x.setup_inputs.retain(|_, v| !gone.contains(v));
-    x.unpacked_from.retain(|_, v| !gone.contains(v));
     x.freed_inputs.extend(freed);
 }
 
@@ -12363,21 +12424,28 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         let form = wrong_info_form(&st, game.as_deref().unwrap_or(""), what.as_deref().unwrap_or(""), &message, contact.as_deref().unwrap_or(""))?;
         return post_feedback(&st, &form).await;
     }
+    let form = problem_form(&st, &kind, &area, mood, &message, contact, attach, game).await?;
+    post_feedback(&st, &form).await
+}
+
+/// What Report a Problem sends, with the logs of the game it's about.
+#[allow(clippy::too_many_arguments)]
+async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, message: &str, contact: Option<String>, attach: bool, game: Option<String>) -> Res<Vec<(String, String)>> {
     let message = message.trim().to_string();
     let least = if kind == "bug" { 12 } else { 3 };
     if message.chars().filter(|c| !c.is_whitespace()).count() < least {
         return Err(Error::Msg("Tell us a little more: what you did and what happened.".into()));
     }
     // A problem with one game: its last log and what the launcher started go along.
-    let game = game.filter(|g| !g.is_empty()).and_then(|id| st.lib.lock().unwrap().installed.get(&id).cloned());
-    let category = match kind.as_str() {
+    let game = game.and_then(|id| reported_game(st, &id));
+    let category = match kind {
         "bug" => "bug",
         "crash" => "crash",
         "install" => "install",
         "slow" => "slow",
         _ => "other",
     };
-    let label = match kind.as_str() {
+    let label = match kind {
         "bug" => "Bug",
         "crash" => "Crash",
         "install" => "Won't install",
@@ -12387,7 +12455,7 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
     };
     let clean = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
     let contact = clean(contact.as_deref().unwrap_or("").trim(), 120);
-    let mut head = format!("[Beta] {label} · {}", clean(&area, 40));
+    let mut head = format!("[Beta] {label} · {}", clean(area, 40));
     if let Some(m) = mood.as_deref().filter(|m| !m.is_empty()) {
         head.push_str(&format!(" · feels {}", clean(m, 16)));
     }
@@ -12395,12 +12463,12 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         head.push_str(&format!("\nReply to: {contact}"));
     }
     if let Some(g) = &game {
-        head.push_str(&format!("\nGame: {} ({} {})", g.name, g.id, g.tag));
+        head.push_str(&format!("\nGame: {} ({} {})", g.name, g.id, g.install.tag));
     }
     let body = format!("{head}\nRecompLauncher {} on {} ({})\n\n{}", env!("CARGO_PKG_VERSION"), assets::os_now(), assets::arch_now(), message);
     let mut form: Vec<(String, String)> = vec![
-        ("app".into(), game.as_ref().map(|g| g.id.clone()).unwrap_or_else(|| "recomplauncher".into())),
-        ("version".into(), game.as_ref().map(|g| g.tag.clone()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())),
+        ("app".into(), game.as_ref().map(|g| g.install.id.clone()).unwrap_or_else(|| "recomplauncher".into())),
+        ("version".into(), game.as_ref().map(|g| g.install.tag.clone()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())),
         ("category".into(), category.into()),
         ("message".into(), body.chars().take(2000).collect()),
         ("feedback".into(), match mood.as_deref() { Some("great") | Some("good") => "works", Some("broken") => "crashes", _ => "other" }.into()),
@@ -12411,36 +12479,50 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         let dir = st.dir.clone();
         let pc = tokio::task::spawn_blocking(move || usage::pc_info(&dir)).await.unwrap_or_default();
         form.push(("name[]".into(), "launcher-and-pc.txt".into()));
-        form.push(("text[]".into(), launcher_and_pc(&st, &pc)));
-        if let Some(t) = game.as_ref().map(|g| trail::tail_for(&g.id, 24_000)).unwrap_or_else(|| trail::tail(24_000)) {
+        form.push(("text[]".into(), launcher_and_pc(st, &pc)));
+        if let Some(t) = game.as_ref().map(|g| trail::tail_for(&g.install.id, 24_000)).unwrap_or_else(|| trail::tail(24_000)) {
             form.push(("name[]".into(), "launcher-trail.txt".into()));
             form.push(("text[]".into(), t));
         }
     }
-    if let Some(g) = &game {
-        if let Some(run) = last_run(&st.dir, &g.id) {
+    // A pack's games share its logs: they're kept under the pack's id.
+    if let Some(id) = game.as_ref().map(|g| g.install.id.as_str()) {
+        if let Some(run) = last_run(&st.dir, id) {
             form.push(("name[]".into(), "launcher-details.txt".into()));
             form.push(("text[]".into(), run));
         }
-        if let Some(p) = recent_log_path(&st, &g.id, 0) {
+        if let Some(p) = recent_log_path(st, id, 0) {
             // And the session's other log, so the developer gets both.
-            for p in std::iter::once(p.clone()).chain(other_log(&st, &g.id, &p)) {
+            for p in std::iter::once(p.clone()).chain(other_log(st, id, &p)) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
                 form.push(("name[]".into(), name));
                 form.push(("text[]".into(), last_lines(&p)));
             }
         }
     }
-    post_feedback(&st, &form).await
+    Ok(form)
+}
+
+/// The game a report is about: its id and name as the player sees them, and its install, which is
+/// the whole pack's for one of a pack's games.
+struct ReportedGame {
+    id: String,
+    name: String,
+    install: Installed,
+}
+
+fn reported_game(st: &App, id: &str) -> Option<ReportedGame> {
+    let recomp = recomp_of(st, id);
+    let install = st.lib.lock().unwrap().installed.get(&recomp).cloned()?;
+    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| install.name.clone());
+    Some(ReportedGame { id: id.to_string(), name, install })
 }
 
 /// A "Wrong game info" report (wrong_info.rs) for the game the player picked: one of the installed
 /// games, a pack's own game by its full id too, named as the player sees it.
 fn wrong_info_form(st: &App, id: &str, what: &str, note: &str, contact: &str) -> Res<Vec<(String, String)>> {
-    let recomp = recomp_of(st, id);
-    let g = st.lib.lock().unwrap().installed.get(&recomp).cloned().ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
-    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| g.name.clone());
-    let about = wrong_info::About { id, recomp: &recomp, name: &name, tag: &g.tag };
+    let g = reported_game(st, id).ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
+    let about = wrong_info::About { id, recomp: &g.install.id, name: &g.name, tag: &g.install.tag };
     wrong_info::form(&about, what, note, contact, env!("CARGO_PKG_VERSION")).map_err(Error::Msg)
 }
 
@@ -12526,6 +12608,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         open_thing(&app, link, true)?;
         return Ok(Some(UPDATE_OPENED));
     }
+    let want = update_checksum(&v)?;
     // From here on the update closes the launcher; the browser took it otherwise.
     if unfinished::update_asks(st, anyway) {
         return Ok(Some(unfinished::UPDATE_ASKS));
@@ -12546,12 +12629,8 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         }
     }
     let _ = app.emit("self-update", json!({"done": bytes.len(), "total": total, "installing": true}));
-    let want = str_of(&v, "sha256").to_lowercase();
-    if !want.is_empty() {
-        use sha2::{Digest, Sha256};
-        if hex::encode(Sha256::digest(&bytes)) != want {
-            return Err(Error::Msg("The new version didn't download right (its checksum doesn't match). Try again.".into()));
-        }
+    if hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)) != want {
+        return Err(Error::Msg("The new version didn't download right (its checksum doesn't match). Try again.".into()));
     }
     // The installer has to be the version on offer. Another one (a file published by mistake) would
     // install the same version again and again, so it's refused and not offered again.
@@ -12615,6 +12694,16 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         .map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
     app.exit(0);
     Ok(None)
+}
+
+/// The checksum the update on offer has to have. Without one the launcher doesn't replace itself on
+/// any system: nothing would tell a broken download from a good one.
+pub(crate) fn update_checksum(entry: &Value) -> Res<String> {
+    let checksum = str_of(entry, "sha256").to_ascii_lowercase();
+    if checksum.len() == 64 && checksum.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(checksum);
+    }
+    Err(Error::Msg("This update hasn't published a valid checksum yet. Try again later.".into()))
 }
 
 /// The link the browser gets when this install can't take the update in place, or None when it
@@ -13881,9 +13970,7 @@ fn console_folders_targets(folders: Vec<String>) -> Vec<Value> {
 /// The folder names the scanner reads a console from, for Settings' Console Folder Names window.
 #[tauri::command]
 fn console_folder_names() -> Vec<Value> {
-    // Each console's name too, for when the catalog (which names them in the player's list) isn't loaded.
-    let label = |console: &str| ghinfo::CONSOLES.iter().find(|(id, ..)| *id == console).map(|(_, name, _)| *name);
-    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name, "label": label(console) })).collect()
+    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name })).collect()
 }
 
 /// ~/Games/ROMs, made if it isn't there: a ROM folder the Flatpak reads directly (its sandbox
@@ -14692,6 +14779,8 @@ pub fn run() {
                     cloud::upload_pending(&h).await;
                 });
             }
+            // Games a plugin added whose name and cover couldn't be asked for yet.
+            plugin_info::ask_waiting(app.handle());
             // Covers and backgrounds the player picked, wherever the launcher keeps its data (the
             // portable data folder too, which the usual app data rule doesn't reach).
             {
@@ -15123,7 +15212,7 @@ mod tests {
     fn uninstall_keeps_saves_the_games_list_once() {
         let (dir, app, g) = uninstall_saves_case("covered", &["saves/a/slot.sav", "saves/b/slot.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r--b", &g), 1);
         assert_eq!(copies(&app, "r", &g), 0, "the recomp's list names only the games' files");
@@ -15134,7 +15223,7 @@ mod tests {
     fn uninstall_matches_the_same_files_written_another_way() {
         let (dir, app, g) = uninstall_saves_case("written", &["saves/slot1.sav", "saves/slot2.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/*.sav"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/./saves/"), &own).unwrap(), 1);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/./saves/"), &own, true).unwrap(), 1);
         assert_eq!(copies(&app, "r", &g), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -15143,7 +15232,7 @@ mod tests {
     fn uninstall_keeps_files_only_the_recomp_lists() {
         let (dir, app, g) = uninstall_saves_case("extra", &["saves/a/slot.sav", "saves/shared.cfg"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r", &g), 1, "shared.cfg is in no game's copy");
         std::fs::remove_dir_all(dir).unwrap();
@@ -15152,7 +15241,7 @@ mod tests {
     #[test]
     fn uninstall_keeps_a_recomp_with_only_its_own_list() {
         let (dir, app, g) = uninstall_saves_case("recomp-only", &["saves/slot.sav"]);
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[]).unwrap(), 1);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[], true).unwrap(), 1);
         assert_eq!(copies(&app, "r", &g), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -15161,7 +15250,7 @@ mod tests {
     fn uninstall_keeps_games_with_only_their_own_lists() {
         let (dir, app, g) = uninstall_saves_case("games-only", &["saves/a/slot.sav", "saves/b/slot.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &[], &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &[], &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r--b", &g), 1);
         assert_eq!(copies(&app, "r", &g), 0);
@@ -15172,7 +15261,7 @@ mod tests {
     fn saves_kept_once_at_uninstall_come_back_after_a_reinstall() {
         let (dir, app, g) = uninstall_saves_case("restore", &["saves/a/slot.sav", "saves/shared.cfg"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
-        super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap();
+        super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap();
         // Uninstalled, then installed again: an empty folder in the same place.
         std::fs::remove_dir_all(&g.path).unwrap();
         std::fs::create_dir_all(&g.path).unwrap();
@@ -15184,6 +15273,66 @@ mod tests {
         }
         assert_eq!(std::fs::read_to_string(g.path.join("saves/a/slot.sav")).unwrap(), "save saves/a/slot.sav");
         assert_eq!(std::fs::read_to_string(g.path.join("saves/shared.cfg")).unwrap(), "save saves/shared.cfg");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A game played on after an update: the backup from before it, and the newer save.
+    fn played_on_case(name: &str) -> (std::path::PathBuf, std::path::PathBuf, super::Installed, std::path::PathBuf) {
+        let (dir, app, g) = uninstall_saves_case(name, &["saves/slot.sav"]);
+        let backup = super::manage::backup(&g.path, &["saves/slot.sav".into()], &dir.join("backups"), 5).unwrap().unwrap();
+        std::fs::write(g.path.join("saves/slot.sav"), "played on").unwrap();
+        (dir, app, g, backup.file)
+    }
+
+    fn places(t: &str) -> super::SavePlaces {
+        super::SavePlaces { recomp: spot(t), own: vec![], shared: true }
+    }
+
+    #[test]
+    fn putting_an_update_backup_back_can_be_undone() {
+        let (dir, app, g, backup) = played_on_case("undo-backup");
+        let slot = g.path.join("saves/slot.sav");
+        super::restore_over_kept_saves(&app, &g, &places("{install}/saves"), &backup).unwrap();
+        assert_eq!(std::fs::read_to_string(&slot).unwrap(), "save saves/slot.sav");
+        // Restore on the copy the Saves tab lists now.
+        let newer = super::saves::list(&app, "r", &g).remove(0);
+        super::saves::restore(&app, "r", &super::saves::dir_of(&app, "r", &g).join(newer.name), &spot("{install}/saves"), &g).unwrap();
+        assert_eq!(std::fs::read_to_string(&slot).unwrap(), "played on");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_update_backup_isnt_put_over_a_save_that_has_no_copy() {
+        let (dir, app, g, backup) = played_on_case("no-copy-backup");
+        // Its save place moved since the backup was made, so nothing copies this one.
+        let refused = super::restore_over_kept_saves(&app, &g, &places("{install}/slots"), &backup).unwrap_err();
+        assert_eq!(refused.to_string().lines().next(), Some(super::saves::CURRENT_NOT_KEPT));
+        assert_eq!(std::fs::read_to_string(g.path.join("saves/slot.sav")).unwrap(), "played on");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_writes_no_copy_into_the_folder_that_goes() {
+        let (dir, _, g) = uninstall_saves_case("copies-inside", &["saves/slot.sav"]);
+        let app = g.path.join("launcher");
+        assert!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[], true).is_err());
+        assert!(!app.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_update_backup_isnt_put_over_a_save_that_cant_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, app, g, backup) = played_on_case("unreadable");
+        let slot = g.path.join("saves/slot.sav");
+        std::fs::set_permissions(&slot, std::fs::Permissions::from_mode(0o200)).unwrap();
+        // The system's own administrator reads everything, so there's nothing to see as one.
+        if std::fs::read(&slot).is_err() {
+            assert!(super::restore_over_kept_saves(&app, &g, &places("{install}/saves"), &backup).is_err());
+            std::fs::set_permissions(&slot, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(std::fs::read_to_string(&slot).unwrap(), "played on");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -16850,6 +16999,14 @@ mod tests {
     }
 
     #[test]
+    fn an_update_without_a_checksum_isnt_installed() {
+        assert_eq!(update_checksum(&json!({ "sha256": "A".repeat(64) })).unwrap(), "a".repeat(64));
+        for wrong in [json!({}), json!({ "sha256": "" }), json!({ "sha256": "abc" }), json!({ "sha256": "g".repeat(64) })] {
+            assert!(update_checksum(&wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn a_wrong_update_file_is_refused_and_not_offered_again() {
         // An installer names its version in UTF-16; another version's installer doesn't match.
         let inst: Vec<u8> = b"MZ..".iter().copied().chain("ProductVersion\00.90.0-beta.32\0".encode_utf16().flat_map(|u| u.to_le_bytes())).collect();
@@ -18493,6 +18650,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[tokio::test]
+    async fn a_problem_with_one_game_of_a_pack_names_it_and_brings_the_packs_log() {
+        let d = std::env::temp_dir().join(format!("rl-report-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache/runs")).unwrap();
+        let two = json!([{ "id": "one", "name": "Game One" }, { "id": "two", "name": "Game Two" }]);
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "pack", "repo": "me/pack", "games": two }] }).to_string()).unwrap();
+        std::fs::write(d.join("cache/runs/pack.txt"), "how it was started").unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("pack".into(), Installed { id: "pack".into(), name: "Pack".into(), tag: "v2".into(), path: d.join("pack"), ..Default::default() });
+        let st = app_in(&d, lib);
+        let form = problem_form(&st, "bug", "Playing a game", None, "It stops at the title screen.", None, false, Some("pack--two".into())).await.unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        let sent = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
+        assert_eq!((sent("app"), sent("version"), sent("game")), ("pack", "v2", "pack--two"));
+        assert!(sent("message").contains("Game: Game Two (pack--two v2)"));
+        assert_eq!(sent("text[]"), "how it was started");
+    }
+
     /// What the page asks for after every install: with a copy of the whole list per game, a big
     /// Library's pages showed an install as done many seconds late.
     #[test]
@@ -18830,6 +19006,50 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A game in the library with a save place in its folder that holds more than any save place
+    /// does, in files each small enough to be a save (sparse: they take no room on the disk).
+    fn game_with_a_save_folder_too_big(name: &str) -> (PathBuf, App, Installed) {
+        let (d, st) = one_game(name);
+        let folder = d.join(library::folder_name("g"));
+        std::fs::create_dir_all(folder.join("saves")).unwrap();
+        std::fs::write(folder.join("recomplauncher.json"), r#"{ "format": 1, "saves": ["{install}/saves"] }"#).unwrap();
+        for n in 0..20 {
+            std::fs::File::create(folder.join(format!("saves/slot-{n}.sav"))).unwrap().set_len(60 * 1024 * 1024).unwrap();
+        }
+        let mut l = st.lib.lock().unwrap();
+        let g = l.installed.get_mut("g").unwrap();
+        g.local = false;
+        g.asset = "g.zip".into();
+        g.path = folder;
+        let g = g.clone();
+        drop(l);
+        (d, st, g)
+    }
+
+    #[test]
+    fn a_folder_with_saves_too_big_to_copy_stays_unless_the_player_lets_them_go() {
+        let (d, st, g) = game_with_a_save_folder_too_big("saves-too-big");
+        assert!(save_places(&st, &g).all_known());
+        let r = uninstall_game(&st, "g".into(), true, Some(true)).unwrap();
+        assert_eq!((&r["saves_stuck"], &r["saves_kept"]), (&json!(true), &json!(false)));
+        assert!(g.path.join("saves/slot-0.sav").is_file());
+        st.lib.lock().unwrap().installed.insert("g".into(), g.clone());
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!g.path.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_backup_says_when_a_save_folder_was_too_big_and_keeps_the_rest() {
+        let (d, _, g) = game_with_a_save_folder_too_big("backup-too-big");
+        std::fs::write(g.path.join("profile.sav"), b"progress").unwrap();
+        let spots = saves::spots(&["{install}/saves".to_string(), "{install}/profile.sav".to_string()], &[], &g);
+        let why = backup_in_folder(&g, &spots, &d.join("backups")).unwrap_err().to_string();
+        assert!(why.contains("({install}/saves)"), "{why}");
+        assert_eq!(manage::list_backups(&d.join("backups")).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn all_of_a_recomps_saves_are_known_only_with_a_place_for_each_game() {
         let g = Installed { path: PathBuf::from("/games/g"), ..Default::default() };
@@ -18865,6 +19085,138 @@ mod tests {
         }
         uninstall_game(&st, "g".into(), true, None).unwrap();
         assert!(copy.is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// An installed game that asks for a disc it unpacks into its `data` folder, and two folders of
+    /// the player's. `picks`: input id and the folder picked, inside the library folder `d`.
+    fn game_with_folders(test: &str, picks: &[(&str, &str)]) -> (PathBuf, App) {
+        let (d, st) = one_game(test);
+        let file = json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Disc", "formats": [{ "type": "file" }, { "type": "folder" }], "into": "data", "extract": "xdvdfs" },
+                { "id": "firmware", "label": "Firmware", "role": "other", "formats": [{ "type": "folder" }] },
+                { "id": "dlc", "label": "DLC", "role": "dlc", "formats": [{ "type": "folder" }] }
+            ],
+            "start": { "program": ["game"] }
+        });
+        std::fs::write(d.join("g/recomplauncher.json"), file.to_string()).unwrap();
+        let mut l = st.lib.lock().unwrap();
+        l.settings.library_dir = d.clone();
+        let g = l.installed.get_mut("g").unwrap();
+        g.local = false;
+        for (input, folder) in picks {
+            std::fs::create_dir_all(d.join(folder)).unwrap();
+            std::fs::write(d.join(folder).join("file.bin"), input.as_bytes()).unwrap();
+            g.setup_inputs.insert(input.to_string(), d.join(folder));
+        }
+        drop(l);
+        (d, st)
+    }
+
+    /// What's in a folder kept in Game Copies ("" when it isn't there).
+    fn kept_file(d: &Path, folder: &str) -> String {
+        std::fs::read_to_string(d.join(library::GAME_COPIES).join("g").join(folder).join("file.bin")).unwrap_or_default()
+    }
+
+    #[test]
+    fn uninstalling_moves_a_picked_folder_out_of_the_games_folder() {
+        let (d, st) = game_with_folders("folder-in", &[("firmware", "g/firmware")]);
+        let said = uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists());
+        assert_eq!(kept_file(&d, "firmware"), "firmware");
+        assert_eq!(said["kept_copy"], json!(d.join(library::GAME_COPIES).join("g").join("firmware")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_leaves_a_picked_folder_outside_the_games_folder_where_it_is() {
+        let (d, st) = game_with_folders("folder-out", &[("firmware", "mine/firmware")]);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        assert!(d.join("mine/firmware/file.bin").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_the_launcher_unpacked_goes_with_the_game() {
+        let (d, st) = game_with_folders("folder-unpacked", &[("game", "g/data")]);
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().unpacked_from.insert("game".into(), d.join("disc.iso"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_the_launcher_unpacked_goes_with_the_game_after_free_up_space_too() {
+        let (d, st) = game_with_folders("folder-freed", &[("game", "g/data")]);
+        {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.unpacked_from.insert("game".into(), d.join("disc.iso"));
+            forget_picks(g, &[d.join("disc.iso")]);
+        }
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && !d.join(library::GAME_COPIES).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A disc was unpacked once, then the player picked a folder of their own for the same input.
+    #[test]
+    fn the_players_folder_picked_after_an_unpacked_disc_is_kept() {
+        let (d, st) = game_with_folders("folder-instead", &[("game", "g/my dump")]);
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().unpacked_from.insert("game".into(), d.join("disc.iso"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert_eq!(kept_file(&d, "my dump"), "game");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The player deleted the unpacked folder and picked a file of their own in its place.
+    #[test]
+    fn a_file_picked_where_a_disc_was_unpacked_is_kept() {
+        let (d, st) = game_with_folders("file-instead", &[]);
+        std::fs::write(d.join("g/data"), b"mine").unwrap();
+        {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.setup_inputs.insert("game".into(), d.join("g/data"));
+            g.unpacked_from.insert("game".into(), d.join("disc.iso"));
+        }
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert_eq!(std::fs::read(d.join(library::GAME_COPIES).join("g/data")).unwrap(), b"mine");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_picked_folders_with_the_same_name_are_both_kept() {
+        let (d, st) = game_with_folders("folder-twice", &[("dlc", "g/a/romfs"), ("firmware", "g/b/romfs")]);
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists());
+        assert_eq!([kept_file(&d, "romfs"), kept_file(&d, "romfs (2)")], ["dlc", "firmware"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nothing_is_deleted_when_a_picked_folder_cant_be_moved_out() {
+        let (d, st) = game_with_folders("folder-stuck", &[("dlc", "g/dlc"), ("firmware", "g/firmware")]);
+        // A file where the Game Copies folder has to go.
+        std::fs::write(d.join(library::GAME_COPIES), b"in the way").unwrap();
+        let said = uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(d.join("g/dlc/file.bin").is_file() && d.join("g/firmware/file.bin").is_file());
+        assert_eq!((&said["kept"], &said["copy_stuck"]), (&json!(true), &json!(true)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Picked through a link in the game's folder: deleting the game takes only the link.
+    #[cfg(unix)]
+    #[test]
+    fn a_picked_folder_behind_a_link_stays_where_it_really_is() {
+        let (d, st) = game_with_folders("folder-link", &[("firmware", "mine/dump/firmware")]);
+        std::os::unix::fs::symlink(d.join("mine/dump"), d.join("g/dump")).unwrap();
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().setup_inputs.insert("firmware".into(), d.join("g/dump/firmware"));
+        uninstall_game(&st, "g".into(), true, Some(false)).unwrap();
+        assert!(!d.join("g").exists() && d.join("mine/dump/firmware/file.bin").is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -19494,6 +19846,34 @@ mod tests {
         let installs = pick_build(&st, &entry, &rel, "game", None).unwrap();
         assert_eq!((installs.os, installs.asset.name.as_str()), ("windows", "Game-2.0.zip"));
         assert!(fits_update(&g, Some(&entry), &rel, os_for(&st, &entry, "game")));
+    }
+
+    /// The system an update goes by for `g`, with Proton on and a list that has the game for Windows only.
+    #[cfg(target_os = "linux")]
+    fn update_system(g: Installed) -> &'static str {
+        let mut lib = Library::default();
+        lib.settings.proton = true;
+        lib.installed.insert("game".into(), g);
+        let st = app_in(&std::env::temp_dir(), lib);
+        os_for(&st, &json!({ "id": "game", "systems": ["windows"] }), "game")
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_build_for_ubuntu_stays_a_linux_one_when_it_updates() {
+        assert_eq!(update_system(Installed { asset: "Game-ubuntu-x64.tar.gz".into(), ..Default::default() }), "linux");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_game_brought_in_from_a_folder_stays_a_linux_one_when_it_updates() {
+        assert_eq!(update_system(Installed { exe: Some("game.x86_64".into()), ..Default::default() }), "linux");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_game_brought_in_from_a_folder_updates_to_the_windows_build() {
+        assert_eq!(update_system(Installed { exe: Some("Game.exe".into()), ..Default::default() }), "windows");
     }
 
     #[test]
@@ -21349,7 +21729,7 @@ mod set_up_marks_tests {
         assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("switch"));
         // PS4 never set up: the release's mark doesn't make it so.
         assert!(!edition_status(&scoped(1), &g, "ps4", &dir).ready);
-        let moved = drop_editions(&mut g, &all, "ps4");
+        let moved = drop_editions(&mut g, Some(&whole), &all, "ps4");
         g.editions.insert("switch".into(), "ps4".into());
         assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("ps4"));
         let s = edition_status(&scoped(0), &g, "switch", &dir);
@@ -21381,8 +21761,37 @@ mod set_up_marks_tests {
         let (_, all) = two_editions();
         let mut g = Installed { id: "nsd3".into(), path: game.clone(), ..Default::default() };
         g.setup_inputs.insert("sw".into(), sw.clone());
-        assert!(drop_editions(&mut g, &all, "ps4").is_empty());
+        assert!(drop_editions(&mut g, None, &all, "ps4").is_empty());
         assert!(g.setup_inputs.get("sw").is_none() && sw.is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// A folder picked for the dropped edition is moved out as a file is.
+    #[test]
+    fn a_dropped_editions_folder_inside_the_game_folder_is_moved_out() {
+        let base = std::env::temp_dir().join(format!("recomp-editions-folder-{}", std::process::id()));
+        let (whole, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), path: base.join("game"), ..Default::default() };
+        std::fs::create_dir_all(g.path.join("dump")).unwrap();
+        std::fs::write(g.path.join("dump/a.bin"), b"mine").unwrap();
+        g.setup_inputs.insert("sw".into(), g.path.join("dump"));
+        let moved = drop_editions(&mut g, Some(&whole), &all, "ps4");
+        assert_eq!(moved, [base.join(library::GAME_COPIES).join("nsd3/dump")]);
+        assert_eq!(std::fs::read(moved[0].join("a.bin")).unwrap(), b"mine");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// The kept edition reads a key inside the dropped one's folder: both stay picked and in place.
+    #[test]
+    fn a_dropped_editions_folder_with_another_pick_in_it_stays() {
+        let base = std::env::temp_dir().join(format!("recomp-editions-shared-{}", std::process::id()));
+        let (whole, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), path: base.join("game"), ..Default::default() };
+        let key = g.path.join("dump").join("key.bin");
+        std::fs::create_dir_all(g.path.join("dump")).unwrap();
+        std::fs::write(&key, b"key").unwrap();
+        g.setup_inputs.insert("sw".into(), g.path.join("dump"));
+        g.setup_inputs.insert("key".into(), key.clone());
+        assert!(drop_editions(&mut g, Some(&whole), &all, "ps4").is_empty());
+        assert!(key.is_file() && g.setup_inputs.contains_key("sw"));
         let _ = std::fs::remove_dir_all(&base);
     }
     /// Play by the release's own id (a shortcut or link from before it had editions): the edition
@@ -21543,6 +21952,153 @@ mod beta54_tests {
         // Not unpacked (its files aren't in the game's folder): the game still reads the image.
         std::fs::remove_file(install.join("data/default.xex")).unwrap();
         assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A game built from the files picked (id, role, file name), by a setup step that kept what it
+    /// needs. Each file is 100 bytes.
+    fn built_from(test: &str, picks: &[(&str, &str, &str)]) -> (PathBuf, profile::Profile, Installed) {
+        let d = tmp(test);
+        let install = d.join("games/hopper");
+        std::fs::create_dir_all(install.join("build")).unwrap();
+        std::fs::write(install.join("build/game.pak"), b"built").unwrap();
+        let mut g = Installed { id: "hopper".into(), path: install, tag: "v1".into(), set_up: "v1".into(), ..Default::default() };
+        for (id, _, file) in picks {
+            let file = d.join("mine").join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, [0u8; 100]).unwrap();
+            g.setup_inputs.insert(id.to_string(), file);
+        }
+        let inputs: Vec<Value> = picks.iter().map(|(id, role, _)| json!({ "id": id, "label": id, "role": role, "formats": [{ "type": "file" }, { "type": "folder" }] })).collect();
+        let args: Vec<String> = picks.iter().map(|(id, _, _)| format!("--{id}={{input:{id}}}")).collect();
+        let p = serde_json::from_value(json!({
+            "format": 1,
+            "inputs": inputs,
+            "prepare": { "program": ["build.sh"], "args": args, "done": ["{install}/build/game.pak"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] },
+            "folders": { "game": [{ "path": "{install}/build" }] }
+        }))
+        .unwrap();
+        (d, p, g)
+    }
+
+    fn spare_files(g: &Installed, p: &profile::Profile) -> Vec<PathBuf> {
+        let Some(spare) = spare_copy(g, p, std::slice::from_ref(g)) else { return vec![] };
+        std::iter::once(spare.path).chain(spare.more).collect()
+    }
+
+    const COPY: (&str, &str, &str) = ("game", "game", "Hopper.iso");
+    const PROGRAM: (&str, &str, &str) = ("rpcs3", "other", "rpcs3.exe");
+
+    #[test]
+    fn free_up_space_offers_the_copy_and_not_the_program_picked_beside_it() {
+        let (d, p, g) = built_from("copy-program", &[COPY, PROGRAM]);
+        assert_eq!(spare_files(&g, &p), [d.join("mine/Hopper.iso")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_never_offers_a_key() {
+        let (d, p, g) = built_from("copy-key", &[COPY, ("prod-keys", "key", "prod.keys")]);
+        assert_eq!(spare_files(&g, &p), [d.join("mine/Hopper.iso")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_offers_nothing_for_a_program_alone() {
+        let (d, p, g) = built_from("program", &[PROGRAM]);
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_names_the_copy_the_update_and_the_dlc_with_their_size() {
+        let (d, p, g) = built_from("copies", &[COPY, ("update", "update", "Update.pkg"), ("dlc", "dlc", "Extra.pkg"), PROGRAM]);
+        assert_eq!(spare_files(&g, &p), ["Hopper.iso", "Update.pkg", "Extra.pkg"].map(|f| d.join("mine").join(f)));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)).unwrap().size, 300);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_gives_no_size_when_a_folder_is_one_of_the_copies() {
+        let (d, p, mut g) = built_from("folder", &[COPY, ("update", "update", "Update.pkg")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)).unwrap().size, 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_keeps_a_copy_folder_the_program_was_picked_from() {
+        let (d, p, mut g) = built_from("inside", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_may_hold_itself_and_what_is_inside_it() {
+        let holds = |x: &str| may_hold(Path::new("/dumps/Hopper"), Path::new(x));
+        assert!(holds("/dumps/Hopper") && holds("/dumps/Hopper/") && holds("/dumps/Hopper/tools/rpcs3.exe"));
+        assert!(!holds("/dumps/Hopper 2/rpcs3.exe") && !holds("/dumps"));
+    }
+
+    #[test]
+    fn a_path_that_steps_back_up_counts_as_held() {
+        assert!(may_hold(Path::new("/dumps/Hopper"), Path::new("/dumps/other/../Hopper/rpcs3.exe")));
+    }
+
+    #[test]
+    fn free_up_space_keeps_a_copy_another_game_has_a_file_inside() {
+        let (d, p, mut g) = built_from("shared", &[COPY]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        let mut other = Installed { id: "skyracer".into(), path: d.join("games/skyracer"), ..Default::default() };
+        assert!(spare_copy(&g, &p, &[g.clone(), other.clone()]).is_some());
+        other.setup_inputs.insert("game".into(), d.join("mine/Hopper/skyracer.iso"));
+        assert_eq!(spare_copy(&g, &p, &[g.clone(), other]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Windows opens the same file whatever letter case its path is written in.
+    #[cfg(windows)]
+    #[test]
+    fn free_up_space_keeps_a_copy_folder_that_holds_the_program_in_another_letter_case() {
+        let (d, p, mut g) = built_from("case", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/HOPPER"));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The game with its copy freed, as free_up_space leaves it.
+    fn with_copies_freed(p: &profile::Profile, mut g: Installed) -> Installed {
+        let gone = spare_files(&g, p);
+        gone.iter().for_each(|f| std::fs::remove_file(f).unwrap());
+        forget_picks(&mut g, &gone);
+        g
+    }
+
+    #[test]
+    fn a_game_whose_copy_was_freed_still_plays_with_its_program_picked() {
+        let (d, p, g) = built_from("plays", &[COPY, PROGRAM]);
+        let g = with_copies_freed(&p, g);
+        assert_eq!(g.setup_inputs, BTreeMap::from([("rpcs3".to_string(), d.join("mine/rpcs3.exe"))]));
+        let rows = inputs::rows(&p, &g, &d).unwrap();
+        let status = setup_state::of(&setup_state::Facts { profile: &p, game: &g, rows: &rows, set_up: &g.set_up, cut: false, own_program: false, skipped: false });
+        assert_eq!((status.ready, status.reason), (true, "built"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_next_build_after_free_up_space_still_gets_the_program() {
+        let (d, p, g) = built_from("rebuild", &[COPY, PROGRAM]);
+        let mut g = with_copies_freed(&p, g);
+        g.tag = "v2".into();
+        assert!(setup_state::builds_from_kept(&p, &g, &g.set_up));
+        let run = setup_run_profile(&p, &g, &d, true).unwrap();
+        let files = inputs::resolve(&run, &g, &d).unwrap();
+        let args = inputs::arguments(&run.prepare.unwrap().args, &files, false);
+        assert_eq!(args, [format!("--rpcs3={}", d.join("mine").join("rpcs3.exe").display())]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

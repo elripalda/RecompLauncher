@@ -23,7 +23,7 @@ function desktop() {
     suDrive: { stop() {} }, suTickStop() {}, setupClosed() {}, forgetSetup() {}, loadSetup() {}, suDraw() {},
     suBegin: (path) => { w.began.push(path); },
   });
-  vm.runInContext(`const SU = {};\n${['setupFailed', 'setupConvert', 'suAct', 'closeSetup'].map(fn).join('\n')}\nObject.assign(this, { SU, suAct, closeSetup });`, c);
+  vm.runInContext(`const SU = {};\n${['setupFailed', 'setupConvert', 'suAct', 'readSetupAfter', 'closeSetup'].map(fn).join('\n')}\nObject.assign(this, { SU, suAct, closeSetup });`, c);
   w.SU = c.SU;
   w.open = (id) => Object.assign(c.SU, { id, el: { remove() {} }, stage: 'error', path: '/games/Hopper.rvz', named: {} });
   w.press = () => { c.suAct({ dataset: { su: 'convert' } }); return settle(); };

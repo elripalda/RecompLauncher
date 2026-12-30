@@ -697,9 +697,7 @@
     }
   }
 
-  // A paused update is listed with the downloads, so it isn't one that's ready.
-  const upsReady = () => Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
-  const updatesReady = () => upsReady().length + (S.launcherUpd ? 1 : 0);
+  const updatesReady = () => readyUpdates().length + (S.launcherUpd ? 1 : 0);
   // Settings, or its Customization page: the same rows and the same panel beside them.
   const setView = () => TV.view === 'settings' || TV.view === 'custom';
   const tabOf = () => (['about', 'saves', 'storage', 'custom', 'plugins'].includes(TV.view) ? 'settings' : TV.view === 'player' ? 'achievements' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
@@ -993,7 +991,7 @@
       case 'update': return { label: t('Update now'), sub: S.updates[id] ? tf('{v} is out', { v: S.updates[id] }) : '', icon: 'refresh', run: () => updateGame(id).then(() => draw(true)) };
       case 'installed': {
         if (easyNotReady(id)) return { label: t('Easy Setup'), sub: t('Pick your copy of the game'), icon: 'disc', run: () => tvSetup(id) };
-        return { label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true, run: () => playGame(id), sub: updateBuildDue(id) ? t('Needs a new build after the update') : '' };
+        return { label: isServer(byId(id) || { id }) ? t('Start Server') : t('Play'), icon: 'play', play: true, run: () => playGame(id) };
       }
       case 'settingup': {
         const sj = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
@@ -1887,10 +1885,10 @@
     const found = q ? sideBySide(each) : oneEach(each, srt === 'new');
     // "Hide ended" doesn't lose them: they wait in a closed box under the list, greyed out.
     const gone = TV.dended ? (q ? sideBySide : (l) => oneEach(l, srt === 'new'))(byOrder(chain(true))) : [];
-    // Discover's own order (no sort picked): Easy Setup recomps first.
-    // On a handheld, the games handheld players say run well come first.
+    // Discover's own order (no sort picked): Easy Setup recomps first, and on a handheld the games
+    // handheld players say run well before those.
     const hhFirst = (l) => (S.handheld ? [...l].sort((x, y) => (window.greatHandheld(y) ? 1 : 0) - (window.greatHandheld(x) ? 1 : 0)) : l);
-    const list = hhFirst(TV.dsort ? found : turnkeyFirst(found));
+    const list = TV.dsort ? found : hhFirst(turnkeyFirst(found));
     return { apps, each, list, gone };
   }
   function pageDiscover() {
@@ -1954,7 +1952,7 @@
   const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
-    const ups = upsReady(), lu = S.launcherUpd;
+    const ups = readyUpdates(), lu = S.launcherUpd;
     const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');
@@ -2188,7 +2186,7 @@
     const games = o ? (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a) : [];
     const withSaves = games.filter((x) => x.copies).sort((p, q) => ((q.newest || {}).when || 0) - ((p.newest || {}).when || 0));
     const none = games.length - withSaves.length;
-    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(tf('Last saved {when}', { when: ago(x.newest.when) }))}${x.cloudOn === true ? ' · ' + esc(t('In the cloud')) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
+    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(tf('Last saved {when}', { when: ago(x.newest.when) }))}${x.cloudOn === true ? ' · ' + esc(savePlace(x).label) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
     return `${backdrop(null)}${gameBar()}
       ${region(`${pageHead(t('Saves'), t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}
         ${o && o.error ? `<p class="tv-empty">${esc(t(o.error))}</p>` : ''}
@@ -2806,7 +2804,7 @@
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
     el.innerHTML = sheetHTML(items, head || `<h3>${esc(title)}</h3>`);
     stage().append(el);
-    // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
+    // The item marked focus starts focused, else the first.
     const at = Math.max(0, items.findIndex((x) => x.focus));
     focus($(`[data-sheet="${at}"]`, el), true);
     sfx('open');
@@ -3471,6 +3469,7 @@
   async function tvSetup(id) {
     id = setupRunOf(id);
     if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
+    if (QUIET.has(id)) return quietAsked(id);
     if (TS.id !== id) setupOpened(id);
     const activeJob = S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)]);
     if (activeJob) {
@@ -3503,7 +3502,7 @@
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
     if (TV.sheet) closeSheet();
     // The same steps as the desktop window (setup-steps.js), as items for the controller.
-    Object.assign(TS, { id, stage: 'steps', named: { at: 0 }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', upd: false });
+    Object.assign(TS, { id, stage: 'steps', named: { at: 0, error: takeSetupNote(id) }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', upd: false });
     tsDraw();
     sfx('open');
   }
@@ -3530,53 +3529,13 @@
     const el = $(`.tv-sheet:not(.out) [data-sheet="${Math.max(0, at)}"]`, root);
     if (el) focus(el, true);
   }
-  // An update that needs a new build (update-build.js on the desktop): the options it added and
-  // Build Now asked first, then the build on this screen, and the game starts when it's done.
-  async function tvUpdateBuild(id) {
-    if (S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)])) return tvSetup(id);
-    if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
-    let su = S.setup[id];
-    if (su === undefined || su === 'loading') {
-      await loadSetup(id);
-      su = S.setup[id];
-      if (SETUP_ERRORS[id]) return fail(SETUP_ERRORS[id]);
-    }
-    const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    const answers = {};
-    for (const o of newPrepOpts(su)) {
-      const sub = o.license && o.license.name ? tf('Accepts the {license}', { license: o.license.name }) : '';
-      // The option's name is in the title: Big Picture shows the title and the buttons only.
-      const v = await ask(tf('New in {name}: {option}', { name: a.name, option: o.label }), o.note ? `<p>${esc(o.note)}</p>` : '',
-        [{ label: t('Not now'), v: 'off', focus: true }, { label: t('Turn on'), sub, icon: 'check', v: 'on', main: true }]);
-      if (v === null) return;
-      answers[o.id] = v === 'on';
-    }
-    // Build Again After Updates, as on the desktop: the same switch as the game's settings. Its
-    // choice flips it and asks again, so the sheet shows the new state. After a flip the focus stays
-    // on it, so a second A flips it back instead of starting the build.
-    let go = 'auto', flipped = false;
-    // What the desktop window says, over the choices.
-    const head = `<h3>${esc(t('Finish the Update'))}</h3><p class="tv-sreq-p">${esc(updLead(a, su, S.library[id] || {}))}</p><p class="tv-sreq-p">${esc(t('Your saves and settings stay as they are.'))}</p>`;
-    while (go === 'auto') {
-      const auto = su.rebuilds ? [{ label: t('Build Again After Updates'), sub: t('Next time, it builds in the background right after the update downloads.'), tag: buildsAfterUpdate(id) ? t('On') : t('Off'), v: 'auto', focus: flipped }] : [];
-      const list = [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build' }, ...auto, { label: t('Not now'), v: null }];
-      const i = await window.tvAsk(t('Finish the Update'), list, head);
-      go = i == null || i < 0 ? null : list[i].v;
-      if (go === 'auto') { await toggleRebuildAfterUpdate(parentId(id)); flipped = true; }
-    }
-    if (go !== 'build') return;
-    if (Object.keys(answers).length) {
-      TS.optsSaving = invoke('set_prepare_opts', { id, opts: answers }).catch(fail);
-      for (const o of su.prepare_options || []) if (o.id in answers) { o.on = answers[o.id]; o.new = false; }
-    }
-    if (prepBlocked(su)) return toast(prepReq());
-    if (TS.id !== id) setupOpened(id);
+  // The build after an update, on this screen (updWindow in update-build.js, which decides when).
+  window.tvUpdateRun = (run) => {
     if (TV.sheet) closeSheet();
-    Object.assign(TS, { id, upd: true, stage: 'run', named: { at: 0 }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '' });
+    Object.assign(TS, run, { uerr: '' });
     sfx('open');
-    tsBegin(su.kept ? '' : (su.copy || ''), true);
-  }
-  window.tvUpdateBuild = tvUpdateBuild;
+    tsPump();
+  };
   function tsDraw() {
     const st = stage();
     if (!st || !TS.id) return;
@@ -3620,16 +3579,16 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         } },
         { run: () => {
-          cancelSetup(id);
           TS.stage = 'cancelled';
           closeSheet();
+          cancelSetup(id);
           toast(tf('Setup for {name} was cancelled.', { name: a.name }));
         } }
       ];
     } else if (TS.stage === 'ready' && TS.upd) {
       // The update's build is done: the game starts, as Play asked.
       closeSheet();
-      setTimeout(() => playGame(id), 0);
+      setTimeout(() => playGame(id, undefined, true), 0);
       return;
     } else if (TS.stage === 'ready') {
       const r = TS.result || {};
@@ -3723,8 +3682,9 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         }
         if (TS.stage === 'convert') invoke('convert_cancel').catch(() => {});
-        if (TS.stage === 'ready') { forgetSetup(id); loadSetup(id); }
         setupClosed(id);
+        // In the background it goes on, and a cancelled one is read again once it stopped (cancelSetup).
+        if (!['run', 'bg', 'cancelled'].includes(TS.stage)) readSetupAfter(id, TS.stage);
         TS.id = null;
         TS.upd = false;
         clearInterval(TS.tick); TS.tick = 0;
@@ -3841,7 +3801,8 @@
         return tsDraw();
       }
       if (TS_ORDER.indexOf(ev.step) > TS_ORDER.indexOf(TS.step)) {
-        const wait = 750 - (Date.now() - TS.at);
+        // Not after an update, as on the desktop (suPump).
+        const wait = TS.upd ? 0 : 750 - (Date.now() - TS.at);
         if (wait > 0) { TS.timer = setTimeout(tsPump, wait); return; }
         TS.step = ev.step; TS.at = Date.now();
       }
@@ -3863,9 +3824,10 @@
     }
     tsDraw();
   }
-  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && idOnPage(p.id) === TS.id && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
+  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && setupShows(p.id) && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
   window.tvSetup = tvSetup;
-  window.tvSetupBusy = () => !!(TV.on && TS.id);
+  window.tvSetupId = () => (TV.on ? TS.id : null);
+  window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
   async function versionsSheet(id) {
     let list = [];
@@ -4186,7 +4148,7 @@
     const edLine = consoleLine(a, 'tv-con', '', { page: true, tv: true });
     if (edLine) return `<span class="k k1 tv-edchip" data-f data-key="g-consoles">${edLine}</span>`;
     const conName = consoleHTML(a, consolesOf(a));
-    return conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[oneConsole(a)] || CONSOLE_COLORS.other}">${conName}</span>` : '';
+    return conName ? `<span class="k k1" style="--c:${consoleColor(oneConsole(a))}">${conName}</span>` : '';
   }
   // A game in several editions opens no list over the covers next to it: while it has focus, the
   // bottom bar's free end names its editions (games.js editionBar). Gone again on the next game.
