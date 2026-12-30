@@ -13583,8 +13583,8 @@ function afterStop(p) {
   // The program its launch options start it through stopped before the game ran (GameSeen in
   // game_tree.rs): that program is named, not a crash of the game.
   if (p.wrapper) return failedWindow(t('Game Not Started'), tf(WRAPPER_STOPPED, { wrapper: p.wrapper, code: p.code }));
-  // 0xC000013A: its console window was closed, which is how some games are quit.
-  if (p.code != null && p.code !== 0 && p.code !== -1073741510 && p.code !== 3221225786) return crashModal(p);
+  // The core sends 0 for a code that means the game was quit normally (quit_code in lib.rs).
+  if (p.code) return crashModal(p);
   // A game that closed normally: a good moment to ask, once, how the launcher's going.
   // Once that's been asked, a long session may bring up Support Us instead (support.js), but never
   // both in one run of the launcher.
