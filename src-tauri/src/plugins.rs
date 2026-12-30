@@ -997,8 +997,6 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
     Err(Error::Msg(format!("ASK_SITE|{host}")))
 }
 
-/// Sends a plugin's request, following redirects by hand (up to 10) so each step is checked.
-/// The answer and the address it came from.
 /// How long a site may take: `start` until its answer begins (each redirect afresh), `whole` for all
 /// of it, redirects and all.
 struct Limits {
@@ -1013,6 +1011,8 @@ impl Limits {
     }
 }
 
+/// Sends a plugin's request, following redirects by hand (up to 10) so each step is checked.
+/// The answer and the address it came from.
 async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limits: Limits) -> Res<(reqwest::Response, reqwest::Url)> {
     let too_long = || Error::Msg("A site took too long to answer. Try again in a minute.".into());
     let deadline = std::time::Instant::now() + limits.whole;
