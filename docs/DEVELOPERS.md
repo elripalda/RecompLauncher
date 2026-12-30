@@ -1275,7 +1275,17 @@ Each entry is a file the launcher may edit before every start.
   launcher.
 - `new`: keys set only when the file doesn't exist yet. These are your defaults.
 
-Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`.
+Values are written exactly as given, so TOML strings keep their quotes: `"\"xenos\""`. A value for
+an INI file can't have a line break: it's left out.
+
+**A key more than once.** Some games read an INI key once for each line that has it, like a button
+with a key and a controller input. In `new`, give a list and each entry gets its own line. Only for
+INI files, and for RecompLauncher 0.95 Beta 4 and later: an older launcher can't read a file with a
+list there, and sets the game up without it.
+
+```json
+"new": { "Pad1/Up": ["Keyboard/Up", "SDL-0/DPadUp"] }
+```
 
 ### `settings`: what the player can change
 

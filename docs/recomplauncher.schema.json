@@ -518,8 +518,22 @@
             "description": "Set on every start."
           },
           "new": {
-            "$ref": "#/definitions/values",
-            "description": "Set when the file is created."
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "description": "Set when the file is created. In an INI file a list writes the key once for each entry (RecompLauncher 0.95 Beta 4 and later)."
           }
         },
         "additionalProperties": false
@@ -1155,7 +1169,7 @@
       "additionalProperties": {
         "type": "string"
       },
-      "description": "Key to value, written exactly as given (TOML strings keep their quotes)."
+      "description": "Key to value, written exactly as given (TOML strings keep their quotes). An INI value can't have a line break."
     },
     "places": {
       "type": "array",
