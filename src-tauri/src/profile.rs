@@ -669,6 +669,20 @@ pub struct Setting {
     pub screen: Option<String>,
 }
 
+impl Setting {
+    /// A key's value in the settings file, or the game's own one while the file doesn't have it.
+    pub fn value_in(&self, f: &File, key: &str) -> Option<String> {
+        f.get(key).or_else(|| self.defaults.get(key).cloned())
+    }
+
+    /// The first choice whose values are all in the settings file. The game writes them in its own
+    /// way (`1.0` for `1`), so they're compared by what they mean.
+    pub fn choice_in(&self, f: &File) -> Option<usize> {
+        let set = |k: &str, v: &str| same(&self.value_in(f, k).unwrap_or_default(), v);
+        self.choices.iter().position(|c| c.set.iter().all(|(k, v)| set(k, v)))
+    }
+}
+
 /// Key bindings in a settings file, one key per action (`key.cross=Space`, same key rules as
 /// "set"), several keys on one action joined with `separator` (`Escape|Return`).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -2067,7 +2081,7 @@ impl Profile {
         Some(File::open(path, &c.format))
     }
 
-    fn program_for(&self, install: &Path, windows_build: bool) -> Option<PathBuf> {
+    pub fn program_for(&self, install: &Path, windows_build: bool) -> Option<PathBuf> {
         let s = self.start.as_ref()?;
         let twin = || if cfg!(windows) { None } else { s.program.iter().find_map(|p| twin_beside(install, p)) };
         let program = (if windows_build { None } else { twin() })
@@ -2094,31 +2108,28 @@ impl Profile {
     pub fn prepare(&self, install: &Path, game: Option<&Path>) -> std::io::Result<()> {
         let handed = self.handed(game);
         let game = handed.as_deref();
-        let _w = WineFill::new(self.through_proton(install));
+        let through_proton = self.through_proton(install);
+        let _w = WineFill::new(through_proton);
         for c in &self.config {
             // A path put into a TOML or JSON string: forward slashes, so the backslashes aren't escapes.
-            let fill = |v: &str, install: &Path, game: Option<&Path>| {
-                let f = fill(v, install, game);
-                if c.format != "ini" && ["{install}", "{data}", "{game}", "{documents}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k)) { f.replace('\\', "/") } else { f }
+            let value = |v: &str| {
+                let f = self.filled(v, install, game, through_proton)?;
+                let is_path = ["{install}", "{data}", "{game}", "{input:", "{documents}", "{appdata}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k));
+                Some(if c.format != "ini" && is_path { f.replace('\\', "/") } else { f })
             };
             let Some(path) = place(&c.file, install) else { continue };
             let mut f = File::open(path, &c.format);
             let mut set = false;
             for (k, v) in &c.ensure {
-                if f.get(k).map(|x| x.is_empty()).unwrap_or(true) {
-                    f.set(k, &fill(v, install, game));
+                if let (true, Some(v)) = (f.get(k).is_none_or(|x| x.is_empty()), value(v)) {
+                    f.set(k, &v);
                     set = true;
                 }
             }
-            for (k, v) in &c.always {
-                f.set(k, &fill(v, install, game));
+            let new = c.new.iter().filter(|_| !f.existed);
+            for (k, v) in c.always.iter().chain(new).filter_map(|(k, v)| Some((k, value(v)?))).collect::<Vec<_>>() {
+                f.set(k, &v);
                 set = true;
-            }
-            if !f.existed {
-                for (k, v) in &c.new {
-                    f.set(k, &fill(v, install, game));
-                    set = true;
-                }
             }
             if let (false, Some(g)) = (c.game_path.is_empty(), game) {
                 f.set(&c.game_path, &path_value(&c.format, g));
@@ -2265,9 +2276,15 @@ impl Profile {
         let through_proton = self.through_proton(install);
         let _w = WineFill::new(through_proton);
         self.start.as_ref().map(|s| s.env.iter().filter(|(k, _)| env_name_ok(k)).filter_map(|(k, v)| {
-            let value = crate::inputs::expand(&fill(v, install, game), &self.input_paths, through_proton);
-            (!value.contains("{input:")).then(|| (k.clone(), value))
+            Some((k.clone(), self.filled(v, install, game, through_proton)?))
         }).collect()).unwrap_or_default()
+    }
+
+    /// A value with everything filled in, also the files the player picked (`{input:disc}`). None
+    /// while one of those isn't there.
+    fn filled(&self, v: &str, install: &Path, game: Option<&Path>, through_proton: bool) -> Option<String> {
+        let value = crate::inputs::expand(&fill(v, install, game), &self.input_paths, through_proton);
+        (!value.contains("{input:")).then_some(value)
     }
 
     pub fn command(&self, install: &Path, game: Option<&Path>, picks: &BTreeMap<String, usize>) -> Option<(PathBuf, Vec<String>)> {
@@ -2524,13 +2541,10 @@ impl Profile {
                     return (picks.get(&st.id).copied().filter(|i| *i < st.choices.len()).unwrap_or(0), true);
                 }
                 let Some(f) = files.get(&st.target) else { return (0, true) };
-                let val = |k: &str| f.get(k).or_else(|| st.defaults.get(k).cloned()).unwrap_or_default();
-                // Written by the game in its own way (`1.0` for `1`): matched loosely, and when no
-                // choice matches, the one with the game's defaults.
+                let val = |k: &str| st.value_in(f, k).unwrap_or_default();
+                // When no choice matches, the one with the game's defaults.
                 let i = st
-                    .choices
-                    .iter()
-                    .position(|c| c.set.iter().all(|(k, v)| same(&val(k), v)))
+                    .choice_in(f)
                     .or_else(|| st.choices.iter().position(|c| c.set.iter().all(|(k, v)| st.defaults.get(k).map(|d| same(d, v)).unwrap_or(false))))
                     .unwrap_or(0);
                 let applies = st.when.iter().all(|(k, v)| same(&val(k), v) || (f.get(k).is_none() && self.default_of(k).map(|d| same(&d, v)).unwrap_or(false)));
@@ -3922,6 +3936,30 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn a_settings_file_gets_the_files_the_player_picked() {
+        let dir = tmp("config-inputs");
+        let mut p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],
+            "new":{"first":"{input:disc1}"},"always":{"second":"{input:disc2}","third":"{input:disc3}"}}]}"#).unwrap();
+        p.input_paths.insert("disc1".into(), PathBuf::from("/roms/one.iso"));
+        p.input_paths.insert("disc2".into(), PathBuf::from("/roms/two.iso"));
+        p.prepare(&dir, None).unwrap();
+        let config: Value = serde_json::from_slice(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
+        // Disc 3 isn't picked yet: its key stays out instead of holding the placeholder.
+        assert_eq!(config, serde_json::json!({ "first": "/roms/one.iso", "second": "/roms/two.iso" }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_path_in_the_system_folder_for_programs_data_has_forward_slashes() {
+        let dir = tmp("config-appdata");
+        let p: Profile = serde_json::from_str(r#"{"format":1,"config":[{"format":"json","file":[{"path":"{install}/config.json"}],"always":{"old":"{appdata}\\Hopper"}}]}"#).unwrap();
+        p.prepare(&dir, None).unwrap();
+        let config: Value = serde_json::from_slice(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
+        assert!(config["old"].as_str().unwrap().ends_with("/Hopper"), "{config}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn native_build_config_and_environment_use_the_selected_program() {
         let dir = tmp("native-config-env");
