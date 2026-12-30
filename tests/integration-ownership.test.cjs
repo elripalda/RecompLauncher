@@ -23,7 +23,7 @@ function render(entry, core = null, dev = null, installed = false) {
     esc: (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
     devOf: () => dev,
     goneLine: () => '',
-    repoOwner: (a) => (a.repo || '').split('/')[0],
+    devName: (a) => (dev ? dev.name : (a.repo || '').split('/')[0]),
     byDev: (a) => `<span class="bydev">By ${dev ? dev.name : (a.repo || '').split('/')[0]}${dev && dev.verified ? '<svg class="vtick"></svg>' : ''}</span>`,
     isSF: () => false, isLab: () => false, repoHome: (r) => `https://github.com/${r}`, repoIssues: (r) => `https://github.com/${r}/issues`,
     a: { id: 'game', name: 'Example Game', repo: 'studio/game', ...entry },

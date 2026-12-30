@@ -35,7 +35,7 @@ function load(list, { pick = 'none', why = '' } = {}) {
   const c = vm.createContext({
     S: { library: {}, running: new Set() }, TV: { sheet: {} }, g, curLocale: () => 'en-US', byId: (id) => list.find((v) => v.id === id),
     appOf: (id) => list.find((v) => v.id === id), verGroup: () => g, pickWhy: () => why, recompName: (v) => v.name, recompPlaytime: () => null, devOf: () => null,
-    devName: (v) => v.author, packTag: none, packLine: none, runScore: none, OS_SHORT: () => [], OS_NAME: {}, osIcon: none, verIcon: none, pic: none, ic: none,
+    devName: (v) => v.page || v.author, packTag: none, packLine: none, runScore: none, OS_SHORT: () => [], OS_NAME: {}, osIcon: none, verIcon: none, pic: none, ic: none,
     coverBox: none, fmtN: String, playedFor: none, TICK: none, $: () => null, root: null, esc: (s) => String(s ?? '').replace(/</g, '&lt;'), t: (s) => s, tn: (n, one, many) => many,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), sheet: (a, b) => shown.push(b || a),
   });
@@ -103,4 +103,11 @@ test('a version with no summary gets no empty line in the phone\'s list', () => 
 test('a summary is escaped in the desktop and the phone list', () => {
   const l = load([{ ...UNDATED, blurb: '<b>' }]);
   for (const list of [l.desktop(), l.phone()]) assert.doesNotMatch(list, /<b>(<\/small|<\/span|")/);
+});
+
+test('all three name the maker as their developer page does', () => {
+  const lists = load([{ ...RECENT, page: 'Ann Studios' }]);
+  assert.match(lists.desktop(), /<span class="v-dev">Ann Studios<\/span>/);
+  assert.match(lists.bigPicture(), /^Ann Studios · /);
+  assert.match(lists.phone(), /<span class="ph-gsub">Ann Studios · /);
 });

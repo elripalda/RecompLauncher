@@ -50,7 +50,7 @@ function launcher({ bigPicture = false, core = {}, more = {} } = {}) {
     canSetUpAgain: () => false, isPackPage: () => false, isServer: () => false, easyNotReady: () => false, otherInstalled: () => [], withBuildLine: (a, size, x) => x,
     MORE: '', PLAY: '', glyph: stub, titleOf: stub, consoleHTML: stub, shownConsoles: () => [], gamePlaytime: () => null, fmtN: String, bannerWords: stub, btn: (key, act) => `btn:${act}`,
     // Only what a cover on the desktop draws around its Play button.
-    cssUrl: String, media: String, thumbOf: String, shownName: (a) => a.name, shortName: String, packWall: () => [], newConId: stub, consoleLine: stub, tileBasedOn: stub, gameTileLine: stub, devOf: () => null, isSaved: () => false, poster: stub, osMarks: stub,
+    cssUrl: String, media: String, thumbOf: String, shownName: (a) => a.name, shortName: String, packWall: () => [], newConId: stub, consoleLine: stub, tileBasedOn: stub, gameTileLine: stub, devOf: () => null, basedGame: stub, basedLine: stub, DISC_S: '', isSaved: () => false, poster: stub, osMarks: stub,
     ...more,
   });
   const starting = app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0];

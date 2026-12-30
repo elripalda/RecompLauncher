@@ -563,7 +563,7 @@
     return `<button type="button" class="tv-card" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}">
       <span class="ph">${esc(name)}</span>${packFour(a, 960, 'hero') || (a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : '')}
       ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : ''}
-      <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
+      <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : basedGame(a, true))}</span></span></button>`;
   }
 
   // A cover, with its name under it. `wide`: the game's Grid picture instead (its background when
@@ -830,7 +830,7 @@
       follow: () => {
         if (!follows().length) return '';
         const mine = oneEach(games.filter((a) => a.dev && follows().includes(a.dev)).sort(byNew), true);
-        return mine.length ? row('follow', t('From developers you follow'), mine.slice(0, 14).map((a) => poster(a, 'fl:' + a.id, (devOf(a) || {}).name || a.author || '')).join('')) : '';
+        return mine.length ? row('follow', t('From developers you follow'), mine.slice(0, 14).map((a) => poster(a, 'fl:' + a.id, devName(a))).join('')) : '';
       },
       new: () => row('new', t('Just added'), turnkeyFirst(oneEach([...games].sort(byNew), true).slice(0, 14)).map((a) => poster(a, 'n:' + a.id)).join('')),
       // This week's chart when it's in (each version on its own, with the chart's ranks), else the most played.
@@ -1026,6 +1026,13 @@
   }
   // The line over a game's title: what's going on with it for you.
   const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || t('Most played'));
+  // Under a title: the game it's based on, and its console. One game of a pack is the game itself, so
+  // only its console.
+  function basedLine(a, icon) {
+    const game = basedGame(a);
+    const words = [game && htmlIn(t('Based on {game}'), { game }), shownConsoles(a).length ? consoleHTML(a) : ''].filter(Boolean);
+    return a.game && words.length ? `<p class="tv-based">${icon}<span>${words.join(' · ')}</span></p>` : '';
+  }
   function heroText(a, g, home) {
     const kick = heroKick(a, g);
     const play = gamePlaytime(a);
@@ -1038,7 +1045,7 @@
       ? `${main}<span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span>`
       : `${mainButton(a, 'hero-main')}${btn('hero-page', 'page', esc(t('Game page')), { id: a.id, g: 'y' })}`;
     // On Home the time played joins the line over the title, to leave the logo room.
-    return `<span class="tv-kick">${esc(kick)}${home && meta ? ` · ${g && play?.played_secs ? esc(fmtTime(play.played_secs)) : meta}` : ''}</span>${titleOf(a)}${a.game ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : ''}${meta && !home ? `<p class="tv-meta">${meta}</p>` : ''}
+    return `<span class="tv-kick">${esc(kick)}${home && meta ? ` · ${g && play?.played_secs ? esc(fmtTime(play.played_secs)) : meta}` : ''}</span>${titleOf(a)}${basedLine(a, DISC_S.replace(/14/g, '24'))}${meta && !home ? `<p class="tv-meta">${meta}</p>` : ''}
       <div class="tv-acts">${acts}</div>`;
   }
 
@@ -1178,7 +1185,7 @@
     const rows = list.map((a) => {
       const g = S.library[a.id], pic = gridArt(a) || wideArt(a);
       const badge = S.running.has(a.id) ? t('Playing') : S.updates[a.id] ? t('Update') : '';
-      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
+      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${packFour(a, 960, 'grid') || (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : '')}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : basedGame(a, true))}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : ''}</button>`;
     }).join('');
     return `<div class="tv-lview"><div class="tv-list tv-lcol">${rows}</div><aside class="tv-lpane" id="tv-lpane" data-id="${esc(at.id)}">${listPane(at)}</aside></div>`;
   }
@@ -1186,7 +1193,7 @@
   function listPane(a) {
     const g = S.library[a.id], art = wideArt(a);
     const title = logoOf(a) ? `<img class="logo" src="${esc(media(logoOf(a)))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
-    const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${shownConsoles(a).length ? ` · ${consoleHTML(a)}` : ''}</span></p>` : '';
+    const based = basedLine(a, '');
     const play = gamePlaytime(a);
     const facts = [[t('Version'), g ? g.tag : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? fmtTime(play.played_secs) : ''], [t('Size'), a.size]].filter(([, v]) => v);
     return `<div class="art">${packFour(a, 960, 'hero') || (art ? `<img src="${esc(art)}" alt="" decoding="async">` : '')}${title}</div>
@@ -2446,10 +2453,13 @@
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.
     const chips = [conChip(a), GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
     // Who made it, under "Based on" as on the desktop page: their picture, their name, Verified.
-    const who = (dv && dv.name) || a.author;
+    const who = devName(a);
     const face = devPic(a);
     const pic = face ? `<img class="tv-dev-pic" src="${esc(face)}" alt="">` : '';
     const vchip = dv && dv.verified ? `<em class="tv-vchip">${TICK(20)}${esc(t('Verified developer'))}</em>` : '';
+    const setUpTag = S.library[id] && setUpByYou(id) ? t('Set Up by You') : easyTag(a) ? t('Easy Setup') : '';
+    const easy = setUpTag ? `<span class="tv-easy">${esc(setUpTag)}</span>` : '';
+    const based = basedGame(a) ? `${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>` : '';
     const byLine = who ? `<p class="tv-based tv-by">${pic}<span>${htmlIn(t('By {who}'), { who: `<b>${esc(who)}</b>` })}</span>${vchip}</p>` : '';
     const ps = projectState(a);
     const deckChip = greatOnDeck(a) ? `<span class="tv-st deck">${DECK_ICON(18)}${esc(t('Great on Deck'))}</span>` : '';
@@ -2507,7 +2517,7 @@
           ${titleOf(a)}
           ${(() => { const to = replacedBy(a.id); return to ? `<p class="tv-partof"><span>${esc(tf('This listing was replaced by {name}', { name: recompName(to) }))}</span><button type="button" class="tv-tag" data-f data-key="g-moveto" data-tvact="moveto" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Move to It'))}</button></p>` : ''; })()}
           ${tvPartOf(a)}
-          ${basedGame(a) ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>${S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
+          ${based || easy ? `<p class="tv-based">${based}${easy}</p>` : ''}
           ${byLine}
           ${play?.last_played ? `<p class="tv-meta">${esc(tf('{time} played · last played {when}', { time: playedFor(play), when: ago(play.last_played) }))}</p>` : ''}
           ${sbLine}
@@ -2910,7 +2920,7 @@
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
       ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
-      ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
+      ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: basedGame(a) ? tf('Based on {game}', { game: basedGame(a, true) }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
       ...(pinned && TV.view === 'home' && homePinned() && $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()) ? [{ label: t('Move'), sub: t('Change where it sits on Home'), icon: 'move', run: () => startSort(id) }] : []),
       ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
@@ -2941,7 +2951,7 @@
         ...(!S.running.has(id) && !S.jobs[id] && !S.uninstalling.has(id) ? [{ gap: true, label: t('Uninstall'), sub: t('Take it off this PC'), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
-    const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : a.game ? tf('Based on {game}', { game: a.game }) : '';
+    const st = S.running.has(id) ? t('Playing now') : g ? timeLine(g) : basedGame(a) ? tf('Based on {game}', { game: basedGame(a, true) }) : '';
     const head = `<div class="tv-sh-head">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : ''}<div><b>${esc(a.name)}</b>${st ? `<span>${esc(st)}</span>` : ''}</div></div>`;
     return { title: a.name, items, head };
   }
@@ -3215,7 +3225,7 @@
       // The project's name, not the game's: the list is there to tell the versions apart.
       label: recompName(v),
       // The line is cut after two rows: the short facts come first and the long texts last.
-      sub: [v.id === g.pick ? t('Recommended') : '', S.library[v.id] ? t('Installed') : '', v.author, updatedSay(v), v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : '', packLine(v), v.id === g.pick ? why : '', v.blurb].filter(Boolean).join(' · '),
+      sub: [v.id === g.pick ? t('Recommended') : '', S.library[v.id] ? t('Installed') : '', devName(v), updatedSay(v), v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : '', packLine(v), v.id === g.pick ? why : '', v.blurb].filter(Boolean).join(' · '),
       icon: v.id === id ? 'check' : 'layers',
       run: () => {
         if (v.id === TV.arg) return;

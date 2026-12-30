@@ -181,13 +181,15 @@ function wearEdition(a) {
   a.game = shown.name;
 }
 
-// The game a recomp is based on, as its page says it (HTML, each name in <b>): a game in several
-// editions names the edition played, else each edition's, one or the other.
-function basedGame(a) {
+// The game a recomp is based on, as every screen says it (HTML, each name in <b>, or plain `words`):
+// a game in several editions names the edition played, else each edition's, one or the other. '' for
+// one game of a pack: it is the game.
+function basedGame(a, words = false) {
   const names = !a || a.parent ? [] : a._basedOn || (a.game ? [a.game] : []);
-  const b = (n) => `<b>${esc(n)}</b>`;
-  if (names.length < 2) return names.length ? b(names[0]) : '';
-  return htmlFill(t('{list} or {last}'), { list: names.slice(0, -1).map(b).join(', '), last: b(names[names.length - 1]) });
+  const shown = words ? names : names.map((n) => `<b>${esc(n)}</b>`);
+  if (shown.length < 2) return shown[0] || '';
+  const either = { list: shown.slice(0, -1).join(', '), last: shown[shown.length - 1] };
+  return words ? tf('{list} or {last}', either) : htmlFill(t('{list} or {last}'), either);
 }
 
 // A full id taken apart, when it's one of a recomp's games: { rid, game, entry }.

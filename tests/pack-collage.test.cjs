@@ -172,7 +172,7 @@ function logos(more, options, id = 'p') {
   c.a = vm.runInContext(`byId('${id}')`, c);
   Object.assign(c, { BAD_LOGOS: new Set(), heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, verText: none });
   vm.runInContext(fn(app, 'slideTitle'), c);
-  const tvAt = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${tv.slice(tv.indexOf('  const titleOf = '), tv.indexOf('  // Pinned games'))} ${fn(tv, 'listPane')} return { titleOf, listPane }; })()`, c);
+  const tvAt = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${line(tv, 'htmlIn')} ${fn(tv, 'basedLine')} ${tv.slice(tv.indexOf('  const titleOf = '), tv.indexOf('  // Pinned games'))} ${fn(tv, 'listPane')} return { titleOf, listPane }; })()`, c);
   const ph = vm.runInContext(`(() => { const cardW = () => 300, screenW = () => 400, conMark = none, sizeOf = none, stateOf = none, devName = none, heroWord = none, scoreNow = none, ctaHTML = none;
     function none() { return ''; }
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
@@ -217,7 +217,7 @@ function backgrounds(more) {
   const c = load([pack(4, more)], { library: { p: { id: 'p', last_played: 1 } } });
   c.a = vm.runInContext("byId('p')", c);
   Object.assign(c, { heroKick: none, timeLine: none, storeVersion: none, gamePlaytime: none, ago: none, verText: none });
-  const tvBox = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${fn(tv, 'card')} ${fn(tv, 'listPane')} return { card, listPane }; })()`, c);
+  const tvBox = vm.runInContext(`(() => { ${line(tv, 'wideArt')} ${line(tv, 'htmlIn')} ${fn(tv, 'basedLine')} ${fn(tv, 'card')} ${fn(tv, 'listPane')} return { card, listPane }; })()`, c);
   const ph = vm.runInContext(`(() => { const last = a, S2 = S, cardW = () => 300, screenW = () => 400, ic = () => '', secHead = () => '', playedFor = () => '', sizeOf = () => '', libApp = () => a;
     const img = (u) => '<img src="' + u + '">'; ${line(phone, 'heroUrl')} ${line(phone, 'coverUrl')} ${line(phone, 'fourBox')}
     ${fn(phone, 'continueRow')} ${fn(phone, 'bpListPanel')} ${line(phone, 'jump')} return { row: continueRow(), jump, panel: bpListPanel(a) }; })()`, c);

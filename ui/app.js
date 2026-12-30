@@ -1129,13 +1129,16 @@ const repoOwner = (a) => ((a && a.repo) || '').replace(/^[a-z]+:/, '').split('/'
 // The developer's picture, for their line on a recomp's page only (never a game's icon): the one
 // the catalog gives with the recomp, else their developer page's.
 const devPic = (a) => (a && a.developer_avatar) || (devOf(a) || {}).avatar || '';
+// Who made it, the same name on every screen: their developer page's, else the author the catalog
+// names, else the project's owner.
+const devName = (a) => (devOf(a) || {}).name || a.author || repoOwner(a);
 function devLine(a) {
   const d = devOf(a);
   const face = devPic(a);
   const img = face ? `<img src="${esc(face)}" alt="" width="24" height="24" loading="lazy">` : '';
-  // No developer page: the project's owner, as words.
-  if (!d) { const own = a.author || repoOwner(a); return own && a.repo ? `<div class="dev-row"><span class="dev-line">${img}<span>${htmlFill(t('By {who}'), { who: `<b>${esc(own)}</b>` })}</span></span></div>` : ''; }
-  const name = d.name || a.author || '';
+  const name = devName(a);
+  // No developer page: the name, as words.
+  if (!d) return name ? `<div class="dev-row"><span class="dev-line">${img}<span>${htmlFill(t('By {who}'), { who: `<b>${esc(name)}</b>` })}</span></span></div>` : '';
   const pic = img || `<span class="dev-ph">${esc(name.slice(0, 1).toUpperCase())}</span>`;
   const by = `<span class="dev-line">${pic}<span>${htmlFill(t('By {who}'), { who: `<b>${esc(name)}</b>` })}</span></span>`;
   // The byline is plain words for everyone; only the Verified badge is a pill, and it's the link to their page.
@@ -1930,7 +1933,7 @@ function supportAsk(a, source, rows) {
   if (!a.repo || a.no_ask) return null;
   const d = devOf(a);
   const verified = !!(d && d.verified);
-  const who = (d && d.name) || a.author || repoOwner(a);
+  const who = devName(a);
   // Play opening the project's launcher first is as much a gap as no line at all.
   const gaps = rows.filter((r) => r.s === '' || r.s === 'launcher');
   const filled = rows.filter((r) => r.s === 'l');
@@ -2496,7 +2499,7 @@ function pageHome() {
       favs: () => (fav.length ? shelf('favs', t('Favorites'), fav, { mine: true, quick: true, see: true }) : ''),
       ready: () => (ready.length >= 4 ? shelf('ready', t('Ready to Play'), ready, { see: true, note: t('The launcher sets these up for you. No extra steps.') }) : ''),
       updated: () => shelf('updated', t('Recently updated'), recentlyUpdated(games), { see: true, sub: (a) => esc(tf('Updated {when}', { when: ago(Date.parse(a.released) / 1000) })) }),
-      follow: () => (follows().length ? shelf('follow', t('From developers you follow'), oneEach(games.filter((a) => a.dev && follows().includes(a.dev)).sort(byNew), true), { see: true, sub: (a) => esc((devOf(a) || {}).name || a.author || '') }) : ''),
+      follow: () => (follows().length ? shelf('follow', t('From developers you follow'), oneEach(games.filter((a) => a.dev && follows().includes(a.dev)).sort(byNew), true), { see: true, sub: (a) => esc(devName(a)) }) : ''),
       found: () => (found.length ? foundSection(found) : (S.settings.rom_dirs || []).length ? '' : foundCallout()),
       trend: () => trendShelf(pool),
       rated: () => { const top = topRated(pool); return top.length >= 4 ? shelf('rated', t('Top Rated by Players'), top) : ''; },
@@ -2656,13 +2659,13 @@ function trendChip(e, cls = 'badge tmove') {
 }
 // "By" the developer: their page's name with the tick when they're verified, else the project's owner.
 function byDev(a, tick = true) {
-  const d = devOf(a), name = (d && d.name) || a.author || repoOwner(a);
+  const d = devOf(a), name = devName(a);
   if (!name) return '';
   return `<span class="bydev">${esc(tf('By {who}', { who: name }))}${tick && d && d.verified ? TICK(13) : ''}</span>`;
 }
 // "By" the developer as plain words, for Big Picture's line under a poster.
 function byLine(a) {
-  const name = (devOf(a) || {}).name || a.author || '';
+  const name = devName(a);
   return name ? tf('By {who}', { who: name }) : '';
 }
 function trendShelf(pool) {
@@ -3483,7 +3486,7 @@ function verRow(v, cur, g) {
   const rec = v.id === g.pick, dev = devOf(v), why = rec ? pickWhy(g) : '';
   const STAR = '<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>';
   const tags = [rec ? `<span class="vtag rec">${STAR}${esc(t('Recommended'))}</span>` : '', packTag(v), inst ? `<span class="vtag inst">${esc(S.running.has(v.id) ? t('Playing') : t('Installed'))}</span>` : '', v.soon ? `<span class="vtag">${esc(t('Soon'))}</span>` : ''].join('');
-  const who = (dev || {}).name || v.author || '';
+  const who = devName(v);
   // How recently each one came out is part of picking between them: right behind the maker.
   const line = [who ? `<span class="v-dev${dev && dev.verified ? ' ver' : ''}">${esc(who)}${dev && dev.verified ? TICK(12) : ''}</span>` : '', esc(updatedSay(v))].filter(Boolean).join(' · ');
   const os = OS_SHORT(v);

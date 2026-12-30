@@ -3555,7 +3555,7 @@ struct GameArt {
 async fn art_entry(st: &App, id: &str, pk: Option<&GamePick>) -> Value {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     match pk {
-        Some(pk) => games::with_game_art(catalog::app(&cat, &pk.recomp).unwrap_or(&Value::Null), &pk.game),
+        Some(pk) => games::with_game_art(catalog::app(&cat, &pk.recomp).unwrap_or(&Value::Null), &pk.game, &pk.all),
         None => catalog::app(&cat, id).cloned().unwrap_or(Value::Null),
     }
 }
@@ -3567,7 +3567,7 @@ pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art)
     let pick = game_of(st, id);
     let cat = cached_catalog(st);
     let entry = catalog::app(&cat, pick.as_ref().map_or(id, |p| p.recomp.as_str())).unwrap_or(&Value::Null);
-    let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
+    let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game, &p.all));
     let game_only = game_names_on(st);
     let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
     let mine = own_pics(st, &g, pick.as_ref());

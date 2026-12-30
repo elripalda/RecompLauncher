@@ -121,20 +121,30 @@ test('a picked executable counts as Set Up by You even while Easy Setup is still
   assert.equal(run(S)('g'), true);
 });
 
-// The setup label Big Picture draws after "Based on", from its real page code.
-const tvLabel = ({ byYou, easy }) => {
+// The line under the name on Big Picture's game page (the game it's based on, then the setup label),
+// from its real page code.
+const tvLabel = ({ byYou, easy, game = '' }) => {
   const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
-  const label = tv.match(/\$\{(S\.library\[id\] && setUpByYou\(id\) \? .*? : '')\}<\/p>/)[1];
-  const run = new Function('S', 'id', 'a', 'setUpByYou', 'easyTag', 'esc', 't', `return ${label};`);
-  return run({ library: { g: {} } }, 'g', { id: 'g' }, () => byYou, () => easy, (x) => x, (x) => x);
+  const parts = tv.match(/^ {4}const setUpTag = [^]*?^ {4}const based = .*$/m)[0];
+  const line = tv.match(/^ +\$\{(based \|\| easy \? .*)\}\r?$/m)[1];
+  const run = new Function('S', 'id', 'a', 'setUpByYou', 'easyTag', 'esc', 't', 'basedGame', 'htmlIn', 'DISC_S', `${parts}\nreturn ${line};`);
+  return run({ library: { g: {} } }, 'g', { id: 'g' }, () => byYou, () => easy, (x) => x, (x) => x, () => game, (s, v) => s.replace('{game}', v.game), '');
 };
 
 test('Big Picture says Set Up by You before Easy Setup, as the desktop does', () => {
-  assert.equal(tvLabel({ byYou: true, easy: true }), '<span class="tv-easy">Set Up by You</span>');
+  assert.equal(tvLabel({ byYou: true, easy: true, game: 'Zelda' }), '<p class="tv-based"><span>Based on Zelda</span><span class="tv-easy">Set Up by You</span></p>');
 });
 
 test('Big Picture says Easy Setup on a game the player didn\'t set up', () => {
-  assert.equal(tvLabel({ byYou: false, easy: true }), '<span class="tv-easy">Easy Setup</span>');
+  assert.equal(tvLabel({ byYou: false, easy: true, game: 'Zelda' }), '<p class="tv-based"><span>Based on Zelda</span><span class="tv-easy">Easy Setup</span></p>');
+});
+
+test('Big Picture says Easy Setup on one game of a pack, which is based on no other', () => {
+  assert.equal(tvLabel({ byYou: false, easy: true }), '<p class="tv-based"><span class="tv-easy">Easy Setup</span></p>');
+});
+
+test('Big Picture has no empty line for a game with neither', () => {
+  assert.equal(tvLabel({ byYou: false, easy: false }), '');
 });
 
 test('Use Default lets the pick go in the core', () => {

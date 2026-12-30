@@ -96,8 +96,9 @@ fn full_url(pic: &str) -> String {
 
 /// A recomp's catalog entry as one of its games shows: the game's own pictures over the recomp's.
 /// Its project picture only when the game has no picture of that kind of its own, or the recomp's
-/// one project cover would make every game of a series look the same (as ui/games.js childArt).
-pub fn with_game_art(entry: &Value, game: &Game) -> Value {
+/// one project cover would make every game of a series look the same. In a pack (`all`) a game with
+/// no picture has none: the recomp's is the art of another of its games (as ui/games.js childArt).
+pub fn with_game_art(entry: &Value, game: &Game, all: &[Game]) -> Value {
     let mut a = if entry.is_object() { entry.clone() } else { serde_json::json!({}) };
     for kind in ["cover", "hero", "logo", "icon", "grid"] {
         let (pic, project) = game.art(kind);
@@ -107,7 +108,7 @@ pub fn with_game_art(entry: &Value, game: &Game) -> Value {
         } else if !pic.is_empty() {
             a[&pk] = Value::from("");
         }
-        if !pic.is_empty() {
+        if !pic.is_empty() || is_pack(all) {
             a[kind] = Value::from(full_url(pic));
         }
     }
@@ -477,16 +478,31 @@ mod tests {
     fn a_games_own_picture_wins_over_the_recomps_project_one() {
         let recomp = json!({ "cover": "/series.jpg", "project_cover": "/series-p.jpg", "project_hero": "/series-ph.jpg" });
         let game = Game { id: "gow2".into(), name: "Gears of War 2".into(), cover: "https://cdn.example/g2.jpg".into(), ..Default::default() };
-        let a = with_game_art(&recomp, &game);
+        let a = with_game_art(&recomp, &game, &[]);
         assert_eq!(a["cover"], "https://cdn.example/g2.jpg");
         assert_eq!(a["project_cover"], "", "the recomp's project cover would make every game look the same");
         assert_eq!(a["project_hero"], "/series-ph.jpg", "no hero of its own: the recomp's look");
     }
 
     #[test]
+    fn a_packs_game_without_a_cover_doesnt_take_the_packs() {
+        let recomp = json!({ "cover": "/first-game.jpg", "logo": "/first-game.png" });
+        let all: Vec<Game> = serde_json::from_value(json!([{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }])).unwrap();
+        let a = with_game_art(&recomp, &all[1], &all);
+        assert_eq!((&a["cover"], &a["logo"]), (&json!(""), &json!("")));
+    }
+
+    #[test]
+    fn an_edition_without_a_cover_keeps_the_recomps() {
+        let recomp = json!({ "cover": "/game.jpg" });
+        let all: Vec<Game> = serde_json::from_value(json!([{ "id": "sw", "name": "Game", "console": "switch" }, { "id": "ps", "name": "Game", "console": "ps4", "edition_of": "sw" }])).unwrap();
+        assert_eq!(with_game_art(&recomp, &all[1], &all)["cover"], "/game.jpg");
+    }
+
+    #[test]
     fn a_games_pictures_on_the_catalogs_site_become_full_addresses() {
         let game = Game { id: "gow2".into(), name: "Gears of War 2".into(), cover: "/media/x.png".into(), project_hero: "/media/p.png".into(), ..Default::default() };
-        let a = with_game_art(&json!({}), &game);
+        let a = with_game_art(&json!({}), &game, &[]);
         assert_eq!(a["cover"], format!("{}/media/x.png", crate::catalog::base()));
         assert_eq!(a["project_hero"], format!("{}/media/p.png", crate::catalog::base()));
     }
@@ -495,7 +511,7 @@ mod tests {
     fn a_games_own_grid_picture_wins_over_the_recomps() {
         let recomp = json!({ "grid": "/series-grid.jpg", "project_grid": "/series-pgrid.jpg" });
         let game = Game { id: "gow2".into(), name: "Gears of War 2".into(), grid: "https://cdn.example/g2-grid.jpg".into(), ..Default::default() };
-        let a = with_game_art(&recomp, &game);
+        let a = with_game_art(&recomp, &game, &[]);
         assert_eq!(a["grid"], "https://cdn.example/g2-grid.jpg");
         assert_eq!(a["project_grid"], "", "the recomp's project grid would make every game look the same");
     }
@@ -515,7 +531,7 @@ mod tests {
     fn a_games_own_project_picture_comes_first() {
         let recomp = json!({ "cover": "/series.jpg", "project_cover": "/series-p.jpg" });
         let game = Game { id: "gow2".into(), name: "Gears of War 2".into(), cover: "https://cdn.example/g2.jpg".into(), project_cover: "https://cdn.example/g2-p.jpg".into(), ..Default::default() };
-        let a = with_game_art(&recomp, &game);
+        let a = with_game_art(&recomp, &game, &[]);
         assert_eq!(a["project_cover"], "https://cdn.example/g2-p.jpg");
         assert_eq!(a["cover"], "https://cdn.example/g2.jpg");
     }
