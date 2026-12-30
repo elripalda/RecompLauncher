@@ -123,6 +123,51 @@ fn disc_id(file: &Path) -> Option<String> {
     Some(id).filter(|id| id_ok(id))
 }
 
+/// Stands for an added game's file in a text that leaves this PC.
+const HIDDEN: &str = "(the player's file)";
+
+/// A log or a note without where the player's files are and what they're called, as a program may
+/// write them: with either slash, doubled ones, a drive in front (Proton) and %20 for a space.
+pub fn hide_files(text: &str, games: &[PlayerGame]) -> String {
+    let mut out = text.to_string();
+    // Longest first, so a name inside another leaves nothing of the longer one.
+    let mut files: Vec<&Path> = games.iter().map(|g| g.file.as_path()).collect();
+    files.sort_by_key(|f| std::cmp::Reverse(f.as_os_str().len()));
+    let mut plain = plain_form(&out);
+    for file in files {
+        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+        // Most games aren't in the text at all, and looking for each part of a path is slow.
+        if stem.is_empty() || !plain.contains(&plain_form(&stem)) {
+            continue;
+        }
+        out = hide_file(&out, file, &stem);
+        plain = plain_form(&out);
+    }
+    out
+}
+
+fn plain_form(text: &str) -> String {
+    text.to_lowercase().replace("%20", " ")
+}
+
+fn hide_file(text: &str, file: &Path, stem: &str) -> String {
+    let part = |s: &str| regex_lite::escape(s).replace(' ', "(?: |%20)");
+    let full = file.to_string_lossy();
+    let path = full.split(['/', '\\']).map(part).collect::<Vec<_>>().join(r"[\\/]+");
+    let name = part(&file.file_name().unwrap_or_default().to_string_lossy());
+    let mut looks = vec![format!(r"(?:\b[a-z]:)?{path}"), name];
+    // Its name without the type is what a save or a window title is called. A very short one is
+    // left alone: it would be cut out of ordinary words.
+    if stem.chars().count() > 3 {
+        looks.push(part(stem));
+    }
+    let hide = |text: String, look: &String| match regex_lite::Regex::new(&format!("(?i){look}")) {
+        Ok(found) => found.replace_all(&text, HIDDEN).into_owned(),
+        Err(_) => text,
+    };
+    looks.iter().fold(text.to_string(), hide)
+}
+
 fn hash_id(text: &str) -> String {
     use sha2::{Digest, Sha256};
     let sum = Sha256::digest(text.to_lowercase().as_bytes());
@@ -283,5 +328,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(list[0].id, hash_id("some game.iso"));
         assert_eq!(list[0].name, "Some Game");
+    }
+
+    fn hidden(text: &str, file: &str) -> String {
+        hide_files(text, &[PlayerGame { file: file.into(), ..Default::default() }])
+    }
+
+    #[test]
+    fn a_files_whole_path_is_hidden() {
+        assert_eq!(hidden("-e \"/home/me/My Games/Marble (EU).iso\" -b", "/home/me/My Games/Marble (EU).iso"), format!("-e \"{HIDDEN}\" -b"));
+    }
+
+    #[test]
+    fn a_path_as_proton_and_settings_files_write_it_is_hidden() {
+        let file = "/home/me/Games/Marble.iso";
+        assert_eq!(hidden("Z:\\home\\me\\Games\\Marble.iso", file), HIDDEN);
+        assert_eq!(hidden("Z:\\\\home\\\\me\\\\Games\\\\Marble.iso", file), HIDDEN);
+    }
+
+    #[test]
+    fn a_path_as_a_web_address_is_hidden() {
+        assert_eq!(hidden("file:///g/My%20Games/Marble%20Run.iso", "/g/My Games/Marble Run.iso"), format!("file:{HIDDEN}"));
+    }
+
+    #[test]
+    fn a_files_name_alone_is_hidden_in_any_case() {
+        assert_eq!(hidden("opened MARBLE.ISO, wrote marble.sav", "/g/Marble.iso"), format!("opened {HIDDEN}, wrote {HIDDEN}.sav"));
+    }
+
+    #[test]
+    fn a_very_short_name_stays_in_other_words() {
+        assert_eq!(hidden("fog.iso: foggy", "/g/fog.iso"), format!("{HIDDEN}: foggy"));
+    }
+
+    #[test]
+    fn a_text_without_the_players_files_stays_as_it_is() {
+        assert_eq!(hidden("Graphics: 60 fps", "/g/Marble.iso"), "Graphics: 60 fps");
     }
 }

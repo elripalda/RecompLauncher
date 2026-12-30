@@ -4714,7 +4714,7 @@ fn start_game_with_monitor_context(
     };
     // The game picked in a recomp that carries several: its options come after the recomp's own.
     if let Some(pk) = pick.as_ref().filter(|_| !picked_once) {
-        if let Some(gone) = pk.game.file.as_ref().filter(|f| !own_road && !f.exists()) {
+        if let Some(gone) = pk.game.file.as_ref().filter(|f| !f.exists()) {
             return Err(file_gone(gone));
         }
         args.extend(picked_game_args(&pk.game, &g, prof.as_ref(), &exe, own_road));
@@ -4786,7 +4786,7 @@ fn start_game_with_monitor_context(
         trail::note(format!("Play {id}: its own menu picks the game, so the session is the release's, and every game's saves are copied after it"));
     }
     let save_ids = match pick.as_ref() {
-        Some(p) => session_saves(id, &p.all, Some(&p.game), menu),
+        Some(p) => session_saves(id, &p.all, Some(&p.game), any_save_may_change(&p.all, &p.game, own_road)),
         // Opened by itself, a program may play any of the games the player added to it.
         None => {
             let all = games_of(&st, id, &g);
@@ -9316,10 +9316,13 @@ fn stop_game(st: &App, id: &str) {
 
 /// What the launcher started for a game last time, for reports: the program, its options and how the
 /// game was set up. Kept on disk, so a report sent later still has it. The player's home folder is
-/// written as %USERPROFILE%.
+/// written as %USERPROFILE%, and a file they added as a game isn't named.
 fn note_run(st: &App, id: &str, g: &Installed, exe: &Path, args: &[String], cwd: &Path, prof: Option<&profile::Profile>, look: bool) {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();
-    let hide = |s: String| if home.len() > 3 { s.replace(&home, "%USERPROFILE%") } else { s };
+    let hide = |s: String| {
+        let s = player_games::hide_files(&s, &g.player_games);
+        if home.len() > 3 { s.replace(&home, "%USERPROFILE%") } else { s }
+    };
     let quote = |a: &String| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() };
     let mut l: Vec<String> = vec![];
     l.push(format!("Started: {}", hide(exe.display().to_string())));
@@ -9378,8 +9381,14 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let tail = last_lines(&p);
+    let tail = without_player_files(st, id, &last_lines(&p));
     Some((p.to_string_lossy().into(), tail))
+}
+
+/// A text on its way out of this PC (a log, its name), without the files the player added as games.
+pub(crate) fn without_player_files(st: &App, id: &str, text: &str) -> String {
+    let games = st.lib.lock().unwrap().installed.get(id).map(|g| g.player_games.clone()).unwrap_or_default();
+    player_games::hide_files(text, &games)
 }
 
 /// A log's last 60 lines, as the crash screen and the reports show them: without the colour codes
@@ -10080,8 +10089,9 @@ fn own_road(st: &App, id: &str, g: &Installed) -> Option<Option<PathBuf>> {
 /// What Play adds for the game picked in a recomp that carries several: its options, filled in as
 /// start.args are. On the player's own road (Easy Setup skipped, or a program they picked) none of
 /// them, as no start.args go either: the recomp's own launcher opens and the player picks the game.
+/// A game the player added always gets its own: without its file its tile would open nothing.
 fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Profile>, exe: &Path, own_road: bool) -> Vec<String> {
-    if own_road {
+    if own_road && game.file.is_none() {
         return vec![];
     }
     let no_files = BTreeMap::new();
@@ -10098,9 +10108,16 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
 /// A start where the release's own menu picks the game: one game of a pack whose Play adds none of
 /// its options (the player's own road, or an entry without `args`), the rule the tiles' "Pick the
 /// game in its menu" follows. The launcher can't see which game is played then, so the session is
-/// the release's, not the pressed tile's.
+/// the release's, not the pressed tile's. A game the player added is always started by its file.
 fn picked_in_menu(all: &[games::Game], game: &games::Game, own_road: bool) -> bool {
-    games::is_pack(all) && (own_road || game.args.is_empty())
+    game.file.is_none() && games::is_pack(all) && (own_road || game.args.is_empty())
+}
+
+/// Whether a session may change other games' saves than the pressed one's: it was picked in the
+/// release's menu, or it's an added game on the player's own road. Nothing is written into the
+/// program's settings there, so it may still save where the game played before it does.
+fn any_save_may_change(all: &[games::Game], game: &games::Game, own_road: bool) -> bool {
+    picked_in_menu(all, game, own_road) || (own_road && game.file.is_some())
 }
 
 /// Whose saves a session can change, by save id: a game of several with saves of its own has its
@@ -10138,7 +10155,7 @@ pub(crate) async fn pull_pack_saves(app: &AppHandle, id: &str) {
         let st = app.state::<App>();
         let Some(p) = game_of(&st, id) else { return };
         let own = own_road(&st, &p.recomp, &p.g).is_some();
-        if !picked_in_menu(&p.all, &p.game, own) {
+        if !any_save_may_change(&p.all, &p.game, own) {
             return;
         }
         let pressed = session_saves(&p.recomp, &p.all, Some(&p.game), false);
@@ -12281,6 +12298,13 @@ fn log_source(game: Option<&str>) -> [(String, String); 2] {
     }
 }
 
+/// The logs in a report's form, their names too, without the files the player added as games.
+fn hide_in_logs(st: &App, id: &str, form: &mut [(String, String)]) {
+    for (_, text) in form.iter_mut().filter(|(field, _)| field == "name[]" || field == "text[]") {
+        *text = without_player_files(st, id, text);
+    }
+}
+
 /// Send a crash (the game's log and a note) to RecompLauncher's inbox on recomplauncher.com.
 #[tauri::command]
 async fn send_report(st: State<'_, App>, id: String, message: String, log: Option<String>, kind: Option<String>) -> Res<String> {
@@ -12328,6 +12352,7 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
             }
         }
     }
+    hide_in_logs(&st, &id, &mut form);
     // What the launcher started, and how the game was set up.
     if let Some(run) = last_run(&st.dir, &id) {
         form.push(("name[]".into(), "launcher-details.txt".into()));
@@ -12557,6 +12582,7 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
                 form.push(("text[]".into(), last_lines(&p)));
             }
         }
+        hide_in_logs(&st, &g.id, &mut form);
     }
     post_feedback(&st, &form).await
 }
@@ -12566,7 +12592,9 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
 fn wrong_info_form(st: &App, id: &str, what: &str, note: &str, contact: &str) -> Res<Vec<(String, String)>> {
     let recomp = recomp_of(st, id);
     let g = st.lib.lock().unwrap().installed.get(&recomp).cloned().ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
-    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| g.name.clone());
+    // One the player added goes by its program's name: its own is often its file's.
+    let listed = game_of(st, id).filter(|p| p.game.file.is_none());
+    let name = listed.map(|p| p.game.name).unwrap_or_else(|| g.name.clone());
     let about = wrong_info::About { id, recomp: &recomp, name: &name, tag: &g.tag };
     wrong_info::form(&about, what, note, contact, env!("CARGO_PKG_VERSION")).map_err(Error::Msg)
 }

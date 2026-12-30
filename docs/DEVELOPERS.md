@@ -1126,6 +1126,8 @@ beside them. The launcher never moves, copies or deletes the player's files.
 - `types`: the file types your program opens.
 - `args`: added after `start.args` when one of these games is played. One of them has to hold
   `{game}`, the player's file. When your program is opened by itself, none of them are added.
+  A player who skips Easy Setup gets them too, but not `start.args` or `config`: `args` alone should be
+  enough to start the game.
 - `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
   Without it the games share your program's `saves`.
 

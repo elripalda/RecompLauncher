@@ -155,3 +155,65 @@ fn with_no_game_played_a_value_for_one_is_left_out() {
     assert!(!text.contains("Slot1"), "{text}");
     assert!(text.contains("Plain"), "{text}");
 }
+
+/// The launcher with one.iso added, and that game.
+fn with_one(name: &str) -> (App, PathBuf, GamePick) {
+    let (st, d) = launcher(name);
+    add_player_games(&st, "emu", &[picked(d.join("one.iso")), picked(d.join("two.iso"))]).unwrap();
+    let pick = game_of(&st, &games::full("emu", &added(&st)[0].id)).unwrap();
+    (st, d, pick)
+}
+
+#[test]
+fn an_added_game_gets_its_file_with_easy_setup_skipped() {
+    let (_, d, pick) = with_one("skipped");
+    let args = picked_game_args(&pick.game, &pick.g, None, Path::new("emu"), true);
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(args, ["-e".to_string(), d.join("one.iso").display().to_string()]);
+}
+
+#[test]
+fn an_added_game_is_never_picked_in_a_menu() {
+    let (_, d, pick) = with_one("no-menu");
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(!picked_in_menu(&pick.all, &pick.game, true));
+}
+
+#[test]
+fn with_easy_setup_skipped_every_games_saves_are_looked_at() {
+    let (_, d, pick) = with_one("any-save");
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(any_save_may_change(&pick.all, &pick.game, true));
+    assert!(!any_save_may_change(&pick.all, &pick.game, false));
+}
+
+#[test]
+fn what_play_notes_for_a_report_doesnt_name_the_players_file() {
+    let (st, d, pick) = with_one("note");
+    let args = vec!["-e".to_string(), d.join("one.iso").display().to_string()];
+    note_run(&st, "emu", &pick.g, Path::new("emu.exe"), &args, Path::new("emu"), None, false);
+    let run = last_run(&st.dir, "emu").unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(run.contains("Options: -e (the player's file)"), "{run}");
+    assert!(!run.contains("one.iso"), "{run}");
+}
+
+#[test]
+fn a_reports_logs_dont_name_the_players_file() {
+    let (st, d, _) = with_one("logs");
+    let text = format!("Booting {}", d.join("one.iso").display());
+    let mut form = vec![("name[]".to_string(), "one.iso.log".to_string()), ("text[]".to_string(), text)];
+    hide_in_logs(&st, "emu", &mut form);
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(form[0].1, "(the player's file).log");
+    assert_eq!(form[1].1, "Booting (the player's file)");
+}
+
+#[test]
+fn a_wrong_info_report_names_the_program_not_the_added_game() {
+    let (st, d, pick) = with_one("info");
+    let form = wrong_info_form(&st, &games::full("emu", &pick.game.id), "art", "", "").unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    let message = &form.iter().find(|(k, _)| k == "message").unwrap().1;
+    assert!(message.contains("Game: Emu ("), "{message}");
+}

@@ -1507,7 +1507,9 @@ function poster(a, mine, inst, wide, w, rank, move, inPack, name = a.name, inLib
 // One game of a recomp is picked in the recomp's own menu: it has no options of its own, or the
 // player sets the recomp up (Easy Setup skipped, or a program they picked), and Play then sends
 // none. The core says which, by the same rule Play goes by (its games' `own`).
+// A game the player added is always started by its file.
 function picksInMenu(a) {
+  if (a.added) return false;
   if (a.menuPick) return true;
   const set = a.parent && (S.gameSets || {})[a.parent];
   return !!(set && set.own);
