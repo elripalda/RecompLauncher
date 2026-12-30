@@ -1659,8 +1659,14 @@ const DISCORD = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="tr
 // What the controller buttons do, for Settings > Controllers (desktop and Big Picture mode).
 const PAD_NAME = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', ls: 'LS', view: N_('View'), menu: N_('Menu') };
 const PAD_PS = { a: N_('Cross'), b: N_('Circle'), x: N_('Square'), y: N_('Triangle'), lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', ls: 'L3', view: N_('Create'), menu: N_('Options') };
-// On a Steam Deck its own buttons (L1/R1) unless another kind of pad is in use.
-const padKind = () => { const k = S.padKind || ((S.pads || [])[0] || {}).kind || 'xbox'; return S.deck && k === 'xbox' ? 'steam' : k; };
+// Which controller's buttons are shown, on every screen: the player's pick (Button Icons), else the
+// pad in use, else a connected one. On a Steam Deck its own buttons (L1/R1) instead of Xbox's.
+const padKind = () => {
+  const picked = (S.settings.ui || {}).tv_glyphs;
+  if (picked) return picked;
+  const k = S.padKind || ((S.pads || [])[0] || {}).kind || 'xbox';
+  return S.deck && k === 'xbox' ? 'steam' : k;
+};
 const PAD_NIN = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', ls: 'LS', view: N_('Minus'), menu: N_('Plus') };
 // The icon file and button names for a kind of controller: xbox, ps or nintendo.
 const PAD_STEAM = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', ls: 'L3', view: N_('View'), menu: N_('Menu') };

@@ -3236,7 +3236,7 @@
   // The controller's own button pictures (Xbox letters, PlayStation shapes), as in tv.js.
   const glyph = (n) => {
     if (!window.padArt) return '';
-    const p = padArt(ui().tv_glyphs || (typeof padKind === 'function' ? padKind() : S.padKind) || 'xbox', n);
+    const p = padArt(padKind(), n);
     return `<i class="glyph" style="--m:url(${p.url})" role="img" aria-label="${esc(t(p.name))}"></i>`;
   };
   // Big Picture's Home Row and Library View, shared with the full Big Picture mode: Wide shows each
