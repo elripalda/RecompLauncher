@@ -920,7 +920,7 @@ const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(90);
 
 /// Waits its turn for the saves, but not forever: something else that's stuck can't keep a
 /// backup spinning.
-async fn busy() -> Res<tokio::sync::MutexGuard<'static, ()>> {
+pub(crate) async fn busy() -> Res<tokio::sync::MutexGuard<'static, ()>> {
     busy_for(BUSY_WAIT).await
 }
 
@@ -1842,7 +1842,7 @@ fn folder_free(st: &App, id: &str) -> Res<()> {
     Ok(())
 }
 
-fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
+pub(crate) fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
     folder_free(st, id)?;
     let install = crate::recomp_of(st, id);
     let mut starting = crate::STARTING.lock().unwrap();

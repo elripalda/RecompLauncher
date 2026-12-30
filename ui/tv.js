@@ -699,9 +699,7 @@
     }
   }
 
-  // A paused update is listed with the downloads, so it isn't one that's ready.
-  const upsReady = () => Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id] && !(S.paused || {})[id]);
-  const updatesReady = () => upsReady().length + (S.launcherUpd ? 1 : 0);
+  const updatesReady = () => readyUpdates().length + (S.launcherUpd ? 1 : 0);
   // Settings, or its Customization page: the same rows and the same panel beside them.
   const setView = () => TV.view === 'settings' || TV.view === 'custom';
   const tabOf = () => (['about', 'saves', 'storage', 'custom', 'plugins'].includes(TV.view) ? 'settings' : TV.view === 'player' ? 'achievements' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
@@ -1889,10 +1887,10 @@
     const found = q ? sideBySide(each) : oneEach(each, srt === 'new');
     // "Hide ended" doesn't lose them: they wait in a closed box under the list, greyed out.
     const gone = TV.dended ? (q ? sideBySide : (l) => oneEach(l, srt === 'new'))(byOrder(chain(true))) : [];
-    // Discover's own order (no sort picked): Easy Setup recomps first.
-    // On a handheld, the games handheld players say run well come first.
+    // Discover's own order (no sort picked): Easy Setup recomps first, and on a handheld the games
+    // handheld players say run well before those.
     const hhFirst = (l) => (S.handheld ? [...l].sort((x, y) => (window.greatHandheld(y) ? 1 : 0) - (window.greatHandheld(x) ? 1 : 0)) : l);
-    const list = hhFirst(TV.dsort ? found : turnkeyFirst(found));
+    const list = TV.dsort ? found : hhFirst(turnkeyFirst(found));
     // Every version counts, not every tile. When only Coming Soon games are found, those count, as on the desktop.
     return { apps, list, gone, count: recompCount(each) || list.length };
   }
@@ -1955,7 +1953,7 @@
   const selfGo = () => (S.updatesItself ? t('Update') : t('Download It'));
   // The updates that are ready, each started with A right here.
   function dlUpdates() {
-    const ups = upsReady(), lu = S.launcherUpd;
+    const ups = readyUpdates(), lu = S.launcherUpd;
     const go = (words) => `<span class="tv-btn main tv-fake">${glyph('a', 'tv-keyg')}<span>${esc(words)}</span></span>`;
     const rows = ups.map((id) => {
       const fromTo = withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to');

@@ -1261,11 +1261,8 @@ fn os_for(st: &App, entry: &Value, id: &str) -> &'static str {
     // the versions list, whatever the list says the recomp is for (it may not know about the
     // Linux build yet).
     if let Some(g) = l.installed.get(id) {
-        if g.proton {
-            return "windows";
-        }
-        if looks_linux(&g.asset) {
-            return "linux";
+        if g.proton || is_linux_build(g) {
+            return build_os(g);
         }
     }
     first_build_os(here, l.settings.proton, entry)
@@ -1294,10 +1291,10 @@ fn is_windows_build(g: &Installed) -> bool {
     crate::boot::windows_build(g.proton)
 }
 
-/// A release file that says it's for Linux (its name, or an AppImage).
-fn looks_linux(asset: &str) -> bool {
-    let n = asset.to_lowercase();
-    !n.is_empty() && (n.contains("linux") || n.ends_with(".appimage") || n.ends_with(".flatpak"))
+/// Whether an installed game is a Linux build: the program it starts isn't a Windows one, or its
+/// release file says so. A game brought in from a folder has no release file, only its program.
+fn is_linux_build(g: &Installed) -> bool {
+    g.exe.as_deref().is_some_and(|e| !proton::is_windows_program(e)) || assets::says_os(&g.asset, "linux")
 }
 
 /// A folder in `dir` (or `dir` itself), up to `depth` levels down, that has every one of `want`
@@ -2084,7 +2081,7 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
 /// deleting it can't count as having kept them. The ones that are known are copied all the same.
 fn keep_saves_inside(st: &App, g: &Installed) -> Result<usize, Error> {
     let places = save_places(st, g);
-    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own)?;
+    let kept = keep_saves_of(&st.dir, g, &places.recomp, &places.own, true)?;
     if !places.all_known() {
         return Err(Error::Msg("nobody has said where all of it saves".into()));
     }
@@ -2131,13 +2128,14 @@ fn uninstall_keeps_saves(st: State<'_, App>, id: String) -> Res<bool> {
     Ok(save_places(&st, &g).any_known())
 }
 
-/// `keep_saves_inside` once the save places are known: each game with saves of its own first, then
-/// the recomp's own places. A recomp that lists its saves and lets each game list its own too
+/// A copy of the saves in the game's folder now (none where the newest copy already holds them):
+/// each game with saves of its own first, then the recomp's own places. A recomp that lists its saves and lets each game list its own too
 /// usually names the same files twice (the recomp's list is what its developer tab asks for), so
 /// the recomp's copy is made only when it holds a file in the folder that no game's copy has.
 /// Then it's made whole: a restore clears what the copy doesn't have from its folders, so a copy
 /// of just the files left over would take the games' saves away when it's put back.
-fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)]) -> Result<usize, Error> {
+/// `folder_goes`: the game's folder is deleted next, so no copy goes into it.
+fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)], folder_goes: bool) -> Result<usize, Error> {
     let mut kept = 0;
     let mut covered: HashSet<PathBuf> = HashSet::new();
     for (id, spots) in own {
@@ -2145,7 +2143,7 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
         if files.is_empty() {
             continue;
         }
-        keep_save_copy(app_dir, id, spots, g)?;
+        keep_save_copy(app_dir, id, spots, g, folder_goes)?;
         covered.extend(files.iter().map(|f| same_file(&g.path.join(f))));
         kept += 1;
     }
@@ -2154,15 +2152,20 @@ fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(
     if !left_over {
         return Ok(kept);
     }
-    keep_save_copy(app_dir, &g.id, recomp, g)?;
+    keep_save_copy(app_dir, &g.id, recomp, g, folder_goes)?;
     Ok(kept + 1)
 }
 
-/// One save copy made before the game's folder goes, never inside that folder.
-fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed) -> Result<(), Error> {
+/// One save copy made before the saves are deleted or written over. A save that can't be read would
+/// be missing from it, so then there is none.
+fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed, folder_goes: bool) -> Result<(), Error> {
     let copies = saves::dir_of(app_dir, id, g);
-    if library::inside(&copies, &g.path) {
+    if folder_goes && library::inside(&copies, &g.path) {
         return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
+    }
+    let (found, read, ..) = saves::current(spots, g);
+    if read.len() < found.len() {
+        return Err(Error::Msg("Some save files couldn't be read.".into()));
     }
     // None: nothing changed since the newest copy, which already holds them.
     saves::backup(app_dir, id, spots, g)?;
@@ -2466,7 +2469,8 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
 }
 
 #[tauri::command]
-async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usize> {
+async fn restore_backup(app: AppHandle, id: String, name: String) -> Res<usize> {
+    let st = app.state::<App>();
     if st.running.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg("Close the game first.".into()));
     }
@@ -2475,8 +2479,28 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
         return Err(Error::Msg("That isn't one of its backups.".into()));
     }
     let file = backups_dir(&st.dir, &g).join(&name);
+    let _busy = cloud::busy().await?;
+    // Asked again: that can wait a while, and the game may have been started since.
+    let _reserved = cloud::reserve_sync(&st, &id)?;
     let _doing = unfinished::doing(unfinished::Kind::Save, &id);
-    tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let st = app.state::<App>();
+        restore_over_kept_saves(&st.dir, &g, &save_places(&st, &g), &file)
+    }).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+/// Puts a backup from before an update back. The saves there now are kept as copies first, which
+/// the Saves tab lists, so this can be undone. Nothing is written over a save that has no copy.
+fn restore_over_kept_saves(app_dir: &Path, g: &Installed, places: &SavePlaces, backup: &Path) -> Res<usize> {
+    let not_kept = |why: String| Error::Msg(format!("{}\n{why}", saves::CURRENT_NOT_KEPT));
+    keep_saves_of(app_dir, g, &places.recomp, &places.own, false).map_err(|why| not_kept(why.to_string()))?;
+    let every_place = places.own.iter().map(|(_, spots)| spots).chain([&places.recomp]);
+    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g)).map(|f| same_file(&g.path.join(f))).collect();
+    if let Some(file) = manage::lost_by_restore(backup, &g.path, |f| kept.contains(&same_file(f)))? {
+        return Err(not_kept(file.display().to_string()));
+    }
+    manage::restore(backup, &g.path)
 }
 
 /// What a Text Size of 100% zooms the window to on a computer: a little under the web engine's own
@@ -12370,21 +12394,28 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         let form = wrong_info_form(&st, game.as_deref().unwrap_or(""), what.as_deref().unwrap_or(""), &message, contact.as_deref().unwrap_or(""))?;
         return post_feedback(&st, &form).await;
     }
+    let form = problem_form(&st, &kind, &area, mood, &message, contact, attach, game).await?;
+    post_feedback(&st, &form).await
+}
+
+/// What Report a Problem sends, with the logs of the game it's about.
+#[allow(clippy::too_many_arguments)]
+async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, message: &str, contact: Option<String>, attach: bool, game: Option<String>) -> Res<Vec<(String, String)>> {
     let message = message.trim().to_string();
     let least = if kind == "bug" { 12 } else { 3 };
     if message.chars().filter(|c| !c.is_whitespace()).count() < least {
         return Err(Error::Msg("Tell us a little more: what you did and what happened.".into()));
     }
     // A problem with one game: its last log and what the launcher started go along.
-    let game = game.filter(|g| !g.is_empty()).and_then(|id| st.lib.lock().unwrap().installed.get(&id).cloned());
-    let category = match kind.as_str() {
+    let game = game.and_then(|id| reported_game(st, &id));
+    let category = match kind {
         "bug" => "bug",
         "crash" => "crash",
         "install" => "install",
         "slow" => "slow",
         _ => "other",
     };
-    let label = match kind.as_str() {
+    let label = match kind {
         "bug" => "Bug",
         "crash" => "Crash",
         "install" => "Won't install",
@@ -12394,7 +12425,7 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
     };
     let clean = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
     let contact = clean(contact.as_deref().unwrap_or("").trim(), 120);
-    let mut head = format!("[Beta] {label} · {}", clean(&area, 40));
+    let mut head = format!("[Beta] {label} · {}", clean(area, 40));
     if let Some(m) = mood.as_deref().filter(|m| !m.is_empty()) {
         head.push_str(&format!(" · feels {}", clean(m, 16)));
     }
@@ -12402,12 +12433,12 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         head.push_str(&format!("\nReply to: {contact}"));
     }
     if let Some(g) = &game {
-        head.push_str(&format!("\nGame: {} ({} {})", g.name, g.id, g.tag));
+        head.push_str(&format!("\nGame: {} ({} {})", g.name, g.id, g.install.tag));
     }
     let body = format!("{head}\nRecompLauncher {} on {} ({})\n\n{}", env!("CARGO_PKG_VERSION"), assets::os_now(), assets::arch_now(), message);
     let mut form: Vec<(String, String)> = vec![
-        ("app".into(), game.as_ref().map(|g| g.id.clone()).unwrap_or_else(|| "recomplauncher".into())),
-        ("version".into(), game.as_ref().map(|g| g.tag.clone()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())),
+        ("app".into(), game.as_ref().map(|g| g.install.id.clone()).unwrap_or_else(|| "recomplauncher".into())),
+        ("version".into(), game.as_ref().map(|g| g.install.tag.clone()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())),
         ("category".into(), category.into()),
         ("message".into(), body.chars().take(2000).collect()),
         ("feedback".into(), match mood.as_deref() { Some("great") | Some("good") => "works", Some("broken") => "crashes", _ => "other" }.into()),
@@ -12418,36 +12449,50 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
         let dir = st.dir.clone();
         let pc = tokio::task::spawn_blocking(move || usage::pc_info(&dir)).await.unwrap_or_default();
         form.push(("name[]".into(), "launcher-and-pc.txt".into()));
-        form.push(("text[]".into(), launcher_and_pc(&st, &pc)));
-        if let Some(t) = game.as_ref().map(|g| trail::tail_for(&g.id, 24_000)).unwrap_or_else(|| trail::tail(24_000)) {
+        form.push(("text[]".into(), launcher_and_pc(st, &pc)));
+        if let Some(t) = game.as_ref().map(|g| trail::tail_for(&g.install.id, 24_000)).unwrap_or_else(|| trail::tail(24_000)) {
             form.push(("name[]".into(), "launcher-trail.txt".into()));
             form.push(("text[]".into(), t));
         }
     }
-    if let Some(g) = &game {
-        if let Some(run) = last_run(&st.dir, &g.id) {
+    // A pack's games share its logs: they're kept under the pack's id.
+    if let Some(id) = game.as_ref().map(|g| g.install.id.as_str()) {
+        if let Some(run) = last_run(&st.dir, id) {
             form.push(("name[]".into(), "launcher-details.txt".into()));
             form.push(("text[]".into(), run));
         }
-        if let Some(p) = recent_log_path(&st, &g.id, 0) {
+        if let Some(p) = recent_log_path(st, id, 0) {
             // And the session's other log, so the developer gets both.
-            for p in std::iter::once(p.clone()).chain(other_log(&st, &g.id, &p)) {
+            for p in std::iter::once(p.clone()).chain(other_log(st, id, &p)) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
                 form.push(("name[]".into(), name));
                 form.push(("text[]".into(), last_lines(&p)));
             }
         }
     }
-    post_feedback(&st, &form).await
+    Ok(form)
+}
+
+/// The game a report is about: its id and name as the player sees them, and its install, which is
+/// the whole pack's for one of a pack's games.
+struct ReportedGame {
+    id: String,
+    name: String,
+    install: Installed,
+}
+
+fn reported_game(st: &App, id: &str) -> Option<ReportedGame> {
+    let recomp = recomp_of(st, id);
+    let install = st.lib.lock().unwrap().installed.get(&recomp).cloned()?;
+    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| install.name.clone());
+    Some(ReportedGame { id: id.to_string(), name, install })
 }
 
 /// A "Wrong game info" report (wrong_info.rs) for the game the player picked: one of the installed
 /// games, a pack's own game by its full id too, named as the player sees it.
 fn wrong_info_form(st: &App, id: &str, what: &str, note: &str, contact: &str) -> Res<Vec<(String, String)>> {
-    let recomp = recomp_of(st, id);
-    let g = st.lib.lock().unwrap().installed.get(&recomp).cloned().ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
-    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| g.name.clone());
-    let about = wrong_info::About { id, recomp: &recomp, name: &name, tag: &g.tag };
+    let g = reported_game(st, id).ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
+    let about = wrong_info::About { id, recomp: &g.install.id, name: &g.name, tag: &g.install.tag };
     wrong_info::form(&about, what, note, contact, env!("CARGO_PKG_VERSION")).map_err(Error::Msg)
 }
 
@@ -12533,6 +12578,7 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         open_thing(&app, link, true)?;
         return Ok(Some(UPDATE_OPENED));
     }
+    let want = update_checksum(&v)?;
     // From here on the update closes the launcher; the browser took it otherwise.
     if unfinished::update_asks(st, anyway) {
         return Ok(Some(unfinished::UPDATE_ASKS));
@@ -12553,12 +12599,8 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         }
     }
     let _ = app.emit("self-update", json!({"done": bytes.len(), "total": total, "installing": true}));
-    let want = str_of(&v, "sha256").to_lowercase();
-    if !want.is_empty() {
-        use sha2::{Digest, Sha256};
-        if hex::encode(Sha256::digest(&bytes)) != want {
-            return Err(Error::Msg("The new version didn't download right (its checksum doesn't match). Try again.".into()));
-        }
+    if hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)) != want {
+        return Err(Error::Msg("The new version didn't download right (its checksum doesn't match). Try again.".into()));
     }
     // The installer has to be the version on offer. Another one (a file published by mistake) would
     // install the same version again and again, so it's refused and not offered again.
@@ -12622,6 +12664,16 @@ async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<b
         .map_err(|e| if is_blocked(&e) { defender_msg(e, "the installer") } else { Error::Msg(format!("Couldn't start the installer: {e}")) })?;
     app.exit(0);
     Ok(None)
+}
+
+/// The checksum the update on offer has to have. Without one the launcher doesn't replace itself on
+/// any system: nothing would tell a broken download from a good one.
+pub(crate) fn update_checksum(entry: &Value) -> Res<String> {
+    let checksum = str_of(entry, "sha256").to_ascii_lowercase();
+    if checksum.len() == 64 && checksum.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(checksum);
+    }
+    Err(Error::Msg("This update hasn't published a valid checksum yet. Try again later.".into()))
 }
 
 /// The link the browser gets when this install can't take the update in place, or None when it
@@ -15130,7 +15182,7 @@ mod tests {
     fn uninstall_keeps_saves_the_games_list_once() {
         let (dir, app, g) = uninstall_saves_case("covered", &["saves/a/slot.sav", "saves/b/slot.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r--b", &g), 1);
         assert_eq!(copies(&app, "r", &g), 0, "the recomp's list names only the games' files");
@@ -15141,7 +15193,7 @@ mod tests {
     fn uninstall_matches_the_same_files_written_another_way() {
         let (dir, app, g) = uninstall_saves_case("written", &["saves/slot1.sav", "saves/slot2.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/*.sav"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/./saves/"), &own).unwrap(), 1);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/./saves/"), &own, true).unwrap(), 1);
         assert_eq!(copies(&app, "r", &g), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -15150,7 +15202,7 @@ mod tests {
     fn uninstall_keeps_files_only_the_recomp_lists() {
         let (dir, app, g) = uninstall_saves_case("extra", &["saves/a/slot.sav", "saves/shared.cfg"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r", &g), 1, "shared.cfg is in no game's copy");
         std::fs::remove_dir_all(dir).unwrap();
@@ -15159,7 +15211,7 @@ mod tests {
     #[test]
     fn uninstall_keeps_a_recomp_with_only_its_own_list() {
         let (dir, app, g) = uninstall_saves_case("recomp-only", &["saves/slot.sav"]);
-        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[]).unwrap(), 1);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[], true).unwrap(), 1);
         assert_eq!(copies(&app, "r", &g), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -15168,7 +15220,7 @@ mod tests {
     fn uninstall_keeps_games_with_only_their_own_lists() {
         let (dir, app, g) = uninstall_saves_case("games-only", &["saves/a/slot.sav", "saves/b/slot.sav"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
-        assert_eq!(super::keep_saves_of(&app, &g, &[], &own).unwrap(), 2);
+        assert_eq!(super::keep_saves_of(&app, &g, &[], &own, true).unwrap(), 2);
         assert_eq!(copies(&app, "r--a", &g), 1);
         assert_eq!(copies(&app, "r--b", &g), 1);
         assert_eq!(copies(&app, "r", &g), 0);
@@ -15179,7 +15231,7 @@ mod tests {
     fn saves_kept_once_at_uninstall_come_back_after_a_reinstall() {
         let (dir, app, g) = uninstall_saves_case("restore", &["saves/a/slot.sav", "saves/shared.cfg"]);
         let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
-        super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap();
+        super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own, true).unwrap();
         // Uninstalled, then installed again: an empty folder in the same place.
         std::fs::remove_dir_all(&g.path).unwrap();
         std::fs::create_dir_all(&g.path).unwrap();
@@ -15191,6 +15243,66 @@ mod tests {
         }
         assert_eq!(std::fs::read_to_string(g.path.join("saves/a/slot.sav")).unwrap(), "save saves/a/slot.sav");
         assert_eq!(std::fs::read_to_string(g.path.join("saves/shared.cfg")).unwrap(), "save saves/shared.cfg");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A game played on after an update: the backup from before it, and the newer save.
+    fn played_on_case(name: &str) -> (std::path::PathBuf, std::path::PathBuf, super::Installed, std::path::PathBuf) {
+        let (dir, app, g) = uninstall_saves_case(name, &["saves/slot.sav"]);
+        let backup = super::manage::backup(&g.path, &["saves/slot.sav".into()], &dir.join("backups"), 5).unwrap().unwrap();
+        std::fs::write(g.path.join("saves/slot.sav"), "played on").unwrap();
+        (dir, app, g, backup.file)
+    }
+
+    fn places(t: &str) -> super::SavePlaces {
+        super::SavePlaces { recomp: spot(t), own: vec![], shared: true }
+    }
+
+    #[test]
+    fn putting_an_update_backup_back_can_be_undone() {
+        let (dir, app, g, backup) = played_on_case("undo-backup");
+        let slot = g.path.join("saves/slot.sav");
+        super::restore_over_kept_saves(&app, &g, &places("{install}/saves"), &backup).unwrap();
+        assert_eq!(std::fs::read_to_string(&slot).unwrap(), "save saves/slot.sav");
+        // Restore on the copy the Saves tab lists now.
+        let newer = super::saves::list(&app, "r", &g).remove(0);
+        super::saves::restore(&app, "r", &super::saves::dir_of(&app, "r", &g).join(newer.name), &spot("{install}/saves"), &g).unwrap();
+        assert_eq!(std::fs::read_to_string(&slot).unwrap(), "played on");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_update_backup_isnt_put_over_a_save_that_has_no_copy() {
+        let (dir, app, g, backup) = played_on_case("no-copy-backup");
+        // Its save place moved since the backup was made, so nothing copies this one.
+        let refused = super::restore_over_kept_saves(&app, &g, &places("{install}/slots"), &backup).unwrap_err();
+        assert_eq!(refused.to_string().lines().next(), Some(super::saves::CURRENT_NOT_KEPT));
+        assert_eq!(std::fs::read_to_string(g.path.join("saves/slot.sav")).unwrap(), "played on");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_writes_no_copy_into_the_folder_that_goes() {
+        let (dir, _, g) = uninstall_saves_case("copies-inside", &["saves/slot.sav"]);
+        let app = g.path.join("launcher");
+        assert!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[], true).is_err());
+        assert!(!app.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_update_backup_isnt_put_over_a_save_that_cant_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, app, g, backup) = played_on_case("unreadable");
+        let slot = g.path.join("saves/slot.sav");
+        std::fs::set_permissions(&slot, std::fs::Permissions::from_mode(0o200)).unwrap();
+        // The system's own administrator reads everything, so there's nothing to see as one.
+        if std::fs::read(&slot).is_err() {
+            assert!(super::restore_over_kept_saves(&app, &g, &places("{install}/saves"), &backup).is_err());
+            std::fs::set_permissions(&slot, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(std::fs::read_to_string(&slot).unwrap(), "played on");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -16857,6 +16969,14 @@ mod tests {
     }
 
     #[test]
+    fn an_update_without_a_checksum_isnt_installed() {
+        assert_eq!(update_checksum(&json!({ "sha256": "A".repeat(64) })).unwrap(), "a".repeat(64));
+        for wrong in [json!({}), json!({ "sha256": "" }), json!({ "sha256": "abc" }), json!({ "sha256": "g".repeat(64) })] {
+            assert!(update_checksum(&wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn a_wrong_update_file_is_refused_and_not_offered_again() {
         // An installer names its version in UTF-16; another version's installer doesn't match.
         let inst: Vec<u8> = b"MZ..".iter().copied().chain("ProductVersion\00.90.0-beta.32\0".encode_utf16().flat_map(|u| u.to_le_bytes())).collect();
@@ -18500,6 +18620,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[tokio::test]
+    async fn a_problem_with_one_game_of_a_pack_names_it_and_brings_the_packs_log() {
+        let d = std::env::temp_dir().join(format!("rl-report-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache/runs")).unwrap();
+        let two = json!([{ "id": "one", "name": "Game One" }, { "id": "two", "name": "Game Two" }]);
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [{ "id": "pack", "repo": "me/pack", "games": two }] }).to_string()).unwrap();
+        std::fs::write(d.join("cache/runs/pack.txt"), "how it was started").unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("pack".into(), Installed { id: "pack".into(), name: "Pack".into(), tag: "v2".into(), path: d.join("pack"), ..Default::default() });
+        let st = app_in(&d, lib);
+        let form = problem_form(&st, "bug", "Playing a game", None, "It stops at the title screen.", None, false, Some("pack--two".into())).await.unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        let sent = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
+        assert_eq!((sent("app"), sent("version"), sent("game")), ("pack", "v2", "pack--two"));
+        assert!(sent("message").contains("Game: Game Two (pack--two v2)"));
+        assert_eq!(sent("text[]"), "how it was started");
+    }
+
     /// What the page asks for after every install: with a copy of the whole list per game, a big
     /// Library's pages showed an install as done many seconds late.
     #[test]
@@ -19501,6 +19640,34 @@ mod tests {
         let installs = pick_build(&st, &entry, &rel, "game", None).unwrap();
         assert_eq!((installs.os, installs.asset.name.as_str()), ("windows", "Game-2.0.zip"));
         assert!(fits_update(&g, Some(&entry), &rel, os_for(&st, &entry, "game")));
+    }
+
+    /// The system an update goes by for `g`, with Proton on and a list that has the game for Windows only.
+    #[cfg(target_os = "linux")]
+    fn update_system(g: Installed) -> &'static str {
+        let mut lib = Library::default();
+        lib.settings.proton = true;
+        lib.installed.insert("game".into(), g);
+        let st = app_in(&std::env::temp_dir(), lib);
+        os_for(&st, &json!({ "id": "game", "systems": ["windows"] }), "game")
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_build_for_ubuntu_stays_a_linux_one_when_it_updates() {
+        assert_eq!(update_system(Installed { asset: "Game-ubuntu-x64.tar.gz".into(), ..Default::default() }), "linux");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_game_brought_in_from_a_folder_stays_a_linux_one_when_it_updates() {
+        assert_eq!(update_system(Installed { exe: Some("game.x86_64".into()), ..Default::default() }), "linux");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_game_brought_in_from_a_folder_updates_to_the_windows_build() {
+        assert_eq!(update_system(Installed { exe: Some("Game.exe".into()), ..Default::default() }), "windows");
     }
 
     #[test]
