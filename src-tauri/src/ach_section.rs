@@ -201,7 +201,7 @@ mod tests {
         let bad = [
             ("id", json!(0)),
             ("id", json!("1")),
-            ("id", json!(u64::from(u32::MAX) + 1)),
+            ("id", json!(2_147_483_648_u64)),
             ("title", json!("  ")),
             ("title", json!("x".repeat(81))),
             ("description", json!("x".repeat(241))),

@@ -2107,7 +2107,7 @@ rl_ach_event("beat_final_boss");
 
 | Field | Needed | What it is |
 | --- | --- | --- |
-| `id` | Yes | The achievement's number: a whole number from 1 to 4294967295, used once in the list |
+| `id` | Yes | The achievement's number: a whole number from 1 to 2147483647, used once in the list |
 | `title` | Yes | Its name, in English, up to 80 letters |
 | `description` | Yes | What the player has to do, in English, up to 240 letters |
 | `event` | This or `trigger` | The name your game fires: letters, digits and `_ . : -`, up to 80 |
