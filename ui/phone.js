@@ -1990,8 +1990,12 @@
   }
   // Android's uninstall question first; once the newer one is gone, the older one installs.
   async function downGo(id, tag) {
+    const waits = autoUpSkipped().has(id);
     try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { return fail(e); }
     try { await refreshState(); } catch (e) { /* the next look */ }
+    // The game stays, so its own switch for updates stays off too: turned on by the uninstall, the
+    // next check would put the newer version back.
+    if (waits) await saveUi({ auto_update_skip: [...autoUpSkipped().add(id)] }, true);
     toast(tf('Installing {v}…', { v: tag }));
     await startInstall(id, undefined, tag);
     refresh();
