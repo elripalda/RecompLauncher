@@ -5,7 +5,7 @@
 use crate::mobile::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalRect, PhysicalSize, WebviewWindow};
 
 /// A connected monitor, identified by its name and position in the desktop layout.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -185,39 +185,24 @@ pub fn leave_tv_mode(app: &AppHandle) -> Result<(), String> {
             .map_err(|e| format!("Couldn't restore the launcher window: {e}"))?;
     }
 
-    let monitors = enumerate_monitors(app);
-    let (x, y) = if monitors
+    let still_there = enumerate_monitors(app)
         .iter()
-        .any(|monitor| monitor.id == state.monitor_id)
-    {
-        (state.x, state.y)
-    } else if let Some(monitor) = monitors
-        .iter()
-        .find(|monitor| monitor.is_primary)
-        .or_else(|| monitors.first())
-    {
+        .any(|monitor| monitor.id == state.monitor_id);
+    let other_screen = if still_there { None } else { main_screen(&window) };
+    if other_screen.is_some() {
         crate::trail::note(
             "The launcher's original monitor is unavailable; restoring on the primary display",
         );
-        (
-            monitor
-                .x
-                .saturating_add(monitor.width.saturating_sub(state.width) as i32 / 2),
-            monitor
-                .y
-                .saturating_add(monitor.height.saturating_sub(state.height) as i32 / 2),
-        )
-    } else {
-        (state.x, state.y)
-    };
+    }
+    let place = place_after_tv(&state, other_screen.as_ref().map(|screen| screen.work_area()));
 
     // Place first, size second: moving from the TV onto a screen with another scale makes Windows
     // rescale the window, which would grow (or shrink) a size set before the move.
     window
-        .set_position(PhysicalPosition::new(x, y))
+        .set_position(PhysicalPosition::new(place.x, place.y))
         .map_err(|e| format!("Couldn't restore the launcher position: {e}"))?;
     window
-        .set_size(PhysicalSize::new(state.width, state.height))
+        .set_size(PhysicalSize::new(place.w, place.h))
         .map_err(|e| format!("Couldn't restore the launcher size: {e}"))?;
     if state.maximized {
         window
@@ -226,6 +211,21 @@ pub fn leave_tv_mode(app: &AppHandle) -> Result<(), String> {
     }
     *BIG_PICTURE_WINDOW.lock().unwrap() = None;
     Ok(())
+}
+
+fn main_screen(window: &WebviewWindow) -> Option<tauri::Monitor> {
+    let primary = window.primary_monitor().ok().flatten();
+    primary.or_else(|| window.available_monitors().ok()?.into_iter().next())
+}
+
+/// Where the window goes after Big Picture: where it was, or centred on another screen's free
+/// area when its own is gone. That one can be smaller than the window, so it's made to fit, the
+/// same way as when the launcher starts.
+fn place_after_tv(state: &WindowState, other_screen: Option<&PhysicalRect<i32, u32>>) -> crate::WindowPlace {
+    if let Some(area) = other_screen {
+        return crate::centred_on_screen(state.width, state.height, area);
+    }
+    crate::WindowPlace { x: state.x, y: state.y, w: state.width, h: state.height, maximized: state.maximized }
 }
 
 fn capture_window_state(
@@ -370,6 +370,24 @@ mod tests {
             resolve_target_monitor(&monitors, Some("disconnected monitor")).map(|m| m.name),
             Some("Desk Display".into())
         );
+    }
+
+    fn window_on_the_second_screen() -> WindowState {
+        WindowState { x: 1960, y: 30, width: 2400, height: 1350, maximized: false, monitor_id: "Second Display|1920,0".into() }
+    }
+
+    #[test]
+    fn a_window_whose_screen_is_gone_fits_on_the_other_one() {
+        // A 1920x1080 screen whose bottom 40 pixels are the taskbar.
+        let area = PhysicalRect { position: PhysicalPosition::new(0, 0), size: PhysicalSize::new(1920, 1040) };
+        let place = place_after_tv(&window_on_the_second_screen(), Some(&area));
+        assert_eq!(place, crate::WindowPlace { x: 96, y: 52, w: 1728, h: 936, maximized: false });
+    }
+
+    #[test]
+    fn a_window_whose_screen_is_there_goes_back_to_its_place() {
+        let place = place_after_tv(&window_on_the_second_screen(), None);
+        assert_eq!(place, crate::WindowPlace { x: 1960, y: 30, w: 2400, h: 1350, maximized: false });
     }
 
     #[test]

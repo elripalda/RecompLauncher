@@ -135,7 +135,7 @@ pub fn gaming_mode() -> bool {
 pub fn prepare_start(data: Option<std::path::PathBuf>) {
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let gamescope = var("XDG_CURRENT_DESKTOP").eq_ignore_ascii_case("gamescope") || std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some();
-    let from_steam = ["SteamGameId", "SteamAppId", "SteamClientLaunch", "SteamEnv"].iter().any(|k| std::env::var_os(k).is_some());
+    let from_steam = from_steam(&|k| std::env::var(k).ok());
     // Avoid forcing every NVIDIA Wayland window through the legacy renderer: at high display
     // scales even Settings can fall to ~4 fps. Disabling NVIDIA's explicit sync preserves the
     // accelerated path while avoiding the Wayland protocol error (Tauri #9394, WebKit #324551).
