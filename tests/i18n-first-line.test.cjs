@@ -23,6 +23,11 @@ test('a launcher text with a program line under it is translated, and the progra
   assert.equal(t(`${TOO_LONG}\nerror: out of disk space`), `${de[TOO_LONG]}\nerror: out of disk space`);
 });
 
+test("a refused install is said in the player's language, with Android's own words under it", async () => {
+  const { t } = await german();
+  assert.equal(t("Android couldn't install it.\nINSTALL_FAILED_INTERNAL_ERROR"), 'Android konnte es nicht installieren.\nINSTALL_FAILED_INTERNAL_ERROR');
+});
+
 test('a text whose first line the launcher does not know stays as it is', async () => {
   const { t } = await german();
   assert.equal(t('something a program said\nand more'), 'something a program said\nand more');

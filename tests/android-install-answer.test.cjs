@@ -11,7 +11,7 @@ const body = kt.slice(kt.indexOf('private fun installFile('), kt.indexOf('sessio
 test('the answer is handled in a safety net', () => {
   const on = body.slice(body.indexOf('override fun onReceive('));
   assert.ok(on.indexOf('try {') < on.indexOf('when (val status'));
-  assert.match(on, /catch \(e: Exception\) \{\s*finish \{ invoke\.reject\("Android couldn't install it: \$\{e\.message\}"\) \}/);
+  assert.match(on, /catch \(e: Exception\) \{\s*finish \{ invoke\.reject\("Android couldn't install it\.\\n\$\{e\.message\}"\) \}/);
 });
 
 test("it's heard on the app's own context and let go of once", () => {
