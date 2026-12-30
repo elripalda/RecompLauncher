@@ -1030,6 +1030,19 @@ mod tests {
     }
 
     #[test]
+    fn a_windows_program_inside_an_appimage_gets_no_native_library_warning() {
+        let d = unpacked("windows");
+        for name in ["game.EXE", "play.cmd", "setup.bat", "setup.msi"] {
+            let program = d.join(name);
+            std::fs::write(&program, "").unwrap();
+            assert!(crate::appimage_vars(&program, &d, None).is_empty());
+            for field in ["start.program", "prepare.program"] {
+                assert!(super::inside_appimage_item(field, &program, &d).is_none());
+            }
+        }
+    }
+
+    #[test]
     fn an_appimages_apprun_is_no_warning() {
         let d = unpacked("apprun");
         assert!(super::inside_appimage_item("start.program", &d.join("AppRun"), &d).is_none());

@@ -6316,6 +6316,12 @@ fn appimage_env(cmd: &mut tokio::process::Command, exe: &Path, install: &Path) {
 /// that has an AppRun.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn appimage_root(exe: &Path, install: &Path) -> Option<PathBuf> {
+    // These describe a Linux program inside an unpacked AppImage, and a Windows program is never
+    // one. Under Proton they'd only reach umu-run, Wine or Proton: host programs that must not load
+    // the AppImage's libraries (fefw-recomp's Ubuntu libzstd stopped umu-run's Python, #974).
+    if crate::proton::is_windows_program(exe) {
+        return None;
+    }
     let mut folders = exe.ancestors().skip(1).take_while(|d| d.starts_with(install));
     folders.find(|d| d.join("AppRun").is_file()).map(Path::to_path_buf)
 }
@@ -6327,12 +6333,6 @@ pub(crate) fn appimage_root(exe: &Path, install: &Path) -> Option<PathBuf> {
 /// folder. APPIMAGE is never set: there's no AppImage file anymore.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn appimage_vars(exe: &Path, install: &Path, pc_libs: Option<std::ffi::OsString>) -> Vec<(&'static str, std::ffi::OsString)> {
-    // These describe a Linux program inside an unpacked AppImage, and a Windows program is never
-    // one. Under Proton they'd only reach umu-run, Wine or Proton: host programs that must not load
-    // the AppImage's libraries (fefw-recomp's Ubuntu libzstd stopped umu-run's Python, #974).
-    if crate::proton::is_windows_program(exe) {
-        return vec![];
-    }
     let apprun = exe.file_name().is_some_and(|n| n == "AppRun");
     let root = if apprun { exe.parent().map(Path::to_path_buf) } else { appimage_root(exe, install) };
     let Some(root) = root else { return vec![] };
