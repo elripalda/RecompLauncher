@@ -5196,8 +5196,8 @@ fn start_game_with_monitor_context(
         // From the game closing to its save copied, the status above Play says so, not an "Up to
         // date" the session may have made untrue. Said before the window hears the game stopped.
         let after_steps: Vec<_> = if secs >= 5 { save_ids.iter().map(|s| cloud::after_play_step(&app2, s)).collect() } else { vec![] };
-        // A game that closes with the same code every time it's quit normally (its profile or the
-        // catalog says which): that's a normal close, not a crash. A wrapper's code is its own.
+        // A code that means it was quit normally becomes 0 for everything below: the window, the
+        // usage numbers and the look's way in. A wrapper's code is its own.
         let code = code.map(|c| if !wrapper_failed && quit_code(prof.as_ref(), c) { 0 } else { c });
         // A wrapper that failed never ran the game, so it says nothing about the look's way in.
         if let Some(route) = look_route.filter(|_| !wrapper_failed) {
@@ -8118,9 +8118,16 @@ fn read_screen(app: &AppHandle) {
     }
 }
 
-/// Whether a code is how this game closes when it's quit normally: "ok" for it in the profile's
-/// exit_codes.
+/// Windows' code for a program whose console window was closed (STATUS_CONTROL_C_EXIT), which is
+/// how some games are quit.
+const CONSOLE_CLOSED: u32 = 0xC000_013A;
+
+/// Whether a code is how this game closes when it's quit normally: its console window was closed,
+/// or "ok" for the code in the profile's exit_codes.
 fn quit_code(prof: Option<&profile::Profile>, c: i32) -> bool {
+    if c as u32 == CONSOLE_CLOSED {
+        return true;
+    }
     let key = (c as u32).to_string();
     prof.and_then(|p| p.exit_codes.get(&key).or_else(|| p.exit_codes.get(&c.to_string()))).map(|s| s.trim().eq_ignore_ascii_case("ok")).unwrap_or(false)
 }
@@ -20602,6 +20609,30 @@ mod tests {
         assert!(content.contains("generated"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod quit_code_tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_console_window_is_a_normal_close() {
+        assert!(quit_code(None, -1073741510));
+    }
+
+    #[test]
+    fn a_crash_is_not_a_normal_close() {
+        // An access violation, and a plain error.
+        assert!(!quit_code(None, -1073741819));
+        assert!(!quit_code(None, 1));
+    }
+
+    #[test]
+    fn a_code_the_game_calls_ok_is_a_normal_close() {
+        let prof = profile::Profile { exit_codes: [("1".to_string(), "ok".to_string())].into(), ..Default::default() };
+        assert!(quit_code(Some(&prof), 1));
+        assert!(!quit_code(Some(&prof), 2));
     }
 }
 
