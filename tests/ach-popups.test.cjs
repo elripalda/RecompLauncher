@@ -25,7 +25,9 @@ function element() {
 function popup() {
   const els = {};
   const document = { documentElement: {}, getElementById: (id) => (els[id] ||= element()), createElement: () => element() };
-  const core = { invoke: (c) => Promise.resolve(c === 'ach_toast_take' ? [] : c === 'get_state' ? { settings: { ui: { lang: 'en' } } } : null) };
+  const asked = [];
+  const answer = (c) => Promise.resolve(c === 'ach_toast_take' ? [] : c === 'get_state' ? { settings: { ui: { lang: 'en' } } } : null);
+  const core = { invoke: (c) => { asked.push(c); return answer(c); } };
   const window = { __TAURI__: { core, event: { listen() {} } } };
   const ctx = vm.createContext({ window, document, navigator: { languages: ['en-US'] }, setTimeout: (f) => { f(); return 0; }, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Intl, fetch: () => Promise.reject(new Error('none')) });
   vm.runInContext(read('i18n.js'), ctx);
@@ -34,7 +36,7 @@ function popup() {
   vm.runInContext(read('badge.js'), ctx);
   vm.runInContext(read('toast.js'), ctx);
   // get('BDG_ICONS'): something the scripts keep to themselves (a const), read where it lives.
-  return { ctx, els, text: (id) => els[id].textContent, get: (name) => vm.runInContext(name, ctx) };
+  return { ctx, els, asked, text: (id) => els[id].textContent, get: (name) => vm.runInContext(name, ctx) };
 }
 
 test('an unlock says its game, how many players have it and its points', async () => {
@@ -49,6 +51,17 @@ test('an unlock says its game, how many players have it and its points', async (
   // No reward row on an unlock, and the card is put away again once it's been shown.
   assert.ok(!p.els.reward.classList.contains('on'));
   assert.equal(p.els.toast.className, 'toast');
+});
+
+test('the cards don\'t ask for the whole launcher state, which can take a slow drive seconds', async () => {
+  const { ctx, get, asked } = popup();
+  await new Promise(setImmediate);
+  const unlock = { title: 'Holy Warrior', points: 25, game: 'Hopper', casual: false, rate: 0.14, rare: false };
+  get('queue').push(unlock, unlock);
+  asked.length = 0;
+  await ctx.pump();
+  assert.equal(get('queue').length, 0);
+  assert.ok(!asked.includes('get_state'));
 });
 
 test('a rare unlock gets the gold edge and the gem; a Casual one never does', () => {

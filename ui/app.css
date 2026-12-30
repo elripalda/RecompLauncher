@@ -3375,7 +3375,7 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
    cloud. The tooltip says more. */
 .sbadge,.svs,.tv-sbadge,.tv-svs{--sb-ok:#3ee08f;--sb-warn:var(--warn);--sb-bad:var(--bad)}
 .sbadge{min-height:20px}
-body.light :is(.sbadge,.svs,.tv-sbadge,.tv-svs){--sb-ok:#127a45;--sb-warn:#9a6200;--sb-bad:#c53030}
+body.light .sbadge,body.light .svs,body.light .tv-sbadge,body.light .tv-svs{--sb-ok:#127a45;--sb-warn:#9a6200;--sb-bad:#c53030}
 .sbadge .sb-ok,.svs.sb-ok{--c:var(--sb-ok)}.sbadge .sb-cy,.svs.sb-cy{--c:var(--cyan)}.sbadge .sb-warn,.svs.sb-warn{--c:var(--sb-warn)}.sbadge .sb-bad,.svs.sb-bad{--c:var(--sb-bad)}.sbadge .sb-dim,.svs.sb-dim{--c:var(--dim)}
 .sbadge-line{display:inline-flex;align-items:center;gap:7px;font:700 13.5px Figtree,sans-serif;color:var(--c);white-space:nowrap;cursor:default}
 .sbadge-line svg{flex:none}

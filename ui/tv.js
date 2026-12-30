@@ -1965,7 +1965,7 @@
   function dlRow(id, key, { sub = '', end = '', cls = '', more = '' }) {
     const a = downloadOf(id);
     const words = `<span class="k"><span class="nm">${esc(a.name)}</span>${sub ? `<small>${sub}</small>` : ''}</span>`;
-    return `<button type="button" class="tv-item tv-dlrow ${cls}" data-f data-key="${esc(key)}"${a.plug ? ' data-plug="1"' : ` data-go-game="${esc(id)}"`}${more}>${dlPic(a)}${words}${end}</button>`;
+    return `<button type="button" class="tv-item tv-dlrow ${cls}" data-f data-key="${esc(key)}"${a.plug ? ` data-plug="${esc(id)}"` : ` data-go-game="${esc(id)}"`}${more}>${dlPic(a)}${words}${end}</button>`;
   }
   // A part of the page: its heading, how many are in it, what can be done with all of them, its rows.
   function dlPart(title, rows, end = '') {
@@ -4073,11 +4073,12 @@
     const past = pastOnes().find((h) => h.id === id);
     return ['d:' + id, 'b:' + id, 'r:' + id].concat(past ? pastKey(past) : []);
   }
-  // The game whose row on Downloads has this key. On the tab: the game whose row went while focus was
+  // The game (or plugin) whose row on Downloads has this key. On the tab: the game whose row went while focus was
   // on it, until Recent has it or the player moves on.
   function dlGame(key) {
     if (key === 'tab:downloads') return TV.dlGone;
-    return $$('.tv-dlrow', stage()).find((e) => e.dataset.key === key)?.dataset.goGame;
+    const row = $$('.tv-dlrow', stage()).find((e) => e.dataset.key === key);
+    return row && (row.dataset.goGame || row.dataset.plug);
   }
   // Where focus on Downloads goes when what it's on (`key`) goes away, best first; that itself while
   // it's still there. With none of these on the page it's the section's tab, never the page's first

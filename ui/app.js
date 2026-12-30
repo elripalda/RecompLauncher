@@ -8859,6 +8859,7 @@ async function setLanguage(code) {
   const next = Object.assign({}, S.settings, { ui });
   try { if (!S.settingsMissing) await invoke('save_settings', { settings: next }); S.settings = next; } catch (e) { return fail(e); }
   await loadLang(code === 'auto' ? systemLang() : code);
+  T.event.emit('language').catch(() => {});
   tDom();
   render(true);
   trayWords();
