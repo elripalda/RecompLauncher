@@ -3186,15 +3186,24 @@ pub fn set_alias(dir: &Path, custom: &str, listing: &str) {
 /// The unlock files in a folder the player showed: the folder itself, its achievements folder,
 /// or the folders in it (two levels). Pure, for tests.
 fn unlock_files_from(place: &Path, install: &Path) -> Vec<PathBuf> {
-    if !profile_directory(place, &crate::profile::data_dir(install)) { return vec![]; }
-    let mut out: Vec<PathBuf> = std::fs::read_dir(place).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| e.path()).filter(|p| title_file(p)).collect();
+    let data = crate::profile::data_dir(install);
+    if !profile_directory(place, &data) { return vec![]; }
+    // A player can choose linked files or folders outside managed data.
+    // Inside it, use the watcher's checks before descending or picking a file.
+    let folder = |e: &std::fs::DirEntry| {
+        let path = e.path();
+        profile_directory(&path, &data) && path.is_dir()
+    };
+    let mut out: Vec<PathBuf> = std::fs::read_dir(place).into_iter().flatten().flatten()
+        .map(|e| e.path()).filter(|p| title_file(p)).collect();
     out.extend(profile_unlock_files(place, install));
-    for e in std::fs::read_dir(place).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).take(200) {
+    for e in std::fs::read_dir(place).into_iter().flatten().flatten().filter(folder).take(200) {
         out.extend(profile_unlock_files(&e.path(), install));
-        for e2 in std::fs::read_dir(e.path()).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).take(60) {
+        for e2 in std::fs::read_dir(e.path()).into_iter().flatten().flatten().filter(folder).take(60) {
             out.extend(profile_unlock_files(&e2.path(), install));
         }
     }
+    out.retain(|p| usable_unlock_file(p, install) && p.is_file());
     one_each(out)
 }
 
@@ -4186,6 +4195,53 @@ mod tests {
     }
     fn data_user(w: &RexWatch) -> PathBuf {
         crate::profile::data_dir(&w.install).join("user")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_manual_pick_accepts_external_unlock_links_at_each_depth() {
+        use std::os::unix::fs::symlink;
+        let d = tmp("pick-linked-unlocks");
+        let install = d.join("game");
+        let src = unlock(&d.join("real"), "545407EE", "[unlocked.4]\n");
+        let p = d.join("external");
+        let a = p.join("achievements");
+        std::fs::create_dir_all(&a).unwrap();
+        let link = a.join("545407EE.toml");
+        symlink(&src, &link).unwrap();
+        assert_eq!(unlock_files_from(&a, &install), vec![link.clone()]);
+        assert_eq!(unlock_files_from(&p, &install), vec![link]);
+        let shown = d.join("shown");
+        std::fs::create_dir_all(&shown).unwrap();
+        symlink(&p, shown.join("user")).unwrap();
+        let files = unlock_files_from(&shown, &install);
+        assert_eq!(files.len(), 1);
+        assert_eq!(std::fs::canonicalize(&files[0]).unwrap(), std::fs::canonicalize(&src).unwrap());
+        let outer = d.join("outer");
+        std::fs::create_dir_all(outer.join("slot")).unwrap();
+        symlink(&p, outer.join("slot/user")).unwrap();
+        let files = unlock_files_from(&outer, &install);
+        assert_eq!(files.len(), 1);
+        assert_eq!(std::fs::canonicalize(&files[0]).unwrap(), std::fs::canonicalize(&src).unwrap());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_manual_pick_still_ignores_links_in_managed_profiles() {
+        use std::os::unix::fs::symlink;
+        let d = tmp("pick-managed-links");
+        let install = d.join("game");
+        let data = crate::profile::data_dir(&install);
+        let src = unlock(&d.join("real"), "545407EE", "[unlocked.4]\n");
+        let a = data.join("achievements");
+        std::fs::create_dir_all(&a).unwrap();
+        symlink(&src, a.join("545407EE.toml")).unwrap();
+        symlink(d.join("real"), data.join("user")).unwrap();
+        for place in [a.clone(), data.join("user"), data.clone(), install.clone()] {
+            assert!(unlock_files_from(&place, &install).is_empty(), "{}", place.display());
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[cfg(target_os = "linux")]
