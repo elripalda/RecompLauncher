@@ -4965,8 +4965,11 @@ fn start_game_with_monitor_context(
     // The one folder a game writes everything to ({data}), for a game whose developer wrote it a
     // recomplauncher.json. Easy Setup skipped too: where its saves go mustn't change with how it
     // was set up.
-    if let Some(data) = profile_of(&st, id, &g).map(|_| profile::data_dir(&g.path)) {
+    if let Some(p) = profile_of(&st, id, &g) {
+        let data = profile::data_dir(&g.path);
         let _ = std::fs::create_dir_all(&data);
+        let this_games = pick.iter().flat_map(|pk| &pk.game.saves);
+        saves::make_folders(p.saves.iter().chain(this_games), &g);
         let shown = data.to_string_lossy().to_string();
         cmd.env("RECOMPLAUNCHER_DATA", if proton::needed_for(&exe) { profile::wine_path(&shown) } else { shown });
     }

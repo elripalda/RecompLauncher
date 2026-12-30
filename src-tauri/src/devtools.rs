@@ -807,9 +807,7 @@ fn outside_item(p: &profile::Profile) -> Option<Item> {
     if let Some(pr) = p.prepare.as_ref() {
         written.extend(pr.args.iter().chain(pr.env.values()).chain(pr.done.iter()).map(String::as_str));
     }
-    // A ".." part climbs out of {install} or {data} ("{data}/../logs"), so it counts as outside too.
-    let climbs = |w: &str| w.split(['/', '\\']).any(|part| part == "..");
-    let mut outside: Vec<&str> = written.into_iter().filter(|w| climbs(w) || OUTSIDE.iter().any(|o| w.contains(o))).collect();
+    let mut outside: Vec<&str> = written.into_iter().filter(|w| profile::climbs(w) || OUTSIDE.iter().any(|o| w.contains(o))).collect();
     outside.sort();
     outside.dedup();
     if outside.is_empty() {
