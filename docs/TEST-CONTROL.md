@@ -60,7 +60,7 @@ the launcher: the server only answers on 127.0.0.1.
 | `ui_key` | Presses a key (Enter, Escape, arrows, letters, with modifiers) |
 | `ui_navigate` | Opens a page: home, discover, library, achievements, game (with `id` and `tab`), downloads, settings (with `tab`), shots, soon, saves, back, bigpicture, or desktop (leaves Big Picture) |
 | `ui_wait_for` | Waits for text, an element or a page to show (or to go) |
-| `controller_press` | Presses a controller button, as a real controller would (Big Picture mode and the desktop highlight) |
+| `controller_press` | Presses a controller button, as a real controller would (Big Picture mode and the desktop highlight, or the quick menu while that's up over a game) |
 | `launcher_command` | Calls one of the launcher's own commands the way the window does (install, setup, play...) |
 | `ui_eval` | Runs JavaScript in the window, for checks the other tools can't make |
 | `read_logs` | The launcher's trail, a game's output from its last start, or the window's console errors |

@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Thanh trượt ở góc dưới bên phải Thư viện, để chỉnh kích thước ảnh bìa và chuyển sang ô rộng.",
  "The start-up sound and a soft click as you move around": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển",
  "The start-up sound and a soft click as you move around.": "Âm thanh khởi động và tiếng nhấp nhẹ khi di chuyển.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Không phát được âm thanh: thiếu các plugin cơ bản của GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Không phát được âm thanh: thiếu các plugin base hoặc good của GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "Trang web không phản hồi đúng. Hãy thử lại sau giây lát.",
  "Theme": "Giao diện",
  "Then paste it into another folder": "Rồi dán vào thư mục khác",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "Còn trống {free} trên ổ này",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "Còn trống {gb} GB. Một số trò chơi cần chỗ cho bản lưu và bộ nhớ đệm shader.",
- "{h} h {m} min": "{h} giờ {m} phút",
  "{i} of {n}": "{i} / {n}",
- "{m} min": "{m} phút",
  "{name} can't be installed on this PC.": "Không thể cài {name} trên PC này.",
  "{name} closed unexpectedly": "{name} đã đóng bất ngờ",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} có nhiều phiên bản. Hãy chọn bản bạn muốn; bạn có thể cài bản khác sau.",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Menu nhanh trong trò chơi và chụp màn hình chưa có trên Mac.",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "Vẽ shader lên trò chơi trên Linux. Có trong các gói của bản phân phối, thường tên là vkbasalt.",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "Nó đã đóng ngay sau khi khởi động khi đang bật một shader. Một số trò chơi không hợp với ReShade: hãy thử không dùng shader.",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Steam Linux Runtime của umu-launcher chưa tải xong nên không thể khởi chạy trò chơi. Hãy xóa các thư mục steamrt trong ~/.local/share/umu rồi chơi lại, hoặc cập nhật umu-launcher.",
  "Play Without the Shader": "Chơi không dùng shader",
  "The shader only tries one way in": "Shader chỉ thử một cách",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "Kể từ lần khởi động bị lỗi, shader của nó chỉ đi qua {way}. Nếu shader không hiện, hãy cho nó thử lại cả hai cách.",
@@ -4468,5 +4465,10 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "Không tìm thấy {file}. Hãy kết nối ổ đĩa chứa tệp hoặc chọn lại tệp.",
  "{name} can't open this kind of file: {file}": "{name} không mở được loại tệp này: {file}",
- "That file is another game in your Library.": "Tệp đó đã là một trò chơi khác trong thư viện của bạn."
+ "That file is another game in your Library.": "Tệp đó đã là một trò chơi khác trong thư viện của bạn.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Bảo mật Windows đã chặn {file}: nó cho rằng tệp này có hại.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher tiếp tục chạy trong khay hệ thống",
+ "{name} is still setting up.": "{name} vẫn đang được thiết lập.",
+ "{name} is still setting up ({pct}%).": "{name} vẫn đang được thiết lập ({pct}%).",
+ "{name} is waiting to be set up.": "{name} đang chờ được thiết lập."
 }

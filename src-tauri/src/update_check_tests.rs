@@ -418,3 +418,80 @@ fn the_news_shows_the_releases_of_the_project_a_game_moved_to() {
     let tags: Vec<&str> = news.iter().map(|n| n.tag.as_str()).collect();
     assert_eq!(tags, ["v2.3.2"]);
 }
+
+/// What the problem check says about the player's copy, by title and level, when the copy is gone.
+fn copy_checks(app: &App) -> Vec<(&'static str, &'static str)> {
+    let about_copy = ["The game's files are in its folder", "Your copy of the game isn't there anymore", "It hasn't been built from your copy yet", "Builds when you press Play", "The game built from your copy isn't there anymore"];
+    let checks = troubleshoot_game(app, "game".into(), None).unwrap();
+    checks.iter().filter(|c| about_copy.contains(&c.title)).map(|c| (c.level, c.title)).collect()
+}
+
+fn change_game(app: &App, change: impl Fn(&mut Installed)) {
+    change(app.lib.lock().unwrap().installed.get_mut("game").unwrap());
+}
+
+#[test]
+fn the_problem_check_finds_a_built_game_fine_after_free_up_space() {
+    let (dir, st) = built_game("check-freed", true);
+    change_game(&st, |g| forget_picks(g, &[dir.join("source")]));
+    assert_eq!(copy_checks(&st), [("ok", "The game's files are in its folder")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_problem_check_finds_a_built_game_fine_when_the_player_deleted_the_copy() {
+    let (dir, st) = built_game("check-deleted", true);
+    assert_eq!(copy_checks(&st), [("ok", "The game's files are in its folder")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_problem_check_says_an_update_needs_a_new_build_and_not_the_copy() {
+    let (dir, st) = built_game("check-update", true);
+    change_game(&st, |g| {
+        forget_picks(g, &[dir.join("source")]);
+        g.tag = "v2".into();
+    });
+    assert_eq!(copy_checks(&st), [("info", "Builds when you press Play")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_problem_check_still_asks_for_the_copy_of_a_game_never_built() {
+    let (dir, st) = built_game("check-never", true);
+    change_game(&st, |g| {
+        forget_picks(g, &[dir.join("source")]);
+        g.set_up.clear();
+    });
+    assert_eq!(copy_checks(&st), [("bad", "It hasn't been built from your copy yet")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The program is there, a file of `prepare.done` isn't, and the step can build from what it kept.
+#[test]
+fn the_problem_check_says_a_missing_build_is_made_again_without_the_copy() {
+    let (dir, st) = built_game("check-missing", true);
+    change_game(&st, |g| forget_picks(g, &[dir.join("source")]));
+    let path = dir.join("game/recomplauncher.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    file["prepare"]["done"] = json!(["{install}/build/game", "{install}/build/data.pak"]);
+    std::fs::write(path, file.to_string()).unwrap();
+    assert_eq!(copy_checks(&st), [("bad", "The game built from your copy isn't there anymore")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Wii U's common key, which only one format of the copy needs: Play leaves it out too.
+#[test]
+fn play_asks_for_no_shared_key_the_gone_copy_may_not_have_needed() {
+    let p: profile::Profile = serde_json::from_value(json!({
+        "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["wud"], "requires": ["key"] }] },
+            { "id": "key", "label": "Common key", "role": "key", "shared": "wiiu.common-key" }
+        ],
+        "start": { "program": ["game"] }
+    })).unwrap();
+    let dir = std::env::temp_dir().join(format!("rl-play-shared-key-{}", std::process::id()));
+    let g = Installed { path: dir.join("game"), ..Default::default() };
+    let now = play_profile(&p, &g, &dir).unwrap();
+    assert_eq!(inputs::resolve(&now, &g, &dir), Ok(BTreeMap::new()));
+}

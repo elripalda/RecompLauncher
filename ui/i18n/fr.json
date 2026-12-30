@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Le curseur en bas à droite de la bibliothèque, pour la taille des jaquettes et pour passer aux tuiles larges.",
  "The start-up sound and a soft click as you move around": "Le son de démarrage et un léger clic quand vous naviguez",
  "The start-up sound and a soft click as you move around.": "Le son de démarrage et un léger clic quand vous naviguez.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Aucun son possible : les greffons de base de GStreamer sont absents.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Aucun son possible : les greffons base ou good de GStreamer sont absents.",
  "The website didn't answer properly. Try again in a moment.": "Le site n'a pas répondu correctement. Réessayez dans un instant.",
  "Theme": "Thème",
  "Then paste it into another folder": "Puis colle-le dans un autre dossier",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "{free} libres sur ce lecteur",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} Go libres. Certains jeux ont besoin de place pour les sauvegardes et les caches de shaders.",
- "{h} h {m} min": "{h} h {m} min",
  "{i} of {n}": "{i} sur {n}",
- "{m} min": "{m} min",
  "{name} can't be installed on this PC.": "{name} ne peut pas être installé sur ce PC.",
  "{name} closed unexpectedly": "{name} s'est fermé de façon inattendue",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} existe en plusieurs versions. Choisissez celle que vous voulez ; vous pourrez en installer une autre plus tard.",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Le menu rapide en jeu et la capture d'écran ne sont pas encore disponibles sur Mac.",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "Dessine les shaders par-dessus les jeux sous Linux. Il vient des paquets de ta distribution, souvent sous le nom vkbasalt.",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "Il s'est fermé peu après le démarrage avec un shader activé. Certains jeux ne s'entendent pas avec ReShade : essayez sans le shader.",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Le Steam Linux Runtime d'umu-launcher n'a pas fini de se télécharger, il ne peut donc pas lancer de jeux. Supprimez les dossiers steamrt dans ~/.local/share/umu et rejouez, ou mettez à jour umu-launcher.",
  "Play Without the Shader": "Jouer sans le shader",
  "The shader only tries one way in": "Le shader n'essaie qu'une seule méthode",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "Depuis un démarrage qui a planté, son shader passe uniquement par {way}. Si le shader ne s'affiche pas, laissez-le réessayer les deux méthodes.",
@@ -4468,5 +4465,10 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Le recomplauncher.json de {plugin} est inutilisable, donc rien n'a été téléchargé : {why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "{file} est introuvable. Connecte le disque où il se trouve, ou choisis à nouveau le fichier.",
  "{name} can't open this kind of file: {file}": "{name} ne peut pas ouvrir ce type de fichier : {file}",
- "That file is another game in your Library.": "Ce fichier est déjà un autre jeu de ta bibliothèque."
+ "That file is another game in your Library.": "Ce fichier est déjà un autre jeu de ta bibliothèque.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Sécurité Windows a bloqué {file} : il pense que le fichier est dangereux.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher continue de tourner dans la zone de notification",
+ "{name} is still setting up.": "{name} est encore en cours de configuration.",
+ "{name} is still setting up ({pct}%).": "{name} est encore en cours de configuration ({pct} %).",
+ "{name} is waiting to be set up.": "{name} attend sa configuration."
 }

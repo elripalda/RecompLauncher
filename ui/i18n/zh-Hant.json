@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "收藏庫右下角的滑桿，用來調整封面大小及切換為寬幅圖塊。",
  "The start-up sound and a soft click as you move around": "啟動音效，以及移動時的輕柔點擊聲",
  "The start-up sound and a soft click as you move around.": "啟動音效，以及移動時的輕柔點擊聲。",
- "Sounds can't play: GStreamer's base plugins are missing.": "無法播放聲音：缺少 GStreamer 的基本外掛。",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "無法播放聲音：缺少 GStreamer 的 base 或 good 外掛。",
  "The website didn't answer properly. Try again in a moment.": "網站沒有正確回應。請稍後再試。",
  "Theme": "主題",
  "Then paste it into another folder": "然後貼到別的資料夾",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "這個磁碟機可用 {free}",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "可用空間 {gb} GB。有些遊戲需要空間存放存檔和著色器快取。",
- "{h} h {m} min": "{h} 小時 {m} 分鐘",
  "{i} of {n}": "{i}/{n}",
- "{m} min": "{m} 分鐘",
  "{name} can't be installed on this PC.": "{name} 無法安裝在這台電腦上。",
  "{name} closed unexpectedly": "{name} 意外關閉",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} 有多個版本。請選擇您要的版本，之後也可以安裝其他版本。",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Mac 上尚不支援遊戲內快速選單和螢幕擷取。",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "在 Linux 上把著色器畫在遊戲上。從發行版套件安裝，通常叫 vkbasalt。",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "開啟著色器後，它啟動不久就關閉了。有些遊戲與 ReShade 不相容：請試試不用著色器。",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "umu-launcher 的 Steam Linux Runtime 沒有下載完成，因此無法啟動遊戲。請刪除 ~/.local/share/umu 中的 steamrt 資料夾後再玩一次，或更新 umu-launcher。",
  "Play Without the Shader": "不用著色器開始遊戲",
  "The shader only tries one way in": "著色器只嘗試一種方式",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "自從一次啟動當機後，它的著色器只透過 {way} 載入。如果著色器沒有出現，請讓它重新嘗試兩種方式。",
@@ -4468,5 +4465,10 @@
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}",
  "Couldn't find {file}. Connect the drive it's on, or pick the file again.": "找不到 {file}。請連接它所在的磁碟機，或重新選擇檔案。",
  "{name} can't open this kind of file: {file}": "{name} 無法開啟這類檔案：{file}",
- "That file is another game in your Library.": "該檔案已經是你遊戲庫中的另一款遊戲。"
+ "That file is another game in your Library.": "該檔案已經是你遊戲庫中的另一款遊戲。",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 安全性封鎖了 {file}：它認為該檔案有害。",
+ "RecompLauncher keeps going in the tray": "RecompLauncher 會在系統匣中繼續執行",
+ "{name} is still setting up.": "{name} 仍在設定。",
+ "{name} is still setting up ({pct}%).": "{name} 仍在設定（{pct}%）。",
+ "{name} is waiting to be set up.": "{name} 正在等待設定。"
 }

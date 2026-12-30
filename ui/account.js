@@ -1189,8 +1189,6 @@ async function finishSwitch(id) {
   toast(tf('You\'re on {name} now.', words));
   return true;
 }
-// An error as the player reads it: without its code, in their language.
-const errText = (e) => t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 async function beforePlay(id) {
   const cloud = await beforeCloudPlay(id);
   if (!cloud) return false;
