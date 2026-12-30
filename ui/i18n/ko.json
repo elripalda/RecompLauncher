@@ -2587,6 +2587,8 @@
  "{n} of {total} points": "{n}/{total}점",
  "Unlock Sound": "업적 달성 소리",
  "A short chime with each toast over the game.": "게임 위에 알림이 뜰 때마다 짧은 효과음이 납니다.",
+ "Unlock Pop-Ups": "업적 달성 알림",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "플레이하는 동안 이 게임의 업적 달성을 게임 위에 표시합니다. 꺼도 업적은 그대로 인정되며, 새 레벨, 보상, 이벤트만 표시됩니다.",
  "No achievements for this game yet.": "이 게임에는 아직 업적이 없습니다.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "목록이 생기면 여기에 표시됩니다. 테스트하려면 achievements\\dev-lists 폴더에 <game id>.json으로 넣으세요.",
  "That address isn't a hex number.": "그 주소는 16진수가 아닙니다.",

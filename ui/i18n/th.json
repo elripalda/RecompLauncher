@@ -2587,6 +2587,8 @@
  "{n} of {total} points": "{n} จาก {total} คะแนน",
  "Unlock Sound": "เสียงปลดล็อก",
  "A short chime with each toast over the game.": "เสียงกริ๊งสั้น ๆ กับการแจ้งเตือนแต่ละครั้งบนเกม",
+ "Unlock Pop-Ups": "การแจ้งเตือนปลดล็อก",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "แสดงการปลดล็อกของเกมนี้บนเกมขณะที่คุณเล่น เมื่อปิดไว้ การปลดล็อกยังนับอยู่ และจะแสดงเฉพาะเลเวลใหม่ รางวัล หรืออีเวนต์",
  "No achievements for this game yet.": "เกมนี้ยังไม่มีความสำเร็จ",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "รายการจะแสดงที่นี่เมื่อมี สำหรับการทดสอบ ให้วางรายการไว้ในโฟลเดอร์ achievements\\dev-lists ในชื่อ <game id>.json",
  "That address isn't a hex number.": "ที่อยู่นั้นไม่ใช่ตัวเลขฐานสิบหก",

@@ -2587,6 +2587,8 @@
  "{n} of {total} points": "{n} van {total} punten",
  "Unlock Sound": "Vrijspeelgeluid",
  "A short chime with each toast over the game.": "Een kort belletje bij elke melding over de game.",
+ "Unlock Pop-Ups": "Vrijspeelmeldingen",
+ "Show this game's unlocks over it while you play. Turned off, they still count, and only a new level, reward or event pops up.": "Toon wat je in deze game vrijspeelt over de game heen terwijl je speelt. Uitgeschakeld telt het nog steeds mee, en verschijnt alleen een nieuw level, een beloning of een evenement.",
  "No achievements for this game yet.": "Nog geen prestaties voor deze game.",
  "A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.": "Er verschijnt hier een lijst zodra die er is. Om te testen zet je er een als <game id>.json in de map achievements\\dev-lists.",
  "That address isn't a hex number.": "Dat adres is geen hexadecimaal getal.",
