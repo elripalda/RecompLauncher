@@ -11,7 +11,7 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.css'), 'utf8');
 const ach = phone.match(/function achHTML\(\) \{[^]*?\n  \}\n/)[0];
 
 test('a game the phone doesn\'t list opens on the website', () => {
-  assert.match(ach, /const web = \(id\) => `data-act="url" data-url="\$\{esc\(SITE \+ '\/game\/' \+ encodeURIComponent\(id\)\)\}"`;/);
+  assert.match(phone, /const web = \(id\) => `data-act="url" data-url="\$\{esc\(siteGame\(id\)\)\}"`;/);
   assert.match(ach, /if \(a\) return card\(a, sub\);/);
   assert.match(ach, /\$\{appOf\(r\.game\) \? `data-open="\$\{esc\(r\.game\)\}"` : web\(r\.game\)\}/);
 });

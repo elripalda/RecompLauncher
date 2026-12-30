@@ -1029,6 +1029,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bp.pad .ph-bplb>button.ph-bpon span{color:#0B1220}
 /* Another player's profile in Big Picture (bpPlayerHTML) */
 .ph-bppf{border-radius:18px;overflow:hidden;border:1px solid rgba(244,248,252,.12);flex:none}
+.ph-bplist .ph-pvbadges{width:100%;margin:0}
 .ph-bppvrep{align-self:flex-start;margin:6px 0 24px}
 .ph-bplb span{width:26px;color:var(--mut)}
 .ph-bplb b{flex:1}

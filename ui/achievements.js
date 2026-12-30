@@ -1171,6 +1171,15 @@ Your account's Terms and Privacy still apply.`;
     go('achievements');
   };
 
+  // One line of a player's recent activity on the phone and in Big Picture: what they did, and under
+  // it the game and whether it was Ranked.
+  function activityLine(a, game) {
+    const unlock = a.kind === 'unlock';
+    const word = { mastered: t('Mastered'), beaten: t('Beaten') }[a.kind] || '';
+    const ranked = a.ranked == null ? '' : a.ranked ? t('Ranked') : t('Casual');
+    return { big: unlock ? a.title || game : `${word}: ${game}`, small: [unlock ? game : '', ranked].filter(Boolean).join(' · ') };
+  }
+
   function activity(c) {
     const list = (c.activity || []).slice(0, 8);
     if (!list.length) return '';
@@ -1267,6 +1276,7 @@ Your account's Terms and Privacy still apply.`;
     player(name) { return other(name); },
     again(name) { loadOther(name); },
     isMine,
+    activityLine,
     WHY,
   };
 })();

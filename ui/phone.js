@@ -1349,7 +1349,6 @@
     }
     const st = c.stats || {}, who = (c.user || {}).username || name, star = ic('star', 's');
     const box = (v, k) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
-    const web = (id) => `data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}"`;
     const gm = (g) => {
       const a = appOf(g.id);
       if (a) return card(a, esc(t('Mastered')));
@@ -1358,20 +1357,20 @@
     };
     const shown = (c.showcase || []).slice(0, 3), worn = (c.badges || []).slice(0, 6), acts = (c.activity || []).slice(0, 8);
     const nameOf = (id, label) => (appOf(id) || {}).name || label || id;
-    const WORD = { mastered: t('Mastered'), beaten: t('Beaten') };
     const actRow = (a) => {
-      const game = nameOf(a.game, a.label);
-      const big = a.kind === 'unlock' ? (a.title || game) : `${WORD[a.kind] || ''}: ${game}`;
-      const small = [a.kind === 'unlock' ? game : '', a.ranked == null ? '' : a.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · ');
+      const { big, small } = AT.activityLine(a, nameOf(a.game, a.label));
       return `<button type="button" class="ph-srow ph-press ph-achf" ${appOf(a.game) ? `data-open="${esc(a.game)}"` : web(a.game)}>${star}<div class="t"><b>${esc(big)}</b><span>${esc(small)}</span></div></button>`;
     };
     return head + `<div class="ph-in"><div class="ph-panel ph-acct ph-achme has-card"><div class="ph-pf">${window.pfHero(c, '', 64)}</div>
         <div class="ph-stats">${box(fmtN(st.points || 0), t('Points'))}${box(fmtN(st.score || 0), t('Score'))}${box(fmtN(st.beaten || 0), t('Beaten'))}${box(fmtN(st.mastered || 0), t('Mastered'))}</div></div>
       ${shown.length ? `<section class="ph-sec">${secHead(t('Trophy Showcase'))}<div class="ph-hs">${shown.map(gm).join('')}</div></section>` : ''}
-      ${worn.length ? `<section class="ph-sec">${secHead(t('Badges'))}<div class="ph-panel ph-pvbadges">${worn.map((b) => `<div>${bdgItem(b, 44)}<span>${esc(b.name || '')}</span></div>`).join('')}</div></section>` : ''}
+      ${worn.length ? `<section class="ph-sec">${secHead(t('Badges'))}${wornBadges(worn)}</section>` : ''}
       ${acts.length ? `<section class="ph-sec">${secHead(t('Recent Activity'))}<div class="ph-panel ph-set">${acts.map(actRow).join('')}</div></section>` : ''}
       <button type="button" class="ph-btn sec wide ph-press ph-achsign ph-pvrep" data-act="pv-report" data-id="${esc(who)}">${esc(t('Report This Profile'))}</button></div>`;
   }
+  const wornBadges = (list, more = '') => `<div class="ph-panel ph-pvbadges"${more}>${list.map((b) => `<div>${bdgItem(b, 44)}<span>${esc(b.name || '')}</span></div>`).join('')}</div>`;
+  // A game played on a PC that this phone's list doesn't have opens its page on the website.
+  const web = (id) => `data-act="url" data-url="${esc(siteGame(id))}"`;
   // The website's reasons for a report, as a sheet; one tap sends it.
   function reportPlayerSheet(name) {
     if (!(S.account && S.account.signedIn)) return toast(t('Sign in to report a profile.'));
@@ -1395,8 +1394,6 @@
     const ms = (p.mastered || []).map((m) => Object.assign({ kind: 'm' }, m));
     const done = ms.concat((p.beaten || []).filter((b) => !ms.some((m) => m.id === b.id)).map((b) => Object.assign({ kind: 'b' }, b)));
     const recent = (p.recent || []).slice(0, 8), rows = (pg.board || []).slice(0, 10);
-    // A game played on a PC that this phone's list doesn't have opens its page on the website.
-    const web = (id) => `data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}"`;
     const gm = (m) => {
       const a = appOf(m.id), sub = esc(m.kind === 'm' ? t('Mastered') : t('Beaten'));
       if (a) return card(a, sub);
@@ -1827,7 +1824,7 @@
     const rest = !from.ownOnly && r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum((rep.items || []).length) }))}</p>` : '';
     sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}<div class="ph-chips ph-rvchips">${chips}</div>${sysChips}
       <div class="ph-revl">${list}</div>${rest}
-      ${revSay(a)}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}" style="margin-top:10px">${ic('globe', 's')}${esc(t('On recomplauncher.com'))}</button>`);
+      ${revSay(a)}<button type="button" class="ph-btn sec wide ph-press" data-close="1" ${web(id)} style="margin-top:10px">${ic('globe', 's')}${esc(t('On recomplauncher.com'))}</button>`);
   }
   // "How did it run?": the three answers as big buttons, a few words (needed for a problem), and
   // what goes with it. Asked after a long session too, with Don't Ask Me Again. From more.js askRun.
@@ -2136,35 +2133,67 @@
     sheet(`<p class="ph-eyebrow">${esc(tn(list.length, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(t('Your Reviews'))}</h2>
       ${m.error && !list.length ? `<p class="ph-mut">${esc(t('Your reviews couldn\'t be loaded'))}</p>` : !list.length ? `<p class="ph-mut" style="line-height:1.5">${esc(t('When you review a project, it shows here with any answer from its developer.'))}</p>` : `<div class="ph-revl">${list.map(item).join('')}</div>`}`);
   }
-  // Report a Problem: what kind, which game (its log goes along), and a few words. Marked as from Android.
-  const REP_KINDS = [['bug', N_('Something Broke')], ['install', N_('Won\'t Install')], ['idea', N_('An Idea')], ['other', N_('Something Else')]];
+  // Report a Problem: what kind, which game (its log goes along), and a few words. Marked as from
+  // Android. Wrong Game Info is about a game's listing: it asks what's wrong, and no logs go along.
+  const REP_KINDS = [['bug', N_('Something Broke')], ['install', N_('Won\'t Install')], ['idea', N_('An Idea')], ['info', N_('Wrong Game Info')], ['other', N_('Something Else')]];
   function reportSheet(game) {
-    P.rep = { kind: 'bug', game: game && S.library[game] ? game : '' };
-    const r = P.rep;
+    P.rep = { kind: 'bug', game: game && S.library[game] ? game : '', what: '', attach: !!S.settings.share_usage };
+    sheet(reportHTML());
+  }
+  function reportHTML() {
+    const r = P.rep, info = r.kind === 'info';
     const mine = Object.keys(S.library).map(appOf).filter(Boolean);
-    const chip = (act, k, label, on) => `<button type="button" class="ph-chip ph-press${on ? ' on' : ''}" data-act="${act}" ${act === 'rep-k' ? 'data-k' : 'data-g'}="${esc(k)}">${esc(label)}</button>`;
-    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('bug')}</span><h2 class="ph-disp">${esc(t('Report a Problem'))}</h2><p class="ph-mut" style="line-height:1.5;margin:6px 0 14px">${esc(t('It goes straight to the developer. Pick the game if it\'s about one: its last log and how the launcher started it go along.'))}</p>
-      <div class="ph-chips ph-repk">${REP_KINDS.map(([k, n]) => chip('rep-k', k, t(n), r.kind === k)).join('')}</div>
-      ${mine.length ? `<b class="ph-reph">${esc(t('Which game?'))}</b><div class="ph-chips ph-repk">${chip('rep-g', '', t('Not About a Game'), !r.game)}${mine.map((a) => chip('rep-g', a.id, a.name, r.game === a.id)).join('')}</div>` : ''}
-      <b class="ph-reph">${esc(t('Tell Us About It'))}</b><textarea class="ph-rvta ph-repta" rows="5" maxlength="1800" placeholder="${esc(t('What you did and what happened'))}"></textarea>
+    const chip = (act, k, label, on) => `<button type="button" class="ph-chip ph-press${on ? ' on' : ''}" data-act="${act}" data-k="${esc(k)}">${esc(label)}</button>`;
+    const chips = (list) => `<div class="ph-chips ph-repk">${list.join('')}</div>`;
+    // Only an installed game's listing can be reported.
+    const kinds = REP_KINDS.filter(([k]) => k !== 'info' || mine.length);
+    const about = info ? t('It goes to the RecompLauncher team, who fix the game\'s listing. No logs go along.') : t('It goes straight to the developer. Pick the game if it\'s about one: its last log and how the launcher started it go along.');
+    const none = info ? [] : [chip('rep-g', '', t('Not About a Game'), !r.game)];
+    const games = none.concat(mine.map((a) => chip('rep-g', a.id, a.name, r.game === a.id)));
+    const wrong = window.WRONG_INFO.map(([k, n]) => chip('rep-w', k, t(n), r.what === k));
+    const label = t('Include Phone and Launcher Info');
+    const attach = `<div class="ph-srow"><div class="t"><b>${esc(label)}</b><span>${esc(t('Your phone\'s model, your installed games and recent downloads. No files, no names.'))}</span></div><button type="button" class="ph-sw" role="switch" aria-checked="${r.attach}" aria-label="${esc(label)}" data-act="rep-a"><i></i></button></div>`;
+    return `<span class="ph-ei" style="margin:10px 0 6px">${ic('bug')}</span><h2 class="ph-disp">${esc(t('Report a Problem'))}</h2><p class="ph-mut" style="line-height:1.5;margin:6px 0 14px">${esc(about)}</p>
+      ${chips(kinds.map(([k, n]) => chip('rep-k', k, t(n), r.kind === k)))}
+      ${mine.length ? `<b class="ph-reph">${esc(t('Which game?'))}</b>${chips(games)}` : ''}
+      ${info ? `<b class="ph-reph">${esc(t('What\'s wrong?'))}</b>${chips(wrong)}` : ''}
+      <b class="ph-reph">${esc(t('Tell Us About It'))}</b><textarea class="ph-rvta ph-repta" data-key="rep-text" rows="5" maxlength="1800" placeholder="${esc(info ? t('What it shows, and what it should be. Optional.') : t('What you did and what happened'))}"></textarea>
+      ${info ? '' : attach}
       <p class="ph-rverr" hidden></p>
-      <div class="ph-row ph-rvacts"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-act="rep-send">${esc(t('Send It'))}</button></div>`);
+      <div class="ph-row ph-rvacts"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-act="rep-send">${esc(t('Send It'))}</button></div>`;
+  }
+  // The form is drawn again around what's typed, which stays.
+  function reportPick(field, value) {
+    if (!P.rep || P.rep.busy) return;
+    P.rep[field] = value;
+    buzz();
+    paint(el.sheet, '<div class="ph-grab"></div>' + reportHTML());
+  }
+  // What the report still needs before it can go, or nothing.
+  function reportLacks(r, text) {
+    if (r.kind === 'info' && !r.game) return t('Pick the game it\'s about.');
+    if (r.kind === 'info') return r.what ? '' : t('Pick what\'s wrong with it.');
+    const least = r.kind === 'bug' ? 12 : 3;
+    return text.replace(/\s/g, '').length < least ? t('Tell us a little more: what you did and what happened.') : '';
+  }
+  function sendProblem(r, text) {
+    const u = S.account && S.account.signedIn && S.account.user;
+    return invoke('beta_feedback', { kind: r.kind, area: 'Android', mood: null, message: text, contact: u ? `account: ${u.username}` : null, attach: r.attach, game: r.game || null });
   }
   async function reportSend() {
     const r = P.rep, ta = el.sheet && $('.ph-repta', el.sheet), go = el.sheet && $('[data-act="rep-send"]', el.sheet), err = el.sheet && $('.ph-rverr', el.sheet);
     if (!r || !ta || r.busy) return;
-    const text = ta.value.trim();
-    if (text.replace(/\s/g, '').length < (r.kind === 'bug' ? 12 : 3)) { err.textContent = t('Tell us a little more: what you did and what happened.'); err.hidden = false; return ta.focus(); }
-    const u = S.account && S.account.signedIn && S.account.user;
+    const text = ta.value.trim(), info = r.kind === 'info', lacks = reportLacks(r, text);
+    if (lacks) { err.textContent = lacks; err.hidden = false; if (!info) ta.focus(); return; }
     r.busy = true;
     go.disabled = true;
     go.textContent = t('Sending…');
     try {
-      await invoke('beta_feedback', { kind: r.kind, area: 'Android', mood: null, message: text, contact: u ? `account: ${u.username}` : null, attach: !!S.settings.share_usage, game: r.game || null });
+      await (info ? window.sendWrongInfo({ game: r.game, what: r.what, note: text }) : sendProblem(r, text));
       P.rep = null;
       closeSheet();
       buzz('ok');
-      toast(t('Sent. Thanks for telling us.'));
+      toast(info ? t('Sent. Thanks, we\'ll check the listing.') : t('Sent. Thanks for telling us.'));
     } catch (e) {
       r.busy = false;
       go.disabled = false;
@@ -2714,11 +2743,10 @@
       case 'byo-add': return byoAdd(b);
       case 'my-revs': return myRevsSheet();
       case 'report': return reportSheet(id);
-      case 'rep-k': case 'rep-g':
-        if (!P.rep) return;
-        if (b.dataset.act === 'rep-k') P.rep.kind = b.dataset.k; else P.rep.game = b.dataset.g;
-        b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-        return buzz();
+      case 'rep-k': return reportPick('kind', b.dataset.k);
+      case 'rep-g': return reportPick('game', b.dataset.k);
+      case 'rep-w': return reportPick('what', b.dataset.k);
+      case 'rep-a': return reportPick('attach', !(P.rep && P.rep.attach));
       case 'rep-send': return reportSend();
       case 'reset-set': return resetAsk(false);
       case 'reset-setup': return resetAsk(true);
@@ -3573,19 +3601,18 @@
     }
     const st = c.stats || {}, who = (c.user || {}).username || name, star = ic('star');
     const box = (v, k) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
-    const shown = (c.showcase || []).slice(0, 3), acts = (c.activity || []).slice(0, 6);
+    const shown = (c.showcase || []).slice(0, 3), worn = (c.badges || []).slice(0, 6), acts = (c.activity || []).slice(0, 6);
     const nameOf = (id, label) => (appOf(id) || {}).name || label || id;
     const gm = (g) => { const a = appOf(g.id) || { id: g.id, name: g.name || g.id, cover: g.cover }; return bpCover(a, 'pvg:' + g.id, esc(t('Mastered'))); };
-    const WORD = { mastered: t('Mastered'), beaten: t('Beaten') };
     const row = (a, i) => {
-      const game = nameOf(a.game, a.label);
-      const big = a.kind === 'unlock' ? (a.title || game) : `${WORD[a.kind] || ''}: ${game}`;
-      return `<button type="button" class="ph-bprow ph-press" data-bp="game" data-id="${esc(a.game)}" data-key="pvr:${i}">${star}<span class="ph-col ph-grow"><span>${esc(big)}</span><small>${esc(a.kind === 'unlock' ? game : '')}</small></span></button>`;
+      const { big, small } = AT.activityLine(a, nameOf(a.game, a.label));
+      return `<button type="button" class="ph-bprow ph-press" data-bp="game" data-id="${esc(a.game)}" data-key="pvr:${i}">${star}<span class="ph-col ph-grow"><span>${esc(big)}</span><small>${esc(small)}</small></span></button>`;
     };
     return `<div class="ph-bpscroll" data-key="pv"><div class="ph-bplist">${head}
       <div class="ph-pf ph-bppf" data-f data-key="pvc">${window.pfHero(c, '', 72)}</div>
       <div class="ph-panel ph-bpstats" data-key="pvs">${box(fmtN(st.points || 0), t('Points'))}${box(fmtN(st.score || 0), t('Score'))}${box(fmtN(st.beaten || 0), t('Beaten'))}${box(fmtN(st.mastered || 0), t('Mastered'))}</div>
       ${shown.length ? `<div class="ph-bphead" data-key="pvsh"><h2>${esc(t('Trophy Showcase'))}</h2></div><div class="ph-bpline" data-key="pvsl">${shown.map(gm).join('')}</div>` : ''}
+      ${worn.length ? `<div class="ph-bphead" data-key="pvbh"><h2>${esc(t('Badges'))}</h2></div>${wornBadges(worn, ' data-f data-key="pvb"')}` : ''}
       ${acts.length ? `<div class="ph-bphead" data-key="pvah"><h2>${esc(t('Recent Activity'))}</h2></div>${acts.map(row).join('')}` : ''}
       <button type="button" class="ph-btn sec ph-press ph-bppvrep" data-act="pv-report" data-id="${esc(who)}" data-key="pvrep">${esc(t('Report This Profile'))}</button>
     </div></div>`;
@@ -3940,7 +3967,7 @@
     });
   }
   function bpGame(id) {
-    if (!appOf(id)) return;
+    if (!appOf(id)) return invoke('open_url', { url: siteGame(id) }).catch(fail);
     // Picked by the player, so it asks for its reviews and achievements (see asked).
     if (P.quiet === id) P.quiet = '';
     const sc = $('.ph-bpscroll', el.bpin);
@@ -4535,7 +4562,8 @@
     if (p.phase === 'done') {
       P.just = p.id; buzz('ok'); setTimeout(() => { P.just = ''; }, 2000);
       // The library isn't read again yet: a game missing from it was installed for the first time.
-      if (!S.library[p.id] && !P.sheet) easySheet(p.id);
+      // With Auto-Install off nothing opens by itself, as on a PC.
+      if (!S.library[p.id] && !P.sheet && autoInstall()) easySheet(p.id);
     }
     // The launcher's own listener (app.js) updates the numbers first.
     if (same && p.phase === 'download') return setTimeout(() => tick(p.id), 0);

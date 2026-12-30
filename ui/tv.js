@@ -1844,9 +1844,12 @@
     const showHtml = shown.length ? sec(t('Trophy Showcase'), `<div class="tv-ach-done" style="--c:6">${shown.map((g) => `<button type="button" class="tv-ach-gm" data-f data-key="pv-g:${esc(g.id)}" data-tvact="page" data-id="${esc(g.id)}"><span class="cv"><span class="ph">${esc(nameOf(g))}</span>${cover(g)}</span>${achTag('m')}<b>${esc(nameOf(g))}</b></button>`).join('')}</div>`) : '';
     const worn = (c.badges || []).slice(0, 6);
     const bdgHtml = worn.length ? sec(t('Badges'), `<div class="tv-pv-badges" data-f data-key="pv-badges">${worn.map((b) => `<div>${bdgItem(b, 64)}<b>${esc(b.name || '')}</b></div>`).join('')}</div>`) : '';
-    const WORD = { mastered: t('Mastered'), beaten: t('Beaten') };
     const acts2 = (c.activity || []).slice(0, 6);
-    const actHtml = acts2.length ? sec(t('Recent Activity'), `<div class="tv-list">${acts2.map((a, i) => `<button type="button" class="tv-item tv-ach-un" data-f data-key="pv-a:${i}" data-tvact="page" data-id="${esc(a.game)}"><span class="tv-ach-star">${ACH_STAR}</span><span class="k">${esc(a.kind === 'unlock' ? (a.title || nameOf({ id: a.game, name: a.label })) : `${WORD[a.kind] || ''}: ${nameOf({ id: a.game, name: a.label })}`)}<small>${esc([a.kind === 'unlock' ? nameOf({ id: a.game, name: a.label }) : '', a.ranked == null ? '' : a.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`) : '';
+    const actRow = (a, i) => {
+      const line = AT.activityLine(a, nameOf({ id: a.game, name: a.label }));
+      return `<button type="button" class="tv-item tv-ach-un" data-f data-key="pv-a:${i}" data-tvact="page" data-id="${esc(a.game)}"><span class="tv-ach-star">${ACH_STAR}</span><span class="k">${esc(line.big)}<small>${esc(line.small)}</small></span></button>`;
+    };
+    const actHtml = acts2.length ? sec(t('Recent Activity'), `<div class="tv-list">${acts2.map(actRow).join('')}</div>`) : '';
     return `${backdrop(null)}${bar()}
       ${region(`<div class="tv-ach">${pageHead(t('Player Profile'))}${prof}${acts}${showHtml}${bdgHtml}${actHtml}</div>`)}
       ${hint}`;
@@ -2457,7 +2460,7 @@
 
   function pageGame(id) {
     wantCounts();
-    const a = byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
+    const a = pageApp(id);
     if (!a) return pageHome();
     const g = S.library[id];
     const shots = g ? S.shots[id] : null;
@@ -4713,7 +4716,11 @@
     return null;
   }
 
+  // The game a page is about: from the catalog, or an installed one the catalog no longer has.
+  const pageApp = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
   function go(view, arg, opts = {}) {
+    // One the catalog doesn't have (another player's showcase, an old unlock) has no page to open.
+    if (view === 'game' && S.cat && !pageApp(arg)) return toast(t('This recomp isn\'t listed anymore.'), true);
     // A sheet left open doesn't follow to the next page.
     if (TV.sheet) { sheetGone(); for (const sh of $$('.tv-sheet', root)) sh.remove(); }
     TV.back.push({ view: TV.view, arg: TV.arg, key: (opts.fly && opts.fly.key) || (focused() || {}).dataset?.key, y: TV.scrollY, fly: opts.fly || null });

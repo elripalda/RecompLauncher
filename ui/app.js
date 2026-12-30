@@ -3966,7 +3966,7 @@ function runsCard(a) {
   const shown = from.list.slice(0, 3);
   const rest = items.length > shown.length
     ? `<button type="button" class="btn" data-act="rep-all" data-id="${esc(a.id)}">${esc(tf('All {n} reviews', { n: all.n }))}</button>`
-    : `<button type="button" class="btn" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
+    : `<button type="button" class="btn" data-act="url" data-url="${esc(siteGame(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
   const acts = `<div class="acts${say ? ' grid2' : ''}">${say}${rest}</div>`;
   if (!all.n) return `<div class="card runs">${head(rep.error ? t('Can\'t be reached right now') : t('No reviews yet'))}${myReviewBlock(a.id)}<p class="runs-empty">${esc(inst ? t('Be the first: after you play, say how it ran on your PC.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.'))}</p>${say ? `<div class="acts">${say}</div>` : ''}</div>`;
   // The first three from the player's own system: those from PCs like this one, then the newest. The
@@ -4007,7 +4007,7 @@ function reviewsModal(id, verdict) {
   const sysChip = (all, label) => `<button type="button" class="chip${everyone === all ? ' on' : ''}" id="rva-sys-${all ? 'all' : 'own'}" data-x="sys" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
   const sysChips = () => (from().pick ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}">${sysChip(false, t('Your OS'))}${sysChip(true, t('Every OS'))}</div>` : '');
   const chips = () => (cur() ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
-  const site = SITE + '/game/' + encodeURIComponent(id);
+  const site = siteGame(id);
   // Not on the player's own system's reviews: more of the rest are under Every OS, not only on the site.
   const restNote = all.n > items.length ? `<p class="rva-rest"${from().ownOnly ? ' hidden' : ''}>${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
