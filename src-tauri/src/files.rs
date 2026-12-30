@@ -162,6 +162,25 @@ pub(crate) fn both_forms(p: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// `a` is `b` or in it, also through a link. Where the end of a path isn't there yet, the folders
+/// before it are resolved.
+pub(crate) fn within(a: &Path, b: &Path) -> bool {
+    use crate::library::{inside, same_path};
+    let forms = |p: &Path| [p.to_path_buf(), real_so_far(p)];
+    let (a, b) = (forms(a), forms(b));
+    a.iter().any(|a| b.iter().any(|b| same_path(a, b) || inside(a, b)))
+}
+
+/// `p` with the part of it that's there resolved, and the rest as written.
+pub(crate) fn real_so_far(p: &Path) -> PathBuf {
+    let there = p.ancestors().find_map(|a| Some((a, a.canonicalize().ok()?)));
+    let Some((written, real)) = there else { return p.to_path_buf() };
+    match p.strip_prefix(written) {
+        Ok(rest) if !rest.as_os_str().is_empty() => real.join(rest),
+        _ => real,
+    }
+}
+
 /// `p` as it really is, or as written when it can't be resolved (it isn't there).
 fn real(p: &Path) -> PathBuf {
     p.canonicalize().unwrap_or_else(|_| p.to_path_buf())

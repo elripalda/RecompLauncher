@@ -30,6 +30,7 @@ function popup() {
   const ctx = vm.createContext({ window, document, navigator: { languages: ['en-US'] }, setTimeout: (f) => { f(); return 0; }, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Intl, fetch: () => Promise.reject(new Error('none')) });
   vm.runInContext(read('i18n.js'), ctx);
   Object.assign(ctx, window);
+  vm.runInContext(read('format.js'), ctx);
   vm.runInContext(read('badge.js'), ctx);
   vm.runInContext(read('toast.js'), ctx);
   // get('BDG_ICONS'): something the scripts keep to themselves (a const), read where it lives.
@@ -80,7 +81,7 @@ test('the cards the launcher already had keep their words', () => {
   const beaten = ctx.cardOf({ title: 'Halo 3', beaten: true });
   assert.equal(beaten.kicker, 'Game Beaten');
   assert.equal(beaten.tone, 'silver');
-  const best = ctx.cardOf({ title: 'Lap Record', best: true, value: '1:02.50', rank: 3 });
+  const best = ctx.cardOf({ title: 'Lap Record', best: true, value: 3750, format: 'frames', rank: 3 });
   assert.equal(best.kicker, 'New Best');
   assert.equal(best.best.value, '1:02.50');
   assert.equal(best.best.rank, 3);

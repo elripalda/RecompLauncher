@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// How the installer runs.
 pub enum Install {
-    /// No installer window; the launcher opens again after only when `reopen` is set.
-    Quiet { reopen: bool },
+    /// No installer window; the launcher opens again after with `reopen` as its argument (see
+    /// mode_arg), or not at all without one.
+    Quiet { reopen: Option<&'static str> },
     /// The installer's own window, which has its own button to open the launcher.
     Shown,
 }
@@ -29,15 +30,21 @@ pub fn reopen_after(window_shown: bool, quitting: bool) -> bool {
     window_shown && !quitting
 }
 
+/// What the launcher is started with after its update, so it comes back in the mode it was in,
+/// whatever Settings says about Big Picture at start.
+pub fn mode_arg(in_tv: bool) -> &'static str {
+    if in_tv { "--bigpicture" } else { "--desktop" }
+}
+
 pub fn installer_command(installer: &Path, portable_dir: Option<&Path>, how: Install) -> Command {
     let mut command = Command::new(installer);
     if let Install::Quiet { reopen } = how {
         // /S: no installer window at all (the passive one flashed its Back button as it finished);
         // the launcher says it is installing.
         command.args(["/S", "/UPDATE"]);
-        // /R: RecompLauncher opens again after.
-        if reopen {
-            command.arg("/R");
+        // /R: RecompLauncher opens again after, with what follows /ARGS.
+        if let Some(mode) = reopen {
+            command.args(["/R", "/ARGS", mode]);
         }
     }
     if let Some(dir) = portable_dir {
@@ -67,26 +74,26 @@ mod tests {
 
     #[test]
     fn installed_updates_keep_their_flags_and_no_directory_override() {
-        let command = installer_command(Path::new("installer.exe"), None, Install::Quiet { reopen: true });
+        let command = installer_command(Path::new("installer.exe"), None, Install::Quiet { reopen: Some(mode_arg(true)) });
         assert_eq!(command.get_program(), OsStr::new("installer.exe"));
-        assert_eq!(command.get_args().collect::<Vec<_>>(), ["/S", "/UPDATE", "/R"]);
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["/S", "/UPDATE", "/R", "/ARGS", "--bigpicture"]);
         let retry = installer_command(Path::new("installer.exe"), None, Install::Shown);
         assert_eq!(retry.get_args().count(), 0);
     }
 
     #[test]
     fn an_update_the_player_closed_during_installs_without_reopening() {
-        let command = installer_command(Path::new("installer.exe"), None, Install::Quiet { reopen: false });
+        let command = installer_command(Path::new("installer.exe"), None, Install::Quiet { reopen: None });
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["/S", "/UPDATE"]);
     }
 
     #[test]
     fn portable_updates_and_retries_put_the_directory_last() {
         let dir = Path::new(r"C:\Portable Games\RecompLauncher");
-        let quiet = installer_command(Path::new("installer.exe"), Some(dir), Install::Quiet { reopen: true });
+        let quiet = installer_command(Path::new("installer.exe"), Some(dir), Install::Quiet { reopen: Some(mode_arg(false)) });
         let quiet_args: Vec<_> = quiet.get_args().collect();
-        assert_eq!(quiet_args, ["/S", "/UPDATE", "/R", r"/D=C:\Portable Games\RecompLauncher"]);
-        let closed = installer_command(Path::new("installer.exe"), Some(dir), Install::Quiet { reopen: false });
+        assert_eq!(quiet_args, ["/S", "/UPDATE", "/R", "/ARGS", "--desktop", r"/D=C:\Portable Games\RecompLauncher"]);
+        let closed = installer_command(Path::new("installer.exe"), Some(dir), Install::Quiet { reopen: None });
         let closed_args: Vec<_> = closed.get_args().collect();
         assert_eq!(closed_args, ["/S", "/UPDATE", r"/D=C:\Portable Games\RecompLauncher"]);
         let shown = installer_command(Path::new("installer.exe"), Some(dir), Install::Shown);
