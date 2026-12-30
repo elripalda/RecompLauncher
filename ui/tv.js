@@ -2542,7 +2542,7 @@
           <div class="tv-acts">${acts}</div>
           ${a.soon && !a.custom ? `<p class="tv-soon-note" dir="auto">${esc(soonNoteText(a))}</p>` : ''}
           ${stNote}
-          ${tagsOf(a).length ? `<div class="tv-acts tv-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tv-tag" data-f data-key="tag:${esc(tg)}" data-tvact="tag" data-tag="${esc(tg)}">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(tg), 19) : ''}<span>${esc(tg)}</span></button>`).join('')}</div>` : ''}
+          ${tagsOf(a).length ? `<div class="tv-acts tv-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tv-tag" data-f data-key="tag:${esc(tg)}" data-tvact="tag" data-tag="${esc(tg)}">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(tg), 19) : ''}<span>${esc(tagWord(tg, a))}</span></button>`).join('')}</div>` : ''}
           ${ownAbout(a.id) ? `<section class="tv-block"><h3>${esc(t('Your Description'))}</h3><div class="tv-panel" data-f data-key="g-own"><p class="tv-about" dir="auto">${esc(ownAbout(a.id))}</p></div></section>` : ''}${about}${tvSysReq(a)}${checkBlock}${shotRow}${achGameTV(id)}
         </div>
         ${aside}

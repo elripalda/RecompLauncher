@@ -162,6 +162,16 @@ const isServer = (a) => !!(a && a.server);
 const isMulti = (a) => !!(a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x))));
 // A game's tags (Widescreen, 60 FPS, Online…), as the site lists them. They stay in English.
 const tagsOf = (a) => (a && Array.isArray(a.tags) ? a.tags.filter((x) => typeof x === 'string' && x.trim()) : []);
+// The catalog says RecompLauncher installs a game's mods: on every system, or only on some.
+const launcherMods = (a) => !!(a && ((a.support && a.support.mods) || Object.values(a.support_for || {}).some((s) => s && s.mods)));
+// The store's "Mods" tag only says a game can have mods, so its page says when they aren't the
+// launcher's to install. Only the words change: the tag stays "Mods" for the icon and the filter.
+const tagWord = (tg, a) => (tg === 'Mods' && !launcherMods(a) ? t('Mods in the Game') : tg);
+function tagTip(tg, a) {
+  if (tg !== 'Mods') return tf('All recomps with {tag}', { tag: tg });
+  if (launcherMods(a)) return t('RecompLauncher can install mods for this game. Press to see all recomps with Mods.');
+  return t('You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.');
+}
 // Where the facts about the original game came from, for the line under them: LaunchBox's
 // database when the store got them there (src "launchbox"), else IGDB's page for the game.
 // -> { label, url } or null when there's nothing to credit.
@@ -3426,7 +3436,7 @@ function gameTitle(a, id) {
   // Easy Setup first; the AI-assisted tag last, and only when the player turned it on (the details stay in Overview).
   const sp = statePill(a), quiet = sp.includes('tag quiet');
   const chips = [quiet ? '' : sp, inst && setUpByYou(id) ? setUpByYouPill(id) : easyTag(a) ? `<span class="tag cy">${DISC_S}${esc(t('Easy Setup'))}</span>` : '', greatOnDeck(a) ? `<span class="tag deck" title="${esc(t('Great on Deck: Steam Deck players say it plays great'))}">${DECK_ICON(14)}${esc(t('Great on Deck'))}</span>` : '', greatHandheld(a) ? `<span class="tag deck hh" title="${esc(tf('Handheld players say it runs well: {devices}', { devices: (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') }))}">${HH_ICON}${esc(t('Great on Handhelds'))}</span>` : '', su && su.copy ? `<span class="tag">${esc(t('Your copy is set up'))}</span>` : '', inst && inst.added_by ? plugMark(inst, 'tag') : inst && inst.local ? `<span class="tag cy">${esc(inst.tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '', lookChip(inst), quiet ? sp : '', isAI(a) && (S.settings.ui || {}).show_ai_tag ? `<span class="ai-tag">${esc(t('AI-assisted'))}</span>` : ''].join('');
-  return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tf('All recomps with {tag}', { tag: tg }))}">${featIcon(tg, 15)}<span>${esc(tg)}</span></button>`).join('')}</div>` : ''}`;
+  return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tagTip(tg, a))}">${featIcon(tg, 15)}<span>${esc(tagWord(tg, a))}</span></button>`).join('')}</div>` : ''}`;
 }
 // A game page's kick for a game in several editions or a pack on several consoles: its console line,
 // then the genre.
@@ -4059,10 +4069,13 @@ function gameRail(a) {
   // the launcher can do for it (Launcher Support, with the site's card between them), then the
   // facts and what the recomp adds.
   const lead = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
-  const feats = S.tab === 'overview' ? (a.features && a.features.length ? a.features : a.tags || []).slice(0, 8) : [];
+  // A recomp that lists no features shows its tags there, worded as under its name.
+  const own = !!(a.features && a.features.length);
+  const feats = S.tab === 'overview' ? (own ? a.features : tagsOf(a)).slice(0, 8) : [];
+  const featWord = (ft) => (own ? ft : tagWord(ft, a));
   return `<div class="stack">${lead}<div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
       ${sys.length ? `<div><dt>${esc(t('Runs on'))}</dt><dd style="display:flex;gap:10px;align-items:center;justify-content:flex-end">${sys.map((k) => `<span style="display:inline-flex;gap:6px;align-items:center">${osIcon(k)}${OS_NAME[k]}</span>`).join('')}</dd></div>` : ''}</dl></div>
-    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}
+    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(featWord(sh))}</span></li>`; }).join('')}</ul></div>` : ''}
     </div>`;
 }
 // The recomp's README from its GitHub or its Forgejo server, folded away under its heading until
