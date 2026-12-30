@@ -389,7 +389,8 @@ fn draws_on_cpu_from(get: &dyn Fn(&str) -> Option<String>, hardware: bool) -> bo
 }
 
 /// Whether the web view can play a sound. It plays through GStreamer, and without its appsink
-/// plugin the web view stops the moment a sound starts. An AppImage (run as one or unpacked)
+/// plugin the web view stops the moment a sound starts. Without the others (SOUND_PLUGINS)
+/// it plays nothing. An AppImage (run as one or unpacked)
 /// carries its own GStreamer, and the PC's plugins, built for another version, can't load into
 /// it: it plays with the plugins it carries (bundleMediaFramework in tauri.conf.json) or not at
 /// all. Installed any other way, the launcher uses the PC's GStreamer and the PC's plugins.
@@ -404,7 +405,7 @@ fn sound_check() -> bool {
     let appdir = std::env::var_os("APPDIR").filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
     let unpacked = || std::env::current_exe().ok().and_then(|exe| appimage_root(&exe));
     if let Some(root) = appdir.or_else(unpacked) {
-        return has_appsink(&[own_plugins(&root)]);
+        return plays_sounds(&[own_plugins(&root)]);
     }
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let mut dirs: Vec<std::path::PathBuf> = ["GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_PATH"]
@@ -414,7 +415,7 @@ fn sound_check() -> bool {
     for d in ["/usr/lib/gstreamer-1.0", "/usr/lib64/gstreamer-1.0", "/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0", "/usr/local/lib/gstreamer-1.0"] {
         dirs.push(d.into());
     }
-    has_appsink(&dirs)
+    plays_sounds(&dirs)
 }
 
 /// Where the AppImage the launcher sits in was unpacked: <root>/usr/bin/<launcher> beside its own
@@ -435,9 +436,15 @@ fn own_plugins(root: &std::path::Path) -> std::path::PathBuf {
 }
 
 #[cfg(any(test, target_os = "linux"))]
-fn has_appsink(dirs: &[std::path::PathBuf]) -> bool {
-    dirs.iter().any(|d| d.join("libgstapp.so").is_file())
+fn plays_sounds(dirs: &[std::path::PathBuf]) -> bool {
+    SOUND_PLUGINS.iter().all(|plugin| dirs.iter().any(|d| d.join(plugin).is_file()))
 }
+
+/// What the launcher's sounds need, one or two from each package they come in: appsink and Opus
+/// from GStreamer's base plugins, WebM and the way to the speakers from its good ones. The whole
+/// list an AppImage has to carry is in tools/check-appimage-sound.sh.
+#[cfg(any(test, target_os = "linux"))]
+const SOUND_PLUGINS: [&str; 4] = ["libgstapp.so", "libgstopus.so", "libgstmatroska.so", "libgstautodetect.so"];
 
 /// A DRM render node means WebKit can draw through the GPU's DMA-BUF path. Without one (a VM,
 /// a remote display, software rendering) the default renderer has nothing to bind to. A node
@@ -773,23 +780,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         let root = d.join("squashfs-root");
         std::fs::create_dir_all(own_plugins(&root)).unwrap();
-        // Its plugins folder without appsink: no sound, whatever the PC has.
-        assert!(!has_appsink(&[own_plugins(&root)]));
-        std::fs::write(own_plugins(&root).join("libgstapp.so"), b"").unwrap();
-        assert!(has_appsink(&[own_plugins(&root)]));
+        // Its plugins folder without them: no sound, whatever the PC has.
+        assert!(!plays_sounds(&[own_plugins(&root)]));
+        put_plugins(&own_plugins(&root), &SOUND_PLUGINS);
+        assert!(plays_sounds(&[own_plugins(&root)]));
         assert_eq!(own_plugins(&root), root.join("usr/lib/gstreamer-1.0"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    fn put_plugins(dir: &std::path::Path, names: &[&str]) {
+        std::fs::create_dir_all(dir).unwrap();
+        for name in names {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+    }
+
     #[test]
-    fn sounds_need_appsink_in_one_of_the_folders() {
+    fn sounds_need_the_good_plugins_as_well_as_the_base_ones() {
         let d = std::env::temp_dir().join(format!("rl-gst-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let plugins = d.join("gst");
-        std::fs::create_dir_all(&plugins).unwrap();
-        assert!(!has_appsink(&[plugins.clone()]));
-        std::fs::write(plugins.join("libgstapp.so"), b"").unwrap();
-        assert!(has_appsink(&[d.join("none"), plugins]));
+        let (base, good) = (d.join("base"), d.join("good"));
+        put_plugins(&base, &["libgstapp.so", "libgstopus.so"]);
+        assert!(!plays_sounds(&[base.clone(), good.clone()]));
+        // On NixOS each package has a folder of its own.
+        put_plugins(&good, &["libgstmatroska.so", "libgstautodetect.so"]);
+        assert!(plays_sounds(&[base, good]));
         let _ = std::fs::remove_dir_all(&d);
     }
 

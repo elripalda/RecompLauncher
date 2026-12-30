@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Der Regler unten rechts in der Bibliothek, für die Größe der Cover und zum Wechseln zu breiten Kacheln.",
  "The start-up sound and a soft click as you move around": "Der Startsound und ein leises Klicken beim Navigieren",
  "The start-up sound and a soft click as you move around.": "Der Startsound und ein leises Klicken beim Navigieren.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Keine Töne möglich: Die Basis-Plugins von GStreamer fehlen.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Keine Töne möglich: Die Base- oder Good-Plugins von GStreamer fehlen.",
  "The website didn't answer properly. Try again in a moment.": "Die Website hat nicht richtig geantwortet. Versuch es gleich noch mal.",
  "Theme": "Design",
  "Then paste it into another folder": "Dann in einen anderen Ordner einfügen",
@@ -4463,5 +4463,10 @@
  "Move Left": "Nach links",
  "Move Right": "Nach rechts",
  "Nothing to paste.": "Nichts zum Einfügen.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Die recomplauncher.json von {plugin} ist nicht verwendbar, deshalb wurde nichts heruntergeladen: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Die recomplauncher.json von {plugin} ist nicht verwendbar, deshalb wurde nichts heruntergeladen: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Die Windows-Sicherheit hat {file} blockiert: Sie hält die Datei für schädlich.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher läuft im Infobereich weiter",
+ "{name} is still setting up.": "{name} wird noch eingerichtet.",
+ "{name} is still setting up ({pct}%).": "{name} wird noch eingerichtet ({pct} %).",
+ "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung."
 }

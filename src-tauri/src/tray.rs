@@ -1,6 +1,7 @@
 //! The icon by the clock: closing the window leaves the launcher running there, like Steam or
 //! Discord. A click opens the window again; right-click lists recent games, a few places, and Quit.
 
+use crate::unfinished::{self, Kind, Work};
 use crate::{closing, show_main, App};
 use std::collections::HashMap;
 use std::sync::RwLock;
@@ -140,5 +141,57 @@ pub fn hid(app: &AppHandle) {
     };
     if first {
         crate::ingame::notify(app, &word("RecompLauncher is still running"), &word("It's by the clock. Right-click its icon to quit."));
+    }
+}
+
+/// The window was closed to the tray: says which setups go on there.
+pub fn setups_go_on(app: &AppHandle) {
+    let setups = unfinished::setups();
+    if setups.is_empty() {
+        return;
+    }
+    let st = app.state::<App>();
+    let line = |work: &Work| {
+        let (name, _) = crate::name_and_art_here(&st, &work.id);
+        setup_line(work, if name.is_empty() { &work.id } else { &name }, &word)
+    };
+    let lines: Vec<String> = setups.iter().map(line).collect();
+    crate::ingame::notify(app, &word("RecompLauncher keeps going in the tray"), &lines.join("\n"));
+}
+
+/// One setup in the notice, in the launcher's language (`say`), as far as its tile says it is.
+fn setup_line(work: &Work, name: &str, say: &dyn Fn(&str) -> String) -> String {
+    let text = match (work.kind, work.pct) {
+        (Kind::SetupQueued, _) => say("{name} is waiting to be set up."),
+        (_, Some(pct)) => say("{name} is still setting up ({pct}%).").replace("{pct}", &pct.to_string()),
+        (_, None) => say("{name} is still setting up."),
+    };
+    text.replace("{name}", name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dutch(key: &str) -> String {
+        let words = [
+            ("{name} is still setting up.", "{name} wordt nog ingesteld."),
+            ("{name} is still setting up ({pct}%).", "{name} wordt nog ingesteld ({pct}%)."),
+            ("{name} is waiting to be set up.", "{name} wacht om ingesteld te worden."),
+        ];
+        words.iter().find(|(english, _)| *english == key).map(|(_, dutch)| dutch.to_string()).unwrap()
+    }
+
+    #[test]
+    fn the_tray_notice_says_a_setup_in_the_launchers_language() {
+        let half = Work { pct: Some(40), ..Work::new(Kind::Setup, "hopper") };
+        assert_eq!(setup_line(&half, "Hopper", &dutch), "Hopper wordt nog ingesteld (40%).");
+        assert_eq!(setup_line(&Work::new(Kind::SetupQueued, "hopper"), "Hopper", &dutch), "Hopper wacht om ingesteld te worden.");
+    }
+
+    #[test]
+    fn the_tray_notice_leaves_out_a_percentage_the_tile_leaves_out() {
+        let checking = Work::new(Kind::Setup, "hopper");
+        assert_eq!(setup_line(&checking, "Hopper", &dutch), "Hopper wordt nog ingesteld.");
     }
 }

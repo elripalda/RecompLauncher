@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "라이브러리 오른쪽 아래의 슬라이더로, 커버 크기를 조절하고 와이드 타일로 바꿀 수 있습니다.",
  "The start-up sound and a soft click as you move around": "시작 소리와 이동할 때의 부드러운 클릭 소리",
  "The start-up sound and a soft click as you move around.": "시작 소리와 이동할 때의 부드러운 클릭 소리.",
- "Sounds can't play: GStreamer's base plugins are missing.": "소리를 재생할 수 없습니다. GStreamer 기본 플러그인이 없습니다.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "소리를 재생할 수 없습니다. GStreamer의 base 또는 good 플러그인이 없습니다.",
  "The website didn't answer properly. Try again in a moment.": "웹사이트가 제대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
  "Theme": "테마",
  "Then paste it into another folder": "그다음 다른 폴더에 붙여 넣으세요",
@@ -4463,5 +4463,10 @@
  "Move Left": "왼쪽으로 이동",
  "Move Right": "오른쪽으로 이동",
  "Nothing to paste.": "붙여넣을 내용이 없습니다.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 보안이 {file}을(를) 차단했습니다. 유해한 파일로 판단했습니다.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher가 트레이에서 계속 실행됩니다",
+ "{name} is still setting up.": "{name}: 아직 설정 중입니다.",
+ "{name} is still setting up ({pct}%).": "{name}: 아직 설정 중입니다({pct}%).",
+ "{name} is waiting to be set up.": "{name}: 설정을 기다리는 중입니다."
 }
