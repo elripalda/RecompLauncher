@@ -279,15 +279,16 @@ mod tests {
         assert_ne!(list[0].id, list[1].id);
     }
 
+    // On Linux Game.iso and GAME.iso are two files, everywhere else one.
     #[test]
-    fn another_spelling_of_the_same_path_adds_nothing() {
+    fn another_spelling_of_the_same_path_adds_nothing_but_on_linux() {
         let d = folder("spelling");
         std::fs::write(d.join("one.iso"), b"nothing").unwrap();
         let mut list = vec![];
         add(&mut list, &[], &d.join("one.iso"), "");
-        assert!(!add(&mut list, &[], &d.join("ONE.iso"), ""));
+        let added = add(&mut list, &[], &d.join("ONE.iso"), "");
         let _ = std::fs::remove_dir_all(&d);
-        assert_eq!(list.len(), 1);
+        assert_eq!(added, cfg!(target_os = "linux"));
     }
 
     #[test]
