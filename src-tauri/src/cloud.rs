@@ -467,8 +467,8 @@ pub async fn playtime_pull(app: AppHandle) -> Res<Value> {
 #[tauri::command]
 pub async fn playtime_reset(app: AppHandle, id: String) -> Res<Value> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     let ids = st.lib.lock().unwrap().reset_play(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     st.save();
@@ -1856,7 +1856,7 @@ pub(crate) fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
     let mut starting = crate::STARTING.lock().unwrap();
     if starting.contains(&install) || st.running.lock().unwrap().contains_key(&install)
         || st.pids.lock().unwrap().contains_key(&install) {
-        return Err(Error::Msg("Close the game first.".into()));
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     starting.push(install.clone());
     Ok(crate::Starting(install))
@@ -2412,7 +2412,7 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
     if g.cloud != Some(true) || !signed_in(&st.dir) {
         return Err(Error::Msg("Turn on cloud saves for this game first.".into()));
     }
-    let running = st.running.lock().unwrap().contains_key(&id);
+    let running = crate::is_running(&st, &id);
     let r: Res<()> = crate::net::now(async {
         {
             let _busy = busy().await?;
@@ -2524,8 +2524,8 @@ fn overview(st: &App) -> Value {
 #[tauri::command]
 pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     // Asked for by hand: "nothing changed" would hide that nothing is looked at.
     let g = game(&st, &id)?;
@@ -2861,8 +2861,8 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
 #[tauri::command]
 pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: Option<String>) -> Res<usize> {
     let st = app.state::<App>();
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if crate::is_running(&st, &id) {
+        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
     }
     folder_free(&st, &id)?;
     let _busy = BUSY.lock().await;
@@ -3478,6 +3478,17 @@ mod child_retry_tests {
     #[test]
     fn one_game_of_several_gets_no_short_wait() {
         assert_eq!(short_wait(games(), "series--first"), None);
+    }
+
+    #[test]
+    fn every_game_of_a_pack_runs_while_one_of_them_does() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        assert!(!crate::is_running(st, "series--first"));
+        // Kept under the pack's id, whichever of its games was started.
+        st.running.lock().unwrap().insert("series".into(), tokio::sync::oneshot::channel().0);
+        assert!(crate::is_running(st, "series--first"));
+        assert!(crate::is_running(st, "series--second"));
     }
 
     #[test]
