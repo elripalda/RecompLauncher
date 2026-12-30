@@ -1541,6 +1541,16 @@ pub(crate) fn release_file_problem(dir: &Path) -> Option<String> {
     Some(file_problem(without_bom(&bytes)))
 }
 
+/// Whether the launcher can use these bytes as a recomplauncher.json. Err says what's wrong.
+pub(crate) fn check_release_file(bytes: &[u8]) -> Result<(), String> {
+    // Read the way release_profile reads the file once it's installed.
+    let read: Option<Profile> = parse_json_bytes(bytes).and_then(|v| serde_json::from_value(v).ok());
+    if read.is_some_and(|p| p.format == 1) {
+        return Ok(());
+    }
+    Err(file_problem(without_bom(bytes)))
+}
+
 /// What's wrong with a recomplauncher.json the launcher can't use: the first thing, as the
 /// developer would fix it ("config[0].file" should be a list).
 fn file_problem(bytes: &[u8]) -> String {

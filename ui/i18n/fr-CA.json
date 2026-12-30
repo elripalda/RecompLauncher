@@ -1095,7 +1095,7 @@
  "It wants to connect to the internet but doesn't list the sites.": "Elle veut se connecter à Internet mais n'indique pas les sites.",
  "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Elle demande une version plus récente de RecompLauncher. Mettez à jour le lanceur, puis installez-la de nouveau.",
  "It's too big for a plugin (64 MB at most).": "Elle est trop grosse pour une extension (64 Mo au maximum).",
- "Plugins can install .zip, .7z and .rar files only.": "Les extensions ne peuvent installer que des fichiers .zip, .7z et .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "Les extensions peuvent installer des fichiers .zip, .7z et .rar, et sous Linux une AppImage comme programme à part.",
  "Remove shared keys from the shared-key controls.": "Retirez les clés partagées à partir des commandes des clés partagées.",
  "Setup inputs need unique IDs and a label; game is reserved when the legacy game field is used.": "Les entrées de configuration doivent avoir des ID uniques et un libellé; game est réservé quand l'ancien champ game est utilisé.",
  "That isn't a plugin file (it isn't a zip).": "Ce n'est pas un fichier d'extension (ce n'est pas un zip).",
