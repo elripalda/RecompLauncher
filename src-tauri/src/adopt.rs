@@ -1096,6 +1096,10 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     if (entry.is_some() && old == project && !g.local) || (entry.is_none() && g.local && g.tag == "own") {
         return Ok(g);
     }
+    // A plugin's game is no project of the catalog's: paired with one, it would get its updates.
+    if g.added_by.is_some() {
+        return Err(Error::Msg("A plugin added this game, so it can't be matched to a project.".into()));
+    }
     let new = if entry.is_some() {
         project.to_string()
     } else {

@@ -20,7 +20,6 @@ const plugMan = (id) => (S.plugins.plugins.find((p) => p.manifest.id === id) || 
 const plugCan = (m, perm) => (m.permissions || []).includes(perm);
 // A plugin file's address: rlplug:// (http://rlplug.localhost on Windows).
 const plugUrl = (id, rel) => (S.os === 'windows' ? 'http://rlplug.localhost/' : 'rlplug://localhost/') + [id, ...String(rel).split('/')].map(encodeURIComponent).join('/');
-const PUZZLE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 0 0 0 4H19v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 0 0-4 0V20H6a1 1 0 0 1-1-1v-4h1.5a2 2 0 0 0 0-4H5V7a1 1 0 0 1 1-1h4z"/></svg>';
 const plugIcon = (m, file) => (file ? `<img class="plug-ic" src="${esc(plugUrl(m.id, file))}" alt="" width="20" height="20">` : PUZZLE);
 
 async function loadPlugins() {

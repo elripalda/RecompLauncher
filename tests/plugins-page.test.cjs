@@ -17,7 +17,7 @@ const emptyDoc = { addEventListener() {}, getElementsByClassName: () => [] };
 // plugins.js loaded in a sandbox of its own, with S and the window's other parts it uses.
 function load(S, extra = {}) {
   const watcher = class { observe() {} };
-  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, MutationObserver: watcher, document: emptyDoc, T: { event: { listen() {} } }, addEventListener() {} }, extra));
+  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, MutationObserver: watcher, document: emptyDoc, T: { event: { listen() {} } }, addEventListener() {}, PUZZLE: '' }, extra));
   vm.runInContext(src, ctx);
   return ctx;
 }
