@@ -518,11 +518,39 @@
             "description": "Set on every start. A value with {input:<id>} is taken out while the player hasn't picked that file."
           },
           "new": {
-            "$ref": "#/definitions/values",
-            "description": "Set when the file is created. A value with {input:<id>} is left out while the player hasn't picked that file."
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "description": "Set when the file is created. A value with {input:<id>} is left out while the player hasn't picked that file. In an INI file a list writes the key once for each entry (RecompLauncher 0.95 Beta 4 and later)."
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "format": {
+              "const": "ini"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "new": {
+              "$ref": "#/definitions/values"
+            }
+          }
+        }
       }
     },
     "folders": {
@@ -1208,7 +1236,7 @@
       "additionalProperties": {
         "type": "string"
       },
-      "description": "Key to value, written exactly as given (TOML strings keep their quotes)."
+      "description": "Key to value, written exactly as given (TOML strings keep their quotes). An INI value can't have a line break."
     },
     "places": {
       "type": "array",

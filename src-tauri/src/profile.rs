@@ -626,7 +626,37 @@ pub struct Config {
     pub always: BTreeMap<String, String>,
     /// Set when the file is new.
     #[serde(default)]
-    pub new: BTreeMap<String, String>,
+    pub new: BTreeMap<String, Lines>,
+}
+
+/// What `new` sets a key to: one value, or a list for an INI key the game reads more than once,
+/// with a line for each.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Lines(pub Vec<String>);
+
+/// Read by hand so a value of the wrong type is still reported as "should be text".
+impl<'de> Deserialize<'de> for Lines {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Read;
+        impl<'de> serde::de::Visitor<'de> for Read {
+            type Value = Lines;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a string")
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Lines, E> {
+                Ok(Lines(vec![v.to_string()]))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, seq: A) -> Result<Lines, A::Error> {
+                Vec::deserialize(serde::de::value::SeqAccessDeserializer::new(seq)).map(Lines)
+            }
+        }
+        d.deserialize_any(Read)
+    }
+}
+
+/// A line break in an INI key or value would write a line of its own into the file.
+pub(crate) fn breaks_line(s: &str) -> bool {
+    s.contains(['\n', '\r'])
 }
 
 fn main() -> String {
@@ -1951,6 +1981,10 @@ impl File {
             obj.insert(last.to_string(), v);
             return;
         }
+        // Left out, like a name in `start.env` that isn't allowed.
+        if self.format == "ini" && (breaks_line(key) || breaks_line(value)) {
+            return;
+        }
         let (sec, k) = self.split(key);
         let re = key_line(&self.format, k);
         if let Some((a, b)) = self.range(sec) {
@@ -1985,6 +2019,19 @@ impl File {
         let eq = self.eq_style();
         self.lines.push(format!("[{}]", sec.unwrap_or_default()));
         self.lines.push(format!("{k}{eq}{value}"));
+    }
+
+    /// One more line for an INI key that has one already, under its last.
+    fn add(&mut self, key: &str, value: &str) {
+        if breaks_line(key) || breaks_line(value) {
+            return;
+        }
+        let (sec, k) = self.split(key);
+        let re = key_line(&self.format, k);
+        let Some((a, b)) = self.range(sec) else { return };
+        let Some(last) = (a..b).rev().find(|i| re.is_match(&self.lines[*i])) else { return };
+        let eq = self.eq_style();
+        self.lines.insert(last + 1, format!("{k}{eq}{value}"));
     }
 
     /// How the file writes `=`: `key=value` or `key = value`, so a new line reads like the rest
@@ -2169,10 +2216,13 @@ impl Profile {
                 f.set(k, &v);
                 set = true;
             }
-            let new = c.new.iter().filter(|(_, v)| !f.existed && set_now(v));
-            for (k, v) in new.filter_map(|(k, v)| Some((k, value(v)?))).collect::<Vec<_>>() {
-                f.set(k, &v);
-                set = true;
+            // Only an INI file may have a key twice.
+            let new = c.new.iter().filter(|(_, lines)| !f.existed && (c.format == "ini" || lines.0.len() == 1));
+            for (k, lines) in new.collect::<Vec<_>>() {
+                for (i, v) in lines.0.iter().filter(|v| set_now(v)).filter_map(|v| value(v)).enumerate() {
+                    if i == 0 { f.set(k, &v) } else { f.add(k, &v) }
+                    set = true;
+                }
             }
             if let (false, Some(g)) = (c.game_path.is_empty(), game) {
                 f.set(&c.game_path, &path_value(&c.format, g));
@@ -2192,7 +2242,7 @@ impl Profile {
     /// Fills in the id of the player's game about to be played in the settings files' values.
     pub fn set_game_id(&mut self, id: &str) {
         for c in &mut self.config {
-            for v in c.ensure.values_mut().chain(c.always.values_mut()).chain(c.new.values_mut()) {
+            for v in c.ensure.values_mut().chain(c.always.values_mut()).chain(c.new.values_mut().flat_map(|l| &mut l.0)) {
                 *v = v.replace(crate::player_games::GAME_ID, id);
             }
         }
@@ -3991,6 +4041,52 @@ mod tests {
             "config":[{"format":"ini","file":[{"path":"{install}/game.ini"}],"new":{"vsync":"1"}}]}"#).unwrap();
         p.prepare(&dir, None).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("game.ini")).unwrap().trim(), "vsync=1");
+    }
+
+    /// What a new game.`format` has in it, made from these `new` values.
+    fn made_new(name: &str, format: &str, new: Value) -> String {
+        let dir = tmp(name);
+        let file = format!("game.{format}");
+        let config = serde_json::json!([{ "format": format, "file": [{ "path": format!("{{install}}/{file}") }], "new": new }]);
+        let p: Profile = serde_json::from_value(serde_json::json!({ "format": 1, "config": config })).unwrap();
+        p.prepare(&dir, None).unwrap();
+        std::fs::read_to_string(dir.join(file)).unwrap()
+    }
+
+    #[test]
+    fn a_list_in_new_is_a_line_for_each_entry() {
+        let text = made_new("config-lines", "ini", serde_json::json!({ "Pad/Down": "S", "Pad/Up": ["Key/W", "Pad/Up", "Key/Z"], "Pad/X": "1" }));
+        assert_eq!(text, "[Pad]\nDown=S\nUp=Key/W\nUp=Pad/Up\nUp=Key/Z\nX=1\n");
+    }
+
+    #[test]
+    fn a_list_in_new_is_only_for_ini_files() {
+        assert_eq!(made_new("config-lines-toml", "toml", serde_json::json!({ "a": ["1", "2"], "b": "3" })), "b = 3\n");
+    }
+
+    #[test]
+    fn an_ini_value_with_a_line_break_is_left_out() {
+        let new = serde_json::json!({ "a": "1\nb=2", "c": ["3", "4\rd=5"], "e\nf": "6" });
+        assert_eq!(made_new("config-break", "ini", new), "c=3\n");
+    }
+
+    #[test]
+    fn a_line_break_in_the_key_of_a_second_line_is_left_out() {
+        let mut f = File { path: PathBuf::new(), format: "ini".into(), lines: vec!["[S]".into(), "a=1".into()], json: Default::default(), existed: false };
+        f.add("S/a\n", "2");
+        assert_eq!(f.lines, ["[S]", "a=1"]);
+    }
+
+    #[test]
+    fn a_list_in_new_leaves_out_a_file_that_is_not_picked() {
+        let new = serde_json::json!({ "Discs/Path": ["{input:disc1}", "a.iso", "b.iso"] });
+        assert_eq!(made_new("config-lines-input", "ini", new), "[Discs]\nPath=a.iso\nPath=b.iso\n");
+    }
+
+    #[test]
+    fn a_number_in_new_is_still_said_to_need_text() {
+        let said = super::check_release_file(br#"{"format":1,"config":[{"format":"ini","file":[],"new":{"vsync":1}}]}"#).unwrap_err();
+        assert!(said.contains("new") && said.contains("should be text"), "{said}");
     }
 
     #[cfg(unix)]
