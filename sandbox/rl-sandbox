@@ -11,7 +11,7 @@ without: /usr, /etc, /lib*, /bin, /sbin, /opt and /sys. Everything else comes fr
 
     rl-sandbox                          run the launcher from the config
     rl-sandbox -- /bin/sh -c 'ls ~'     run something else in the same sandbox
-    rl-sandbox --init-config            write a starter config and stop
+    rl-sandbox --init-config            copy sandbox.json.example to the config and stop
     rl-sandbox --print                  show the bwrap command without running it
     rl-sandbox --list                   show the effective mounts
 
@@ -40,16 +40,14 @@ EXIT_CONFIG = 3
 # business rewriting the policy it is running under. The runner reads it outside the sandbox.
 AUTO_DIRS = ["~/.local/share/com.recomplauncher.app"]
 
+# The config --init-config starts people off with. resolve() because the script may be started
+# through a link, and the example lies beside the script itself.
+STARTER_CONFIG = Path(__file__).resolve().with_name("sandbox.json.example")
+
+# What a key falls back to when the config leaves it out. This is not the starter config: a config
+# that doesn't name its folders must not get the ones the starter suggests.
 DEFAULT_CONFIG = {
     "version": 1,
-    "_comment": [
-        "Paths the sandboxed RecompLauncher may reach. '~' and $HOME are expanded.",
-        "read_only  : visible, cannot be written (game folders, discs, ROM collections).",
-        "read_write : visible and writable (where games are installed, save folders).",
-        "Everything not listed here does not exist inside the sandbox.",
-        "nested_sandbox: programs inside may build their own sandbox (umu-run/Proton for Windows",
-        "  games, WebKit's render process). false forbids that; those games then won't start.",
-    ],
     "binary": "",
     "args": [],
     "network": True,
@@ -467,8 +465,10 @@ def main():
     if opts.init_config:
         if path.exists():
             die(f"{path} already exists; not overwriting it", EXIT_CONFIG)
+        if not STARTER_CONFIG.is_file():
+            die(f"the starter config is missing: no file at {STARTER_CONFIG}", EXIT_CONFIG)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(DEFAULT_CONFIG, indent=2) + "\n")
+        shutil.copyfile(STARTER_CONFIG, path)
         print(f"wrote {path}")
         return 0
 

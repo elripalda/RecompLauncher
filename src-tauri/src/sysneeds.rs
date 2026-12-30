@@ -330,20 +330,23 @@ pub struct PcFacts<'a> {
     /// Windows' ("10.0.22631") or macOS's ("14.5") version.
     pub os_version: Option<&'a str>,
     pub glibc: Option<&'a str>,
-    /// Whether a Vulkan driver is there; its version isn't known.
+    /// Whether a Vulkan driver is there.
     pub vulkan: Option<bool>,
+    /// Its version, where the launcher can read it (dllcheck::vulkan_here).
+    pub vulkan_version: Option<&'a str>,
     /// Whether the processor has a feature (pc_has).
     pub feature: &'a dyn Fn(&str) -> Option<bool>,
 }
 
 /// Marks each pill for this PC: Some(true) when it has it, Some(false) when it doesn't, None when
 /// the launcher can't tell (a Direct3D level, a system the build isn't played on, like a Windows
-/// build through Proton, or a version it can't read). Vulkan counts as there when its driver is.
+/// build through Proton, or a version it can't read). Vulkan counts as there when its
+/// driver is, unless its version is known and older.
 pub fn check_pills(pills: &mut [Pill], pc: &PcFacts) {
     for p in pills.iter_mut() {
         p.have = match p.row {
             "cpu" => (pc.feature)(&p.what),
-            "gpu" if p.what == "vulkan" => pc.vulkan,
+            "gpu" if p.what == "vulkan" => pc.vulkan.map(|there| there && pc.vulkan_version.is_none_or(|have| at_least(have, &p.version))),
             "os" => os_has(p, pc),
             _ => None,
         };
@@ -756,7 +759,7 @@ mod tests {
     #[test]
     fn an_old_pc_without_avx2_is_marked_missing_and_its_vulkan_had() {
         let no_avx2 = |_: &str| Some(false);
-        let pc = PcFacts { os: "windows", os_version: Some("10.0.17763"), glibc: None, vulkan: Some(true), feature: &no_avx2 };
+        let pc = PcFacts { os: "windows", os_version: Some("10.0.17763"), glibc: None, vulkan: Some(true), vulkan_version: None, feature: &no_avx2 };
         let want = [("windows", Some(false)), ("d3d12", None), ("vulkan", Some(true)), ("avx2", Some(false))];
         assert_eq!(marks(LAS, "windows", &pc), want.map(|(w, h)| (w.to_string(), h)));
     }
@@ -764,29 +767,37 @@ mod tests {
     #[test]
     fn a_new_pc_has_everything_it_can_tell() {
         let has_avx2 = |_: &str| Some(true);
-        let pc = PcFacts { os: "windows", os_version: Some("10.0.26100"), glibc: None, vulkan: Some(true), feature: &has_avx2 };
+        let pc = PcFacts { os: "windows", os_version: Some("10.0.26100"), glibc: None, vulkan: Some(true), vulkan_version: None, feature: &has_avx2 };
         let want = [("windows", Some(true)), ("d3d12", None), ("vulkan", Some(true)), ("avx2", Some(true))];
         assert_eq!(marks(LAS, "windows", &pc), want.map(|(w, h)| (w.to_string(), h)));
     }
 
     #[test]
+    fn an_older_vulkan_than_the_game_needs_is_marked_missing() {
+        let f = |_: &str| None;
+        let marked = |have| marks(r#"{"windows":{"graphics":{"vulkan":"1.3"}}}"#, "windows", &PcFacts { os: "windows", os_version: None, glibc: None, vulkan: Some(true), vulkan_version: Some(have), feature: &f });
+        assert_eq!(marked("1.2.189"), [("vulkan".to_string(), Some(false))]);
+        assert_eq!(marked("1.3.0"), [("vulkan".to_string(), Some(true))]);
+    }
+
+    #[test]
     fn what_the_launcher_cant_tell_has_no_mark() {
         let f = |_: &str| None;
-        let pc = PcFacts { os: "windows", os_version: None, glibc: None, vulkan: None, feature: &f };
+        let pc = PcFacts { os: "windows", os_version: None, glibc: None, vulkan: None, vulkan_version: None, feature: &f };
         assert!(marks(LAS, "windows", &pc).iter().all(|(_, h)| h.is_none()));
     }
 
     #[test]
     fn a_windows_build_through_proton_gets_no_windows_mark() {
         let f = |_: &str| Some(true);
-        let pc = PcFacts { os: "linux", os_version: None, glibc: Some("2.39"), vulkan: Some(true), feature: &f };
+        let pc = PcFacts { os: "linux", os_version: None, glibc: Some("2.39"), vulkan: Some(true), vulkan_version: None, feature: &f };
         assert_eq!(marks(r#"{"windows":{"version":"10"}}"#, "windows", &pc), [("windows".to_string(), None)]);
     }
 
     #[test]
     fn an_old_glibc_is_marked_missing() {
         let f = |_: &str| None;
-        let pc = PcFacts { os: "linux", os_version: None, glibc: Some("2.31"), vulkan: None, feature: &f };
+        let pc = PcFacts { os: "linux", os_version: None, glibc: Some("2.31"), vulkan: None, vulkan_version: None, feature: &f };
         assert_eq!(marks(r#"{"linux":{"glibc":"2.35"}}"#, "linux", &pc), [("glibc".to_string(), Some(false))]);
     }
 

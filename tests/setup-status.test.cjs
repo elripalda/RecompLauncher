@@ -30,8 +30,7 @@ test('nothing is decided before the core answers, nor for a game Easy Setup does
 
 test('the game page and Big Picture both ask the core', () => {
   assert.match(app, /return easyNotReady\(a\.id\) \? b\('main easy', 'setup'/);
-  assert.match(tv, /return easyNotReady\(id\) \? btn\(key, 'setup'/);
-  assert.match(tv, /if \(easyNotReady\(id\)\) return \{ label: t\('Easy Setup'\)/);
+  assert.match(tv, /easyNotReady\(id\) && !pack \? \{ act: 'setup', label: t\('Easy Setup'\)/);
   // No view works it out from the copy alone any more.
   assert.doesNotMatch(app, /S\.setup\[a\.id\]\.needs && \(!S\.setup\[a\.id\]\.copy/);
   assert.doesNotMatch(tv, /su\.needs && !su\.copy\)/);

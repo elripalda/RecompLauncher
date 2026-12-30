@@ -20,8 +20,8 @@ async function loadAccount(fresh) {
   const was = !!(S.account && S.account.signedIn);
   const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
-  // Signed in (or out) just now: what each game's Saves tab knew is out of date.
-  if (was !== !!S.account.signedIn) { S.saves = {}; S.savesAll = null; S.myReports = null; forgetSaveStatus(); }
+  // Signed in (or out) just now: what the pages knew of its saves and reviews is out of date.
+  if (was !== !!S.account.signedIn) { forgetSaves(); S.myReports = S.myRepNew = null; }
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
@@ -144,15 +144,12 @@ async function signIn(create) {
   SIGN.timer = setTimeout(tick, s.interval * 1000);
 }
 
+// The core says it's done with its `account` event, and loadAccount clears the pages then.
 async function signOut() {
-  try { await invoke('account_signout'); } catch (e) { /* signed out here anyway */ }
-  S.account = { signedIn: false };
-  S.saves = {};
-  forgetSaveStatus();
+  try { await invoke('account_signout'); } catch (e) { return fail(e); }
   // The next sign-in merges this PC's saved list with that account's again.
   saveUi({ lib_synced: null, lib_queue: [] }, true).catch(() => {});
   toast(t('Signed out. Your saves stay on this PC.'));
-  renderAccountBits();
 }
 
 // ---------- Settings > Account ----------
@@ -826,8 +823,10 @@ function refreshSavesTab(sid) {
   if (saveIdOf(S.arg) === sid) refreshGame();
 }
 
-// Signed in or out, or the cloud changed: every game's status is asked again.
-function forgetSaveStatus() {
+// Signed in or out, or the cloud changed: every game's saves and their status are asked again.
+function forgetSaves() {
+  S.saves = {};
+  S.savesAll = null;
   S.saveStat = {};
   S.savePhase = {};
   S.saveNext = {};
@@ -960,7 +959,7 @@ async function setCloudAll(on) {
   for (const g of Object.values(S.library)) g.cloud = null;
   await saveUi({ cloud_all: on }, true);
   // Each game's Saves tab and badge knew the old answer.
-  S.saves = {}; S.savesAll = null; forgetSaveStatus();
+  forgetSaves();
 }
 
 // Waits until nothing else covers the window (setup, signing in, another question).
@@ -1190,8 +1189,6 @@ async function finishSwitch(id) {
   toast(tf('You\'re on {name} now.', words));
   return true;
 }
-// An error as the player reads it: without its code, in their language.
-const errText = (e) => t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 async function beforePlay(id) {
   const cloud = await beforeCloudPlay(id);
   if (!cloud) return false;
@@ -1484,7 +1481,7 @@ window.accountAct = async (act, el) => {
   return null;
 };
 
-T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); } else loadAccount(true); });
+T.event.listen('account', () => loadAccount(true));
 T.event.listen('saves', ({ payload }) => {
   if (S.view === 'saves') loadSavesAll();
   const sid = payload && idOnPage(payload.id);
