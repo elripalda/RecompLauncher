@@ -37,5 +37,6 @@
  "{n}d ago",
  "{n}h ago",
  "{n}m ago",
- "{place}: {n} player."
+ "{place}: {n} player.",
+ "{name} and {n} more are out."
 ]
