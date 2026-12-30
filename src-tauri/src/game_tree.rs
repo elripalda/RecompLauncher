@@ -193,7 +193,7 @@ pub fn lead_own_group(cmd: &mut tokio::process::Command) {
 /// `still_running_in`), so Close Game ends that too. How many were ended.
 pub fn end_programs_in(dir: &Path) -> usize {
     let Some(dir) = crate::programs_dir(dir) else { return 0 };
-    crate::programs_running_in(&dir).into_iter().filter(|(pid, _)| end_program_if(*pid, |f| crate::runs_from(f, &dir))).count()
+    crate::programs_running_in(&dir).into_iter().filter(|(pid, _)| end_program_if(*pid, |f| crate::library::inside(f, &dir))).count()
 }
 
 /// The game's own program after it started itself again, by its processes and their files (see
