@@ -4355,6 +4355,16 @@ mod tests {
     }
 
     #[test]
+    fn the_mastered_popup_adds_the_games_own_points_to_the_developers() {
+        let mut list = x360_list(&[100_001, 100_002]);
+        list["achievements"][0]["points"] = json!(25);
+        list["achievements"][1]["points"] = json!(50);
+        list["achievements"][1]["bonus"] = json!(true);
+        let all = with_names("hopper", Some(list), &own_names());
+        assert_eq!(mastered_card("Hopper", all.as_ref())["points"], 5 + 50 + 25);
+    }
+
+    #[test]
     fn the_mastered_popup_leaves_bonus_points_out() {
         let list = json!({"achievements": [{"id": 1, "points": 10}, {"id": 2, "points": 25}, {"id": 9, "points": 50, "bonus": true}]});
         assert_eq!(mastered_card("Hopper", Some(&list)), json!({"title": "Hopper", "mastered": true, "points": 35}));
