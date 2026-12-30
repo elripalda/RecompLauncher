@@ -94,8 +94,9 @@
     return s;
   }
   // A launcher text with what a program printed under it, on lines of its own: the text is
-  // translated, and the program's words stay as it printed them.
-  const firstLine = (s) => { const nl = s.indexOf('\n'); return nl > 0 && has(s.slice(0, nl)) ? dict[s.slice(0, nl)] + s.slice(nl) : s; };
+  // translated, and the program's words stay as it printed them. The launcher's reason can be under
+  // it too, so what follows is looked up the same way.
+  const firstLine = (s) => { const nl = s.indexOf('\n'); return nl > 0 && has(s.slice(0, nl)) ? `${dict[s.slice(0, nl)]}\n${t(s.slice(nl + 1))}` : s; };
   const t = (s) => (s == null ? '' : has(s) ? dict[s] : typeof s === 'string' ? refill(firstLine(s)) : s);
   // English in a table that t() is given later.
   const N_ = (s) => s;

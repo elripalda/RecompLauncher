@@ -2233,10 +2233,12 @@ function graphicsName(api, version) {
   const repeats = new RegExp(`^${number}([._]0)*$`).test(version);
   return repeats ? name : `${name} (${version})`;
 }
-// A pill's words (sysneeds::Pill): the system and its version, the graphics API, or the processor
-// feature ("AVX2").
-function pillName(p) {
+// What a check is for, in words (sysneeds::Check): the system and its version, the graphics API,
+// the processor feature ("AVX2") or the memory ("8 GB").
+function checkName(p) {
   if (p.row === 'cpu') return String(p.what).toUpperCase();
+  // The number and its unit stay on one line.
+  if (p.row === 'ram') return tf('{n} GB', { n: p.version }).replace(' ', '\u00a0');
   if (p.row === 'gpu') return graphicsName(p.what, p.version);
   if (p.what === 'windows') return windowsName(p.version);
   return `${p.what === 'macos' ? 'macOS' : p.what} ${p.version}`;
@@ -2314,70 +2316,99 @@ function sysRoomOf(id, redraw) {
 // their names), and a column for each level it gives, plus the player's system, processor,
 // graphics card, memory and free space when the launcher knows them. A cell the developer left
 // empty gets a dash (sysReqGrid); a Your PC cell the launcher can't fill stays empty.
-// The core's pills (what the build asks for that can be checked: its system's version, graphics
-// API, processor features) go in their row under their level, and again under Your PC with the
-// core's mark for this PC. A pill gives its row and column even with no text.
+// The core's checks (what the build asks for that can be checked: its system's version, graphics
+// API, processor features, a plain amount of memory) go in their row under their level, and again
+// under Your PC with the core's answer for this PC. A check gives its row and column even with no
+// text.
 function sysReqTable(r, room) {
-  const pills = r.pills || [];
+  const checks = r.checks || [];
   const sys = r.systems.find((s) => s.os === r.yours) || { minimum: [], recommended: [] };
   const lines = sys.minimum.concat(sys.recommended);
-  if (!lines.length && !pills.length) return null;
+  if (!lines.length && !checks.length) return null;
   const rank = (k) => (SYSREQ_ORDER.includes(k) ? SYSREQ_ORDER.indexOf(k) : SYSREQ_ORDER.length);
-  const keys = [...new Set(lines.map((l) => l.key).concat(pills.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
+  const keys = [...new Set(lines.map((l) => l.key).concat(checks.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
   const pc = r.pc || {};
   const ram = pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '';
   const yours = { os: pc.os || '', cpu: pc.cpu || '', gpu: pc.gpu || '', ram, storage: sysRoomText(room) };
   const textOf = (list, k) => (list.find((l) => l.key === k) || {}).text || '';
-  const pillsAt = (level) => (k) => pills.filter((p) => p.row === k && p.level === level);
+  const checksAt = (level) => (k) => checks.filter((p) => p.row === k && p.level === level);
   // Under Your PC, each need once, though both levels may ask for it.
-  const yourPills = (k) => pills.filter((p, i) => p.row === k && pills.findIndex((q) => q.what === p.what && q.version === p.version) === i);
+  const yourChecks = (k) => checks.filter((p, i) => p.row === k && checks.findIndex((q) => q.what === p.what && q.version === p.version) === i);
   const cols = [
-    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), pills: pillsAt('minimum'), on: sys.minimum.length > 0 || pills.some((p) => p.level === 'minimum') },
-    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), pills: pillsAt('recommended'), on: sys.recommended.length > 0 || pills.some((p) => p.level === 'recommended') },
-    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), pills: yourPills, on: Object.values(yours).some(Boolean) || pills.length > 0, you: true },
+    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), checks: checksAt('minimum'), on: sys.minimum.length > 0 || checks.some((p) => p.level === 'minimum') },
+    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), checks: checksAt('recommended'), on: sys.recommended.length > 0 || checks.some((p) => p.level === 'recommended') },
+    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), checks: yourChecks, on: Object.values(yours).some(Boolean) || checks.length > 0, you: true },
   ].filter((c) => c.on);
   const rows = keys.map((k) => ({
     label: Object.prototype.hasOwnProperty.call(SYSREQ_LABELS, k) ? t(SYSREQ_LABELS[k]) : k,
     cells: cols.map((c) => c.cell(k)),
-    pills: cols.map((c) => c.pills(k)),
+    checks: cols.map((c) => c.checks(k)),
   }));
   return { sys, cols, rows };
 }
-// One pill: its words, and under Your PC its mark (a tick when this PC has it, a cross when it
-// doesn't, none in grey when the launcher can't tell). The mark carries its words for a screen
-// reader.
-const PILL_TICK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
-const PILL_CROSS = '<path d="M7 7l10 10M17 7 7 17"/>';
-function pillHtml(p, you) {
-  const name = esc(pillName(p));
-  if (!you) return `<span class="sr-pill" dir="auto">${name}</span>`;
-  if (p.have === null || p.have === undefined) return `<span class="sr-pill unk" dir="auto" title="${esc(t('Not sure'))}">${name}</span>`;
-  const word = esc(p.have ? t('Yes') : t('Missing'));
-  const mark = `<svg class="sr-pm" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${word}">${p.have ? PILL_TICK : PILL_CROSS}</svg>`;
-  return `<span class="sr-pill ${p.have ? 'ok' : 'no'}" dir="auto" title="${word}">${mark}${name}</span>`;
+// What the core's answers come to, worst first: below the minimum, only below the recommended, not
+// known, or met. The marks differ in shape as well as colour.
+const CHECK_STATES = ['bad', 'warn', 'unk', 'ok'];
+const CHECK_MARKS = {
+  bad: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  warn: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 16.8h.01"/>',
+  unk: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/>',
+  ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+};
+const CHECK_LINES = { bad: N_('Needs {need}'), warn: N_('{need} is recommended'), unk: N_('Can\'t check {need}'), ok: N_('Meets {need}') };
+function checkState(p) {
+  if (p.have === true) return 'ok';
+  if (p.have !== false) return 'unk';
+  return p.level === 'recommended' ? 'warn' : 'bad';
+}
+// The small line for a row's checks in one state ("Meets Vulkan 1.3"). Of two amounts of memory only
+// the larger is said: a PC that meets 16 GB meets 8 GB too.
+function checkLine(state, checks) {
+  const here = checks.filter((p) => checkState(p) === state);
+  const lessRam = (p) => p.row === 'ram' && here.some((q) => Number(q.version) > Number(p.version));
+  const need = here.filter((p) => !lessRam(p)).map(checkName).join(', ');
+  return `<small class="sr-n ${state}">${esc(tf(CHECK_LINES[state], { need }))}</small>`;
+}
+// What the game asks for: the developer's words, and under them what the launcher checks. Checked
+// memory is those same words, so it isn't said twice.
+function asksCell(text, checks) {
+  const need = esc(checks.filter((p) => p.row !== 'ram').map(checkName).join(', '));
+  if (!text) return `<span>${need}</span>`;
+  return `<span>${esc(text)}</span>${need ? `<small class="sr-n">${need}</small>` : ''}`;
+}
+// Your PC: its own value with the worst answer's mark in front, and a line for each kind of answer
+// that says what was checked. A row with nothing to check keeps the mark's place empty, so the
+// values line up. The mark has no words of its own for a screen reader: the lines say it.
+function yoursCell(text, checks) {
+  const states = CHECK_STATES.filter((s) => checks.some((p) => checkState(p) === s));
+  const mark = states.length ? `<svg class="${states[0]}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_MARKS[states[0]]}</svg>` : '';
+  const value = text ? `<span><bdi>${esc(text)}</bdi></span>` : '';
+  // Memory's two levels are one question, so only the worst answer is said.
+  const said = checks.every((p) => p.row === 'ram') ? states.slice(0, 1) : states;
+  const lines = said.map((s) => checkLine(s, checks)).join('');
+  return `<i class="sr-m">${mark}</i><div class="sr-t">${value}${lines}</div>`;
 }
 // The table as a grid, its columns sized to the levels given. A long value is cut after a few lines
 // (the whole text is its tooltip), so one cell can't make its row far taller than the rest. The
 // last row's cells are marked so the Your PC column's tint can round off at its foot. Where the
-// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum". Pills go
-// under a cell's text.
+// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum".
 function sysReqGrid(tb, cls) {
   if (!tb) return '';
-  const youCls = (c) => (c.you ? ' you' : '');
-  const head = tb.cols.map((c) => `<span class="sr-h${youCls(c)}">${esc(c.label)}</span>`).join('');
-  const notStated = (end) => `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
-  const cell = (v, c, end, pills) => {
-    if (!v && !pills.length && !c.you) return notStated(end);
-    const text = v || !pills.length ? `<span>${esc(v)}</span>` : '';
-    const pillRow = pills.length ? `<span class="sr-pills">${pills.map((p) => pillHtml(p, c.you)).join('')}</span>` : '';
-    return `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}>${text}${pillRow}</span>`;
+  const head = tb.cols.map((c) => `<span class="sr-h${c.you ? ' you' : ''}">${esc(c.label)}</span>`).join('');
+  const cell = (v, c, end, checks) => {
+    const tip = v ? ` title="${esc(v)}"` : '';
+    if (c.you) return `<div class="sr-v you${end}"${tip}>${yoursCell(v, checks)}</div>`;
+    if (!v && !checks.length) return `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
+    return `<span class="sr-v${end}" dir="auto"${tip}>${asksCell(v, checks)}</span>`;
   };
   const body = tb.rows.map((row, ri) => {
     const end = ri === tb.rows.length - 1 ? ' end' : '';
-    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.pills[i] || [])).join('');
+    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.checks[i] || [])).join('');
     return `<span class="sr-k${end}" dir="auto">${esc(row.label)}</span>${cells}`;
   }).join('');
-  return `<div class="sr-grid ${cls}" style="--sr-cols:${tb.cols.length}"><span class="sr-c"></span>${head}${body}</div>`;
+  const asked = tb.cols.filter((c) => !c.you).length;
+  const size = asked < tb.cols.length ? 'with-you ' : '';
+  return `<div class="sr-grid ${size}${cls}" style="--sr-cols:${asked}"><span class="sr-c"></span>${head}${body}</div>`;
 }
 // One row of Ready to Play: its name and state, and its button while it's missing.
 const checkRow = (r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`;
@@ -7078,6 +7109,36 @@ function latestPerGame(hist) {
     return true;
   });
 }
+// The downloads Recent lists. Clear History only hides what was listed then.
+function recentDownloads() {
+  const cleared = (S.settings.ui || {}).dl_cleared || 0;
+  return (S.dlHist || []).filter((h) => (h.when || 0) > cleared);
+}
+// The downloads that ended with an error and weren't started again since.
+const failedDownloads = () => S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+// Try Again on one of them starts the same download: the folder, the version and the build the player
+// picked. An update is asked for as usual: a newer one may be on offer by now.
+async function downloadAgain(id) {
+  const failed = failedDownloads().find((r) => r.id === id) || {};
+  const picked = (S.dlArgs || {})[id] && !failed.update;
+  if (!picked) return S.library[id] && S.updates[id] ? updateGame(id) : startInstall(id);
+  if (S.running.has(id)) return toast(t('Close the game first.'), true);
+  return resumeDl(id);
+}
+// Skip This Version: the update that failed isn't offered again, the next one is. Only while that
+// one is on offer: a failed older version the player picked says nothing about the update.
+const canSkipUpdate = (id) => !!(S.library[id] && S.updates[id]) && failedDownloads().some((r) => r.id === id && r.update === S.updates[id]);
+// tag: the version the player saw as they chose to skip it. Another can be on offer by now.
+async function skipUpdate(id, tag) {
+  const saved = await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
+  if (!saved) return;
+  if (S.updates[id] === tag) delete S.updates[id];
+  S.recent = S.recent.filter((r) => r.id !== id);
+  toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
+  renderSide();
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+}
 // The day a download finished, for Recent's day headers: today, yesterday, else the date.
 // Calendar days, so last night at 23:50 is yesterday, not today.
 function dayOf(ts) {
@@ -7132,8 +7193,7 @@ function checkAllBtn() {
 // launcher's own update isn't here: it has its pill in the title bar.
 function pageDownloads() {
   if (!S.dlHist) loadDlHist();
-  const hist = S.dlHist || [];
-  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = failedDownloads();
   const ups = readyUpdates();
   const appOf = (id) => { const pj = S.jobs[id] && S.jobs[id].plug ? S.jobs[id] : null; return pj ? { id, name: pj.name, plug: pj } : byId(id) || { id, name: S.library[id]?.name || id }; };
   // A row's picture: the game's wide art when it has some (like Steam's), else its cover.
@@ -7174,17 +7234,12 @@ function pageDownloads() {
   const upRows = ups.map((id) => { const a = appOf(id);
     // The pill is the new version's check, so the player sees it before they download it.
     return `<div class="dl-row link" data-act="open" data-id="${esc(id)}">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to')}</span>${pillOf(id, S.updates[id])}</span></div><button type="button" class="btn main sm" data-act="install" data-id="${esc(id)}">${DOWN}${esc(t('Update'))}</button></div>`; }).join('');
-  // Try again starts the same download again: the folder, the version and the build the player
-  // picked. An update is asked for as usual: a newer one may be on offer by now.
-  const againAct = (r) => ((S.dlArgs || {})[r.id] && !r.update ? 'dl-again' : 'install');
   const failRows = fails.map((r) => { const a = appOf(r.id);
-    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${S.updates[r.id] && S.library[r.id] ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="${againAct(r)}" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
+    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${canSkipUpdate(r.id) ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}" data-tag="${esc(r.update)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="dl-again" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
   // Recent: each game once, with its newest install or update, under the day it happened. Its
-  // older downloads aren't listed (its Updates tab has every release). Clearing only hides
-  // what's listed.
+  // older downloads aren't listed (its Updates tab has every release).
   const ui = S.settings.ui || {};
-  const kept = hist.filter((h) => (h.when || 0) > (ui.dl_cleared || 0));
-  const shown = latestPerGame(kept).slice(0, 40);
+  const shown = latestPerGame(recentDownloads()).slice(0, 40);
   const builtAfter = ui.built_after || {};
   const builtPill = (h) => (h.update && builtAfter[h.id] === h.tag ? `<span class="scan-pill built" title="${esc(t(BUILT_TIP))}">${BUILT_I}${esc(t('Built'))}</span>` : '');
   const recentRow = (h) => {
@@ -8863,6 +8918,7 @@ function startAtLoginNote() {
   return t('RecompLauncher starts when you sign in and waits by the clock. It also shows in your system\'s startup apps.');
 }
 
+// Says whether they were written: a failed write is told to the player here, and never thrown.
 function saveSettings(patch, quiet) {
   const gameNamesWas = !!(S.settings.ui || {}).game_names;
   S.settings = Object.assign({}, S.settings, patch);
@@ -8871,8 +8927,14 @@ function saveSettings(patch, quiet) {
   // view the player picked by hand (byGame).
   if (!!(S.settings.ui || {}).game_names !== gameNamesWas) S.discBy = null;
   setClock((S.settings.ui || {}).clock);
-  settingsSaving = settingsSaving.then(() => (S.settingsMissing ? null : invoke('save_settings', { settings: S.settings }))).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
-  return settingsSaving;
+  let saved = false;
+  const write = async () => {
+    if (S.settingsMissing) return;
+    await invoke('save_settings', { settings: S.settings });
+    saved = true;
+  };
+  settingsSaving = settingsSaving.then(write).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
+  return settingsSaving.then(() => saved);
 }
 
 // ---------- picking a file or folder: the launcher's own browser ----------
@@ -8908,10 +8970,8 @@ const fbIcon = (k, size = 20) => `<svg width="${size}" height="${size}" viewBox=
 // The files a picker wants: by extension, or anything when it says '*'.
 // Archives show in every picker, to be extracted on the spot.
 const FB_ARCHIVE = /\.(zip|7z|rar)$/i;
-function fbAccepts(opts, e) {
-  if (!e.dir && FB_ARCHIVE.test(e.name)) return true;
-  return fbTakes(opts, e);
-}
+const fbArchive = (e) => !e.dir && FB_ARCHIVE.test(e.name);
+const fbAccepts = (opts, e) => fbArchive(e) || fbTakes(opts, e);
 // What can be picked (an archive only when the picker asks for one).
 function fbTakes(opts, e) {
   if (e.dir) return true;
@@ -9123,7 +9183,7 @@ function fbActivate() {
   const e = fbRows()[FB.sel];
   if (!e) return;
   if (e.dir && !fbProgramBundle(FB.opts, e)) return fbGo(e.path);
-  if (!fbTakes(FB.opts, e) && FB_ARCHIVE.test(e.name)) return fbExtract();
+  if (!fbTakes(FB.opts, e) && fbArchive(e)) return fbExtract();
   fbPick();
 }
 // The file that's selected, or for a folder picker the selected folder (or the one that's open).
@@ -9146,7 +9206,7 @@ function fbFoot() {
   $('.fb-pick', foot).disabled = !p;
   const sel = fbRows()[FB.sel];
   const x = $('.fb-x', foot);
-  if (x) { x.hidden = !(sel && !sel.dir && /\.(zip|7z|rar)$/i.test(sel.name)); x.disabled = !!FB.extracting; }
+  if (x) { x.hidden = !(sel && fbArchive(sel)); x.disabled = !!FB.extracting; }
 }
 // Pinned folders, at the top of the side: kept with the launcher's settings.
 const fbPins = () => ((S.settings.ui || {}).fb_pins || []).filter((p) => typeof p === 'string');
@@ -9981,7 +10041,8 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // once, before where it goes, for a chosen release too. An update (it's installed) never asks.
   if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id, null, tag))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
-  const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
+  const offered = (S.library[id] && S.updates[id]) || '';
+  const updating = !tag || tag === offered ? offered : '';
   // An update of a recomp with several games: all of them get it.
   if (updating && hasGames(id)) toast(tf('Updating {name} updates all {n} of its games.', { name: S.library[id].name, n: gamesOf(id, null).length }));
   // Asked where it goes: the first time, with more than one library, or always when the player
@@ -10053,8 +10114,8 @@ function updateAllGames() {
   return ids;
 }
 // What each download was started with, so Resume and Try again go on with the same version and folder.
-// update: it's the update on offer, not a version or a build the player picked.
-function dlArgs(id, args, update = false) { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
+// update: the version on offer when this is that update, '' for a version or a build the player picked.
+function dlArgs(id, args, update = '') { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
 // Carries on a paused download from where it stopped (the part file is still there).
 function resumeDl(id) {
   const args = (S.dlArgs || {})[id] || { id, dir: null, tag: null };
@@ -12782,16 +12843,7 @@ async function act(el, e) {
     case 'hidden-list': return hiddenModal();
     case 'ig-go': return igGo(el.dataset.id);
     case 'sp-go': return invoke('open_url', { url: `${SITE}/api/spons.php?go=${encodeURIComponent(el.dataset.id)}` }).catch(fail);
-    case 'skip-ver': {
-      const id = el.dataset.id, tag = S.updates[id];
-      if (!tag) return;
-      await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
-      delete S.updates[id];
-      S.recent = S.recent.filter((r) => r.id !== id);
-      toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
-      renderSide();
-      return render(true);
-    }
+    case 'skip-ver': return skipUpdate(id, el.dataset.tag);
     case 'ui-toggle':
       return saveUi({ [el.dataset.k]: !(S.settings.ui || {})[el.dataset.k] });
     // Easy Setup in Settings, for new games (stored the other way round, as easy_skip_all). Turning
@@ -12874,7 +12926,7 @@ async function act(el, e) {
     // between the row being drawn and the click has no window left, so only the page opens.
     case 'build-open': go('game', id); if ((S.setupJobs || {})[id]) setupModal(id); return;
     case 'dl-resume': return resumeDl(id);
-    case 'dl-again': return S.running.has(id) ? toast(t('Close the game first.'), true) : resumeDl(id);
+    case 'dl-again': return downloadAgain(id);
     case 'play': return playGame(id);
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);
@@ -13663,7 +13715,7 @@ onInstall(({ payload: p }) => {
     // The library isn't refreshed yet, so this still says whether it was here before this download.
     const wasInstalled = !!S.library[id];
     // Asked as it started: another version can be on offer by now (Downloads' Try again).
-    p.update = !!(S.dlUpdate || {})[id];
+    p.update = (S.dlUpdate || {})[id] || '';
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       // How to reach the saves it keeps to itself is only known after a look at what's installed,

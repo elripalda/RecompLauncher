@@ -3799,25 +3799,32 @@ body.anb-fixed #anbar.anb-phone{padding-right:46px}
    breaks kept; a long value stops after three lines (its tooltip has it all) so rows stay even. */
 .sysreq .card-h{margin-bottom:10px}
 .sr-os{display:inline-flex;gap:6px;align-items:center}
-.sr-grid{display:grid;grid-template-columns:minmax(110px,max-content) repeat(var(--sr-cols),minmax(0,1fr))}
+.sr-grid{--sr-key:110px;display:grid;grid-template-columns:minmax(var(--sr-key),max-content) repeat(var(--sr-cols),minmax(0,1fr))}
+/* Your PC is a little wider: the marks stand in it too. */
+.sr-grid.with-you{grid-template-columns:minmax(var(--sr-key),max-content) repeat(var(--sr-cols),minmax(0,1fr)) minmax(0,1.3fr)}
 .sr-grid>*{padding:11px 12px;border-top:1px solid var(--line);min-width:0}
 .sr-grid>.sr-c,.sr-grid>.sr-h{border-top:0;padding-top:9px;padding-bottom:9px}
 .sr-h{font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.sr-k{padding-left:0;color:var(--dim);font-size:13px;line-height:1.35}
+.sr-grid>.sr-k{padding-inline-start:0}
+.sr-k{color:var(--dim);font-size:13px;line-height:1.35}
 .sr-v{font-size:14px;font-weight:600;line-height:1.35;color:var(--ink)}
-.sr-v>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.sr-v>span,.sr-t>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
 .sr-v.sr-none{color:var(--dim);font-weight:400;opacity:.65}
-/* Pills: what the build asks for that can be checked, under a cell's text. Under Your PC each is
-   marked: green with a tick when this PC has it, red with a cross when it doesn't, grey when the
-   launcher can't tell. */
-.sr-v>.sr-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;-webkit-line-clamp:none;overflow:visible;white-space:normal}
-.sr-v>.sr-pills:first-child{margin-top:0}
-.sr-pill{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.35;color:var(--ink);background:var(--fill2);border:1px solid var(--line2)}
-.sr-pill.ok{color:var(--ok,#3ee08f);border-color:currentColor}
-.sr-pill.no{color:var(--bad);border-color:currentColor}
-.sr-pill.unk{color:var(--dim)}
-.sr-pm{flex:none}
+/* What was checked, small under a value. Under Your PC the mark stands before the PC's own value: a
+   green tick when it's met, a red cross below the minimum, a yellow triangle below the recommended
+   only, and a grey question mark when the launcher can't tell. */
+.sr-n{display:block;margin-top:3px;font-size:12.5px;font-weight:500;line-height:1.35;color:var(--dim);overflow-wrap:anywhere}
+.sr-n:first-child{margin-top:0}
+.sr-v.you{display:flex;gap:var(--sr-gap,8px)}
+.sr-m{flex:none;display:flex;align-items:center;width:var(--sr-mark,17px);height:1.35em}
+.sr-m svg{flex:none;width:100%;height:auto;color:var(--dim)}
+.sr-m .ok{color:var(--ok,#3ee08f)}
+.sr-m .bad,.sr-n.bad{color:var(--bad)}
+.sr-m .warn,.sr-n.warn{color:var(--warn)}
+.sr-n.bad,.sr-n.warn{font-weight:600}
+.sr-t{flex:1;min-width:0}
 .sr-grid>.you{background:color-mix(in srgb,var(--cyan) 8%,transparent);border-top-color:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.sr-grid>.sr-h.you{padding-inline-start:calc(12px + var(--sr-mark,17px) + var(--sr-gap,8px))}
 .sr-h.you{color:var(--cyan);border-radius:12px 12px 0 0}
 .sr-v.you.end{border-radius:0 0 12px 12px}
 .sr-notes{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--fill);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
