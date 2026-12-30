@@ -74,7 +74,7 @@ test('the review dialog names the project, not the game Show Game Names puts on 
   assert.equal(c.name('karpur', { name: 'KarPur (installed)' }), 'KarPur');
   assert.equal(c.name('longshot', { name: 'x' }), 'Longshot');
   assert.equal(c.name('gone', { name: 'From the Library' }), 'From the Library');
-  assert.match(fn(more, 'reviewDialog'), /const own = \(k\) => pickArt\(a, k, false\);/);
+  assert.match(fn(more, 'reviewDialog'), /const own = \(k\) => catalogArt\(a, k\);/);
 });
 
 test('changing a review starts the dialog from the answer and note given before', () => {

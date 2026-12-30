@@ -3617,31 +3617,24 @@ pub(crate) fn name_and_art_here(st: &App, id: &str) -> (String, start_wait::Art)
     let cat = cached_catalog(st);
     let entry = catalog::app(&cat, pick.as_ref().map_or(id, |p| p.recomp.as_str())).unwrap_or(&Value::Null);
     let art = pick.as_ref().map_or_else(|| entry.clone(), |p| games::with_game_art(entry, &p.game));
-    let game_only = game_names_on(st);
-    let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind, game_only));
+    let web = ["hero", "cover", "logo"].map(|kind| catalog::art_url(&art, kind));
     let mine = own_pics(st, &g, pick.as_ref());
     let own = [mine.hero_file.as_ref(), mine.cover_file.as_ref(), mine.logo_file.as_ref()];
     let found = start_wait::art_here(&st.dir.join("cache/img"), own, web);
     let typed = st.lib.lock().unwrap().settings.ui.get("names").and_then(|n| n.get(id)).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
-    let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_only && !n.is_empty());
+    let games_name = Some(str_of(entry, "game").trim().to_string()).filter(|n| game_names_on(st) && !n.is_empty());
     let name = typed.or(pick.map(|p| p.game.name)).or(games_name).unwrap_or(g.name);
     (name, found)
 }
 
-/// Show Game Names: recomps show their game's pictures, not their project's (catalog::art_url).
+/// Show Game Names: recomps show their game's name. Their pictures stay the same (catalog::art_url).
 fn game_names_on(st: &App) -> bool {
     st.lib.lock().unwrap().settings.ui.get("game_names").and_then(Value::as_bool).unwrap_or(false)
 }
 
-/// Whether an installed recomp, or one game of a pack (`pk`), shows only its game's pictures: with Show
-/// Game Names on, unless it's a pack, which keeps its project's (as ui/app.js catalogArt).
-fn game_art_only(st: &App, id: &str, g: &Installed, pk: Option<&GamePick>) -> bool {
-    game_names_on(st) && (pk.is_some() || !games::is_pack(&games_of(st, id, g)))
-}
-
 /// The catalog's icon for a game, kept in the covers folder: the file its desktop shortcut and Steam
-/// entry point at. Fetched again when the picture it should be changes (Show Game Names, a new one
-/// from the website) and written over in place, so those shortcuts change with it. One that can't
+/// entry point at. Fetched again when the picture it should be changes (a new one from the
+/// website) and written over in place, so those shortcuts change with it. One that can't
 /// be fetched stays as it was.
 async fn list_icon(st: &App, id: &str, url: &str) -> Option<PathBuf> {
     let covers = st.dir.join("covers");
@@ -3687,8 +3680,7 @@ fn window_icon(st: &App, g: &Installed, pk: Option<&GamePick>) -> Option<PathBuf
 async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
     let sel = game_of(st, id);
     let a = art_entry(st, id, sel.as_ref()).await;
-    let game_only = game_art_only(st, id, g, sel.as_ref());
-    let url = |kind: &str| catalog::art_url(&a, kind, game_only).to_string();
+    let url = |kind: &str| catalog::art_url(&a, kind).to_string();
     let own = own_pics(st, g, sel.as_ref());
     async fn pick(st: &App, own: Option<&PathBuf>, url: &str) -> (Vec<u8>, &'static str) {
         if let Some(f) = own.filter(|f| f.is_file()) {
@@ -3776,34 +3768,6 @@ async fn steam_art(st: &App, id: &str, g: &Installed) -> (Vec<(&'static str, Vec
     let icon = ga.icon.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
     let art = vec![("p", ga.cover.0, ga.cover.1), ("_hero", ga.hero.0, ga.hero.1), ("", wide.0, wide.1), ("_logo", ga.logo.0, ga.logo.1)];
     (art, icon)
-}
-
-/// Settings → Show Game Names changed which set of pictures recomps show: the desktop shortcuts and
-/// Steam entries already made get the new set too. A desktop shortcut points at the game's icon
-/// file, which list_icon writes over in place; Steam's pictures are written again in its grid
-/// folders. How many Steam entries changed.
-#[tauri::command]
-async fn refresh_shortcut_art(st: State<'_, App>) -> Res<usize> {
-    let installed: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(k, g)| (k.clone(), g.clone())).collect();
-    let mut ids = vec![];
-    for (rid, g) in &installed {
-        ids.push((rid.clone(), g));
-        ids.extend(games_of(&st, rid, g).iter().map(|x| (games::full(rid, &x.id), g)));
-    }
-    for (id, g) in &ids {
-        // Only the games with a kept icon: the ones a shortcut or Steam entry was made for.
-        let kept = st.dir.join("covers").join(format!("{}-icon-list.png", folder_name(id)));
-        if !kept.is_file() {
-            continue;
-        }
-        let sel = game_of(&st, id);
-        let a = art_entry(&st, id, sel.as_ref()).await;
-        let url = catalog::art_url(&a, "icon", game_art_only(&st, id, g, sel.as_ref()));
-        if !url.is_empty() {
-            list_icon(&st, id, url).await;
-        }
-    }
-    Ok(steam_sync::refresh_art(&st).await)
 }
 
 /// Add the game to Steam. If Steam is open and `restart` is false, nothing changes and the answer
@@ -14833,7 +14797,7 @@ pub fn run() {
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, uninstall_keeps_saves, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
-            desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
+            desktop_shortcut, move_shortcuts, take_play_time, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
@@ -18724,23 +18688,6 @@ mod tests {
         lib.installed.insert("g".into(), Installed { id: "g".into(), name: "G".into(), path: d.join("g"), local: true, ..Default::default() });
         let st = app_in(&d, lib);
         (d, st)
-    }
-
-    // Show Game Names: Steam pictures and shortcut icons use a pack's own art, and the game's for one
-    // game's recomp and for a pack's games.
-    #[test]
-    fn a_pack_keeps_its_project_art_with_show_game_names_on() {
-        let (d, st) = one_game("pack-art");
-        let g = st.lib.lock().unwrap().installed["g"].clone();
-        assert!(!game_art_only(&st, "g", &g, None), "the setting is off");
-        st.lib.lock().unwrap().settings.ui = serde_json::json!({ "game_names": true });
-        assert!(game_art_only(&st, "g", &g, None), "one game");
-        let file = r#"{ "format": 1, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] }"#;
-        std::fs::write(d.join("g").join("recomplauncher.json"), file).unwrap();
-        assert!(!game_art_only(&st, "g", &g, None), "a pack");
-        let pick = game_of(&st, "g--one").unwrap();
-        assert!(game_art_only(&st, "g--one", &g, Some(&pick)), "a pack's game");
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     const TWO_GAMES: &str = r#"{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }"#;

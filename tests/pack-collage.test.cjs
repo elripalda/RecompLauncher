@@ -104,16 +104,16 @@ test('a pack with no project art shows the collage with Show Game Names on too',
   assert.deepEqual(draw(load([pack()], NAMES)).tile, FOUR);
 });
 
-test('a single game still shows its game\'s art with Show Game Names on', () => {
+test('a single game keeps its project art with Show Game Names on', () => {
   const solo = { id: 's', name: 'Port', game: 'Game', cover: 'game.jpg', hero: 'game-hero.jpg', grid: 'game-grid.jpg', ...PROJECT };
   const d = draw(load([solo], NAMES), 's');
-  assert.deepEqual([d.tile, d.back, d.wide], [['game.jpg'], ['game-hero.jpg'], ['game-grid.jpg']]);
+  assert.deepEqual([d.tile, d.back, d.wide], [['mine.jpg'], ['mine-hero.jpg'], ['mine-grid.jpg']]);
 });
 
-test('a pack\'s games keep their own art with Show Game Names on', () => {
+test('a pack\'s games keep their own project art with Show Game Names on', () => {
   const p = pack(2, PROJECT);
   p.games[0].project_cover = 'g0-project.jpg';
-  assert.deepEqual(draw(load([p], NAMES), 'p--g0').tile, ['c0.jpg']);
+  assert.deepEqual(draw(load([p], NAMES), 'p--g0').tile, ['g0-project.jpg']);
 });
 
 test('project art for another spot doesn\'t bring one game\'s cover back on the tile', () => {

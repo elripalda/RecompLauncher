@@ -228,7 +228,7 @@ function myReportsGroup(group, row) {
   const item = (r, i) => {
     const a = byId(r.app);
     const name = a ? reviewName(r.app, { name: r.name || r.app }) : (r.name || r.app);
-    const own = (k) => (a ? pickArt(a, k, false) : '');
+    const own = (k) => (a ? catalogArt(a, k) : '');
     const cover = media(thumbOf(own('cover'), 160));
     const fresh = isFresh(r);
     const replies = (r.replies || []).map((x) => `<div class="rep-reply${x.dev ? ' dev' : ''}"><div class="who">${x.dev ? `<b>${esc(x.name || t('Developer'))}</b><span class="dev-badge">${esc(t('Developer'))}</span>` : `<b>${esc(t('You'))}</b>`}<small>${esc(when(x.when))}</small></div><p dir="auto">${esc(x.text)}</p></div>`).join('');
