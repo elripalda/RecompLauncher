@@ -1822,7 +1822,7 @@
     const chip = (k, label, n) => `<button type="button" class="ph-chip ph-press${P.rvAll.v === k ? ' on' : ''}" data-act="rev-v" data-id="${esc(id)}" data-v="${k}"${n || !k ? '' : ' disabled'}>${esc(label)}${k ? ` · ${fmtNum(n)}` : ''}</button>`;
     const chips = chip('', t('All'), r.n) + chip('runs', t('Plays Great'), r.runs) + chip('issues', t('Has Problems'), r.issues) + chip('broken', t('Won\'t Run'), r.broken);
     const sysChip = (all, label) => `<button type="button" class="ph-chip ph-press${P.rvAll.everyone === all ? ' on' : ''}" data-act="rev-sys" data-id="${esc(id)}" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
-    const sysChips = from.pick ? `<div class="ph-chips ph-rvchips">${sysChip(false, t('Your System'))}${sysChip(true, t('All Systems'))}</div>` : '';
+    const sysChips = from.pick ? `<div class="ph-chips ph-rvchips">${sysChip(false, t('Your OS'))}${sysChip(true, t('All'))}</div>` : '';
     const note = from.note ? `<p class="ph-mut">${esc(from.note)}</p>` : '';
     const list = items.length ? note + items.map(revItem).join('') : `<p class="ph-mut">${esc(from.empty || t('No reviews yet'))}</p>`;
     const rest = !from.ownOnly && r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum((rep.items || []).length) }))}</p>` : '';

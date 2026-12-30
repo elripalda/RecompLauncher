@@ -57,13 +57,13 @@ test('the button to them all is there when three reviews or fewer have some from
 test('with none from the player\'s system, the desktop\'s card shows the others and says so', () => {
   const html = kit(NONE).runsCard({ id: 'g' });
   assert.equal(ids(html), 'w1 w2');
-  assert.match(html, /These are from other systems\./);
+  assert.match(html, /These are from others\./);
 });
 
 test('a game nobody reviewed says nothing about systems', () => {
   const html = kit({ counts: {}, items: [], own: [], mixed: false }).runsCard({ id: 'g' });
   assert.match(html, /No reviews yet/);
-  assert.doesNotMatch(html, /other systems/);
+  assert.doesNotMatch(html, /These are from others/);
 });
 
 test('the phone\'s page shows the ones from the player\'s system', () => {
@@ -73,17 +73,17 @@ test('the phone\'s page shows the ones from the player\'s system', () => {
 test('with none from the player\'s system, the phone\'s page shows the others and says so', () => {
   const html = kit(NONE).revSection({ id: 'g' });
   assert.equal(ids(html), 'w1 w2');
-  assert.match(html, /These are from other systems\./);
+  assert.match(html, /These are from others\./);
 });
 
 test('the phone\'s sheet opens on the player\'s system', () => {
   const c = kit(MIXED);
   c.revAllSheet('g');
   assert.equal(ids(c.last), 'l1 l2');
-  assert.match(c.last, /ph-press on" data-act="rev-sys" data-id="g" data-on="">Your System</);
+  assert.match(c.last, /ph-press on" data-act="rev-sys" data-id="g" data-on="">Your OS</);
 });
 
-test('All Systems in the phone\'s sheet lists every review', () => {
+test('All in the phone\'s sheet lists every review', () => {
   const c = kit(MIXED);
   c.revAllSheet('g', '', true);
   assert.equal(ids(c.last), 'w1 l1 w2 w3 l2');
@@ -93,10 +93,10 @@ test('an answer nobody on the player\'s system gave says where the others are, o
   const c = kit(MIXED);
   c.revAllSheet('g', 'issues');
   assert.equal(ids(c.last), '');
-  assert.match(c.last, /All Systems shows the rest\./);
+  assert.match(c.last, /All shows the rest\./);
 });
 
-test('the phone\'s sheet says the rest are on the site only on All Systems', () => {
+test('the phone\'s sheet says the rest are on the site only on All', () => {
   const c = kit(Object.assign({}, MIXED, { counts: { runs: 200, issues: 0, broken: 0 } }));
   c.revAllSheet('g');
   assert.doesNotMatch(c.last, /The rest are on/);
@@ -107,6 +107,6 @@ test('the phone\'s sheet says the rest are on the site only on All Systems', () 
 test('with none from the player\'s system, the phone\'s sheet has no switch', () => {
   const c = kit(NONE);
   c.revAllSheet('g');
-  assert.match(c.last, /These are from other systems\./);
+  assert.match(c.last, /These are from others\./);
   assert.doesNotMatch(c.last, /rev-sys/);
 });

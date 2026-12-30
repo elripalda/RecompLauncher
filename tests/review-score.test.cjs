@@ -162,16 +162,16 @@ const press = (dataset) => fakeModal.last.onClick({ dataset });
 test('All Reviews opens on the player\'s own system', () => {
   kit({}, { reports: { g: BOTH } }).reviewsModal('g');
   assert.match(fakeModal.last.html, /<div class="rva-list reps"><i>1\.2\.2<\/i><\/div>/);
-  assert.match(fakeModal.last.html, /class="chip on" id="rva-sys-own"[^>]*>Your System/);
+  assert.match(fakeModal.last.html, /class="chip on" id="rva-sys-own"[^>]*>Your OS/);
 });
 
-test('All Systems lists every review, in the order they came', () => {
+test('All lists every review, in the order they came', () => {
   kit({}, { reports: { g: BOTH } }).reviewsModal('g');
   press({ x: 'sys', on: '1' });
   assert.equal(listed(), '<i>1.0.0</i><i>1.2.2</i>');
 });
 
-test('Your System goes back to the player\'s own', () => {
+test('Your OS goes back to the player\'s own', () => {
   kit({}, { reports: { g: BOTH } }).reviewsModal('g');
   press({ x: 'sys', on: '1' });
   press({ x: 'sys', on: '' });
@@ -180,7 +180,7 @@ test('Your System goes back to the player\'s own', () => {
 
 test('with no review from the player\'s system, every one shows and a line says so', () => {
   kit({}, { reports: { g: { counts: BOTH.counts, items: [ON_WINDOWS], own: [], mixed: true } } }).reviewsModal('g');
-  assert.match(fakeModal.last.html, /These are from other systems\.<\/p><i>1\.0\.0<\/i>/);
+  assert.match(fakeModal.last.html, /These are from others\.<\/p><i>1\.0\.0<\/i>/);
   assert.doesNotMatch(fakeModal.last.html, /rva-sys-/);
 });
 
@@ -199,7 +199,7 @@ test('with none from the player\'s system on this version, All Reviews opens on 
 test('an answer nobody on the player\'s system gave says where the others are', () => {
   kit({}, { reports: { g: BOTH } }).reviewsModal('g');
   press({ x: 'v', v: 'issues' });
-  assert.match(listed(), /All Systems shows the rest\./);
+  assert.match(listed(), /All shows the rest\./);
 });
 
 const MANY = Object.assign({}, BOTH, { counts: { runs: 150, issues: 50, broken: 0 } });
@@ -209,7 +209,7 @@ test('on the player\'s own system All Reviews doesn\'t send them to the site for
   assert.match(fakeModal.last.html, /<p class="rva-rest" hidden>/);
 });
 
-test('All Systems says the rest are on the site, and Your System doesn\'t again', () => {
+test('All says the rest are on the site, and Your OS doesn\'t again', () => {
   kit({}, { reports: { g: MANY } }).reviewsModal('g');
   press({ x: 'sys', on: '1' });
   assert.equal(fakeModal.last.part('.rva-rest').hidden, false);
