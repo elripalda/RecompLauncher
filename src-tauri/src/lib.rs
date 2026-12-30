@@ -1485,14 +1485,17 @@ fn usual_file(st: &App, entry: &Value, rel: &Release, id: &str) -> Option<assets
     pick_build(st, entry, rel, id, None).ok().map(|p| p.asset)
 }
 
-/// One recomp's player reports, for its page: those from PCs like this one first (pc_like).
+/// One recomp's player reports, for its page: those from the player's own system in a list of their own,
+/// and in both lists those from PCs like this one first (pc_like).
 #[tauri::command]
 async fn play_reports(st: State<'_, App>, id: String, force: Option<bool>) -> Res<Value> {
-    let f = catalog::reports(&st.http, &st.dir, &id, force.unwrap_or(false)).await?;
+    let this_sys = usage::sys_now();
+    let f = catalog::reports(&st.http, &st.dir, &id, &pc_like::own_systems(this_sys), force.unwrap_or(false)).await?;
     let mut v = f.data;
     let dir = st.dir.clone();
     let pc = tokio::task::spawn_blocking(move || usage::pc_info(&dir)).await.unwrap_or_default();
-    pc_like::put_first(&mut v, &usage::specs_line(&pc), usage::sys_now());
+    pc_like::split_own(&mut v, this_sys);
+    pc_like::put_first(&mut v, &usage::specs_line(&pc), this_sys);
     if let Some(o) = v.as_object_mut() {
         o.insert("offline".into(), Value::Bool(f.offline));
     }
