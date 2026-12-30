@@ -14,8 +14,9 @@ html.droid #app{display:none}
    face at heavier files rather than restyling each part. */
 @font-face{font-family:FigtreeBold;font-weight:400;font-display:swap;src:url(fonts/figtree-600.woff2) format("woff2")}
 @font-face{font-family:FigtreeBold;font-weight:500 900;font-display:swap;src:url(fonts/figtree-700.woff2) format("woff2")}
-#phone{--ff:Figtree,system-ui,sans-serif}
-#phone.ph-bold{--ff:FigtreeBold,Figtree,system-ui,sans-serif}
+/* The island holds the short messages and stands beside #phone, not in it. */
+#phone,#phone~.island{--ff:Figtree,system-ui,sans-serif}
+#phone.ph-bold,#phone.ph-bold~.island{--ff:FigtreeBold,Figtree,system-ui,sans-serif}
 #phone{--z:1;--pt:0px;--pnl:0px;--pnr:0px;--sb:0px;--nvl:0px;--nvr:0px;
   --nb:max(19px,calc(var(--sb) + 3px));--pb:calc(115px + var(--nb));
   --gl:calc(16px + var(--pnl) + var(--nvl));--gr:calc(16px + var(--pnr) + var(--nvr));--ol:calc(20px + var(--pnl));--or:calc(20px + var(--pnr));
@@ -650,7 +651,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 body.phone-on #toasts{position:fixed;left:0;right:0;top:auto;bottom:calc(var(--ph-toast,120) * 1px);z-index:170;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding:0 16px}
 body.phone-on #toasts .toast{max-width:100%;padding:11px 18px;border-radius:22px;border:0;background:#F4F8FC;color:#0B1220;font:600 13.5px/1.35 var(--ff);box-shadow:0 14px 34px rgba(0,0,0,.45);text-align:center;animation:ph-toast 420ms cubic-bezier(.34,1.56,.64,1) both}
 body.phone-on #toasts .toast.bad{background:#ffe1e1;color:#7a1218}
-body.phone-on #toasts .toast.out{opacity:0;transition:opacity 220ms}
+body.phone-on #toasts .toast.out{animation:islOut .25s ease forwards}
 @keyframes ph-toast{from{opacity:0;transform:translateY(30px) scale(.9)}to{opacity:1;transform:none}}
 /* The launcher's own windows (signing in, a question) fit a phone. */
 /* The downloads button makes way for the phone's own; the short messages in the same box stay. No box of its own, so they are placed by the screen. */
