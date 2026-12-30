@@ -682,7 +682,9 @@ const reportUrl = (a) => (a && /^https:\/\//i.test(String(a.report_url || '')) ?
 function goneLine(a, url) {
   if (!a || !a.project_gone || !a.repo) return '';
   // The hosts don't tell capitals apart, and what comes after ? or # is on the same page.
-  const page = (link) => `${String(link).split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase()}/`;
+  // SourceForge has a project's tickets under /p/ and its home under /projects/.
+  const path = (link) => String(link).split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase();
+  const page = (link) => `${path(link).replace('//sourceforge.net/p/', '//sourceforge.net/projects/')}/`;
   if (!page(url).startsWith(page(repoHome(a.repo)))) return '';
   return tf('This project is no longer on {host}.', { host: hostName(a.repo) });
 }

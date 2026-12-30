@@ -72,6 +72,13 @@ test('a project whose name only starts the same is another page', () => {
   assert.equal(vm.runInContext("goneLine(entry, 'https://github.com/owner/game-two')", ctx), '');
 });
 
+test('the tickets of a SourceForge project that\'s gone are gone too', () => {
+  const ctx = context();
+  ctx.entry = { repo: 'sourceforge:athelas', project_gone: true };
+  assert.match(vm.runInContext("goneLine(entry, 'https://sourceforge.net/p/athelas/tickets/')", ctx), /SourceForge/);
+  assert.equal(vm.runInContext("goneLine(entry, 'https://sourceforge.net/p/athelasx/tickets/')", ctx), '');
+});
+
 // The phone layout's quick menu for a game.
 function phoneMenu(entry) {
   const ctx = context();
