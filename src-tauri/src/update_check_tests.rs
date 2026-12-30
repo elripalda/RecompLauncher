@@ -486,6 +486,8 @@ fn the_problem_check_says_a_missing_build_is_made_again_without_the_copy() {
 #[test]
 fn the_problem_check_says_a_program_the_setup_makes_was_not_built() {
     let (dir, st) = built_game("check-no-program", true);
+    std::fs::create_dir(dir.join("source")).unwrap();
+    std::fs::write(dir.join("source/data.bin"), b"copy").unwrap();
     std::fs::remove_file(dir.join("game/build/game")).unwrap();
     let checks = troubleshoot_game(&st, "game".into(), None).unwrap();
     let wrong: Vec<_> = checks.iter().filter(|c| c.level == "bad").map(|c| (c.title, c.fix)).collect();
