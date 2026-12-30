@@ -31,6 +31,9 @@ pub struct Found {
     /// Its project's link, when the place it came from names one.
     #[serde(default)]
     pub link: String,
+    /// The same project as the catalog names it (catalog::project_of), to find it in the Library.
+    #[serde(default)]
+    pub project: String,
     /// The match is certain: its project is the recomp's.
     #[serde(default)]
     pub sure: bool,
@@ -60,19 +63,9 @@ fn generic(n: &str) -> bool {
 /// The catalog recomp whose project is `repo` (owner/name, or a GitHub, GitLab or Forgejo link).
 pub fn repo_match(cat: &Value, repo: &str) -> Option<String> {
     let apps = cat.get("apps")?.as_array()?;
-    let s = |a: &Value, k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    if repo.trim().is_empty() {
-        return None;
-    }
-    let r = repo.trim().trim_end_matches('/').trim_end_matches(".git").to_lowercase();
-    // A link to a project on a Forgejo server is the catalog's forgejo:<server>/<owner>/<name>.
-    let bare = r.trim_start_matches("https://").trim_start_matches("http://");
-    let forgejo = format!("forgejo:{bare}");
-    let r = match r.split_once("gitlab.com/") {
-        Some((_, p)) => format!("gitlab:{p}"),
-        None => r.rsplit("github.com/").next().unwrap_or(&r).to_string(),
-    };
-    apps.iter().find(|a| { let ar = s(a, "repo").to_lowercase(); ar == r || ar == forgejo }).map(|a| s(a, "id"))
+    let project = catalog::project_of(repo)?;
+    let listed = apps.iter().find(|a| a.get("repo").and_then(Value::as_str).is_some_and(|r| r.eq_ignore_ascii_case(&project)))?;
+    listed.get("id").and_then(Value::as_str).map(str::to_string)
 }
 
 /// How close a name that's exactly the recomp's is (see `scored`): above any that's only close,
@@ -452,22 +445,9 @@ pub fn installed_entries(root: &Path) -> Vec<(String, String, PathBuf, String, O
     library_entries(root).into_iter().filter(|e| e.installed).map(|e| (e.name, e.repo, e.path, e.tag, e.exe)).collect()
 }
 
-/// A project as a link the launcher can add from: owner/name is on GitHub.
+/// A project as a link the launcher can add from.
 fn project_link(repo: &str) -> String {
-    let r = repo.trim().trim_end_matches('/').trim_end_matches(".git");
-    if r.is_empty() {
-        String::new()
-    } else if r.starts_with("http://") || r.starts_with("https://") {
-        r.to_string()
-    } else if let Some(p) = r.strip_prefix("gitlab:") {
-        format!("https://gitlab.com/{p}")
-    } else if let Some(p) = r.strip_prefix("forgejo:") {
-        format!("https://{p}")
-    } else if r.matches('/').count() == 1 && !r.contains(' ') {
-        format!("https://github.com/{r}")
-    } else {
-        String::new()
-    }
+    catalog::project_of(repo).map(|project| catalog::repo_home(&project)).unwrap_or_default()
 }
 
 /// Another launcher's whole list, matched: sure when its project is a recomp's, otherwise with
@@ -500,6 +480,7 @@ fn from_library(cat: &Value, root: &Path, os: &str) -> Vec<Found> {
             from: "launcher".into(),
             have: false,
             link,
+            project: catalog::project_of(&e.repo).unwrap_or_default(),
             sure: sure.is_some(),
             missing: !e.installed,
             hidden: e.hidden,
@@ -1520,6 +1501,7 @@ mod tests {
         // Only in the list, and not a recomp the launcher knows: it comes with its link to add from.
         assert!(found[1].missing && !found[1].sure && found[1].id.is_empty());
         assert_eq!(found[1].link, "https://github.com/someone/some-port");
+        assert_eq!(found[1].project, "someone/some-port");
         let _ = std::fs::remove_dir_all(&d);
     }
 

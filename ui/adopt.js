@@ -244,18 +244,12 @@ function migWelcome(g) {
 // saved to the Library, or added from their project's link. Ones hidden there stay hidden here.
 const MIG = { busy: '', list: null, off: new Set(), note: '' };
 
-// A game added from its link earlier: its project is already one of the player's own.
-function migKnownLink(f) {
-  const r = String(f.link || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
-  const p = r.startsWith('gitlab.com/') ? 'gitlab:' + r.slice(11) : r.replace(/^github\.com\//, '');
-  return !!p && all().some((a) => String(a.repo || '').toLowerCase() === p);
-}
 function migGroups() {
   const live = (MIG.list || []).filter((f) => !f.have);
   return {
     ready: live.filter((f) => !f.missing && f.sure && f.id),
     look: live.filter((f) => !f.missing && !(f.sure && f.id)),
-    away: live.filter((f) => f.missing && (f.sure && f.id ? !S.library[f.id] && !isSaved(f.id) : !!f.link && !migKnownLink(f))),
+    away: live.filter((f) => f.missing && (f.sure && f.id ? !S.library[f.id] && !isSaved(f.id) : !!f.link && !byProject(f.project))),
     have: (MIG.list || []).filter((f) => f.have).length,
   };
 }

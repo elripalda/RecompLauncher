@@ -10628,15 +10628,9 @@ function pageSoon() {
 
 // Request a recomp: the player pastes its project's link (GitHub, GitLab, SourceForge, or a
 // Forgejo or Gitea server), with a note, and it goes to recomplauncher.com for a look. One the
-// catalog already lists just opens.
-// The link as typed, with https:// in front when it was left out.
-const reqUrl = (typed) => { const s = String(typed || '').replace(/\s+/g, ''); return !s || /^https?:\/\//i.test(s) ? s : 'https://' + s; };
-window.reqUrl = reqUrl;
-const sameLink = (x, y) => String(x || '').replace(/\/+$/, '').toLowerCase() === String(y || '').replace(/\/+$/, '').toLowerCase();
-function listedFor(link) {
-  const full = /^[a-z]+:\/\//i.test(link) ? link : 'https://' + link;
-  return all().find((a) => a.repo && sameLink(repoHome(a.repo), full)) || null;
-}
+// catalog already lists just opens. The core reads the link, so it's the project however it was typed.
+const byProject = (project) => (project && all().find((a) => String(a.repo || '').toLowerCase() === project.toLowerCase())) || null;
+const listedFor = async (link) => byProject(await invoke('link_project', { link }));
 window.listedFor = listedFor;
 function requestModal() {
   const m = modal(`<h2>${esc(t('Request a Recomp'))}</h2><p>${esc(t('Know of a recomp the launcher doesn\'t have? Paste the link to its project page, and it goes to RecompLauncher for a look.'))}</p>
@@ -10645,9 +10639,9 @@ function requestModal() {
     <p class="err" id="rq-err" hidden></p>
     <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Send Request'))}</button></div>`, async (x, close) => {
     if (x.dataset.x !== 'yes') return;
-    const url = reqUrl($('#rq-url', m).value), note = $('#rq-note', m).value.trim(), err = $('#rq-err', m);
+    const url = $('#rq-url', m).value.trim(), note = $('#rq-note', m).value.trim(), err = $('#rq-err', m);
     if (!url) return $('#rq-url', m).focus();
-    const known = listedFor(url);
+    const known = await listedFor(url);
     if (known) { close(); toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
     x.disabled = true; err.hidden = true;
     const was = x.textContent; x.textContent = t('Sending…');
