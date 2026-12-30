@@ -609,6 +609,15 @@ pub fn current(spots: &[Spot], g: &Installed) -> Current {
     (entries, infos, hash, too_big)
 }
 
+/// An error when a save was found but couldn't be read: a copy made now would be without it.
+pub fn all_read(now: &Current) -> Result<(), Error> {
+    let (found, read, ..) = now;
+    if read.len() < found.len() {
+        return Err(Error::Msg("Some save files couldn't be read.".into()));
+    }
+    Ok(())
+}
+
 /// The name the player gave this PC (Settings → Account), kept here so the many places that stamp a
 /// copy or link the account don't each need the settings. Empty: the system's name is used.
 static CHOSEN_DEVICE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
@@ -1468,6 +1477,7 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     let skip: HashSet<usize> = same.iter().enumerate().filter(|(i, s)| (s.template.starts_with("{install}/") || s.template.starts_with("{data}/")) && !today.contains(s.template.as_str()) && roots.get(*i).map(|r| holds_programs(r)).unwrap_or(false)).map(|(i, _)| i).collect();
     // Saves in a place that was too big to look through can't be kept, so nothing is written there.
     let now = current(spots_now, g);
+    all_read(&now).map_err(|why| Error::Msg(format!("{CURRENT_NOT_KEPT}\n{why}")))?;
     let writes_into = |place: &Path| man.files.iter().any(|f| !skip.contains(&f.spot) && roots.get(f.spot).is_some_and(|r| r == place));
     let not_seen: Vec<usize> = now.3.iter().copied().filter(|&i| writes_into(&resolve_for(&spots_now[i].template, g))).collect();
     if !not_seen.is_empty() {
@@ -2790,6 +2800,21 @@ pub(crate) mod tests {
         assert_eq!(fs::read_to_string(&slot).unwrap(), "newer");
         assert_eq!(why.lines().next(), Some(CURRENT_NOT_KEPT));
         assert!(why.contains("({install}/save)"), "{why}");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restore_stops_when_one_of_todays_saves_cant_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let (d, g, s, archive, slot) = played_on_since_the_copy("restore-unreadable");
+        fs::set_permissions(&slot, fs::Permissions::from_mode(0o200)).unwrap();
+        // The system's own administrator reads everything, so there's nothing to see as one.
+        if fs::read(&slot).is_err() {
+            assert!(restore(&d.join("app"), "g", &archive, &s, &g).unwrap_err().to_string().starts_with(CURRENT_NOT_KEPT));
+            fs::set_permissions(&slot, fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(fs::read_to_string(&slot).unwrap(), "newer");
+        }
         fs::remove_dir_all(d).unwrap();
     }
 
