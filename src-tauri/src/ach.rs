@@ -525,11 +525,23 @@ pub fn effective(dir: &Path, game: &str, list: Option<Value>) -> Option<Value> {
     Some(l)
 }
 
+/// Bonus achievements don't count for Mastered.
+fn is_bonus(a: &Value) -> bool {
+    a.get("bonus").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// The Mastered popup, whoever says so first (this PC or the website): its points are those of the
+/// achievements Mastered asks for.
+fn mastered_card(name: &str, list: Option<&Value>) -> Value {
+    let all = list.map(entries).unwrap_or_default();
+    let points: u64 = all.iter().filter(|a| !is_bonus(a)).map(points_of).sum();
+    json!({"title": name, "mastered": true, "points": points})
+}
+
 /// Every achievement in the game unlocked: by the list's ids, or a native list's "total".
 fn all_unlocked(list: Option<&Value>, have: &std::collections::HashSet<u32>) -> bool {
-    // Bonus achievements don't count for Mastered.
     let all = list.map(entries).unwrap_or_default();
-    let ids: Vec<u32> = all.iter().filter(|a| !a.get("bonus").and_then(Value::as_bool).unwrap_or(false)).filter_map(|a| num(a, "id")).map(|x| x as u32).collect();
+    let ids: Vec<u32> = all.iter().filter(|a| !is_bonus(a)).filter_map(|a| num(a, "id")).map(|x| x as u32).collect();
     if !ids.is_empty() || !all.is_empty() {
         if ids.is_empty() {
             return false;
@@ -1370,7 +1382,7 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
             if !test {
                 with_store(&dir, |d| { d.mastered_seen.insert(game.into(), true); ((), true) });
             }
-            toast(app, json!({"title": name, "mastered": true, "points": list.as_ref().map(entries).unwrap_or_default().iter().map(points_of).sum::<u64>()}));
+            toast(app, mastered_card(&name, list.as_ref()));
         }
     }
     let a = app.clone();
@@ -1673,8 +1685,7 @@ fn completion_toasts(app: &AppHandle, game: &str, v: &Value) {
     });
     let name = game_name(app, game);
     if show_m {
-        let total: u64 = effective(&dir, game, list_for(&dir, game)).as_ref().map(entries).unwrap_or_default().iter().filter(|a| !a.get("bonus").and_then(Value::as_bool).unwrap_or(false)).map(points_of).sum();
-        toast(app, json!({"title": name, "mastered": true, "points": total}));
+        toast(app, mastered_card(&name, effective(&dir, game, list_for(&dir, game)).as_ref()));
     }
     if show_b {
         toast(app, json!({"title": name, "beaten": true}));
@@ -1816,30 +1827,12 @@ fn entry_shown(app: &AppHandle, dir: &Path, e: &LbEntry, v: &Value) {
         let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
         if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
             let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(v, "rank")).flatten();
-            toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
+            toast(app, json!({"title": title, "best": true, "value": e.value, "format": format, "rank": rank}));
         } else {
             notice(app, "not_best");
         }
     }
     let _ = app.emit("ach-changed", json!({"game": e.game}));
-}
-
-/// A leaderboard value as the site shows it: score and value plain; frames and time in 1/60 s as
-/// m:ss.cc; millisecs as m:ss.mmm; seconds as m:ss; minutes as h:mm. Hours in front when any.
-pub fn fmt_value(v: i64, format: &str) -> String {
-    let neg = if v < 0 { "-" } else { "" };
-    let a = v.unsigned_abs();
-    let clock = |secs: u64, tail: String| {
-        let (h, m, s) = (secs / 3600, (secs / 60) % 60, secs % 60);
-        if h > 0 { format!("{neg}{h}:{m:02}:{s:02}{tail}") } else { format!("{neg}{m}:{s:02}{tail}") }
-    };
-    match format {
-        "frames" | "time" => clock(a / 60, format!(".{:02}", (a % 60) * 100 / 60)),
-        "millisecs" => clock(a / 1000, format!(".{:03}", a % 1000)),
-        "seconds" => clock(a, String::new()),
-        "minutes" => format!("{neg}{}:{:02}", a / 60, a % 60),
-        _ => v.to_string(),
-    }
 }
 
 // ---------- the tracker and rich presence ----------
@@ -4231,15 +4224,9 @@ mod tests {
     }
 
     #[test]
-    fn leaderboard_values_read_like_the_site() {
-        assert_eq!(fmt_value(1234567, "score"), "1234567");
-        assert_eq!(fmt_value(5430, "frames"), "1:30.50");
-        assert_eq!(fmt_value(5430, "time"), "1:30.50");
-        assert_eq!(fmt_value(83456, "millisecs"), "1:23.456");
-        assert_eq!(fmt_value(75, "seconds"), "1:15");
-        assert_eq!(fmt_value(3725, "seconds"), "1:02:05");
-        assert_eq!(fmt_value(125, "minutes"), "2:05");
-        assert_eq!(fmt_value(60 * 60 * 61, "frames"), "1:01:00.00");
+    fn the_mastered_popup_leaves_bonus_points_out() {
+        let list = json!({"achievements": [{"id": 1, "points": 10}, {"id": 2, "points": 25}, {"id": 9, "points": 50, "bonus": true}]});
+        assert_eq!(mastered_card("Hopper", Some(&list)), json!({"title": "Hopper", "mastered": true, "points": 35}));
     }
 
     #[test]

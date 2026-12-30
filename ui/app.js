@@ -80,23 +80,6 @@ const modMedia = (u) => { const s = media(u); return s && s !== webUrl(u) ? s + 
 const fmtN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n || 0));
 const SIZE_UNITS = [N_('{n} B'), N_('{n} KB'), N_('{n} MB'), N_('{n} GB'), N_('{n} TB')];
 const fmtB = (b) => { if (!b) return ''; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return tf(SIZE_UNITS[i], { n: i > 1 ? fmtNum(Number(b.toFixed(b >= 100 ? 0 : 1))) : fmtNum(Math.round(b)) }); };
-const fmtTime = (s) => {
-  if (!s) return t('Not yet');
-  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  if (!h) return tf('{n} min', { n: Math.max(1, m) });
-  if (m && h < 10) return h === 1 ? tf('1 hour {m} min', { m }) : tf('{n} hours {m} min', { n: h, m });
-  return tn(h, '1 hour', '{n} hours');
-};
-// A time in few letters, for tight spots: "2 hrs 8 min", "1 hr", "46 min". Other languages keep their
-// own words (theirs are short already).
-const fmtTimeShort = (s) => {
-  if (!/^en\b/i.test(document.documentElement.lang || 'en')) return fmtTime(s);
-  if (!s) return t('Not yet');
-  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  if (!h) return `${Math.max(1, m)} min`;
-  const hs = h === 1 ? '1 hr' : `${fmtNum(h)} hrs`;
-  return m && h < 100 ? `${hs} ${m} min` : hs;
-};
 const playedFor = (g) => (!g || !g.last_played ? t('Not played yet') : g.played_secs < 60 ? t('Under a minute') : fmtTime(g.played_secs));
 // On its own (a date column): "Today", not "today".
 const agoCap = (ts) => ago(ts).replace(/^./, (c) => c.toLocaleUpperCase(curLocale()));
