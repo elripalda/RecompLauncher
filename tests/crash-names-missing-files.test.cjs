@@ -18,9 +18,9 @@ const DLL_MISSING = -1073741515;
 async function pressed(button, missing, code = DLL_MISSING) {
   const out = { copied: '', opened: '', sent: '', asked: [] };
   let shown = '', click;
-  const answers = { missing_files: missing, recent_log: ['game.log', 'starting'] };
+  const answers = { missing_files: missing, recent_log: ['game.log', 'starting in /home/ruben/Games'], hide_name: ['game.log', 'starting in ~/Games'] };
   const c = vm.createContext({
-    S: { library: { g: { name: 'Harbor', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os: 'windows', version: '1.0.0', arch: 'x64', looks: {}, easy: new Set(['g']), homeDirs: { forms: [], names: [] } },
+    S: { library: { g: { name: 'Harbor', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os: 'windows', version: '1.0.0', arch: 'x64', looks: {}, easy: new Set(['g']) },
     OS_NAME: { windows: 'Windows' },
     invoke: async (cmd, args) => {
       out.asked.push(cmd);
@@ -83,4 +83,15 @@ test('a file that is too old isn\'t reported with the names of missing ones', as
   const { copied } = await pressed('copy', missing, -1073741511);
   assert.ok(copied.includes('closed with code -1073741511'));
   assert.ok(!copied.includes('sound_mixer.dll'));
+});
+
+// The core takes the player's name out of the log (no_name.rs): what leaves the launcher has that one.
+test('the log on the clipboard and on both GitHub pages is the one without the player\'s name', async () => {
+  const copy = await pressed('copy', missing);
+  const ours = await pressed('ghreport', missing);
+  const developers = await pressed('report', missing);
+  for (const text of [copy.copied, ours.opened, developers.opened, developers.copied]) {
+    assert.match(text, /starting in ~\/Games/);
+    assert.doesNotMatch(text, /ruben/);
+  }
 });

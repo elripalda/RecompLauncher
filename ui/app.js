@@ -8182,8 +8182,6 @@ async function refreshState() {
   document.body.classList.toggle('mac', S.os === 'macos');
   document.body.classList.toggle('cpu-draw', !!st.cpuDraw);
   S.running = new Set(st.running || []);
-  // This PC's home folders, for taking them out of crash reports. Not S.home: that's Home's layout.
-  S.homeDirs = st.home || {};
   document.body.classList.toggle('playing', S.running.size > 0);
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
@@ -11307,25 +11305,9 @@ function evenActs(btns) {
   return btns.join('');
 }
 // A new issue on RecompLauncher's GitHub for a crash, filled in: the versions, the PC, the game and
-// the end of its log. Home folders become "~" and the excerpt loses lines from the top until the
-// address fits in 8 KB, which is about what GitHub and browsers take. This PC's home folder comes
-// from Rust in every form a log shows it (c.home: /var/home/me on Bazzite and Silverblue, Z:\home\me
-// in Wine, \\?\C:\Users\Me on Windows) and goes wherever it is, file:// and -I included, and so does
-// the user name. A path from another PC, guessed from its shape, has its whole start up to its home
-// folder become "~". Web addresses stay as they are.
+// the end of its log. The excerpt loses lines from the top until the address fits in 8 KB, which is
+// about what GitHub and browsers take.
 const ghCrashUrl = (c) => {
-  const me = c.home || {};
-  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Either slash, and a Windows path in any case.
-  const forms = (me.forms || []).filter((f) => f && f.length > 1).map((f) => new RegExp(`${f.split(/[\\/]/).map(esc).join('[\\\\/]')}(?![\\w.-])`, /^([A-Za-z]:|\\)/.test(f) ? 'gi' : 'g'));
-  // A short name or a common word would change ordinary words in the log.
-  const common = ['user', 'users', 'admin', 'administrator', 'deck', 'steam', 'steamuser', 'home', 'root', 'guest', 'public', 'default'];
-  const names = (me.names || []).filter((n) => n && n.length >= 3 && !common.includes(n.toLowerCase())).map((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(n)}(?![\\p{L}\\p{N}_])`, 'giu'));
-  const media = /([\\/]run[\\/]media[\\/])[^\\/\s"'~]+(?=[\\/])/gi;
-  const other = /(^|[^\w.\/\\-]|file:\/\/|\\\\\?\\|-I)(?:[A-Za-z]:)?(?:[\\/][^\\/\s"']+)*?[\\/](?:home|users)[\\/][^\\/\s"']+/gmi;
-  const hide = (s) => names.reduce((t, r) => t.replace(r, '~'), forms.reduce((t, r) => t.replace(r, '~'), s).replace(media, '$1~').replace(other, '$1~'));
-  const url = /((?<![\w+.-])(?!file:)[A-Za-z][\w+.-]*:\/\/[^\/\s"'<>]+[^\s"'<>]*)/i;
-  const home = (s) => String(s || '').split(url).map((p, i) => (i % 2 ? p : hide(p))).join('');
   const reason = String(c.reason || '').replace(/\s+/g, ' ').trim();
   const title = `Crash: ${reason.length > 80 ? `${reason.slice(0, 79)}…` : reason}`;
   const head = [c.note ? `**What happened:** ${c.note}` : '**What happened:** ', '',
@@ -11333,10 +11315,10 @@ const ghCrashUrl = (c) => {
     ...(c.game ? [`- Game: ${c.game}`] : []), ...(c.exit ? [`- ${c.exit}`] : [])];
   const ask = 'Please attach the full log too: drag the file into this box. Open its folder in the crash window shows where it is.';
   const base = 'https://github.com/elripalda/RecompLauncher/issues/new';
-  let lines = c.file ? home(c.text).split('\n').slice(-60) : [];
+  let lines = c.file ? c.text.split('\n').slice(-60) : [];
   for (;;) {
     const ex = lines.join('\n'), fence = ex.includes('```') ? '````' : '```';
-    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${home(c.file)}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
+    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${c.file}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
     const url = `${base}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
     if (url.length <= 8000 || !lines.length) return url;
     // One very long line can't go whole: keep its end.
@@ -11521,7 +11503,9 @@ async function crashModal(p) {
   const entryGone = [-1073741511, 3221225785].includes(Number(p.code));
   // Its developer can't do anything with "a DLL is missing" alone: the names go with it.
   if (lacking.length && !entryGone) codeSent += ` (${lacking.join(', ')})`;
-  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
+  // For whatever leaves the launcher: the log's name and text without the player's name (no_name.rs).
+  const sent = log ? await invoke('hide_name', { texts: log }).catch(() => null) : null;
+  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (sent ? `\n\n${sent[0]}:\n${sent[1]}` : '');
   const low = lacking.map((d) => String(d).toLowerCase());
   const dllVC = dll && (entryGone || !low.length || low.some((d) => /^(msvcp|vcruntime|concrt|vcomp|mfc1|vccorlib)/.test(d)));
   const dllDX = dll && !dllVC && low.some((d) => /^(d3dx9_|d3dx10_|d3dx11_|xinput1_3|x3daudio|xaudio2_7|d3dcompiler_4)/.test(d));
@@ -11797,15 +11781,15 @@ async function crashModal(p) {
       const url = ghCrashUrl({ reason: `${g.name} closed with code ${codeSent}`, note, version: S.version,
         os: `${OS_NAME[S.os] || S.os}${pc && pc.osver ? ` ${pc.osver}` : ''}${S.arch ? ` (${S.arch})` : ''}`, gpu: pc && pc.gpu,
         game: `${g.name} ${g.tag || ''} (${p.id})`.replace(/\s+/g, ' '), exit: `Closed with code ${codeSent} after ${p.secs} s`,
-        file: log && log[0], text: log && log[1], home: S.homeDirs });
+        file: sent && sent[0], text: sent && sent[1] });
       invoke('open_url', { url }).then(() => toast(t('The report is filled in. Attach the full log, then submit it on the page.'))).catch(fail);
     }
     if (x.dataset.x === 'report' && a) {
       // A new issue on the game's own page, filled in: what happened, the versions and the end of its log.
       const note = String(($('#c-note', m) || {}).value || '').trim();
-      const tail = log ? String(log[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
+      const tail = sent ? String(sent[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
       const title = `Crash: closed with code ${codeSent} after ${p.secs} s`;
-      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${log[0]}:`, '```', tail, '```'] : [])].join('\n');
+      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${sent[0]}:`, '```', tail, '```'] : [])].join('\n');
       // SourceForge, or a report link from the catalog: its page, with the details on the clipboard.
       if (isSF(a.repo) || /^https:\/\//i.test(String(a.report_url || ''))) {
         try { await navigator.clipboard.writeText(`${title}\n\n${body}`); } catch (e) { /* the window has the details anyway */ }

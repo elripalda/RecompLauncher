@@ -45,7 +45,7 @@ fn gather(st: &App) -> Vec<(String, Vec<u8>)> {
     for id in ids {
         out.extend(game_files(st, &id));
     }
-    out
+    out.into_iter().map(|(name, bytes)| (name, crate::no_name::hide_bytes(bytes))).collect()
 }
 
 /// One game's logs, under games/<id>/: how the launcher last started it, what it printed, what
