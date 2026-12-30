@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Kitaplığın sağ altındaki kaydırıcı; kapakların boyutu için ve geniş döşemelere geçmek için.",
  "The start-up sound and a soft click as you move around": "Açılış sesi ve gezinirken yumuşak bir tık",
  "The start-up sound and a soft click as you move around.": "Açılış sesi ve gezinirken yumuşak bir tık.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Sesler çalınamıyor: GStreamer'ın temel eklentileri eksik.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Sesler çalınamıyor: GStreamer'ın base veya good eklentileri eksik.",
  "The website didn't answer properly. Try again in a moment.": "Web sitesi düzgün yanıt vermedi. Biraz sonra tekrar deneyin.",
  "Theme": "Tema",
  "Then paste it into another folder": "Sonra başka bir klasöre yapıştır",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "Bu sürücüde {free} boş",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} GB boş. Bazı oyunlar kayıtlar ve gölgelendirici önbellekleri için yer ister.",
- "{h} h {m} min": "{h} sa {m} dk",
  "{i} of {n}": "{i} / {n}",
- "{m} min": "{m} dk",
  "{name} can't be installed on this PC.": "{name} bu bilgisayara yüklenemiyor.",
  "{name} closed unexpectedly": "{name} beklenmedik şekilde kapandı",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} birkaç sürümde geliyor. İstediğini seç; daha sonra başka birini kurabilirsin.",
@@ -4466,5 +4464,10 @@
  "Move Right": "Sağa git",
  "Nothing to paste.": "Yapıştırılacak bir şey yok.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}",
- "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} zaten oyunun mod klasöründe, başka bir moddan. Önce onu çıkar."
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} zaten oyunun mod klasöründe, başka bir moddan. Önce onu çıkar.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows Güvenliği {file} dosyasını engelledi: dosyanın zararlı olduğunu düşünüyor.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher sistem tepsisinde çalışmaya devam ediyor",
+ "{name} is still setting up.": "{name} hâlâ kuruluyor.",
+ "{name} is still setting up ({pct}%).": "{name} hâlâ kuruluyor (%{pct}).",
+ "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor."
 }

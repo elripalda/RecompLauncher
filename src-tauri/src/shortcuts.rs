@@ -560,7 +560,7 @@ pub fn cant_restart_steam() -> Option<&'static str> {
         if crate::sysenv::gaming_mode() {
             return Some("Steam can't restart in Gaming Mode. Switch to Desktop Mode, open RecompLauncher from the desktop, then try again.");
         }
-        if started_by_steam() {
+        if started_by_steam(&|k| std::env::var(k).ok()) {
             return Some("RecompLauncher was opened from Steam, so closing Steam would close it too. Open RecompLauncher from your desktop or app menu instead, then try again.");
         }
         None
@@ -599,8 +599,8 @@ fn steam_step(open: bool, cant: Option<&str>, restart: bool) -> Result<SteamNow,
 
 /// Is this launcher a program Steam started (its process, or one above it, is Steam's)?
 #[cfg(target_os = "linux")]
-fn started_by_steam() -> bool {
-    if ["SteamGameId", "SteamAppId", "SteamClientLaunch", "STEAM_COMPAT_CLIENT_INSTALL_PATH"].iter().any(|k| std::env::var_os(k).is_some()) {
+fn started_by_steam(get: &dyn Fn(&str) -> Option<String>) -> bool {
+    if crate::sysenv::from_steam(get) {
         return true;
     }
     let mut pid = std::process::id();
@@ -917,19 +917,24 @@ pub fn is_steam_deck() -> bool {
 }
 
 fn steam_deck_now() -> bool {
-    let read = |f: &str| fs::read_to_string(format!("/sys/devices/virtual/dmi/id/{f}")).unwrap_or_default().trim().to_lowercase();
-    matches!(read("product_name").as_str(), "jupiter" | "galileo") || read("board_vendor") == "valve"
+    let (product, vendor) = dmi();
+    device_of(&product, &vendor).is_some_and(|name| name.starts_with("Steam Deck"))
 }
 
 /// The handheld this is, by name, from the maker's product name (DMI on Linux, the BIOS keys in the
 /// registry on Windows): None on a normal PC. `cpu` catches handheld chips under another name.
 pub fn handheld_name(cpu: &str) -> Option<&'static str> {
     let (product, vendor) = dmi();
-    let named = device_of(&product, &vendor);
-    if named.is_some() {
-        return named;
-    }
-    is_handheld(cpu).then_some("Other handheld")
+    handheld_of(&product, &vendor, cpu)
+}
+
+/// A handheld PC, by its maker's name or its chip.
+pub fn is_handheld(cpu: &str) -> bool {
+    handheld_name(cpu).is_some()
+}
+
+fn handheld_of(product: &str, vendor: &str, cpu: &str) -> Option<&'static str> {
+    device_of(product, vendor).or_else(|| handheld_chip(cpu).then_some("Other handheld"))
 }
 
 fn device_of(product: &str, vendor: &str) -> Option<&'static str> {
@@ -969,10 +974,10 @@ fn dmi() -> (String, String) {
     (String::new(), String::new())
 }
 
-/// A handheld PC: a Steam Deck, or one of the handheld chips (ROG Ally, Legion Go, MSI Claw A8).
-pub fn is_handheld(cpu: &str) -> bool {
+/// One of the chips only handhelds have (Steam Deck, ROG Ally, Legion Go, MSI Claw A8).
+fn handheld_chip(cpu: &str) -> bool {
     let c = cpu.to_lowercase();
-    is_steam_deck() || c.contains("custom apu 0405") || c.contains("custom apu 0932") || c.contains(" z1") || c.contains(" z2")
+    c.contains("custom apu 0405") || c.contains("custom apu 0932") || c.contains(" z1") || c.contains(" z2")
 }
 
 /// A file of Steam's: None when this account has none yet. One that's there but can't be read (another
@@ -1597,6 +1602,28 @@ app-path=/var/lib/flatpak/app/com.recomplauncher.RecompLauncher/x86_64/stable/9/
         assert_eq!(device_of("Claw A1M", "Micro-Star International Co., Ltd."), Some("MSI Claw"));
         assert_eq!(device_of("MS-7C91", "Micro-Star International Co., Ltd."), None);
         assert_eq!(device_of("To Be Filled By O.E.M.", "ASRock"), None);
+    }
+
+    #[test]
+    fn a_claw_with_a_laptop_chip_is_a_handheld() {
+        let chip = "Intel(R) Core(TM) Ultra 7 155H";
+        assert_eq!(handheld_of("Claw A1M", "Micro-Star International Co., Ltd.", chip), Some("MSI Claw"));
+        assert_eq!(handheld_of("MS-7C91", "Micro-Star International Co., Ltd.", chip), None);
+    }
+
+    #[test]
+    fn a_handheld_chip_counts_under_an_unknown_name() {
+        assert_eq!(handheld_of("Unknown", "Unknown", "AMD Ryzen Z1 Extreme"), Some("Other handheld"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn started_by_steam_goes_by_what_steam_sets() {
+        let only = |name: &'static str| move |k: &str| (k == name).then(|| "1".to_string());
+        assert!(started_by_steam(&only("SteamOverlayGameId")));
+        assert!(started_by_steam(&only("SteamEnv")));
+        // A player can set this one themselves, to run Proton outside Steam.
+        assert!(!started_by_steam(&only("STEAM_COMPAT_CLIENT_INSTALL_PATH")));
     }
 
     #[test]

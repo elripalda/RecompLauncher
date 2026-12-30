@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "收藏庫右下角的滑桿，用來調整封面大小及切換為寬幅圖塊。",
  "The start-up sound and a soft click as you move around": "啟動音效，以及移動時的輕柔點擊聲",
  "The start-up sound and a soft click as you move around.": "啟動音效，以及移動時的輕柔點擊聲。",
- "Sounds can't play: GStreamer's base plugins are missing.": "無法播放聲音：缺少 GStreamer 的基本外掛。",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "無法播放聲音：缺少 GStreamer 的 base 或 good 外掛。",
  "The website didn't answer properly. Try again in a moment.": "網站沒有正確回應。請稍後再試。",
  "Theme": "主題",
  "Then paste it into another folder": "然後貼到別的資料夾",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "這個磁碟機可用 {free}",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "可用空間 {gb} GB。有些遊戲需要空間存放存檔和著色器快取。",
- "{h} h {m} min": "{h} 小時 {m} 分鐘",
  "{i} of {n}": "{i}/{n}",
- "{m} min": "{m} 分鐘",
  "{name} can't be installed on this PC.": "{name} 無法安裝在這台電腦上。",
  "{name} closed unexpectedly": "{name} 意外關閉",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} 有多個版本。請選擇您要的版本，之後也可以安裝其他版本。",
@@ -4466,5 +4464,10 @@
  "Move Right": "右移",
  "Nothing to paste.": "沒有可貼上的內容。",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}",
- "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} 已經在遊戲的模組資料夾中，來自另一個模組。請先移除那個模組。"
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} 已經在遊戲的模組資料夾中，來自另一個模組。請先移除那個模組。",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 安全性封鎖了 {file}：它認為該檔案有害。",
+ "RecompLauncher keeps going in the tray": "RecompLauncher 會在系統匣中繼續執行",
+ "{name} is still setting up.": "{name} 仍在設定。",
+ "{name} is still setting up ({pct}%).": "{name} 仍在設定（{pct}%）。",
+ "{name} is waiting to be set up.": "{name} 正在等待設定。"
 }

@@ -99,7 +99,7 @@
   //   about (what the text is about, a game's id: its draft isn't another game's)
   //   stays (B resolves to the text too: a search, or a field it goes back to)
   //   latin (starts on Latin keys), more (HTML under the field)
-  //   results(text) for a search: { say, list: [{ name, pic, run }] }, shown over the keys
+  //   results(text) for a search: { say, list: [{ name, pic, badge (HTML over the cover), run }] }, shown over the keys
   //   stage(), glyph(button), sfx(name), clip(), closed(): tv.js's own
   function open(o) {
     if (O) shut(null);
@@ -288,7 +288,7 @@
     clearTimeout(O.later);
     if (now) showHits(); else O.later = setTimeout(showHits, 120);
   }
-  const hitHtml = (h, i) => `<button type="button" tabindex="-1" class="osk-hit" id="osk-hit-${i}" data-hit="${i}" aria-label="${esc(h.name)}"><span class="osk-cover">${h.pic ? `<img src="${esc(h.pic)}" alt="">` : ''}</span><em>${esc(h.name)}</em></button>`;
+  const hitHtml = (h, i) => `<button type="button" tabindex="-1" class="osk-hit" id="osk-hit-${i}" data-hit="${i}" aria-label="${esc(h.name)}"><span class="osk-cover">${h.pic ? `<img src="${esc(h.pic)}" alt="">` : ''}${h.badge || ''}</span><em>${esc(h.name)}</em></button>`;
   function showHits() {
     const { say, list } = O.results(O.field.value.trim());
     O.hits = list;

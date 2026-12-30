@@ -82,7 +82,7 @@ pub fn asked(app: &AppHandle, way: Way) {
         unfinished: !unfinished::now(&st).is_empty(),
     };
     match step(way, &now) {
-        Step::Hide if to_tray(app) => crate::say_setups_go_on(app),
+        Step::Hide if to_tray(app) => tray::setups_go_on(app),
         Step::Ask => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move { ask(app, way).await });

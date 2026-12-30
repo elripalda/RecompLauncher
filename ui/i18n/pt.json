@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "A barra no canto inferior direito da Biblioteca, para o tamanho das capas e para mudar para mosaicos largos.",
  "The start-up sound and a soft click as you move around": "O som de arranque e um clique suave ao navegares",
  "The start-up sound and a soft click as you move around.": "O som de arranque e um clique suave ao navegares.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Não é possível reproduzir sons: faltam os plugins base do GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Não é possível reproduzir sons: faltam os plugins base ou good do GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "O site não respondeu corretamente. Tenta novamente daqui a pouco.",
  "Theme": "Tema",
  "Then paste it into another folder": "Depois cola-o noutra pasta",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "{free} livres nesta unidade",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} GB livres. Alguns jogos precisam de espaço para dados guardados e cache de shaders.",
- "{h} h {m} min": "{h} h {m} min",
  "{i} of {n}": "{i} de {n}",
- "{m} min": "{m} min",
  "{name} can't be installed on this PC.": "Não é possível instalar {name} neste PC.",
  "{name} closed unexpectedly": "{name} fechou inesperadamente",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} tem várias versões. Escolhe a que queres; podes instalar outra depois.",
@@ -4466,5 +4464,10 @@
  "Move Right": "Mover para a direita",
  "Nothing to paste.": "Não há nada para colar.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Não é possível usar o recomplauncher.json de {plugin}, por isso nada foi transferido: {why}",
- "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} já está na pasta de mods do jogo, de outro mod. Tire esse primeiro."
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} já está na pasta de mods do jogo, de outro mod. Tire esse primeiro.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "A Segurança do Windows bloqueou {file}: acha que o ficheiro é prejudicial.",
+ "RecompLauncher keeps going in the tray": "O RecompLauncher continua na área de notificação",
+ "{name} is still setting up.": "{name} ainda está a ser configurado.",
+ "{name} is still setting up ({pct}%).": "{name} ainda está a ser configurado ({pct}%).",
+ "{name} is waiting to be set up.": "{name} está à espera de ser configurado."
 }

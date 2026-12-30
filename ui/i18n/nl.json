@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "De schuifregelaar rechtsonder in de bibliotheek, voor de grootte van de covers en om naar brede tegels te wisselen.",
  "The start-up sound and a soft click as you move around": "Het opstartgeluid en een zachte klik als je navigeert",
  "The start-up sound and a soft click as you move around.": "Het opstartgeluid en een zachte klik als je navigeert.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Geen geluid mogelijk: de basisplug-ins van GStreamer ontbreken.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Geen geluid mogelijk: de base- of good-plug-ins van GStreamer ontbreken.",
  "The website didn't answer properly. Try again in a moment.": "De website gaf geen goed antwoord. Probeer het zo opnieuw.",
  "Theme": "Thema",
  "Then paste it into another folder": "Plak het daarna in een andere map",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "{free} vrij op deze schijf",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} GB vrij. Sommige games hebben ruimte nodig voor opgeslagen games en shadercaches.",
- "{h} h {m} min": "{h} u {m} min",
  "{i} of {n}": "{i} van {n}",
- "{m} min": "{m} min",
  "{name} can't be installed on this PC.": "{name} kan niet op deze pc worden geïnstalleerd.",
  "{name} closed unexpectedly": "{name} is onverwacht gesloten",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} is er in meerdere versies. Kies de versie die je wilt; je kunt later een andere installeren.",
@@ -4466,5 +4464,10 @@
  "Move Right": "Naar rechts",
  "Nothing to paste.": "Niets om te plakken.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "De recomplauncher.json van {plugin} is niet bruikbaar, dus er is niets gedownload: {why}",
- "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} staat al in de modsmap van de game, van een andere mod. Haal die er eerst uit."
+ "{file} is already in the game's mods folder, from another mod. Take that one out first.": "{file} staat al in de modsmap van de game, van een andere mod. Haal die er eerst uit.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Windows-beveiliging heeft {file} geblokkeerd: het denkt dat het bestand schadelijk is.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher draait verder in het systeemvak",
+ "{name} is still setting up.": "{name} wordt nog ingesteld.",
+ "{name} is still setting up ({pct}%).": "{name} wordt nog ingesteld ({pct}%).",
+ "{name} is waiting to be set up.": "{name} wacht om ingesteld te worden."
 }

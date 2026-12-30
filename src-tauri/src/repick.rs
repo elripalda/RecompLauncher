@@ -6,16 +6,18 @@
 #[cfg(mobile)]
 #[allow(unused_imports)]
 use crate::mobile::*;
+use crate::catalog;
 use crate::install;
 use crate::library::Installed;
 use crate::profile::Profile;
 use crate::App;
 
-fn names(g: &Installed) -> Vec<String> {
-    let mut n = vec![g.name.clone()];
-    if let Some(r) = g.repo.rsplit(['/', ':']).next().filter(|r| !r.is_empty()) {
-        n.push(r.to_string());
-    }
+/// What an installed game's program can be called: what install went by (catalog::names_of), and
+/// the names in its record, for a game the list doesn't have.
+pub fn names(dir: &std::path::Path, g: &Installed) -> Vec<String> {
+    let recorded = serde_json::json!({ "name": g.name, "repo": g.repo });
+    let mut n = catalog::names_of(&crate::cached_entry(dir, &g.id));
+    n.extend(catalog::names_of(&recorded));
     n
 }
 
@@ -78,7 +80,7 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     }
     // A game played through Proton has Windows programs in its folder.
     let os = crate::build_os(&g);
-    let n = names(&g);
+    let n = names(&st.dir, &g);
     let nr: Vec<&str> = n.iter().map(String::as_str).collect();
     let usable = g.exe.as_ref().is_some_and(|e| g.path.join(e).is_file() && !install::looks_like_setup(e) && !install::looks_like_tool(e, &nr));
     // Newer rules that only find more programs have nothing to say about the one it has.
