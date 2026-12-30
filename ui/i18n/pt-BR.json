@@ -586,6 +586,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "Ele fechou logo depois de iniciar com um Estilo ligado. Alguns jogos não se dão bem com o ReShade: tente sem o Estilo.",
  "It comes off your Home row": "Ele sai da sua fileira do Início",
  "It comes out of your Library and its files stay": "Ele sai da sua biblioteca e os arquivos ficam",
+ "From the plugin {plugin}": "Do plugin {plugin}",
+ "From Plugins": "De plugins",
+ "A plugin added this game, so it can't be matched to a project.": "Um plugin adicionou este jogo, então ele não pode ser associado a um projeto.",
+ "It comes out of your Library.": "Ele sai da sua Biblioteca.",
+ "If you delete its folder, these files of yours go too: {files}": "Se você apagar a pasta dele, estes seus arquivos também são apagados: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "Ele sai da sua Biblioteca. Você pode instalar de novo pelo Catálogo quando quiser.",
  "It couldn't be sent right now. Try again in a bit.": "Não foi possível enviar agora. Tente de novo daqui a pouco.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "Não encontrou {file} na pasta indicada. Escolha a pasta com a sua cópia do jogo e o launcher encontra lá dentro.",
@@ -4406,5 +4411,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "O Vulkan não conseguiu iniciar com o que este jogo precisa. Atualize o driver de vídeo da NVIDIA, AMD ou Intel; em um notebook, verifique se ele usa a placa de vídeo mais rápida.",
  "Your graphics driver can't run it": "Seu driver de vídeo não consegue rodar o jogo",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} não é o arquivo que {plugin} esperava, então nada foi instalado.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "O plugin deu uma soma de verificação que não é um SHA-256, então nada foi baixado."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "O plugin deu uma soma de verificação que não é um SHA-256, então nada foi baixado.",
+ "Paste": "Colar",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Mover para a esquerda",
+ "Move Right": "Mover para a direita",
+ "Nothing to paste.": "Não há nada para colar."
 }

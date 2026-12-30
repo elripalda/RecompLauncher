@@ -73,6 +73,7 @@ mod webkit_pads;
 mod repick;
 pub mod ghinfo;
 pub mod ping;
+pub mod plugin_games;
 pub mod plugins;
 pub mod push;
 pub mod prof;
@@ -489,14 +490,9 @@ pub(crate) fn beside_backups(g: &Installed) -> PathBuf {
     g.path.parent().unwrap_or(Path::new(".")).join(".backups").join(g.path.file_name().unwrap_or_default())
 }
 
-/// Every save place of an installed game: its own, and those of each of its games that keep their
-/// own saves (one recomp with several games in it).
+/// Every save place of an installed game, with those of its games (see cloud::save_ids).
 fn all_save_spots(st: &App, g: &Installed) -> Vec<saves::Spot> {
-    let mut spots = cloud::spots_of(st, &g.id, g);
-    for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
-        spots.extend(cloud::spots_of(st, &games::full(&g.id, &game.id), g));
-    }
-    spots
+    cloud::save_ids(st, g).iter().flat_map(|id| cloud::spots_of(st, id, g)).collect()
 }
 
 // ---------- installing ----------
@@ -1196,6 +1192,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         ours_file: None,
         unpacked: prev.as_ref().map(|p| p.unpacked).unwrap_or(false),
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
+        // A plugin's game is never installed from a release (`local`, refused above).
+        added_by: None,
         input_checks: prev.as_ref().map(|p| p.input_checks.clone()).unwrap_or_default(),
     };
     if prev.as_ref().is_some_and(|p| build_os(p) != os) {
@@ -2005,10 +2003,13 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         return Err(Error::Msg(format!("{} is still open. Close it, then uninstall it.", g.name)));
     }
     // A local build's folder is the developer's: it only leaves the Library. Unless the launcher
-    // unpacked the player's AppImage into it: that folder is the launcher's own.
-    let delete_files = delete_files && (!g.local || g.unpacked);
+    // unpacked the player's AppImage into it, or made it for a plugin's download: that folder is
+    // the launcher's own.
+    let asked = delete_files;
+    let delete_files = asked && (!g.local || g.unpacked || plugin_games::folder_is_ours(st, &g));
     let mut left: Vec<String> = vec![];
-    let mut kept = false;
+    // Asked to go, but it isn't the launcher's to delete (any more): the player is told it's still there.
+    let mut kept = asked && !delete_files && g.path.is_dir();
     let mut kept_copy: Option<PathBuf> = None;
     let mut copy_stuck = false;
     let mut saves_kept = false;
@@ -10420,6 +10421,11 @@ async fn copy_screenshot(path: String) -> Res<()> {
     tokio::task::spawn_blocking(move || media::copy_image(&p)).await.map_err(|e| Error::Msg(e.to_string()))?.map_err(|e| Error::Msg(format!("Couldn't copy it: {e}")))
 }
 
+#[tauri::command]
+async fn clipboard_text() -> Res<String> {
+    tokio::task::spawn_blocking(media::clipboard_text).await.map_err(|e| Error::Msg(e.to_string()))?.map_err(Error::Msg)
+}
+
 #[tauri::command(async)]
 fn show_screenshot(app: AppHandle, path: String) -> Res<()> {
     let p = shot_ok(&path)?;
@@ -12803,9 +12809,8 @@ fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<
         return Err(Error::Msg("Pick folders, not names.".into()));
     }
     let mut l = st.lib.lock().unwrap();
+    let was = l.settings.clone();
     let told = l.settings.tray_told;
-    let discord_was = l.settings.discord;
-    let plugins_auto_was = l.settings.plugins_auto;
     let libs_were = l.settings.all_libraries();
     // The saves and screenshots folders change only through their own buttons (files move with them).
     let save_dir = l.settings.save_dir.clone();
@@ -12814,22 +12819,13 @@ fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<
     let proxy = (l.settings.proxy.clone(), l.settings.proxy_url.clone(), l.settings.proxy_user.clone(), l.settings.proxy_pass.clone());
     // Start with your PC changes only through its own command (the system's list changes with it).
     let start_at_login = l.settings.start_at_login;
-    // Graphics Mode changed: Auto tries the graphics card again at the next start.
-    #[cfg(target_os = "linux")]
-    if l.settings.linux_graphics != settings.linux_graphics {
-        sysenv::forget_gpu_check(&st.dir);
-    }
     l.settings = settings;
     l.settings.tray_told |= told;
     l.settings.save_dir = save_dir;
     l.settings.screenshots_dir = screenshots_dir;
     l.settings.start_at_login = start_at_login;
     (l.settings.proxy, l.settings.proxy_url, l.settings.proxy_user, l.settings.proxy_pass) = proxy;
-    pads::STICK.store(l.settings.pad_stick, Ordering::Relaxed);
-    ech::set_mode(&l.settings.hide_name);
-    saves::use_chosen_device(&l.settings.ui);
-    let discord_now = l.settings.discord;
-    let plugins_auto_now = l.settings.plugins_auto;
+    let now = l.settings.clone();
     st.save_held(&l)?;
     usage::forget_unshared(&st.dir, &l.settings);
     // A library added or taken off the list: the backups of the games in it go where they belong
@@ -12841,21 +12837,40 @@ fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<
         std::thread::spawn(move || saves::gather(&d, &installed));
     }
     drop(l);
-    // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
-    if discord_now != discord_was {
-        discord_idle(&st, discord_now);
-    }
+    settings_take_effect(&st, &was, &now);
     // Update Plugins Automatically turned on: the updates already out go in now, not at the next check.
-    if plugins_auto_now && !plugins_auto_was {
+    if now.plugins_auto && !was.plugins_auto {
         get_plugins::update_now(&app);
     }
     Ok(())
 }
 
+/// What the settings the player changed (from `was` to `now`) do in the launcher that's open.
+/// Every way to change them goes through here, so none waits for the next start.
+fn settings_take_effect(st: &App, was: &Settings, now: &Settings) {
+    pads::STICK.store(now.pad_stick, Ordering::Relaxed);
+    ech::set_mode(&now.hide_name);
+    saves::use_chosen_device(&now.ui);
+    // Graphics Mode changed: Auto tries the graphics card again at the next start.
+    #[cfg(target_os = "linux")]
+    if was.linux_graphics != now.linux_graphics {
+        sysenv::forget_gpu_check(&st.dir);
+    }
+    // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
+    if was.discord != now.discord {
+        discord_idle(st, now.discord);
+    }
+}
+
+/// Start with your PC is in two places, the system's startup list and the settings: whoever changes
+/// it takes a turn for both.
+static STARTUP_TURN: Mutex<()> = Mutex::new(());
+
 /// Settings → Start with your PC. The system's own startup list changes first, and the switch
 /// keeps what the system took: a Flatpak's desktop or a Mac can ask the player, who can say no.
 #[tauri::command(async)]
 fn set_start_at_login(st: State<'_, App>, on: bool) -> Res<bool> {
+    let _turn = STARTUP_TURN.lock().unwrap();
     let now = autostart::set(on, &st.dir).map_err(Error::Msg)?;
     let mut l = st.lib.lock().unwrap();
     l.settings.start_at_login = now;
@@ -13073,40 +13088,67 @@ async fn wine_tools(app: AppHandle, st: State<'_, App>, what: String, path: Opti
 /// saves, the library folders and pinned games all stay.
 #[tauri::command(async)]
 fn reset_settings(st: State<'_, App>, what: String) -> Res<Settings> {
-    let mut l = st.lib.lock().unwrap();
-    let old = l.settings.clone();
     match what.as_str() {
-        "settings" => {
-            let ui = &old.ui;
-            let mut keep = serde_json::Map::new();
-            for k in ["pins", "lang"] {
-                if let Some(v) = ui.get(k) {
-                    keep.insert(k.into(), v.clone());
-                }
-            }
-            l.settings = Settings {
-                library_dir: old.library_dir.clone(),
-                library_dirs: old.library_dirs.clone(),
-                rom_dirs: old.rom_dirs.clone(),
-                asked_location: old.asked_location,
-                setup_done: old.setup_done,
-                tray_told: old.tray_told,
-                menu_tips: old.menu_tips,
-                share_usage: old.share_usage,
-                share_stats: old.share_stats,
-                data_asked: old.data_asked,
-                save_dir: old.save_dir.clone(),
-                screenshots_dir: old.screenshots_dir.clone(),
-                ui: Value::Object(keep),
-                ..Settings::default()
-            };
+        "settings" => settings_to_start(&st),
+        "setup" => {
+            let mut l = st.lib.lock().unwrap();
+            l.settings.setup_done = false;
+            st.save_held(&l)?;
+            Ok(l.settings.clone())
         }
-        "setup" => l.settings.setup_done = false,
-        _ => return Err(Error::Msg("Nothing to reset.".into())),
+        _ => Err(Error::Msg("Nothing to reset.".into())),
     }
-    ech::set_mode(&l.settings.hide_name);
-    st.save_held(&l)?;
-    Ok(l.settings.clone())
+}
+
+/// What Reset Settings keeps of `ui`. The rule: what belongs to one of the player's games stays, as
+/// its own settings in the library record do; what is a setting of the launcher goes back. The one
+/// exception is the language, so the page stays readable.
+const KEPT_BY_RESET: [&str; 30] = [
+    "saved", "found_saved", "found_skip", "found_drop", "found_fix", "lib_synced", "lib_queue", "pins", "tv_pins", "favs", "hidden",
+    "follow", "names", "abouts", "switch_completely", "pack_from", "beta_tags", "built_after", "stable_only", "hold_updates",
+    "skip_ver", "auto_update_skip", "mods_auto_skip", "rebuild_after_update_skip", "better_off", "quiet_exits", "easy_skip",
+    "save_share_titles", "ran", "lang",
+];
+
+fn settings_to_start(st: &App) -> Res<Settings> {
+    let _turn = STARTUP_TURN.lock().unwrap();
+    // The system's own startup list changes first, as in set_start_at_login. One it won't change
+    // keeps the switch on.
+    let started = st.lib.lock().unwrap().settings.start_at_login;
+    let start_at_login = started && autostart::set(false, &st.dir).unwrap_or(true);
+    let mut l = st.lib.lock().unwrap();
+    let was = l.settings.clone();
+    let ui = KEPT_BY_RESET.iter().filter_map(|k| Some((k.to_string(), was.ui.get(k)?.clone())));
+    l.settings = Settings {
+        library_dir: was.library_dir.clone(),
+        library_dirs: was.library_dirs.clone(),
+        rom_dirs: was.rom_dirs.clone(),
+        asked_location: was.asked_location,
+        setup_done: was.setup_done,
+        tray_told: was.tray_told,
+        menu_tips: was.menu_tips,
+        share_usage: was.share_usage,
+        share_stats: was.share_stats,
+        data_asked: was.data_asked,
+        save_dir: was.save_dir.clone(),
+        screenshots_dir: was.screenshots_dir.clone(),
+        start_at_login,
+        ui: Value::Object(ui.collect()),
+        ..Settings::default()
+    };
+    if let Err(e) = st.save_held(&l) {
+        l.settings = was;
+        drop(l);
+        if started && !start_at_login {
+            let _ = autostart::set(true, &st.dir);
+        }
+        return Err(e.into());
+    }
+    let now = l.settings.clone();
+    drop(l);
+    net::set_proxy(&now.proxy, &now.proxy_url, &now.proxy_user, &now.proxy_pass).map_err(Error::Msg)?;
+    settings_take_effect(st, &was, &now);
+    Ok(now)
 }
 
 /// Asks WebView2 to give memory back while a window is out of sight, and to take it again when
@@ -14757,6 +14799,7 @@ pub fn run() {
             plugins::plugin_store_set,
             plugins::plugin_library,
             plugins::plugin_add_folder,
+            plugin_games::plugin_game_folder,
             plugins::plugin_install_zip,
             plugins::plugin_game_files,
             locate_game,
@@ -14766,7 +14809,7 @@ pub fn run() {
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, uninstall_keeps_saves, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_made, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
-            copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
+            copy_screenshot, clipboard_text, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
@@ -19268,6 +19311,55 @@ mod tests {
         assert_eq!(n[0].1, "Athelas is out.");
     }
 
+    /// An App in a test folder whose settings are these. Reset Settings changes the proxy, which is one
+    /// for the whole program, so these tests take turns with the others that do.
+    fn app_with_settings(name: &str, settings: Settings) -> (std::sync::MutexGuard<'static, ()>, App) {
+        let turn = net::proxy_tests::SETTING.lock().unwrap_or_else(|p| p.into_inner());
+        let d = std::env::temp_dir().join(format!("rl-reset-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        (turn, app_in(&d, Library { settings, ..Default::default() }))
+    }
+
+    #[test]
+    fn reset_settings_keeps_the_players_games() {
+        let games = json!({"saved": {"zelda": 1}, "favs": ["mario"], "names": {"mario": "Mine"}, "hidden": ["sonic"], "lang": "el"});
+        let mut ui = games.clone();
+        ui["theme"] = json!("light");
+        let (_turn, app) = app_with_settings("games", Settings { ui, ..Default::default() });
+        assert_eq!(settings_to_start(&app).unwrap().ui, games);
+        std::fs::remove_dir_all(&app.dir).unwrap();
+    }
+
+    #[test]
+    fn reset_settings_keeps_what_the_player_said_about_one_game() {
+        let own = json!({"abouts": {"zelda": "The one I play with my brother."}, "hold_updates": ["zelda"]});
+        let (_turn, app) = app_with_settings("own", Settings { ui: own.clone(), ..Default::default() });
+        assert_eq!(settings_to_start(&app).unwrap().ui, own);
+        std::fs::remove_dir_all(&app.dir).unwrap();
+    }
+
+    #[test]
+    fn reset_settings_that_cant_be_saved_changes_nothing() {
+        let (_turn, app) = app_with_settings("unsaved", Settings { pad_stick: false, ..Default::default() });
+        std::fs::remove_dir_all(&app.dir).unwrap();
+        std::fs::write(&app.dir, "a file where its folder was").unwrap();
+        assert!(settings_to_start(&app).is_err());
+        assert!(!app.lib.lock().unwrap().settings.pad_stick);
+        std::fs::remove_file(&app.dir).unwrap();
+    }
+
+    #[test]
+    fn reset_settings_works_without_a_restart() {
+        let (_turn, app) = app_with_settings("now", Settings { pad_stick: false, proxy: "off".into(), ..Default::default() });
+        pads::STICK.store(false, Ordering::Relaxed);
+        net::set_proxy("off", "", "", "").unwrap();
+        settings_to_start(&app).unwrap();
+        assert!(pads::STICK.load(Ordering::Relaxed));
+        assert!(!net::proxy_is_off());
+        std::fs::remove_dir_all(&app.dir).unwrap();
+    }
+
     #[test]
     fn betas_come_before_their_release() {
         assert!(version_key("0.5.0-beta.2") > version_key("0.5.0-beta.1"));
@@ -19283,6 +19375,13 @@ mod tests {
         assert!(version_key("0.9.0-beta.1") < version_key("0.75.0-beta.23"));
         assert!(version_key("0.90.0-beta.3.1") > version_key("0.90.0-beta.3"));
         assert!(version_key("0.90.0-beta.4") > version_key("0.90.0-beta.3.1"));
+    }
+
+    #[test]
+    fn versions_go_from_a_beta_and_its_hotfix_to_the_next_release() {
+        let in_order = ["0.95.0-beta.3", "0.95.0-beta.3.1", "0.95.0-beta.4", "0.95.0-rc.1", "0.95.0", "0.95.1"];
+        assert!(in_order.windows(2).all(|two| version_key(two[0]) < version_key(two[1])));
+        assert_eq!(version_key("v1.2"), version_key("1.2.0"));
     }
 
     #[test]

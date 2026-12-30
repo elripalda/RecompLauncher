@@ -1194,6 +1194,11 @@
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "Затвори се скоро след стартиране с включен шейдър. Някои игри не работят добре с ReShade. Опитай без шейдъра.",
  "It comes off your Home row": "Премахва се от реда ти на „Начало“",
  "It comes out of your Library and its files stay": "Премахва се от библиотеката ти, а файловете ѝ остават",
+ "From the plugin {plugin}": "От приставката {plugin}",
+ "From Plugins": "От приставки",
+ "A plugin added this game, so it can't be matched to a project.": "Приставка добави тази игра, затова тя не може да бъде свързана с проект.",
+ "It comes out of your Library.": "Премахва се от библиотеката ти.",
+ "If you delete its folder, these files of yours go too: {files}": "Ако изтриеш папката ѝ, се изтриват и тези твои файлове: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "Премахва се от библиотеката ти. Можеш да я инсталираш отново от каталога по всяко време.",
  "It couldn't be added from that folder.": "Не можа да се добави от тази папка.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "Не откри {file} в указаната папка. Избери папката с копието на играта и стартерът ще го намери вътре.",
@@ -4192,5 +4197,11 @@
  "Its setup step stopped answering: it printed nothing for an hour.": "Стъпката за настройка спря да отговаря: от един час не е извела нищо.",
  "Screenshots come to Linux in a later build.": "Екранните снимки ще дойдат за Linux в следваща версия.",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} не е файлът, който {plugin} очакваше, затова нищо не беше инсталирано.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Приставката даде контролна сума, която не е SHA-256, затова нищо не беше изтеглено."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Приставката даде контролна сума, която не е SHA-256, затова нищо не беше изтеглено.",
+ "Paste": "Поставяне",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Наляво",
+ "Move Right": "Надясно",
+ "Nothing to paste.": "Няма нищо за поставяне."
 }

@@ -4351,5 +4351,11 @@
  "The report couldn't be sent right now.": "No se pudo enviar el informe en este momento.",
  "The website didn't take the request. Try again later.": "El sitio web no aceptó la solicitud. Vuelve a intentarlo más tarde.",
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan no pudo iniciarse con lo que necesita este juego. Actualiza el controlador gráfico de NVIDIA, AMD o Intel; en una laptop, comprueba que use su tarjeta gráfica más rápida.",
- "Your graphics driver can't run it": "Tu controlador gráfico no puede ejecutarlo"
+ "Your graphics driver can't run it": "Tu controlador gráfico no puede ejecutarlo",
+ "Paste": "Pegar",
+ "Shift": "Mayús",
+ "Caps": "Bloq Mayús",
+ "Move Left": "Mover a la izquierda",
+ "Move Right": "Mover a la derecha",
+ "Nothing to paste.": "No hay nada para pegar."
 }

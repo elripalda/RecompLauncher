@@ -589,6 +589,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "スタイルをオンにした状態で、起動後すぐに終了しました。ReShade と相性の悪いゲームもあります。スタイルなしで試してください。",
  "It comes off your Home row": "ホームの列から外れます",
  "It comes out of your Library and its files stay": "ライブラリから外れ、ファイルは残ります",
+ "From the plugin {plugin}": "プラグイン「{plugin}」から",
+ "From Plugins": "プラグインから",
+ "A plugin added this game, so it can't be matched to a project.": "このゲームはプラグインが追加したため、プロジェクトに関連付けることはできません。",
+ "It comes out of your Library.": "ライブラリから外れます。",
+ "If you delete its folder, these files of yours go too: {files}": "フォルダーを削除すると、あなたの次のファイルも削除されます: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "ライブラリから外れます。「カタログ」からいつでも再インストールできます。",
  "It couldn't be sent right now. Try again in a bit.": "今は送信できませんでした。少ししてからもう一度お試しください。",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "指定されたフォルダーに {file} が見つかりませんでした。ゲームのコピーがあるフォルダーを選ぶと、ランチャーが中から探します。",
@@ -4449,5 +4454,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "このゲームに必要な機能で Vulkan を開始できませんでした。NVIDIA、AMD、Intel のグラフィックドライバーを更新してください。ノート PC では、速いほうのグラフィックカードが使われているか確認してください。",
  "Your graphics driver can't run it": "グラフィックドライバーが対応していません",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} は {plugin} が想定していたファイルではないため、何もインストールされませんでした。",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "プラグインが指定したチェックサムが SHA-256 ではないため、何もダウンロードされませんでした。"
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "プラグインが指定したチェックサムが SHA-256 ではないため、何もダウンロードされませんでした。",
+ "Paste": "貼り付け",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "左へ移動",
+ "Move Right": "右へ移動",
+ "Nothing to paste.": "貼り付けるものがありません。"
 }

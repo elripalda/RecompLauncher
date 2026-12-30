@@ -589,6 +589,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "أُغلقت بعد وقت قصير من بدء التشغيل والمظهر مفعَّل. بعض الألعاب لا تتوافق مع ReShade: جرّبها بدون المظهر.",
  "It comes off your Home row": "تُزال من صف الرئيسية",
  "It comes out of your Library and its files stay": "تُزال من مكتبتك وتبقى ملفاتها",
+ "From the plugin {plugin}": "من إضافة {plugin}",
+ "From Plugins": "من الإضافات",
+ "A plugin added this game, so it can't be matched to a project.": "أضافت إضافةٌ هذه اللعبة، لذلك لا يمكن ربطها بمشروع.",
+ "It comes out of your Library.": "ستزال من مكتبتك.",
+ "If you delete its folder, these files of yours go too: {files}": "إذا حذفت مجلدها، فستُحذف ملفاتك هذه أيضًا: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "ستزال من مكتبتك. يمكنك تثبيتها مجددًا من «الكتالوج» في أي وقت.",
  "It couldn't be sent right now. Try again in a bit.": "تعذّر الإرسال الآن. حاول مرة أخرى بعد قليل.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "لم يعثر على {file} في المجلد المحدد. اختر مجلد نسختك من اللعبة وسيجده المشغّل داخله.",
@@ -4449,5 +4454,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "تعذّر بدء Vulkan بما تحتاج إليه هذه اللعبة. حدّث برنامج تشغيل الرسومات من NVIDIA أو AMD أو Intel؛ وعلى الحاسوب المحمول، تأكد من أنه يستخدم بطاقة الرسومات الأسرع.",
  "Your graphics driver can't run it": "برنامج تشغيل الرسومات لديك لا يمكنه تشغيلها",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} ليس الملف الذي توقعته {plugin}، لذلك لم يُثبَّت أي شيء.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "أعطت الإضافة مجموعًا اختباريًا ليس SHA-256، لذلك لم يُنزَّل أي شيء."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "أعطت الإضافة مجموعًا اختباريًا ليس SHA-256، لذلك لم يُنزَّل أي شيء.",
+ "Paste": "لصق",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "تحريك إلى اليسار",
+ "Move Right": "تحريك إلى اليمين",
+ "Nothing to paste.": "لا يوجد شيء للصقه."
 }

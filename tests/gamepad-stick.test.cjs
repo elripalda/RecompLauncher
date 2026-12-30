@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const start = tv.indexOf('  const STD = ');
@@ -31,6 +32,7 @@ async function controller(settings = {}, windowOff = false, { os = 'linux', plug
     performance: { now: () => time }, setTimeout: fn => timers.push(fn),
     pad: button => presses.push(button),
   });
+  withKeyboard(context);
   vm.runInContext(tv.slice(start, end), context);
   for (let i = 0; i < 5; i++) await new Promise(setImmediate);
   return {

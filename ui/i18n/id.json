@@ -589,6 +589,11 @@
  "It closed soon after starting with a Look on. Some games don't get along with ReShade: try it without the Look.": "Ia tertutup tak lama setelah mulai dengan Tampilan aktif. Beberapa game tidak cocok dengan ReShade: coba tanpa Tampilan.",
  "It comes off your Home row": "Ia keluar dari baris Beranda-mu",
  "It comes out of your Library and its files stay": "Ia keluar dari Pustaka-mu dan file-nya tetap ada",
+ "From the plugin {plugin}": "Dari plugin {plugin}",
+ "From Plugins": "Dari Plugin",
+ "A plugin added this game, so it can't be matched to a project.": "Game ini ditambahkan oleh plugin, jadi tidak bisa dicocokkan dengan proyek.",
+ "It comes out of your Library.": "Game akan dikeluarkan dari Pustaka.",
+ "If you delete its folder, these files of yours go too: {files}": "Kalau kamu menghapus foldernya, file milikmu ini ikut terhapus: {files}",
  "It comes out of your Library. You can install it again from the Catalog any time.": "Game akan dikeluarkan dari Pustaka. Kamu bisa memasangnya lagi dari Katalog kapan saja.",
  "It couldn't be sent right now. Try again in a bit.": "Belum bisa dikirim sekarang. Coba lagi sebentar lagi.",
  "It couldn't find {file} in the folder it was given. Pick the folder with your copy of the game and the launcher finds it inside.": "{file} tidak ditemukan di folder yang diberikan. Pilih folder salinan game-mu dan launcher akan mencarinya di dalam.",
@@ -4449,5 +4454,11 @@
  "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.": "Vulkan tidak bisa berjalan dengan bagian yang dibutuhkan game ini. Perbarui driver grafis NVIDIA, AMD, atau Intel; di laptop, pastikan memakai kartu grafis yang lebih cepat.",
  "Your graphics driver can't run it": "Driver grafismu tidak bisa menjalankannya",
  "{file} isn't the file {plugin} expected, so nothing was installed.": "{file} bukan file yang diharapkan {plugin}, jadi tidak ada yang dipasang.",
- "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Plugin memberikan checksum yang bukan SHA-256, jadi tidak ada yang diunduh."
+ "The plugin gave a checksum that isn't a SHA-256, so nothing was downloaded.": "Plugin memberikan checksum yang bukan SHA-256, jadi tidak ada yang diunduh.",
+ "Paste": "Tempel",
+ "Shift": "Shift",
+ "Caps": "Caps",
+ "Move Left": "Ke kiri",
+ "Move Right": "Ke kanan",
+ "Nothing to paste.": "Tidak ada yang bisa ditempel."
 }
