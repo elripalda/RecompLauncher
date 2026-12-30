@@ -2,7 +2,8 @@
   "version": 1,
   "_comment": [
     "What the sandboxed RecompLauncher may see. Start from sandbox/sandbox.json.example:",
-    "  sandbox/rl-sandbox --init-config    copies it to ~/.config/recomplauncher/sandbox.json",
+    "  sandbox/rl-sandbox --init-config    copies it and prints where, usually",
+    "                                      ~/.config/recomplauncher/sandbox.json",
     "Then edit the lists in that copy and run: sandbox/rl-sandbox",
     "",
     "input/hidraw: controllers. /dev/input is the event device; /dev/hidraw is how SDL reads an",

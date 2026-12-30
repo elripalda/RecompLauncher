@@ -86,13 +86,15 @@ build that cannot surprise you.
 
 ```sh
 sandbox/rl-sandbox --init-config                  # start with a copy of sandbox.json.example
-$EDITOR ~/.config/recomplauncher/sandbox.json     # list the folders it may touch
+$EDITOR ~/.config/recomplauncher/sandbox.json     # the file it wrote: list the folders it may touch
 sandbox/rl-sandbox --list                         # check what it will expose
 sandbox/rl-sandbox                                # run the launcher
 ```
 
-* `--init-config` copies `sandbox.json.example` to `~/.config/recomplauncher/sandbox.json` and never
-  overwrites a config that is already there. Copying the example by hand gives you the same file.
+* `--init-config` copies `sandbox.json.example` and prints where, usually to
+  `~/.config/recomplauncher/sandbox.json`. With `RL_SANDBOX_CONFIG` or `XDG_CONFIG_HOME` set it is
+  somewhere else, so edit the file it prints. It never overwrites a config that is already there.
+  Copying the example by hand gives you the same file.
 * A key your config leaves out gets the runner's own default. For `read_write` that is only
   `~/Games/Recomp Library`, not the shortcut folders the example lists as well.
 * `read_write` — folders the launcher may change (where games go).
