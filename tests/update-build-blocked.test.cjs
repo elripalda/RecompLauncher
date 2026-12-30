@@ -1,84 +1,19 @@
-// The update window (Finish the Update) when its build fails: opened, built and pressed through its
-// own click handler, with app.js's and setup-steps.js's real code behind it. It says why in the
-// player's language, as Easy Setup does, and a file the setup step refused can be chosen again.
+// The update window when the build it shows fails: pressed through its own click handler, with
+// app.js's and setup-steps.js's real code behind it. It says why in the player's language, as Easy
+// Setup does, and a file the setup step refused can be chosen again.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { stepsContext, read } = require('./steps-context.cjs');
-const vm = require('node:vm');
-
-const app = read('app.js').replace(/\r\n/g, '\n');
-const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
-const line = (name) => app.match(new RegExp(`^(?:const|let) ${name} = .*$`, 'm'))[0];
-// Smart App Control's texts and what puts them together, whole.
-const UNSIGNED = app.slice(app.indexOf('// Smart App Control stopped a program'), app.indexOf('// The program the player starts the game through'));
-const APP = [
-  ...['SU', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed'].map(line), UNSIGNED,
-  ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
-    'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'closeSetup', 'setupRunOf'].map(fn),
-].join('\n');
+const { updated } = require('./update-page.cjs');
 
 const STOPPED = 'Its setup step stopped with code 3.';
 const REFUSED = `WRONG_INPUT|update|This is update 1.0, and it needs 1.2.\n${STOPPED}\nReading the update`;
 const update = (x) => Object.assign({ id: 'update', label: 'The 1.2 update', role: 'update', file: true, active: true, path: '/old.nsp', extensions: ['nsp'] }, x);
 
-// The window, open on a game whose update needs a new build. words: the player's language.
+// Play on the updated game, whose setup step then fails.
 async function open({ inputs = [], words = {} } = {}) {
-  const setup = { kind: 'iso', needs: 'Your game', copy: '/game.iso', inputs, prepare_options: [] };
-  const w = { calls: [], html: '', clicks: null };
-  // As i18n.js: a text it has, or its first line with what a program printed kept under it.
-  const t = (s) => {
-    const [head, ...printed] = String(s).split('\n');
-    return [words[head] || head, ...printed].join('\n');
-  };
-  const classes = new Set();
-  const classList = {
-    add: (n) => classes.add(n),
-    remove: (...names) => names.forEach((n) => classes.delete(n)),
-    replace: (a, b) => { if (classes.delete(a)) classes.add(b); },
-  };
-  const box = { dataset: {}, classList, get innerHTML() { return w.html; }, set innerHTML(h) { w.html = h; } };
-  const scrim = { contains: () => false, remove() {}, append() {}, addEventListener: (type, f) => { if (type === 'click') w.clicks = f; } };
-  let clock = 0;
-  const invoke = async (cmd, args) => {
-    w.calls.push([cmd, args]);
-    if (cmd === 'game_setup') return JSON.parse(JSON.stringify(setup));
-    if (cmd === 'setup_input_set') setup.inputs.find((r) => r.id === args.input).path = args.path;
-    return null;
-  };
-  const c = stepsContext({}, {
-    t, N_: (s) => s, tf: (s, v) => t(s).replace(/\{(\w+)\}/g, (m, k) => v[k]), invoke,
-    // Each look at the clock is a second later, so no step waits to be seen.
-    Date: { now: () => (clock += 1000) }, setTimeout, clearTimeout,
-    $: (sel) => (sel === '.modal' ? box : null), $$: () => [],
-    document: { body: { classList: { contains: () => false }, append() {} }, createElement: () => scrim },
-    byId: () => null, parentId: (id) => id, verText: (v) => v, OS_NAME: { linux: 'Linux' },
-    MediaArt: require('../ui/media-art.js'), MINMARK: '', setupWaits: () => false, stepEvent: (was, ev) => ev, buildsAfterUpdate: () => false,
-    suDrive: { stop() {} }, suTickStop() {}, refreshState: async () => {}, fail: (e) => { throw e; },
-    pickFile: async () => '/new.nsp',
-    toast: (s) => w.calls.push(['toast', s]), playGame: (id) => w.calls.push(['play', id]),
-    navigator: { clipboard: { writeText: async (s) => { w.calls.push(['clip', s]); } } },
-  });
-  Object.assign(c.S, { os: 'linux', version: '1.0', library: { g: { name: 'Game', tag: 'v2', prev_tag: 'v1' } } });
-  vm.runInContext(`${APP}\n${read('update-build.js')}\nthis.SU = SU;`, c);
-  await c.updateBuildModal('g');
-
-  const settle = () => new Promise((done) => setTimeout(done, 5));
-  w.small = () => classes.has('upd') && !classes.has('su');
-  w.names = () => w.calls.map(([name]) => name);
-  w.last = (name) => (w.calls.filter(([n]) => n === name).pop() || [])[1];
-  w.stage = () => c.SU.stage;
-  w.isOpen = () => !!c.SU.el;
-  w.press = async (kind, act, input) => {
-    const button = w.html.match(new RegExp(`<button[^>]*data-${kind}="${act}"[^>]*>`));
-    assert.ok(button, `no ${act} button`);
-    assert.doesNotMatch(button[0], / disabled/);
-    const pressed = { dataset: { [kind]: act, input } };
-    w.clicks({ target: { closest: (sel) => (sel === `[data-${kind}]` ? pressed : null) } });
-    await settle();
-  };
-  w.event = async (ev) => { c.SU.q.push(ev); c.suPump(); await settle(); };
-  w.build = () => w.press('up', 'build');
-  w.fails = async (text) => { await w.build(); await w.event({ step: 'error', text }); };
+  const w = updated({ setup: { inputs }, words });
+  await w.play();
+  w.fails = (text) => w.event({ step: 'error', text });
   return w;
 }
 
@@ -136,13 +71,14 @@ test('Open Full Log opens the game\'s setup log', async () => {
   assert.equal(w.last('open_setup_log').id, 'g');
 });
 
-test('Try Again goes back to Build Now, and a build that works then starts the game', async () => {
+test('Try Again builds again, and a build that works then starts the game', async () => {
   const w = await open();
   await w.fails(STOPPED);
   await w.press('up', 'again');
-  await w.build();
-  await w.event({ step: 'done' });
-  assert.equal(w.last('play'), 'g');
+  assert.equal(w.builds(), 2);
+  assert.equal(w.small(), true);
+  await w.ends();
+  assert.equal(w.last('play').id, 'g');
   assert.equal(w.isOpen(), false);
 });
 
@@ -163,8 +99,8 @@ test('another file chosen for it builds in the small window, and the game starts
   await w.press('ss', 'run');
   assert.equal(w.stage(), 'run');
   assert.equal(w.small(), true);
-  await w.event({ step: 'done' });
-  assert.equal(w.last('play'), 'g');
+  await w.ends();
+  assert.equal(w.last('play').id, 'g');
 });
 
 test('a refused file with no row: its name and the reason, without the code', async () => {

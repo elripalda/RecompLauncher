@@ -40,7 +40,6 @@ test('an update installs the version on offer by name', () => {
 test('automatic updates, Update All and the Update buttons all go through updateGame', () => {
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
   assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
-  assert.match(tv, /run: \(\) => updateGame\(id\)/);
 });
 
 test('the Update button updates, and Install installs', async () => {

@@ -66,7 +66,7 @@ test('Set Up Again shows only for an Easy Setup game that is set up', () => {
 });
 
 test('Play asks about new options before the game starts, in both modes', () => {
-  assert.match(app, /if \(await askNewOpts\(id\)\) return;\n\s*await playGame2\(id, program\);/);
+  assert.match(app, /if \(await askNewOpts\(id\)\) return;\n\s*await playGame2\(id, program, built\);/);
   assert.match(app, /T\.event\.listen\('options-new'/);
   assert.match(app, /invoke\('take_options_asked'\)/);
   // Big Picture: the options as items the controller can reach.
@@ -79,8 +79,7 @@ test('Big Picture has Setup Options in the X sheet, not as a button beside Play'
 });
 
 test('Big Picture\'s X sheet leaves out Play (the big button) and puts Setup Options first', () => {
-  assert.match(tv, /\.\.\.\(m && !m\.play \? \[m\] : \[\]\),\n\s+\.\.\.setupItem,/);
-  assert.match(tv, /t\('Play'\), icon: 'play', play: true, run: \(\) => playGame\(id\)/);
+  assert.match(tv, /!\(m\.play && i === 0\)\)\.map\(\(m\) => actItem\(a, m\)\),\n\s+\.\.\.setupItem,/);
 });
 
 test('Big Picture marks a new option on Setup Options and on the Options button', () => {

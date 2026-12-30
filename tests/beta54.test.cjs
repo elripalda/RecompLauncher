@@ -73,10 +73,10 @@ test('Free Up Space: on the Your Copy card when the game plays without the copy,
 });
 
 // The question Free Up Space asks, for a game whose setup step does or doesn't keep what it needs.
-async function freeUpSpaceAsks(kept) {
+async function freeUpSpaceAsks(kept, more) {
   let said = '';
   const make = new Function('S', 'ask', 't', 'tf', 'esc', `const binName = () => 'Trash'; ${fn(app, 'freeUpSpace')}; return freeUpSpace;`);
-  const S = { setup: { g: { kept, spare: { path: '/home/me/Game.iso' } } } };
+  const S = { setup: { g: { kept, spare: { path: '/home/me/Game.iso', more } } } };
   const ask = async (_title, html) => { said = html; return null; };
   await make(S, ask, (x) => x, (x, o) => x.replace(/\{(\w+)\}/g, (_, k) => o[k]), (x) => x)('g');
   return said;
@@ -86,6 +86,19 @@ test('Free Up Space says updates build from what the game kept when its setup st
   const html = await freeUpSpaceAsks(true);
   assert.match(html, /Updates build it again from what the game kept\. Setting it up again from the start asks for your copy again\./);
   assert.doesNotMatch(html, /or an update that builds it again/);
+});
+
+test('Free Up Space names every file that goes, one per line', async () => {
+  const html = await freeUpSpaceAsks(true, ['/home/me/Update.pkg', '/home/me/DLC']);
+  const named = [...html.matchAll(/<li[^>]*>([^<]*)<\/li>/g)].map((m) => m[1]);
+  assert.deepEqual(named, ['/home/me/Game.iso', '/home/me/Update.pkg', '/home/me/DLC']);
+  assert.match(html, /These files go to the Trash\. You can put them back from there\./);
+});
+
+test('Free Up Space names a copy that goes alone in its sentence', async () => {
+  const html = await freeUpSpaceAsks(true);
+  assert.match(html, /\/home\/me\/Game\.iso goes to the Trash\. You can put it back from there\./);
+  assert.doesNotMatch(html, /<li/);
 });
 
 test('Free Up Space says an update asks for the copy again when nothing was kept', async () => {
