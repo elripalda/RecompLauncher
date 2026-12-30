@@ -218,6 +218,20 @@ fn a_wrong_info_report_names_the_program_not_the_added_game() {
     assert!(message.contains("Game: Emu ("), "{message}");
 }
 
+#[tokio::test]
+async fn a_problem_report_about_an_added_game_doesnt_name_the_players_file() {
+    let (st, d, pick) = with_one("problem");
+    std::fs::create_dir_all(st.dir.join("cache/runs")).unwrap();
+    std::fs::write(st.dir.join("cache/runs/emu.txt"), format!("Booting {}", d.join("one.iso").display())).unwrap();
+    let id = games::full("emu", &pick.game.id);
+    let form = problem_form(&st, "bug", "Playing a game", None, "It stops at the title screen.", None, false, Some(id)).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    let sent = form.iter().map(|(_, v)| v.as_str()).collect::<Vec<_>>().join("\n");
+    assert!(sent.contains("Game: Emu ("), "{sent}");
+    assert!(sent.contains("Booting (the player's file)"), "{sent}");
+    assert!(!sent.contains("one.iso"), "{sent}");
+}
+
 #[test]
 fn a_folder_gives_the_files_the_program_opens_by_name() {
     let (st, d) = launcher("look");

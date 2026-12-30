@@ -87,6 +87,13 @@ impl Input {
         self.shared.is_empty() && self.role != "runtime"
     }
 
+    /// The game itself, as the player picked it: its copy, a disc, its update or its DLC. A key, or
+    /// a file only the setup step reads (role other: a program, firmware), is the player's own and
+    /// used for more than this game, so Free Up Space never offers it.
+    pub fn is_game_copy(&self) -> bool {
+        self.picked() && matches!(self.role.as_str(), "game" | "disc" | "update" | "dlc")
+    }
+
     fn takes(&self, kind: &str) -> bool {
         self.formats.iter().any(|f| f.kind == kind)
     }
