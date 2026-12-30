@@ -1135,7 +1135,8 @@ beside them. The launcher never moves, copies or deletes the player's files.
   A player who skips Easy Setup gets them too, but not `start.args` or `config`: `args` alone should be
   enough to start the game.
 - `saves`: where each game keeps its own saves, as [`saves`](#saves) but with `{game_id}` in the path.
-  A slash at the end means the same there. Without it the games share your program's `saves`.
+  A slash at the end means the same there. Without `saves` here, the games share your program's
+  `saves`.
 
 `{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
 it, else one made from the file's name. It's the same on every PC and when the player adds the game
