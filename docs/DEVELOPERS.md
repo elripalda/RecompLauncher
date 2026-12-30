@@ -1068,6 +1068,8 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
+- `achievements`: this game's own [achievement list](#achievements-your-list-in-the-file). It needs
+  `args`: without them the launcher can't tell which game is played, and nothing unlocks.
 - `console`: this game's console: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
   recomplauncher.com uses. Shown on its tile and page. In a release with several games, give each
   game its own: a pack has no console itself, so the launcher works it out from its games ("Xbox
@@ -2070,9 +2072,82 @@ Stuck? Open an issue and we'll help.
 
 ## Achievements
 
-Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. It's separate from `recomplauncher.json`: a small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code.
+Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. A small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code. The list of achievements can ship in your `recomplauncher.json`.
 
 Everything you need is in the [Recomp Achievements repository](https://github.com/elripalda/RecompAchievements). Xbox 360 recomps on a recent ReXGlue build may already work without any change.
+
+### `achievements`: your list in the file
+
+You add an achievement to your code and to your file, and both reach players with the same release:
+
+```c
+rl_ach_event("beat_final_boss");
+```
+
+```json
+"achievements": [
+  { "id": 1, "title": "Off We Go", "description": "Finish the tutorial", "type": "progression", "event": "tutorial_done", "icon": "flag" },
+  { "id": 2, "title": "Credits Roll", "description": "Beat the game", "points": 50, "type": "win", "event": "beat_final_boss", "icon": "crown" },
+  { "id": 3, "title": "Untouchable", "description": "Beat the game without taking a hit", "points": 50, "bonus": true, "event": "no_hit_run" }
+]
+```
+
+| Field | Needed | What it is |
+| --- | --- | --- |
+| `id` | Yes | The achievement's number: a whole number from 1, used once in the list |
+| `title` | Yes | Its name, in English, up to 80 letters |
+| `description` | Yes | What the player has to do, in English, up to 240 letters |
+| `event` | This or `trigger` | The name your game fires: letters, digits and `_ . : -`, up to 80 |
+| `trigger` | This or `event` | A rule on the console's memory, written as an rcheevos condition, up to 4000 letters. Not for Xbox 360 and Dreamcast games |
+| `points` | No | What it's worth: 5, 10, 25 or 50. Left out: 5 |
+| `type` | No | `progression` (a step of the story), `win` (finishes the game) or `missable` |
+| `bonus` | No | `true`: not needed for Mastered. A `win` can't be a bonus |
+| `icon` | No | A built-in icon, with a colour if you like: `trophy`, `trophy:blue`. The names are in the [list format](https://github.com/elripalda/RecompAchievements/blob/main/docs/SPEC.md) |
+
+A list has 1 to 300 achievements. Leaderboards aren't part of the file; they stay on the website.
+
+**A number never changes.** Players' unlocks are stored by `id`, not by title. Give number 3 to another achievement and everyone who had the old one now has the new one, without earning it. So keep every number as it is, give a new achievement a number you never used, and don't use a removed one's number again. Titles, descriptions, icons and points can change.
+
+**Nobody checks the list before it goes live.** It's live with its release, like everything else in the file, so check the numbers yourself before you publish.
+
+**Your game already has a list on our website?** Start from that one: **Copy as a section** there gives you the whole list for your file, with the numbers players' unlocks are stored under. Don't number it again by hand.
+
+**Where the list goes:**
+
+| Your release | Where |
+| --- | --- |
+| One game | At the top of the file |
+| A pack ([`games`](#games-several-games-or-one-game-for-several-consoles)) | In each game's own entry. One at the top counts for nothing |
+| One game in editions | In each edition's own entry. Editions share nothing, so an edition without a list has no achievements |
+
+Each list has its own numbers, so two games of a pack can both have a number 1.
+
+**Xbox 360 games.** The game's own achievements work without a list. You can add achievements of your own beside them: number them from 100001, because the lower numbers are the game's, and unlock them with `event`; `trigger` doesn't work there. They count for Mastered, together with the game's own, unless you mark them `bonus`.
+
+**Mistakes.** One wrong entry and the whole list isn't used, because a list that's one short would hand out Mastered too early. The rest of the file still works, and players can still install and play your game. A missing comma or quote is worse: then the whole file can't be read, and your game has no Easy Setup until it's fixed. The launcher's Developer tab finds both, so [check your file](#checking-your-file) before every release.
+
+**Other launchers may read the list and show it**, like the rest of the file. Nobody has to ask us or you.
+
+#### Try it on your own PC
+
+**Without the launcher.** Start your game with `RL_ACH_TEST` set to your file. This works for a list at the top of the file, not for the lists of a pack. On Windows, set the same variable before you start your game.
+
+```sh
+RL_ACH_TEST=recomplauncher.json ./your-recomp
+```
+
+Each unlock is written to the console and to `rl_achievements_test.log`, with the achievement's title. An event that isn't on your list is marked PROBLEM.
+
+**In the launcher.** The launcher doesn't take the list from a build you added, so put it where it looks for lists being tried:
+
+1. Sign in with an account that has achievements, and [add your build](#checking-your-file).
+2. Copy your `recomplauncher.json` to `achievements/dev-lists/<game id>.json` in the [launcher's data folder](TROUBLESHOOTING.md). The game id is the one in your game's links (`recomplauncher://game/<game id>`). For a game that isn't listed yet it's `local-` and the build's name, like `local-hopper`.
+3. For a game of a pack, always use the build's name and the game's `id`, like `local-hopper-collection--one.json`, and put only that game's list in it: `{ "achievements": [ ... ] }`.
+4. Press Play. What you unlock shows on the game's Achievements tab.
+
+Take the file out again when you're done: it goes before the website's list. In a game that's listed, what you unlock this way can count on your account like any other unlock.
+
+### A list made by players
 
 You don't have to write the list yourself. Players who know your game can build it with the [List Builder](https://recomplauncher.com/achievements/make) on the website: achievements, leaderboards and the Now Playing line shown on their profiles. Each game has a post in the achievement-sets forum on our [Discord](https://discord.gg/FUzqGM2cvf), where you can plan it with them. The team checks every list before it goes live.
 

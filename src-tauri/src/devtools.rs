@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system", "retroachievements"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "handles_discord_presence", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "achievements", "system", "retroachievements"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];
@@ -409,6 +409,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                                 }
                             }
                         }
+                        items.extend(achievement_items(&v, &listing_of(&crate::cached_catalog(&st), &g)));
                     } else {
                         error = "The file has to be one JSON object, in { }.".into();
                     }
@@ -457,6 +458,58 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     let location = embedded.map(|p| p.location).unwrap_or_else(|| file.display().to_string());
     let (flow, caps) = prof.as_ref().filter(|p| p.format == 1).or(used.as_ref()).map(summary).unwrap_or(("", vec![]));
     Ok(Report { source, file: location, has_file, error, level, flow, caps, items, converted: conv })
+}
+
+/// The website's listing for a build: its own, or the one it's a copy of (a build from a folder has
+/// an id of its own). Null when there is none.
+fn listing_of(cat: &Value, g: &Installed) -> Value {
+    let own = catalog::app(cat, &g.id);
+    let copied = || crate::listing_for_copy(cat, &g.repo, || None).and_then(|(id, _)| catalog::app(cat, &id));
+    own.or_else(copied).cloned().unwrap_or(Value::Null)
+}
+
+/// The file's achievement lists: the one at the top, or each game's own in a file with "games".
+fn achievement_items(file: &Value, listing: &Value) -> Vec<Item> {
+    let origin = listing.get("origin").and_then(Value::as_str).unwrap_or("");
+    let top = file.get("achievements");
+    let own_games = file.get("games").filter(|list| !crate::games::parse(list).is_empty());
+    let Some(raw_games) = own_games else {
+        return top.map(|list| achievement_list_items(list, origin, "")).unwrap_or_default();
+    };
+    let mut items = vec![];
+    if top.is_some() {
+        items.push(warn("The \"achievements\" at the top of the file count for nothing", "In a file with \"games\", each game has a list of its own. Move it into that game's entry."));
+    }
+    let all = crate::games::of(Some(raw_games), listing);
+    for g in &all {
+        let raw = raw_games.as_array().into_iter().flatten().find(|x| x["id"] == g.id.as_str());
+        let Some(list) = raw.and_then(|x| x.get("achievements")) else { continue };
+        let console = if !g.console.is_empty() { &g.console } else if !g.title_id.is_empty() { "x360" } else { origin };
+        items.extend(achievement_list_items(list, console, &format!(" for {}", g.name)));
+        if crate::picked_in_menu(&all, g, false) {
+            items.push(warn(format!("Achievements for {} can't unlock", g.name), "Without \"args\" Play opens your own menu, and the launcher can't tell which game is played there."));
+        }
+    }
+    items
+}
+
+fn achievement_list_items(list: &Value, console: &str, whose: &str) -> Vec<Item> {
+    const SHOWN: usize = 10;
+    let found = crate::ach_section::check(list, console);
+    let mut items = vec![];
+    if found.wrong.is_empty() {
+        let n = list.as_array().map(Vec::len).unwrap_or(0);
+        items.push(ok(format!("Achievements{whose}: {n}")));
+    } else {
+        let more = found.wrong.len().saturating_sub(SHOWN);
+        let more = if more > 0 { format!(" And {more} more.") } else { String::new() };
+        let first = found.wrong.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(" ");
+        items.push(err(format!("\"achievements\"{whose} can't be used as it is"), format!("{first}{more} The whole list is left out until it's right. The rest of the file works.")));
+    }
+    if !found.skipped.is_empty() {
+        items.push(warn(format!("Not part of the format in \"achievements\"{whose}: {}", found.skipped.join(", ")), "These are skipped. Check the spelling against the developer guide."));
+    }
+    items
 }
 
 /// What "game.check" lets the launcher do with the player's copy.
@@ -1341,7 +1394,7 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of", "opens"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of", "opens", "achievements"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
         }
         // Text, not a closed list: a word added later must not make a file invalid on the website.
@@ -1349,6 +1402,71 @@ mod tests {
             assert_eq!(opens["type"], "string");
             assert!(opens.get("enum").is_none());
         }
+    }
+
+    fn one_achievement(id: u64) -> Value {
+        serde_json::json!([{ "id": id, "title": "Credits Roll", "description": "Beat the game", "event": "beat_final_boss" }])
+    }
+
+    fn said(items: &[Item]) -> Vec<String> {
+        items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect()
+    }
+
+    #[test]
+    fn a_good_achievement_list_is_counted() {
+        let file = serde_json::json!({ "achievements": one_achievement(1) });
+        assert_eq!(said(&achievement_items(&file, &Value::Null)), ["ok: Achievements: 1"]);
+    }
+
+    #[test]
+    fn a_wrong_achievement_list_says_what_and_that_the_rest_works() {
+        let items = achievement_items(&serde_json::json!({ "achievements": "oops" }), &Value::Null);
+        assert_eq!(said(&items), ["err: \"achievements\" can't be used as it is"]);
+        assert!(items[0].detail.ends_with("The rest of the file works."));
+    }
+
+    #[test]
+    fn a_listings_console_decides_which_numbers_a_list_can_use() {
+        let file = serde_json::json!({ "achievements": one_achievement(3) });
+        let items = achievement_items(&file, &serde_json::json!({ "origin": "x360" }));
+        assert!(items[0].detail.contains("use 100003 instead"), "{}", items[0].detail);
+    }
+
+    #[test]
+    fn a_build_from_a_folder_finds_its_listing_by_its_repo() {
+        let cat = serde_json::json!({ "apps": [{ "id": "hopper", "repo": "example/hopper", "origin": "x360" }] });
+        let build = Installed { id: "local-hopper".into(), repo: "example/hopper".into(), ..Default::default() };
+        assert_eq!(listing_of(&cat, &build)["id"], "hopper");
+    }
+
+    #[test]
+    fn each_game_of_a_pack_has_its_own_achievement_list() {
+        let file = serde_json::json!({ "achievements": one_achievement(1), "games": [
+            { "id": "one", "name": "Hopper", "console": "n64", "args": ["--game=one"], "achievements": one_achievement(1) },
+            { "id": "two", "name": "Hopper 2", "title_id": "4D53082D", "args": ["--game=two"], "achievements": one_achievement(1) },
+            { "id": "three", "name": "Hopper 3", "achievements": one_achievement(1) },
+        ] });
+        assert_eq!(said(&achievement_items(&file, &Value::Null)), [
+            "warn: The \"achievements\" at the top of the file count for nothing",
+            "ok: Achievements for Hopper: 1",
+            "err: \"achievements\" for Hopper 2 can't be used as it is",
+            "ok: Achievements for Hopper 3: 1",
+            "warn: Achievements for Hopper 3 can't unlock",
+        ]);
+    }
+
+    #[test]
+    fn a_wrong_achievement_list_doesnt_stop_the_game() {
+        let d = unpacked("wrong-achievements");
+        let file = serde_json::json!({ "format": 1, "start": { "program": ["mkw"] }, "achievements": "oops", "games": [
+            { "id": "one", "name": "Hopper", "args": ["--game=one"], "achievements": 7 },
+            { "id": "two", "name": "Hopper 2", "args": ["--game=two"], "achievements": [{ "id": "x" }] },
+        ] });
+        std::fs::write(d.join(FILE), file.to_string()).unwrap();
+        let g = Installed { path: d.clone(), ..Default::default() };
+        let p = profile::find_for(&g, &Value::Null).unwrap();
+        assert_eq!(program_in(&d, Some(&p), "Hopper"), Some(PathBuf::from("mkw")));
+        assert_eq!(crate::games::of(file.get("games"), &Value::Null).len(), 2);
     }
 
     #[test]

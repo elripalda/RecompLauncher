@@ -83,7 +83,7 @@ class Marked(html.parser.HTMLParser):
 
 # Files whose texts stay English, but for the errors they give back: the Developer tab's checks, and
 # what's said once the page itself crashed, with nothing left to translate it.
-ENGLISH_FILES = {'devtools.rs', 'webview_crash.rs'}
+ENGLISH_FILES = {'ach_section.rs', 'devtools.rs', 'webview_crash.rs'}
 # A text that isn't shown by itself: for the launcher's trail, a system notification or a file, the
 # reason inside another message (io::Error), or one only developers read (String::from).
 NOT_SHOWN = re.compile(r'\b(?:trail::note|notify|fs::write|io::Error::other|io::Error::new|String::from)\(')
