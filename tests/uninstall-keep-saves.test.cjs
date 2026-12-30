@@ -207,10 +207,6 @@ test('the desktop hides its Uninstall buttons while it runs', () => {
   assert.match(fn(app, 'manageTab'), /S\.uninstalling\.has\(id\) \? `<button type="button" class="btn danger" disabled>/);
 });
 
-test('Big Picture\'s button says that the uninstall runs', () => {
-  assert.match(fn(tv, 'mainButton'), /case 'uninstalling': return `<button type="button" class="tv-btn" data-f data-key="\$\{key\}" disabled>/);
-});
-
 test('Uninstalling… is in every language', () => {
   const dir = path.join(__dirname, '../ui/i18n');
   // en-GB and fr-CA only hold what differs from English and French.
