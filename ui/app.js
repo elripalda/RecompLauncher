@@ -7014,6 +7014,36 @@ function latestPerGame(hist) {
     return true;
   });
 }
+// The downloads Recent lists. Clear History only hides what was listed then.
+function recentDownloads() {
+  const cleared = (S.settings.ui || {}).dl_cleared || 0;
+  return (S.dlHist || []).filter((h) => (h.when || 0) > cleared);
+}
+// The downloads that ended with an error and weren't started again since.
+const failedDownloads = () => S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+// Try Again on one of them starts the same download: the folder, the version and the build the player
+// picked. An update is asked for as usual: a newer one may be on offer by now.
+async function downloadAgain(id) {
+  const failed = failedDownloads().find((r) => r.id === id) || {};
+  const picked = (S.dlArgs || {})[id] && !failed.update;
+  if (!picked) return S.library[id] && S.updates[id] ? updateGame(id) : startInstall(id);
+  if (S.running.has(id)) return toast(t('Close the game first.'), true);
+  return resumeDl(id);
+}
+// Skip This Version: the update that failed isn't offered again, the next one is. Only while that
+// one is on offer: a failed older version the player picked says nothing about the update.
+const canSkipUpdate = (id) => !!(S.library[id] && S.updates[id]) && failedDownloads().some((r) => r.id === id && r.update === S.updates[id]);
+// tag: the version the player saw as they chose to skip it. Another can be on offer by now.
+async function skipUpdate(id, tag) {
+  const saved = await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
+  if (!saved) return;
+  if (S.updates[id] === tag) delete S.updates[id];
+  S.recent = S.recent.filter((r) => r.id !== id);
+  toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
+  renderSide();
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+}
 // The day a download finished, for Recent's day headers: today, yesterday, else the date.
 // Calendar days, so last night at 23:50 is yesterday, not today.
 function dayOf(ts) {
@@ -7068,8 +7098,7 @@ function checkAllBtn() {
 // launcher's own update isn't here: it has its pill in the title bar.
 function pageDownloads() {
   if (!S.dlHist) loadDlHist();
-  const hist = S.dlHist || [];
-  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = S.recent.filter((r) => !S.jobs[r.id] && r.phase === 'error');
+  const act = Object.keys(S.jobs).concat(Object.keys(S.paused || {}).filter((id) => !S.jobs[id])), fails = failedDownloads();
   const ups = readyUpdates();
   const appOf = (id) => { const pj = S.jobs[id] && S.jobs[id].plug ? S.jobs[id] : null; return pj ? { id, name: pj.name, plug: pj } : byId(id) || { id, name: S.library[id]?.name || id }; };
   // A row's picture: the game's wide art when it has some (like Steam's), else its cover.
@@ -7110,17 +7139,12 @@ function pageDownloads() {
   const upRows = ups.map((id) => { const a = appOf(id);
     // The pill is the new version's check, so the player sees it before they download it.
     return `<div class="dl-row link" data-act="open" data-id="${esc(id)}">${wide(id)}<div class="mid"><b>${esc(a.name)}</b><span class="dl-sub"><span>${withNewVer('{from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] }, 'to')}</span>${pillOf(id, S.updates[id])}</span></div><button type="button" class="btn main sm" data-act="install" data-id="${esc(id)}">${DOWN}${esc(t('Update'))}</button></div>`; }).join('');
-  // Try again starts the same download again: the folder, the version and the build the player
-  // picked. An update is asked for as usual: a newer one may be on offer by now.
-  const againAct = (r) => ((S.dlArgs || {})[r.id] && !r.update ? 'dl-again' : 'install');
   const failRows = fails.map((r) => { const a = appOf(r.id);
-    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${S.updates[r.id] && S.library[r.id] ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="${againAct(r)}" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
+    return `<div class="dl-row bad">${wide(r.id)}<div class="mid"><b>${esc(a.name)}</b><span class="err">${esc(t(r.msg))}</span></div>${canSkipUpdate(r.id) ? `<button type="button" class="btn sm" data-act="skip-ver" data-id="${esc(r.id)}" data-tag="${esc(r.update)}">${esc(t('Skip This Version'))}</button>` : ''}<button type="button" class="btn sm" data-act="dl-again" data-id="${esc(r.id)}">${esc(t('Try again'))}</button></div>`; }).join('');
   // Recent: each game once, with its newest install or update, under the day it happened. Its
-  // older downloads aren't listed (its Updates tab has every release). Clearing only hides
-  // what's listed.
+  // older downloads aren't listed (its Updates tab has every release).
   const ui = S.settings.ui || {};
-  const kept = hist.filter((h) => (h.when || 0) > (ui.dl_cleared || 0));
-  const shown = latestPerGame(kept).slice(0, 40);
+  const shown = latestPerGame(recentDownloads()).slice(0, 40);
   const builtAfter = ui.built_after || {};
   const builtPill = (h) => (h.update && builtAfter[h.id] === h.tag ? `<span class="scan-pill built" title="${esc(t(BUILT_TIP))}">${BUILT_I}${esc(t('Built'))}</span>` : '');
   const recentRow = (h) => {
@@ -8778,6 +8802,7 @@ function startAtLoginNote() {
   return t('RecompLauncher starts when you sign in and waits by the clock. It also shows in your system\'s startup apps.');
 }
 
+// Says whether they were written: a failed write is told to the player here, and never thrown.
 function saveSettings(patch, quiet) {
   const gameNamesWas = !!(S.settings.ui || {}).game_names;
   S.settings = Object.assign({}, S.settings, patch);
@@ -8786,8 +8811,14 @@ function saveSettings(patch, quiet) {
   // view the player picked by hand (byGame).
   if (!!(S.settings.ui || {}).game_names !== gameNamesWas) S.discBy = null;
   setClock((S.settings.ui || {}).clock);
-  settingsSaving = settingsSaving.then(() => (S.settingsMissing ? null : invoke('save_settings', { settings: S.settings }))).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
-  return settingsSaving;
+  let saved = false;
+  const write = async () => {
+    if (S.settingsMissing) return;
+    await invoke('save_settings', { settings: S.settings });
+    saved = true;
+  };
+  settingsSaving = settingsSaving.then(write).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
+  return settingsSaving.then(() => saved);
 }
 
 // ---------- picking a file or folder: the launcher's own browser ----------
@@ -8823,10 +8854,8 @@ const fbIcon = (k, size = 20) => `<svg width="${size}" height="${size}" viewBox=
 // The files a picker wants: by extension, or anything when it says '*'.
 // Archives show in every picker, to be extracted on the spot.
 const FB_ARCHIVE = /\.(zip|7z|rar)$/i;
-function fbAccepts(opts, e) {
-  if (!e.dir && FB_ARCHIVE.test(e.name)) return true;
-  return fbTakes(opts, e);
-}
+const fbArchive = (e) => !e.dir && FB_ARCHIVE.test(e.name);
+const fbAccepts = (opts, e) => fbArchive(e) || fbTakes(opts, e);
 // What can be picked (an archive only when the picker asks for one).
 function fbTakes(opts, e) {
   if (e.dir) return true;
@@ -9038,7 +9067,7 @@ function fbActivate() {
   const e = fbRows()[FB.sel];
   if (!e) return;
   if (e.dir && !fbProgramBundle(FB.opts, e)) return fbGo(e.path);
-  if (!fbTakes(FB.opts, e) && FB_ARCHIVE.test(e.name)) return fbExtract();
+  if (!fbTakes(FB.opts, e) && fbArchive(e)) return fbExtract();
   fbPick();
 }
 // The file that's selected, or for a folder picker the selected folder (or the one that's open).
@@ -9061,7 +9090,7 @@ function fbFoot() {
   $('.fb-pick', foot).disabled = !p;
   const sel = fbRows()[FB.sel];
   const x = $('.fb-x', foot);
-  if (x) { x.hidden = !(sel && !sel.dir && /\.(zip|7z|rar)$/i.test(sel.name)); x.disabled = !!FB.extracting; }
+  if (x) { x.hidden = !(sel && fbArchive(sel)); x.disabled = !!FB.extracting; }
 }
 // Pinned folders, at the top of the side: kept with the launcher's settings.
 const fbPins = () => ((S.settings.ui || {}).fb_pins || []).filter((p) => typeof p === 'string');
@@ -9877,7 +9906,8 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // once, before where it goes, for a chosen release too. An update (it's installed) never asks.
   if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id, null, tag))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
-  const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
+  const offered = (S.library[id] && S.updates[id]) || '';
+  const updating = !tag || tag === offered ? offered : '';
   // An update of a recomp with several games: all of them get it.
   if (updating && hasGames(id)) toast(tf('Updating {name} updates all {n} of its games.', { name: S.library[id].name, n: gamesOf(id, null).length }));
   // Asked where it goes: the first time, with more than one library, or always when the player
@@ -9949,8 +9979,8 @@ function updateAllGames() {
   return ids;
 }
 // What each download was started with, so Resume and Try again go on with the same version and folder.
-// update: it's the update on offer, not a version or a build the player picked.
-function dlArgs(id, args, update = false) { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
+// update: the version on offer when this is that update, '' for a version or a build the player picked.
+function dlArgs(id, args, update = '') { (S.dlArgs = S.dlArgs || {})[id] = args; (S.dlUpdate = S.dlUpdate || {})[id] = update; }
 // Carries on a paused download from where it stopped (the part file is still there).
 function resumeDl(id) {
   const args = (S.dlArgs || {})[id] || { id, dir: null, tag: null };
@@ -12671,16 +12701,7 @@ async function act(el, e) {
     case 'hidden-list': return hiddenModal();
     case 'ig-go': return igGo(el.dataset.id);
     case 'sp-go': return invoke('open_url', { url: `${SITE}/api/spons.php?go=${encodeURIComponent(el.dataset.id)}` }).catch(fail);
-    case 'skip-ver': {
-      const id = el.dataset.id, tag = S.updates[id];
-      if (!tag) return;
-      await saveUi({ skip_ver: Object.assign({}, (S.settings.ui || {}).skip_ver, { [id]: tag }) }, true);
-      delete S.updates[id];
-      S.recent = S.recent.filter((r) => r.id !== id);
-      toast(tf('{name} stays on the version it has. You\'ll hear about the next one.', { name: (S.library[id] || {}).name || id }));
-      renderSide();
-      return render(true);
-    }
+    case 'skip-ver': return skipUpdate(id, el.dataset.tag);
     case 'ui-toggle':
       return saveUi({ [el.dataset.k]: !(S.settings.ui || {})[el.dataset.k] });
     // Easy Setup in Settings, for new games (stored the other way round, as easy_skip_all). Turning
@@ -12763,7 +12784,7 @@ async function act(el, e) {
     // between the row being drawn and the click has no window left, so only the page opens.
     case 'build-open': go('game', id); if ((S.setupJobs || {})[id]) setupModal(id); return;
     case 'dl-resume': return resumeDl(id);
-    case 'dl-again': return S.running.has(id) ? toast(t('Close the game first.'), true) : resumeDl(id);
+    case 'dl-again': return downloadAgain(id);
     case 'play': return playGame(id);
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);
@@ -13549,7 +13570,7 @@ onInstall(({ payload: p }) => {
     // The library isn't refreshed yet, so this still says whether it was here before this download.
     const wasInstalled = !!S.library[id];
     // Asked as it started: another version can be on offer by now (Downloads' Try again).
-    p.update = !!(S.dlUpdate || {})[id];
+    p.update = (S.dlUpdate || {})[id] || '';
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       // How to reach the saves it keeps to itself is only known after a look at what's installed,

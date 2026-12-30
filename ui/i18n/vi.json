@@ -4468,6 +4468,7 @@
  "Move Right": "Sang phải",
  "Nothing to paste.": "Không có gì để dán.",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Không dùng được recomplauncher.json từ {plugin}, nên không có gì được tải xuống: {why}",
+ "Only the first 2,000 items are shown.": "Chỉ hiện 2.000 mục đầu tiên.",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Bảo mật Windows đã chặn {file}: nó cho rằng tệp này có hại.",
  "RecompLauncher keeps going in the tray": "RecompLauncher tiếp tục chạy trong khay hệ thống",
  "{name} is still setting up.": "{name} vẫn đang được thiết lập.",

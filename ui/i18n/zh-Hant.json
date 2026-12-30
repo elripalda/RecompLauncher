@@ -4468,6 +4468,7 @@
  "Move Right": "右移",
  "Nothing to paste.": "沒有可貼上的內容。",
  "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "無法使用 {plugin} 提供的 recomplauncher.json，因此沒有下載任何內容：{why}",
+ "Only the first 2,000 items are shown.": "只顯示前 2,000 個項目。",
  "Windows Security blocked {file}: it thinks the file is harmful.": "Windows 安全性封鎖了 {file}：它認為該檔案有害。",
  "RecompLauncher keeps going in the tray": "RecompLauncher 會在系統匣中繼續執行",
  "{name} is still setting up.": "{name} 仍在設定。",
