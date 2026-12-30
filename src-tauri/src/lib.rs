@@ -7957,13 +7957,15 @@ fn look_for_games(st: &App, id: &str, path: PathBuf) -> Res<Vec<FoundGame>> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let files = if path.is_dir() {
         let takes = games_and_takes(&g, &cached_entry(&st.dir, id)).1.unwrap_or_default();
-        player_games::files_in(&path, &takes)
+        player_games::files_in(&path, &takes)?
     } else {
         usable_file(st, &g, &path)?;
         vec![path]
     };
+    let in_library: Vec<PathBuf> = g.player_games.iter().map(|x| player_games::real_file(&x.file)).collect();
     let found = |file: PathBuf| {
-        let have = g.player_games.iter().find(|x| library::same_path(&x.file, &file));
+        let real = player_games::real_file(&file);
+        let have = in_library.iter().position(|x| library::same_path(x, &real)).map(|i| &g.player_games[i]);
         let (name, console) = have.map_or_else(|| player_games::known_as(&file), |x| (x.name.clone(), x.console.clone()));
         FoundGame { name, console, have: have.is_some(), file }
     };
@@ -8017,7 +8019,8 @@ fn move_player_game(st: &App, id: &str, file: PathBuf) -> Res<()> {
     let p = player_game(st, id)?;
     usable_file(st, &p.g, &file)?;
     let mut list = p.g.player_games.clone();
-    if list.iter().any(|g| library::same_path(&g.file, &file) && g.id != p.game.id) {
+    let real = player_games::real_file(&file);
+    if list.iter().any(|g| g.id != p.game.id && library::same_path(&player_games::real_file(&g.file), &real)) {
         return Err(Error::Msg("That file is another game in your Library.".into()));
     }
     list.iter_mut().filter(|g| g.id == p.game.id).for_each(|g| g.file = file.clone());

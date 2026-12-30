@@ -86,7 +86,8 @@ fn as_game(takes: &Takes, g: &PlayerGame) -> Game {
 
 /// Adds a file to the list. False when it's there already. `own`: the ids of the release's own games.
 pub fn add(list: &mut Vec<PlayerGame>, own: &[Game], file: &Path, name: &str) -> bool {
-    if list.iter().any(|g| g.file.exists() && same_path(&g.file, file)) {
+    let real = real_file(file);
+    if list.iter().any(|g| g.file.exists() && same_path(&real_file(&g.file), &real)) {
         return false;
     }
     let file_name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -123,14 +124,21 @@ pub fn known_as(file: &Path) -> (String, String) {
     (title.unwrap_or(stem), console)
 }
 
-/// The files of a folder, and of those in it, that the program opens. Hidden folders are left out.
-pub fn files_in(folder: &Path, takes: &Takes) -> Vec<PathBuf> {
+/// Where a file really is, for one that's a link to another. The path as it is when it isn't there.
+pub fn real_file(file: &Path) -> PathBuf {
+    std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf())
+}
+
+/// The files of a folder, and of those in it, that the program opens. Hidden folders are left out,
+/// and so are those in it that can't be read: a drive has some of the system's own.
+pub fn files_in(folder: &Path, takes: &Takes) -> std::io::Result<Vec<PathBuf>> {
+    std::fs::read_dir(folder)?;
     let mut out = vec![];
     let mut been = std::collections::HashSet::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(dir) = pending.pop() {
         // A link back up would go round forever.
-        if !been.insert(std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone())) {
+        if !been.insert(real_file(&dir)) {
             continue;
         }
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
@@ -138,12 +146,12 @@ pub fn files_in(folder: &Path, takes: &Takes) -> Vec<PathBuf> {
             let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
             if path.is_dir() && !hidden {
                 pending.push(path);
-            } else if path.is_file() && !hidden && takes.opens(&path) {
+            } else if path.is_file() && !hidden && takes.opens(&path) && been.insert(real_file(&path)) {
                 out.push(path);
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// The ID on the disc or cartridge as a game's id. The same on every PC and after adding the game
@@ -161,18 +169,20 @@ const HIDDEN: &str = "(the player's file)";
 /// write them: with either slash, doubled ones, a drive in front (Proton) and %20 for a space.
 pub fn hide_files(text: &str, games: &[PlayerGame]) -> String {
     let mut out = text.to_string();
-    // Longest first, so a name inside another leaves nothing of the longer one.
-    let mut files: Vec<&Path> = games.iter().map(|g| g.file.as_path()).collect();
-    files.sort_by_key(|f| std::cmp::Reverse(f.as_os_str().len()));
-    let mut plain = plain_form(&out);
-    for file in files {
-        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-        // Most games aren't in the text at all, and looking for each part of a path is slow.
-        if stem.is_empty() || !plain.contains(&plain_form(&stem)) {
-            continue;
-        }
-        out = hide_file(&out, file, &stem);
-        plain = plain_form(&out);
+    let plain = plain_form(text);
+    // Most games aren't in the text at all, and looking for each part of a path is slow.
+    let named = |f: &&Path| {
+        let stem = plain_form(&stem_of(f));
+        !stem.is_empty() && plain.contains(&stem)
+    };
+    let files: Vec<&Path> = games.iter().map(|g| g.file.as_path()).filter(named).collect();
+    // Every whole path before any name: a name cut out of another game's path would leave its folders.
+    let looks: [fn(&Path) -> Option<String>; 3] = [path_look, name_look, stem_look];
+    for look in looks {
+        let mut found: Vec<String> = files.iter().filter_map(|f| look(f)).collect();
+        // Longest first, so a name inside another leaves nothing of the longer one.
+        found.sort_by_key(|l| std::cmp::Reverse(l.len()));
+        out = found.iter().fold(out, hide);
     }
     out
 }
@@ -181,22 +191,36 @@ fn plain_form(text: &str) -> String {
     text.to_lowercase().replace("%20", " ")
 }
 
-fn hide_file(text: &str, file: &Path, stem: &str) -> String {
-    let part = |s: &str| regex_lite::escape(s).replace(' ', "(?: |%20)");
+fn stem_of(file: &Path) -> String {
+    file.file_stem().unwrap_or_default().to_string_lossy().to_string()
+}
+
+fn part_look(part: &str) -> String {
+    regex_lite::escape(part).replace(' ', "(?: |%20)")
+}
+
+fn path_look(file: &Path) -> Option<String> {
     let full = file.to_string_lossy();
-    let path = full.split(['/', '\\']).map(part).collect::<Vec<_>>().join(r"[\\/]+");
-    let name = part(&file.file_name().unwrap_or_default().to_string_lossy());
-    let mut looks = vec![format!(r"(?:\b[a-z]:)?{path}"), name];
-    // Its name without the type is what a save or a window title is called. A very short one is
-    // left alone: it would be cut out of ordinary words.
-    if stem.chars().count() > 3 {
-        looks.push(part(stem));
-    }
-    let hide = |text: String, look: &String| match regex_lite::Regex::new(&format!("(?i){look}")) {
+    let path = full.split(['/', '\\']).map(part_look).collect::<Vec<_>>().join(r"[\\/]+");
+    Some(format!(r"(?:\b[a-z]:)?{path}"))
+}
+
+fn name_look(file: &Path) -> Option<String> {
+    Some(part_look(&file.file_name()?.to_string_lossy()))
+}
+
+/// Its name without the type is what a save or a window title is called. A very short one is left
+/// alone: it would be cut out of ordinary words.
+fn stem_look(file: &Path) -> Option<String> {
+    let stem = stem_of(file);
+    Some(part_look(&stem)).filter(|_| stem.chars().count() > 3)
+}
+
+fn hide(text: String, look: &String) -> String {
+    match regex_lite::Regex::new(&format!("(?i){look}")) {
         Ok(found) => found.replace_all(&text, HIDDEN).into_owned(),
         Err(_) => text,
-    };
-    looks.iter().fold(text.to_string(), hide)
+    }
 }
 
 fn hash_id(text: &str) -> String {
@@ -365,6 +389,35 @@ mod tests {
         assert_eq!(added, cfg!(target_os = "linux"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_file_in_the_list_adds_nothing() {
+        let d = folder("link");
+        std::fs::write(d.join("one.iso"), b"nothing").unwrap();
+        std::os::unix::fs::symlink(d.join("one.iso"), d.join("alias.iso")).unwrap();
+        let mut list = vec![];
+        add(&mut list, &[], &d.join("one.iso"), "");
+        let added = add(&mut list, &[], &d.join("alias.iso"), "");
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(!added);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_with_a_file_and_a_link_to_it_has_one_game() {
+        let d = folder("link-in");
+        std::fs::write(d.join("one.iso"), b"nothing").unwrap();
+        std::os::unix::fs::symlink(d.join("one.iso"), d.join("alias.iso")).unwrap();
+        let found = files_in(&d, &takes()).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_read_says_so() {
+        assert!(files_in(Path::new("/not/here"), &takes()).is_err());
+    }
+
     #[test]
     fn a_file_that_says_nothing_goes_by_its_name() {
         let d = folder("plain");
@@ -405,6 +458,13 @@ mod tests {
     #[test]
     fn a_very_short_name_stays_in_other_words() {
         assert_eq!(hidden("fog.iso: foggy", "/g/fog.iso"), format!("{HIDDEN}: foggy"));
+    }
+
+    #[test]
+    fn a_name_inside_another_games_path_leaves_none_of_its_folders() {
+        let long = "/home/me/a much longer way to it/Marble.iso";
+        let games = [long, "/home/me/Private/Marble 2.iso"].map(|f| PlayerGame { file: f.into(), ..Default::default() });
+        assert_eq!(hide_files("ran /home/me/Private/Marble 2.iso", &games), format!("ran {HIDDEN}"));
     }
 
     #[test]
