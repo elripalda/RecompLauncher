@@ -275,10 +275,11 @@ function based(a) { const game = basedGame(a); return game ? `<div class="based"
 // Settings → Auto-Install: a finished download goes straight on to its setup. On
 // unless the player turned it off (settings saved before the switch existed have no value).
 const autoInstall = () => S.settings.auto_install !== false;
-// One game of several (a pack): updates, and every switch about them, are the recomp's.
-const updateOf = (id) => (S.updates || {})[parentId(id)] || '';
-const heldOf = (id) => (S.held || {})[parentId(id)] || '';
-const isHeld = (id) => heldIds().has(parentId(id));
+// One game of several (a pack): updates, and every switch about them, are the recomp's. (updateIdOf
+// in games.js: not for a game the player added.)
+const updateOf = (id) => (S.updates || {})[updateIdOf(id)] || '';
+const heldOf = (id) => (S.held || {})[updateIdOf(id)] || '';
+const isHeld = (id) => heldIds().has(updateIdOf(id));
 // Settings → Update All Games Automatically, or the game's own Update automatically. A game turned
 // off in its own Manage tab while Settings has it on is remembered apart (ui.auto_update_skip), so
 // that one game waits for the player; Pause Updates is different: it hides the update altogether.
@@ -1376,7 +1377,7 @@ function status(a) {
   if (setup && !setup.quiet) return 'settingup';
   if (job) return 'busy';
   if ((S.paused || {})[rid]) return 'paused';
-  if (inst && S.updates[rid]) return 'update';
+  if (inst && S.updates[updateIdOf(id)]) return 'update';
   if (inst) return 'installed';
   if (a.soon) return 'soon';
   // Android: a game this phone can't run (too old an Android, another kind of processor) has no
@@ -3317,7 +3318,7 @@ function libList() {
   if (S.lib.filter === 'inst') list = list.filter((x) => !x.saved);
   if (S.lib.filter === 'update') {
     const ready = readyUpdates();
-    list = list.filter((x) => ready.includes(parentId(x.g.id)));
+    list = list.filter((x) => ready.includes(updateIdOf(x.g.id)));
   }
   // Installed games still waiting for the player's copy (as its count says); saved ones are under Not Installed.
   if (S.lib.filter === 'setup') list = list.filter((x) => !x.saved && needsCopySetup(x.g));

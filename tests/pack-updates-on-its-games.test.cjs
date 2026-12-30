@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const ADDED = require('./added-games.cjs');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8').replace(/\r\n/g, '\n');
 const app = read('app.js'), games = read('games.js'), tv = read('tv.js');
@@ -35,7 +36,7 @@ function duo({ settings = {}, more = {} } = {}) {
     between(app, '// One game of several (a pack): updates', "// The line under a game's own switch, on both Mods pages."),
     line(app, 'rebuildAll'), line(app, 'rebuildSkipped'),
     ...['buildsAfterUpdate', 'toggleRebuildAfterUpdate', 'heldIds', 'holdUpdates', 'holdItem', 'toggleHold', 'toggleAutoUpdate', 'toggleModsAuto', 'stillChecked', 'badNote'].map(fn),
-    games.match(/^function subOf\([^]*?^}/m)[0], line(games, 'parentId'), games.match(/^function expandLib\([^]*?^}/m)[0],
+    games.match(/^function subOf\([^]*?^}/m)[0], line(games, 'parentId'), ADDED, games.match(/^function expandLib\([^]*?^}/m)[0],
   ];
   vm.runInContext(code.join('\n'), c);
   return { S, c, run: (js) => vm.runInContext(js, c) };
@@ -110,4 +111,33 @@ test('Big Picture\'s line over a game of a pack says its update is ready', () =>
   const { run } = duo();
   run(`S.running = new Set(); ${between(tv, '  const heroKick = ', '\n')}\nglobalThis.kick = heroKick({ id: 'duo--one' }, S.library['duo--one']);`);
   assert.equal(run('kick'), 'Update ready');
+});
+
+// The same two as games the player added to a program that takes files, like an emulator.
+function added(options) {
+  const game = duo(options);
+  game.S.gameSets.duo = { takes: ['iso'] };
+  return game;
+}
+
+test('a game the player added shows no update of its program', () => {
+  const { run } = added();
+  assert.equal(run("updateOf('duo--one')"), '');
+  assert.equal(run("updateOf('duo')"), 'v2');
+});
+
+test('a game the player added says nothing of its program\'s paused updates', async () => {
+  const { c, run } = added();
+  await c.toggleHold('duo');
+  assert.equal(run("heldOf('duo--one')"), '');
+  assert.equal(run("isHeld('duo--one')"), false);
+  assert.equal(run("isHeld('duo')"), true);
+});
+
+test('Play stays the main button of a game the player added when its program has an update', () => {
+  const { S, c, run } = added({ more: { parkedNow: () => false } });
+  Object.assign(S, { running: new Set(), uninstalling: new Set() });
+  vm.runInContext(fn('status'), c);
+  assert.equal(run("status({ id: 'duo--one' })"), 'installed');
+  assert.equal(run("status({ id: 'duo' })"), 'update');
 });

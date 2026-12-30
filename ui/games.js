@@ -202,6 +202,9 @@ function subOf(id) {
   return (S.subs || {})[id] || null;
 }
 const parentId = (id) => { const s = subOf(id); return s ? s.rid : id; };
+// Whose updates a game goes by: a pack's game by the pack's. A game the player added has none, its
+// program's updates are the program's own.
+const updateIdOf = (id) => (takesGames(parentId(id)) ? id : parentId(id));
 
 // One game's pictures of a kind, game and project (app.js pickArt picks between them). An edition
 // with none of its own takes the recomp's: it's the same game (`same`). A pack's game doesn't, as the

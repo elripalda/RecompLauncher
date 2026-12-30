@@ -13,9 +13,9 @@ const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 // The real status() and noBuildText(), with a stand-in launcher state.
 function load(os, systems = [os]) {
   const S = { os, jobs: {}, library: {}, running: new Set(), uninstalling: new Set(), paused: {}, updates: {}, setupJobs: {}, builds: {} };
-  const run = new Function('S', 'parentId', 'forOS', 't', 'tf', 'OS_NAME', `${fn(app, 'status')}; ${fn(app, 'noBuildText')}; return { status, noBuildText };`);
+  const run = new Function('S', 'updateIdOf', 'parentId', 'forOS', 't', 'tf', 'OS_NAME', `${fn(app, 'status')}; ${fn(app, 'noBuildText')}; return { status, noBuildText };`);
   const forOS = (a) => (a.systems || systems).includes(S.os);
-  return { S, ...run(S, (id) => id, forOS, (x) => x, fill, { android: 'Android', windows: 'Windows', linux: 'Linux', mac: 'macOS' }) };
+  return { S, ...run(S, (id) => id, (id) => id, forOS, (x) => x, fill, { android: 'Android', windows: 'Windows', linux: 'Linux', mac: 'macOS' }) };
 }
 
 test('a game made for a newer Android has no Install, and says which Android it needs', () => {
