@@ -25,12 +25,15 @@ function page(extra = {}) {
       gameSets: { solo: { games: SOLO, editions: { sw: 'ps' } }, pack: { games: PACK } },
       setupJobs: {}, saves: {}, savePhase: {}, settings: { ui: {} }, view: 'game', arg: 'solo', tab: 'saves',
     },
+    SU: {}, TS: {}, TV: { on: false },
     T: { event: { listen: (name, f) => { heard[name] = f; } } },
     window: {}, document: { querySelector: () => null }, setTimeout: (f) => f(), clearTimeout() {}, t: (s) => s, calls,
   }, extra));
   for (const name of ['noteBuilt', 'buildLeft', 'nextInLine', 'onSetupFinished', 'paintSetupProgress', 'paintBuildRow', 'buildsChanged', 'suPump', 'loadSaveStatus', 'loadSaves', 'loadSavesAll', 'paintSaveBadges', 'refreshSavesTab', 'load', 'tsPump']) c[name] = say(name);
   c.modsFreeAgain = () => {};
   vm.runInContext(read('games.js'), c);
+  const line = (file, start) => read(file).split(/\r?\n/).find((l) => l.trim().startsWith(start));
+  vm.runInContext([line('app.js', 'const setupShownId ='), line('app.js', 'const setupShows ='), line('tv.js', 'window.tvSetupId =')].join('\n'), c);
   c.hear = (file, name) => {
     const src = read(file);
     const from = src.slice(src.indexOf(`T.event.listen('${name}'`));
@@ -81,6 +84,36 @@ test("Big Picture's setup hears it too", () => {
   const c = page({ TV: { on: true }, TS: { id: 'solo', stage: 'run', q: [] } });
   c.hear('tv.js', 'setup')({ id: 'solo--ps', step: 'read' });
   assert.equal(c.TS.q.length, 1);
+});
+
+// A setup open on its own screen says itself that it finished or failed. id: as the core names it.
+for (const [what, id, open] of [['one game of a pack', 'pack--one', 'pack--one'], ['a whole pack', 'pack', 'pack'], ['an edition', 'solo--ps', 'solo']]) {
+  for (const view of ['the desktop', 'Big Picture']) {
+    const page2 = () => page({
+      SU: view === 'the desktop' ? { el: {}, id: open, stage: 'run', q: [] } : {},
+      TV: { on: view === 'Big Picture' }, TS: { id: view === 'Big Picture' ? open : null },
+      updateBuildDue: () => false, toasts: [], setupFailShort: String, render() {}, refreshGame() {},
+    });
+    test(`${what} set up on ${view}: its screen says it finished`, () => {
+      const c = page2();
+      c.hear('app.js', 'setup')({ id, step: 'done' });
+      assert.deepEqual(c.calls.find((x) => x[0] === 'onSetupFinished').slice(1), [open, true]);
+    });
+    test(`${what} set up on ${view}: its screen says it failed, with no message over it`, () => {
+      const c = page2();
+      c.toast = (text) => c.toasts.push(text);
+      c.hear('app.js', 'setup')({ id, step: 'error', text: 'The drive is full.' });
+      assert.deepEqual(c.toasts, []);
+    });
+  }
+}
+
+test('one game of a pack failing behind another game of it is said', () => {
+  const c = page({ SU: {}, TV: { on: true }, TS: { id: 'pack--two' }, updateBuildDue: () => false, setupFailShort: String, render() {}, refreshGame() {} });
+  const toasts = [];
+  c.toast = (text) => toasts.push(text);
+  c.hear('app.js', 'setup')({ id: 'pack--one', step: 'error', text: 'The drive is full.' });
+  assert.deepEqual(toasts, ['The drive is full.']);
 });
 
 test('a setup still running when the page reads the state again stays with its game', () => {

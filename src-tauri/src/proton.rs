@@ -39,7 +39,9 @@ pub fn windows_user() -> Option<PathBuf> {
 
 fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
     let pfx = base.join("pfx/drive_c/users/steamuser");
-    if pfx.is_dir() {
+    // The two keep their own Windows folders: what plays games now says which one has the saves.
+    let wine = matches!(r, Some(Runner::Wine(_)));
+    if !wine && (r.is_some() || pfx.is_dir()) {
         return Some(pfx);
     }
     let users = base.join("wine/drive_c/users");
@@ -53,11 +55,7 @@ fn windows_user_in(base: &Path, r: Option<&Runner>) -> Option<PathBuf> {
             return other;
         }
     }
-    match r {
-        Some(Runner::Wine(_)) => me,
-        Some(_) => Some(pfx),
-        None => None,
-    }
+    me.filter(|_| wine)
 }
 
 fn on_path(name: &str) -> Option<PathBuf> {
@@ -760,6 +758,19 @@ printf '%s\n' 'umu-launcher version 1.3.0'
             assert!(env.iter().any(|(k, v)| k.eq_ignore_ascii_case("WINEPREFIX") && Path::new(v) == base.join("proton").join("pfx")));
             assert_eq!(c.get_args().next().map(|a| a.to_string_lossy().to_string()).as_deref(), Some("winetricks"));
         }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn saves_are_looked_for_where_games_are_played_now() {
+        let base = std::env::temp_dir().join(format!("rl-pfx-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (pfx, wine) = (base.join("pfx/drive_c/users/steamuser"), base.join("wine/drive_c/users/player"));
+        std::fs::create_dir_all(&pfx).unwrap();
+        std::fs::create_dir_all(&wine).unwrap();
+        // Played through Proton once, and Wine plays them now.
+        assert_eq!(windows_user_in(&base, Some(&Runner::Wine(PathBuf::from("/usr/bin/wine")))), Some(wine));
+        assert_eq!(windows_user_in(&base, Some(&Runner::Proton(PathBuf::from("/p"), PathBuf::from("/s")))), Some(pfx));
         let _ = std::fs::remove_dir_all(&base);
     }
 

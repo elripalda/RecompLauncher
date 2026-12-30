@@ -2188,7 +2188,7 @@
     const games = o ? (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a) : [];
     const withSaves = games.filter((x) => x.copies).sort((p, q) => ((q.newest || {}).when || 0) - ((p.newest || {}).when || 0));
     const none = games.length - withSaves.length;
-    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(tf('Last saved {when}', { when: ago(x.newest.when) }))}${x.cloudOn === true ? ' · ' + esc(t('In the cloud')) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
+    const items = withSaves.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="tv-item tv-stor" data-f data-key="sv:${esc(x.id)}" data-tvact="gsaves" data-id="${esc(x.id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${esc(tf('Last saved {when}', { when: ago(x.newest.when) }))}${x.cloudOn === true ? ' · ' + esc(savePlace(x).label) : ''}</small></span><span class="tv-stor-r"><b>${esc(tn(x.copies, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(x.size))}</small></span></button>`; }).join('');
     return `${backdrop(null)}${gameBar()}
       ${region(`${pageHead(t('Saves'), t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}
         ${o && o.error ? `<p class="tv-empty">${esc(t(o.error))}</p>` : ''}
@@ -3503,7 +3503,7 @@
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
     if (TV.sheet) closeSheet();
     // The same steps as the desktop window (setup-steps.js), as items for the controller.
-    Object.assign(TS, { id, stage: 'steps', named: { at: 0 }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', upd: false });
+    Object.assign(TS, { id, stage: 'steps', named: { at: 0, error: takeSetupNote(id) }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', upd: false });
     tsDraw();
     sfx('open');
   }
@@ -3620,9 +3620,9 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         } },
         { run: () => {
-          cancelSetup(id);
           TS.stage = 'cancelled';
           closeSheet();
+          cancelSetup(id);
           toast(tf('Setup for {name} was cancelled.', { name: a.name }));
         } }
       ];
@@ -3723,8 +3723,9 @@
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         }
         if (TS.stage === 'convert') invoke('convert_cancel').catch(() => {});
-        if (TS.stage === 'ready') { forgetSetup(id); loadSetup(id); }
         setupClosed(id);
+        // In the background it goes on, and a cancelled one is read again once it stopped (cancelSetup).
+        if (!['run', 'bg', 'cancelled'].includes(TS.stage)) readSetupAfter(id, TS.stage);
         TS.id = null;
         TS.upd = false;
         clearInterval(TS.tick); TS.tick = 0;
@@ -3863,9 +3864,9 @@
     }
     tsDraw();
   }
-  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && idOnPage(p.id) === TS.id && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
+  T.event.listen('setup', ({ payload: p }) => { if (TV.on && TS.id && setupShows(p.id) && TS.stage === 'run') { TS.q.push(p); tsPump(); } });
   window.tvSetup = tvSetup;
-  window.tvSetupBusy = () => !!(TV.on && TS.id);
+  window.tvSetupId = () => (TV.on ? TS.id : null);
 
   async function versionsSheet(id) {
     let list = [];

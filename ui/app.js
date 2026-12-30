@@ -4397,14 +4397,24 @@ function rereadSetup(id) {
   SETUP_READS[id] = readSetup(id, true);
   return SETUP_READS[id];
 }
-// A setup open on the desktop or in Big Picture, which nothing opened by itself should replace.
-const setupOpen = () => !!(SU.el || (window.tvSetupBusy && window.tvSetupBusy()));
+// The game whose setup is open, on the desktop or in Big Picture.
+const setupShownId = () => (SU.el ? SU.id : window.tvSetupId ? window.tvSetupId() : null);
+// Whether that setup is the one an event of the core's is about (`id`: as the core names it).
+const setupShows = (id) => setupShownId() === idOnPage(id);
+// Nothing opened by itself should replace an open setup.
+const setupOpen = () => !!setupShownId();
 // Its status is out of date (its copy changed, or the player changed it): a read still under way
 // doesn't count anymore, and the next look reads it again.
 function forgetSetup(id) {
   delete S.setup[id];
   delete SETUP_READS[id];
   SETUP_READ_NO[id] = (SETUP_READ_NO[id] || 0) + 1;
+}
+// Its setup was closed at `stage`. Past the steps something ran, so what the game has now is read again.
+function readSetupAfter(id, stage) {
+  if (stage === 'steps') return;
+  forgetSetup(id);
+  loadSetup(id);
 }
 async function readSetup(id, quiet) {
   const n = (SETUP_READ_NO[id] || 0) + 1;
@@ -4677,7 +4687,7 @@ async function pickEdition(id, ed, gid) {
 }
 async function setupModal(id) {
   id = setupRunOf(id);
-  if (document.body.classList.contains('tv-on') && window.tvSetup) { S.setupNote = null; return window.tvSetup(id); }
+  if (document.body.classList.contains('tv-on') && window.tvSetup) return window.tvSetup(id);
   if (SU.el && SU.id === id) {
     const f = $('.pick, .found .btn, .su-x', SU.el);
     if (f) f.focus();
@@ -4716,11 +4726,14 @@ async function setupModal(id) {
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
   closeSetup(true);
   // Every game's files, whatever its profile asks for, are chosen in the same steps (setup-steps.js).
-  // A note (a build that went missing) shows as the window's error line.
-  const note = S.setupNote && S.setupNote.id === id ? S.setupNote.text : '';
-  Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: note }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
-  S.setupNote = null;
+  Object.assign(SU, { id, stage: 'steps', named: { at: 0, error: takeSetupNote(id) }, step: '', ev: {}, steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', note: '', upd: false });
   setupWindow(id);
+}
+// Why Play opened Easy Setup (a build that went missing): shown once, as the setup's error line.
+function takeSetupNote(id) {
+  const note = S.setupNote;
+  S.setupNote = null;
+  return note && note.id === id ? note.text : '';
 }
 // Easy Setup's window, on the steps or on a setup that's running already: that one can end back on
 // the steps, so both take the same buttons.
@@ -4811,13 +4824,9 @@ async function closeSetup(quiet) {
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
     if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
     suDrive.stop(); suTickStop();
-    cancelSetup(id);
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
-    forgetSetup(id);
-    loadSetup(id);
-    render(true);
-    if (S.view === 'game') refreshGame();
+    cancelSetup(id);
     toast(tf('Setup for {name} was cancelled.', { name: a.name }));
     return;
   }
@@ -4835,7 +4844,7 @@ async function closeSetup(quiet) {
   // The update window closed while another file was chosen: that pick is dropped (setup_end), so the
   // setup is read again after it, and the next Play has the window as it was.
   if (!quiet && upd && closingStage === 'steps') setupClosing.then(() => { forgetSetup(closingId); loadSetup(closingId); });
-  if (!quiet && closingStage !== 'steps' && closingId) { forgetSetup(closingId); loadSetup(closingId); }
+  if (!quiet && closingId) readSetupAfter(closingId, closingStage);
 }
 // A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
 function suDismiss() {
@@ -5215,16 +5224,19 @@ function nextInLine() {
 // The player cancelled a setup. The core sends nothing about it any more, so its last progress goes
 // here, and what waited for it goes on.
 async function cancelSetup(id) {
-  if (S.setupJobs) delete S.setupJobs[id];
-  if (S.building === id) S.building = null;
-  await invoke('setup_cancel', { id }).catch(() => {});
-  // A line on its way when it was pressed put the setup back, and no other would take it away.
-  if (S.setupJobs && S.setupJobs[id]) {
-    delete S.setupJobs[id];
-    buildsChanged();
+  const showGone = () => {
+    if (S.setupJobs) delete S.setupJobs[id];
+    buildLeft(id);
     render(true);
     if (S.view === 'game') refreshGame();
-  }
+  };
+  showGone();
+  await invoke('setup_cancel', { id }).catch(() => {});
+  // A line on its way when it was pressed put the setup back, and no other would take it away.
+  if (S.setupJobs && S.setupJobs[id]) showGone();
+  // The steps that ran may have left something behind, or taken it away.
+  forgetSetup(id);
+  loadSetup(id);
   nextInLine();
 }
 // The way toggleAutoUpdate works for updates.
@@ -5425,13 +5437,14 @@ T.event.listen('setup', ({ payload }) => {
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    onSetupFinished(p.id, !!(SU.el && SU.id === p.id) || !!document.querySelector('.tv-setup:not(.out)'));
+    onSetupFinished(p.id, setupShows(p.id));
   } else if (p.step === 'error') {
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
     modsFreeAgain(p.id);
-    if (!SU.el || SU.id !== p.id) {
+    // An open setup shows the failure itself.
+    if (!setupShows(p.id)) {
       toast(p.text ? setupFailShort(p.text) : t("Setup didn't finish."), true);
       render(true);
       if (S.view === 'game') refreshGame();
@@ -5444,7 +5457,7 @@ T.event.listen('setup', ({ payload }) => {
     // A new build: a row on Downloads and one more in the sidebar's count.
     if (started) buildsChanged();
   }
-  if (SU.el && p.id === SU.id && SU.stage === 'run') {
+  if (SU.el && setupShows(p.id) && SU.stage === 'run') {
     SU.q.push(p);
     suPump();
   }
@@ -8332,7 +8345,10 @@ async function freeUpSpace(id) {
   if (!sp) return;
   // A setup step that kept what it needs (prepare.keeps_copy) builds updates from that, not the copy.
   const again = su.kept ? t('Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.') : t('Setting the game up again, or an update that builds it again, asks for your copy again.');
-  const v = await ask(t('Free Up Space?'), `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p><p class="muted">${esc(again)}</p>`,
+  const files = [sp.path, ...(sp.more || [])];
+  const one = () => `<p>${esc(tf('{file} goes to the {bin}. You can put it back from there.', { file: sp.path, bin: binName() }))}</p>`;
+  const several = () => `<p>${esc(tf('These files go to the {bin}. You can put them back from there.', { bin: binName() }))}</p><ul>${files.map((f) => `<li class="path" dir="auto">${esc(f)}</li>`).join('')}</ul>`;
+  const v = await ask(t('Free Up Space?'), `${files.length > 1 ? several() : one()}<p class="muted">${esc(again)}</p>`,
     [{ label: tf('Move to the {bin}', { bin: binName() }), icon: 'bin', v: 'yes', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
   if (v !== 'yes') return;
   try {
@@ -10830,6 +10846,21 @@ function updateToast(v) {
   // Otherwise no toast: the start window and the Update pill in the title bar already announce it.
 }
 
+// Settings back to how they start, or first-time setup again, for the desktop and the phone: the
+// core puts its own part back at once (settings_to_start), and this is the window's.
+async function resetSettings(what) {
+  S.settings = await invoke('reset_settings', { what });
+  if (what === 'setup') return location.reload();
+  const ui = S.settings.ui || {};
+  applyEasySkip();
+  setClock(ui.clock);
+  S.discBy = null;
+  S.lib.sort = 'played';
+  applyLighter();
+  await sendLimits();
+  await invoke('set_ui_scale', { scale: uiScale() }).catch(() => {});
+  await renewSupport();
+}
 function resetModal(what) {
   const setup = what === 'setup';
   modal(`<h2>${esc(setup ? t('Run first-time setup again?') : t('Reset settings?'))}</h2>
@@ -10838,9 +10869,8 @@ function resetModal(what) {
     if (x.dataset.x !== 'yes') return;
     close();
     try {
-      S.settings = await invoke('reset_settings', { what });
-      if (setup) return location.reload();
-      await renewSupport();
+      await resetSettings(what);
+      if (setup) return;
       toast(t('Settings are back to how they started.'));
       render(true);
     } catch (e) { fail(e); }
@@ -12413,12 +12443,8 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
-      cancelSetup(id);
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
-      forgetSetup(id);
-      loadSetup(id);
-      render(true);
-      if (S.view === 'game') refreshGame();
+      cancelSetup(id);
       const a = byId(id) || { name: (S.library[id] || {}).name || id };
       toast(tf('Setup for {name} was cancelled.', { name: a.name }));
       return;

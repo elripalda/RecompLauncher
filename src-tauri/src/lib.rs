@@ -490,14 +490,9 @@ pub(crate) fn beside_backups(g: &Installed) -> PathBuf {
     g.path.parent().unwrap_or(Path::new(".")).join(".backups").join(g.path.file_name().unwrap_or_default())
 }
 
-/// Every save place of an installed game: its own, and those of each of its games that keep their
-/// own saves (one recomp with several games in it).
+/// Every save place of an installed game, with those of its games (see cloud::save_ids).
 fn all_save_spots(st: &App, g: &Installed) -> Vec<saves::Spot> {
-    let mut spots = cloud::spots_of(st, &g.id, g);
-    for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
-        spots.extend(cloud::spots_of(st, &games::full(&g.id, &game.id), g));
-    }
-    spots
+    cloud::save_ids(st, g).iter().flat_map(|id| cloud::spots_of(st, id, g)).collect()
 }
 
 // ---------- installing ----------
@@ -8292,10 +8287,10 @@ struct Setup {
 struct SpareCopy {
     /// The first of them, for the card.
     path: PathBuf,
-    /// The rest: every file goes or none does, since a rebuild without one of them can't work.
+    /// The rest: every copy goes or none does, since a rebuild without one of them can't work.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     more: Vec<PathBuf>,
-    /// Their size in bytes (folders aren't added up just to show the card).
+    /// Their size in bytes, 0 when one is a folder (not added up just to show the card).
     size: u64,
     /// "built": the game was built from them, starts without them, and its setup step keeps what
     /// it needs to build again (prepare.keeps_copy). "unpacked": the launcher unpacked the disc
@@ -8303,11 +8298,19 @@ struct SpareCopy {
     why: &'static str,
 }
 
-/// Free Up Space: the player's files, when a new release can build the game again without them.
+/// Whether `x` goes when `copy` does: the same path, or one inside it. A path that steps back up
+/// (..) can't be told by its names, so it counts: a wrong no would send a file to the trash.
+fn may_hold(copy: &Path, x: &Path) -> bool {
+    let steps_up = |p: &Path| p.components().any(|c| c == std::path::Component::ParentDir);
+    library::same_path(copy, x) || library::inside(x, copy) || steps_up(copy) || steps_up(x)
+}
+
+/// Free Up Space: the player's copies of the game (Input::is_game_copy), when a new release can
+/// build it again without them. What else they picked, like a key or a program, stays picked.
 /// Every release builds again, so only a game whose setup step keeps what it needs
 /// (prepare.keeps_copy), set up on the release installed and not reading the files when it
 /// starts, or a disc image the launcher unpacked into the game's folder, offers it. Never a file
-/// another game, or the game's own folder, uses.
+/// another game, the game's own folder or a pick that stays uses.
 fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Option<SpareCopy> {
     if g.local || p.start.is_none() {
         return None;
@@ -8316,7 +8319,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     let built = keeps && g.set_up == g.tag && p.build_done(&g.path) == Some(true);
     let (files, why): (Vec<PathBuf>, &'static str) = if built {
         let mut picked = vec![];
-        for i in p.inputs.iter().filter(|i| i.picked()) {
+        for i in p.inputs.iter().filter(|i| i.is_game_copy()) {
             let Some(path) = inputs::picked(g, &i.id) else { continue };
             // One the game reads when it starts can't go, and the rest are kept with it.
             if setup_state::start_needs(p, &i.id) {
@@ -8330,7 +8333,7 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
         let unpacked = |id: &str| {
             let folder = inputs::picked(g, id).filter(|f| f.is_dir() && std::fs::read_dir(f).is_ok_and(|mut d| d.next().is_some()));
             let input = p.inputs.iter().find(|i| i.id == id);
-            folder.is_some() && input.is_some_and(|i| profile::missing_in(&i.as_copy(), &g.path).is_empty())
+            folder.is_some() && input.is_some_and(|i| i.is_game_copy() && profile::missing_in(&i.as_copy(), &g.path).is_empty())
         };
         let images: Vec<PathBuf> = g.unpacked_from.iter().filter(|(id, _)| unpacked(id)).map(|(_, x)| x.clone()).filter(|x| x.is_file()).collect();
         (images, "unpacked")
@@ -8338,16 +8341,21 @@ fn spare_copy(g: &Installed, p: &profile::Profile, others: &[Installed]) -> Opti
     if files.is_empty() {
         return None;
     }
-    let overlaps = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
-    let ours = |x: &Path| files.iter().any(|f| overlaps(f, x));
+    let ours = |x: &Path| files.iter().any(|f| may_hold(f, x) || may_hold(x, f));
     if ours(&g.path) {
+        return None;
+    }
+    // A key or a program picked from inside a copy's folder would go with it.
+    let mut staying = p.inputs.iter().filter(|i| !i.is_game_copy()).filter_map(|i| inputs::picked(g, &i.id));
+    if staying.any(|x| files.iter().any(|f| may_hold(f, &x))) {
         return None;
     }
     let used_elsewhere = others.iter().filter(|o| o.id != g.id).any(|o| o.setup_inputs.values().chain(o.unpacked_from.values()).chain(std::iter::once(&o.path)).any(|x| ours(x)));
     if used_elsewhere {
         return None;
     }
-    let size = files.iter().map(|f| std::fs::metadata(f).map(|m| if m.is_file() { m.len() } else { 0 }).unwrap_or(0)).sum();
+    let file_size = |f: &PathBuf| std::fs::metadata(f).ok().filter(|m| m.is_file()).map(|m| m.len());
+    let size = files.iter().map(file_size).sum::<Option<u64>>().unwrap_or(0);
     let mut files = files.into_iter();
     let path = files.next()?;
     Some(SpareCopy { path, more: files.collect(), size, why })
@@ -8517,7 +8525,7 @@ fn install_room(st: State<'_, App>, id: String) -> Option<Room> {
     Some(Room { free, drive: manage::drive_of(&place) })
 }
 
-/// Free Up Space: the player's files go to the Recycle Bin (the trash on Linux and macOS), once
+/// Free Up Space: the player's copies go to the Recycle Bin (the trash on Linux and macOS), once
 /// it's checked again that a new release can build the game without them. Every one goes or none
 /// does. Gives back what it freed, in bytes.
 #[tauri::command]
@@ -12814,9 +12822,8 @@ fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<
         return Err(Error::Msg("Pick folders, not names.".into()));
     }
     let mut l = st.lib.lock().unwrap();
+    let was = l.settings.clone();
     let told = l.settings.tray_told;
-    let discord_was = l.settings.discord;
-    let plugins_auto_was = l.settings.plugins_auto;
     let libs_were = l.settings.all_libraries();
     // The saves and screenshots folders change only through their own buttons (files move with them).
     let save_dir = l.settings.save_dir.clone();
@@ -12825,22 +12832,13 @@ fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<
     let proxy = (l.settings.proxy.clone(), l.settings.proxy_url.clone(), l.settings.proxy_user.clone(), l.settings.proxy_pass.clone());
     // Start with your PC changes only through its own command (the system's list changes with it).
     let start_at_login = l.settings.start_at_login;
-    // Graphics Mode changed: Auto tries the graphics card again at the next start.
-    #[cfg(target_os = "linux")]
-    if l.settings.linux_graphics != settings.linux_graphics {
-        sysenv::forget_gpu_check(&st.dir);
-    }
     l.settings = settings;
     l.settings.tray_told |= told;
     l.settings.save_dir = save_dir;
     l.settings.screenshots_dir = screenshots_dir;
     l.settings.start_at_login = start_at_login;
     (l.settings.proxy, l.settings.proxy_url, l.settings.proxy_user, l.settings.proxy_pass) = proxy;
-    pads::STICK.store(l.settings.pad_stick, Ordering::Relaxed);
-    ech::set_mode(&l.settings.hide_name);
-    saves::use_chosen_device(&l.settings.ui);
-    let discord_now = l.settings.discord;
-    let plugins_auto_now = l.settings.plugins_auto;
+    let now = l.settings.clone();
     st.save_held(&l)?;
     usage::forget_unshared(&st.dir, &l.settings);
     // A library added or taken off the list: the backups of the games in it go where they belong
@@ -12852,21 +12850,40 @@ fn save_settings(app: AppHandle, st: State<'_, App>, settings: Settings) -> Res<
         std::thread::spawn(move || saves::gather(&d, &installed));
     }
     drop(l);
-    // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
-    if discord_now != discord_was {
-        discord_idle(&st, discord_now);
-    }
+    settings_take_effect(&st, &was, &now);
     // Update Plugins Automatically turned on: the updates already out go in now, not at the next check.
-    if plugins_auto_now && !plugins_auto_was {
+    if now.plugins_auto && !was.plugins_auto {
         get_plugins::update_now(&app);
     }
     Ok(())
 }
 
+/// What the settings the player changed (from `was` to `now`) do in the launcher that's open.
+/// Every way to change them goes through here, so none waits for the next start.
+fn settings_take_effect(st: &App, was: &Settings, now: &Settings) {
+    pads::STICK.store(now.pad_stick, Ordering::Relaxed);
+    ech::set_mode(&now.hide_name);
+    saves::use_chosen_device(&now.ui);
+    // Graphics Mode changed: Auto tries the graphics card again at the next start.
+    #[cfg(target_os = "linux")]
+    if was.linux_graphics != now.linux_graphics {
+        sysenv::forget_gpu_check(&st.dir);
+    }
+    // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
+    if was.discord != now.discord {
+        discord_idle(st, now.discord);
+    }
+}
+
+/// Start with your PC is in two places, the system's startup list and the settings: whoever changes
+/// it takes a turn for both.
+static STARTUP_TURN: Mutex<()> = Mutex::new(());
+
 /// Settings → Start with your PC. The system's own startup list changes first, and the switch
 /// keeps what the system took: a Flatpak's desktop or a Mac can ask the player, who can say no.
 #[tauri::command(async)]
 fn set_start_at_login(st: State<'_, App>, on: bool) -> Res<bool> {
+    let _turn = STARTUP_TURN.lock().unwrap();
     let now = autostart::set(on, &st.dir).map_err(Error::Msg)?;
     let mut l = st.lib.lock().unwrap();
     l.settings.start_at_login = now;
@@ -13084,40 +13101,67 @@ async fn wine_tools(app: AppHandle, st: State<'_, App>, what: String, path: Opti
 /// saves, the library folders and pinned games all stay.
 #[tauri::command(async)]
 fn reset_settings(st: State<'_, App>, what: String) -> Res<Settings> {
-    let mut l = st.lib.lock().unwrap();
-    let old = l.settings.clone();
     match what.as_str() {
-        "settings" => {
-            let ui = &old.ui;
-            let mut keep = serde_json::Map::new();
-            for k in ["pins", "lang"] {
-                if let Some(v) = ui.get(k) {
-                    keep.insert(k.into(), v.clone());
-                }
-            }
-            l.settings = Settings {
-                library_dir: old.library_dir.clone(),
-                library_dirs: old.library_dirs.clone(),
-                rom_dirs: old.rom_dirs.clone(),
-                asked_location: old.asked_location,
-                setup_done: old.setup_done,
-                tray_told: old.tray_told,
-                menu_tips: old.menu_tips,
-                share_usage: old.share_usage,
-                share_stats: old.share_stats,
-                data_asked: old.data_asked,
-                save_dir: old.save_dir.clone(),
-                screenshots_dir: old.screenshots_dir.clone(),
-                ui: Value::Object(keep),
-                ..Settings::default()
-            };
+        "settings" => settings_to_start(&st),
+        "setup" => {
+            let mut l = st.lib.lock().unwrap();
+            l.settings.setup_done = false;
+            st.save_held(&l)?;
+            Ok(l.settings.clone())
         }
-        "setup" => l.settings.setup_done = false,
-        _ => return Err(Error::Msg("Nothing to reset.".into())),
+        _ => Err(Error::Msg("Nothing to reset.".into())),
     }
-    ech::set_mode(&l.settings.hide_name);
-    st.save_held(&l)?;
-    Ok(l.settings.clone())
+}
+
+/// What Reset Settings keeps of `ui`. The rule: what belongs to one of the player's games stays, as
+/// its own settings in the library record do; what is a setting of the launcher goes back. The one
+/// exception is the language, so the page stays readable.
+const KEPT_BY_RESET: [&str; 30] = [
+    "saved", "found_saved", "found_skip", "found_drop", "found_fix", "lib_synced", "lib_queue", "pins", "tv_pins", "favs", "hidden",
+    "follow", "names", "abouts", "switch_completely", "pack_from", "beta_tags", "built_after", "stable_only", "hold_updates",
+    "skip_ver", "auto_update_skip", "mods_auto_skip", "rebuild_after_update_skip", "better_off", "quiet_exits", "easy_skip",
+    "save_share_titles", "ran", "lang",
+];
+
+fn settings_to_start(st: &App) -> Res<Settings> {
+    let _turn = STARTUP_TURN.lock().unwrap();
+    // The system's own startup list changes first, as in set_start_at_login. One it won't change
+    // keeps the switch on.
+    let started = st.lib.lock().unwrap().settings.start_at_login;
+    let start_at_login = started && autostart::set(false, &st.dir).unwrap_or(true);
+    let mut l = st.lib.lock().unwrap();
+    let was = l.settings.clone();
+    let ui = KEPT_BY_RESET.iter().filter_map(|k| Some((k.to_string(), was.ui.get(k)?.clone())));
+    l.settings = Settings {
+        library_dir: was.library_dir.clone(),
+        library_dirs: was.library_dirs.clone(),
+        rom_dirs: was.rom_dirs.clone(),
+        asked_location: was.asked_location,
+        setup_done: was.setup_done,
+        tray_told: was.tray_told,
+        menu_tips: was.menu_tips,
+        share_usage: was.share_usage,
+        share_stats: was.share_stats,
+        data_asked: was.data_asked,
+        save_dir: was.save_dir.clone(),
+        screenshots_dir: was.screenshots_dir.clone(),
+        start_at_login,
+        ui: Value::Object(ui.collect()),
+        ..Settings::default()
+    };
+    if let Err(e) = st.save_held(&l) {
+        l.settings = was;
+        drop(l);
+        if started && !start_at_login {
+            let _ = autostart::set(true, &st.dir);
+        }
+        return Err(e.into());
+    }
+    let now = l.settings.clone();
+    drop(l);
+    net::set_proxy(&now.proxy, &now.proxy_url, &now.proxy_user, &now.proxy_pass).map_err(Error::Msg)?;
+    settings_take_effect(st, &was, &now);
+    Ok(now)
 }
 
 /// Asks WebView2 to give memory back while a window is out of sight, and to take it again when
@@ -19280,6 +19324,55 @@ mod tests {
         assert_eq!(n[0].1, "Athelas is out.");
     }
 
+    /// An App in a test folder whose settings are these. Reset Settings changes the proxy, which is one
+    /// for the whole program, so these tests take turns with the others that do.
+    fn app_with_settings(name: &str, settings: Settings) -> (std::sync::MutexGuard<'static, ()>, App) {
+        let turn = net::proxy_tests::SETTING.lock().unwrap_or_else(|p| p.into_inner());
+        let d = std::env::temp_dir().join(format!("rl-reset-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        (turn, app_in(&d, Library { settings, ..Default::default() }))
+    }
+
+    #[test]
+    fn reset_settings_keeps_the_players_games() {
+        let games = json!({"saved": {"zelda": 1}, "favs": ["mario"], "names": {"mario": "Mine"}, "hidden": ["sonic"], "lang": "el"});
+        let mut ui = games.clone();
+        ui["theme"] = json!("light");
+        let (_turn, app) = app_with_settings("games", Settings { ui, ..Default::default() });
+        assert_eq!(settings_to_start(&app).unwrap().ui, games);
+        std::fs::remove_dir_all(&app.dir).unwrap();
+    }
+
+    #[test]
+    fn reset_settings_keeps_what_the_player_said_about_one_game() {
+        let own = json!({"abouts": {"zelda": "The one I play with my brother."}, "hold_updates": ["zelda"]});
+        let (_turn, app) = app_with_settings("own", Settings { ui: own.clone(), ..Default::default() });
+        assert_eq!(settings_to_start(&app).unwrap().ui, own);
+        std::fs::remove_dir_all(&app.dir).unwrap();
+    }
+
+    #[test]
+    fn reset_settings_that_cant_be_saved_changes_nothing() {
+        let (_turn, app) = app_with_settings("unsaved", Settings { pad_stick: false, ..Default::default() });
+        std::fs::remove_dir_all(&app.dir).unwrap();
+        std::fs::write(&app.dir, "a file where its folder was").unwrap();
+        assert!(settings_to_start(&app).is_err());
+        assert!(!app.lib.lock().unwrap().settings.pad_stick);
+        std::fs::remove_file(&app.dir).unwrap();
+    }
+
+    #[test]
+    fn reset_settings_works_without_a_restart() {
+        let (_turn, app) = app_with_settings("now", Settings { pad_stick: false, proxy: "off".into(), ..Default::default() });
+        pads::STICK.store(false, Ordering::Relaxed);
+        net::set_proxy("off", "", "", "").unwrap();
+        settings_to_start(&app).unwrap();
+        assert!(pads::STICK.load(Ordering::Relaxed));
+        assert!(!net::proxy_is_off());
+        std::fs::remove_dir_all(&app.dir).unwrap();
+    }
+
     #[test]
     fn betas_come_before_their_release() {
         assert!(version_key("0.5.0-beta.2") > version_key("0.5.0-beta.1"));
@@ -21457,6 +21550,153 @@ mod beta54_tests {
         // Not unpacked (its files aren't in the game's folder): the game still reads the image.
         std::fs::remove_file(install.join("data/default.xex")).unwrap();
         assert!(spare_copy(&g, &p, std::slice::from_ref(&g)).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A game built from the files picked (id, role, file name), by a setup step that kept what it
+    /// needs. Each file is 100 bytes.
+    fn built_from(test: &str, picks: &[(&str, &str, &str)]) -> (PathBuf, profile::Profile, Installed) {
+        let d = tmp(test);
+        let install = d.join("games/hopper");
+        std::fs::create_dir_all(install.join("build")).unwrap();
+        std::fs::write(install.join("build/game.pak"), b"built").unwrap();
+        let mut g = Installed { id: "hopper".into(), path: install, tag: "v1".into(), set_up: "v1".into(), ..Default::default() };
+        for (id, _, file) in picks {
+            let file = d.join("mine").join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, [0u8; 100]).unwrap();
+            g.setup_inputs.insert(id.to_string(), file);
+        }
+        let inputs: Vec<Value> = picks.iter().map(|(id, role, _)| json!({ "id": id, "label": id, "role": role, "formats": [{ "type": "file" }, { "type": "folder" }] })).collect();
+        let args: Vec<String> = picks.iter().map(|(id, _, _)| format!("--{id}={{input:{id}}}")).collect();
+        let p = serde_json::from_value(json!({
+            "format": 1,
+            "inputs": inputs,
+            "prepare": { "program": ["build.sh"], "args": args, "done": ["{install}/build/game.pak"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] },
+            "folders": { "game": [{ "path": "{install}/build" }] }
+        }))
+        .unwrap();
+        (d, p, g)
+    }
+
+    fn spare_files(g: &Installed, p: &profile::Profile) -> Vec<PathBuf> {
+        let Some(spare) = spare_copy(g, p, std::slice::from_ref(g)) else { return vec![] };
+        std::iter::once(spare.path).chain(spare.more).collect()
+    }
+
+    const COPY: (&str, &str, &str) = ("game", "game", "Hopper.iso");
+    const PROGRAM: (&str, &str, &str) = ("rpcs3", "other", "rpcs3.exe");
+
+    #[test]
+    fn free_up_space_offers_the_copy_and_not_the_program_picked_beside_it() {
+        let (d, p, g) = built_from("copy-program", &[COPY, PROGRAM]);
+        assert_eq!(spare_files(&g, &p), [d.join("mine/Hopper.iso")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_never_offers_a_key() {
+        let (d, p, g) = built_from("copy-key", &[COPY, ("prod-keys", "key", "prod.keys")]);
+        assert_eq!(spare_files(&g, &p), [d.join("mine/Hopper.iso")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_offers_nothing_for_a_program_alone() {
+        let (d, p, g) = built_from("program", &[PROGRAM]);
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_names_the_copy_the_update_and_the_dlc_with_their_size() {
+        let (d, p, g) = built_from("copies", &[COPY, ("update", "update", "Update.pkg"), ("dlc", "dlc", "Extra.pkg"), PROGRAM]);
+        assert_eq!(spare_files(&g, &p), ["Hopper.iso", "Update.pkg", "Extra.pkg"].map(|f| d.join("mine").join(f)));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)).unwrap().size, 300);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_gives_no_size_when_a_folder_is_one_of_the_copies() {
+        let (d, p, mut g) = built_from("folder", &[COPY, ("update", "update", "Update.pkg")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)).unwrap().size, 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_up_space_keeps_a_copy_folder_the_program_was_picked_from() {
+        let (d, p, mut g) = built_from("inside", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_may_hold_itself_and_what_is_inside_it() {
+        let holds = |x: &str| may_hold(Path::new("/dumps/Hopper"), Path::new(x));
+        assert!(holds("/dumps/Hopper") && holds("/dumps/Hopper/") && holds("/dumps/Hopper/tools/rpcs3.exe"));
+        assert!(!holds("/dumps/Hopper 2/rpcs3.exe") && !holds("/dumps"));
+    }
+
+    #[test]
+    fn a_path_that_steps_back_up_counts_as_held() {
+        assert!(may_hold(Path::new("/dumps/Hopper"), Path::new("/dumps/other/../Hopper/rpcs3.exe")));
+    }
+
+    #[test]
+    fn free_up_space_keeps_a_copy_another_game_has_a_file_inside() {
+        let (d, p, mut g) = built_from("shared", &[COPY]);
+        g.setup_inputs.insert("game".into(), d.join("mine/Hopper"));
+        std::fs::create_dir_all(d.join("mine/Hopper")).unwrap();
+        let mut other = Installed { id: "skyracer".into(), path: d.join("games/skyracer"), ..Default::default() };
+        assert!(spare_copy(&g, &p, &[g.clone(), other.clone()]).is_some());
+        other.setup_inputs.insert("game".into(), d.join("mine/Hopper/skyracer.iso"));
+        assert_eq!(spare_copy(&g, &p, &[g.clone(), other]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Windows opens the same file whatever letter case its path is written in.
+    #[cfg(windows)]
+    #[test]
+    fn free_up_space_keeps_a_copy_folder_that_holds_the_program_in_another_letter_case() {
+        let (d, p, mut g) = built_from("case", &[COPY, ("rpcs3", "other", "Hopper/rpcs3.exe")]);
+        g.setup_inputs.insert("game".into(), d.join("mine/HOPPER"));
+        assert_eq!(spare_copy(&g, &p, std::slice::from_ref(&g)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The game with its copy freed, as free_up_space leaves it.
+    fn with_copies_freed(p: &profile::Profile, mut g: Installed) -> Installed {
+        let gone = spare_files(&g, p);
+        gone.iter().for_each(|f| std::fs::remove_file(f).unwrap());
+        forget_picks(&mut g, &gone);
+        g
+    }
+
+    #[test]
+    fn a_game_whose_copy_was_freed_still_plays_with_its_program_picked() {
+        let (d, p, g) = built_from("plays", &[COPY, PROGRAM]);
+        let g = with_copies_freed(&p, g);
+        assert_eq!(g.setup_inputs, BTreeMap::from([("rpcs3".to_string(), d.join("mine/rpcs3.exe"))]));
+        let rows = inputs::rows(&p, &g, &d).unwrap();
+        let status = setup_state::of(&setup_state::Facts { profile: &p, game: &g, rows: &rows, set_up: &g.set_up, cut: false, own_program: false, skipped: false });
+        assert_eq!((status.ready, status.reason), (true, "built"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_next_build_after_free_up_space_still_gets_the_program() {
+        let (d, p, g) = built_from("rebuild", &[COPY, PROGRAM]);
+        let mut g = with_copies_freed(&p, g);
+        g.tag = "v2".into();
+        assert!(setup_state::builds_from_kept(&p, &g, &g.set_up));
+        let run = setup_run_profile(&p, &g, &d, true).unwrap();
+        let files = inputs::resolve(&run, &g, &d).unwrap();
+        let args = inputs::arguments(&run.prepare.unwrap().args, &files, false);
+        assert_eq!(args, [format!("--rpcs3={}", d.join("mine").join("rpcs3.exe").display())]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

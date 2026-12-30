@@ -13,7 +13,7 @@ const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to))
 const APP = [
   between(app, '// Smart App Control stopped a program', '// The program the player starts the game through'),
   between(app, '// A setup that stopped', '// Steps that finish quickly still show'),
-  fn('verifyLine'),
+  fn('verifyLine'), fn('readSetupAfter'),
 ].join('\n');
 const SCREEN = between(tv, '  const TS = {', '  async function versionsSheet(');
 const LEAVE = tv.match(/^  async function leave\(\) \{[^]*?^  }/m)[0];
