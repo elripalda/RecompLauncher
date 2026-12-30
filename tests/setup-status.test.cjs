@@ -30,8 +30,7 @@ test('nothing is decided before the core answers, nor for a game Easy Setup does
 
 test('the game page and Big Picture both ask the core', () => {
   assert.match(app, /return easyNotReady\(a\.id\) \? b\('main easy', 'setup'/);
-  assert.match(tv, /return easyNotReady\(id\) \? btn\(key, 'setup'/);
-  assert.match(tv, /if \(easyNotReady\(id\)\) return \{ label: t\('Easy Setup'\)/);
+  assert.match(tv, /easyNotReady\(id\) && !pack \? \{ act: 'setup', label: t\('Easy Setup'\)/);
   // No view works it out from the copy alone any more.
   assert.doesNotMatch(app, /S\.setup\[a\.id\]\.needs && \(!S\.setup\[a\.id\]\.copy/);
   assert.doesNotMatch(tv, /su\.needs && !su\.copy\)/);
@@ -46,8 +45,8 @@ test('Easy Setup tells the core when its window opens and closes, in both modes'
   // Closed: as it closes, sent to the background, or cancelled.
   assert.match(app, /SU\.el = null;\r?\n\s*setupClosed\(closingId\);/);
   assert.match(app, /function suBackground\(\) \{\r?\n\s*suDrive\.stop\(\); suTickStop\(\);(?:\r?\n[^\n]*){1,4}\r?\n\s*setupClosed\(id\);/);
-  assert.match(app, /cancelSetup\(id\);\r?\n\s*setupClosed\(id\);/);
-  assert.match(tv, /setupClosed\(id\);\r?\n\s*TS\.id = null;/);
+  assert.match(app, /setupClosed\(id\);\r?\n[^\n]*SU\.el = null;[^\n]*\n\s*cancelSetup\(id\);/);
+  assert.match(tv, /setupClosed\(id\);(?:\r?\n[^\n]*){1,3}\r?\n\s*TS\.id = null;/);
 });
 
 test('a game built from a copy that is gone says it plays without it, instead of asking', () => {

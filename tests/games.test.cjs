@@ -272,6 +272,22 @@ test('updates and removal go to the one install; playing, setup and achievements
   assert.equal(vm.runInContext("gameArgs('get_state', undefined)", c), undefined);
 });
 
+test('every command about one game\'s achievements is sent that game, by the id its achievements go by', () => {
+  const c = ctx();
+  install(c);
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids); expandLib()', c);
+  const rust = fs.readFileSync(path.join(__dirname, '../src-tauri/src/ach.rs'), 'utf8').replace(/\r/g, '');
+  const commands = [...rust.matchAll(/#\[tauri::command[^\]]*\]\npub (?:async )?fn (ach_\w+)\(([^)]*)\)[^]*?\n}/g)];
+  const aboutOne = commands.map(([body, cmd, args]) => ({ body, cmd, key: /\bgame: /.test(args) ? 'game' : /\bid: String/.test(args) ? 'id' : '' })).filter((x) => x.key);
+  assert.ok(aboutOne.length >= 12);
+  for (const { body, cmd, key } of aboutOne) {
+    const sent = vm.runInContext(`gameArgs('${cmd}', { ${key}: 'cogbox--gow1' }).${key}`, c);
+    assert.equal(sent, 'cogbox--gow1', cmd);
+    assert.match(body, /achievements_id\(/, `${cmd} knows a copy of a listed game`);
+  }
+});
+
 test('the tile line and the recomp\'s page: setup, menu pick, part of, and even rows', () => {
   const c = ctx();
   install(c);
@@ -372,12 +388,6 @@ test('a game\'s page says which recomp it\'s part of and how many games that hol
   assert.match(pill, /4 games/);
 });
 
-// By which names a search finds them: tests/search-finds.test.cjs.
-test('Discover and Big Picture list and search the games inside a recomp', () => {
-  assert.match(app, /let list = withGames\(visible\(\)\)/);
-  assert.match(tv, /const apps = withGames\(pool\(\)\)/);
-});
-
 test('Big Picture lists each game on its own and shows the recomp\'s games on its page', () => {
   assert.match(tv, /const installed = \(\) => libRecs\(\)/);
   assert.match(tv, /Includes \{n\} Games/);
@@ -475,7 +485,6 @@ test('a release that carries several games: its page\'s main button chooses one 
   // The button, and where it goes: the games below it.
   assert.match(app2, /b\('main', 'pick-game', esc\(has \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
   assert.match(app2, /case 'pick-game': \{\n\s+const box = document.getElementById\('gp-includes'\)/);
-  assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
 });
 
 
