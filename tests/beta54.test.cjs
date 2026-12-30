@@ -43,7 +43,7 @@ test('Pause Updates keeps a game on its version: out of Update, Update All and a
   assert.ok(check.indexOf('holdUpdates();') < check.indexOf('const auto = '));
   assert.match(fn(app, 'manageUpdateRows'), /aria-checked="\$\{held\}"[^\n]*data-act="hold-up"/);
   assert.match(app, /case 'hold-up': return toggleHold\(id\);/);
-  assert.match(fn(app, 'badNote'), /gp-note held[^]*data-act="hold-up"/);
+  assert.match(fn(app, 'heldNote'), /gp-note held[^]*data-act="hold-up"/);
   assert.match(tv, /window\.toggleHold\(id\)/);
 });
 

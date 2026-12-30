@@ -1450,19 +1450,41 @@ function statePill(a) {
   return ps.kind === 'quiet' ? `<span class="tag quiet" title="${esc(t('No new release in a while. It may still get updates.'))}">${esc(ps.label)}</span>`
     : `<span class="tag ${ps.kind}"${ps.kind === 'complete' ? ` title="${esc(ps.note)}"` : ''}>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
 }
-// The site found the installed version (or the update on offer) crashing for a lot of players: say
-// so by Play, with the version to go back to when there is one.
-function badNote(a) {
+// What a game's page says by Play when the player should do something about the version they have:
+// { kind, title, text, acts }. The desktop, Big Picture and the phone each draw it their own way, and
+// noticeGo runs its buttons ([what, a version or a recomp, its label]). Null when there's nothing.
+const versionNotice = (a) => betterNotice(a) || crashNotice(a);
+// The site found the installed version (or the update on offer) crashing for a lot of players, with
+// the version to go back to when there is one.
+function crashNotice(a) {
   const g = S.library[a.id];
-  if (!g) return '';
+  if (!g) return null;
   const now = badVersion(a, g.tag), up = updateOf(a.id), next = up && badVersion(a, up);
   if (now) {
     const back = now.use || g.prev_tag || '';
-    return `<div class="gp-note bad-ver" role="note"><b>${esc(t('This Version Is Crashing a Lot'))}</b><span dir="auto">${esc(now.note || (back ? tf('{version} is crashing for a lot of players. {old} works for most.', { version: g.tag, old: back }) : tf('{version} is crashing for a lot of players. A fix may be on its way.', { version: g.tag })))}</span>${back && verKey(back) !== verKey(g.tag) ? `<button type="button" class="btn sm" data-act="goback" data-id="${esc(a.id)}" data-tag="${esc(back)}">${esc(tf('Go Back to {version}', { version: back }))}</button>` : ''}</div>`;
+    const text = now.note || (back ? tf('{version} is crashing for a lot of players. {old} works for most.', { version: g.tag, old: back }) : tf('{version} is crashing for a lot of players. A fix may be on its way.', { version: g.tag }));
+    const acts = back && verKey(back) !== verKey(g.tag) ? [['goback', back, tf('Go Back to {version}', { version: back })]] : [];
+    return { kind: 'bad-ver', title: t('This Version Is Crashing a Lot'), text, acts };
   }
-  if (next) return `<div class="gp-note bad-ver" role="note"><b>${esc(t('The Update Is Crashing a Lot'))}</b><span dir="auto">${esc(next.note || tf('{version} is crashing for a lot of players. It\'s fine to wait for the next one.', { version: up }))}</span></div>`;
-  if (heldOf(a.id)) return `<div class="gp-note held" role="note"><b>${esc(t('Updates Paused'))}</b><span dir="auto">${esc(tf('{version} is out. This game stays on {old} until you resume updates.', { version: heldOf(a.id), old: g.tag || t('the version it has') }))}</span><button type="button" class="btn sm" data-act="hold-up" data-id="${esc(a.id)}">${esc(t('Resume Updates'))}</button></div>`;
-  return '';
+  if (!next) return null;
+  const text = next.note || tf('{version} is crashing for a lot of players. It\'s fine to wait for the next one.', { version: up });
+  return { kind: 'bad-ver', title: t('The Update Is Crashing a Lot'), text, acts: [] };
+}
+async function noticeGo(id, what, to) {
+  if (what === 'goback') return startInstall(id, undefined, to);
+  if (what === 'better-go') return betterGo(id, to);
+  if (what === 'better-off') return saveUi({ better_off: Object.assign({}, (S.settings.ui || {}).better_off || {}, { [id]: to }) }, true);
+}
+function versionNote(a) {
+  const n = versionNotice(a);
+  if (!n) return '';
+  const btns = n.acts.map(([what, to, label]) => `<button type="button" class="btn sm${what === 'better-go' ? ' main' : ''}" data-act="${what}" data-id="${esc(a.id)}" data-to="${esc(to)}">${esc(label)}</button>`).join('');
+  return `<div class="gp-note ${n.kind}" role="note"><b>${esc(n.title)}</b><span dir="auto">${esc(n.text)}</span>${btns ? `<div class="note-acts">${btns}</div>` : ''}</div>`;
+}
+function heldNote(a) {
+  const g = S.library[a.id];
+  if (!g || !heldOf(a.id)) return '';
+  return `<div class="gp-note held" role="note"><b>${esc(t('Updates Paused'))}</b><span dir="auto">${esc(tf('{version} is out. This game stays on {old} until you resume updates.', { version: heldOf(a.id), old: g.tag || t('the version it has') }))}</span><button type="button" class="btn sm" data-act="hold-up" data-id="${esc(a.id)}">${esc(t('Resume Updates'))}</button></div>`;
 }
 // A listing the catalog replaced ("replaced": {old id: new id}): the new one, when this game is
 // installed under the old id and the new one is listed. Nothing moves until the player says so.
@@ -1488,12 +1510,12 @@ function betterOf(a) {
   const off = ((S.settings.ui || {}).better_off || {})[a.id];
   return off === g.pick ? null : to;
 }
-function betterNote(a) {
+function betterNotice(a) {
   const to = betterOf(a);
-  if (!to) return '';
-  const g = verGroup(a);
-  return `<div class="gp-note better" role="note"><b>${esc(t('A Better Version Is Out'))}</b><span dir="auto">${esc(pickWhy(g) || tf('{name} is the version of {game} most players should use now.', { name: recompName(to), game: g.name }))}</span>
-    <div class="note-acts"><button type="button" class="btn sm main" data-act="better-go" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(tf('Switch to {name}', { name: recompName(to) }))}</button><button type="button" class="btn sm" data-act="better-off" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Not Now'))}</button></div></div>`;
+  if (!to) return null;
+  const g = verGroup(a), name = recompName(to);
+  const text = pickWhy(g) || tf('{name} is the version of {game} most players should use now.', { name, game: g.name });
+  return { kind: 'better', title: t('A Better Version Is Out'), text, acts: [['better-go', to.id, tf('Switch to {name}', { name })], ['better-off', to.id, t('Not Now')]] };
 }
 // A Better Version Is Out: the same question as installing any other version of a game that's
 // installed (askSwitch, account.js), about the version whose page it's on.
@@ -3494,7 +3516,7 @@ function pageGame(id) {
     <div class="gp-top"><div class="gp-cover">${four || pic(thumbOf(a.cover))}</div>
       <div class="gp-name">${edLine ? edKick(a, edLine) : kick ? `<span class="kick">${con ? window.dropIcon('c:' + oneConsole(a)) : ''}${kick}</span>` : ''}<h1 class="${title.length > 34 ? 'long' : ''}">${esc(title)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
-      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
+      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || versionNote(a) || heldNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
     ${includesBox(a)}
     <div class="tabs"><div class="tabs-in" role="tablist"><span class="tab-pill" aria-hidden="true"></span>${gameTabs(a).map(([k, n, x]) => `<button type="button" role="tab" class="${S.tab === k ? 'on' : ''}" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(n)}${x || ''}</button>`).join('')}</div></div>
     <div class="g-body" id="g-body">${gameBody(a)}</div></div>`;
@@ -12742,8 +12764,8 @@ async function act(el, e) {
     case 'slide-step': return showSlide((S.slide || 0) + Number(el.dataset.d));
     case 'shelf': { const sh = el.closest('.shelf'); S.shelf[sh.dataset.shelf] = (S.shelf[sh.dataset.shelf] || 0) + Number(el.dataset.d); return layoutShelves(sh.parentElement); }
     case 'sort': S.find.sort = el.dataset.k; S.find.picked = true; return updateDiscover();
-    case 'better-go': return betterGo(id, el.dataset.to);
-    case 'better-off': { await saveUi({ better_off: Object.assign({}, (S.settings.ui || {}).better_off || {}, { [id]: el.dataset.to }) }, true); return refreshGame(); }
+    case 'goback': case 'better-go': return noticeGo(id, el.dataset.act, el.dataset.to);
+    case 'better-off': await noticeGo(id, el.dataset.act, el.dataset.to); return refreshGame();
     case 'disc-by': {
       const k = el.dataset.k || '';
       for (const b of $$('[data-act="disc-by"]')) b.setAttribute('aria-checked', String((b.dataset.k || '') === k));
@@ -12908,7 +12930,6 @@ async function act(el, e) {
     case 'ver-go': if (S.view === 'game') return switchVersion(id); closeMenu(); return go('game', id);
     // An Update button too (the game's page, Downloads): the version on offer.
     case 'install': return S.library[parentId(id)] && updateOf(id) ? updateGame(id) : startInstall(id);
-    case 'goback': return startInstall(id, undefined, el.dataset.tag);
     case 'wine-tools': return wineTools();
     case 'have-it': return haveIt(id);
     case 'cancel': return cancelDownload(id);
