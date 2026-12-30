@@ -10,6 +10,12 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8').re
 const app = read('app.js'), tv = read('tv.js'), code = read('player-games.js');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
+// Every call from the page goes through this: it decides if the core gets the game's id or the program's.
+const games = read('games.js');
+const cmds = ['GAME_CMDS', 'NAMED_GAME', 'SAVE_CMDS', 'ART_CMDS'].map((name) => games.match(new RegExp(`^const ${name} = .*$`, 'm'))[0]).join('\n');
+const gameArgs = new Function('subOf', 'editionsOf', `${cmds}\n${games.match(/^function gameArgs\([^]*?^}/m)[0]}\nreturn gameArgs;`)(
+  (id) => (id === 'emu--one' ? { rid: 'emu', game: { id: 'one' } } : null), () => []);
+
 const ONE = { file: 'D:/g/one.iso', name: 'One', console: '', have: false };
 const TWO = { file: 'D:/g/two.iso', name: 'Two', console: '', have: false };
 const HAD = { file: 'D:/g/had.iso', name: 'Had', console: '', have: true };
@@ -30,7 +36,7 @@ function page({ answer = null, found = [], ticks = () => true, path: picked = 'D
     takesGames: (id) => id === 'emu', gamesOf: () => env.S.gameSets.emu.games,
     document: { body: { classList: { contains: () => true } } },
     ask: async () => answer, pickFile: async (o) => { c.asked = o; return picked; },
-    invoke: async (cmd, args) => { c.calls.push([cmd, args]); return cmd === 'player_games_look' ? found : 1; },
+    invoke: async (cmd, args) => { c.calls.push([cmd, gameArgs(cmd, args)]); return cmd === 'player_games_look' ? found : 1; },
     toast: (s) => c.toasts.push(s), fail: (e) => { throw e; },
     refreshState: async () => {}, loadGameSets: async () => {}, render: () => {}, go: (...to) => { c.went = to; },
   });
