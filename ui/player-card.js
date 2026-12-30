@@ -105,17 +105,17 @@
 
   // Asks for the signed-in player's card, and has the account's spots drawn again when it changed.
   // Signed out, or an account with no name yet: there is no card.
-  let asking = 0;
+  const cardAsked = newestAsked();
   async function loadMyCard() {
     const u = S.account && S.account.signedIn && S.account.user;
     const name = u && u.username ? String(u.username) : '';
-    const turn = ++asking;
+    const newest = cardAsked();
     let card = null;
     if (name) {
       try { card = ((await invoke('prof_card', { name })) || {}).card || null; } catch (e) { return; }
     }
     // An answer for an account that has since changed, or an older question's answer, is dropped.
-    if (turn !== asking) return;
+    if (!newest()) return;
     const of = name.toLowerCase();
     if (P.of === of && JSON.stringify(P.me) === JSON.stringify(card)) return;
     P.me = card; P.of = of;
@@ -138,17 +138,20 @@
   // What the website says they can change right now: when the next name change opens, and whether
   // they have a picture of their own. Asked once per account, and again after a change.
   function mine() { return P.mine && P.mineOf === nameNow().toLowerCase() ? P.mine : null; }
-  let mineFor = '';
+  // After a failure it's asked again, but not by every redraw: half a minute apart.
+  let mineFor = '', mineFailed = 0;
   async function loadMine(fresh) {
     const of = nameNow().toLowerCase();
-    if (!of || (mineFor === of && !fresh)) return;
+    const retry = mineFailed && Date.now() - mineFailed > 30000;
+    if (!of || (mineFor === of && !fresh && !retry)) return;
     mineFor = of;
+    mineFailed = 0;
     try {
       const L = (await invoke('prof_locker')) || {};
       if (nameNow().toLowerCase() !== of) return;
       P.mine = { rename: L.rename || null, own: !!L.avatar }; P.mineOf = of;
       again();
-    } catch (e) { /* the rows stand as they are; the website says no itself if a change can't be made */ }
+    } catch (e) { mineFailed = Date.now(); /* the rows stand as they are; the website says no itself if a change can't be made */ }
   }
 
   // What they can change right now, for whichever layout draws it (asked for when not known yet):

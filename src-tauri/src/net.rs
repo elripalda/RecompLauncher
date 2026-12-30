@@ -55,6 +55,7 @@ const NO_LINK_SAY_EVERY: Duration = Duration::from_secs(600);
 const MOST_WAIT: u64 = 3600;
 /// The longest the site itself rests (the list, the account, updates): five minutes, then it's
 /// asked again (see probe), so an Offline mark never sticks for hours after the site is back.
+/// Achievements and profiles too, so unlocks don't wait for hours.
 const SITE_MOST_WAIT: u64 = 300;
 /// A request the player asked for themselves still waits this long after the last try.
 const PLAYER_GAP: Duration = Duration::from_secs(30);
@@ -157,7 +158,9 @@ fn host(url: &str) -> String {
 /// off or too slow says nothing about the list or the account. So does usage and logs
 /// ("{host}/stats"), and playtime ("{host}/play"), which a site without that call yet fails
 /// every time. So do the plugin list and its zips ("{host}/plugins"): a zip that can't be had says
-/// nothing about the catalog or the account. Only the site's own gate marks it Offline.
+/// nothing about the catalog or the account. So do achievements ("{host}/ach") and profiles
+/// ("{host}/profile"), which are beside pictures on their host. Only the site's own gate marks it
+/// Offline.
 fn key(url: &str) -> String {
     let h = host(url);
     let parsed = reqwest::Url::parse(url).ok();
@@ -173,6 +176,12 @@ fn key(url: &str) -> String {
         format!("{h}/gh")
     } else if path.ends_with("/api/gl.php") {
         format!("{h}/gl")
+    } else if path.ends_with("/api/sf.php") {
+        format!("{h}/sf")
+    } else if path.ends_with("/api/ach.php") {
+        format!("{h}/ach")
+    } else if path.ends_with("/api/profile.php") {
+        format!("{h}/profile")
     } else if path.starts_with("/plugins/") {
         format!("{h}/plugins")
     } else if path.starts_with("/media/") || path.ends_with("/api/thumb.php") || url.starts_with(THUMBS) {
@@ -196,9 +205,11 @@ fn wait_after(fails: u32, r: f64, most: u64) -> u64 {
     lo + ((hi.saturating_sub(lo)) as f64 * r).round() as u64
 }
 
-/// The longest a gate rests: five minutes for the site itself, an hour for the rest.
+/// The longest a gate rests: five minutes for the site itself, achievements and profiles, an hour
+/// for the rest.
 fn most_wait(k: &str) -> u64 {
-    if is_api(k) { SITE_MOST_WAIT } else { MOST_WAIT }
+    let short = is_api(k) || k.ends_with("/ach") || k.ends_with("/profile");
+    if short { SITE_MOST_WAIT } else { MOST_WAIT }
 }
 
 /// Retry-After, in seconds or as a date. Capped at six hours.
@@ -379,9 +390,9 @@ fn went_badly_as(url: &str, after: Option<u64>, started: Mark, kind: Failed, why
         };
         if let Some(a) = after {
             // The site said when: then, plus a little so everyone doesn't come back together.
-            // Still never past the gate's longest rest for the site itself.
+            // Still never past the longest rest of a gate that rests for minutes only.
             secs = secs.max(a + (a as f64 * 0.25 * random()).min(300.0) as u64);
-            if is_api(&k) {
+            if most_wait(&k) == SITE_MOST_WAIT {
                 secs = secs.min(SITE_MOST_WAIT);
             }
         }
@@ -485,6 +496,12 @@ pub async fn send(rb: reqwest::RequestBuilder, url: &str, player: bool) -> Resul
 /// out, or not a tester) mustn't make the whole site rest.
 pub async fn send_allowing(rb: reqwest::RequestBuilder, url: &str, player: bool, normal: &[u16]) -> Result<reqwest::Response, crate::Error> {
     send_checked(rb, None, url, player, normal, None).await
+}
+
+/// Asks one of the website's pages for achievements or profiles (`api`) for `action`. Its 403 (not a
+/// tester, a hidden profile) is a normal answer. `player` as in `resting`.
+pub async fn ask_page(rb: reqwest::RequestBuilder, api: &str, action: &str, player: bool) -> Result<reqwest::Response, crate::Error> {
+    send_allowing(rb.query(&[("a", action)]), &format!("{api}?a={action}"), player, &[403]).await
 }
 
 /// `send_allowing` for an answer that can be big (the list): the answer has `start` to begin
@@ -965,6 +982,65 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_of_project_link_rests_on_its_own() {
+        let gh = "https://projects-test.example/api/gh.php?repo=a/b";
+        let gl = "https://projects-test.example/api/gl.php?repo=a%2Fb";
+        let sf = "https://projects-test.example/api/sf.php?repo=a";
+        went_badly(gh, None, Mark::now());
+        assert!(!resting(gl, false) && !resting(sf, false));
+        went_badly(sf, None, Mark::now());
+        assert!(resting(sf, false));
+        assert!(!resting("https://projects-test.example/pc-catalog.json", false), "the site itself is fine");
+    }
+
+    /// A website at `host` that answers everything with `status`, and how often it was asked.
+    fn website(host: &str, status: &'static str) -> (reqwest::Client, std::sync::Arc<AtomicU64>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let http = reqwest::Client::builder().no_proxy().resolve(host, listener.local_addr().unwrap()).build().unwrap();
+        let asked = std::sync::Arc::new(AtomicU64::new(0));
+        let count = asked.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                count.fetch_add(1, Ordering::Relaxed);
+                let _ = stream.read(&mut [0; 4096]);
+                let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").as_bytes());
+            }
+        });
+        (http, asked)
+    }
+
+    #[tokio::test]
+    async fn achievements_are_not_asked_for_while_the_website_rests() {
+        let (http, asked) = website("busy-ach.test", "503 Service Unavailable");
+        let api = "http://busy-ach.test/api/ach.php";
+        assert!(ask_page(http.get(api), api, "unlocks", false).await.is_ok());
+        assert!(ask_page(http.get(api), api, "unlocks", false).await.is_err());
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
+        // A button the player presses goes anyway.
+        assert!(now(ask_page(http.get(api), api, "reset", false)).await.is_ok());
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
+        assert!(!resting("http://busy-ach.test/media/cover.jpg", false), "pictures carry on");
+        assert!(wait_left(api) <= SITE_MOST_WAIT);
+    }
+
+    #[tokio::test]
+    async fn an_account_that_is_no_tester_does_not_rest_the_website() {
+        let (http, asked) = website("no-tester.test", "403 Forbidden");
+        let api = "http://no-tester.test/api/ach.php";
+        assert!(ask_page(http.get(api), api, "status", false).await.is_ok());
+        assert!(ask_page(http.get(api), api, "status", false).await.is_ok());
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn unlocks_never_wait_for_hours() {
+        let ach = "https://long-ach-test.example/api/ach.php?a=unlocks";
+        went_badly(ach, Some(7200), Mark::now());
+        assert!(wait_left(ach) <= SITE_MOST_WAIT);
+    }
+
+    #[test]
     fn trouble_is_trouble() {
         for c in [403, 408, 429, 500, 502, 503, 504] {
             assert!(trouble_status(c), "{c}");
@@ -1031,6 +1107,11 @@ pub fn set_proxy(mode: &str, url: &str, user: &str, pass: &str) -> Result<(), St
     let p = parse_proxy(mode, url, user, pass)?;
     *PROXY.write().unwrap() = Some(p);
     Ok(())
+}
+
+#[cfg(test)]
+pub fn proxy_is_off() -> bool {
+    matches!(*PROXY.read().unwrap(), Some(Proxy::Off))
 }
 
 pub fn parse_proxy(mode: &str, url: &str, user: &str, pass: &str) -> Result<Proxy, String> {
@@ -1351,11 +1432,11 @@ mod connection_failure_tests {
 }
 
 #[cfg(test)]
-mod proxy_tests {
+pub(crate) mod proxy_tests {
     use super::*;
 
     /// The proxy is one setting for the whole program: tests that change it take turns.
-    pub(super) static SETTING: Mutex<()> = Mutex::new(());
+    pub(crate) static SETTING: Mutex<()> = Mutex::new(());
 
     #[test]
     fn the_proxy_setting_reads_and_rejects_clearly() {

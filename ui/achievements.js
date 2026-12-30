@@ -2,11 +2,6 @@
 // Recomp Achievements: the game page's Achievements tab, with its dev tools. Only for accounts the
 // website lets in (test accounts for now): the tab doesn't show for anyone else. The core does the
 // channel, the toasts, the local store and the syncing (ach.rs).
-// A list's or a game's console by name ("dc" is Dreamcast, "x360" Xbox 360).
-function achConsole(c) {
-  const hit = (typeof MORE_CONSOLES !== 'undefined' ? MORE_CONSOLES : []).find(([k]) => k === c);
-  return hit ? hit[1] : c || '—';
-}
 (() => {
   const A = (S.ach = S.ach || { allowed: false, games: {}, log: {}, mem: {}, rule: {}, devOpen: false });
   A.discMsg = A.discMsg || {};
@@ -88,25 +83,15 @@ function achConsole(c) {
     if (!(p > 0)) return t('Nobody yet');
     return tf('{pct}% of players', { pct: p < 0.1 ? '<0.1' : p < 1 ? p.toFixed(1) : String(Math.round(p)) });
   };
+  // One achievement's, in `mine` (what the website knows of the game). Only with a rate for it: no
+  // entry means not counted yet, not "nobody has it".
+  const rarityOf = (mine, id) => rarityText(((mine.rarity || {})[id] || {}).rate);
   // The same share on its own, written the way the player's language writes a percentage: "0.4%".
   const rarityPct = (rate) => {
     const r = Number(rate) || 0;
     const pct = (x, digits) => new Intl.NumberFormat(curLocale(), { style: 'percent', maximumFractionDigits: digits }).format(x);
     return r < 0.001 ? '<' + pct(0.001, 1) : r < 0.01 ? pct(r, 1) : pct(r, 0);
   };
-  // Leaderboard values read the same everywhere (the site and the core use the same rules).
-  function fmtValue(v, format) {
-    v = Math.trunc(Number(v) || 0);
-    const neg = v < 0 ? '-' : '', a = Math.abs(v), p2 = (n) => String(n).padStart(2, '0');
-    const clock = (secs, tail) => { const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, x = secs % 60; return h > 0 ? `${neg}${h}:${p2(m)}:${p2(x)}${tail}` : `${neg}${m}:${p2(x)}${tail}`; };
-    switch (format) {
-      case 'frames': case 'time': return clock(Math.floor(a / 60), '.' + p2(Math.floor((a % 60) * 100 / 60)));
-      case 'millisecs': return clock(Math.floor(a / 1000), '.' + String(a % 1000).padStart(3, '0'));
-      case 'seconds': return clock(a, '');
-      case 'minutes': return `${neg}${Math.floor(a / 60)}:${p2(a % 60)}`;
-      default: return fmtNum(v);
-    }
-  }
   const isBonus = (a) => a && (a.bonus === true || a.bonus === 1 || a.bonus === 'true');
   A.web = A.web || {};
   A.reportedNow = A.reportedNow || {};
@@ -150,9 +135,7 @@ function achConsole(c) {
       : `<span class="tag">${esc(t('Locked'))}</span>`;
     const type = TYPES[String(a.type || '').toLowerCase()] ? String(a.type).toLowerCase() : '';
     const typeTag = type ? `<span class="ach-type t-${type}">${type === 'missable' ? WARN : ''}${esc(t(TYPES[type]))}</span>` : '';
-    // Only with a rate for it: no entry means not counted yet, not "nobody has it".
-    const rate = ((mine.rarity || {})[id] || {}).rate;
-    const rare = rate != null ? rarityText(rate) : '';
+    const rare = rarityOf(mine, id);
     const rep = A.reportedNow[`${d.id}:${id}`] || (mine.reported || {})[id];
     const repTag = rep === 'open' ? `<span class="ach-rep">${esc(t('Reported'))}</span>` : rep === 'fixed' ? `<span class="ach-rep fixed">${esc(t('Fixed'))}</span>` : '';
     const bar = !got && pr && pr.target ? `<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.target}" aria-valuenow="${pr.value}"><i style="width:${Math.min(100, (pr.value / pr.target) * 100)}%"></i></div><span class="ach-pr">${esc(tf('{n} of {total}', { n: fmtN(pr.value), total: fmtN(pr.target) }))}</span>` : '';
@@ -191,7 +174,7 @@ function achConsole(c) {
     const r = A.rule[id] || { text: '' };
     const live = d.live ? (d.connected ? t('Connected') : t('Running, not connected')) : t('Not running');
     return `<div class="card ach-dev"><div class="card-h"><h3>${esc(t('Developer Tools'))}</h3><span class="tag">${esc(live)}</span></div>
-      <p class="muted" style="margin:6px 0 14px">${esc(d.session ? tf('Session {id}', { id: d.session }) : t('A session starts when you press Play.'))}${d.hello ? ' · ' + esc(tf('SDK {sdk}, {console}', { sdk: d.hello.sdk, console: achConsole(d.hello.console) })) : ''}${d.found ? ' · ' + esc(tf('ReXGlue unlock file: {folder}', { folder: d.found })) : ''}</p>
+      <p class="muted" style="margin:6px 0 14px">${esc(d.session ? tf('Session {id}', { id: d.session }) : t('A session starts when you press Play.'))}${d.hello ? ' · ' + esc(tf('SDK {sdk}, {console}', { sdk: d.hello.sdk, console: originName(d.hello.console) || '—' })) : ''}${d.found ? ' · ' + esc(tf('ReXGlue unlock file: {folder}', { folder: d.found })) : ''}</p>
       <div class="ach-two">
         <div class="ach-tool"><b>${esc(t('Channel Log'))}</b><div class="ach-log" id="ach-log">${logLines(id)}</div></div>
         <div class="ach-tool"><b>${esc(t('Memory Viewer'))}</b>
@@ -235,6 +218,29 @@ function achConsole(c) {
     }, t('Reset achievements'));
   }
 
+  // What a game's page shows of its achievements, on the desktop and in Big Picture.
+  function partsOf(d) {
+    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
+    // A native list (Xbox 360) can come without titles: its unlocks show by number.
+    const shown = list.length ? list : (d.unlocks || []).map((u) => ({ id: u.id, title: '', points: 0 }));
+    const main = shown.filter((x) => !isBonus(x)), bonus = shown.filter(isBonus);
+    const has = (x) => (d.unlocked || []).map(Number).includes(Number(x.id));
+    const got = main.filter(has).length;
+    // (Hide Unlocked) The player's choice, kept for every game: only the achievements still to get.
+    // Not for a list without names, which has only the unlocked ones to show.
+    const canHide = list.length > 0 && got > 0;
+    const hideGot = canHide && !!((S.settings.ui || {}).ach_hide_got);
+    const need = hideGot ? main.filter((x) => !has(x)) : main;
+    // A native list with only a "total" (no names yet) counts against that.
+    const of = list.length ? main.length : Math.max(shown.length, Number(d.count) || 0);
+    return { list, shown, main, bonus, has, got, canHide, hideGot, need, of };
+  }
+  async function hideUnlocked(on) {
+    await saveUi({ ach_hide_got: on }, true);
+    render(true);
+    if (window.tvRefresh) window.tvRefresh();
+  }
+
   window.achBody = (a) => {
     const id = a.id;
     const d = A.games[id];
@@ -242,19 +248,9 @@ function achConsole(c) {
     d.id = id;
     if (!A.loaded || A.loaded !== id) { A.loaded = id; load(id, true); loadLog(id); }
     const mine = d.mine || {};
-    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
+    const { list, shown, main, bonus, has, got, canHide, hideGot, need, of } = partsOf(d);
     const boards = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : [];
     if (boards.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); }
-    // A native list (Xbox 360) can come without titles: its unlocks show by number.
-    const shown = list.length ? list : (d.unlocks || []).map((u) => ({ id: u.id, title: '', points: 0 }));
-    const main = shown.filter((x) => !isBonus(x)), bonus = shown.filter(isBonus);
-    const has = (x) => (d.unlocked || []).includes(Number(x.id));
-    const got = main.filter(has).length;
-    // (Hide Unlocked) The player's choice, kept for every game: only the achievements still to get.
-    const hideGot = !!((S.settings.ui || {}).ach_hide_got);
-    const need = hideGot ? main.filter((x) => !has(x)) : main;
-    // A native list with only a "total" (no names yet) counts against that.
-    const of = list.length ? main.length : Math.max(shown.length, Number(d.count) || 0);
     const pct = of ? Math.round((got / of) * 100) : 0;
     const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
     // A ReXGlue game is watched through its own unlock file, not the library's channel.
@@ -267,7 +263,7 @@ function achConsole(c) {
       <div class="ach-bar big${mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
       ${waitingRow(id, d)}
-      ${got ? `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Hide Unlocked'))}</b><span>${esc(t('Show only the achievements you still need.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${hideGot}" aria-label="${esc(t('Hide Unlocked'))}" data-ach="hide-got" data-id="${esc(id)}"></button></div>` : ''}
+      ${canHide ? `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Hide Unlocked'))}</b><span>${esc(t('Show only the achievements you still need.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${hideGot}" aria-label="${esc(t('Hide Unlocked'))}" data-ach="hide-got" data-id="${esc(id)}"></button></div>` : ''}
       <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div>${resetRow(id, d)}</div>`;
     let body = shown.length
       ? (need.length || !main.length ? `<div class="card ach-list">${need.map((x) => row(x, d)).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p></div>`)
@@ -344,10 +340,7 @@ function achConsole(c) {
       try { await invoke('ach_send_now'); } catch (err) { /* it tries again by itself */ }
       load(id, true);
     } else if (k === 'hide-got') {
-      const on = b.getAttribute('aria-checked') !== 'true';
-      await saveUi({ ach_hide_got: on }, true);
-      render(true);
-      if (window.tvRefresh) window.tvRefresh();
+      await hideUnlocked(b.getAttribute('aria-checked') !== 'true');
     } else if (k === 'sound') {
       const on = b.getAttribute('aria-checked') !== 'true';
       b.setAttribute('aria-checked', String(on));
@@ -442,12 +435,21 @@ Your account's Terms and Privacy still apply.`;
   // An answer is kept and shown while a newer one is on its way (again: ask anyway), and a newer
   // answer that failed doesn't take a board off the page.
   const pAsking = new Set();
+  // The regions and countries to pick from. When they don't come, the next look at the players or the
+  // profile asks again.
+  async function loadPlaces() {
+    if (A.places || pAsking.has('places')) return;
+    pAsking.add('places');
+    let got = null;
+    try { got = await invoke('prof_places'); } catch (e) { /* offline */ }
+    pAsking.delete('places');
+    if (!got) return;
+    A.places = got;
+    redraw();
+  }
   async function loadPlayers(again) {
     const key = pkey();
-    if (!A.places && !pAsking.has('places')) {
-      pAsking.add('places');
-      invoke('prof_places').catch(() => null).then((p) => { A.places = p || { regions: {}, countries: [] }; redraw(); });
-    }
+    loadPlaces();
     const had = A.pboards[key];
     if (pAsking.has(key) || (had && !again)) return;
     pAsking.add(key);
@@ -883,7 +885,7 @@ Your account's Terms and Privacy still apply.`;
   async function loadCz(again) {
     if (A.czAsking || (A.cz && A.cz.L && !again)) return;
     A.czAsking = true;
-    if (!A.places) invoke('prof_places').catch(() => null).then((p) => { A.places = p || { regions: {}, countries: [] }; redraw(); });
+    loadPlaces();
     try {
       const L = await invoke('prof_locker');
       const was = czWas(L);
@@ -1250,6 +1252,9 @@ Your account's Terms and Privacy still apply.`;
     A,
     fmtValue,
     rarityText,
+    rarityOf,
+    partsOf,
+    hideUnlocked,
     isBonus,
     topOf,
     nameIn,
