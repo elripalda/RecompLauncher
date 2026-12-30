@@ -92,13 +92,9 @@ pub struct File {
     pub url: String,
 }
 
-/// How long one file's whole download may take.
-pub const DOWNLOAD_TIME: Duration = Duration::from_secs(60 * 30);
-
 /// Write one of a mod's files to `to`, from the answer to its address (plugins::store_download,
 /// each redirect checked). `progress` hears (done, total).
-pub async fn download(r: reqwest::Response, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
-    use futures_util::StreamExt;
+pub async fn download(mut r: reqwest::Response, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
     if !file.ok {
         return Err(Error::Msg(file.why.clone()));
     }
@@ -115,9 +111,7 @@ pub async fn download(r: reqwest::Response, file: &File, to: &Path, progress: &(
     let mut out = std::fs::File::create(to)?;
     let mut done = 0u64;
     let mut last = std::time::Instant::now();
-    let mut body = r.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk?;
+    while let Some(chunk) = crate::install::next_piece(&mut r).await? {
         done += chunk.len() as u64;
         if done > 8 << 30 {
             return Err(Error::Msg("That file is too big to install from here.".into()));

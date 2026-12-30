@@ -363,6 +363,8 @@ const foundOnly = (id) => (((S.settings && S.settings.ui) || {}).found_saved || 
 // player put it there (Add to Library, Save, their account or its setup). One a scan found leaves
 // with its files (keepOut). What Uninstall says it does comes from here, so it can't drift.
 const staysInLibrary = (id) => isSaved(id) && !!byId(id) && !foundOnly(id);
+// An app the player added from their own phone: it only leaves the Library, and Android asks nothing.
+const ownApp = (id) => String(id).startsWith('android:');
 const PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 async function addToLibrary(id) {
   // Added by the player: it stays, whatever a scan finds later.
@@ -4222,37 +4224,72 @@ function askUpdInfo(id) {
   S.updInfo = S.updInfo || {};
   const asked = S.updInfo;
   asked[id] = null;
-  invoke('update_info', { id }).then((v) => {
+  return invoke('update_info', { id }).then((v) => {
     if (asked !== S.updInfo) return;
     asked[id] = v;
     if (S.view === 'game' && S.arg === id && S.tab === 'updates') showTab('updates');
   }).catch(() => { asked[id] = false; });
 }
-// What each release in the Updates tab offers, by the same rule as the Library's badge and
-// Settings > Check (update_info): the update on offer, releases the store is still checking,
-// and releases with no build for this system. Any other release says which way it goes from the
-// installed one: the list is newest first, so a release above it is an update, below a downgrade.
-function relState(id, inst, list, x) {
-  if (!inst) return '';
-  if (inst.tag === x.tag_name) return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+// What a release offers a game that's installed, in the desktop's Updates tab and Big Picture's Older
+// Releases, by the same rule as the Library's badge and Settings > Check (update_info): the update on
+// offer, releases the store is still checking, and releases with no build for this system. Any other
+// release says which way it goes from the installed one: the list is newest first, so a release above
+// it is an update, below a downgrade.
+// `why`: what's special about it. `label`: what installing it is called, none when it can't be.
+function relOffer(id, inst, list, x) {
+  if (inst.tag === x.tag_name) return { why: 'have' };
   const info = (S.updInfo || {})[id];
   if (info === undefined) askUpdInfo(id);
-  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return `<span class="pre">${esc(t('No build for your system'))}</span>`;
-  const pill = scanPill(nextFile(id, x.tag_name));
-  if (S.jobs[id] || S.running.has(id)) return pill;
-  const btn = (label, main) => `${pill}<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
-  // The update the page's own Update button installs: the tab takes the player to that button, so
-  // an update always starts one way (asked about a crashing release, waiting for another build).
-  const pageUpdate = info && info.offered === x.tag_name && (S.updates || {})[id] === x.tag_name;
-  if (pageUpdate) return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
-  if (info && info.offered === x.tag_name) return btn(t('Update'), true);
-  const ci = info && info.checked ? list.findIndex((y) => y.tag_name.replace(/^v/i, '').toLowerCase() === info.checked.replace(/^v/i, '').toLowerCase()) : -1;
+  if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return { why: 'nobuild' };
+  if (relBusy(id)) return { why: 'busy' };
+  // The update the page's own Update button installs.
+  if (info && info.offered === x.tag_name) return { why: (S.updates || {})[parentId(id)] === x.tag_name ? 'update' : '', label: t('Update'), main: true };
+  const ci = info && info.checked ? list.findIndex((y) => relKey(y.tag_name) === relKey(info.checked)) : -1;
   const li = list.indexOf(x);
-  if (ci > 0 && li < ci) return `<span class="pre">${esc(t('Still being checked'))}</span>${btn(t('Install Anyway'))}`;
+  if (ci > 0 && li < ci) return { why: 'checking', label: t('Install Anyway') };
   const ii = list.findIndex((y) => relKey(y.tag_name) === relKey(inst.tag));
   // The installed version isn't in the list (a local build, or a release since taken down).
-  if (ii < 0) return btn(t('Install this one'));
-  return btn(li < ii ? t('Update') : t('Downgrade'));
+  if (ii < 0) return { why: '', label: t('Install this one') };
+  return { why: '', label: li < ii ? t('Update') : t('Downgrade') };
+}
+// No other release goes in while one downloads or the game runs.
+const relBusy = (id) => !!S.jobs[parentId(id)] || S.running.has(parentId(id));
+// The offer in the Updates tab: the tab takes the player to the page's own Update button, so an
+// update always starts one way (asked about a crashing release, waiting for another build).
+function relState(id, inst, list, x) {
+  if (!inst) return '';
+  const o = relOffer(id, inst, list, x);
+  if (o.why === 'have') return (inst.local ? '' : scanPill(haveFile(inst))) + `<span class="ai-tag inst">${esc(t('Installed'))}</span>`;
+  if (o.why === 'nobuild') return `<span class="pre">${esc(t('No build for your system'))}</span>`;
+  const pill = scanPill(nextFile(id, x.tag_name));
+  if (!o.label) return pill;
+  if (o.why === 'update') return `${pill}<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(o.label)}</button>`;
+  const checking = o.why === 'checking' ? `<span class="pre">${esc(t('Still being checked'))}</span>` : '';
+  return `${checking}${pill}<button type="button" class="btn sm${o.main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(o.label)}</button>`;
+}
+// Android puts an older version of an app on only after the newer one is uninstalled: asked, and
+// uninstalled. False when the player keeps the newer one. True anywhere else, and when `tag` (the
+// store's release without one, as leaving a beta asks for) isn't older than the version installed.
+async function clearNewerApk(id, tag) {
+  const g = S.library[id];
+  const to = tag || storeTag(byId(id), g);
+  if (S.os !== 'android' || !g || !g.tag || !to) return true;
+  const repo = (byId(id) || g).repo;
+  await relsFor(repo).wait;
+  const at = (v) => relsFor(repo).list.findIndex((x) => relKey(x.tag_name) === relKey(v));
+  if (at(g.tag) < 0 || at(to) <= at(g.tag)) return true;
+  const title = tf('Go back to {v}?', { v: to });
+  const why = esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'));
+  const v = await ask(title, `<p>${why}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null, main: true }, { label: t('Uninstall, then install'), icon: 'down', v: 'go' }], false, `<h3>${esc(title)}</h3><p class="tv-sreq-p">${why}</p>`);
+  if (v !== 'go') return false;
+  const waits = autoUpSkipped().has(id);
+  // Android's own uninstall question comes first.
+  try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { fail(e); return false; }
+  await refreshState();
+  // The game stays, so its own switch for updates stays off too: turned on by the uninstall, the
+  // next check would put the newer version back.
+  if (waits) await saveUi({ auto_update_skip: [...autoUpSkipped().add(id)] }, true);
+  return true;
 }
 // The release the game page's Latest version names (the store's version), so the pill and that
 // line agree; when no tag matches it, the newest release that isn't a pre-release, as GitHub does.
@@ -4400,6 +4437,12 @@ function toggleRel(el) {
 function openTab(k) {
   if (k === 'mods') modsOpened(S.arg);
   return showTab(k);
+}
+// A button that opens one tab of a game's page. In Big Picture that is a page of its own (tvGoto).
+function openGameTab(id, k) {
+  if (!inTV() && S.view === 'game' && S.arg === id) return showTab(k);
+  S.nextTab = k;
+  return go('game', id);
 }
 // Switching tabs redraws only the part below them: the banner and cover stay where they are.
 function showTab(k) {
@@ -4860,6 +4903,17 @@ async function ssAct(b) {
   suDraw();
   try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { setupFailed(SU, e); suDraw(); } }
 }
+const CANCEL_LOSES = N_('Everything done so far is lost.');
+// Every way to stop a setup asks this first. `text` when the window has more to say about it.
+async function sureToCancelSetup(id, text = t(CANCEL_LOSES)) {
+  const a = byId(id) || { name: (S.library[id] || {}).name || id };
+  const buttons = [{ label: t('No'), v: 'no', focus: true }, { label: t('Yes'), v: 'yes', bad: true }];
+  return (await ask(tf('Cancel setup for {name}?', { name: a.name }), `<p>${esc(text)}</p>`, buttons)) === 'yes';
+}
+// It ended, also while the window still shows the step before for a moment (suPump, tsPump).
+function setupOver(w) {
+  return w.step === 'done' || w.q.some((ev) => ev.step === 'done' || ev.step === 'error');
+}
 async function closeSetup(quiet) {
   if (!SU.el) { suDrive.stop(); suTickStop(); return; }
   // The X while it runs (Easy Setup's or the update window's): only a question, cancel it or not.
@@ -4867,16 +4921,9 @@ async function closeSetup(quiet) {
   if (SU.stage === 'run' && SU.id && !quiet) {
     const id = SU.id;
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    const pick = await ask(
-      tf('Cancel setup for {name}?', { name: a.name }),
-      `<p>${esc(t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'))}</p>`,
-      [
-        { label: t('No'), v: 'no', focus: true },
-        { label: t('Yes'), v: 'yes', bad: true }
-      ]
-    );
+    const sure = await sureToCancelSetup(id, t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'));
     // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
-    if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
+    if (!sure || !SU.el || SU.id !== id || SU.stage !== 'run' || setupOver(SU)) return;
     suDrive.stop(); suTickStop();
     setupClosed(id);
     SU.el.remove(); SU.el = null; SU.upd = false;
@@ -4963,7 +5010,7 @@ async function suAct(b) {
     case 'convert': return setupConvert(SU, suDraw, suBegin);
     case 'convert-stop': invoke('convert_cancel').catch(() => {}); return;
     case 'play': closeSetup(); return playGame(id);
-    case 'settings': closeSetup(); if (S.view === 'game' && S.arg === id) return showTab('settings'); S.nextTab = 'settings'; return go('game', id);
+    case 'settings': closeSetup(); return openGameTab(id, 'settings');
   }
   void su;
 }
@@ -8117,6 +8164,12 @@ function toggleSide() {
 }
 
 function go(view, arg, fromEl) {
+  // Big Picture covers the desktop's pages, so the page opens there.
+  if (inTV()) {
+    const tab = S.nextTab;
+    S.nextTab = null;
+    return window.tvGoto(view, view === 'shots' ? S.shotsGame : arg, tab);
+  }
   if (view === 'settings') { loadLibs(); loadPads(); if (S.view !== 'settings') S.myRepNew = S.myRepAll = S.myRepQ = S.myRepV = null; }
   if (view === 'shots') loadAllShots();
   if (view === 'support' || (view === 'settings' && S.setTab === 'support')) supportOpen();
@@ -8162,7 +8215,17 @@ function tabsToTop() {
   main.scrollTop += below - bar - 12;
 }
 
+// The page the player is on went away by itself (its game or its plugin is gone): this one is there
+// instead. Behind Big Picture nothing is drawn, and the page the player is on there stays.
+function leavePage(view) {
+  if (!inTV()) return go(view);
+  S.view = view;
+  S.arg = null;
+}
+
 function back() {
+  // The mouse's back button in Big Picture: what B does there. The desktop's pages are behind it.
+  if (inTV()) return window.tvBack();
   if (back.busy) return;
   // A menu belongs to the page being left. The mouse's back button and Alt+Left come without the
   // click that closes menus, so a versions menu would otherwise stay over the page you go back to.
@@ -8231,8 +8294,6 @@ async function refreshState() {
   document.body.classList.toggle('mac', S.os === 'macos');
   document.body.classList.toggle('cpu-draw', !!st.cpuDraw);
   S.running = new Set(st.running || []);
-  // This PC's home folders, for taking them out of crash reports. Not S.home: that's Home's layout.
-  S.homeDirs = st.home || {};
   document.body.classList.toggle('playing', S.running.size > 0);
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
@@ -8657,6 +8718,11 @@ async function setLanguage(code) {
   if (window.tvRefresh) window.tvRefresh();
 }
 window.setLanguage = setLanguage;
+// A part of Settings, from a window that can be open over any page and over Big Picture.
+function openSettings(k) {
+  if (inTV()) return window.tvGoto('settings', null, k);
+  return setSection(k);
+}
 // Another section of Settings: only the right side changes, with a short fade. The list on the
 // left and the page around it stay as they are.
 function setSection(k, fade = true) {
@@ -9546,6 +9612,11 @@ async function keepsSaves(id) {
 const madeForPlugin = (g) => !!(g && g.added_by && g.added_by.folder);
 const folderPicks = (g) => (madeForPlugin(g) ? invoke('plugin_game_folder', { id: g.id }).catch(() => null) : null);
 const picksGoToo = (picks) => (picks && picks.length ? tf('If you delete its folder, these files of yours go too: {files}', { files: picks.join(', ') }) : '');
+// A recomp with several games: they all go with it.
+function gamesGoToo(id) {
+  const games = hasGames(id) ? gamesOf(id, null) : [];
+  return games.length ? tf('Its {n} games are uninstalled with it: {games}.', { n: games.length, games: games.map((x) => x.name).join(', ') }) : '';
+}
 async function askUninstall(id) {
   const picks = await folderPicks(S.library[id]);
   return confirmUninstall(id, picks);
@@ -9556,14 +9627,13 @@ function confirmUninstall(id, picks = null) {
   const g = S.library[id];
   // Already on its way out: a second press would only fail once the first one is done.
   if (!g || S.uninstalling.has(id)) return;
-  // A recomp with several games: they all go with it.
-  const many = hasGames(id) ? gamesOf(id, null) : null;
+  const pack = gamesGoToo(id);
   const stays = staysInLibrary(id);
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(g.added_by ? t('It comes out of your Library.') : stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
-    ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
+    ${pack ? `<p>${esc(pack)}</p>` : ''}
     ${picks || ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del"${picks ? '' : ' checked'}></label>${picks && picks.length ? `<p class="muted">${esc(picksGoToo(picks))}</p>` : ''}<div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
@@ -9614,7 +9684,7 @@ function sayUninstalled(g, r, del) {
   if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
   if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
 }
-// Uninstalls a game and says how it went: the desktop's Uninstall, and switching completely to
+// Uninstalls a game and says how it went: Uninstall on the desktop and in Big Picture, and switching completely to
 // another version (finishSwitch). del: its folder goes; keep: a copy of its saves is made first.
 // -> the core's answer, or null when nothing was uninstalled (the error is said already).
 async function uninstallNow(id, del, keep) {
@@ -9629,7 +9699,7 @@ async function uninstallNow(id, del, keep) {
   await keepOut(id);
   delete S.updates[id]; await refreshState();
   // A game no catalog knows has no page once it's gone.
-  if (g.added_by && S.view === 'game' && S.arg === id) go('library'); else render(true);
+  if (g.added_by && S.view === 'game' && S.arg === id) leavePage('library'); else render(true);
   sayUninstalled(g, r, del);
   return r;
 }
@@ -9836,6 +9906,7 @@ async function startInstall(id, dir, tag, anyway, asked) {
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
   if (S.os === 'android' && window.droidInstallGate && !(await window.droidInstallGate(() => startInstall(id, dir, tag, true)))) return;
+  if (!(await clearNewerApk(id, tag))) return;
   S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: Date.now() };
   render(true);
   dlArgs(id, { id, dir: dir || null, tag: tag || null }, updating);
@@ -10438,7 +10509,9 @@ async function addToSteam(id, restart) {
       return;
     }
     S.steamSyncState = undefined;
-    toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
+    // An open Steam added it itself: it only looks for pictures when it starts.
+    if (r === 'added_open') toast(tf('{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.', { name: S.library[id].name }));
+    else toast(tf('{name} is in your Steam library.', { name: S.library[id].name }));
   } catch (e) { fail(e); }
 }
 
@@ -11343,25 +11416,9 @@ function evenActs(btns) {
   return btns.join('');
 }
 // A new issue on RecompLauncher's GitHub for a crash, filled in: the versions, the PC, the game and
-// the end of its log. Home folders become "~" and the excerpt loses lines from the top until the
-// address fits in 8 KB, which is about what GitHub and browsers take. This PC's home folder comes
-// from Rust in every form a log shows it (c.home: /var/home/me on Bazzite and Silverblue, Z:\home\me
-// in Wine, \\?\C:\Users\Me on Windows) and goes wherever it is, file:// and -I included, and so does
-// the user name. A path from another PC, guessed from its shape, has its whole start up to its home
-// folder become "~". Web addresses stay as they are.
+// the end of its log. The excerpt loses lines from the top until the address fits in 8 KB, which is
+// about what GitHub and browsers take.
 const ghCrashUrl = (c) => {
-  const me = c.home || {};
-  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Either slash, and a Windows path in any case.
-  const forms = (me.forms || []).filter((f) => f && f.length > 1).map((f) => new RegExp(`${f.split(/[\\/]/).map(esc).join('[\\\\/]')}(?![\\w.-])`, /^([A-Za-z]:|\\)/.test(f) ? 'gi' : 'g'));
-  // A short name or a common word would change ordinary words in the log.
-  const common = ['user', 'users', 'admin', 'administrator', 'deck', 'steam', 'steamuser', 'home', 'root', 'guest', 'public', 'default'];
-  const names = (me.names || []).filter((n) => n && n.length >= 3 && !common.includes(n.toLowerCase())).map((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(n)}(?![\\p{L}\\p{N}_])`, 'giu'));
-  const media = /([\\/]run[\\/]media[\\/])[^\\/\s"'~]+(?=[\\/])/gi;
-  const other = /(^|[^\w.\/\\-]|file:\/\/|\\\\\?\\|-I)(?:[A-Za-z]:)?(?:[\\/][^\\/\s"']+)*?[\\/](?:home|users)[\\/][^\\/\s"']+/gmi;
-  const hide = (s) => names.reduce((t, r) => t.replace(r, '~'), forms.reduce((t, r) => t.replace(r, '~'), s).replace(media, '$1~').replace(other, '$1~'));
-  const url = /((?<![\w+.-])(?!file:)[A-Za-z][\w+.-]*:\/\/[^\/\s"'<>]+[^\s"'<>]*)/i;
-  const home = (s) => String(s || '').split(url).map((p, i) => (i % 2 ? p : hide(p))).join('');
   const reason = String(c.reason || '').replace(/\s+/g, ' ').trim();
   const title = `Crash: ${reason.length > 80 ? `${reason.slice(0, 79)}…` : reason}`;
   const head = [c.note ? `**What happened:** ${c.note}` : '**What happened:** ', '',
@@ -11369,10 +11426,10 @@ const ghCrashUrl = (c) => {
     ...(c.game ? [`- Game: ${c.game}`] : []), ...(c.exit ? [`- ${c.exit}`] : [])];
   const ask = 'Please attach the full log too: drag the file into this box. Open its folder in the crash window shows where it is.';
   const base = 'https://github.com/elripalda/RecompLauncher/issues/new';
-  let lines = c.file ? home(c.text).split('\n').slice(-60) : [];
+  let lines = c.file ? c.text.split('\n').slice(-60) : [];
   for (;;) {
     const ex = lines.join('\n'), fence = ex.includes('```') ? '````' : '```';
-    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${home(c.file)}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
+    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${c.file}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
     const url = `${base}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
     if (url.length <= 8000 || !lines.length) return url;
     // One very long line can't go whole: keep its end.
@@ -11618,7 +11675,9 @@ async function crashModal(p) {
   const entryGone = [-1073741511, 3221225785].includes(Number(p.code));
   // Its developer can't do anything with "a DLL is missing" alone: the names go with it.
   if (lacking.length && !entryGone) codeSent += ` (${lacking.join(', ')})`;
-  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
+  // For whatever leaves the launcher: the log's name and text without the player's name (no_name.rs).
+  const sent = log ? await invoke('hide_name', { texts: log }).catch(() => null) : null;
+  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (sent ? `\n\n${sent[0]}:\n${sent[1]}` : '');
   const dllVC = dll && (entryGone || !lacking.length || runtime === 'vcredist');
   const dllDX = dll && !dllVC && runtime === 'dxruntime';
   let dllOwn = dll && !dllVC && !dllDX;
@@ -11868,15 +11927,15 @@ async function crashModal(p) {
       const url = ghCrashUrl({ reason: `${g.name} closed with code ${codeSent}`, note, version: S.version,
         os: `${OS_NAME[S.os] || S.os}${pc && pc.osver ? ` ${pc.osver}` : ''}${S.arch ? ` (${S.arch})` : ''}`, gpu: pc && pc.gpu,
         game: `${g.name} ${g.tag || ''} (${p.id})`.replace(/\s+/g, ' '), exit: `Closed with code ${codeSent} after ${p.secs} s`,
-        file: log && log[0], text: log && log[1], home: S.homeDirs });
+        file: sent && sent[0], text: sent && sent[1] });
       invoke('open_url', { url }).then(() => toast(t('The report is filled in. Attach the full log, then submit it on the page.'))).catch(fail);
     }
     if (x.dataset.x === 'report' && a) {
       // A new issue on the game's own page, filled in: what happened, the versions and the end of its log.
       const note = String(($('#c-note', m) || {}).value || '').trim();
-      const tail = log ? String(log[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
+      const tail = sent ? String(sent[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
       const title = `Crash: closed with code ${codeSent} after ${p.secs} s`;
-      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${log[0]}:`, '```', tail, '```'] : [])].join('\n');
+      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${sent[0]}:`, '```', tail, '```'] : [])].join('\n');
       // SourceForge, or a report link from the catalog: its page, with the details on the clipboard.
       if (isSF(a.repo) || /^https:\/\//i.test(String(a.report_url || ''))) {
         try { await navigator.clipboard.writeText(`${title}\n\n${body}`); } catch (e) { /* the window has the details anyway */ }
@@ -12132,7 +12191,7 @@ const TS_FIX = {
   quiet: [N_('Turn It Back On'), async (id) => { const q = Object.assign({}, (S.settings.ui || {}).quiet_exits || {}); delete q[id]; await saveUi({ quiet_exits: q }, true); toast(t('The crash window shows for it again.')); }],
   setexe: [N_('Set Game Executable…'), (id) => actOn(id, 'setexe')],
   reinstall: [N_('Reinstall'), (id) => actOn(id, 'versions')],
-  proton: [N_('Open Settings'), () => { S.setTab = 'general'; go('settings'); }],
+  proton: [N_('Open Settings'), () => openSettings('pc')],
   unblock: [N_('Unblock'), async (id) => { const n = await invoke('unblock_game', { id }); toast(tn(n, 'Unblocked 1 file.', 'Unblocked {n} files.')); }],
   vcredist: [N_('Install It'), () => installVcredist()],
   copy: [N_('Pick Your Copy'), (id) => setupModal(id)],
@@ -12379,7 +12438,7 @@ async function troubleshootModal(id, lastCode) {
       S.betaFb = Object.assign({ kind: 'bug', area: 'Playing a game', mood: '', text: '', contact: '', attach: true, sent: false, busy: false, game: '' }, S.betaFb || {}, { kind: 'bug', area: 'Playing a game', sent: false, text: (t('It won\'t start. Troubleshoot found:') + '\n' + text).slice(0, 1800) });
       S.reportGame = id;
       close();
-      return setSection('report');
+      return openSettings('report');
     }
   }, tf('Troubleshoot {name}', { name }));
   m.querySelector('.modal').classList.add('ts');
@@ -12568,6 +12627,8 @@ async function act(el, e) {
     }
     case 'reopen-setup': return setupModal(id);
     case 'setup-cancel': {
+      // It may have ended while the question was up.
+      if (!(await sureToCancelSetup(id)) || !(S.setupJobs || {})[id]) return;
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
       cancelSetup(id);
       const a = byId(id) || { name: (S.library[id] || {}).name || id };
@@ -12690,8 +12751,11 @@ async function act(el, e) {
     // A build on Downloads: stopped (after an update, or started from its page), or taken out of
     // the queue.
     case 'build-cancel': {
+      const builds = () => S.building === id || !!(S.setupJobs || {})[id];
+      const waits = !builds();
+      if (!waits && (!(await sureToCancelSetup(id)) || !builds())) return;
       S.buildQ = S.buildQ.filter((x) => x !== id);
-      if (S.building === id || (S.setupJobs || {})[id]) cancelSetup(id);
+      if (!waits) cancelSetup(id);
       renderSide();
       return render(true);
     }
@@ -12704,7 +12768,7 @@ async function act(el, e) {
     case 'stop': return invoke('stop', { id });
     case 'resume': return invoke('resume_game').catch(fail);
     case 'version': return startInstall(id, undefined, el.dataset.tag);
-    case 'versions': if (S.view === 'game' && S.arg === id) return showTab('updates'); S.nextTab = 'updates'; return go('game', id);
+    case 'versions': return openGameTab(id, 'updates');
     case 'mod-install': return installMod(id, el.dataset.full);
     case 'open-plugins': return window.plugOpen(el.dataset.tab);
     case 'mod-src': S.modSrc[id] = el.dataset.v; return refreshGame();
@@ -12719,8 +12783,8 @@ async function act(el, e) {
     case 'mod-remove': return removeMod(id, el.dataset.full);
     case 'mod-update': return updateMod(id, el.dataset.full);
     case 'mods-folder': return invoke('open_mods', { id }).catch(fail);
-    case 'mods': if (S.view === 'game' && S.arg === id) return showTab('mods'); S.nextTab = 'mods'; return go('game', id);
-    case 'looks': if (S.view === 'game' && S.arg === id) return showTab('looks'); S.nextTab = 'looks'; return go('game', id);
+    case 'mods': return openGameTab(id, 'mods');
+    case 'looks': return openGameTab(id, 'looks');
     case 'news-open': S.nextTab = 'updates'; return go('game', id);
     // The sidebar's and Downloads' Update: on the desktop the update window, already downloading.
     case 'self-update': return S.launcherUpd && !document.body.classList.contains('tv-on') ? updateStart(S.launcherUpd, { auto: true }) : selfUpdate();
@@ -12846,8 +12910,8 @@ async function act(el, e) {
     case 'spt-again': return supportAgain();
     case 'star-hide': return starHide();
     case 'vcredist': return installVcredist();
-    case 'report': S.reportGame = id; return setSection('report');
-    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return setSection('report');
+    case 'report': S.reportGame = id; return openSettings('report');
+    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return openSettings('report');
     case 'portable-open': return invoke('open_folder', { id: null, path: (S.portableInfo || {}).data }).catch(fail);
     case 'portable-make': {
       const f = await pickFile({ title: t('Where to put the portable copy'), directory: true }).catch(fail);
@@ -12937,6 +13001,8 @@ document.addEventListener('change', (e) => {
   render(true);
 });
 function focusSearch() {
+  // The search boxes are on the desktop's pages.
+  if (inTV()) return;
   if (S.view !== 'discover' && S.view !== 'library') go('discover');
   setTimeout(() => { const q = $('#dstick.on #dqs') || $('#dq') || $('#lq'); if (q) { q.focus(); q.select(); } }, 60);
 }
@@ -13554,8 +13620,8 @@ function afterStop(p) {
   // The program its launch options start it through stopped before the game ran (GameSeen in
   // game_tree.rs): that program is named, not a crash of the game.
   if (p.wrapper) return failedWindow(t('Game Not Started'), tf(WRAPPER_STOPPED, { wrapper: p.wrapper, code: p.code }));
-  // 0xC000013A: its console window was closed, which is how some games are quit.
-  if (p.code != null && p.code !== 0 && p.code !== -1073741510 && p.code !== 3221225786) return crashModal(p);
+  // The core sends 0 for a code that means the game was quit normally (quit_code in lib.rs).
+  if (p.code) return crashModal(p);
   // A game that closed normally: a good moment to ask, once, how the launcher's going.
   // Once that's been asked, a long session may bring up Support Us instead (support.js), but never
   // both in one run of the launcher.
@@ -13612,7 +13678,7 @@ async function enjoyAsk(why) {
       return;
     }
     if (k === 'star') { starOpen(); return close(); }
-    if (k === 'tell') { close(); S.setTab = 'beta'; return go('settings'); }
+    if (k === 'tell') { close(); return openSettings('beta'); }
     return close();
   });
 }
@@ -13699,7 +13765,6 @@ function confirmProgram(id, name, list) {
 T.event.listen('move', ({ payload: p }) => { if (S.moveWatch) S.moveWatch(p); });
 // From the quick menu: the game's screenshots, with the game still running.
 T.event.listen('goto', ({ payload: p }) => {
-  if (window.tvGoto && document.body.classList.contains('tv-on')) return window.tvGoto(p.view, p.id);
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => fail(payload));
@@ -13781,7 +13846,6 @@ function openLinkedGame(link) {
   const tryOpen = async () => {
     const ready = S.cat && S.cat.apps && S.cat.apps.length && !document.querySelector('.oob');
     if (!ready && Date.now() - started < 120000) { linkWait = setTimeout(tryOpen, 400); return; }
-    const tv = document.body.classList.contains('tv-on') && window.tvGoto;
     const known = () => (S.cat && byId(id)) || S.library[id];
     // Not in the list on disk: it may be newer than that list. Asked for once, then looked at again.
     if (!known() && !asked) {
@@ -13794,11 +13858,11 @@ function openLinkedGame(link) {
     // Another link's question went up while this one waited: that one stays alone.
     if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
     if (known()) {
-      if (tv) window.tvGoto('game', id); else go('game', id);
+      go('game', id);
       if (action !== 'open') linkAsk(action, id);
       return;
     }
-    if (tv) window.tvGoto('discover'); else go('discover');
+    go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
   tryOpen();
@@ -13847,8 +13911,7 @@ function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   // Big Picture still starting up draws its first page over anything opened before it.
   if (window.tvWhere && window.tvWhere().starting) return setTimeout(() => newOptsFromShortcut(id), 200);
-  if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);
-  else go('game', id);
+  go('game', id);
   forgetSetup(id);
   playGame(id);
 }
@@ -13866,7 +13929,6 @@ T.event.listen('tray', ({ payload: p }) => {
   if (p === 'bp') { if (!tv && window.enterTV) window.enterTV(); return; }
   const view = { 'go:library': 'library', 'go:discover': 'discover', 'go:shots': 'shots', 'go:settings': 'settings' }[p];
   if (!view) return;
-  if (tv && window.tvGoto) return window.tvGoto(view);
   if (view === 'shots') S.shotsGame = '';
   go(view);
 });
