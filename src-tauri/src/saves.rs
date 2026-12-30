@@ -2854,7 +2854,8 @@ pub(crate) mod tests {
         let (d, g, _, archive, slot) = played_on_since_the_copy("restore-former-unreadable");
         let extra = slot.with_file_name("extra.sav");
         fs::write(&extra, "extra").unwrap();
-        let moved = spots(&["{install}/new".into(), "{install}/newer".into()], &[], &g);
+        // One folder now, two then: the copy can only go back where it was made.
+        let moved = spots(&["{install}/new".into()], &[], &g);
         while_unreadable(&extra, || {
             let why = restore(&d.join("app"), "g", &archive, &moved, &g).unwrap_err().to_string();
             assert_eq!(why.lines().last(), Some(extra.display().to_string().as_str()));
