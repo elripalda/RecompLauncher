@@ -11962,20 +11962,26 @@ fn folder_busy(st: &App, id: &str) -> Option<&'static str> {
     game_busy(st, id).or_else(|| files_busy(st, id))
 }
 
+/// Why the game can't be touched, or None: it runs, starts or has its saves checked. `starting` is
+/// STARTING, held by the caller: a start goes in `running` before it leaves STARTING, so one of the
+/// two always sees it, and a Play pressed later waits for a mod that took its turn (mark_starting).
+/// `recomp` is the id it runs under (recomp_of). The caller looks that up before it takes STARTING:
+/// the lookup needs the library, which others hold while they ask for STARTING.
+pub(crate) fn in_use(st: &App, id: &str, recomp: &str, starting: &[String]) -> Option<&'static str> {
+    if st.running.lock().unwrap().contains_key(recomp) {
+        return Some(CLOSE_FIRST);
+    }
+    starting.iter().any(|k| k == id || k == recomp).then_some(STARTING_OR_SAVES)
+}
+
 /// Why a game needs its folder as it is right now, or None: it starts, runs, installs, updates or
 /// is being set up. Uninstall and Move ask this once they marked the game themselves.
 fn game_busy(st: &App, id: &str) -> Option<&'static str> {
     // A game in a recomp with several installs with the recomp, under the recomp's id.
     let recomp = recomp_of(st, id);
-    // Play was pressed and the game is on its way (STARTING holds the recomp's id). Asked before
-    // running: a start goes in `running` before it leaves STARTING, so one of the two always sees
-    // it, and a Play pressed after this mod took its turn waits for it (mark_starting).
-    let starting = STARTING.lock().unwrap().iter().any(|k| k == id || *k == recomp);
-    if is_running(st, id) {
-        return Some(CLOSE_FIRST);
-    }
-    if starting {
-        return Some(STARTING_OR_SAVES);
+    let used = in_use(st, id, &recomp, &STARTING.lock().unwrap());
+    if used.is_some() {
+        return used;
     }
     let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
     if installing || mods_setup_busy(id, &recomp) {

@@ -1894,9 +1894,8 @@ pub(crate) fn reserve_sync(st: &App, id: &str) -> Res<crate::Starting> {
     folder_free(st, id)?;
     let install = crate::recomp_of(st, id);
     let mut starting = crate::STARTING.lock().unwrap();
-    if starting.contains(&install) || st.running.lock().unwrap().contains_key(&install)
-        || st.pids.lock().unwrap().contains_key(&install) {
-        return Err(Error::Msg(crate::CLOSE_FIRST.into()));
+    if let Some(why) = crate::in_use(st, id, &install, &starting) {
+        return Err(Error::Msg(why.into()));
     }
     starting.push(install.clone());
     Ok(crate::Starting(install))
@@ -3582,6 +3581,25 @@ mod child_retry_tests {
         st.running.lock().unwrap().insert("series".into(), tokio::sync::oneshot::channel().0);
         assert!(crate::is_running(st, "series--first"));
         assert!(crate::is_running(st, "series--second"));
+    }
+
+    #[test]
+    fn a_sync_says_close_the_game_only_while_it_runs() {
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        st.running.lock().unwrap().insert("series".into(), tokio::sync::oneshot::channel().0);
+        let Err(Error::Msg(why)) = reserve_sync(st, "series") else { panic!("the sync went ahead") };
+        assert_eq!(why, crate::CLOSE_FIRST);
+    }
+
+    #[test]
+    fn a_second_sync_says_the_saves_are_being_checked() {
+        // Its own id: STARTING is shared by every test.
+        let fixture = Fixture::new(games());
+        let st = &fixture.0;
+        let _first = reserve_sync(st, "synced-twice").unwrap();
+        let Err(Error::Msg(why)) = reserve_sync(st, "synced-twice") else { panic!("the second sync went ahead") };
+        assert_eq!(why, crate::STARTING_OR_SAVES);
     }
 
     #[test]
