@@ -202,6 +202,31 @@ test('an answer nobody on the player\'s system gave says where the others are', 
   assert.match(listed(), /All Systems shows the rest\./);
 });
 
+const MANY = Object.assign({}, BOTH, { counts: { runs: 150, issues: 50, broken: 0 } });
+
+test('on the player\'s own system All Reviews doesn\'t send them to the site for the rest', () => {
+  kit({}, { reports: { g: MANY } }).reviewsModal('g');
+  assert.match(fakeModal.last.html, /<p class="rva-rest" hidden>/);
+});
+
+test('All Systems says the rest are on the site, and Your System doesn\'t again', () => {
+  kit({}, { reports: { g: MANY } }).reviewsModal('g');
+  press({ x: 'sys', on: '1' });
+  assert.equal(fakeModal.last.part('.rva-rest').hidden, false);
+  press({ x: 'sys', on: '' });
+  assert.equal(fakeModal.last.part('.rva-rest').hidden, true);
+});
+
+test('with nothing to switch, All Reviews says at once that the rest are on the site', () => {
+  kit({}, { reports: { g: Object.assign({}, MANY, { own: [] }) } }).reviewsModal('g');
+  assert.match(fakeModal.last.html, /<p class="rva-rest">The newest 2 are here\. The rest are on recomplauncher\.com\./);
+});
+
+test('with every review here, nothing is said about the rest', () => {
+  kit({}, { reports: { g: BOTH } }).reviewsModal('g');
+  assert.doesNotMatch(fakeModal.last.html, /rva-rest/);
+});
+
 test('All Reviews without a score still has This Version, for the release the reviews name', () => {
   const c = kit({}, { reports: { g: REP } });
   c.reviewsModal('g');

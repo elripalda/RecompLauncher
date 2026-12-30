@@ -96,6 +96,14 @@ test('an answer nobody on the player\'s system gave says where the others are, o
   assert.match(c.last, /All Systems shows the rest\./);
 });
 
+test('the phone\'s sheet says the rest are on the site only on All Systems', () => {
+  const c = kit(Object.assign({}, MIXED, { counts: { runs: 200, issues: 0, broken: 0 } }));
+  c.revAllSheet('g');
+  assert.doesNotMatch(c.last, /The rest are on/);
+  c.revAllSheet('g', '', true);
+  assert.match(c.last, /The newest 5 are here\. The rest are on recomplauncher\.com\./);
+});
+
 test('with none from the player\'s system, the phone\'s sheet has no switch', () => {
   const c = kit(NONE);
   c.revAllSheet('g');
