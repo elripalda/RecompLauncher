@@ -281,3 +281,21 @@ test('Setup Options is in the menu for a game that kept what it builds from', ()
   const canSetUpAgain = new Function('S', `${fn('hasItsFiles')}\n${fn('canSetUpAgain')} return canSetUpAgain;`)(S);
   assert.equal(canSetUpAgain('g'), true);
 });
+
+const extras = (su) => context().stepsView('g', su, { at: 1 }, { name: 'Recomp', game: 'Game' });
+
+test('a deleted copy the game builds without is not counted as a file to have ready', () => {
+  const html = extras(keptGame());
+  assert.match(html, /Ready to set up\./);
+  assert.doesNotMatch(html, /Game files/);
+});
+
+test('the other files of a game that builds without its copy are still counted', () => {
+  const su = Object.assign(keptGame(), { inputs: [disc(2), disc(3, '/d/3.iso')] });
+  assert.match(extras(su), /<span>Game files<\/span><b>1 of 2 ready<\/b>/);
+});
+
+test('a copy given again to a game that builds without it is counted', () => {
+  const su = Object.assign(keptGame(), { copy: '/d/game.iso' });
+  assert.match(extras(su), /<span>Game files<\/span><b>1 of 1 ready<\/b>/);
+});

@@ -81,7 +81,9 @@ function stepsModel(id, su, ns) {
   const opts = su.prepare_options || [];
   // Its setup step runs again without the copy, from what it kept (prepare.keeps_copy).
   const kept = !!su.kept;
-  const missing = needed.filter((r) => !r.path && !r.included && !(kept && r.legacy && r.id === 'game'));
+  const spare = (r) => kept && r.legacy && r.id === 'game' && !r.path;
+  const files = needed.filter((r) => !spare(r));
+  const missing = files.filter((r) => !r.path && !r.included);
   const reqOff = prepBlocked(su);
   // Options its project added since the player set it up: the Extras step has a dot.
   const fresh = addedPrepOpts(su);
@@ -95,7 +97,7 @@ function stepsModel(id, su, ns) {
   // until another is chosen or it's removed, so the box's reason and the footer never disagree.
   const refused = addons.find((r) => r.refused) || null;
   const blocked = missing.length > 0 || !!refused || reqOff || broken || !!ns.busy;
-  return { rows, own, keys, addons, runtime, opts, fresh, kept, missing, refused, reqOff, steps, at, cur: steps[at], last, broken, blocked };
+  return { rows, own, keys, addons, runtime, opts, fresh, kept, files, missing, refused, reqOff, steps, at, cur: steps[at], last, broken, blocked };
 }
 
 const ssTag = (r) => {
@@ -258,13 +260,14 @@ function stepsView(id, su, ns, game) {
 
 // The last step sums up, and says what Set Up starts: the developer's own prepare.label.
 function ssSummary(su, ns, m) {
-  const files = tf('{ready} of {total} ready', { ready: m.own.concat(m.keys).filter((r) => r.path || r.included).length, total: m.own.length + m.keys.length });
+  const ready = tf('{ready} of {total} ready', { ready: m.files.length - m.missing.length, total: m.files.length });
+  const files = m.files.length ? `<div><span>${esc(t('Game files'))}</span><b>${esc(ready)}</b></div>` : '';
   const addons = m.addons.length ? `<div><span>${esc(t('Add-ons'))}</span><b>${esc(tf('{added} of {total} added', { added: m.addons.filter((r) => r.path || r.included).length, total: m.addons.length }))}</b></div>` : '';
   const then = su.prepare_label || '';
   // A setup that builds outside the game's own folder says where (build_where), as it always has.
   const where = su.build_where ? `<div><span>${esc(t('Builds into'))}</span><b>${esc(su.build_where)}</b></div>` : '';
   // On a one-page setup the box above already shows the files: only what Set Up starts.
-  const count = m.steps.length > 1 ? `<div><span>${esc(t('Game files'))}</span><b>${esc(files)}</b></div>${addons}` : '';
+  const count = m.steps.length > 1 ? files + addons : '';
   const rows = `${count}${then ? `<div><span>${esc(t('Then'))}</span><b>${esc(then)}</b></div>` : ''}${where}`;
   return rows ? `<div class="ss-sum">${rows}</div>` : '';
 }
