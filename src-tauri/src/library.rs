@@ -1012,6 +1012,10 @@ pub fn set_libraries(libs: Vec<PathBuf>) {
     *LIBRARIES.write().unwrap() = libs;
 }
 
+pub fn libraries() -> Vec<PathBuf> {
+    LIBRARIES.read().unwrap().clone()
+}
+
 /// Tests add their own library: each one's is a folder of its own, so they never clash.
 #[cfg(test)]
 pub fn add_library_for_tests(lib: &Path) {
