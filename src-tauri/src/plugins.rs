@@ -379,11 +379,17 @@ fn is_mod_store(p: &Value) -> bool {
     p.get("kind").and_then(Value::as_str) == Some("mod-store") && p.get("api").and_then(Value::as_u64) == Some(1)
 }
 
-/// "mod-store" when a plugin from the list adds a mod store this launcher reads, else "tool": the
-/// heading Get Plugins shows it under.
+/// The heading a plugin is shown under in Settings, by what it adds: "mod-store" for a mod store this
+/// launcher reads, "emulator" for a program that plays the player's own games, else "tool".
 pub(crate) fn listed_kind(provides: &Value) -> &'static str {
-    let adds_store = provides.as_array().is_some_and(|all| all.iter().any(is_mod_store));
-    if adds_store { "mod-store" } else { "tool" }
+    let adds = |is: fn(&Value) -> bool| provides.as_array().is_some_and(|all| all.iter().any(is));
+    if adds(is_mod_store) {
+        return "mod-store";
+    }
+    if adds(|p| p["kind"] == "emulator") {
+        return "emulator";
+    }
+    "tool"
 }
 
 /// The mod stores in `provides`. Another kind, or another version of the store API, is for a newer
@@ -805,7 +811,7 @@ fn installed_list(dir: &Path) -> Value {
             let checked = from_list_only(id, OURS, list.as_ref());
             // Off here when it isn't made for this system, as allowed() treats it; the saved choice
             // stays for a system it is made for.
-            out.push(json!({"manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled, "ours": ours(id), "checked": checked}));
+            out.push(json!({"kind": listed_kind(&json!(m.provides)), "manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled, "ours": ours(id), "checked": checked}));
         }
     }
     json!({"all_off": s.all_off, "plugins": out})
@@ -2434,6 +2440,20 @@ mod tests {
         assert_eq!(listed_kind(&json!([{"kind": "mod-store", "api": 1, "store": "x-store", "entry": "s.html"}])), "mod-store");
         assert_eq!(listed_kind(&json!([{"kind": "mod-store", "api": 2}])), "tool");
         assert_eq!(listed_kind(&json!([])), "tool");
+    }
+
+    #[test]
+    fn an_emulator_plugin_is_listed_as_one() {
+        assert_eq!(listed_kind(&json!([{"kind": "emulator"}])), "emulator");
+    }
+
+    #[test]
+    fn an_installed_emulator_plugin_says_its_kind() {
+        let d = std::env::temp_dir().join(format!("rl-plug-emulator-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        placed(&d, "example-player", r#"{"id": "example-player", "name": "Example Player", "version": "1.0.0", "provides": [{"kind": "emulator"}]}"#, &[]);
+        assert_eq!(installed_list(&d)["plugins"][0]["kind"], "emulator");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn listed_with_sites(name: &str, version: &str, sites: &[&str]) -> (PathBuf, PathBuf) {

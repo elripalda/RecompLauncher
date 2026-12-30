@@ -164,7 +164,7 @@ test('the top text promises only what plugins can add today', () => {
 
 // ---------- Installed and Get Plugins ----------
 
-const store = { enabled: true, here: true, ours: true, checked: true, sites: [], manifest: { id: 'gamebanana', name: 'GameBanana', version: '1.0.0', author: 'RecompLauncher', permissions: ['network'], sites: ['*.gamebanana.com'], stores: [{ store: 'gamebanana', entry: 'store.html' }] } };
+const store = { kind: 'mod-store', enabled: true, here: true, ours: true, checked: true, sites: [], manifest: { id: 'gamebanana', name: 'GameBanana', version: '1.0.0', author: 'RecompLauncher', permissions: ['network'], sites: ['*.gamebanana.com'], stores: [{ store: 'gamebanana', entry: 'store.html' }] } };
 const listed = (id, extra = {}) => Object.assign({ plugin: { id, name: id, by: 'Ada', version: '1.0.0', description: '', permissions: ['network'], sites: ['*.example.com'], provides: [] }, ours: false, installed: null, update: false, needs_newer: false, more: { permissions: [], sites: [] } }, extra);
 const storeListed = (id) => { const r = listed(id); r.plugin.provides = [{ kind: 'mod-store', api: 1, store: id, entry: 'store.html' }]; r.kind = 'mod-store'; return r; };
 
@@ -173,6 +173,13 @@ test('Installed lists mod stores first, each kind under its heading', () => {
   assert.ok(html.indexOf('Mod stores') < html.indexOf('GameBanana'));
   assert.ok(html.indexOf('GameBanana') < html.indexOf('Pages and tools'));
   assert.ok(html.indexOf('Pages and tools') < html.indexOf('Saves Sync'));
+});
+
+test('an emulator has a heading of its own on both tabs', () => {
+  const mine = Object.assign({}, plugin, { kind: 'emulator' });
+  assert.match(settings({}, { installed: [mine] }).draw(), /class="plug-kind">Emulators<[^]*Saves Sync/);
+  const cat = { state: 'ok', plugins: [listed('example-player', { kind: 'emulator' })] };
+  assert.match(settings({}, { cat, tab: 'get' }).draw(), /class="plug-kind">Emulators<[^]*data-plug="example-player"/);
 });
 
 test('a kind with no plugins has no heading', () => {

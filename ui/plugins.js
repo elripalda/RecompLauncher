@@ -381,10 +381,8 @@ let plugTab = 'inst', plugKind = '', plugQ = '', plugListing = false;
 // What a Get Plugins button is doing now (Installing…, Updating…), by plugin.
 const plugBusy = {};
 
-const KIND_HEADS = [['mod-store', N_('Mod stores')], ['tool', N_('Pages and tools')]];
-// Mod stores first, then everything else, the way both tabs group them.
-const kindOfStores = (stores) => (stores && stores.length ? 'mod-store' : 'tool');
-// A row of the list: the core says which kind it is (the store API it reads).
+const KIND_HEADS = [['mod-store', N_('Mod stores')], ['emulator', N_('Emulators')], ['tool', N_('Pages and tools')]];
+// Which of them a plugin is, on both tabs: the core says so, by what the plugin adds.
 const listedKind = (r) => r.kind || 'tool';
 // The list's rows a player can act on: a version to install (one with every version pulled has none).
 const catRows = () => (S.plugCat.plugins || []).filter((r) => r.plugin && r.plugin.version);
@@ -490,7 +488,7 @@ function plugTabs() {
 
 function installedView(group, row, sw) {
   const list = S.plugins.plugins;
-  const cards = byKind(list, (p) => kindOfStores(p.manifest.stores), installedCard);
+  const cards = byKind(list, listedKind, installedCard);
   const fromFile = `<button type="button" class="btn sm" data-act="plug-add">${esc(t('Install From File…'))}</button>`;
   const guide = `<button type="button" class="btn sm" data-url="https://github.com/elripalda/RecompLauncher/blob/main/docs/PLUGINS.md">${esc(t('Read the Guide'))}</button>`;
   return group(t('Plugins'), `<p class="set-note">${esc(t(PLUG_NOTE))}</p>` + (cards || `<p class="set-foot">${esc(t('No plugins yet. Find one in Get Plugins.'))}</p>`))
