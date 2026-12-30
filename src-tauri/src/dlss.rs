@@ -269,7 +269,7 @@ async fn download(http: &reqwest::Client, e: &Entry, progress: &(dyn Fn(u64, u64
         return Err(format!("answered {}", r.status().as_u16()));
     }
     let mut bytes = Vec::with_capacity(e.size as usize);
-    while let Some(chunk) = r.chunk().await.map_err(|x| x.to_string())? {
+    while let Some(chunk) = crate::install::next_piece(&mut r).await.map_err(|x| x.to_string())? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() as u64 > e.size {
             return Err("bigger than NVIDIA's file".into());

@@ -997,21 +997,36 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
     Err(Error::Msg(format!("ASK_SITE|{host}")))
 }
 
+/// How long a site may take: `start` until its answer begins (each redirect afresh), `whole` for all
+/// of it, redirects and all.
+struct Limits {
+    start: std::time::Duration,
+    whole: std::time::Duration,
+}
+
+impl Limits {
+    /// A whole answer within a minute, or one that begins by then and takes up to `whole`.
+    fn up_to(whole: std::time::Duration) -> Self {
+        Limits { start: std::time::Duration::from_secs(60), whole }
+    }
+}
+
 /// Sends a plugin's request, following redirects by hand (up to 10) so each step is checked.
 /// The answer and the address it came from.
-async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limit: std::time::Duration) -> Res<(reqwest::Response, reqwest::Url)> {
-    // One deadline for every step: `limit` is for the whole request, redirects and all.
-    let deadline = std::time::Instant::now() + limit;
+async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limits: Limits) -> Res<(reqwest::Response, reqwest::Url)> {
+    let too_long = || Error::Msg("A site took too long to answer. Try again in a minute.".into());
+    let deadline = std::time::Instant::now() + limits.whole;
     for _ in 0..10 {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
-            return Err(Error::Msg("A site took too long to answer. Try again in a minute.".into()));
+            return Err(too_long());
         }
         let mut rq = client.request(method.clone(), u.clone()).timeout(left);
         if let Some(b) = &body {
             rq = rq.body(b.clone());
         }
-        let r = rq.send().await.map_err(|e| Error::Msg(format!("Couldn't reach the site: {e}")))?;
+        let sent = tokio::time::timeout(limits.start, rq.send()).await.map_err(|_| too_long())?;
+        let r = sent.map_err(|e| Error::Msg(format!("Couldn't reach the site: {e}")))?;
         if !r.status().is_redirection() {
             return Ok((r, u));
         }
@@ -1037,7 +1052,7 @@ pub(crate) async fn store_download(dir: &Path, plugin: &str, store: &str, url: &
     }
     let u = check_url(dir, &m, url)?;
     let client = client_for(&BTreeMap::new())?;
-    let (r, _) = send(dir, &m, &client, reqwest::Method::GET, u, None, limit).await?;
+    let (r, _) = send(dir, &m, &client, reqwest::Method::GET, u, None, Limits::up_to(limit)).await?;
     Ok(r)
 }
 
@@ -1056,7 +1071,7 @@ pub async fn plugin_fetch(st: State<'_, App>, id: String, url: String, method: O
         _ => return Err(Error::Msg("That kind of request isn't allowed.".into())),
     };
     let client = client_for(&headers.unwrap_or_default())?;
-    let (r, _) = send(&st.dir, &m, &client, method, u, body, std::time::Duration::from_secs(60)).await?;
+    let (r, _) = send(&st.dir, &m, &client, method, u, body, Limits::up_to(std::time::Duration::from_secs(60))).await?;
     let status = r.status().as_u16();
     let hs: BTreeMap<String, String> = r.headers().iter().filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_string(), v.to_string()))).collect();
     let bytes = r.bytes().await.map_err(|e| Error::Msg(e.to_string()))?;
@@ -1304,7 +1319,7 @@ async fn install_zip(
     let staging = st.dir.join("cache").join("plugin-unpack").join(own);
     // Where the file really is, after the site's redirects (each one checked).
     let client = client_for(&headers.unwrap_or_default())?;
-    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, std::time::Duration::from_secs(60)).await?;
+    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, Limits::up_to(std::time::Duration::from_secs(60))).await?;
     let asset = crate::assets::Asset { name: file_name, size: 0, digest: None, browser_download_url: at.to_string(), url: None };
     let report = |p: crate::install::Progress| tell(p.phase, p.done, p.total, p.speed, None);
     // Big files from a site that sends parts come down in pieces at once.
@@ -2342,6 +2357,20 @@ mod tests {
         assert_eq!(rows[0]["manifest"]["stores"][0]["store"], "example-store");
         assert_eq!(rows[1]["manifest"]["stores"], json!([]));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_site_that_never_answers_is_given_up_on_long_before_the_whole_download() {
+        // Taken but silent: the connection opens, and no answer comes.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let u = format!("http://{}/a.zip", silent.local_addr().unwrap()).parse().unwrap();
+        let limits = Limits { start: std::time::Duration::from_millis(200), whole: std::time::Duration::from_secs(20) };
+        let started = std::time::Instant::now();
+        let (plugin, client) = (m(), client_for(&BTreeMap::new()).unwrap());
+        let asked = send(Path::new(""), &plugin, &client, reqwest::Method::GET, u, None, limits);
+        let said = tauri::async_runtime::block_on(asked).unwrap_err().to_string();
+        assert_eq!(said, "A site took too long to answer. Try again in a minute.");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     /// What store_download says for this plugin and store, before it would reach any site.
