@@ -2043,6 +2043,9 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
             return Ok(json!({"action": "play"}));
         }
         let taken = take_cloud(&app, &id, top, top, Some(&local), clean_by).await;
+        if matches!(&taken, Err(e) if e.to_string() == saves::CHANGED_SINCE_CHECK) {
+            ask_next_time(&st.dir, &id, top);
+        }
         // Sync Now says why. Before Play the player is asked whether to play with this PC's save
         // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
         if let (Err(e), false) = (&taken, manual) {
@@ -2072,6 +2075,26 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     let files_time = newest.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     let when = local_save_time(&saves::list(&st.dir, &id, &g), &local, files_time);
     Ok(json!({"action": "conflict", "local": {"when": when, "device": saves::device_name(), "played": g.played_secs, "hash": local}, "cloud": top}))
+}
+
+/// The saves here changed while the cloud's came down: the next sync asks which one to keep. Without
+/// this it wouldn't when the two last agreed on that cloud save (this PC's saves were gone, say): the
+/// new save would go up over it.
+fn ask_next_time(dir: &Path, id: &str, cloud: &CloudCopy) {
+    let mut s = saves::state(dir, id);
+    if s.synced_hash == cloud.hash {
+        s.synced_hash.clear();
+    }
+    s.conflict = Some(cloud.v.clone());
+    saves::set_state(dir, id, &s);
+}
+
+/// The cloud's newest save is of the launcher's own copies: the page offers Restore for it, instead of
+/// saying that Play brings it in.
+fn note_not_saves(dir: &Path, id: &str, cloud: &CloudCopy) {
+    let mut s = saves::state(dir, id);
+    s.not_saves = cloud.hash.clone();
+    saves::set_state(dir, id, &s);
 }
 
 /// The player's answer when the cloud's save couldn't be put in place before Play: play with this
@@ -4599,6 +4622,18 @@ mod put_back_tests {
         let checked = saves::current(&pc.spots, &pc.game).2;
         let put = put_in_place(&pc.app, "g", "1", &bytes, &pc.spots, &pc.game, Some(&checked));
         assert_eq!(put.map_err(|e| e.to_string()), Ok(1));
+    }
+
+    #[test]
+    fn a_save_made_during_the_download_is_asked_about_the_next_time() {
+        let dir = Folder::new("asked");
+        let pc = Pc::new(&dir, "desk");
+        // The cloud's newest is the one last synced, and the saves here were gone.
+        let newest = pc.sends("1", "newest");
+        pc.plays("made meanwhile");
+        ask_next_time(&pc.app, "g", &newest.copy);
+        assert_eq!(pc.at_play(&newest), Play::Asks);
+        assert_eq!(saves::state(&pc.app, "g").conflict.as_deref(), Some("1"));
     }
 
     #[test]
