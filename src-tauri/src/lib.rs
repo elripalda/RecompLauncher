@@ -12792,8 +12792,8 @@ fn state_of(st: &App) -> Value {
         "noWindow": st.headless.load(Ordering::Relaxed),
         "canStartAtLogin": autostart::supported(),
         "missing": missing,
-        // Where the web view can't play a sound (an AppImage, run as one or unpacked, or a PC
-        // without GStreamer's base plugins) it stops the moment one starts. The page then plays none.
+        // The web view can't play a sound here, or stops the moment one starts (see
+        // sysenv::sound_works). The page then plays none.
         "noSound": no_sound(),
         // Where the web view draws on the processor, the page leaves out what keeps moving.
         "cpuDraw": cpu_draw(),
@@ -13533,25 +13533,6 @@ fn skip_backup() {
 #[tauri::command(async)]
 fn is_handheld() -> bool {
     HANDHELD.load(Ordering::Relaxed)
-}
-
-/// The window was closed to the tray: says which setups go on there.
-#[cfg(desktop)]
-fn say_setups_go_on(app: &AppHandle) {
-    let jobs = SETUP_STATUS.lock().unwrap().clone().unwrap_or_default();
-    let Some((id, ev)) = jobs.iter().next() else { return };
-    let msg = if jobs.len() == 1 {
-        let pct = (ev.pct * 100.0).round() as u32;
-        let name = app.state::<App>().lib.lock().unwrap().installed.get(id.as_str()).map(|g| g.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-        format!("{name} is still setting up ({pct}%). RecompLauncher keeps going in the tray.")
-    } else {
-        format!("{} recomps are still setting up. RecompLauncher keeps going in the tray.", jobs.len())
-    };
-    let _ = tauri_plugin_notification::NotificationExt::notification(app)
-        .builder()
-        .title("RecompLauncher")
-        .body(msg)
-        .show();
 }
 
 fn away(w: &tauri::Window, now: bool) {

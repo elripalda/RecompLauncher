@@ -1346,7 +1346,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "El control deslizante abajo a la derecha de la biblioteca, para el tamaño de las portadas y para cambiar a mosaicos anchos.",
  "The start-up sound and a soft click as you move around": "El sonido de inicio y un clic suave al moverte",
  "The start-up sound and a soft click as you move around.": "El sonido de inicio y un clic suave al moverte.",
- "Sounds can't play: GStreamer's base plugins are missing.": "No se pueden reproducir sonidos: faltan los complementos base de GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "No se pueden reproducir sonidos: faltan los complementos base o good de GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "El sitio web no respondió bien. Inténtalo de nuevo en un momento.",
  "Theme": "Tema",
  "Then paste it into another folder": "Luego pégalo en otra carpeta",
@@ -4358,5 +4358,10 @@
  "Caps": "Bloq Mayús",
  "Move Left": "Mover a la izquierda",
  "Move Right": "Mover a la derecha",
- "Nothing to paste.": "No hay nada para pegar."
+ "Nothing to paste.": "No hay nada para pegar.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Seguridad de Windows bloqueó {file}: cree que el archivo es dañino.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher sigue en la bandeja",
+ "{name} is still setting up.": "{name} aún se está configurando.",
+ "{name} is still setting up ({pct}%).": "{name} aún se está configurando ({pct}%).",
+ "{name} is waiting to be set up.": "{name} está esperando su configuración."
 }
