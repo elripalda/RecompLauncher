@@ -223,6 +223,7 @@ html.droid .tv-stage[class*=tvx-] .tv-parts>.tv-grid~.tv-grid>*{animation:none}
 .tv-dlrow .gs-new{color:var(--acc,#34F2E8);font-weight:700}
 .tv-dlpic{position:relative;flex:none;align-self:stretch;aspect-ratio:460/215;overflow:hidden;background:var(--tvcard)}
 .tv-dlrow .tv-dlpic>img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:none}
+.tv-dlrow .tv-dlpic .plug-ic{inset:22% 0;width:100%;height:56%;object-fit:contain}
 .tv-dlrow .tv-dlpic.tall img:not(.soft),.tv-dlrow .tv-dlpic .mark{object-fit:contain}
 .tv-dlrow .tv-dlpic .mark{inset:22% 0;height:56%}
 .tv-dlrow .tv-dlpic .soft{inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);filter:blur(12px) brightness(.6)}
@@ -563,8 +564,8 @@ body.light .tv-brand svg,body.light .tv-wm,body.light .tv-about-l svg,body.light
 .tv-runs{display:flex;flex-direction:column;gap:10px;margin:14px 0 6px;padding:16px 18px;border-radius:20px;background:rgba(var(--tvinkrgb,244,248,252),.05)}
 .tv-runs .k{font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
 .tv-runs-l{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
-.tv-runs-l b{font-size:22px;color:#3ddc97}
-.tv-runs-l b.mid{color:#f5b53d}.tv-runs-l b.low{color:#ff6b6f}
+.tv-runs-l b{font-size:22px;color:var(--vt-runs)}
+.tv-runs-l b.mid{color:var(--vt-issues)}.tv-runs-l b.low{color:var(--vt-broken)}
 .tv-runs-l b .of100{font-size:.62em}
 .tv-runs-how{margin:0;font-size:15px;line-height:1.35;color:var(--tvdim,#8f9cb0)}
 .tv-runs-l small{font-size:17px;color:var(--tvmuted,#a7b3c4)}
@@ -1281,9 +1282,13 @@ body.linux .tv-boot .aurora i{filter:none;mix-blend-mode:normal}
 .tv-g-chips span.tv-st.paused{color:#ffcf70;background:rgba(245,184,61,.14);border-color:rgba(245,184,61,.45)}
 .tv-g-chips span.tv-st.quiet{color:rgba(var(--tvinkrgb,244,248,252),.7)}
 .tv-stnote{display:flex;flex-direction:column;gap:4px;max-width:760px;margin:14px 0 0;padding:14px 18px;border-radius:16px;font-size:17px;line-height:1.4;border:1px solid}
-.tv-stnote span{opacity:.82}
+.tv-stnote>span{opacity:.82}
 .tv-stnote.ended{background:rgba(255,122,122,.1);border-color:rgba(255,122,122,.4)}.tv-stnote.ended b{color:#ff9a9a}
 .tv-stnote.complete{background:rgba(62,224,143,.1);border-color:rgba(62,224,143,.4)}.tv-stnote.complete b{color:#7af0b4;display:inline-flex;align-items:center;gap:8px}
+.tv-stnote.bad-ver{background:rgba(245,184,61,.1);border-color:rgba(245,184,61,.4)}.tv-stnote.bad-ver b{color:#ffcf70}
+.tv-stnote.better{background:rgba(52,242,232,.08);border-color:rgba(52,242,232,.35)}.tv-stnote.better b{color:var(--cyan)}
+.tv-stnote .tv-acts{margin:10px 0 2px}
+body.light .tv-stnote.bad-ver b,body.light .tv-stnote.paused b{color:#8a5a00}
 .tv-stnote.paused{background:rgba(245,184,61,.1);border-color:rgba(245,184,61,.4)}.tv-stnote.paused b{color:#ffcf70}
 /* Great on Deck, Notify Me and the team's notes. */
 .tv-deckb{position:absolute;right:12px;bottom:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:15px;font-weight:700;color:#fff;background:#1a9fff}
@@ -1390,7 +1395,7 @@ body.light .tv-badge.soon{color:#1a1400}
 /* The cloud save status above a game's buttons (account.js decides the state): a coloured line,
    not a button, as on the desktop. */
 .tv-sbadge{--c:#8B97AA;margin:0;display:inline-flex;align-items:center;gap:10px;font-size:22px;font-weight:700;color:var(--c)}
-.tv-sbadge.sb-ok,.tv-svs.sb-ok{--c:#3ee08f}.tv-sbadge.sb-cy,.tv-svs.sb-cy{--c:#34F2E8}.tv-sbadge.sb-warn,.tv-svs.sb-warn{--c:#f5b83d}.tv-sbadge.sb-bad,.tv-svs.sb-bad{--c:#ff7a7a}
+.tv-sbadge.sb-ok,.tv-svs.sb-ok{--c:var(--sb-ok)}.tv-sbadge.sb-cy,.tv-svs.sb-cy{--c:var(--cyan)}.tv-sbadge.sb-warn,.tv-svs.sb-warn{--c:var(--sb-warn)}.tv-sbadge.sb-bad,.tv-svs.sb-bad{--c:var(--sb-bad)}
 .tv-sbadge svg{flex:none}
 .tv-sbadge small{font-size:20px;font-weight:600;color:var(--tvsoft,#c9d3e0);font-variant-numeric:tabular-nums}
 .tv-sbadge small::before{content:"· "}
@@ -1416,6 +1421,9 @@ body.light .tv-newer{color:var(--ok)}
 .tv-svp-set{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:#3ee08f}
 .tv-svp-set svg{flex:none;width:20px;height:20px}
 .tv-svp-set.ours{color:#34F2E8}
+body.light .tv-svh-cur,body.light .tv-svp-set{color:var(--ok)}
+body.light .tv-svm-cloud,body.light .tv-svh-next,body.light .tv-svp-set.ours{color:var(--cyan)}
+body.light .tv-svm-other{color:var(--ai)}
 /* The named folder while the player's own is used instead: greyed, as on the desktop. */
 .tv-item.tv-svp-unused .k{opacity:.6}
 
@@ -1423,26 +1431,25 @@ body.light .tv-newer{color:var(--ok)}
    the accent the same way. */
 .tv-block h3 .tv-sr-os{font:500 19px Figtree,sans-serif;color:var(--tvdim,#8f9cb0);margin-left:14px}
 .tv-sysreq{display:block;padding:22px 30px;max-width:1100px}
-.sr-grid.tv{grid-template-columns:minmax(170px,max-content) repeat(var(--sr-cols),minmax(0,1fr))}
-.sr-grid.tv>*{padding:13px 16px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.1)}
+.sr-grid.tv{--sr-key:170px;--sr-mark:24px;--sr-gap:11px}
+.sr-grid.tv>*{padding:11px 16px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.1)}
 .sr-grid.tv>.sr-c,.sr-grid.tv>.sr-h{border-top:0;padding-top:11px;padding-bottom:11px}
 .sr-grid.tv .sr-h{font:700 15px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
-.sr-grid.tv .sr-k{padding-left:0;font-size:19px;line-height:1.3;color:var(--tvmuted,#a7b3c4)}
+.sr-grid.tv>.sr-k{padding-inline-start:0}
+.sr-grid.tv .sr-k{font-size:19px;line-height:1.3;color:var(--tvmuted,#a7b3c4)}
 .sr-grid.tv .sr-v{font-size:20px;line-height:1.3;color:var(--tvink,#F4F8FC)}
 .sr-grid.tv .sr-v.sr-none{color:var(--tvdim,#8f9cb0);font-weight:400;opacity:.65}
-.sr-grid.tv .sr-v>.sr-pills{gap:8px;margin-top:9px}
-.sr-grid.tv .sr-v>.sr-pills:first-child{margin-top:0}
-.sr-grid.tv .sr-pill{gap:6px;padding:4px 11px;font-size:16px;max-width:100%;color:var(--tvink,#F4F8FC);background:rgba(var(--tvinkrgb,244,248,252),.06);border-color:rgba(var(--tvinkrgb,244,248,252),.16)}
-.sr-grid.tv .sr-pill.ok{color:var(--ok,#3ee08f);border-color:currentColor}
-.sr-grid.tv .sr-pill.no{color:var(--bad,#ff7a7a);border-color:currentColor}
-.sr-grid.tv .sr-pill.unk{color:var(--tvdim,#8f9cb0)}
-.sr-grid.tv .sr-pm{width:15px;height:15px}
+.sr-grid.tv .sr-n{margin-top:4px;font-size:17px;color:var(--tvdim,#8f9cb0)}
+.sr-grid.tv .sr-n:first-child{margin-top:0}
+.sr-grid.tv .sr-n.bad{color:var(--bad)}
+.sr-grid.tv .sr-n.warn{color:var(--warn)}
 .sr-grid.tv>.you{background:color-mix(in srgb,var(--acc,#34F2E8) 10%,transparent);border-top-color:color-mix(in srgb,var(--acc,#34F2E8) 18%,transparent)}
+.sr-grid.tv>.sr-h.you{padding-inline-start:calc(16px + var(--sr-mark) + var(--sr-gap))}
 .sr-grid.tv .sr-h.you{color:var(--acc,#34F2E8);border-radius:14px 14px 0 0}
 .sr-grid.tv .sr-v.you.end{border-radius:0 0 14px 14px}
 .tv-sr-notes{margin:18px 0 0;padding:14px 18px;border-radius:14px;background:rgba(var(--tvinkrgb,244,248,252),.04);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1);font-size:18px;line-height:1.5;color:var(--tvmuted,#a7b3c4);white-space:pre-line;overflow-wrap:anywhere}
 /* Big Picture has no pointer for the tooltip with the whole text, so nothing is cut here. */
-.sr-grid.tv .sr-v>span{display:block;-webkit-line-clamp:unset;overflow:visible}
+.sr-grid.tv :is(.sr-v,.sr-t)>span{display:block;-webkit-line-clamp:unset;overflow:visible}
 .tv-sysreq+.tv-sysreq{margin-top:18px}
 .tv-sysreq>.tv-sr-notes:first-child{margin:0;padding:0;background:none;border:0}
 

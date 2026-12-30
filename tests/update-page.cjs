@@ -14,20 +14,20 @@ const tvLine = (start) => tv.slice(tv.indexOf(start), tv.indexOf('\n', tv.indexO
 const until = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
 
 const APP = [
-  ...['SU', 'QUIET', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed', 'setupStatus', 'updateBuildDue', 'buildsQuietly', 'buildWaits', 'setupShownId', 'setupShows', 'CANCEL_LOSES'].map(line),
+  ...['SU', 'STEP_QUIET', 'took', 'QUIET', 'SU_ORDER', 'setupEnglish', 'SU_FAIL', 'SETUP_BLOCKED', 'setupClosing', 'setupOpened', 'setupClosed', 'setupStatus', 'updateBuildDue', 'buildsQuietly', 'buildWaits', 'rebuildCopy', 'setupShownId', 'setupShows', 'CANCEL_LOSES'].map(line),
   // Smart App Control's texts and what puts them together, whole.
   until(app, '// Smart App Control stopped a program', '// The program the player starts the game through'),
   app.match(/^const STARTING = [^]*?^async function whileStarting\([^]*?^}/m)[0],
   ...['setupBlocked', 'setupFailed', 'setupFail', 'setupFailShort', 'setupFailHtml', 'setupFailRetry', 'setupFailTitle', 'setupFailDetails', 'setupFailAct', 'newPrepOpts', 'verifyLine',
-    'jobSteps', 'suPump', 'suDraw', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'suBackground', 'closeSetup', 'sureToCancelSetup', 'setupOver', 'cancelSetup', 'setupRunOf', 'setupWaits', 'rereadSetup',
-    'askOpts', 'askNewOpts', 'updateNext', 'buildAgain', 'buildsNow', 'startNextBuild', 'status', 'playGame', 'playGame2', 'setupWindow', 'readSetupAfter', 'takeSetupNote'].map(fn),
+    'jobSteps', 'suPump', 'suDraw', 'suTick', 'setupSteps', 'suOtherCopy', 'stepLeft', 'stepEvent', 'ssDraw', 'ssAct', 'suAct', 'suBegin', 'suAfterCopy', 'suDismiss', 'suBackground', 'closeSetup', 'sureToCancelSetup', 'setupOver', 'cancelSetup', 'setupRunOf', 'setupWaits', 'rereadSetup',
+    'setupJobsRead', 'askOpts', 'askNewOpts', 'updateNext', 'buildAgain', 'buildsNow', 'startNextBuild', 'status', 'playGame', 'playGame2', 'setupWindow', 'readSetupAfter', 'takeSetupNote'].map(fn),
   // Easy Setup itself is only noted (opened): this is the one a press of Change gets.
   fn('setupModal').replace('function setupModal', 'function pressChange'),
   app.match(/^T\.event\.listen\('setup',[^]*?^}\);/m)[0],
 ].join('\n');
 const TV = [
   ...['  const TS = ', '  const TS_ORDER = '].map(tvLine),
-  ...['tsDraw', 'tsLines', 'tsPump', 'tsBegin', 'tsAgain', 'tvSetup'].map(tvFn),
+  ...['tsDraw', 'tsPump', 'tsBegin', 'tsAgain', 'tvSetup'].map(tvFn),
   until(tv, '  window.tvUpdateRun = ', '  function tsDraw('),
   ...["  T.event.listen('setup',", '  window.tvSetup = ', '  window.tvSetupId = ', '  window.tvSetupShown = '].map(tvLine),
 ].join('\n');
@@ -82,9 +82,9 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     T: { event: { listen: (name, f) => heard.push(f) } },
     $: (sel) => (sel === '.modal' || (sel.startsWith('.tv-setup') && screen) ? box : null), $$: () => [], CSS: { escape: String },
     document: { body: Object.assign(page, { classList: { contains: (k) => bigPicture && k === 'tv-on' } }), createElement: () => (bigPicture ? box : scrim), querySelector: () => screen, activeElement: null },
-    inTV: () => bigPicture, idOnPage: (x) => x, byId: () => null, parentId: (x) => x.split('--')[0], subOf: () => '', verText: (v) => v, OS_NAME: { linux: 'Linux' },
-    MediaArt: require('../ui/media-art.js'), MINMARK: '', PLAY: '', SU_TICK: 0, TS_TICK: 0, stepLeft: none, stepEvent: (was, ev) => ev, media: none, thumbOf: none, cssUrl: String,
-    suDrive: { start() {}, stop() {} }, suTickStop() {}, suTick() {}, tsTick() {}, suFly() {}, refreshState: async () => {}, fail: (e) => { throw e; }, cleanMsg: String,
+    inTV: () => bigPicture, idOnPage: (x) => x, byId: () => null, parentId: (x) => x.split('--')[0], updateIdOf: (x) => x.split('--')[0], subOf: () => '', verText: (v) => v, OS_NAME: { linux: 'Linux' },
+    MediaArt: require('../ui/media-art.js'), MINMARK: '', PLAY: '', SU_TICK: 0, TS_TICK: 0, media: none, thumbOf: none, cssUrl: String,
+    suDrive: { start() {}, stop() {} }, suTickStop() {}, tsTick() {}, suFly() {}, refreshState: async () => {}, fail: (e) => { throw e; }, cleanMsg: String,
     render: () => { w.draws++; }, refreshGame: () => { w.draws++; }, renderSide() {}, buildsChanged() {}, nextInLine() {}, modsFreeAgain() {}, buildLeft() {}, noteBuilt() {}, paintSetupProgress() {}, paintBuildRow() {},
     onSetupFinished: async (x, watching) => { if (!watching) w.toasts.push('is ready to play'); },
     pickFile: async () => '/new.nsp',
@@ -115,6 +115,7 @@ function updated({ bigPicture = false, setup = {}, words = {}, refuses = '', ans
     started: () => w.count('play') > 0,
     says: () => (c.isStarting(id) ? 'Starting…' : c.status({ id }) === 'installed' ? 'Play' : c.status({ id })),
     stage: () => shown().stage,
+    copyInBox: () => c.stepsRows(id, c.S.setup[id], shown().named).find((r) => r.id === 'game').path,
     isOpen: () => (bigPicture ? !!c.TS.id : !!c.SU.el),
     small: () => classes.has('upd') && !classes.has('su'),
   });

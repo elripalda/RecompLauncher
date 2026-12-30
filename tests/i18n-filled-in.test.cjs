@@ -22,9 +22,20 @@ test('a message with a name in it is said in the player\'s language', async () =
   assert.equal(t('Choose Disc 2 before continuing.'), 'Choisissez Disc 2 avant de continuer.');
 });
 
+test('a mod that would replace another mod\'s file is refused in the player\'s language', async () => {
+  const t = await tIn('de');
+  assert.equal(t('cool.nrm is already in the game\'s mods folder, from another mod. Take that one out first.'), 'cool.nrm ist schon im Mods-Ordner des Spiels, von einer anderen Mod. Nimm zuerst diese heraus.');
+});
+
 test('each value goes in its own place', async () => {
   const t = await tIn('de');
   assert.equal(t('This is Disc 4. This box needs Disc 1.'), 'Das ist Disc 4. Dieses Feld braucht Disc 1.');
+});
+
+test('a proxy that doesn\'t answer is said in the player\'s language, with its address', async () => {
+  const t = await tIn('de');
+  assert.equal(t('Couldn\'t reach the proxy http://127.0.0.1:7890. Check it in Settings → Networking, or turn the proxy off.'),
+    'Der Proxy http://127.0.0.1:7890 ist nicht erreichbar. Prüf ihn unter Einstellungen → Netzwerk oder schalte den Proxy aus.');
 });
 
 test('of two texts that begin the same, the whole one is taken', async () => {

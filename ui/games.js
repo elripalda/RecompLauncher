@@ -16,11 +16,19 @@
 const GAME_SEP = '--';
 const gameIdOk = (id) => typeof id === 'string' && /^[a-z0-9]{1,16}$/.test(id);
 
+// A field of the wrong type leaves its game out, as games.rs parse does: a game that shows before the
+// install would be gone after it. (Both are tested against src-tauri/src/games_list_cases.json.)
+const GAME_TEXTS = ['title_id', 'console', 'origin', 'edition_of', ...['', 'project_'].flatMap((p) => ['icon', 'cover', 'hero', 'logo', 'grid'].map((k) => p + k))];
+const GAME_LISTS = ['args', 'inputs', 'saves'];
+const isText = (v) => typeof v === 'string';
+const textsOk = (g) => GAME_TEXTS.every((k) => g[k] === undefined || isText(g[k]));
+const listsOk = (g) => GAME_LISTS.every((k) => g[k] === undefined || (Array.isArray(g[k]) && g[k].every(isText)));
+
 // A list as the launcher uses it: bad and repeated ids left out, fewer than two is none.
 function gameList(list) {
   const seen = new Set(), out = [];
   for (const g of Array.isArray(list) ? list : []) {
-    if (!g || !gameIdOk(g.id) || seen.has(g.id) || !String(g.name || '').trim()) continue;
+    if (!g || !gameIdOk(g.id) || seen.has(g.id) || !isText(g.name) || !g.name.trim() || !textsOk(g) || !listsOk(g)) continue;
     seen.add(g.id);
     out.push(g);
   }
@@ -202,6 +210,9 @@ function subOf(id) {
   return (S.subs || {})[id] || null;
 }
 const parentId = (id) => { const s = subOf(id); return s ? s.rid : id; };
+// Whose updates a game goes by: a pack's game by the pack's. A game the player added has none, its
+// program's updates are the program's own.
+const updateIdOf = (id) => (((subOf(id) || {}).game || {}).file ? id : parentId(id));
 
 // One game's pictures of a kind, game and project (app.js pickArt picks between them). An edition
 // with none of its own takes the recomp's: it's the same game (`same`). A pack's game doesn't, as the
@@ -467,9 +478,9 @@ const hasGames = (id) => !takesGames(id) && !!((S.gameSets || {})[id] && gamesOf
 // The Library's records as the lists show them: each game of a recomp, not the recomp itself.
 const libRecs = () => Object.values(S.library).filter((g) => !hasGames(g.id));
 // The game of a recomp the player installed it from (its full id): the one whose setup opens after
-// the download, and the one Jump back in shows of it besides those played.
+// the download, and the one Continue Playing shows of it besides those played.
 const packPick = (rid) => (((S.settings || {}).ui || {}).pack_from || {})[rid] || '';
-// Jump back in and Continue playing: installing a recomp of several games doesn't put all of them
+// Continue Playing: installing a recomp of several games doesn't put all of them
 // there. Its games that were played are, and the one it was installed from (else its first, until
 // one is played).
 function jumpRecs() {
@@ -565,7 +576,7 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'player_game_file', 'player_game_remove', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
+const GAME_CMDS = new Set(['play', 'player_game_file', 'player_game_remove', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder', 'ach_reset_game', 'ach_log', 'ach_peek', 'ach_rule', 'ach_reset', 'ach_test_toast', 'ach_report', 'ach_game_web', 'ach_board']);
 // The ones of them that are sent the game's id as `game`.
 const NAMED_GAME = new Set(['ach_report', 'ach_game_web', 'ach_board']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_cloud_delete_older', 'saves_open', 'saves_open_backups']);

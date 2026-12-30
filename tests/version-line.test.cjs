@@ -69,7 +69,7 @@ test('a game page before install shows the latest version with its scan right af
 });
 
 test('a game page before install looks up the scan by the release tag, not the version', () => {
-  const c = vm.createContext({ S: { library: {} }, storeTag: (a) => a.tag || '' });
+  const c = vm.createContext({ S: { library: {} }, parentId: (id) => id, storeTag: (a) => a.tag || '' });
   vm.runInContext(['nextFile', 'relFile'].map((n) => app.match(new RegExp(`^const ${n} = .*$`, 'm'))[0]).join('\n'), c);
   assert.equal(vm.runInContext("relFile({ id: 'g', tag: 'v1.0.1', version: '1.0.1' }).tag", c), 'v1.0.1');
 });

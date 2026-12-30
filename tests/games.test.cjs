@@ -31,6 +31,15 @@ const install = (c) => {
   c.S.gameSets = { cogbox: { games: COG.games, ready: { gow1: true, gow2: false, gow3: true, gowj: true } } };
 };
 
+// The same cases as the core's (games.rs).
+for (const { about, list, kept } of JSON.parse(fs.readFileSync(path.join(__dirname, '../src-tauri/src/games_list_cases.json'), 'utf8'))) {
+  test(`a games list with ${about} is read as the core reads it`, () => {
+    const c = ctx();
+    c.list = list;
+    assert.equal(vm.runInContext('gameList(list).map((g) => g.id).join()', c), kept.join());
+  });
+}
+
 test('a list with bad or repeated ids keeps the rest, and one game is none', () => {
   const c = ctx();
   c.list = [{ id: 'a', name: 'A' }, { id: 'a', name: 'Again' }, { id: 'B!', name: 'Bad' }, { id: 'c', name: 'C' }, { id: 'd' }];
@@ -290,7 +299,7 @@ test('updates and removal go to the one install; playing, setup and achievements
   vm.runInContext('addGameApps(ids); expandLib()', c);
   const ask = (cmd, id) => vm.runInContext(`gameArgs(${JSON.stringify(cmd)}, { id: ${JSON.stringify(id)} }).id`, c);
   for (const cmd of ['install', 'uninstall', 'check_updates', 'open_folder', 'set_game_options', 'stop', 'mods_state']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox', cmd);
-  for (const cmd of ['play', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox--gow1', cmd);
+  for (const cmd of ['play', 'game_info', 'game_setup', 'troubleshoot', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox--gow1', cmd);
   // Saves: the game's own when it declares them, else the recomp's shared ones.
   assert.equal(ask('saves_info', 'cogbox--gow2'), 'cogbox--gow2');
   assert.equal(ask('saves_info', 'cogbox--gow1'), 'cogbox');
@@ -455,7 +464,7 @@ test('in the versions menu, a version from a recomp of several says which and ho
   assert.match(tv, /sub: \[.*packLine\(v\)/);
 });
 
-test('installing a recomp of several games doesn\'t put all of them in Jump back in', () => {
+test('installing a recomp of several games doesn\'t put all of them in Continue Playing', () => {
   const c = ctx();
   install(c);
   c.ids = new Map([['cogbox', COG]]);

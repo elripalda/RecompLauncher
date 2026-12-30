@@ -409,6 +409,16 @@ mod tests {
         ])
     }
 
+    /// The window reads a list the same way (ui/games.js gameList, tests/games.test.cjs).
+    #[test]
+    fn a_games_list_is_read_as_the_window_reads_it() {
+        let cases: Value = serde_json::from_str(include_str!("games_list_cases.json")).unwrap();
+        for c in cases.as_array().unwrap() {
+            let kept: Vec<String> = parse(&c["list"]).into_iter().map(|g| g.id).collect();
+            assert_eq!(json!(kept), c["kept"], "{}", c["about"]);
+        }
+    }
+
     #[test]
     fn ids_are_short_lowercase_and_unique() {
         assert!(id_ok("gow2") && id_ok("a") && id_ok("abcdefghij012345"));
