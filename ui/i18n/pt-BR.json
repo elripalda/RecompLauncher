@@ -4432,5 +4432,9 @@
  "RecompLauncher keeps going in the tray": "O RecompLauncher continua na bandeja",
  "{name} is still setting up.": "{name} ainda está sendo configurado.",
  "{name} is still setting up ({pct}%).": "{name} ainda está sendo configurado ({pct}%).",
- "{name} is waiting to be set up.": "{name} está esperando para ser configurado."
+ "{name} is waiting to be set up.": "{name} está esperando para ser configurado.",
+ "Needs {need}": "Precisa de {need}",
+ "{need} is recommended": "Recomendado: {need}",
+ "Can't check {need}": "Não é possível verificar {need}",
+ "Meets {need}": "Atende a {need}"
 }

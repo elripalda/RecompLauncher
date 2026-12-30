@@ -4475,5 +4475,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher läuft im Infobereich weiter",
  "{name} is still setting up.": "{name} wird noch eingerichtet.",
  "{name} is still setting up ({pct}%).": "{name} wird noch eingerichtet ({pct} %).",
- "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung."
+ "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung.",
+ "Needs {need}": "Benötigt {need}",
+ "{need} is recommended": "{need} empfohlen",
+ "Can't check {need}": "{need} nicht prüfbar",
+ "Meets {need}": "Erfüllt {need}"
 }
