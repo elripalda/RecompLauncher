@@ -111,13 +111,7 @@ fn picked(app: &AppHandle, id: &str) {
             let id = id["play:".len()..].to_string();
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                let rid = crate::recomp_of(&app.state::<crate::App>(), &id);
-                crate::ready_look(&app, &rid).await;
-                let sync = crate::cloud::sync_quiet(&app, &id).await;
-                if let Err(e) = sync.and_then(|()| crate::start_game(&app, &id)) {
-                    show_main(&app);
-                    let _ = app.emit("toast", e.to_string());
-                }
+                crate::play_shortcut(app.clone(), id, crate::PlayFrom::default()).await;
                 refresh(&app);
             });
         }

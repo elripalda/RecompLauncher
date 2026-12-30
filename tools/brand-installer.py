@@ -55,6 +55,8 @@ i = s.index('!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow\n')
 j = s.index('!insertmacro MUI_UNPAGE_CONFIRM\n') + len('!insertmacro MUI_UNPAGE_CONFIRM\n')
 s = s[:i] + f'!define MUI_CUSTOMFUNCTION_UNGUIINIT un.RLGuiInit\n!include "{un}"\nUninstPage custom un.RLConfirm un.RLConfirmLeave\n' + s[j:]
 swap('!insertmacro MUI_UNPAGE_INSTFILES\n', '!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.RLInstShow\n!insertmacro MUI_UNPAGE_INSTFILES\nUninstPage custom un.RLBye\n')
+# "Also delete its settings and game list" keeps the save backups.
+swap('    RmDir /r "$APPDATA\\${BUNDLEID}"\n', '    Call un.RLDeleteSettings\n')
 # Straight on to the done screen when it's finished.
 swap('''  ; Auto close if passive mode or updating
   ${If} $PassiveMode = 1

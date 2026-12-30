@@ -1082,7 +1082,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // Keep the program the player picked, unless the update replaced it with a differently named one
     // (an AppImage carries its version in its name). Worked out before the files move, while the old
     // one is still there to follow.
-    let names = [str_of(&entry, "name"), repo.rsplit(['/', ':']).next().unwrap_or(""), str_of(&entry, "game")];
+    let names = catalog::names_of(&entry);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let kept_program = prev.as_ref().and_then(|p| program_to_keep(p, os));
     let picked = kept_program.is_some() && prev.as_ref().is_some_and(|p| p.exe_rules == u8::MAX);
     let exe = install::kept_exe(kept_program, &target, os, &dropped, picked, &names);
@@ -4187,14 +4188,6 @@ fn bat_target(script: &Path) -> Option<(PathBuf, Vec<String>)> {
     found
 }
 
-/// A line of numbers a game prints about how it's running (frame times, shader and pipeline
-/// counts): "shader libraries missing (left to a worker)" there is a count, not something it needs.
-/// Lowercased already.
-fn stats_line(l: &str) -> bool {
-    const WORDS: [&str; 12] = ["vk_pipeline", "frametime", "fast links", "lookups", "pipelines swapped", "cache hits", "shader cache", "fps", "frames in", " ms,", "telemetry", "[stats]"];
-    WORDS.iter().any(|w| l.contains(w))
-}
-
 /// A line from what runs a game on Linux, not from the game: Proton and its fixes, umu, Wine,
 /// Steam's runtime, and the loader skipping Steam's 32-bit overlay ("ProtonFixes WARN: Game title
 /// not found in CSV", "Proton: Error: unable to use parent for game drive"). Never the reason a
@@ -4247,11 +4240,6 @@ impl PlayFrom {
     fn handoff(args: &[String]) -> PlayFrom {
         PlayFrom { steam: sysenv::steam_launch_from_args(args), host: play_host::Host::from_args(args) }
     }
-}
-
-/// A start from the tray: the same start as a shortcut's, so it gets the launcher's mode now too.
-pub(crate) fn start_game(app: &AppHandle, id: &str) -> Res<()> {
-    start_game_from_shortcut(app, id, &PlayFrom::default())
 }
 
 /// The launcher is in Big Picture mode, or is starting in it. Set at startup, then by the page each
@@ -8547,12 +8535,13 @@ fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requi
     let os = pc.osver.trim().to_string();
     req.pc = sysneeds::YourPc { os, cpu: pc.cpu, gpu: pc.gpu, ram_gb: Some(pc.ram_gb).filter(|g| *g > 0) };
     // The pills: what the file asks for that this PC can be checked for.
-    let (os_version, glibc) = (sysneeds::os_version(), sysneeds::glibc_version());
+    let (os_version, glibc, vulkan_version) = (sysneeds::os_version(), sysneeds::glibc_version(), dllcheck::vulkan_here());
     let facts = sysneeds::PcFacts {
         os: assets::os_now(),
         os_version: os_version.as_deref(),
         glibc: glibc.as_deref(),
         vulkan: manage::has_vulkan(),
+        vulkan_version: vulkan_version.as_deref(),
         feature: &sysneeds::pc_has,
     };
     sysneeds::check_pills(&mut req.pills, &facts);
@@ -9304,7 +9293,15 @@ pub(crate) fn last_run(dir: &Path, id: &str) -> Option<String> {
     std::fs::read_to_string(dir.join("cache/runs").join(format!("{}.txt", run_file(id)))).ok()
 }
 
-/// The newest log the game wrote since it started, for the crash screen: its last 60 lines.
+/// How much of a game's log is read for what went wrong. The reason can stand well above the end: a
+/// game that stops often prints a page of cleanup after it.
+const LOG_LINES_READ: usize = 120;
+
+/// How much of it a report carries. The crash screen shows as much (ui/app.js crashModal).
+const LOG_LINES_SENT: usize = 60;
+
+/// The newest log the game wrote since it started, and its last lines, for the crash screen and
+/// Check What's Wrong to read.
 #[tauri::command(async)]
 fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, String)> {
     recent_log_of(&st, &id, since)
@@ -9312,17 +9309,17 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let tail = last_lines(&p);
+    let tail = last_lines(&p, LOG_LINES_READ);
     Some((p.to_string_lossy().into(), tail))
 }
 
-/// A log's last 60 lines, as the crash screen and the reports show them: without the colour codes
-/// a game prints for a terminal, which come out as junk anywhere else.
-fn last_lines(p: &Path) -> String {
+/// A log's last lines, without the colour codes a game prints for a terminal, which come out as junk
+/// anywhere else.
+fn last_lines(p: &Path, count: usize) -> String {
     let text = log_end(p);
     let text = plain_text(&String::from_utf8_lossy(&text));
     let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(60)..].join("\n")
+    lines[lines.len().saturating_sub(count)..].join("\n")
 }
 
 /// How much later than the game's own newest log what it printed must have been written to be the
@@ -9632,14 +9629,16 @@ fn missing_made(st: State<'_, App>, id: String) -> Vec<String> {
 }
 
 /// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
-/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
+/// libraries it links to on Linux), and the runtime they're part of (dllcheck::runtime_of): for the
+/// crash window, when Windows said one was missing.
 #[tauri::command(async)]
-fn missing_files(st: State<'_, App>, id: String) -> Vec<String> {
-    let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return vec![] };
-    match started_exe(&st, &id, &g) {
-        Some(e) => missing_libraries(&e, &g.path).into_iter().take(8).collect(),
-        None => vec![],
-    }
+fn missing_files(st: State<'_, App>, id: String) -> Value {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let exe = g.as_ref().and_then(|g| started_exe(&st, &id, g));
+    let mut files = exe.zip(g).map(|(e, g)| missing_libraries(&e, &g.path)).unwrap_or_default();
+    let runtime = dllcheck::runtime_of(&files);
+    files.truncate(8);
+    json!({ "files": files, "runtime": runtime })
 }
 
 /// Before a picked copy is set up: the ID read off the disc or cartridge when the catalog lists the
@@ -9689,7 +9688,8 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // A program in a setup's working folder (temp\…\build) or one of the game's tools: what it
     // starts is probably not the finished game.
     let rel = exe.strip_prefix(&g.path).map(Path::to_path_buf).unwrap_or_else(|_| PathBuf::from(&name));
-    let names: Vec<&str> = [g.name.as_str(), g.repo.rsplit(['/', ':']).next().unwrap_or("")].into_iter().filter(|n| !n.is_empty()).collect();
+    let names = repick::names(&st.dir, &g);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     if install::system_program(&exe) {
         out.push(check("bad", "It starts {name}, which isn't the game", "That's a program from Windows or another app ({folder}), not this game's. Choose the game's own program.", "setexe").with("name", &name).with("folder", exe.parent().map(|d| d.display().to_string()).unwrap_or_default()));
     } else if install::looks_like_tool(&rel, &names) {
@@ -9717,17 +9717,15 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // to (Linux). The most common reason a game closes the moment it starts.
     let lacking = missing_libraries(&exe, &g.path);
     if !lacking.is_empty() {
-        let low: Vec<String> = lacking.iter().map(|d| d.to_lowercase()).collect();
-        let vc = low.iter().any(|d| d.starts_with("msvcp") || d.starts_with("vcruntime") || d.starts_with("concrt") || d.starts_with("vcomp"));
-        let dx = low.iter().any(|d| d.starts_with("d3dx9_") || d.starts_with("d3dx10_") || d.starts_with("d3dx11_") || d.starts_with("xinput1_3") || d.starts_with("x3daudio") || d.starts_with("xaudio2_7") || d.starts_with("d3dcompiler_4"));
+        let runtime = dllcheck::runtime_of(&lacking);
         let made = if makes_its_files(&st, &id, &g) { dllcheck::made_by_game(&lacking, &g.files) } else { vec![] };
         let (detail, fix) = if !made.is_empty() {
             // Files the game makes from the player's copy (it translates the disc into them):
             // reinstalling won't bring them back; setting up the copy does.
             ("Missing: {files}. The game makes them itself from your copy of the game, with its setup. Set up your game copy (or run its setup), then press Play again.", "setup")
-        } else if vc {
+        } else if runtime == "vcredist" {
             ("Missing: {files}. It needs the Visual C++ runtime, and part of it is missing.", "vcredist")
-        } else if dx {
+        } else if runtime == "dxruntime" {
             ("Missing: {files}. It needs the older DirectX runtime (June 2010), which Windows doesn't come with.", "dxruntime")
         } else if cfg!(windows) {
             ("Missing: {files}. They should come with the game. Reinstall it; if they're still missing, its developer needs to know.", "reinstall")
@@ -9843,26 +9841,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
     // What it printed last time.
     if let Ok(text) = std::fs::read_to_string(game_output_path(&st.dir, &id)) {
         let text = plain_text(&text);
-        // It said it's missing something (its game files, most often).
-        let missing = text.lines().rev().take(80).find(|l| {
-            let l = l.to_lowercase();
-            !stats_line(&l) && !runtime_line(&l) && (l.contains("status=missing") || l.contains("no executable found") || l.contains("could not find") || l.contains("couldn't find") || l.contains("not found") || l.contains("no such file") || l.contains(" missing"))
-        });
-        let needs_copy = prof.as_ref().is_some_and(|p| p.main_input().is_some());
-        let said = |w: &str| text.lines().rev().take(120).any(|l| l.contains(w));
-        if said("GLIBC_") && said("not found") {
-            // A Linux build made on a newer Linux than this one (SteamOS, an older distro).
-            out.push(check("bad", "Its Linux build needs a newer Linux", "It was built for a newer system library (glibc) than this Linux has. Its Windows version usually runs fine through Proton: switch to it from the game's page, or update your system.", ""));
-        } else if said("Required extensions are missing") || said("Missing required extension: VK_") || said("Unable to create instance") {
-            // Vulkan's own words for a graphics driver that can't run it: not a missing file.
-            out.push(check("bad", "Your graphics driver can't run it", "Vulkan couldn't start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.", "driver"));
-        } else if let Some(line) = missing {
-            out.push(check("bad", "It says something it needs is missing", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "files" }));
-        } else if let Some(line) = text.lines().rev().take(80).find(|l| wrong_copy_line(l)) {
-            // It found game files, but not the right ones (another game, a bad dump, a folder one
-            // level off): picked again in Easy Setup.
-            out.push(check("bad", "It says your game files aren't the right ones", line.trim().chars().take(300).collect::<String>(), if needs_copy { "copy" } else { "" }));
-        }
         let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
         let tail = tail[tail.len().saturating_sub(12)..].join("\n");
         if !tail.is_empty() {
@@ -9870,16 +9848,6 @@ fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>>
         }
     }
     Ok(out)
-}
-
-/// A line where a game says the files it was given aren't its own (wrong game or region, a bad
-/// dump, a folder one level off).
-fn wrong_copy_line(l: &str) -> bool {
-    let l = l.to_lowercase();
-    ["wrong game", "wrong rom", "wrong disc", "wrong region", "invalid rom", "bad rom", "bad dump", "unsupported rom", "unrecognized rom", "unrecognised rom", "checksum mismatch", "hash mismatch", "one level too"]
-        .iter()
-        .any(|w| l.contains(w))
-        || (l.contains("is not the ") && l.contains(" disc"))
 }
 
 /// The libraries a program loads that this PC doesn't have, by name. Windows: its DLLs, looked
@@ -10113,15 +10081,7 @@ fn marks_to_set(save_ids: &[String], marked: impl Fn(&str) -> bool) -> Vec<Strin
 /// A session's play time: the recomp's, and the game's own when it's one of several (`sub`, None
 /// when the release's menu picked the game).
 fn record_session(g: &mut Installed, sub: Option<&str>, started: u64, secs: u64, at: u64) {
-    g.played_secs += secs;
-    g.last_played = at;
-    if secs >= 10 {
-        g.sessions.push([started, secs]);
-        let n = g.sessions.len();
-        if n > 500 {
-            g.sessions.drain(..n - 500);
-        }
-    }
+    games::add_session(&mut g.played_secs, &mut g.last_played, &mut g.sessions, started, secs, at);
     if let Some(sub) = sub {
         g.games.entry(sub.to_string()).or_default().add(started, secs, at);
     }
@@ -12289,7 +12249,7 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
 #[tauri::command(async)]
 fn game_programs(st: State<'_, App>, id: String) -> Res<Vec<String>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    Ok(programs_in(&g))
+    Ok(programs_in(&st.dir, &g))
 }
 
 /// Start With, in the game's "…" menu and Big Picture's Options sheet: the program Play starts by
@@ -12302,44 +12262,15 @@ fn start_with_programs(st: State<'_, App>, id: String) -> Res<Vec<String>> {
     // one the launcher found for itself: that can be the bare game a start script wraps.
     let picked = g.exe.as_ref().filter(|_| g.exe_rules == u8::MAX).map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) });
     let named = profile_of(&st, &id, &g).and_then(|p| p.start_with(&g.path, picked.as_deref()));
-    Ok(named.unwrap_or_else(|| programs_in(&g)))
+    Ok(named.unwrap_or_else(|| programs_in(&st.dir, &g)))
 }
 
-/// Every program in a game's folder, three folders down at most, relative to it, and a Windows
-/// game's own start scripts (PLAY.bat), which Play starts like a program.
-fn programs_in(g: &Installed) -> Vec<String> {
-    let os = if g.proton { "windows" } else { assets::os_now() };
-    let mut out = vec![];
-    let mut stack = vec![(g.path.clone(), 0usize)];
-    while let Some((d, depth)) = stack.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if e.file_type().map(|t| t.is_symlink()).unwrap_or(true) {
-                continue;
-            }
-            if p.is_dir() {
-                if os == "macos" && macos::is_bundle(&p) {
-                    if let Some(exe) = macos::bundle_executable(&p, assets::arch_now()) {
-                        if let Ok(rel) = exe.strip_prefix(&g.path) {
-                            out.push(rel.to_string_lossy().to_string());
-                        }
-                    }
-                    continue;
-                }
-                if depth < 3 {
-                    stack.push((p, depth + 1));
-                }
-            } else if let Ok(rel) = p.strip_prefix(&g.path) {
-                if install::is_program(&p, os) || (os == "windows" && install::is_start_script(rel, &g.name)) {
-                    out.push(rel.to_string_lossy().to_string());
-                }
-            }
-            if out.len() >= 60 {
-                return out;
-            }
-        }
-    }
-    out
+/// The programs in a game's folder the player picks from, relative to it: likeliest first, 60 at most.
+fn programs_in(dir: &Path, g: &Installed) -> Vec<String> {
+    let names = repick::names(dir, g);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let list = install::programs_to_pick(&g.path, build_os(g), &names);
+    list.into_iter().take(60).map(|p| p.to_string_lossy().to_string()).collect()
 }
 
 /// The folder with the game's files, from the one the player picked: that folder, or the one
@@ -12496,7 +12427,7 @@ async fn problem_form(st: &App, kind: &str, area: &str, mood: Option<String>, me
             for p in std::iter::once(p.clone()).chain(other_log(st, id, &p)) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
                 form.push(("name[]".into(), name));
-                form.push(("text[]".into(), last_lines(&p)));
+                form.push(("text[]".into(), last_lines(&p, LOG_LINES_SENT)));
             }
         }
     }
@@ -17207,7 +17138,8 @@ mod tests {
     }
 
     /// What the lists the player picks a program from hold, for a Windows game with these files.
-    fn listed_programs(tag: &str, files: &[&str]) -> Vec<String> {
+    /// In the order the player sees them.
+    fn offered_programs(tag: &str, files: &[&str]) -> Vec<String> {
         let d = std::env::temp_dir().join(format!("rl-listed-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         for f in files {
@@ -17216,10 +17148,49 @@ mod tests {
         }
         // Through Proton, so it's a Windows game on any PC the test runs on.
         let g = crate::library::Installed { name: "Hopper".into(), proton: true, ..installed_at(&d) };
-        let mut out: Vec<String> = super::programs_in(&g).into_iter().map(|p| p.replace('\\', "/")).collect();
+        let out = super::programs_in(&d, &g).into_iter().map(|p| p.replace('\\', "/")).collect();
         let _ = std::fs::remove_dir_all(&d);
+        out
+    }
+
+    fn listed_programs(tag: &str, files: &[&str]) -> Vec<String> {
+        let mut out = offered_programs(tag, files);
         out.sort();
         out
+    }
+
+    #[test]
+    fn a_tool_is_offered_after_the_programs_that_could_be_the_game() {
+        assert_eq!(offered_programs("tools-last", &["7z.exe", "Dispatch.exe"]), ["Dispatch.exe", "7z.exe"]);
+    }
+
+    #[test]
+    fn every_kind_of_tool_is_offered_after_the_game() {
+        for word in ["Xlate", "Translation", "Toolkit", "Patches", "Setup", "Installer", "Extraction", "Unpacking", "Builder", "Converting", "Configuration", "CrashSender", "Redistributable", "ShaderCache", "Compilation", "Deps", "Servers"] {
+            let tool = format!("Asset{word}.exe");
+            assert_eq!(offered_programs("tool-words", &[&tool, "Engine.exe"]), ["Engine.exe", &tool]);
+        }
+    }
+
+    #[test]
+    fn a_builder_named_for_the_game_is_offered_after_it() {
+        assert_eq!(offered_programs("builder", &["Builder.exe", "HopperBuilder.exe", "Hopper.exe"])[0], "Hopper.exe");
+    }
+
+    #[test]
+    fn an_uninstaller_is_not_offered() {
+        assert_eq!(listed_programs("unins", &["Hopper.exe", "unins000.exe"]), ["Hopper.exe"]);
+    }
+
+    #[test]
+    fn the_program_install_finds_four_folders_down_is_offered() {
+        assert_eq!(listed_programs("deep", &["a/b/c/d/Hopper.exe"]), ["a/b/c/d/Hopper.exe"]);
+    }
+
+    #[test]
+    fn the_old_release_left_by_an_update_is_not_offered() {
+        let old = format!("{}/old/Hopper.exe", crate::swap::FOLDER);
+        assert_eq!(listed_programs("leftover", &["Hopper.exe", &old]), ["Hopper.exe"]);
     }
 
     #[test]
@@ -17236,8 +17207,8 @@ mod tests {
 
     #[test]
     fn a_games_own_name_doesnt_hide_its_start_script() {
-        assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), "Night Cleaner"));
-        assert!(crate::install::is_start_script(std::path::Path::new("Play Test Drive.bat"), "Test Drive"));
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Night Cleaner.bat"), &["Night Cleaner"]));
+        assert!(crate::install::is_start_script(std::path::Path::new("Play Test Drive.bat"), &["Test Drive"]));
     }
 
     #[test]
@@ -17949,24 +17920,11 @@ mod tests {
     }
 
     #[test]
-    fn running_stats_are_not_something_missing() {
-        assert!(super::stats_line("[host] vk_pipeline: gpl: 57 fast links (9 by workers; avg 0.01 ms, max 0.13 ms, 0 failed), 16 draws lookups found shader libraries missing (left to a worker)"));
-        assert!(super::stats_line("[host] frametime: 60 s: 3509 frames in 60.0 s, mean 58.5 fps"));
-        assert!(!super::stats_line("error: default.xex is missing"));
-        assert!(!super::stats_line("could not find game data in ./assets"));
+    fn what_proton_and_wine_print_is_not_the_games() {
         for l in ["ProtonFixes[56194] WARN: Game title not found in CSV", "Proton: Error: unable to use parent for game drive, path /run/media/duke/GamingDrive", "ERROR: ld.so: object '/home/wes/.local/share/Steam/steamrt32/gameoverlayrenderer.so' from LD_PRELOAD cannot be preloaded (wrong ELF class: ELFCLASS32): ignored."] {
             assert!(super::runtime_line(&l.to_lowercase()), "{l}");
         }
         assert!(!super::runtime_line("error: default.xex is missing"));
-    }
-
-    #[test]
-    fn a_game_saying_its_files_are_wrong_is_heard() {
-        assert!(wrong_copy_line("=== Super Mario Strikers: wrong game data ==="));
-        assert!(wrong_copy_line("That folder is not the Super Mario Strikers disc."));
-        assert!(wrong_copy_line("The path is probably pointing one level too high or too low"));
-        assert!(!wrong_copy_line("Loading the disc..."));
-        assert!(!wrong_copy_line("Region: USA"));
     }
 
     #[test]
@@ -18463,6 +18421,15 @@ mod tests {
         let (path, tail) = got.unwrap();
         assert_eq!(PathBuf::from(path), d.join("game/logs/game.log"));
         assert_eq!(tail, "loading level 3\nerror: out of memory");
+    }
+
+    #[test]
+    fn a_reason_above_a_page_of_cleanup_is_still_read() {
+        let d = std::env::temp_dir().join(format!("rl-long-log-{}", std::process::id()));
+        let st = game_with_logs(&d, &format!("ROM checksum mismatch\n{}", "closing\n".repeat(119)), "started\n");
+        let got = recent_log_of(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(got.unwrap().1.starts_with("ROM checksum mismatch\n"));
     }
 
     #[test]
@@ -20430,7 +20397,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let log = d.join("game.log");
         std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
-        assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
+        assert_eq!(last_lines(&log, 60), "12:00:00  INFO window made\nplain line");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -20451,14 +20418,6 @@ mod tests {
         let printed = "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32mINFO\u{1b}[0m window made\nplain line\n";
         let detail = troubleshoot_detail("coloured-output", printed, "What it printed last time");
         assert_eq!(detail.as_deref(), Some("12:00:00 INFO window made\nplain line"));
-    }
-
-    #[test]
-    fn troubleshoot_finds_what_is_missing_on_a_coloured_line() {
-        // The codes sit inside the words it looks for.
-        let printed = "\u{1b}[31mgame.iso\u{1b}[0m not \u{1b}[1mfound\u{1b}[0m\n";
-        let detail = troubleshoot_detail("coloured-missing", printed, "It says something it needs is missing");
-        assert_eq!(detail.as_deref(), Some("game.iso not found"));
     }
 
     #[test]
@@ -21072,7 +21031,9 @@ mod prepare_env_tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(res, Ok(()));
         assert!(took >= std::time::Duration::from_millis(1500), "waited for it to be written again: {took:?}");
-        assert_eq!(now.trim(), "again");
+        // The wait ends as soon as the file is written to. The shell empties it before it puts the
+        // word in, so it can still be empty here.
+        assert_ne!(now, "last build");
     }
 
     #[test]

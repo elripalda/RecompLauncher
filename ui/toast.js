@@ -34,20 +34,6 @@ function chime(big) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-// Leaderboard values read the same as on the site: score and value as plain numbers; frames and time
-// in 1/60 s as m:ss.cc; millisecs m:ss.mmm; seconds m:ss; minutes h:mm. Hours go in front when there are any.
-function fmtValue(v, format) {
-  v = Math.trunc(Number(v) || 0);
-  const neg = v < 0 ? '-' : '', a = Math.abs(v), p2 = (n) => String(n).padStart(2, '0');
-  const clock = (secs, tail) => { const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = secs % 60; return h > 0 ? `${neg}${h}:${p2(m)}:${p2(s)}${tail}` : `${neg}${m}:${p2(s)}${tail}`; };
-  switch (format) {
-    case 'frames': case 'time': return clock(Math.floor(a / 60), '.' + p2(Math.floor((a % 60) * 100 / 60)));
-    case 'millisecs': return clock(Math.floor(a / 1000), '.' + String(a % 1000).padStart(3, '0'));
-    case 'seconds': return clock(a, '');
-    case 'minutes': return `${neg}${Math.floor(a / 60)}:${p2(a % 60)}`;
-    default: return String(v);
-  }
-}
 const TIMED = ['frames', 'time', 'millisecs', 'seconds', 'minutes'];
 
 // Text that came from a game or the website, safe to put in the page.
@@ -129,7 +115,7 @@ function cardOf(c) {
   if (c.mastered) return { kicker: t('Every Achievement'), title: c.title || '', sub: [t('Mastered'), pts].filter(Boolean).join(' · '), pic: medal('crown', GOLD), tone: 'gold', rare: true, big: true };
   if (c.beaten) return { kicker: t('Game Beaten'), title: c.title || '', sub: '', pic: medal('flag', SILVER), tone: 'silver', big: true };
   if (c.event) return { kicker: t('Event Complete'), title: c.title || '', sub: '', pic: medal('calendar', GOLD), tone: 'gold' };
-  if (c.best) return { kicker: t('New Best'), title: c.title || '', best: { value: c.value || '', rank: c.rank || 0 }, pic: medal('award', GOLD), tone: 'gold' };
+  if (c.best) return { kicker: t('New Best'), title: c.title || '', best: { value: fmtValue(c.value, c.format), rank: c.rank || 0 }, pic: medal('award', GOLD), tone: 'gold' };
   // An unlock. Casual ones are on the profile but add no Ranked points: silver, and they say so.
   const rare = !!c.rare && !c.casual;
   return {
