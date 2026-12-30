@@ -1692,6 +1692,14 @@ pub fn app<'a>(cat: &'a Value, id: &str) -> Option<&'a Value> {
     cat.get("apps")?.as_array()?.iter().find(|a| a.get("id").and_then(Value::as_str) == Some(id))
 }
 
+/// What a recomp and its program can be called: its name, its repo's and its game's. A program is
+/// told from the tools beside it by these, at install and whenever it's looked for again.
+pub fn names_of(entry: &Value) -> Vec<String> {
+    let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("");
+    let repo = field("repo").rsplit(['/', ':']).next().unwrap_or("");
+    [field("name"), repo, field("game")].into_iter().filter(|n| !n.is_empty()).map(str::to_string).collect()
+}
+
 /// The picture of a kind (cover, hero, logo, icon) a recomp shows from its catalog entry, the same
 /// pick as ui/app.js pickArt: the project's own (project_<kind>, the look its developer gave it on
 /// their website page) first, else the game's. `game_only` (Show Game Names): the game's only, to
