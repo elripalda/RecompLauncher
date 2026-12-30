@@ -339,11 +339,11 @@
   }
   // The line under a game in a list: its console, then the number the list is ranked by:
   // downloads (Popular, and most rows), or how many play it (Most Played). Players under a list
-  // ranked by downloads made the order look wrong.
+  // ranked by downloads made the order look wrong. One that isn't out has neither, and says so.
   function listLine(a, by = pref.sort() === 'played' ? 'players' : 'dl') {
     const n = Number(a.players) || 0;
     const pl = n > 0 ? tn(n, '1 player', '{n} players') : '', dl = a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '';
-    const who = by === 'players' ? pl || dl : dl || pl;
+    const who = a.soon ? t('Coming Soon') : by === 'players' ? pl || dl : dl || pl;
     return `${conMark(a)} ${[consoleHTML(a), esc(who)].filter(Boolean).join(' · ')}`.trim();
   }
   // What a download is doing right now, in a few words.
@@ -1576,7 +1576,7 @@
     const onPc = pcOn() ? pcPool().filter((a) => sMatch(searchText(a), q)).sort(byDl) : [];
     if (!found.length && !onPc.length) return `<div class="ph-in">${empty('search', esc(t('Nothing matches that. Try a game, a console or a developer.')))}</div>`;
     const pcPart = onPc.length ? `<h2>${esc(t('On PC'))}</h2><div class="ph-in">${onPc.slice(0, 30).map((a) => lrow(a)).join('')}</div>` : '';
-    return `<p class="n">${esc(tn(found.length + onPc.length, '1 result', '{n} results'))}</p>${found.length ? `<div class="ph-in">${found.slice(0, 60).map((a) => lrow(a, a.soon ? { sub: esc(t('Coming Soon')) } : {})).join('')}</div>` : ''}${pcPart}`;
+    return `<p class="n">${esc(tn(found.length + onPc.length, '1 result', '{n} results'))}</p>${found.length ? `<div class="ph-in">${found.slice(0, 60).map((a) => lrow(a)).join('')}</div>` : ''}${pcPart}`;
   }
   function openSearch() {
     const so = el.so;
@@ -3226,9 +3226,9 @@
   }
   function bpPool() {
     const q = (bp.q || '').trim();
-    let list = sortList(pool());
     // A search finds the Coming Soon games too, behind the ones that can be played.
-    if (q) list = list.concat(visible().filter((a) => a.soon && forOS(a)).map((a) => byId(a.id) || a));
+    const soon = q ? visible().filter((a) => a.soon && forOS(a)).map((a) => byId(a.id) || a) : [];
+    let list = sortList(pool().concat(soon)).sort(soonLast);
     if (bp.con) list = list.filter((a) => shownConsoles(a).includes(bp.con));
     if (q) list = list.filter((a) => sMatch(searchText(a), q));
     return list;
