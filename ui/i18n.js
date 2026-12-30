@@ -64,6 +64,8 @@
     'Not enough space to copy {file} ({size}) into the game\'s folder: {free} is free on that drive. Free some space, or keep your game files on the same drive as your library so they don\'t need copying.',
     '{program} is missing. Reinstall the game, or pick its program in the game\'s settings.',
     '{name} is already open. Close it (or wait for it to finish closing), then press Play.',
+    'Couldn\'t find {file}. Connect the drive it\'s on, or pick the file again.',
+    '{name} can\'t open this kind of file: {file}',
     '{program} isn\'t built for this PC\'s processor (Exec format error). Pick the build for your system on the game\'s page, or choose another program in Troubleshoot.',
     '{name} is still open. Close it, then uninstall it.',
     'There\'s already a {file} in this folder.',
