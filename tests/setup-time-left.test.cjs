@@ -323,6 +323,16 @@ test('Big Picture: Yes changes nothing once the setup has ended', () => {
   assert.ok(!c.invoked.includes('setup_cancel'));
 });
 
+test('Big Picture: the percentage goes on under the question, and is the one every window shows', () => {
+  const c = bigPicture();
+  send(c, 'TS', { pct: 0 }); c.tsPump();
+  c.TV.sheet.items[1].run();
+  c.clock = MIN; send(c, 'TS', { pct: 0.5 }); c.tsPump();
+  const shown = c.stage().el.pct.textContent;
+  assert.equal(shown, `${c.setupSteps(c.TS).whole}%`);
+  assert.match(c.stage().el.html, /Cancel setup for Test Game\?/);
+});
+
 test('Big Picture: B goes back a step of the setup, and on the first one closes it', () => {
   const c = bigPicture();
   send(c, 'TS', { pct: 0 }); c.tsPump();
