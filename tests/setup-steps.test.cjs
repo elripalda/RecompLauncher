@@ -184,7 +184,7 @@ test('labels and paths from the profile are escaped', () => {
 
 test('the desktop window and the change of an option draw the steps', () => {
   const app = read('app.js');
-  assert.match(app, /stage: 'steps', named: \{ at: 0, error: note \}/);
+  assert.match(app, /stage: 'steps', named: \{ at: 0, error: takeSetupNote\(id\) \}/);
   assert.match(app, /if \(SU\.stage === 'steps'\) return ssDraw\(\);/);
   assert.match(app, /if \(SU\.stage === 'steps'\) ssDraw\(\);\n\}\);/);
   assert.match(app, /stepsDrop\(id, paths\[0\], SU\.named\)/);
@@ -193,7 +193,7 @@ test('the desktop window and the change of an option draw the steps', () => {
 
 test('Big Picture opens the same steps: A presses, B goes back a step before it closes', () => {
   const tv = read('tv.js');
-  assert.match(tv, /Object\.assign\(TS, \{ id, stage: 'steps', named: \{ at: 0 \}/);
+  assert.match(tv, /Object\.assign\(TS, \{ id, stage: 'steps', named: \{ at: 0, error: takeSetupNote\(id\) \}/);
   assert.match(tv, /body = stepsShell\(id, su, TS\.named, a, true\);/);
   assert.match(tv, /b\.dataset\.key = `ss:\$\{act\}:\$\{input\}`;/);
   assert.match(tv, /back: \(\) => \{\n\s+if \(TS\.stage !== 'steps' \|\| !\(TS\.named\.at > 0\)\) return false;\n\s+TS\.named\.at -= 1;/);

@@ -2945,7 +2945,7 @@
  "Pick a picture: PNG, JPG, WebP, GIF or BMP.": "Scegli un'immagine: PNG, JPG, WebP, GIF o BMP.",
  "Pick the game's folder.": "Scegli la cartella del gioco.",
  "Play the game once first: it makes its settings file then.": "Prima gioca una volta: è allora che crea il suo file di impostazioni.",
- "Plugins can install .zip, .7z and .rar files only.": "I plugin possono installare solo file .zip, .7z e .rar.",
+ "Plugins can install .zip, .7z and .rar files, and on Linux an AppImage as a program of its own.": "I plugin possono installare file .zip, .7z e .rar, e su Linux un'AppImage come programma a sé.",
  "Remove shared keys from the shared-key controls.": "Rimuovi le chiavi condivise dai controlli delle chiavi condivise.",
  "Close to tray": "Chiudi nell'area di notifica",
  "Start with your PC": "Avvia con il PC",
@@ -3061,6 +3061,7 @@
  "Installed games go in your Steam library, in a RecompLauncher collection, and leave it when you uninstall them": "I giochi installati entrano nella tua libreria di Steam, in una raccolta RecompLauncher, e ne escono quando li disinstalli",
  "Keep Steam in Sync": "Mantieni Steam sincronizzato",
  "Saves are up to date.": "I salvataggi sono aggiornati.",
+ "Some save files couldn't be read.": "Non è stato possibile leggere alcuni file di salvataggio.",
  "Some save files couldn't be read. Try syncing again.": "Non è stato possibile leggere alcuni file di salvataggio. Riprova a sincronizzare.",
  "Steam": "Steam",
  "Steam already has all your installed games.": "Steam ha già tutti i tuoi giochi installati.",
@@ -3154,7 +3155,7 @@
  "Stars on {host}": "Stelle su {host}",
  "The RecompLauncher update is too large. Try again later.": "L'aggiornamento di RecompLauncher è troppo grande. Riprova più tardi.",
  "This Linux update has no trusted HTTPS AppImage download. Try again later.": "Questo aggiornamento per Linux non ha un download AppImage affidabile via HTTPS. Riprova più tardi.",
- "This Linux update hasn't published a valid checksum yet. Try again later.": "Questo aggiornamento per Linux non ha ancora pubblicato un checksum valido. Riprova più tardi.",
+ "This update hasn't published a valid checksum yet. Try again later.": "Questo aggiornamento non ha ancora pubblicato un checksum valido. Riprova più tardi.",
  "View on {host}": "Vedi su {host}",
  "Add a Recomp": "Aggiungi un recomp",
  "We couldn't read that project. Check the link, or make sure it has a release with your builds.": "Non siamo riusciti a leggere quel progetto. Controlla il link, o assicurati che abbia una release con le tue build.",
@@ -3407,6 +3408,7 @@
  "the version it has": "la versione che ha",
  "updates paused": "aggiornamenti sospesi",
  "{file} goes to the {bin}. You can put it back from there.": "{file} va in: {bin}. Puoi ripristinarlo da lì.",
+ "These files go to the {bin}. You can put them back from there.": "Questi file vanno in: {bin}. Puoi ripristinarli da lì.",
  "{name} gets updates again.": "{name} riceve di nuovo gli aggiornamenti.",
  "{name} plays from {path} now.": "{name} ora parte da {path}.",
  "{name} stays on the version it has.": "{name} resta sulla versione che ha.",
@@ -4471,5 +4473,6 @@
  "Caps": "Caps",
  "Move Left": "Sposta a sinistra",
  "Move Right": "Sposta a destra",
- "Nothing to paste.": "Niente da incollare."
+ "Nothing to paste.": "Niente da incollare.",
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Il recomplauncher.json di {plugin} non è utilizzabile, quindi non è stato scaricato nulla: {why}"
 }

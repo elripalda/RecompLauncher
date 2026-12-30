@@ -1541,6 +1541,16 @@ pub(crate) fn release_file_problem(dir: &Path) -> Option<String> {
     Some(file_problem(without_bom(&bytes)))
 }
 
+/// Whether the launcher can use these bytes as a recomplauncher.json. Err says what's wrong.
+pub(crate) fn check_release_file(bytes: &[u8]) -> Result<(), String> {
+    // Read the way release_profile reads the file once it's installed.
+    let read: Option<Profile> = parse_json_bytes(bytes).and_then(|v| serde_json::from_value(v).ok());
+    if read.is_some_and(|p| p.format == 1) {
+        return Ok(());
+    }
+    Err(file_problem(without_bom(bytes)))
+}
+
 /// What's wrong with a recomplauncher.json the launcher can't use: the first thing, as the
 /// developer would fix it ("config[0].file" should be a list).
 fn file_problem(bytes: &[u8]) -> String {
@@ -1793,6 +1803,17 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
 /// as written, its path not filled in.
 fn applying<'a>(list: &'a [Place], install: &Path) -> Option<&'a Place> {
     list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())
+}
+
+/// A `folders.game` entry as the folder a setup step builds into: not the player's copy, nor the
+/// game's own folder. (One inside the game's own counts: a build from before the setup moved there
+/// can still stand in for it.)
+fn build_folder(entry: &Place, install: &Path) -> Option<PathBuf> {
+    if entry.path.contains("{game}") {
+        return None;
+    }
+    let dir = PathBuf::from(fill(&entry.path, install, None));
+    (dir.is_absolute() && dir != install).then_some(dir)
 }
 
 pub fn place(list: &[Place], install: &Path) -> Option<PathBuf> {
@@ -2208,14 +2229,19 @@ impl Profile {
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        let used = applying(self.folders.get("game")?, install)?;
-        if used.path.contains("{game}") {
-            return None;
+        build_folder(applying(self.folders.get("game")?, install)?, install)
+    }
+
+    /// Whether build_home can ever give a folder. An entry whose `if` isn't there now still counts:
+    /// the setup step may only make it when it has to (a copy it unpacks). One listed after an
+    /// entry without `if` never applies.
+    pub fn can_have_build_home(&self, install: &Path) -> bool {
+        if self.prepare.is_none() || self.start.is_none() {
+            return false;
         }
-        let dir = PathBuf::from(fill(&used.path, install, None));
-        // (A folder inside the game's own counts: a build from before the setup moved there can
-        // still stand in for it.)
-        (dir.is_absolute() && dir != install).then_some(dir)
+        let list = self.folders.get("game").map(Vec::as_slice).unwrap_or_default();
+        let last = list.iter().position(|p| p.when.is_empty()).map_or(list.len(), |i| i + 1);
+        list[..last].iter().any(|p| build_folder(p, install).is_some())
     }
 
     /// What a step that keeps the copy (`prepare.keeps_copy`) kept from it: its build folder, when

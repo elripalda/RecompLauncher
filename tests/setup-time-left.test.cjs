@@ -22,7 +22,7 @@ function base() {
     byId: () => ({ name: 'Test Game' }),
     parentId: (id) => id.split('--')[0],
     S: { library: {}, setup: {}, view: 'home' },
-    setupClosed: (id) => c.closed.push(id),
+    setupClosed: (id) => c.closed.push(id), buildLeft: () => {}, forgetSetup: () => {}, loadSetup: () => {},
     invoke: (cmd, args) => { c.invoked.push(cmd); return Promise.resolve(); },
     toast: (s) => c.toasts.push(s),
     gameMediaHtml: () => '', media: (u) => u, cssUrl: (u) => u, thumbOf: (u) => u,
