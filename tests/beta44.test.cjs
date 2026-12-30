@@ -38,12 +38,14 @@ test('the developer check names whose file the launcher uses: the release\'s cop
   assert.doesNotMatch(app, /'built-in': t\(|repo: t\('The recomplauncher\.json in its project'\)/);
 });
 
-test('a recomp request takes the whole link, with https:// added when it was left out', () => {
-  const start = app.indexOf('const reqUrl = ');
-  const end = app.indexOf('\n', start);
-  const reqUrl = new Function(`${app.slice(start, end)} return reqUrl;`)();
-  assert.equal(reqUrl(' git.example.dev/studio/game '), 'https://git.example.dev/studio/game');
-  assert.equal(reqUrl('https://github.com/dev/project'), 'https://github.com/dev/project');
-  assert.equal(reqUrl(''), '');
+test('a recomp request opens the game that is listed for the project the core reads in the link', async () => {
+  const lines = ['byProject', 'listedFor'].map((name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0]).join('\n');
+  const asked = [];
+  const invoke = async (cmd, args) => { asked.push([cmd, args]); return args.link === 'nothing' ? null : 'Studio/Hopper'; };
+  const listed = [{ id: 'news' }, { id: 'hopper', repo: 'studio/hopper' }];
+  const listedFor = new Function('all', 'invoke', `${lines} return listedFor;`)(() => listed, invoke);
+  assert.equal((await listedFor('Github.com/Studio/Hopper/releases')).id, 'hopper');
+  assert.deepEqual(asked, [['link_project', { link: 'Github.com/Studio/Hopper/releases' }]]);
+  assert.equal(await listedFor('nothing'), null);
   assert.doesNotMatch(fn('requestModal'), /data-forge|rq-host/);
 });

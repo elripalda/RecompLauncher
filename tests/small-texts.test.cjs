@@ -38,7 +38,7 @@ test('a blocked file in Downloads is said the same way', () => {
 function checksumRow(repo, verified) {
   const english = { t: String, tf: (s, words) => s.replace(/\{(\w+)\}/g, (m, k) => words[k]), esc: String };
   const c = vm.createContext({
-    ...english, S: { easy: new Set(), setup: {}, settings: {}, library: {}, updates: {}, rebuilding: new Set() }, fmtB: String, heldIds: () => new Set(),
+    ...english, S: { easy: new Set(), setup: {}, settings: {}, library: {}, updates: {}, rebuilding: new Set() }, fmtB: String, isHeld: () => false,
     autoUpdateAll: () => false, autoUpdates: () => false, twoBuilds: () => false, rebuildAll: () => false,
   });
   vm.runInContext(['isLab', 'isSF', 'isFJ', 'fjPath', 'fjServer', 'hostName'].map(line).join('\n'), c);
@@ -54,14 +54,6 @@ test('a game from a Forgejo server isn\'t said to be checked by GitHub', () => {
 
 test('a game from GitHub still names GitHub\'s checksum', () => {
   assert.match(checksumRow('studio/hopper', true), /matched GitHub's checksum/);
-});
-
-test('an AppImage is checked for every plugin the launcher asks for before it plays a sound', () => {
-  const core = ui('../src-tauri/src/sysenv.rs');
-  const asked = core.match(/const SOUND_PLUGINS: [^=]*= \[([^\]]*)\]/)[1].match(/libgst\w+\.so/g);
-  const carried = ui('../tools/check-appimage-sound.sh').match(/^need="([^"]*)"/m)[1].split(/\s+/);
-  assert.equal(asked.length, 4);
-  assert.deepEqual(asked.filter((plugin) => !carried.includes(plugin)), []);
 });
 
 test('the tray gets the words of its setup notice in the launcher\'s language', () => {

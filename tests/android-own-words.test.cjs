@@ -15,15 +15,15 @@ const no = () => false, none = () => '';
 function bigPicture(os, settings = {}) {
   const saved = [];
   const c = vm.createContext({
-    S: { os, settings, library: { g: { name: 'Hopper', path: '/games/hopper' } }, easy: new Set(), setup: {}, mods: {}, jobs: {}, running: new Set(), uninstalling: new Set(), account: { signedIn: true, user: { username: 'sam' } } },
+    S: { os, settings, library: { g: { name: 'Hopper', path: '/games/hopper' } }, easy: new Set(), setup: {}, mods: {}, updates: {}, jobs: {}, running: new Set(), uninstalling: new Set(), account: { signedIn: true, user: { username: 'sam' } } },
     TV: { view: 'home' }, GAMEVIEWS: [], t: (s) => s, tf: (s) => s, tn: none, N_: (s) => s, tc: (s) => s, esc: String, svg: none, HEART: '',
-    libAppOf: () => ({ id: 'g', name: 'Hopper' }), pins: () => [], canSetUpAgain: no, mainActs: () => [], startWithList: () => [], changeEditionOk: no,
+    canSkipUpdate: no, basedGame: none, canUninstall: () => true, parentId: (id) => id, libAppOf: () => ({ id: 'g', name: 'Hopper' }), pins: () => [], canSetUpAgain: no, mainActs: () => [], startWithList: () => [], changeEditionOk: no,
     verGroup: no, byId: () => null, hasSettings: no, looksHere: no, cloudOn: () => true, twoBuilds: no, timeLine: none, hasOwnPlaytime: () => true,
     backdrop: none, bar: none, region: (s) => s, pageHead: (a, b) => a + b, langName: none, clockRow: none, hideNameItem: none, hints: none, touchHere: no, sponsAccountOff: () => true, buildsAloneNote: none, monitorPicked: no, startAtLoginNote: none,
     saveSettings: (s) => { saved.push(s); },
   });
   c.window = c;
-  vm.runInContext([line(app, 'window.desktopShortcuts ='), line(app, 'const shares ='), line(app, 'const turnSharing ='), line(tv, 'const android ='), line(tv, 'const onThis ='), line(tv, 'const ownGroup =')].join('\n'), c);
+  vm.runInContext([line(app, 'window.desktopShortcuts ='), line(app, 'const shares ='), line(app, 'const turnSharing ='), line(tv, 'const android ='), line(tv, 'const onThis ='), line(tv, 'const usageText ='), line(tv, 'const statsText ='), line(tv, 'const ownGroup =')].join('\n'), c);
   vm.runInContext(['buildAgainItem', 'folderItem', 'gameSheetParts', 'pageSettings'].map(tvFn).join('\n'), c);
   return { c, saved, options: () => [...c.gameSheetParts('g').items] };
 }

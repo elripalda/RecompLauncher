@@ -12,16 +12,17 @@ function harness(library, setup, due) {
   const block = app.slice(app.indexOf('// Builds after an update:'), app.indexOf('async function toggleRebuildAfterUpdate'));
   const updateGame = app.match(/^function updateGame\([^]*?^}/m)[0];
   const act = app.match(/^async function act\([^]*?^}/m)[0];
-  const log = { runs: [], toasts: [], windows: [], downloads: [] };
+  // sure: what the player says to "Cancel setup for …?".
+  const log = { runs: [], toasts: [], windows: [], downloads: [], asked: 0, sure: () => true };
   const S = { library, setup, setupJobs: {}, running: new Set(), uninstalling: new Set(), jobs: {}, updates: {}, settings: {}, easy: new Set(Object.keys(library)) };
   const SU = { stage: 'steps' };
   const startInstall = (id) => { log.downloads.push(id); S.jobs[id] = { id, phase: 'download' }; return Promise.resolve(); };
-  const names = ['S', 'SU', 'loadSetup', 'updateBuildDue', 'prepBlocked', 'newPrepOpts', 'invoke', 'toast', 'tf', 't', 'esc', 'cleanMsg', 'byId', 'render', 'finishUpdate', 'parentId', 'startInstall', 'window', 'forgetSetup', 'renderSide', 'quietCancelled'];
+  const names = ['S', 'SU', 'loadSetup', 'updateBuildDue', 'prepBlocked', 'newPrepOpts', 'invoke', 'toast', 'tf', 't', 'esc', 'cleanMsg', 'byId', 'render', 'finishUpdate', 'parentId', 'startInstall', 'window', 'forgetSetup', 'renderSide', 'quietCancelled', 'sureToCancelSetup', 'updateOf'];
   const make = new Function(...names, `${block}\n${updateGame}\n${act}; return { act, queueBuild, pumpBuilds, afterUpdate, buildWaits, updateGame, nextInLine, cancelDownload };`);
   const api = make(S, SU, async () => {}, (id) => due.has(id), () => false, (su) => (su.prepare_options || []).filter((o) => o.new),
     (cmd, args) => { log.runs.push([cmd, args.id]); return Promise.resolve(); }, (msg, bad, html) => log.toasts.push(html || msg),
     (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), (x) => x, (x) => x, (x) => x, () => null, () => {}, (id) => log.windows.push(id),
-    (id) => id, startInstall, {}, () => {}, () => {}, () => {});
+    (id) => id, startInstall, {}, () => {}, () => {}, () => {}, async () => { log.asked++; return log.sure(); }, (id) => S.updates[id]);
   // Its download is in: as the install event does, the job goes and afterUpdate runs.
   api.landed = async (id) => { delete S.jobs[id]; await api.afterUpdate(id, id); };
   // Its build is over: as the setup event does.
@@ -199,6 +200,29 @@ test('the ✕ on a build on Downloads starts the one waiting behind it', async (
   await api.press('build-cancel', 'a');
   await settle();
   assert.deepEqual(log.runs, [['setup_cancel', 'a'], ['setup_copy', 'b']]);
+});
+
+for (const button of ['setup-cancel', 'build-cancel']) {
+  test(`${button} asks first: No keeps the build`, async () => {
+    const { api, log, S } = await oneBuildsOneWaits();
+    log.sure = () => false;
+    await api.press(button, 'a');
+    assert.deepEqual([log.asked, log.runs, S.building], [1, [], 'a']);
+  });
+
+  test(`${button}: a build that ended while the question was up isn't cancelled`, async () => {
+    const { api, log } = await oneBuildsOneWaits();
+    log.sure = () => { api.built('a'); return true; };
+    await api.press(button, 'a');
+    await settle();
+    assert.deepEqual(log.runs, [['setup_copy', 'b']]);
+  });
+}
+
+test('a build that only waits leaves the line without a question', async () => {
+  const { api, log, S } = await oneBuildsOneWaits();
+  await api.press('build-cancel', 'b');
+  assert.deepEqual([log.asked, S.buildQ], [0, []]);
 });
 
 test('an update waiting for a build that\'s cancelled on its page downloads', async () => {

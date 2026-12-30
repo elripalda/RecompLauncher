@@ -19,7 +19,7 @@ function settingsContext(os, touch = false) {
   });
   c.window = c;
   c.monitorPicked = () => ''; c.monitorName = () => ''; c.buildsAloneNote = () => '';
-  c.touchHere = () => touch; c.onThis = (pc, device) => (os === 'android' ? device : pc); c.shares = () => false;
+  c.touchHere = () => touch; c.onThis = (pc, device) => (os === 'android' ? device : pc); c.shares = () => false; c.usageText = c.statsText = () => '';
   vm.runInContext(fn(tv, 'pageSettings', '  '), c);
   return c;
 }

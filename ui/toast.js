@@ -10,7 +10,9 @@ let busy = false;
 async function lang() {
   try { const st = await invoke('get_state'); const l = ((st.settings || {}).ui || {}).lang; const want = l && l !== 'auto' ? l : systemLang(); if (want !== curLang()) await loadLang(want); } catch (e) { /* stays in English */ }
 }
-const ready = lang();
+let ready = lang();
+// This window stays open while the player picks another language.
+T.event.listen('language', () => { ready = lang(); });
 
 // A short two-note chime, made here (no sound file to ship).
 function chime(big) {
@@ -190,12 +192,12 @@ function trackerNote(kind) {
 async function pump() {
   if (busy) return;
   busy = true;
-  await ready;
   for (;;) {
     if (!queue.length) {
       try { queue.push(...(await invoke('ach_toast_take'))); } catch (e) { /* none */ }
     }
     if (!queue.length) break;
+    await ready;
     await show(queue.shift());
   }
   busy = false;
