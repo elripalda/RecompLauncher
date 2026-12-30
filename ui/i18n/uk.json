@@ -1253,6 +1253,9 @@
  "System picker": "Системне вікно вибору",
  "Tag": "Тег",
  "Tags": "Теги",
+ "Mods in the Game": "Моди в самій грі",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher може встановлювати моди для цієї гри. Натисніть, щоб побачити всі рекомпіляції з тегом Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Моди додаються в самій грі або в її теці, а не в RecompLauncher. Натисніть, щоб побачити всі рекомпіляції з тегом Mods.",
  "Take a screenshot": "Зробити скриншот",
  "Take it off this PC": "Видалити з цього ПК",
  "Taken before every update: the saves in its folder.": "Створюються перед кожним оновленням: збереження в папці гри.",
@@ -4472,8 +4475,5 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher і далі працює в треї",
  "{name} is still setting up.": "{name}: налаштування ще триває.",
  "{name} is still setting up ({pct}%).": "{name}: налаштування ще триває ({pct}%).",
- "{name} is waiting to be set up.": "{name} чекає на налаштування.",
- "Mods in the Game": "Моди в самій грі",
- "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher може встановлювати моди для цієї гри. Натисніть, щоб побачити всі рекомпіляції з тегом Mods.",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Моди додаються в самій грі або в її теці, а не в RecompLauncher. Натисніть, щоб побачити всі рекомпіляції з тегом Mods."
+ "{name} is waiting to be set up.": "{name} чекає на налаштування."
 }

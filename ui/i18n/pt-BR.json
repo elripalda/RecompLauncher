@@ -1250,6 +1250,9 @@
  "System picker": "Seletor do sistema",
  "Tag": "Tag",
  "Tags": "Tags",
+ "Mods in the Game": "Mods no jogo",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "O RecompLauncher pode instalar mods para este jogo. Pressione para ver todas as recomps com Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Você adiciona mods no jogo ou na pasta dele, não no RecompLauncher. Pressione para ver todas as recomps com Mods.",
  "Take a screenshot": "Tirar captura de tela",
  "Take it off this PC": "Remover deste PC",
  "Taken before every update: the saves in its folder.": "Feitos antes de cada atualização: os saves da pasta do jogo.",
@@ -4429,8 +4432,5 @@
  "RecompLauncher keeps going in the tray": "O RecompLauncher continua na bandeja",
  "{name} is still setting up.": "{name} ainda está sendo configurado.",
  "{name} is still setting up ({pct}%).": "{name} ainda está sendo configurado ({pct}%).",
- "{name} is waiting to be set up.": "{name} está esperando para ser configurado.",
- "Mods in the Game": "Mods no jogo",
- "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "O RecompLauncher pode instalar mods para este jogo. Pressione para ver todas as recomps com Mods.",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Você adiciona mods no jogo ou na pasta dele, não no RecompLauncher. Pressione para ver todas as recomps com Mods."
+ "{name} is waiting to be set up.": "{name} está esperando para ser configurado."
 }

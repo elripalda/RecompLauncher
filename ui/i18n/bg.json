@@ -2712,6 +2712,9 @@
  "System picker": "Системен диалог за избор",
  "Tag": "Етикет",
  "Tags": "Етикети",
+ "Mods in the Game": "Модове в играта",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher може да инсталира модове за тази игра. Натиснете, за да видите всички рекомпилации с етикет Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Модовете се добавят в играта или в нейната папка, а не в RecompLauncher. Натиснете, за да видите всички рекомпилации с етикет Mods.",
  "Take Off the List": "Махни от списъка",
  "Take a screenshot": "Направи екранна снимка",
  "Take it off this PC": "Премахни от този компютър",
@@ -4215,8 +4218,5 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher продължава да работи в системната област",
  "{name} is still setting up.": "{name} още се настройва.",
  "{name} is still setting up ({pct}%).": "{name} още се настройва ({pct}%).",
- "{name} is waiting to be set up.": "{name} чака да бъде настроена.",
- "Mods in the Game": "Модове в играта",
- "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher може да инсталира модове за тази игра. Натиснете, за да видите всички рекомпилации с етикет Mods.",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Модовете се добавят в играта или в нейната папка, а не в RecompLauncher. Натиснете, за да видите всички рекомпилации с етикет Mods."
+ "{name} is waiting to be set up.": "{name} чака да бъде настроена."
 }

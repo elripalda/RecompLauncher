@@ -1253,6 +1253,9 @@
  "System picker": "システムの選択画面",
  "Tag": "タグ",
  "Tags": "タグ",
+ "Mods in the Game": "ゲーム内の MOD",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "このゲームの MOD は RecompLauncher でインストールできます。押すと Mods のリコンパイル版をすべて表示します。",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "MOD は RecompLauncher ではなく、ゲーム内かゲームのフォルダーで追加します。押すと Mods のリコンパイル版をすべて表示します。",
  "Take a screenshot": "スクリーンショットを撮る",
  "Take it off this PC": "この PC から削除",
  "Taken before every update: the saves in its folder.": "アップデートのたびに作成されます：フォルダー内のセーブデータ。",
@@ -4472,8 +4475,5 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher はトレイで実行を続けます",
  "{name} is still setting up.": "{name} はまだセットアップ中です。",
  "{name} is still setting up ({pct}%).": "{name} はまだセットアップ中です（{pct}%）。",
- "{name} is waiting to be set up.": "{name} はセットアップ待ちです。",
- "Mods in the Game": "ゲーム内の MOD",
- "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "このゲームの MOD は RecompLauncher でインストールできます。押すと Mods のリコンパイル版をすべて表示します。",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "MOD は RecompLauncher ではなく、ゲーム内かゲームのフォルダーで追加します。押すと Mods のリコンパイル版をすべて表示します。"
+ "{name} is waiting to be set up.": "{name} はセットアップ待ちです。"
 }

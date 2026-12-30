@@ -1253,6 +1253,9 @@
  "System picker": "Sistem seçici",
  "Tag": "Etiket",
  "Tags": "Etiketler",
+ "Mods in the Game": "Oyun İçi Modlar",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher bu oyun için mod yükleyebilir. Mods etiketli tüm recomp'ları görmek için basın.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Modları RecompLauncher'dan değil, oyunun içinden veya klasöründen eklersiniz. Mods etiketli tüm recomp'ları görmek için basın.",
  "Take a screenshot": "Ekran görüntüsü al",
  "Take it off this PC": "Bu PC'den kaldır",
  "Taken before every update: the saves in its folder.": "Her güncellemeden önce alınır: klasöründeki kayıtlar.",
@@ -4472,8 +4475,5 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher sistem tepsisinde çalışmaya devam ediyor",
  "{name} is still setting up.": "{name} hâlâ kuruluyor.",
  "{name} is still setting up ({pct}%).": "{name} hâlâ kuruluyor (%{pct}).",
- "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor.",
- "Mods in the Game": "Oyun İçi Modlar",
- "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher bu oyun için mod yükleyebilir. Mods etiketli tüm recomp'ları görmek için basın.",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Modları RecompLauncher'dan değil, oyunun içinden veya klasöründen eklersiniz. Mods etiketli tüm recomp'ları görmek için basın."
+ "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor."
 }

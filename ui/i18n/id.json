@@ -1253,6 +1253,9 @@
  "System picker": "Pemilih sistem",
  "Tag": "Tag",
  "Tags": "Tag",
+ "Mods in the Game": "Mod di dalam game",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher bisa memasang mod untuk game ini. Tekan untuk melihat semua recomp dengan Mods.",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Mod ditambahkan di dalam game atau foldernya, bukan di RecompLauncher. Tekan untuk melihat semua recomp dengan Mods.",
  "Take a screenshot": "Ambil tangkapan layar",
  "Take it off this PC": "Hapus dari PC ini",
  "Taken before every update: the saves in its folder.": "Dibuat sebelum setiap update: save di foldernya.",
@@ -4472,8 +4475,5 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher tetap berjalan di baki sistem",
  "{name} is still setting up.": "{name} masih disiapkan.",
  "{name} is still setting up ({pct}%).": "{name} masih disiapkan ({pct}%).",
- "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan.",
- "Mods in the Game": "Mod di dalam game",
- "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher bisa memasang mod untuk game ini. Tekan untuk melihat semua recomp dengan Mods.",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "Mod ditambahkan di dalam game atau foldernya, bukan di RecompLauncher. Tekan untuk melihat semua recomp dengan Mods."
+ "{name} is waiting to be set up.": "{name} menunggu untuk disiapkan."
 }

@@ -1253,6 +1253,9 @@
  "System picker": "ตัวเลือกไฟล์ของระบบ",
  "Tag": "แท็ก",
  "Tags": "แท็ก",
+ "Mods in the Game": "ม็อดในตัวเกม",
+ "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher ติดตั้งม็อดให้เกมนี้ได้ กดเพื่อดู Recomp ทั้งหมดที่มี Mods",
+ "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "คุณเพิ่มม็อดได้ในเกมหรือในโฟลเดอร์ของเกม ไม่ใช่ใน RecompLauncher กดเพื่อดู Recomp ทั้งหมดที่มี Mods",
  "Take a screenshot": "ถ่ายภาพหน้าจอ",
  "Take it off this PC": "ลบออกจาก PC เครื่องนี้",
  "Taken before every update: the saves in its folder.": "สร้างก่อนอัปเดตทุกครั้ง: เซฟที่อยู่ในโฟลเดอร์ของเกม",
@@ -4472,8 +4475,5 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher ทำงานต่อในถาดระบบ",
  "{name} is still setting up.": "{name} ยังตั้งค่าอยู่",
  "{name} is still setting up ({pct}%).": "{name} ยังตั้งค่าอยู่ ({pct}%)",
- "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า",
- "Mods in the Game": "ม็อดในตัวเกม",
- "RecompLauncher can install mods for this game. Press to see all recomps with Mods.": "RecompLauncher ติดตั้งม็อดให้เกมนี้ได้ กดเพื่อดู Recomp ทั้งหมดที่มี Mods",
- "You add mods in the game or its folder, not in RecompLauncher. Press to see all recomps with Mods.": "คุณเพิ่มม็อดได้ในเกมหรือในโฟลเดอร์ของเกม ไม่ใช่ใน RecompLauncher กดเพื่อดู Recomp ทั้งหมดที่มี Mods"
+ "{name} is waiting to be set up.": "{name} กำลังรอตั้งค่า"
 }
