@@ -1825,6 +1825,7 @@
  "Updated {name} to {v}.": "อัปเดต {name} เป็น {v} แล้ว",
  "Update to {v}": "อัปเดตเป็น {v}",
  "Wait until the game finishes installing or setting up, then try again.": "รอให้เกมติดตั้งหรือตั้งค่าเสร็จก่อน แล้วลองอีกครั้ง",
+ "The game is starting or its saves are being checked. Try again in a moment.": "เกมกำลังเริ่มหรือกำลังตรวจสอบเซฟอยู่ ลองอีกครั้งในอีกสักครู่",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} อยู่ที่นี่เพราะม็อดอื่นต้องใช้ เวอร์ชันใหม่อาจทำให้ม็อดนั้นเสียได้ถ้าม็อดนั้นต้องใช้เวอร์ชันนี้ อัปเดตต่อไหม?",
  "{what}. Open Downloads.": "{what} เปิดดาวน์โหลด",
  "Usual": "มาตรฐาน",

@@ -3931,6 +3931,7 @@
  "Updated {name} to {v}.": "Το {name} ενημερώθηκε στην {v}.",
  "Update to {v}": "Ενημέρωση στην {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Περίμενε να ολοκληρωθεί η εγκατάσταση ή η ρύθμιση του παιχνιδιού και δοκίμασε ξανά.",
+ "The game is starting or its saves are being checked. Try again in a moment.": "Το παιχνίδι ξεκινά ή ελέγχονται οι αποθηκεύσεις του. Δοκίμασε ξανά σε λίγο.",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "Το {name} υπάρχει επειδή το χρειάζεται ένα άλλο mod. Μια νεότερη έκδοση μπορεί να χαλάσει εκείνο το mod αν χρειάζεται αυτήν. Ενημέρωση παρ' όλα αυτά;",
  "{what}. Open Downloads.": "{what}. Άνοιξε τις Λήψεις.",
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 στιγμιότυπο δεν μπόρεσε να μεταφερθεί. Είναι ακόμα στο {folder}.",

@@ -6269,9 +6269,10 @@ async function autoModRun(id) {
   }
   return done;
 }
-// What the core answers when a game's mods can't change right now (mods_blocked, MODS_BUSY in lib.rs).
+// What the core answers when a game's mods can't change right now (folder_busy, MODS_BUSY in lib.rs).
 const MOD_REFUSALS = [
   'Close the game first.',
+  'The game is starting or its saves are being checked. Try again in a moment.',
   'Wait until the game finishes installing or setting up, then try again.',
   'It\'s being uninstalled right now.',
   'It\'s busy being moved or updated. Try again once that\'s done.',

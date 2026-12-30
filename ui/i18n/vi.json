@@ -1825,6 +1825,7 @@
  "Updated {name} to {v}.": "Đã cập nhật {name} lên {v}.",
  "Update to {v}": "Cập nhật lên {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Hãy đợi trò chơi cài đặt hoặc thiết lập xong rồi thử lại.",
+ "The game is starting or its saves are being checked. Try again in a moment.": "Trò chơi đang khởi động hoặc các bản lưu của nó đang được kiểm tra. Hãy thử lại sau giây lát.",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} có ở đây vì một mod khác cần nó. Phiên bản mới hơn có thể làm hỏng mod đó nếu mod đó cần phiên bản này. Vẫn cập nhật?",
  "{what}. Open Downloads.": "{what}. Mở Tải xuống.",
  "Usual": "Thường dùng",

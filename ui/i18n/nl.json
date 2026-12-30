@@ -1825,6 +1825,7 @@
  "Updated {name} to {v}.": "{name} is bijgewerkt naar {v}.",
  "Update to {v}": "Bijwerken naar {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Wacht tot het spel klaar is met installeren of instellen en probeer het dan opnieuw.",
+ "The game is starting or its saves are being checked. Try again in a moment.": "Het spel start of de opgeslagen games ervan worden gecontroleerd. Probeer het zo meteen opnieuw.",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} staat erop omdat een andere mod het nodig heeft. Een nieuwere versie kan die mod breken als die deze nodig heeft. Toch bijwerken?",
  "{what}. Open Downloads.": "{what}. Downloads openen.",
  "Usual": "Standaard",

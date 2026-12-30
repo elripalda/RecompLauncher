@@ -1728,17 +1728,23 @@ fn start_uninstalling<'a>(st: &'a App, id: &str) -> Option<Uninstalling<'a>> {
     fresh.then(|| Uninstalling(st, id.to_string()))
 }
 
+/// Whether a game, or the recomp that one game of several belongs to, is in one of the lists of games
+/// that are being moved or uninstalled: they share the recomp's folder.
+fn holds(marked: &Mutex<HashSet<String>>, id: &str) -> bool {
+    let recomp = games::split(id).map(|(r, _)| r);
+    let set = marked.lock().unwrap();
+    set.contains(id) || recomp.is_some_and(|r| set.contains(r))
+}
+
 /// Whether a game (or the recomp that one game of several belongs to) is being uninstalled.
 pub(crate) fn uninstalling(st: &App, id: &str) -> bool {
-    let recomp = games::split(id).map(|(r, _)| r);
-    let set = st.uninstalling.lock().unwrap();
-    set.contains(id) || recomp.is_some_and(|r| set.contains(r))
+    holds(&st.uninstalling, id)
 }
 
 /// Why a game's folder can't be used right now: it's being moved to another drive, or being
 /// uninstalled. None when it's free.
 pub(crate) fn files_busy(st: &App, id: &str) -> Option<&'static str> {
-    if st.moving.lock().unwrap().contains(id) {
+    if holds(&st.moving, id) {
         return Some(MOVING);
     }
     if uninstalling(st, id) {
@@ -11939,6 +11945,8 @@ async fn mod_turn(id: &str) -> tokio::sync::OwnedMutexGuard<()> {
 }
 
 pub(crate) const CLOSE_FIRST: &str = "Close the game first.";
+/// For a game in STARTING that doesn't run: Play puts it there, and so does a check of its saves.
+pub(crate) const STARTING_OR_SAVES: &str = "The game is starting or its saves are being checked. Try again in a moment.";
 
 /// The game runs. A recomp with several games runs under its own id, whichever of them was started.
 pub(crate) fn is_running(st: &App, id: &str) -> bool {
@@ -11961,8 +11969,11 @@ fn game_busy(st: &App, id: &str) -> Option<&'static str> {
     // running: a start goes in `running` before it leaves STARTING, so one of the two always sees
     // it, and a Play pressed after this mod took its turn waits for it (mark_starting).
     let starting = STARTING.lock().unwrap().iter().any(|k| k == id || *k == recomp);
-    if starting || is_running(st, id) {
+    if is_running(st, id) {
         return Some(CLOSE_FIRST);
+    }
+    if starting {
+        return Some(STARTING_OR_SAVES);
     }
     let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
     if installing || mods_setup_busy(id, &recomp) {
@@ -19290,9 +19301,37 @@ mod tests {
     fn a_games_mods_wait_while_it_starts() {
         let (d, st) = one_game_named("mods-wait-start");
         let starting = mark_starting(&st, "mods-wait-start").unwrap().unwrap();
-        assert_eq!(folder_busy(&st, "mods-wait-start"), Some("Close the game first."));
+        assert_eq!(folder_busy(&st, "mods-wait-start"), Some("The game is starting or its saves are being checked. Try again in a moment."));
         drop(starting);
         assert_eq!(folder_busy(&st, "mods-wait-start"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstall_during_a_check_of_the_saves_doesnt_ask_to_close_the_game() {
+        let (d, st) = one_game_named("uninstall-in-check");
+        let checking = cloud::reserve_sync(&st, "uninstall-in-check").unwrap();
+        assert_eq!(refusal(uninstall_game(&st, "uninstall-in-check".into(), true, None)), STARTING_OR_SAVES);
+        drop(checking);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstall_while_the_game_runs_asks_to_close_it() {
+        let (d, st) = one_game_named("uninstall-running");
+        st.running.lock().unwrap().insert("uninstall-running".into(), tokio::sync::oneshot::channel().0);
+        assert_eq!(refusal(uninstall_game(&st, "uninstall-running".into(), true, None)), CLOSE_FIRST);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_mod_for_one_game_of_several_waits_while_the_recomp_moves() {
+        let (d, st) = one_game("moving-pack-mod");
+        let moving = start_moving(&st, "g").unwrap();
+        assert_eq!(folder_busy(&st, "g--first"), Some(MOVING));
+        assert_eq!(folder_busy(&st, "other"), None);
+        drop(moving);
+        assert_eq!(folder_busy(&st, "g--first"), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 
