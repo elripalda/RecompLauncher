@@ -15,7 +15,7 @@ const RING = '.tv-stage [data-f]';
 // highlight under the tabs and under the chips, the Settings panel beside its list, the scroll rail.
 const GLIDES = ['.tv-row', '.tv-scroll', '.tv-tab-pill', '.tv-chip-pill', '.tv-setpanel', '.tv-rail i'];
 // What comes in with the focus: the focused game's glow, the Settings panel's new words.
-const COMES_IN = ['.tv-cell:has(.tv-poster.f) .aura', '.tv-setpanel.swap>*'];
+const COMES_IN = ['.tv-cell.lit .aura', '.tv-setpanel.swap>*'];
 
 // Every value tv.css gives one selector for one property, in the file's order.
 function declared(sel, prop) {

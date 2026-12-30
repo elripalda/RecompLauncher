@@ -81,6 +81,7 @@ test('onSetupFinished auto-adds to library', async () => {
     refreshState: async () => { refreshed = true; },
     render: () => {},
     refreshGame: () => {},
+    parentId: (id) => id,
     byId: (id) => ({ name: 'Test Recomp' }),
     toast: (msg) => { toasted = msg; },
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]),

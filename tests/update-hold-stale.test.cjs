@@ -15,7 +15,7 @@ async function paused() {
     settings: { ui: { hold_updates: ['held'] } }, running: new Set(), jobs: {}, paused: {}, dlArgs: {}, updates: {}, view: 'library',
   };
   const c = vm.createContext({
-    S, updateCheckRevision: 0, invoke: async () => ({ held: 'v2' }), window: {},
+    S, updateCheckRevision: 0, invoke: async () => ({ updates: { held: 'v2' }, needs_files: [] }), window: {},
     document: { body: { classList: { contains: () => false } } },
     saveUi: async (part) => { S.settings.ui = { ...S.settings.ui, ...part }; },
     renderSide() {}, checkModUpdates() {}, render() {}, toast() {}, t: (s) => s, tf: (s) => s,

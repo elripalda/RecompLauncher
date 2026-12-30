@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withKeyboard } = require('./osk-context.cjs');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
@@ -13,10 +14,10 @@ const { scanCode } = require('./scan-context.cjs');
 const { tvDownloadsCode, tvDownloadsParts } = require('./tv-downloads-context.cjs');
 const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 
-function downloadsContext(launcherUpd) {
+function downloadsContext(launcherUpd, updatesItself = true) {
   const c = vm.createContext({
     ...tvDownloadsParts, parentId: (id) => id.split('--')[0],
-    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
+    S: { running: new Set(), uninstalling: new Set(), jobs: {}, recent: [], updates: {}, library: {}, dlHist: [], launcherUpd, updatesItself, settings: {}, version: '0.90.0-beta.39', buildQ: [] },
     // No builds here: these tests are about downloads and the launcher's own update.
     buildsNow: () => [], buildBar: () => '',
     TV: {},
@@ -41,6 +42,15 @@ test('Big Picture Downloads lists the launcher update the badge counts', () => {
   assert.match(html, /data-key="u:@launcher" data-tvact="selfupdate"><span class="tv-dlpic"><img class="mark" src="img\/mark.svg"/);
   assert.match(html, /RecompLauncher 0.90.0-beta.40 is ready<small>You have 0.90.0-beta.39\./);
   assert.doesNotMatch(html, /Nothing downloading\./);
+});
+
+test('Big Picture Downloads offers the download where the launcher can\'t update itself', () => {
+  const c = downloadsContext({ version: '0.90.0-beta.40' }, false);
+  const html = c.pageDownloads();
+  assert.match(html, /<small>You're on 0\.90\.0-beta\.39\.<\/small>/);
+  assert.match(html, /Download It<\/span>/);
+  assert.doesNotMatch(html, /opens again by itself/);
+  assert.deepEqual([...c.dlHints({ dataset: { tvact: 'selfupdate' } })[0]], ['A', 'Download It']);
 });
 
 test('Big Picture Downloads has no launcher row without a launcher update', () => {
@@ -95,9 +105,10 @@ test('Big Picture Downloads says what the check is doing and what it found', () 
   const c = downloadsContext(null);
   c.S.updLookedAt = Date.now();
   c.S.updBtn = { busy: true };
-  assert.match(line(c.pageDownloads()), /^<div class="tv-chk is-busy"><svg [^>]+>.*<\/svg><b>Checking…<\/b><span>Checked just now<\/span><\/div>$/);
+  assert.match(line(c.pageDownloads()), /^<div class="tv-chk is-busy"><span class="spinr" aria-hidden="true"><\/span><b>Checking…<\/b><span>Checked just now<\/span><\/div>$/);
   c.S.updBtn = { found: 2 };
-  assert.match(line(c.pageDownloads()), /class="tv-chk is-found".*<b>2 Updates Found<\/b>/);
+  // Updates found show in the list below, so the line only says when it looked.
+  assert.equal(line(c.pageDownloads()), '<div class="tv-chk"><span>Checked just now</span></div>');
   c.S.updBtn = { found: 0 };
   assert.match(line(c.pageDownloads()), /class="tv-chk is-ok".*<b>Up to Date<\/b>/);
   c.S.updBtn = { bad: true };
@@ -116,6 +127,8 @@ function pressOn(view) {
   c.$ = () => null; c.root = {}; c.focused = () => null; c.performance = { now: () => 0 };
   c.checks = 0; c.checkAll = () => { c.checks += 1; };
   c.saverClose = () => false; // no screensaver up
+  withKeyboard(c);
+  c.startTook = () => false; // its start scene is over
   vm.runInContext(fn(tv, 'press'), c);
   return c;
 }
@@ -179,6 +192,13 @@ test('Update All counts and starts the same games: one that is running is left o
 test('Update All leaves out a game that is being uninstalled', () => {
   const c = twoReady();
   c.S.uninstalling.add('prime');
+  assert.deepEqual([...c.updatesForAll()], ['zelda']);
+});
+
+test('Update All leaves out a recomp while one of its games is being set up', () => {
+  const c = twoReady();
+  c.parentId = (id) => id.split('--')[0];
+  c.S.setupJobs = { 'prime--one': { step: 'extras' } };
   assert.deepEqual([...c.updatesForAll()], ['zelda']);
 });
 

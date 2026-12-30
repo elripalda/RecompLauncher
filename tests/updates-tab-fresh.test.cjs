@@ -116,7 +116,7 @@ function updateCheck() {
   const read = [];
   const c = vm.createContext({
     S: { library: {}, settings: {}, updates: {}, running: new Set(), jobs: {}, uninstalling: new Set(), view: 'downloads' },
-    invoke: async () => ({}), window: {}, document: { body: { classList: { contains: () => false } } },
+    invoke: async () => ({ updates: {}, needs_files: [] }), window: {}, document: { body: { classList: { contains: () => false } } },
     stillChecked: () => true, holdUpdates: () => {}, renderSide: () => {}, checkModUpdates: () => {}, render: () => {}, fail: () => {}, toast: () => {},
     loadCatalog: async (force) => { read.push(force); }, anotherList: () => false, loadEasy: async () => {},
   });
@@ -159,4 +159,37 @@ test('with a controller, its selection moves to the page\'s Update button', () =
 test('with a mouse or keyboard, the page\'s Update button takes the focus', () => {
   const { seen } = jumpToUpdate(false);
   assert.equal(seen.focus, 1);
+});
+
+// The buttons the game's page draws in a state (the production actions()), and which one of them the
+// Updates tab's Update takes the player to.
+function updateTakesTo(state, S = {}) {
+  let html = '', took = null;
+  const buttons = () => [...html.matchAll(/<button[^>]*data-act="([^"]+)"/g)].map((m) => m[1]);
+  const button = (act) => ({ scrollIntoView() {}, classList: { add() {}, remove() {} }, focus() { took = act; } });
+  const same = (x) => x;
+  const c = vm.createContext({
+    S: { library: { [id]: {} }, setup: {}, ...S }, status: () => state, parentId: same, isPackPage: () => false,
+    canSetUpAgain: () => false, canPause: () => true, setupProg: () => ({ label: 'Building the game', pct: 42 }),
+    progress: () => '<div class="prog"></div>', esc: same, t: same, DOWN: '', PLAY: '', XS: '', MORE: '',
+    startingAttrs: () => '', playInside: (icon, word) => word,
+    matchMedia: () => ({ matches: false }), document: { body: { classList: { contains: () => false } } },
+    $: (sel) => { const act = buttons().find((b) => sel === '.gp-acts button' || sel === `.gp-acts [data-act="${b}"]`); return act ? button(act) : null; },
+  });
+  vm.runInContext(fn('actions') + fn('toPageUpdate'), c);
+  html = c.actions({ id });
+  c.toPageUpdate();
+  return took;
+}
+
+test('the Updates tab\'s Update goes to the page\'s Update button', () => {
+  assert.equal(updateTakesTo('update'), 'install');
+});
+
+test('while the update\'s download is paused, it goes to Resume', () => {
+  assert.equal(updateTakesTo('paused'), 'dl-resume');
+});
+
+test('while the game is being set up, it goes to the setup that\'s running', () => {
+  assert.equal(updateTakesTo('settingup', { setupJobs: { [id]: { step: 'extras' } } }), 'reopen-setup');
 });

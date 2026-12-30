@@ -16,6 +16,7 @@ function sandbox(droid) {
   const timers = [];
   const c = vm.createContext({
     TV: { on: true, booting: false, flying: false, view: 'home', enter: null },
+    LAZY: new Map(),
     expandLib: () => {},
     focused: () => null,
     android: () => droid,

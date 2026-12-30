@@ -543,14 +543,6 @@ impl GameCopy {
         others.ids.clear();
         id_read || !others.is_empty() || !self.dumps.is_empty()
     }
-
-    /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
-    /// is there. Known good dumps, title IDs, build IDs, cartridge codes and Mac bundle IDs do.
-    /// The website's rs_sdk_checks_copy is the same rule.
-    pub fn knows_the_copy(&self) -> bool {
-        !self.dumps.is_empty() || !self.check.ids.is_empty() || !self.check.nup_build_id.is_empty()
-            || !self.check.n64_id.is_empty() || !self.check.mac_bundle_ids.is_empty()
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -562,6 +554,44 @@ pub struct Start {
     /// Environment variables for the game, such as SDL hints. Paths fill in like everywhere else.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// What Play opens (see Opens). With a `games` list, each game's own line counts instead. Left
+    /// out of the profile when there's none.
+    #[serde(default, deserialize_with = "opens_lenient", skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Opens>,
+}
+
+/// What a player sees after pressing Play, once Easy Setup is done: a file's `opens`. Only what the
+/// developer says; the launcher never works it out or checks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Opens {
+    /// The game itself, also when the project's launcher runs without showing its window.
+    Game,
+    /// The project's own launcher window.
+    Launcher,
+}
+
+impl Opens {
+    /// What one page says for several games: the launcher's window when any of them opens it, the
+    /// game only when every one says so, else nothing.
+    pub fn of_all(lines: &[Option<Opens>]) -> Option<Opens> {
+        if lines.contains(&Some(Opens::Launcher)) {
+            return Some(Opens::Launcher);
+        }
+        let all_say_game = !lines.is_empty() && lines.iter().all(|l| *l == Some(Opens::Game));
+        all_say_game.then_some(Opens::Game)
+    }
+}
+
+/// `opens` as written. Anything this launcher doesn't know counts as no line, so a word added later
+/// never costs an older launcher the rest of the file.
+pub fn opens_lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Opens>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(match v.as_str() {
+        Some("game") => Some(Opens::Game),
+        Some("launcher") => Some(Opens::Launcher),
+        _ => None,
+    })
 }
 
 /// A path, used when `if` (another path) exists, or always without one.
@@ -943,8 +973,8 @@ pub fn find(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option
 /// file, never another version's.
 pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile> {
     let build_os = crate::build_os(g);
-    let file = kept_file(g, build_os).filter(|_| file_release(entry, build_os) != g.tag);
-    let ours = g.ours_file.as_ref().filter(|_| listed_release(entry) != g.tag);
+    let file = kept_file(g, build_os).filter(|_| !same_release(&file_release(entry, build_os), &g.tag));
+    let ours = g.ours_file.as_ref().filter(|_| !same_release(listed_release(entry), &g.tag));
     if g.tag.is_empty() || (file.is_none() && ours.is_none()) {
         return find(&g.path, &g.tag, entry, build_os);
     }
@@ -952,7 +982,7 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
     kept["tag"] = Value::String(g.tag.clone());
     if let Some(f) = file {
         put_back(&mut kept, f, &g.release_file_for);
-    } else if file_release(entry, build_os) != g.tag {
+    } else if !same_release(&file_release(entry, build_os), &g.tag) {
         // A newer release's file, which the installed release's tag above would otherwise pass off
         // as its own.
         kept["launcher"] = Value::Null;
@@ -1007,13 +1037,13 @@ pub fn copies_to_keep(g: &crate::library::Installed, entry: &Value) -> Option<Ke
     let had = KeptCopies { release_file: g.release_file.clone(), release_file_for: g.release_file_for.clone(), ours_file: g.ours_file.clone() };
     let mut keep = had.clone();
     let build_os = crate::build_os(g);
-    if file_release(entry, build_os) == g.tag {
+    if same_release(&file_release(entry, build_os), &g.tag) {
         let listed = catalog_file(entry, build_os);
         keep.release_file_for = listed.as_ref().map(|f| f.only_for.to_string()).unwrap_or_default();
         keep.release_file = listed.map(|f| f.file.clone());
     }
-    if listed_release(entry) == g.tag {
-        keep.ours_file = entry.get("ours").filter(|o| o.get("tag").and_then(Value::as_str) == Some(g.tag.as_str())).cloned();
+    if same_release(listed_release(entry), &g.tag) {
+        keep.ours_file = entry.get("ours").filter(|o| same_release(o.get("tag").and_then(Value::as_str).unwrap_or(""), &g.tag)).cloned();
     }
     (keep != had).then_some(keep)
 }
@@ -1191,7 +1221,7 @@ pub(crate) fn catalog_file<'a>(entry: &'a Value, build_os: &'a str) -> Option<Ca
 
 /// `catalog_file`, only when it's from the release `tag` ("" for the listed one).
 pub(crate) fn catalog_file_at<'a>(entry: &'a Value, tag: &str, build_os: &'a str) -> Option<CatalogFile<'a>> {
-    catalog_file(entry, build_os).filter(|f| !f.release.is_empty() && (tag.is_empty() || tag == f.release))
+    catalog_file(entry, build_os).filter(|f| !f.release.is_empty() && (tag.is_empty() || same_release(tag, &f.release)))
 }
 
 /// The release the catalog lists, its `tag`.
@@ -1221,11 +1251,19 @@ pub(crate) fn catalog_games(g: &crate::library::Installed, entry: &Value) -> Opt
     file.get("games").cloned()
 }
 
+/// The same release, as a tag is spelled on the release, in the catalog or on an install: give or
+/// take a leading "v" (a game from the RecompLauncher backup was saved as 1.3.1 for the release
+/// v1.3.1, and one imported from another launcher can be too). Compared exactly, such an install
+/// lost the project's file and our profile both, and started its program with nothing.
+fn same_release(a: &str, b: &str) -> bool {
+    crate::same_tag(a, b)
+}
+
 /// Our profile for this game (the catalog's `ours`), when it's pinned to `release`.
 fn ours_for(entry: &Value, release: &str) -> Option<Value> {
     let ours = entry.get("ours")?;
     let pinned = ours.get("tag").and_then(Value::as_str).unwrap_or("");
-    if release.is_empty() || pinned != release {
+    if release.is_empty() || !same_release(pinned, release) {
         return None;
     }
     ours.get("profile").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1)).cloned()
@@ -1503,6 +1541,16 @@ pub(crate) fn release_file_problem(dir: &Path) -> Option<String> {
     Some(file_problem(without_bom(&bytes)))
 }
 
+/// Whether the launcher can use these bytes as a recomplauncher.json. Err says what's wrong.
+pub(crate) fn check_release_file(bytes: &[u8]) -> Result<(), String> {
+    // Read the way release_profile reads the file once it's installed.
+    let read: Option<Profile> = parse_json_bytes(bytes).and_then(|v| serde_json::from_value(v).ok());
+    if read.is_some_and(|p| p.format == 1) {
+        return Ok(());
+    }
+    Err(file_problem(without_bom(bytes)))
+}
+
 /// What's wrong with a recomplauncher.json the launcher can't use: the first thing, as the
 /// developer would fix it ("config[0].file" should be a list).
 fn file_problem(bytes: &[u8]) -> String {
@@ -1755,6 +1803,17 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
 /// as written, its path not filled in.
 fn applying<'a>(list: &'a [Place], install: &Path) -> Option<&'a Place> {
     list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())
+}
+
+/// A `folders.game` entry as the folder a setup step builds into: not the player's copy, nor the
+/// game's own folder. (One inside the game's own counts: a build from before the setup moved there
+/// can still stand in for it.)
+fn build_folder(entry: &Place, install: &Path) -> Option<PathBuf> {
+    if entry.path.contains("{game}") {
+        return None;
+    }
+    let dir = PathBuf::from(fill(&entry.path, install, None));
+    (dir.is_absolute() && dir != install).then_some(dir)
 }
 
 pub fn place(list: &[Place], install: &Path) -> Option<PathBuf> {
@@ -2170,14 +2229,19 @@ impl Profile {
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        let used = applying(self.folders.get("game")?, install)?;
-        if used.path.contains("{game}") {
-            return None;
+        build_folder(applying(self.folders.get("game")?, install)?, install)
+    }
+
+    /// Whether build_home can ever give a folder. An entry whose `if` isn't there now still counts:
+    /// the setup step may only make it when it has to (a copy it unpacks). One listed after an
+    /// entry without `if` never applies.
+    pub fn can_have_build_home(&self, install: &Path) -> bool {
+        if self.prepare.is_none() || self.start.is_none() {
+            return false;
         }
-        let dir = PathBuf::from(fill(&used.path, install, None));
-        // (A folder inside the game's own counts: a build from before the setup moved there can
-        // still stand in for it.)
-        (dir.is_absolute() && dir != install).then_some(dir)
+        let list = self.folders.get("game").map(Vec::as_slice).unwrap_or_default();
+        let last = list.iter().position(|p| p.when.is_empty()).map_or(list.len(), |i| i + 1);
+        list[..last].iter().any(|p| build_folder(p, install).is_some())
     }
 
     /// What a step that keeps the copy (`prepare.keeps_copy`) kept from it: its build folder, when
@@ -2859,11 +2923,11 @@ fn is_junction(_: &Path) -> bool {
 
 /// Takes a link away, never what it points to: a symlink as a file, a junction as an empty
 /// folder. Never remove_dir_all, which would follow it into the player's dump.
-fn remove_link(p: &Path) -> std::io::Result<()> {
+pub(crate) fn remove_link(p: &Path) -> std::io::Result<()> {
     std::fs::remove_file(p).or_else(|_| std::fs::remove_dir(p))
 }
 
-fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         crate::win::junction(from, to).map_err(|e| std::io::Error::other(format!("Couldn't link {} into the game's folder: {e}", from.display())))
@@ -2956,7 +3020,7 @@ const COMMON_FILES: [&str; 9] = ["default.xex", "default.xbe", "eboot.bin", "par
 
 /// The copy's own ID when the game lists IDs and it isn't one of them. None when none are listed
 /// or the copy's ID can't be read.
-fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
+pub(crate) fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
     let ids: Vec<String> = g.check.ids.iter().map(|i| crate::roms::id_key(i)).filter(|i| i.len() >= 3).collect();
     if ids.is_empty() {
         return None;
@@ -3023,11 +3087,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     // A compressed disc image (.rvz, .chd...) for a recomp that reads plain ones: said now, rather
     // than the game failing to read it. One whose label names that kind takes it. An NKit image
     // keeps .iso at the end (Game.nkit.iso), so its name is looked at too.
-    let mut ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    let lower_name = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    if lower_name.ends_with(".nkit.iso") || lower_name.ends_with(".nkit.gcz") || (ext == "iso" && nkit_image(p)) {
-        ext = "nkit".into();
-    }
+    let ext = image_kind(p);
     // A picture, a document or a video picked by mistake: never anyone's game.
     if NOT_A_GAME.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a picture, document or video, not your copy of the game. Pick the game file itself.".into());
@@ -3037,7 +3097,7 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if PROGRAMS.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a program, not your copy of the game. Pick the game file itself.".into());
     }
-    if ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"].contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
+    if SQUEEZED.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!("{ext} ")) {
         // The launcher can make the plain copy itself (convert.rs): the setup offers to.
         return Err(format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files."));
     }
@@ -3115,6 +3175,26 @@ fn check_nup_build(want: &str, have: Result<String, String>) -> Result<(), Strin
 const PROGRAMS: [&str; 9] = ["exe", "dll", "so", "appimage", "msi", "bat", "cmd", "sh", "pyd"];
 const NOT_A_GAME: [&str; 24] = ["jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "avif", "tif", "tiff", "ico", "txt", "pdf", "doc", "docx", "rtf", "html", "htm", "url", "lnk", "mp4", "mkv", "avi", "mov"];
 
+/// The compressed kinds of disc image: their bytes aren't the disc's.
+const SQUEEZED: [&str; 8] = ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"];
+
+/// A file's kind by the end of its name, "nkit" for an NKit image under any name.
+fn image_kind(p: &Path) -> String {
+    let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let name = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if name.ends_with(".nkit.iso") || name.ends_with(".nkit.gcz") || (ext == "iso" && nkit_image(p)) {
+        return "nkit".into();
+    }
+    ext
+}
+
+/// Whether a file is a compressed disc image, so its bytes can't be held against a plain one's.
+/// `check_copy` lets a .ciso through; its bytes aren't the disc's either.
+pub(crate) fn squeezed(p: &Path) -> bool {
+    let kind = image_kind(p);
+    kind == "ciso" || SQUEEZED.contains(&kind.as_str())
+}
+
 /// An NKit image under a plain .iso name: NKit writes "NKIT" at 0x200 of the GameCube and Wii
 /// images it makes.
 fn nkit_image(p: &Path) -> bool {
@@ -3136,7 +3216,7 @@ pub fn odd_snes_size(p: &Path) -> bool {
 
 /// The byte order an N64 ROM is in: 0 for .z64 (as the console reads it), 2 for .v64 (every two
 /// bytes swapped), 4 for .n64 (every four bytes reversed). None: not an N64 ROM.
-fn n64_order(first: &[u8]) -> Option<u8> {
+pub(crate) fn n64_order(first: &[u8]) -> Option<u8> {
     match first.get(..4)? {
         [0x80, 0x37, 0x12, 0x40] => Some(0),
         [0x37, 0x80, 0x40, 0x12] => Some(2),
@@ -3252,6 +3332,15 @@ mod tests {
         let problem = super::release_file_problem(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(problem, None);
+    }
+
+    #[test]
+    fn a_start_and_a_game_without_opens_write_none() {
+        let file = r#"{"format":1,"start":{"program":["game.exe"]},"games":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}"#;
+        let plain: super::Profile = serde_json::from_str(file).unwrap();
+        let games = crate::games::of(plain.games.as_ref(), &serde_json::Value::Null);
+        assert!(!serde_json::to_string(&plain).unwrap().contains("opens"));
+        assert!(!serde_json::to_string(&games).unwrap().contains("opens"));
     }
 
     #[test]
@@ -3929,6 +4018,49 @@ mod tests {
         assert!(find(Path::new(""), "v1", &e, crate::assets::os_now()).is_none());
         let moved = serde_json::json!({ "tag": "v3", "ours": e["ours"].clone() });
         assert!(find(Path::new(""), "", &moved, crate::assets::os_now()).is_none());
+    }
+
+    // LARP from the RecompLauncher backup: installed as 1.3.1, the catalog and ours say v1.3.1.
+    fn larp_entry() -> Value {
+        let start = serde_json::json!({ "program": ["bin/larp.exe"], "args": ["run", "--execute"] });
+        serde_json::json!({ "tag": "v1.3.1", "ours": { "tag": "v1.3.1", "profile": { "format": 1, "start": start } } })
+    }
+
+    fn larp_args() -> Option<Vec<String>> {
+        Some(vec!["run".to_string(), "--execute".to_string()])
+    }
+
+    #[test]
+    fn a_release_saved_without_its_v_gets_ours_pinned_to_it() {
+        let p = find(Path::new(""), "1.3.1", &larp_entry(), "windows").unwrap();
+        assert_eq!((p.origin, p.start.map(|s| s.args)), (Origin::Ours, larp_args()));
+    }
+
+    #[test]
+    fn an_install_saved_without_its_v_gets_ours_pinned_to_it() {
+        let g = crate::library::Installed { id: "larp".into(), tag: "1.3.1".into(), ..Default::default() };
+        assert_eq!(find_for(&g, &larp_entry()).map(|p| p.origin), Some(Origin::Ours));
+    }
+
+    #[test]
+    fn an_install_saved_without_its_v_keeps_ours_for_when_a_newer_release_is_out() {
+        let g = crate::library::Installed { id: "larp".into(), tag: "1.3.1".into(), ..Default::default() };
+        let kept = copies_to_keep(&g, &larp_entry()).unwrap();
+        assert_eq!(kept.ours_file.as_ref().and_then(|o| o["tag"].as_str()), Some("v1.3.1"));
+        let g = crate::library::Installed { ours_file: kept.ours_file, ..g };
+        let newer = serde_json::json!({ "tag": "v1.4", "ours": { "tag": "v1.4", "profile": { "format": 1, "start": { "program": ["other.exe"] } } } });
+        assert_eq!(find_for(&g, &newer).and_then(|p| p.start).map(|s| s.args), larp_args());
+    }
+
+    #[test]
+    fn another_release_without_a_v_is_still_another_release() {
+        assert!(find(Path::new(""), "1.3.0", &larp_entry(), "windows").is_none());
+    }
+
+    #[test]
+    fn a_release_saved_without_its_v_gets_the_projects_own_file_from_the_catalog() {
+        let theirs = serde_json::json!({ "tag": "v2", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
+        assert_eq!(find(Path::new(""), "2", &theirs, "windows").map(|p| p.origin), Some(Origin::Release));
     }
 
     /// A project that wants no launcher support still gets its Mods tab from us: `mods` alone, and

@@ -17,7 +17,8 @@ function actionsFor(state, { pack = true, installed = false, ...more } = {}) {
     canSetUpAgain: () => false, newPrepOpts: () => [], wantTag: () => '', wantCount: () => 0,
     isPackPage: () => pack, isSaved: () => false, turnkey: () => false,
     easyNotReady: () => false, isServer: () => false, otherInstalled: () => [],
-    withBuildLine: (a, size, html) => html, canPause: () => true, progress: () => '<div class="prog"></div>',
+    startingAttrs: () => '', playInside: (icon, word) => word,
+    canPause: () => true, progress: () => '<div class="prog"></div>',
     hasWindowsBuild: () => false, OS_NAME: {}, SAVE_ICON: () => '',
     MORE: '', PAUSE: '', XS: '', PLAY: '', DOWN: '[down]', DISC_S: '', PLUS: '', FOLDER_OPEN: '', PICK_ICON: '[grid]', CHECK: '[check]',
     ...more,
@@ -79,7 +80,7 @@ test('Big Picture: a pack that isn\'t installed installs from its main button; i
 test('a pack\'s games on its page carry no Installed label; their other labels, and every other row\'s, stay', () => {
   assert.match(fn('poster'), /: st === 'installed' && !mine && !inPack \? `<span class="badge tl">\$\{esc\(t\('Installed'\)\)\}<\/span>`/);
   assert.match(fn('poster'), /: st === 'update' \? `<span class="badge tr">/, 'Update is checked before it, for every tile');
-  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack, name\)/);
+  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack, name, opts\.inLibrary\)/);
   assert.match(fn('includesBox'), /tile\(x, \{ quick: true, inPack: true \}\)/);
   assert.equal((app.match(/inPack: true/g) || []).length, 1, 'only the pack page\'s Includes');
 });
@@ -95,9 +96,9 @@ function named(a, names = {}, packs = { p: 2 }) {
   const env = {
     S: { settings: { ui: { game_names: true, names } }, library: {}, arts: {} },
     gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
-    gamesOf: (id) => Array(packs[id] || 0).fill({}),
+    gamesOf: (id) => Array(packs[id] || 0).fill({}), artId: (id) => id,
   };
-  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('applyCover')} return applyCover;`);
+  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('ownName')} ${fn('shownName')} ${fn('ownPics')} ${fn('applyCover')} return applyCover;`);
   return run(...Object.values(env))(Object.assign({}, a), a.id).name;
 }
 

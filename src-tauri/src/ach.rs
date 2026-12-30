@@ -415,6 +415,13 @@ async fn fetch_list(app: &AppHandle, game: &str) -> Option<Value> {
             let was = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|l| is_draft(Some(&l))).unwrap_or(false);
             let _ = std::fs::create_dir_all(file.parent().unwrap());
             let _ = std::fs::write(&file, serde_json::to_vec_pretty(&list).unwrap_or_default());
+            // The icons makers uploaded come down with the list, so the popups and the game's page show
+            // them at once, and offline too.
+            let icons = icon_urls(&list);
+            if !icons.is_empty() {
+                let http = app.state::<App>().http.clone();
+                tauri::async_runtime::spawn(crate::media::prefetch(http, dir.join("cache/img"), icons));
+            }
             if draft != was || !draft {
                 clear_test(app, &dir, game);
             }
@@ -427,6 +434,36 @@ async fn fetch_list(app: &AppHandle, game: &str) -> Option<Value> {
         }
         _ => None,
     }
+}
+
+/// An achievement's icon as the windows want it: a built-in name ("trophy", "trophy:blue") as it is,
+/// a picture uploaded on the website (/media/ach/<game>/<file>) as its full address there. Anything
+/// else is left out, and the star shows.
+pub fn icon_of(a: &Value) -> Option<String> {
+    let i = a.get("icon")?.as_str()?.trim();
+    let named = |s: &str| {
+        let (n, c) = s.split_once(':').unwrap_or((s, ""));
+        (2..=24).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && c.bytes().all(|b| b.is_ascii_lowercase()) && c.len() <= 8
+    };
+    if let Some(rest) = i.strip_prefix("/media/ach/") {
+        // Same shape the website hands out: /media/ach/<game>/<16 hex>.svg|png|webp, nothing else.
+        let ok = rest.split_once('/').is_some_and(|(game, file)| {
+            let (hash, ext) = file.split_once('.').unwrap_or(("", ""));
+            (1..=80).contains(&game.len()) && game.as_bytes()[0] != b'-' && game.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                && matches!(ext, "svg" | "png" | "webp")
+        });
+        return ok.then(|| format!("{}{i}", crate::net::base()));
+    }
+    named(i).then(|| i.to_string())
+}
+
+/// The uploaded icons on a list, as full addresses (for the picture cache).
+fn icon_urls(list: &Value) -> Vec<String> {
+    let mut v: Vec<String> = entries(list).iter().filter_map(icon_of).filter(|u| u.starts_with("https://") || u.starts_with("http://")).collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// The list is a maker's draft under test (marked by `fetch_list`).
@@ -536,7 +573,7 @@ pub fn version_ok(spec: &str, tag: &str) -> bool {
     if spec.is_empty() || spec == "*" {
         return true;
     }
-    let have = crate::boot::ver_key(tag);
+    let have = crate::version_key(tag);
     spec.split(|c| c == ',' || c == '|').map(str::trim).filter(|x| !x.is_empty()).any(|alt| {
         alt.split_whitespace().all(|one| {
             let (op, v) = [">=", "<=", ">", "<", "="].iter().find_map(|o| one.strip_prefix(o).map(|r| (*o, r.trim()))).unwrap_or(("=", one));
@@ -545,13 +582,13 @@ pub fn version_ok(spec: &str, tag: &str) -> bool {
                 let parts: Vec<String> = tag.trim().trim_start_matches(['v', 'V']).split(['.', '-']).map(str::to_string).collect();
                 return want.iter().enumerate().all(|(i, w)| matches!(*w, "x" | "X" | "*") || parts.get(i).map(|p| p == w).unwrap_or(false));
             }
-            let want = crate::boot::ver_key(v);
+            let want = crate::version_key(v);
             match op {
                 ">=" => have >= want,
                 "<=" => have <= want,
                 ">" => have > want,
                 "<" => have < want,
-                _ => have[..3] == want[..3],
+                _ => (have.0, have.1, have.2) == (want.0, want.1, want.2),
             }
         })
     })
@@ -682,7 +719,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     with_store(&st.dir, |d| {
         d.sessions.insert(session.clone(), Session { id: session.clone(), game: s.id.into(), version: s.version.into(), started, checkins: vec![started], casual: (!voided.is_empty()).then(|| format!("voids:{}", voided.join(","))), ..Default::default() });
         // Old sessions with nothing left to send.
-        let unsent: std::collections::HashSet<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
+        let unsent = sessions_with_unsent(d);
         let mut ended: Vec<(u64, String)> = d.sessions.values().filter(|x| x.ended.is_some() && !unsent.contains(&x.id) && x.server.is_some()).map(|x| (x.started, x.id.clone())).collect();
         ended.sort();
         if ended.len() > 200 {
@@ -1306,7 +1343,10 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
         let e = entry_of(list.as_ref(), id);
         let title = e.as_ref().and_then(|a| a.get("title").and_then(Value::as_str)).map(str::to_string).unwrap_or_else(|| format!("Achievement {id}"));
         let rate = with_store(&dir, |d| (rate_of(d.mine.get(game), id), false));
-        let card = unlock_card(&title, e.as_ref().map(points_of).unwrap_or(0), &name, !reason.is_empty(), rate);
+        let mut card = unlock_card(&title, e.as_ref().map(points_of).unwrap_or(0), &name, !reason.is_empty(), rate);
+        if let Some(icon) = e.as_ref().and_then(icon_of) {
+            card["icon"] = json!(icon);
+        }
         if reason == "save_loaded" {
             // A save's old unlocks come in a rush: one toast for all of them.
             let first = live(|m| m.get_mut(game).map(|l| { l.burst.push(card.clone()); l.burst.len() == 1 })).unwrap_or(false);
@@ -1394,14 +1434,21 @@ fn sent_of(r: &Res<(u16, Value)>) -> Sent {
     }
 }
 
-/// Sessions to tell the website about now: not on it yet and either still open or with unlocks
-/// waiting, or with native names to send again. One refused for good waits a day.
+/// The sessions with an unlock or a leaderboard entry the website doesn't have yet.
+fn sessions_with_unsent(d: &Store) -> std::collections::HashSet<String> {
+    let unlocks = d.unlocks.iter().filter(|u| !u.synced).map(|u| &u.session);
+    let entries = d.lboards.iter().filter(|e| !e.synced).map(|e| &e.session);
+    unlocks.chain(entries).cloned().collect()
+}
+
+/// Sessions to tell the website about now: not on it yet and either still open or with unlocks or
+/// leaderboard entries waiting, or with native names to send again. One refused for good waits a day.
 fn sessions_to_start(d: &Store, now: u64) -> Vec<Session> {
-    let unsent: std::collections::HashSet<&str> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.as_str()).collect();
+    let unsent = sessions_with_unsent(d);
     d.sessions
         .values()
         .filter(|s| s.refused.map(|t| now.saturating_sub(t) >= REFUSED_RETRY_SECS).unwrap_or(true))
-        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(s.id.as_str()))) || s.native_pending)
+        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(&s.id))) || s.native_pending)
         .cloned()
         .collect()
 }
@@ -1598,7 +1645,11 @@ pub async fn sync(app: &AppHandle) {
             }
         }
     }
-    sync_lboards(app).await;
+    match sync_lboards(app).await {
+        Sent::Stop => return,
+        Sent::Later => return retry_later(app),
+        Sent::Ok | Sent::Refused => {}
+    }
     // Everything that could go went: the next hiccup waits a minute again.
     RETRY_STEP.store(0, Ordering::SeqCst);
 }
@@ -1723,48 +1774,54 @@ fn board_of(dir: &Path, game: &str, id: Option<&Value>) -> Option<Value> {
 }
 
 /// Leaderboard entries not on the website yet. One just made gets its answer shown: a New Best
-/// toast, or a quiet "Not your best" in the tracker.
-async fn sync_lboards(app: &AppHandle) {
+/// toast, or a quiet "Not your best" in the tracker. What stopped it, or Ok when all of them went.
+async fn sync_lboards(app: &AppHandle) -> Sent {
     let dir = app.state::<App>().dir.clone();
-    let pending: Vec<(usize, LbEntry, Option<String>)> = with_store(&dir, |d| {
-        let v = d.lboards.iter().enumerate().filter(|(_, e)| !e.synced).map(|(i, e)| (i, e.clone(), d.sessions.get(&e.session).and_then(|s| s.server.clone()))).collect();
+    let pending: Vec<(LbEntry, Option<String>)> = with_store(&dir, |d| {
+        let v = d.lboards.iter().filter(|e| !e.synced).map(|e| (e.clone(), d.sessions.get(&e.session).and_then(|s| s.server.clone()))).collect();
         (v, false)
     });
-    for (_, e, server) in pending {
+    for (e, server) in pending {
         let Some(server) = server else { continue };
-        match call(app, "POST", "lboard", &[], Some(json!({"session": server, "board": e.board, "value": e.value, "at": e.at}))).await {
-            Ok((200..=299, v)) => {
-                with_store(&dir, |d| {
-                    if let Some(x) = d.lboards.iter_mut().find(|x| x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value) {
-                        x.synced = true;
-                    }
-                    ((), true)
-                });
-                if now().saturating_sub(e.at) < 120 {
-                    let b = board_of(&dir, &e.game, Some(&e.board));
-                    let title = b.as_ref().and_then(|b| b.get("title")).and_then(Value::as_str).unwrap_or("Leaderboard").to_string();
-                    let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
-                    if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
-                        let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(&v, "rank")).flatten();
-                        toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
-                    } else {
-                        notice(app, "not_best");
-                    }
-                }
-                let _ = app.emit("ach-changed", json!({"game": e.game}));
-            }
-            Ok((403, _)) | Err(_) => return,
-            Ok(_) => {
-                // Refused for good (a board that's gone): not sent again.
-                with_store(&dir, |d| {
-                    if let Some(x) = d.lboards.iter_mut().find(|x| x.session == e.session && x.board == e.board && x.at == e.at) {
-                        x.synced = true;
-                    }
-                    ((), true)
-                });
-            }
+        let r = call(app, "POST", "lboard", &[], Some(json!({"session": server, "board": e.board, "value": e.value, "at": e.at}))).await;
+        let sent = sent_of(&r);
+        with_store(&dir, |d| ((), entry_answered(d, &e, sent)));
+        match sent {
+            Sent::Ok => entry_shown(app, &dir, &e, &r.map(|x| x.1).unwrap_or_default()),
+            Sent::Refused => {}
+            Sent::Stop | Sent::Later => return sent,
         }
     }
+    Sent::Ok
+}
+
+/// Takes an entry off the send list once the website has it, or refused it for good (a board that's
+/// gone). Anything else leaves it waiting. Whether the store changed.
+fn entry_answered(d: &mut Store, e: &LbEntry, sent: Sent) -> bool {
+    if matches!(sent, Sent::Stop | Sent::Later) {
+        return false;
+    }
+    // Two entries can be the same in every way (one board, one value, one second): each answer is for one.
+    let same = |x: &&mut LbEntry| !x.synced && x.session == e.session && x.board == e.board && x.at == e.at && x.value == e.value;
+    let Some(x) = d.lboards.iter_mut().find(same) else { return false };
+    x.synced = true;
+    true
+}
+
+/// Shows the website's answer (`v`) to an entry just made.
+fn entry_shown(app: &AppHandle, dir: &Path, e: &LbEntry, v: &Value) {
+    if now().saturating_sub(e.at) < 120 {
+        let b = board_of(dir, &e.game, Some(&e.board));
+        let title = b.as_ref().and_then(|b| b.get("title")).and_then(Value::as_str).unwrap_or("Leaderboard").to_string();
+        let format = b.as_ref().and_then(|b| b.get("format")).and_then(Value::as_str).unwrap_or("score").to_string();
+        if v.get("new_best").and_then(Value::as_bool).unwrap_or(false) {
+            let rank = v.get("ranked").and_then(Value::as_bool).unwrap_or(false).then(|| num(v, "rank")).flatten();
+            toast(app, json!({"title": title, "best": true, "value": fmt_value(e.value, &format), "rank": rank}));
+        } else {
+            notice(app, "not_best");
+        }
+    }
+    let _ = app.emit("ach-changed", json!({"game": e.game}));
 }
 
 /// A leaderboard value as the site shows it: score and value plain; frames and time in 1/60 s as
@@ -2183,15 +2240,50 @@ fn is_title_file(p: &Path, title: &str) -> bool {
     p.file_stem().map(|s| s.to_string_lossy().eq_ignore_ascii_case(title)).unwrap_or(false)
 }
 
-/// The game's unlock file: in the folder it was found in before, else wherever it is. Only the
-/// file named after the game's title id; while that isn't known, the only one in the remembered
-/// or catalog folder (its name then says the title).
+/// The game's unlock file: its own in {data}, else in the folder it was found in before, else
+/// wherever it is.
 fn find_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
+    let file = remembered_unlock_file(w, remembered);
+    moved_to_data(w, file.as_deref()).or(file)
+}
+
+/// The game's own unlock file in {data}, when the one seen so far is somewhere else (or there is
+/// none). A game that starts keeping its data there leaves its old file behind, and that one never
+/// changes again. Looks nowhere else, so it's cheap enough to repeat while the game runs.
+fn moved_to_data(w: &RexWatch, seen: Option<&Path>) -> Option<PathBuf> {
+    let title = w.title.as_deref()?;
+    let data = crate::profile::data_dir(&w.install);
+    if seen.is_some_and(|f| f.starts_with(&data)) {
+        return None;
+    }
+    let cache = data.join("cache");
+    let mut files = vec![];
+    let mut stack = vec![(data, 0usize)];
+    while let Some((d, depth)) = stack.pop() {
+        files.extend(unlock_files_in(&d).into_iter().filter(|p| is_title_file(p, title)));
+        if depth < 2 {
+            let folders = std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+            stack.extend(folders.map(|e| e.path()).filter(|p| *p != cache).take(200).map(|p| (p, depth + 1)));
+        }
+    }
+    newest(files)
+}
+
+/// In the folder it was found in before, else wherever it is (nowhere else once that folder is in
+/// {data}). Only the file named after the game's title id; while that isn't known, the only one in
+/// the remembered or catalog folder (its name then says the title).
+fn remembered_unlock_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
     let Some(title) = w.title.as_deref() else { return lone_unlock_file(w, remembered) };
     if let Some(f) = remembered {
         let files: Vec<PathBuf> = unlock_files_at(f, &w.install).into_iter().filter(|x| is_title_file(x, title)).collect();
         if let Some(x) = newest(files) {
             return Some(x);
+        }
+        // The game keeps its data in {data} now, so an old file elsewhere isn't its current one: a
+        // reset set the current one aside, and the old one would bring its unlocks back.
+        let folder = f.replace("{game}", &w.install.to_string_lossy());
+        if Path::new(&folder).starts_with(crate::profile::data_dir(&w.install)) {
+            return None;
         }
     }
     newest(rex_candidates(w))
@@ -2295,11 +2387,27 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
     let mut ctx = rec_ctx(&w.game);
     let mut ctx_at = Instant::now();
     let mut first_sight = true;
+    // The watched file was just swapped for the one in {data}.
+    let mut moved = false;
     let mut look_now = false;
     let mut since_look = Instant::now();
     let begun = Instant::now();
     let mut recent: VecDeque<Instant> = VecDeque::new();
     loop {
+        let look_every = if begun.elapsed().as_secs() < 120 { 10 } else { 30 };
+        if file.is_some() && since_look.elapsed().as_secs() >= look_every {
+            // The game may make its file in {data} only now, with an unlock of this session.
+            since_look = Instant::now();
+            let (w2, seen) = (w.copy(), file.clone());
+            if let Some(f) = tokio::task::spawn_blocking(move || moved_to_data(&w2, seen.as_deref())).await.ok().flatten() {
+                // A player who starts over there earns the same ones again: what's known is the old
+                // file's. An unlock that's kept already isn't kept or shown twice (keep_unlock).
+                known.clear();
+                file = Some(f);
+                first_sight = true;
+                moved = true;
+            }
+        }
         if let Some(f) = &file {
             if let Ok(text) = tokio::fs::read_to_string(f).await {
                 let now_entries = parse_unlock_file(&text);
@@ -2313,11 +2421,9 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
                         crate::trail::note(format!("Achievements {}: ReXGlue unlock file in {folder}", w.game));
                     }
                     // Already there: from before this session.
-                    for (id, at) in &now_entries {
-                        if from_before(*at, w.started, begun.elapsed().as_secs()) {
-                            record(&app, &w.game, *id, "native", None, true, None);
-                            known.insert(*id, *at);
-                        }
+                    for (id, at) in already_there(&now_entries, w.started, begun.elapsed().as_secs()) {
+                        record(&app, &w.game, id, "native", None, true, None);
+                        known.insert(id, at);
                     }
                 }
                 let new: Vec<(u32, u64)> = now_entries.iter().filter(|(id, _)| !known.contains_key(id)).map(|(a, b)| (*a, *b)).collect();
@@ -2334,9 +2440,15 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
                     for (id, at) in new {
                         known.insert(id, at);
                         let old = at != 0 && at + 60 < w.started;
-                        record(&app, &w.game, id, "native", None, old, if burst { Some("save_loaded") } else { None });
+                        let why = if burst { Some("save_loaded") } else { None };
+                        // One found in {data} was made up to half a minute ago: the time the game wrote.
+                        let own_time = (moved && at != 0).then_some(at);
+                        if let Some(c) = rec_ctx(&w.game) {
+                            record_with(&app, &w.game, c, id, "native", None, old, why, own_time);
+                        }
                     }
                 }
+                moved = false;
             }
         } else if w.title.is_none() && begun.elapsed().as_secs() >= 20 && since_look.elapsed().as_secs() >= 20 {
             // No disc and no title: the unlock file the game writes names it.
@@ -2352,7 +2464,7 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
                     file = Some(f);
                 }
             }
-        } else if w.title.is_some() && (look_now || since_look.elapsed().as_secs() >= if begun.elapsed().as_secs() < 120 { 10 } else { 30 }) {
+        } else if w.title.is_some() && (look_now || since_look.elapsed().as_secs() >= look_every) {
             // Not there yet: ReXGlue makes it with the first unlock.
             look_now = false;
             since_look = Instant::now();
@@ -2417,6 +2529,11 @@ fn from_before(at: u64, started: u64, secs_in: u64) -> bool {
     at == 0 || at + 60 < started || secs_in < 3
 }
 
+/// The entries of a file seen for the first time that came from an earlier session.
+fn already_there(entries: &BTreeMap<u32, u64>, started: u64, secs_in: u64) -> BTreeMap<u32, u64> {
+    entries.iter().filter(|(_, at)| from_before(**at, started, secs_in)).map(|(id, at)| (*id, *at)).collect()
+}
+
 impl RexWatch {
     /// For a look on another thread (no roots: those are only for the table).
     fn copy(&self) -> RexWatch {
@@ -2428,7 +2545,7 @@ impl RexWatch {
 /// the only one changed during the session), changed since the session started. Pure, for tests.
 fn file_after_close(w: &RexWatch, seen: Option<PathBuf>, remembered: Option<&str>) -> Option<PathBuf> {
     match &w.title {
-        Some(_) => seen.filter(|f| f.exists()).or_else(|| find_unlock_file(w, remembered)).filter(|f| changed_since(f, w.started)),
+        Some(_) => moved_to_data(w, seen.as_deref()).or(seen.filter(|f| f.exists())).or_else(|| find_unlock_file(w, remembered)).filter(|f| changed_since(f, w.started)),
         None => seen.filter(|f| changed_since(f, w.started)).or_else(|| unlock_file_since(w, remembered)),
     }
 }
@@ -2438,17 +2555,26 @@ fn new_entries(text: &str, known: &BTreeMap<u32, u64>) -> Vec<(u32, u64)> {
     parse_unlock_file(text).into_iter().filter(|(id, _)| !known.contains_key(id)).collect()
 }
 
+/// What's new in the file read after the game closed. In another file than the watched one, what's
+/// known is the old file's, so only the entries made in this session are. Pure, for tests.
+fn new_after_close(text: &str, f: &Path, watched: Option<&Path>, known: &BTreeMap<u32, u64>, started: u64, secs: u64) -> Vec<(u32, u64)> {
+    if watched.is_none_or(|x| x == f) {
+        return new_entries(text, known);
+    }
+    new_entries(text, &already_there(&parse_unlock_file(text), started, secs))
+}
+
 /// After the game closed: some games write their unlocks as they go. A few seconds, the same
 /// search once more, and what's new is recorded for this session with its own time, before the
 /// session's last sync.
 async fn after_close(app: &AppHandle, mut w: RexWatch, seen: Option<PathBuf>, known: BTreeMap<u32, u64>, remembered: Option<String>, ctx: Option<RecCtx>, secs: u64) {
     let dir = app.state::<App>().dir.clone();
     tokio::time::sleep(Duration::from_secs(5)).await;
-    let had = seen.is_some();
+    let watched = seen.clone();
     let w2 = w.copy();
     let rem = remembered.clone();
     let found = tokio::task::spawn_blocking(move || file_after_close(&w2, seen, rem.as_deref())).await.ok().flatten();
-    let mut file_known = had;
+    let mut file_known = watched.is_some();
     if let Some(f) = found {
         file_known = true;
         if w.title.is_none() {
@@ -2463,7 +2589,7 @@ async fn after_close(app: &AppHandle, mut w: RexWatch, seen: Option<PathBuf>, kn
         let folder = f.parent().and_then(|p| p.parent()).map(|p| unexpand(p, &w.install)).unwrap_or_default();
         with_store(&dir, |d| { let c = d.found.get(&w.game) != Some(&folder); d.found.insert(w.game.clone(), folder.clone()); (c, c) });
         if let (Ok(text), Some(c)) = (tokio::fs::read_to_string(&f).await, ctx.clone()) {
-            let new = new_entries(&text, &known);
+            let new = new_after_close(&text, &f, watched.as_deref(), &known, w.started, secs);
             for (id, at) in &new {
                 let old = *at != 0 && *at + 60 < w.started;
                 record_with(app, &w.game, c.clone(), *id, "native", None, old, None, (*at != 0).then_some(*at));
@@ -2691,7 +2817,7 @@ pub async fn ach_games(app: AppHandle) -> Res<Value> {
 /// The leaderboard (a=board), overall or for one game.
 #[tauri::command]
 pub async fn ach_board(app: AppHandle, game: Option<String>, by: Option<String>) -> Res<Value> {
-    let g = game.unwrap_or_default();
+    let g = achievements_id(&app.state::<App>().dir, game.unwrap_or_default());
     let safe: String = g.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     let by = if by.as_deref() == Some("score") { "score" } else { "points" };
     let mut q: Vec<(&str, &str)> = if safe.is_empty() { vec![] } else { vec![("game", safe.as_str())] };
@@ -2704,6 +2830,7 @@ pub async fn ach_board(app: AppHandle, game: Option<String>, by: Option<String>)
 /// A game's public page data (a=game): its leaderboards with their top 10.
 #[tauri::command]
 pub async fn ach_game_web(app: AppHandle, game: String) -> Res<Value> {
+    let game = achievements_id(&app.state::<App>().dir, game);
     let safe: String = game.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     if safe.is_empty() {
         return Ok(Value::Null);
@@ -2736,6 +2863,7 @@ pub async fn ach_report(app: AppHandle, game: String, id: u32, kind: String, not
     let recomp = crate::recomp_of(&app.state::<App>(), &game);
     let version = app.state::<App>().lib.lock().unwrap().installed.get(&recomp).map(|g| g.tag.clone()).unwrap_or_default();
     let note: String = note.unwrap_or_default().trim().chars().take(600).collect();
+    let game = achievements_id(&app.state::<App>().dir, game);
     match call(&app, "POST", "report", &[], Some(json!({"game": game, "id": id, "kind": kind, "note": note, "version": version}))).await? {
         (_, v) if v.get("error").is_some() => Ok(json!({"error": v["error"]})),
         (200..=299, v) => {
@@ -2755,8 +2883,7 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         return Ok(json!({"allowed": false}));
     }
     let dir = app.state::<App>().dir.clone();
-    // A copy the player added of a listed game: its achievements go by the listing's id.
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     if fresh.unwrap_or(false) {
         let (a, g) = (app.clone(), id.clone());
         tauri::async_runtime::spawn(async move {
@@ -2853,6 +2980,12 @@ pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
     Ok(json!({}))
 }
 
+/// The id a game's achievements go by: its own, or the listing's for a copy of a listed game the
+/// player added (set_alias). Every command about one game's achievements asks this first.
+fn achievements_id(dir: &Path, id: String) -> String {
+    with_store(dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false))
+}
+
 /// A game the player added themselves that's a copy of a listing: its achievements (session,
 /// list, unlocks) go by the listing's id from now on.
 pub fn set_alias(dir: &Path, custom: &str, listing: &str) {
@@ -2885,7 +3018,7 @@ fn unlock_files_from(place: &Path) -> Vec<PathBuf> {
 #[tauri::command]
 pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: Option<String>) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     let title = with_store(&dir, |d| (d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone()), false));
     let place = PathBuf::from(&path);
     let files = tokio::task::spawn_blocking(move || unlock_files_from(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
@@ -2916,6 +3049,8 @@ pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: O
 /// session, so the website makes the game's list without another play.
 #[tauri::command]
 pub async fn ach_set_disc(app: AppHandle, id: String, path: String) -> Res<Value> {
+    let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
     let place = PathBuf::from(&path);
     let read = tokio::task::spawn_blocking(move || crate::xex::table_from_place(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
     let (src, t) = match read {
@@ -2926,7 +3061,6 @@ pub async fn ach_set_disc(app: AppHandle, id: String, path: String) -> Res<Value
     if names.is_empty() {
         return Ok(json!({"ok": false}));
     }
-    let dir = app.state::<App>().dir.clone();
     with_store(&dir, |d| {
         d.disc.insert(id.clone(), src.to_string_lossy().to_string());
         d.native.insert(id.clone(), names);
@@ -2955,6 +3089,7 @@ pub fn ach_log(app: AppHandle, id: String) -> Vec<Value> {
     if !dev_ok(&app) {
         return vec![];
     }
+    let id = achievements_id(&app.state::<App>().dir, id);
     live(|m| m.get(&id).map(|l| l.log.iter().map(|(at, d, s)| json!({"at": at, "dir": d, "line": s})).collect()).unwrap_or_default())
 }
 
@@ -2977,6 +3112,7 @@ pub async fn ach_peek(app: AppHandle, id: String, address: u32, size: u32) -> Re
     if !dev_ok(&app) {
         return Err(Error::Msg("Not available.".into()));
     }
+    let id = achievements_id(&app.state::<App>().dir, id);
     let b = peek(&app, &id, address, size).await?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
@@ -2988,6 +3124,7 @@ pub async fn ach_rule(app: AppHandle, id: String, rule: String) -> Res<Value> {
         return Err(Error::Msg("Not available.".into()));
     }
     let r = rule::parse(&rule).map_err(Error::Msg)?;
+    let id = achievements_id(&app.state::<App>().dir, id);
     let mut cache: HashMap<u32, Vec<u8>> = HashMap::new();
     // Each address read once, in 16-byte lines.
     let needs = rule::addresses(&r);
@@ -3035,7 +3172,9 @@ pub fn ach_reset(app: AppHandle, id: String) {
     if !dev_ok(&app) {
         return;
     }
-    with_store(&app.state::<App>().dir, |d| {
+    let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
+    with_store(&dir, |d| {
         d.unlocks.retain(|u| u.game != id);
         d.progress.remove(&id);
         d.broken.remove(&id);
@@ -3083,7 +3222,7 @@ fn set_aside_name(f: &Path, at: u64) -> PathBuf {
 #[tauri::command]
 pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
-    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    let id = achievements_id(&dir, id);
     if live(|m| m.contains_key(&id)) {
         return Ok(json!({"error": "running"}));
     }
@@ -3132,6 +3271,7 @@ pub fn ach_test_toast(app: AppHandle, id: String, mastered: Option<bool>) {
         return;
     }
     let dir = app.state::<App>().dir.clone();
+    let id = achievements_id(&dir, id);
     let list = effective(&dir, &id, list_for(&dir, &id));
     let first = list.as_ref().map(entries).unwrap_or_default().into_iter().next();
     if mastered.unwrap_or(false) {
@@ -3535,6 +3675,48 @@ mod tests {
         assert_eq!(v, vec!["b"]);
     }
 
+    fn entry(session: &str) -> LbEntry {
+        LbEntry { game: "g".into(), session: session.into(), board: json!(1), value: 900, at: 200, ..Default::default() }
+    }
+
+    #[test]
+    fn an_ended_session_goes_with_only_a_leaderboard_entry_waiting() {
+        let mut d = Store::default();
+        d.sessions.insert("offline".into(), sess("offline", Some(300), None));
+        d.lboards.push(entry("offline"));
+        assert_eq!(sessions_to_start(&d, 400).len(), 1);
+    }
+
+    /// Whether an entry still waits after the website's answer to it.
+    fn entry_waits_after(answer: Res<(u16, Value)>) -> bool {
+        let mut d = Store { lboards: vec![entry("a")], ..Default::default() };
+        let e = d.lboards[0].clone();
+        entry_answered(&mut d, &e, sent_of(&answer));
+        !d.lboards[0].synced
+    }
+
+    #[test]
+    fn a_leaderboard_entry_waits_while_the_website_has_trouble() {
+        assert!(entry_waits_after(Ok((503, Value::Null))));
+        assert!(entry_waits_after(Ok((429, json!({"error": "x"})))));
+        assert!(entry_waits_after(Ok((401, json!({"error": "x"})))));
+    }
+
+    #[test]
+    fn two_entries_that_are_the_same_are_each_sent_once() {
+        let mut d = Store { lboards: vec![entry("a"), entry("a")], ..Default::default() };
+        let e = entry("a");
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(entry_answered(&mut d, &e, Sent::Ok));
+        assert!(sessions_with_unsent(&d).is_empty());
+    }
+
+    #[test]
+    fn a_leaderboard_entry_the_website_took_or_refused_is_done() {
+        assert!(!entry_waits_after(Ok((200, json!({"new_best": true})))));
+        assert!(!entry_waits_after(Ok((404, json!({"error": "No such leaderboard."})))));
+    }
+
     #[test]
     fn sessions_left_open_by_a_crash_end_at_their_last_check_in() {
         let mut d = Store::default();
@@ -3630,6 +3812,16 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         d
     }
+
+    #[test]
+    fn a_copy_of_a_listed_game_goes_by_the_listings_achievements() {
+        let d = tmp("alias");
+        set_alias(&d, "my-copy", "listed");
+        assert_eq!(achievements_id(&d, "my-copy".into()), "listed");
+        assert_eq!(achievements_id(&d, "pack--game".into()), "pack--game", "any other game goes by its own");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     fn unlock(dir: &Path, title: &str, body: &str) -> PathBuf {
         std::fs::create_dir_all(dir.join("achievements")).unwrap();
         let f = dir.join("achievements").join(format!("{title}.toml"));
@@ -3793,6 +3985,163 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Gears of War 2 with its old unlock file in the player's folders, two unlocks in it, and its
+    /// session started now.
+    fn moved_game(name: &str) -> (PathBuf, RexWatch, String, PathBuf) {
+        let d = tmp(name);
+        let old_folder = d.join("GearsOfWar2PC").join("user");
+        let old = unlock(&old_folder, "4D53082D", &old_unlocks());
+        age(&old, 86_400);
+        let w = RexWatch { started: now(), ..watch(&d.join("game"), Some("4D53082D")) };
+        (d, w, old_folder.to_string_lossy().to_string(), old)
+    }
+    fn old_unlocks() -> String {
+        let at = ft(now() - 86_400);
+        format!("[unlocked.1]\nfiletime = {at}\n[unlocked.2]\nfiletime = {at}\n")
+    }
+    fn data_user(w: &RexWatch) -> PathBuf {
+        crate::profile::data_dir(&w.install).join("user")
+    }
+
+    #[test]
+    fn a_file_that_turns_up_in_data_during_the_session_takes_over() {
+        let (d, w, remembered, old) = moved_game("moved-later");
+        std::fs::create_dir_all(data_user(&w)).unwrap();
+        let at_start = find_unlock_file(&w, Some(&remembered));
+        assert_eq!(at_start.as_deref(), Some(old.as_path()));
+        assert_eq!(moved_to_data(&w, at_start.as_deref()), None);
+        let new = unlock(&data_user(&w), "4D53082D", &format!("[unlocked.3]\nfiletime = {}\n", ft(now())));
+        assert_eq!(moved_to_data(&w, at_start.as_deref()), Some(new.clone()));
+        // Once it's the watched one there's nothing left to look for.
+        assert_eq!(moved_to_data(&w, Some(&new)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_file_in_data_wins_over_the_remembered_folder_at_the_start() {
+        let (d, w, remembered, old) = moved_game("moved-both");
+        let new = unlock(&data_user(&w), "4D53082D", "[unlocked.3]\n");
+        // Even when the old one was written last.
+        age(&new, 2 * 86_400);
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), Some(new));
+        assert!(old.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_file_in_data_wins_over_the_catalogs_folder() {
+        let (d, w, catalog_folder, _) = moved_game("moved-catalog");
+        let new = unlock(&data_user(&w), "4D53082D", "[unlocked.3]\n");
+        age(&new, 2 * 86_400);
+        let w = RexWatch { catalog_folder: Some(catalog_folder), ..w };
+        assert_eq!(find_unlock_file(&w, None), Some(new));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_made_in_data_as_the_game_closes_is_read_after() {
+        let (d, w, remembered, old) = moved_game("moved-close");
+        let new = unlock(&data_user(&w), "4D53082D", "[unlocked.3]\n");
+        assert_eq!(file_after_close(&w, Some(old), Some(&remembered)), Some(new));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// What counts as new in the file that turned up in {data}: read while the game runs, and read
+    /// after it closed. The old file's unlocks 1 and 2 are the ones known.
+    fn new_in_data(body: &str, started: u64) -> [Vec<(u32, u64)>; 2] {
+        let entries = parse_unlock_file(body);
+        let during = new_entries(body, &already_there(&entries, started, 60));
+        let known = parse_unlock_file(&old_unlocks());
+        let after = new_after_close(body, Path::new("/data/new.toml"), Some(Path::new("/old.toml")), &known, started, 60);
+        [during, after]
+    }
+
+    #[test]
+    fn an_unlock_earned_again_in_data_counts_as_new() {
+        let at = now();
+        let new = new_in_data(&format!("[unlocked.1]\nfiletime = {}\n", ft(at)), at);
+        assert_eq!(new, [vec![(1, at)], vec![(1, at)]]);
+    }
+
+    #[test]
+    fn old_unlocks_copied_into_data_arent_new_again() {
+        let at = now();
+        let new = new_in_data(&format!("{}[unlocked.3]\nfiletime = {}\n", old_unlocks(), ft(at)), at);
+        assert_eq!(new, [vec![(3, at)], vec![(3, at)]]);
+    }
+
+    #[test]
+    fn unlocks_without_a_time_copied_into_data_arent_new() {
+        let new = new_in_data("[unlocked.1]\n[unlocked.5]\n", now());
+        assert_eq!(new, [vec![], vec![]]);
+    }
+
+    #[test]
+    fn the_watched_file_read_after_closing_gives_only_what_wasnt_known() {
+        let (f, known, at) = (Path::new("/a.toml"), parse_unlock_file(&old_unlocks()), now());
+        let body = format!("{}[unlocked.3]\nfiletime = {}\n", old_unlocks(), ft(at));
+        assert_eq!(new_after_close(&body, f, Some(f), &known, at, 60), vec![(3, at)]);
+    }
+
+    #[test]
+    fn after_a_reset_the_old_file_elsewhere_isnt_the_games_anymore() {
+        let (d, w, old_folder, _) = moved_game("moved-reset");
+        let w = RexWatch { catalog_folder: Some(old_folder), ..w };
+        let file = unlock(&data_user(&w), "4D53082D", "[unlocked.1]\n");
+        let remembered = unexpand(&data_user(&w), &w.install);
+        std::fs::rename(&file, set_aside_name(&file, 1)).unwrap();
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), None);
+        // The game makes a new one with its next unlock.
+        let new = unlock(&data_user(&w), "4D53082D", "[unlocked.1]\n");
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), Some(new));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_remembered_folder_outside_data_without_its_file_still_searches_everywhere() {
+        let (d, w, catalog_folder, old) = moved_game("moved-gone");
+        let w = RexWatch { catalog_folder: Some(catalog_folder), ..w };
+        let gone = d.join("gone").to_string_lossy().to_string();
+        assert_eq!(find_unlock_file(&w, Some(&gone)), Some(old));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_games_file_in_data_isnt_taken() {
+        let (d, w, remembered, old) = moved_game("moved-other");
+        unlock(&data_user(&w), "4D530906", "[unlocked.7]\n");
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), Some(old.clone()));
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn without_a_data_folder_the_remembered_file_stays() {
+        let (d, w, remembered, old) = moved_game("moved-none");
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), Some(old.clone()));
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        age(&old, 0);
+        assert_eq!(file_after_close(&w, Some(old.clone()), Some(&remembered)), Some(old));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_in_datas_cache_isnt_looked_for() {
+        let (d, w, _, old) = moved_game("moved-cache");
+        unlock(&crate::profile::data_dir(&w.install).join("cache"), "4D53082D", "[unlocked.3]\n");
+        assert_eq!(moved_to_data(&w, Some(&old)), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn without_a_title_data_isnt_preferred() {
+        let (d, w, remembered, old) = moved_game("moved-untitled");
+        unlock(&data_user(&w), "4D53082D", "[unlocked.3]\n");
+        let w = RexWatch { title: None, ..w };
+        assert_eq!(find_unlock_file(&w, Some(&remembered)), Some(old));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_casual_unlock_earned_again_live_moves_up() {
         let u = |id: u32, casual: bool, earlier: bool, session: &str| Unlock { game: "g".into(), id, source: "native".into(), session: session.into(), casual, earlier, reason: if earlier { "earlier".into() } else if casual { "save_loaded".into() } else { String::new() }, ..Default::default() };
@@ -3904,6 +4253,13 @@ mod tests {
         assert!(version_ok("1.4.0, 1.4.2", "1.4.2") && !version_ok("1.4.0, 1.4.2", "1.4.1"));
         assert!(version_ok(">=1.2 <2.0", "1.9") && !version_ok(">=1.2 <2.0", "2.0.0"));
         assert!(version_ok("1.0.0 || 2.x", "2.3"));
+    }
+
+    #[test]
+    fn a_list_checked_on_a_beta_counts_for_its_hotfix_and_release_candidate() {
+        assert!(version_ok(">=0.95.0-beta.3", "0.95.0-beta.3.1"));
+        assert!(version_ok(">=0.95.0-beta.3", "0.95.0-rc.1"));
+        assert!(!version_ok(">=0.95.0-rc.1", "0.95.0-beta.3"));
     }
 
     #[test]
@@ -4205,5 +4561,22 @@ mod tests {
         assert!(profile_cards(&Value::Null, site).is_empty());
         // A picture that already has an address, or isn't one of the website's paths, is left alone.
         assert_eq!(reward_of(&json!({"art": "https://x.example/a.webp", "art_small": ""}), site), json!({"art": "https://x.example/a.webp", "art_small": ""}));
+    }
+
+    #[test]
+    fn achievement_icons() {
+        let base = crate::net::base();
+        assert_eq!(icon_of(&json!({"icon": "trophy"})).as_deref(), Some("trophy"));
+        assert_eq!(icon_of(&json!({"icon": "skull:blue"})).as_deref(), Some("skull:blue"));
+        assert_eq!(icon_of(&json!({"icon": "/media/ach/sm64/0123456789abcdef.svg"})), Some(format!("{base}/media/ach/sm64/0123456789abcdef.svg")));
+        assert_eq!(icon_of(&json!({"icon": "https://tracker.example/p.png"})), None);
+        assert_eq!(icon_of(&json!({"icon": "/media/ach/../../etc/passwd"})), None);
+        for odd in ["/media/ach/../x.svg", "/media/ach/g/../aaaaaaaaaaaaaaaa.svg", "/media/ach/-g/aaaaaaaaaaaaaaaa.svg", "/media/ach/g/notahexname.png", "/media/ach/g/aaaaaaaaaaaaaaaa.gif", "/media/ach/g/aaaaaaaaaaaaaaaa.svg.png"] {
+            assert_eq!(icon_of(&json!({"icon": odd})), None, "{odd}");
+        }
+        assert_eq!(icon_of(&json!({"icon": "<img onerror=x>"})), None);
+        assert_eq!(icon_of(&json!({"title": "none"})), None);
+        let list = json!({"achievements": [{"icon": "star"}, {"icon": "/media/ach/g/aaaaaaaaaaaaaaaa.png"}, {"icon": "/media/ach/g/aaaaaaaaaaaaaaaa.png"}]});
+        assert_eq!(icon_urls(&list), vec![format!("{base}/media/ach/g/aaaaaaaaaaaaaaaa.png")]);
     }
 }

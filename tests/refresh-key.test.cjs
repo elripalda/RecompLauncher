@@ -540,7 +540,7 @@ test('the prompt of a control waiting for its key stays through a Big Picture re
   old.replaceWith = (x) => { up = x; };
   const nothing = () => {};
   const c = vm.createContext({
-    TV: { on: true, view: 'home' }, S: { settings: {} }, GAMEVIEWS: [], VIEWS: { home: () => '' }, root: {}, window: {},
+    TV: { on: true, view: 'home' }, S: { settings: {} }, LAZY: new Map(), GAMEVIEWS: [], VIEWS: { home: () => '' }, root: {}, window: {},
     document: { createElement: () => node('tv-stage') }, performance: { now: () => 0 }, clearTimeout: nothing, requestAnimationFrame: nothing,
     stage: () => old, focused: () => null, android: () => false, entranceOf: () => '',
     $: () => null, $$: (s, el) => (el === old ? old.kids.filter((k) => s.includes(`.${k.cls}`)) : []),

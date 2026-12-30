@@ -1,0 +1,44 @@
+// The phone's sheet of a game's save copies says when the cloud's couldn't be listed. Without a word
+// it read as "No copies yet", as if the cloud saves were gone.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
+const source = phone.match(/^ {2}async function copiesSheet\(id, pick\) \{[\s\S]*?^ {2}\}$/m)[0];
+
+const NOT_REACHED = 'Cloud saves can\'t be reached right now.';
+const NONE = 'No copies yet. One is made after you play.';
+
+async function sheetFor(info) {
+  let drawn = '';
+  const P = { sheet: true };
+  const with_ = {
+    P, S: { account: { signedIn: true } }, el: { sheet: {} },
+    appOf: (id) => ({ id, name: 'Example' }), sheet: () => {}, sheetHead: () => '', closeSheet: () => {},
+    fail: (e) => { throw e; }, invoke: async () => info, paint: (_, html) => { drawn = html; },
+    esc: String, t: (s) => s, ic: () => '', agoCap: String, fmtB: String,
+  };
+  const copiesSheet = new Function(...Object.keys(with_), `${source} return copiesSheet;`)(...Object.values(with_));
+  await copiesSheet('example');
+  return drawn;
+}
+
+test('a cloud that couldn\'t be asked is said, not shown as no copies', async () => {
+  const html = await sheetFor({ local: [], cloud: null, offline: true });
+  assert.ok(html.includes(NOT_REACHED));
+  assert.ok(!html.includes(NONE));
+});
+
+test('the copies on the phone are listed with it', async () => {
+  const html = await sheetFor({ local: [{ name: '1.zip', when: 1, size: 1 }], cloud: null, offline: true });
+  assert.ok(html.includes('data-name="1.zip"'));
+  assert.ok(html.includes(NOT_REACHED));
+});
+
+test('a game with no copies anywhere still says so', async () => {
+  const html = await sheetFor({ local: [], cloud: [], offline: false });
+  assert.ok(html.includes(NONE));
+  assert.ok(!html.includes(NOT_REACHED));
+});

@@ -12,18 +12,21 @@ pub const CONSOLES: &[(&str, &str, &[&str])] = &[
     ("xseries", "Xbox Series X|S", &["xbox series x|s", "xbox series x/s", "xbox series x", "xbox series s", "xbox series", "series x|s"]),
     ("xone", "Xbox One", &["xbox one"]),
     ("xbox", "Xbox", &["original xbox", "xbox"]),
+    // Every other PlayStation before the first one, whose name theirs start with.
+    ("ps5", "PlayStation 5", &["playstation 5", "ps5"]),
+    ("ps4", "PlayStation 4", &["playstation 4", "ps4"]),
     ("ps3", "PlayStation 3", &["playstation 3", "ps3"]),
     ("ps2", "PlayStation 2", &["playstation 2", "ps2"]),
     ("vita", "PS Vita", &["playstation vita", "ps vita", "psvita"]),
-    ("ps1", "PlayStation", &["playstation 1", "playstation one", "psx", "ps1", "playstation"]),
     ("psp", "PSP", &["playstation portable", "psp"]),
+    ("ps1", "PlayStation", &["playstation 1", "playstation one", "psx", "ps1", "playstation"]),
     ("wiiu", "Wii U", &["wii u", "wiiu"]),
     ("wii", "Wii", &["wii"]),
     ("gc", "GameCube", &["gamecube", "game cube", "ngc"]),
     ("switch2", "Nintendo Switch 2", &["nintendo switch 2", "switch 2", "switch2"]),
     ("switch", "Nintendo Switch", &["nintendo switch", "switch"]),
     ("3ds", "Nintendo 3DS", &["nintendo 3ds", "3ds"]),
-    ("nds", "Nintendo DS", &["nintendo ds", "nds"]),
+    ("ds", "Nintendo DS", &["nintendo ds", "nds"]),
     ("gba", "Game Boy Advance", &["game boy advance", "gameboy advance", "gba"]),
     ("gb", "Game Boy", &["game boy color", "gameboy color", "game boy", "gameboy", "gbc"]),
     ("snes", "Super Nintendo", &["super nintendo", "super nes", "snes", "super famicom"]),
@@ -64,6 +67,8 @@ pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<
     // A number (a Ryzen 5 2600) and an abbreviation (a version control system) count only as a
     // whole topic: "gta-vcs" is a GTA game and "ryzen-2600" a processor.
     let whole_topic_only = ["vcs", "2600"];
+    // A README names these for the controllers it takes, so there only their long names count.
+    let controllers = ["ps4", "ps5"];
     // Where a whole topic equal to `w` starts in the joined topics.
     let whole_topic_at = |w: &str| {
         let mut at = 0;
@@ -82,7 +87,7 @@ pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<
             for w in *words {
                 let found = if whole_topic_only.contains(w) {
                     if n == 0 { whole_topic_at(w) } else { None }
-                } else if n > 0 && unsure.contains(w) {
+                } else if n > 0 && unsure.contains(w) || n == 2 && controllers.contains(w) {
                     None
                 } else {
                     has_word(&text, w).then(|| text.find(w).unwrap_or(usize::MAX))
@@ -291,14 +296,16 @@ pub async fn find(http: &reqwest::Client, key: &str, name: &str) -> Result<Optio
 
 /// Every cover, background, logo and icon SteamGridDB has for a game (by its SteamGridDB id).
 pub async fn art_of(http: &reqwest::Client, key: &str, id: u64) -> Value {
-    let (pc, ph, pl, pi) = (
+    let (pc, ph, pl, pi, pg) = (
         format!("grids/game/{id}?dimensions=600x900&types=static"),
         format!("heroes/game/{id}?types=static"),
         format!("logos/game/{id}?types=static"),
         format!("icons/game/{id}?types=static"),
+        // The wide ones (Steam's 920x430 and its half size), for the Grid picture.
+        format!("grids/game/{id}?dimensions=920x430,460x215&types=static"),
     );
-    let (covers, heroes, logos, icons) = tokio::join!(sgdb(http, key, &pc), sgdb(http, key, &ph), sgdb(http, key, &pl), sgdb(http, key, &pi));
-    json!({"covers": pics(covers, 40), "heroes": pics(heroes, 30), "logos": pics(logos, 24), "icons": pics(icons, 24)})
+    let (covers, heroes, logos, icons, grids) = tokio::join!(sgdb(http, key, &pc), sgdb(http, key, &ph), sgdb(http, key, &pl), sgdb(http, key, &pi), sgdb(http, key, &pg));
+    json!({"covers": pics(covers, 40), "heroes": pics(heroes, 30), "logos": pics(logos, 24), "icons": pics(icons, 24), "grids": pics(grids, 30)})
 }
 
 /// SteamGridDB's games for a name, best first: [{ id, name, year }]. Err when the key isn't taken.
@@ -407,6 +414,34 @@ mod tests {
         assert_eq!(console_of(&[], "Atari 2600 recomp", ""), Some("atari2600"));
         assert_eq!(console_of(&["atari-2600".into()], "", ""), Some("atari2600"));
         assert_eq!(console_of(&[], "Atari VCS homebrew", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_later_playstation_is_not_the_first_one() {
+        assert_eq!(console_of(&[], "A PlayStation 4 recomp", ""), Some("ps4"));
+        assert_eq!(console_of(&[], "A PlayStation 5 recomp", ""), Some("ps5"));
+        assert_eq!(console_of(&[], "A PlayStation Portable recomp", ""), Some("psp"));
+        assert_eq!(console_of(&["playstation-4".into()], "", ""), Some("ps4"));
+        assert_eq!(console_of(&["playstation-portable".into()], "", ""), Some("psp"));
+        assert_eq!(console_of(&[], "Harbor Racer, from its PS4 version", ""), Some("ps4"));
+    }
+
+    #[test]
+    fn the_first_playstation_is_still_itself() {
+        assert_eq!(console_of(&["playstation".into()], "", ""), Some("ps1"));
+        assert_eq!(console_of(&[], "A PlayStation 1 recomp", ""), Some("ps1"));
+    }
+
+    #[test]
+    fn a_readme_about_ps4_and_ps5_controllers_is_no_ps4_or_ps5_recomp() {
+        assert_eq!(console_of(&[], "", "Works with PS4 and PS5 controllers"), None);
+        assert_eq!(console_of(&[], "", "Built from the PlayStation 4 version"), Some("ps4"));
+    }
+
+    #[test]
+    fn a_nintendo_ds_recomp_gets_the_id_its_roms_have() {
+        assert_eq!(console_of(&["nds".into()], "", ""), Some("ds"));
+        assert_eq!(console_of(&[], "A Nintendo DS recomp", ""), Some("ds"));
     }
 
     #[test]

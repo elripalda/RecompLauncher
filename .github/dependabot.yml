@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Only SDL: new releases fix controllers, so players should not wait for someone to notice one.
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: sdl3-sys

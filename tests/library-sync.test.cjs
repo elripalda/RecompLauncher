@@ -83,3 +83,10 @@ test('explicit remote removals still apply to manually saved games', async () =>
   await c.libSync();
   assert.equal(S.settings.ui.saved.manual, undefined);
 });
+
+test('an account list that couldn\'t be read leaves the Library as it was', async () => {
+  const { c, S } = fixture({ saved: { manual: 10 } });
+  c.invoke = async () => { throw new Error('The website didn\'t answer properly. Try again in a moment.'); };
+  await c.libSync();
+  assert.equal(S.settings.ui.saved.manual, 10);
+});

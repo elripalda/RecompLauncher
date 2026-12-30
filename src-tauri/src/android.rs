@@ -5,12 +5,13 @@
 
 use crate::catalog::{self, Release};
 use crate::install::{self, Progress};
-use crate::library::{self, Installed};
+use crate::library::{self, Installed, ANDROID_OWN as OWN};
 use crate::{str_of, App, Error, Res};
+use crate::kept_apk::{self, Kept};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::AppHandle;
 
 type Handle = tauri::plugin::PluginHandle<tauri::Wry>;
@@ -147,41 +148,47 @@ fn package_of(st: &App, id: &str) -> Res<String> {
 /// Said when the player said no (or went back) at Android's "Install this app?".
 const INSTALL_CANCELLED: &str = "The install was cancelled. Press Get again to finish installing: the download is kept.";
 
-/// What's kept of a download whose install was cancelled: which file, from which release.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Kept {
-    asset: String,
-    tag: String,
-    file: std::path::PathBuf,
-    sha256: String,
-    verified: bool,
+/// Said when Android can't read a downloaded app. It gives no reason, and what a release other than
+/// the listed one needs isn't known, so both likely ones are named.
+const UNREAD: &str = "Android can't read this app. It may need a newer version of Android than this phone has, or its file may be damaged.";
+
+fn apk_cache(st: &App) -> std::path::PathBuf {
+    st.dir.join("cache/apk")
 }
 
-fn kept_note(cache: &std::path::Path, id: &str) -> std::path::PathBuf {
-    cache.join(format!("{}.kept.json", library::folder_name(id)))
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-fn keep_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, got: &install::Downloaded) {
-    let k = Kept { asset: asset.into(), tag: tag.into(), file: got.file.clone(), sha256: got.sha256.clone(), verified: got.verified };
-    if let Ok(j) = serde_json::to_vec(&k) {
-        let _ = std::fs::write(kept_note(cache, id), j);
+/// Installs Android finished after the launcher was closed: each game's record takes the release
+/// that was installed. Gives the games it did that for: `let_go` once the Library is saved.
+fn finish_waiting(st: &App) -> Vec<Kept> {
+    let cache = apk_cache(st);
+    let waiting: Vec<Kept> = kept_apk::waiting(&cache).into_iter().filter(|k| !st.jobs.lock().unwrap().contains_key(&k.id)).collect();
+    if waiting.is_empty() {
+        return Vec::new();
     }
+    let pkgs: Vec<&str> = waiting.iter().map(|k| k.pkg.as_str()).collect();
+    let Ok(v) = call::<Value>("installed", json!({ "pkgs": pkgs })) else { return Vec::new() };
+    let on_device = |pkg: &str| {
+        let a = v.get(pkg)?;
+        Some(kept_apk::OnDevice { version_code: a.get("versionCode")?.as_i64()?, updated: a.get("updated")?.as_u64()? })
+    };
+    let busy = |id: &str| st.jobs.lock().unwrap().contains_key(id);
+    let done = kept_apk::settle(&waiting, on_device, busy, &mut st.lib.lock().unwrap().installed);
+    for k in &done {
+        crate::trail::note(format!("Install {} (Android): Android finished it while the launcher was closed", k.id));
+    }
+    done
 }
 
-/// The kept download for this release's file, if it's still whole. The install checks it against
-/// the list again (`apk_mismatch`), as it does a fresh one.
-fn kept_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, size: u64) -> Option<install::Downloaded> {
-    let note = kept_note(cache, id);
-    let k: Kept = serde_json::from_slice(&std::fs::read(&note).ok()?).ok()?;
-    let whole = k.asset == asset && crate::same_tag(&k.tag, tag) && k.file.starts_with(cache) && std::fs::metadata(&k.file).map(|m| size == 0 || m.len() == size).unwrap_or(false);
-    if !whole {
-        let _ = std::fs::remove_file(&note);
-        if k.file.starts_with(cache) {
-            let _ = std::fs::remove_file(&k.file);
-        }
-        return None;
+/// The downloads of installs that are over. One started again since has the download now, and none
+/// starts while it's looked at (the jobs stay held).
+fn let_go(st: &App, done: &[Kept]) {
+    let jobs = st.jobs.lock().unwrap();
+    for k in done.iter().filter(|k| !jobs.contains_key(&k.id)) {
+        kept_apk::release(&apk_cache(st), k);
     }
-    Some(install::Downloaded { file: k.file, sha256: k.sha256, verified: k.verified })
 }
 
 /// Downloads the game's APK, checks it, and has Android install it (or update it). Called from
@@ -195,16 +202,16 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let repo = str_of(&entry, "repo").to_string();
     let listed = str_of(&entry, "tag").to_string();
     let tag = want.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| listed.clone());
-    // One the player went back to stays until they pick another: no update is offered over it.
+    // Another release than the list's, picked in Updates.
     let picked = !crate::same_tag(&tag, &listed);
     let pattern = entry.get("assets").and_then(|a| a.get("android")).and_then(Value::as_str).unwrap_or("").to_string();
     if pattern.is_empty() {
         return Err(Error::Msg("This game has no Android version yet.".into()));
     }
-    // One this phone can't run is never downloaded: Android would turn it down after the whole
-    // game came down (an app for a newer Android can't even be read).
+    // A listed release this phone can't run is never downloaded: Android would turn it down after
+    // the whole game came down (an app for a newer Android can't even be read).
     if let Some((sdk, abis)) = phone() {
-        if let Some(why) = catalog::android_needs(&entry, sdk, &abis) {
+        if let Some(why) = catalog::android_needs_of(&entry, &tag, sdk, &abis) {
             crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
             return Err(Error::Msg(if why.get("android").is_some() { catalog::ANDROID_TOO_OLD } else { catalog::ANDROID_WRONG_CHIP }.into()));
         }
@@ -224,41 +231,65 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     if !ok.get("ok").and_then(Value::as_bool).unwrap_or(false) {
         return Err(Error::Msg("Allow RecompLauncher to install apps in the settings that opened, then press Install again.".into()));
     }
-    let cache = st.dir.join("cache/apk");
+    let cache = apk_cache(st);
     std::fs::create_dir_all(&cache)?;
-    // A download whose install was cancelled at Android's question is kept: Get again goes
-    // straight to that question instead of downloading the game again.
-    let got = match kept_download(&cache, id, &asset.name, &tag, asset.size) {
+    // A download whose install didn't finish (cancelled at Android's question, or the launcher
+    // closed meanwhile) is kept: Get again goes straight to that question instead of downloading
+    // the game again.
+    let got = match kept_apk::find(&cache, id, &asset, &tag) {
         Some(k) => {
-            crate::trail::note(format!("Install {id} (Android): using the download kept from a cancelled install"));
-            k
+            crate::trail::note(format!("Install {id} (Android): using the download kept from an install that didn't finish"));
+            install::Downloaded { file: k.file, sha256: k.sha256, verified: k.verified }
         }
         None => install::download(&st.http, &asset, &cache, id, cancel.clone(), &report).await?,
     };
     let cleanup = |e: Error| {
         let _ = std::fs::remove_file(&got.file);
+        kept_apk::drop(&cache, id);
         e
     };
     // What the file is, against what the list says: the same app, signed by the same developer.
     report(Progress::new(id, "verify", 0, 0));
     let path = got.file.to_string_lossy().to_string();
-    let read: Value = call_async("read", json!({ "path": path })).await.map_err(cleanup)?;
+    let read: Value = call_async("read", json!({ "path": path })).await.map_err(|e| {
+        crate::trail::note(format!("Install {id} (Android): {e}"));
+        cleanup(Error::Msg(UNREAD.into()))
+    })?;
     let (want_pkg, want_sig) = (str_of(&entry, "android_package"), str_of(&entry, "android_sig"));
     if let Some(why) = catalog::apk_mismatch(&read, want_pkg, want_sig) {
         crate::trail::note(format!("Install {id} (Android): {why}"));
         return Err(cleanup(Error::Msg("This download isn't the game the store checked (a different app, or signed by someone else). It wasn't installed.".into())));
     }
     crate::trail::note(format!("Install {id} (Android): asking Android to install {}", asset.name));
+    let version = if picked { tag.trim_start_matches(['v', 'V']).to_string() } else { str_of(&entry, "version").to_string() };
+    let pinned = crate::picked_on_android(&tag, &listed, st.lib.lock().unwrap().installed.get(id));
+    // Kept from before Android is asked: its installer is in front then, and Android can close the
+    // launcher to free memory. The download would be lost, and whether the game was installed with it.
+    kept_apk::keep(&cache, &Kept {
+        id: id.into(),
+        asset: asset.name.clone(),
+        tag: tag.clone(),
+        file: got.file.clone(),
+        sha256: got.sha256.clone(),
+        verified: got.verified,
+        size: asset.size,
+        version,
+        picked: pinned,
+        pkg: str_of(&read, "pkg").into(),
+        version_code: read.get("versionCode").and_then(Value::as_i64).unwrap_or(0),
+        asked: now_ms(),
+    });
     // Android's question, then Android writing the app: it can take a while for a big game.
-    report(Progress::new(id, "installing", 0, 0));
-    let r: Res<Value> = call_async("install", json!({ "path": path })).await;
+    let r = ask_to_install(id, &path, &cancel, &report).await;
     if let Err(Error::Cancelled) = r {
-        keep_download(&cache, id, &asset.name, &tag, &got);
+        kept_apk::called_off(&cache, id);
         crate::trail::note(format!("Install {id} (Android): cancelled at Android's question, the download is kept"));
         return Err(Error::Msg(INSTALL_CANCELLED.into()));
     }
     let _ = std::fs::remove_file(&got.file);
-    let _ = std::fs::remove_file(kept_note(&cache, id));
+    if r.is_err() {
+        kept_apk::drop(&cache, id);
+    }
     r?;
     // In the Library like any game: its folder holds nothing (Android keeps the app), so it's made
     // empty in the launcher's own library folder.
@@ -267,13 +298,15 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let folder = lib_dir.join(library::folder_name(id));
     let _ = std::fs::create_dir_all(&folder);
     let now = library::now();
+    // One the player picked stays until they pick another: no update is offered over it.
+    let pinned = crate::picked_on_android(&tag, &listed, prev.as_ref());
     let rec = Installed {
         id: id.into(),
         name: str_of(&entry, "name").into(),
         repo,
         version: if picked { tag.trim_start_matches(['v', 'V']).to_string() } else { str_of(&entry, "version").into() },
         tag,
-        pinned: picked,
+        pinned,
         path: folder,
         asset: asset.name.clone(),
         size: asset.size,
@@ -281,23 +314,37 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         verified: got.verified,
         installed_at: prev.as_ref().map(|p| p.installed_at).unwrap_or(now),
         updated_at: now,
-        played_secs: prev.as_ref().map(|p| p.played_secs).unwrap_or(0),
-        last_played: prev.as_ref().map(|p| p.last_played).unwrap_or(0),
-        sessions: prev.as_ref().map(|p| p.sessions.clone()).unwrap_or_default(),
         setup_checked: true,
-        ..Default::default()
+        ..prev.as_ref().map(Installed::choices).unwrap_or_default()
     };
     {
         let mut l = st.lib.lock().unwrap();
         l.put(id, rec);
         l.settings.asked_location = true;
     }
-    let _ = st.try_save();
+    // The note goes once the Library has the release: until then the next sync can still read it.
+    if st.try_save().is_ok() {
+        kept_apk::drop(&cache, id);
+    }
     st.jobs.lock().unwrap().remove(id);
     let mut p = Progress::new(id, "done", 1, 1);
     p.msg = Some("Installed by Android".into());
     report(p);
     Ok(())
+}
+
+/// Android's "Install this app?", one game at a time (`ask_turn`).
+async fn ask_to_install(id: &str, path: &str, cancel: &AtomicBool, report: &(dyn Fn(Progress) + Send + Sync)) -> Res<Value> {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let waiting = || report(Progress { step: Some("turn"), ..Progress::new(id, "installing", 0, 0) });
+    let ask = || {
+        report(Progress::new(id, "installing", 0, 0));
+        call_async("install", json!({ "path": path }))
+    };
+    let call_off = || async {
+        let _ = call_async::<Value>("cancelInstall", json!({})).await;
+    };
+    crate::ask_turn::ask(&TURN, cancel, waiting, ask, call_off).await
 }
 
 /// Opens the installed game. A game with save places in shared storage gets a session, finished
@@ -413,18 +460,39 @@ pub async fn copies(st: &App, look: bool) -> Res<Value> {
     Ok(json!({ "access": true, "looked": true, "files": files }))
 }
 
+/// Check My Copy: the copy found for this game against the versions its developer lists
+/// (`phone_copies::check`). `path`: the file the page shows, so the answer is never about another
+/// one. Only a file the last look found for that game is read.
+pub async fn check_copy(st: &App, id: &str, path: &str) -> Res<Value> {
+    let last: Value = std::fs::read(st.dir.join("cache/phone-copies.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let has = |c: &&Value| str_of(c, "path") == path && c.get("games").and_then(Value::as_array).is_some_and(|g| g.iter().any(|x| x.as_str() == Some(id)));
+    let gone = || Error::Msg("Your copy of the game isn't there anymore".into());
+    let path = last.get("files").and_then(Value::as_array).into_iter().flatten().find(has).map(|c| str_of(c, "path").to_string()).ok_or_else(gone)?;
+    let cat = list_on_disk(st);
+    let app = catalog::app(&cat, id).cloned().unwrap_or_default();
+    let read = tokio::task::spawn_blocking(move || crate::phone_copies::check(&app, std::path::Path::new(&path))).await.map_err(|e| Error::Msg(e.to_string()))?;
+    let found = read.map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { gone() } else { Error::Io(e) })?;
+    Ok(json!(found))
+}
+
 /// Opens Android's All files access page for the launcher.
 pub fn ask_files_access() -> Res<Value> {
     call("askFilesAccess", json!({}))
 }
 
-/// Android's own Uninstall question. The game leaves the Library now; if the player said no, the
-/// next look at what's installed (`sync`) puts it back.
+/// Said when a game is still there after Android's Uninstall question: the player said no.
+const STILL_INSTALLED: &str = "It's still installed, so nothing changed.";
+
+/// Android's own Uninstall question. The game leaves the Library once it's gone: taken out before
+/// the answer, a no gave it back without the player's choices for it.
 pub fn uninstall(st: &App, id: &str) -> Res<Value> {
     // An app the player added themselves only leaves the Library: it was on the phone before.
     if !id.starts_with(OWN) {
         let pkg = package_of(st, id)?;
-        call::<Value>("uninstall", json!({ "pkg": pkg }))?;
+        call::<Value>("uninstall", json!({ "pkg": pkg })).map_err(|e| match e {
+            Error::Cancelled => Error::Msg(STILL_INSTALLED.into()),
+            e => e,
+        })?;
     }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
         remove_folder(&g.path);
@@ -433,14 +501,22 @@ pub fn uninstall(st: &App, id: &str) -> Res<Value> {
     Ok(json!({ "left": 0, "android": true }))
 }
 
+static SYNC_TURN: Mutex<()> = Mutex::new(());
+
 /// The Library as Android has it: a game installed from its list (by this launcher or not) is in
 /// it, one uninstalled outside the launcher isn't. True when the Library changed.
 pub fn sync(st: &App) -> bool {
+    // One check at a time (the page can ask for two at once). A check only takes out games that were
+    // in the Library when it started, so it has to see what the check before it put there: that one
+    // may have put a game back that Android was still uninstalling.
+    let _turn = SYNC_TURN.lock().unwrap_or_else(|e| e.into_inner());
     let cat = list_on_disk(st);
     let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
     let by_pkg: HashMap<String, &Value> = apps.iter().filter_map(|e| Some((str_of(e, "android_package").to_string(), *e)).filter(|(p, _)| !p.is_empty())).collect();
+    // Looked up before Android is asked: only one of these can be gone when Android doesn't name it.
+    let asked = st.lib.lock().unwrap().android_games(by_pkg.iter().map(|(pkg, e)| (pkg.as_str(), str_of(e, "id"))));
     // Apps the player added themselves (Bring Your Own Recomps) leave the Library when they're gone too.
-    let own: Vec<String> = st.lib.lock().unwrap().installed.keys().filter_map(|k| k.strip_prefix(OWN).map(str::to_string)).collect();
+    let own: Vec<String> = asked.iter().filter(|g| g.id.starts_with(OWN)).map(|g| g.pkg.clone()).collect();
     let mut pkgs: Vec<String> = by_pkg.keys().cloned().collect();
     pkgs.extend(own.iter().cloned());
     if pkgs.is_empty() {
@@ -453,15 +529,19 @@ pub fn sync(st: &App) -> bool {
         return false;
     };
     find_doors(&by_pkg, &own, &on_device);
-    let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
     let mut l = st.lib.lock().unwrap();
+    let gone = l.forget_uninstalled(&asked, &on_device, |id| st.jobs.lock().unwrap().contains_key(id));
+    for g in &gone {
+        remove_folder(&g.path);
+    }
+    let mut changed = !gone.is_empty();
     for (pkg, e) in &by_pkg {
         let id = str_of(e, "id");
         let here = on_device.contains_key(pkg);
         let listed = l.installed.contains_key(id);
         if here && !listed {
-            // Installed outside the launcher (or an uninstall the player said no to).
+            // Installed outside the launcher.
             let folder = lib_dir.join(library::folder_name(id));
             let _ = std::fs::create_dir_all(&folder);
             let current = on_device.get(pkg).copied().unwrap_or(0) >= e.get("android_version_code").and_then(Value::as_i64).unwrap_or(i64::MAX);
@@ -479,24 +559,14 @@ pub fn sync(st: &App) -> bool {
                 ..Default::default()
             });
             changed = true;
-        } else if !here && listed && !st.jobs.lock().unwrap().contains_key(id) {
-            if let Some(g) = l.forget(id) {
-                remove_folder(&g.path);
-            }
-            changed = true;
-        }
-    }
-    for pkg in &own {
-        if !on_device.contains_key(pkg) {
-            if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
-                remove_folder(&g.path);
-            }
-            changed = true;
         }
     }
     drop(l);
-    if changed {
-        st.save();
+    let done = finish_waiting(st);
+    changed |= !done.is_empty();
+    // A download is only let go of once the Library has its release: the next look tries again.
+    if changed && st.try_save().is_ok() {
+        let_go(st, &done);
     }
     changed
 }
@@ -528,10 +598,6 @@ fn remove_folder(path: &std::path::Path) {
 pub fn door_call(cmd: &str, pkg: &str, dir: &std::path::Path) -> Res<()> {
     call::<Value>(cmd, json!({ "pkg": pkg, "dir": dir.to_string_lossy() })).map(|_| ())
 }
-
-/// The start of the id an app the player added from the phone's own apps has in the Library
-/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
-pub const OWN: &str = "android:";
 
 /// Bring Your Own Recomps: every app with an icon on the phone's home screen, as
 /// `[{pkg, name, icon}]` (the icon a small PNG in base64).

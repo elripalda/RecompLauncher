@@ -29,7 +29,7 @@ function ctx(os) {
     byDl: (x, y) => (y.downloads || 0) - (x.downloads || 0),
     forOS: (a) => a.os.includes(os),
     recompName: (v) => v.name, packLine: () => '', packTag: () => '', devOf: () => null,
-    recompPlaytime: () => null, OS_SHORT: () => [], OS_NAME: {}, osIcon: () => '', verIcon: () => '',
+    recompPlaytime: () => null, updatedSay: () => '', OS_SHORT: () => [], OS_NAME: {}, osIcon: () => '', verIcon: () => '',
     pic: () => '', runScore: () => '', TICK: () => '', playedFor: () => '', fmtN: String,
     sheet: (title, items) => sheets.push(items),
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
@@ -56,7 +56,7 @@ test('Big Picture: a fallback Recommended version shows no reason', () => {
 });
 
 test('Big Picture: the store\'s own pick shows its reason', () => {
-  assert.equal(bpRecommendedLine(ctx('windows')), `Recommended: ${WHY} · 900 downloads`);
+  assert.equal(bpRecommendedLine(ctx('windows')), `Recommended · 900 downloads · ${WHY}`);
 });
 
 test('desktop: a fallback Recommended version is marked, with no reason', () => {

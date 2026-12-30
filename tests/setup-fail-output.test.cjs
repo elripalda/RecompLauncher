@@ -48,7 +48,6 @@ const opts = { p: 'err', row: 'row', tail: 'tail', button };
 test('the launcher line of a failed setup step is read with its code', () => {
   const f = helpers().setupFail(DEBIAN);
   assert.equal(f.head, 'Its setup step stopped with code 1.');
-  assert.equal(f.step, true);
 });
 
 test('the lines the step printed are kept apart from the launcher line', () => {
@@ -87,9 +86,10 @@ test('a build from what was kept keeps its sentence after the code', () => {
   assert.equal(f.head, 'Its setup step stopped with code 3. You can also choose your copy of the game to build it from that.');
 });
 
-test('a failed setup step is not blamed on the copy', () => {
-  assert.equal(helpers().setupFailTitle(DEBIAN), 'Setup Didn\'t Finish');
-  assert.equal(helpers().setupFailTitle('That file is not a disc image.'), 'That copy didn\'t work');
+test('the copy is blamed only when the core says it is the reason', () => {
+  assert.equal(helpers().setupFailTitle(DEBIAN, false), 'Setup Didn\'t Finish');
+  assert.equal(helpers().setupFailTitle('Couldn\'t write its settings.', false), 'Setup Didn\'t Finish');
+  assert.equal(helpers().setupFailTitle('That file is not a disc image.', true), 'That copy didn\'t work');
 });
 
 // The codes setup_spawn_error in lib.rs sends, and the sentence the first one stands for.
@@ -133,11 +133,6 @@ test('a copy that did not work still offers another copy', () => {
   assert.equal(helpers().setupFailRetry('That file is not a disc image.'), true);
 });
 
-test('both screens leave out Try Another Copy when Windows blocked the setup program', () => {
-  assert.match(app, /setupFailRetry\(SU\.err\) \? again : close/);
-  assert.match(tv, /const retry = setupFailRetry\(TS\.err\);/);
-});
-
 test('the toast for a build in the background has the reason and the last line', () => {
   assert.equal(helpers().setupFailShort('Its setup step stopped with code 1.\nfirst\nlast'), 'Its setup step stopped with code 1. last');
 });
@@ -171,8 +166,8 @@ test('Open Full Log asks the core to open the game\'s setup log', async () => {
 test('desktop and Big Picture draw the error with the same helpers', () => {
   assert.match(app, /setupFailHtml\(SU\.err, SU_FAIL\)/);
   assert.match(tv, /setupFailHtml\(TS\.err, \{ p: 'err', row: 'tv-logb', tail: 'tv-tail', button \}\)/);
-  assert.match(app, /setupFailTitle\(SU\.err\)/);
-  assert.match(tv, /setupFailTitle\(TS\.err\)/);
+  assert.match(app, /setupFailTitle\(SU\.err, SU\.badCopy\)/);
+  assert.match(tv, /setupFailTitle\(TS\.err, TS\.badCopy\)/);
 });
 
 test('the desktop buttons go through Easy Setup\'s own actions', () => {
@@ -181,7 +176,7 @@ test('the desktop buttons go through Easy Setup\'s own actions', () => {
   for (const act of ['fail-copy', 'fail-open']) assert.ok(app.includes(`case '${act}':`), act);
 });
 
-test('a failed setup starts on Try Another Copy, not on Copy', () => {
+test('a failed setup starts on its main button, not on Copy', () => {
   assert.match(app, /const retry = SU\.stage === 'error' \? \$\('\.su-r \.btn\.main', box\) : null;/);
   assert.match(tv, /const retry = TS\.stage === 'error' \? \$\('\[data-key="ts:0"\]', el\) : null;/);
 });

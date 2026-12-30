@@ -1,5 +1,24 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "title": "RecompLauncher",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 560,
+        "minHeight": 400,
+        "decorations": true,
+        "center": true,
+        "backgroundColor": "#0B1220",
+        "label": "main",
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 20, "y": 42 }
+      }
+    ]
+  },
   "bundle": {
     "targets": ["app", "dmg"],
     "macOS": {

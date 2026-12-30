@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { assertOpensQuickly } = require('./crash-speed.cjs');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
@@ -45,6 +46,27 @@ for (const line of [
     assert.ok(html.includes(SET_UP));
   });
 }
+
+// #681, #870, #1031: the game itself, started with nothing, said how it wants to be started.
+test('a game that printed how it\'s used is one not set up, and Easy Setup is offered', async () => {
+  const html = await crashWindow(2, 0, ['error: \'harbor\' requires a subcommand but one was not provided', 'Usage: harbor [OPTIONS] <COMMAND>']);
+  assert.ok(html.includes(NOT_SET_UP));
+  assert.ok(html.includes(SET_UP));
+});
+
+// #1855: its build step needs a program this PC doesn't have, and its usage line comes after.
+test('a command PowerShell couldn\'t find says so, also with a usage line after it', async () => {
+  const html = await crashWindow(2, 40, ['& : The term \'ninja.exe\' is not recognized as the name of a cmdlet, function, script file, or operable', 'usage: harbor [--disc PATH]']);
+  assert.ok(html.includes('It runs a command that isn\'t installed on this PC.'));
+  assert.ok(!html.includes(SET_UP));
+  assert.ok(!html.includes('data-x="opts"'));
+});
+
+// #633: its own script is missing.
+test('a script PowerShell couldn\'t find isn\'t a command to install', async () => {
+  const html = await crashWindow(1, 40, ['. : The term \'C:\\Games\\harbor\\update.ps1\' is not recognized as the name of a cmdlet, function']);
+  assert.ok(!html.includes('It runs a command that isn\'t installed on this PC.'));
+});
 
 test('a file of the copy it couldn\'t open offers Easy Setup when it sets the game up', async () => {
   const html = await crashWindow(1, 0, ['cannot open the disc image disc/game.iso (use --iso <file>)']);
@@ -155,10 +177,6 @@ test('a game of a pack with no files of its own opens the pack\'s setup', async 
   assert.deepEqual(pack.setUp, ['g']);
 });
 
-// The window reads the log before it opens, so a long line may not hold it up.
-// Measured as processor time, in microseconds: a busy machine stretches the clock.
 test('long lines of "game/" don\'t hold up the window', async () => {
-  const start = process.cpuUsage();
-  await crashWindow(1, 1, Array(10).fill('game/'.repeat(12000)));
-  assert.ok(process.cpuUsage(start).user < 1.5e6);
+  await assertOpensQuickly(() => crashWindow(1, 1, Array(10).fill('game/'.repeat(12000))));
 });

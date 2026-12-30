@@ -276,7 +276,7 @@ function bigPicture() {
   const nothing = () => {};
   let timers = [];
   const c = vm.createContext({
-    TV: { on: true, view: 'home', back: [], sheet: null }, GAMEVIEWS: [], window: {}, console, drawn: [],
+    TV: { on: true, view: 'home', back: [], sheet: null }, TS: { id: null }, GAMEVIEWS: [], window: {}, console, drawn: [],
     root: { classList: { add: nothing, remove: nothing }, style: {}, innerHTML: '' },
     document: { body: { classList: { remove: nothing } } },
     W: { setFullscreen: async () => {} }, invoke: async () => {}, wait: async () => {}, still: () => true, android: () => false,
@@ -286,7 +286,7 @@ function bigPicture() {
     tick: () => { const due = timers; timers = []; for (const f of due) f(); },
   });
   const tvAsk = tv.match(/^ {2}window\.tvAsk = [^]*?^ {2}\}\);/m)[0];
-  vm.runInContext([tvAsk, line('tvShutSheet'), ...['sheetGone', 'closeSheet', 'go', 'leave'].map(inTv)].join('\n'), c);
+  vm.runInContext([tvAsk, line('tvShutSheet'), ...['sheetGone', 'closeSheet', 'tsLeft', 'go', 'leave'].map(inTv)].join('\n'), c);
   c.asks = (title) => c.window.tvAsk(title, [{ label: 'Cancel' }], '<h3></h3>');
   return c;
 }
@@ -330,4 +330,15 @@ test('the question before closing goes ahead of one that waits, which comes afte
   c.window.tvShutSheet();
   c.tick();
   assert.deepEqual([...c.drawn], ['One', 'Close RecompLauncher?', 'Two']);
+});
+
+// The Mac's own Quit ends the app with no word to the launcher, so the menu bar has one that asks.
+test('Quit in the Mac menu bar asks like the other ways to close', () => {
+  const rs = (f) => fs.readFileSync(path.join(__dirname, '../src-tauri/src', f), 'utf8');
+  const menu = rs('closing.rs').match(/pub fn mac_menu\([^]*?\n}/)[0];
+  assert.match(menu, /own\.remove_at\(last\)/);
+  assert.match(menu, /MenuItem::with_id\(app, MAC_QUIT, "Quit RecompLauncher", true, Some\("Cmd\+Q"\)\)/);
+  assert.match(rs('lib.rs'), /builder\.menu\(closing::mac_menu\)[^]{0,120}closing::MAC_QUIT \{\s*closing::asked\(app, closing::Way::Quit\)/);
+  // The tray's handler hears this menu too, and closes on "quit": one press, one question.
+  assert.doesNotMatch(rs('closing.rs'), /MAC_QUIT: &str = "quit"/);
 });

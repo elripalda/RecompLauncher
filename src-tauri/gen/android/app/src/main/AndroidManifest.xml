@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Installing, updating and uninstalling the games it downloads (ApkPlugin.kt). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -61,6 +62,19 @@
           <meta-data
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- No emoji font from Google Play services: AppCompat asks for one at each start, and
+             Android closes the app too when Play services restarts while it's asking. The launcher's
+             text is in its web page, which has the phone's own emoji. -->
+        <provider
+          android:name="androidx.startup.InitializationProvider"
+          android:authorities="${applicationId}.androidx-startup"
+          android:exported="false"
+          tools:node="merge">
+          <meta-data
+            android:name="androidx.emoji2.text.EmojiCompatInitializer"
+            tools:node="remove" />
         </provider>
     </application>
 </manifest>

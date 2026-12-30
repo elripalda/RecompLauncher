@@ -369,10 +369,6 @@ function unknownCard(id) {
   return `<div class="card svs sb-bad" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon('alert', 30)}</span><div class="k"><b>${esc(t(SAVES_UNKNOWN))}</b><span>${esc(t(SAVES_UNKNOWN_HELP))}</span></div><span class="acts"><button type="button" class="btn sm main" data-act="saves-place" data-id="${esc(id)}">${esc(t(SAVES_PICK))}</button></span></div></div>`;
 }
 
-// A folder its developer set that's too big to look through: the player can't change it, so
-// the way out is telling the developer.
-const FOLDER_SET_TOO_BIG = N_('Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.');
-
 const cardLabel = (b) => `${esc(b.label)}${b.note ? ` <small>· ${esc(b.note)}</small>` : ''}`;
 
 // The Saves tab's status heading alone, for the percentage of a save going up.
@@ -394,7 +390,7 @@ function saveStatusCard(id, s) {
   const next = incomingSave(S.saveNext[sid], st, phase, running);
   const picked = s.spots.some((p) => p.from === 'player');
   const rows = b.rows.map(([k, v]) => `${k}: ${v}`).join(' · ');
-  const text = statusCardText(st, b, picked);
+  const text = statusCardText(st, b);
   const offline = st.problem && st.problem.kind === 'offline' && s.status;
   const help = offline ? `<p class="set-note">${esc(t('Still no answer. Check whether the website is having trouble:'))} <button type="button" class="linkish" data-act="url" data-url="${esc(s.status)}">${esc(s.status.replace(/^https:\/\//, ''))}</button></p>` : '';
   const space = s.signedIn && s.cloudOn === true ? cloudSpace() : '';
@@ -426,12 +422,10 @@ function incomingBadge(c) {
 }
 
 // The status's line on the tab: the badge's, except where the badge points somewhere else.
-function statusCardText(st, b, picked) {
+function statusCardText(st, b) {
   // On the tab the way to pick is the button beside it, not "Play, or Sync Now".
   if (st.state === 'conflict') return t('This PC and the cloud both changed since they last synced. Pick the one to keep; the other stays as a copy on this PC.');
   if (st.state === 'off') return t('The launcher still keeps a copy after every session. Turn cloud saves on to have it on any PC.');
-  const kind = st.state === 'problem' && st.problem && st.problem.kind;
-  if (kind === 'too-big-folder' && !picked) return t(FOLDER_SET_TOO_BIG);
   return b.text;
 }
 
@@ -557,6 +551,11 @@ function historyToggle(id, rows, more) {
   return null;
 }
 
+// The cloud copies Delete Older Cloud Saves removes: all but the newest (the list comes newest first).
+function cloudOlder(s) {
+  return (Array.isArray(s.cloud) ? s.cloud.slice() : []).sort((p, q) => (q.made || 0) - (p.made || 0)).slice(1).filter((c) => c && c.v);
+}
+
 function historyCard(id, s, g, unknown) {
   const rows = saveHistory(s);
   const shown = historyShown(id, rows);
@@ -567,7 +566,12 @@ function historyCard(id, s, g, unknown) {
   // cloud saves on, Sync Now copies the save before it goes up, so Back Up Now is only for a game
   // whose saves stay on this PC.
   const syncs = s.signedIn && s.cloudOn === true;
-  const acts = unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now;
+  // More than one copy in the cloud: all but the newest can go at once (it stays, as with one at a time).
+  // Counted from the cloud list itself (history rows merge copies with the same contents), the newest left out
+  // as saves_cloud_delete_older does.
+  const older = cloudOlder(s);
+  const tidy = s.signedIn && older.length > 1 ? `<button type="button" class="btn sm" data-act="saves-cloud-delete-older" data-id="${esc(id)}" data-size="${older.reduce((n, r) => n + (Number(r.size) || 0), 0)}">${esc(t('Delete Older Cloud Saves'))}</button>` : '';
+  const acts = tidy + (unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now);
   const emptyText = unknown ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
   const list = rows.length ? shown.map((r) => historyRow(id, r, s)).join('') : `<p class="set-empty">${esc(emptyText)}</p>`;
   const offline = s.cloudOn === true && s.offline ? `<p class="set-note">${esc(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'))}</p>` : '';
@@ -688,6 +692,8 @@ const PROBLEM_BADGE = {
   'too-big-copy': { label: N_('Too big for the cloud'), head: N_('This save is too big for the cloud') },
   'too-big-folder': { label: N_('Sync paused'), head: N_('Cloud saves are paused for this game') },
   paused: { label: N_('Cloud saves paused'), head: N_('Cloud saves are paused for now') },
+  // The copy on this PC wasn't made: there was nothing to send.
+  copy: { label: N_('Saves not backed up'), head: N_('Saves not backed up') },
   error: { label: N_('Can\'t upload'), head: N_('The last upload didn\'t go through') },
 };
 
@@ -879,6 +885,14 @@ function savesWait() {
     <div class="card"><div class="set-row"><div class="k"><b>${esc(t('Backup Folder'))}</b>${bar}${bar}${bar}</div></div></div>
     <section class="shelf"><div class="shelf-h">${bar}</div><div class="slots">${row.repeat(6)}</div></section></div>`;
 }
+// Where a game in Saves stands, from the state the core worked out, on the desktop and in Big
+// Picture: what's wrong or waiting in the words of its own page.
+function savePlace(x) {
+  if (x.state === 'up-to-date') return { tone: 'on', label: t('In the cloud') };
+  if (['signed-out', 'off', 'none'].includes(x.state)) return { tone: '', label: t('This PC') };
+  const b = saveBadgeInfo(x);
+  return { tone: { bad: 'ended', warn: 'wait' }[b.tone] || '', label: b.label };
+}
 function pageSaves() {
   const o = S.savesAll;
   if (!o) { loadSavesAll(); return savesWait(); }
@@ -903,11 +917,11 @@ function pageSaves() {
   const cover = (a) => (a.cover ? pic(sharpOf(a.cover, 52)) : '');
   const slot = (x, i) => {
     const a = x.a || { id: x.id, name: x.g.name }, n = x.newest;
-    const cloud = x.cloudOn === true ? (x.pending ? `<span class="tag wait">${esc(t('Going up'))}</span>` : `<span class="tag on">${esc(t('In the cloud'))}</span>`) : `<span class="tag">${esc(t('This PC'))}</span>`;
+    const place = savePlace(x);
     return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span>
         <span class="slot-txt"><b>${esc(a.name)}</b><span title="${esc(whenText(n.when))}">${esc(tf('Last saved {when}', { when: ago(n.when) }))}${n.device ? ' · ' + esc(n.device) : ''}</span></span>
-        <span class="slot-meta">${cloud}<span class="slot-n">${esc(tn(x.copies, '1 copy', '{n} copies'))}<small>${esc(fmtB(x.size))}</small></span></span></button>
-      <button type="button" class="icon-btn" data-act="saves-now" data-id="${esc(x.id)}" title="${esc(t('Back up now'))}" aria-label="${esc(t('Back up now'))} · ${esc(a.name)}"${S.running.has(x.id) || x.known === false ? ' disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/></svg></button></div>`;
+        <span class="slot-meta"><span class="tag ${place.tone}">${esc(place.label)}</span><span class="slot-n">${esc(tn(x.copies, '1 copy', '{n} copies'))}<small>${esc(fmtB(x.size))}</small></span></span></button>
+      <button type="button" class="icon-btn" data-act="saves-now" data-id="${esc(x.id)}" title="${esc(t('Back up now'))}" aria-label="${esc(t('Back up now'))} · ${esc(a.name)}"${S.running.has(parentId(x.id)) || x.known === false ? ' disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/></svg></button></div>`;
   };
   const empty = !games.length
     ? `<div class="empty">${CARD_ICON.replace('width="20" height="20"', 'width="44" height="44"')}<h2>${esc(t('No games yet'))}</h2><p>${esc(t('Install a game and play it once. Its saves are copied here after every session.'))}</p></div>`
@@ -1057,9 +1071,35 @@ function switchFolderText(g, words) {
   if (ownFolder(g)) return tf('{old}\'s folder is deleted once a copy of its saves is kept.', words);
   return tf('{old}\'s folder stays where it is: {path}', Object.assign({ path: g.path }, words));
 }
+// Why the saves can't come along, by what the core says (saves_switch_fit).
+const SWITCH_CANT = {
+  old: N_('Switch Completely isn\'t possible yet: the launcher doesn\'t know where {old} saves, so your saves couldn\'t come along. To switch, open {old}\'s Saves tab, press Pick a Folder, then install {name} again.'),
+  new: N_('Switch Completely isn\'t possible: the launcher doesn\'t know where {name} saves, so your saves couldn\'t come along.'),
+  cant: N_('Switch Completely isn\'t possible: the launcher can\'t copy your saves from {old} to {name}.'),
+};
+// 'ok', or a reason of SWITCH_CANT. Not known (the core couldn't say): offered, as the first start
+// checks again and keeps the old version when its saves can't come along.
+async function switchFit(id, from, tag) {
+  try {
+    const fit = await invoke('saves_switch_fit', { id, from, tag: tag || null });
+    return SWITCH_CANT[fit] ? fit : 'ok';
+  } catch (e) { return 'ok'; }
+}
+// The saves can't come along, so switching isn't offered: only playing both. false: nothing installs.
+async function askKeepBoth(id, why, words) {
+  const title = tf('Install {name} next to {old}?', words);
+  const lines = [tf(why, words), t('Keep Both: play either one.')];
+  const head = `<h3>${esc(title)}</h3>${lines.map((l) => `<p class="tv-sreq-p">${esc(l)}</p>`).join('')}`;
+  const v = await ask(title, lines.map((l) => `<p>${esc(l)}</p>`).join(''),
+    [{ label: t('Keep both'), sub: tf('{name} installs next to {old}', words), v: 'both', focus: true, main: true },
+      { label: t('Cancel'), v: null, last: true }], false, head);
+  if (v == null) return false;
+  await setSwitch(id, null);
+  return true;
+}
 // false: the player closed the question, so nothing installs. prefer: the version to switch from
-// (the one A Better Version Is Out was on); otherwise the one played last.
-async function askSwitch(id, prefer) {
+// (the one A Better Version Is Out was on); otherwise the one played last. tag: a chosen release.
+async function askSwitch(id, prefer, tag) {
   const a = byId(id);
   const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
   const others = a ? otherInstalled(a).sort(lastPlayed) : [];
@@ -1068,6 +1108,10 @@ async function askSwitch(id, prefer) {
   // Two versions of one game: with Show Game Names on, their shown names would read the same.
   const words = { old: recompName(old), name: recompName(a) };
   const noSaves = (verGroup(a) || {}).saves === 'no';
+  if (!noSaves) {
+    const fit = await switchFit(id, old.id, tag);
+    if (fit !== 'ok') return askKeepBoth(id, SWITCH_CANT[fit], words);
+  }
   const how = noSaves ? tf('Switch Completely: the first time you start {name}, the launcher\'s shortcuts for {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}.', words)
     : tf('Switch Completely: the first time you start {name}, your saves from {old} come along, unless {name} already has saves of its own, which are kept. The launcher\'s shortcuts for {old} move to {name}, and {old} is uninstalled.', words);
   const folder = switchFolderText(S.library[old.id], words);
@@ -1396,6 +1440,14 @@ window.accountAct = async (act, el) => {
         [{ label: t('Cancel'), v: null, focus: true }, { label: t('Delete'), v: 'yes', main: true }]);
       if (v !== 'yes') return;
       try { await invoke('saves_cloud_delete', { id, v: el.dataset.v }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
+      return loadSaves(id);
+    }
+    case 'saves-cloud-delete-older': {
+      const size = Number(el.dataset.size) || 0;
+      const v = await ask(t('Delete older cloud saves?'), `<p>${esc(tf('The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.', { size: fmtB(size) }))}</p>`,
+        [{ label: t('Cancel'), v: null, focus: true }, { label: t('Delete'), v: 'yes', main: true }]);
+      if (v !== 'yes') return;
+      try { await invoke('saves_cloud_delete_older', { id }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
       return loadSaves(id);
     }
     case 'saves-open': return invoke('saves_open', { id }).catch(fail);

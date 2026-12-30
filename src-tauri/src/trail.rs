@@ -9,8 +9,14 @@ static FILE: OnceLock<PathBuf> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
 const MAX: u64 = 300_000;
 
-pub fn start(data: &std::path::Path) {
+/// Where the lines go. The launcher says so before it makes its window: when that fails, `start`
+/// never runs, and the log the player is asked for said nothing about it (#484, #1220).
+pub fn keep_in(data: &std::path::Path) {
     let _ = FILE.set(data.join("launcher-trail.log"));
+}
+
+pub fn start(data: &std::path::Path) {
+    keep_in(data);
     note(format!("RecompLauncher {} started on {}", env!("CARGO_PKG_VERSION"), crate::assets::os_now()));
 }
 
@@ -34,6 +40,10 @@ pub fn note_if_free(text: impl AsRef<str>) {
 }
 
 fn write(f: &std::path::Path, text: &str) {
+    // A first start that stops early gets here before its data folder is made (#1220).
+    if let Some(folder) = f.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
     if std::fs::metadata(f).map(|m| m.len() > MAX).unwrap_or(false) {
         if let Ok(b) = std::fs::read(f) {
             let keep = &b[b.len() / 2..];
@@ -134,6 +144,16 @@ mod tests {
         let time = &got.as_bytes()[11..19];
         assert!(time.iter().enumerate().all(|(i, c)| if i == 2 || i == 5 { *c == b':' } else { c.is_ascii_digit() }), "{got}");
         assert_eq!(&got[19..], " UTC  Play sm64: sm64.exe\n");
+    }
+
+    #[test]
+    fn a_line_from_before_the_data_folder_was_made_is_kept() {
+        let dir = std::env::temp_dir().join(format!("trail-no-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        write(&dir.join("data").join("launcher-trail.log"), "The launcher stopped: no window");
+        let got = std::fs::read_to_string(dir.join("data").join("launcher-trail.log")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(got.ends_with("  The launcher stopped: no window\n"), "{got}");
     }
 
     #[test]

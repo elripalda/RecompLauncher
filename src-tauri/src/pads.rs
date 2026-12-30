@@ -5,6 +5,8 @@
 //! View + RB (Create + R1) takes a screenshot, holding View (Create) opens the quick menu. Otherwise buttons go to the launcher's window as `pad` events
 //! (while a game runs, only once the player has come back to that window: see `CAME_BACK`):
 //! {"b": a | b | x | y | lb | rb | lt | rt | ls | rs | view | menu | guide | up | down | left | right, "kind": xbox | ps | nintendo | steam}.
+//! The on-screen keyboard also hears a held X, LB or RB again and again (`pad-held`) and LT being let go
+//! (`pad-up`); nothing else listens for those two.
 //!
 //! SDL runs on one thread of its own, which starts it and makes every SDL call: SDL takes the
 //! thread that starts its events for its main thread.
@@ -215,6 +217,45 @@ impl MenuHold {
     }
 }
 
+/// What the launcher's window hears each time a held button repeats, or None for one that doesn't. A
+/// direction repeats as more presses, everywhere. X, LB and RB repeat under a name of their own, which
+/// only the on-screen keyboard takes (delete, and moving in the text): anywhere else a held X would open
+/// and close a game's options.
+fn repeats_as(name: &str) -> Option<&'static str> {
+    match name {
+        "up" | "down" | "left" | "right" => Some("pad"),
+        "x" | "lb" | "rb" => Some("pad-held"),
+        _ => None,
+    }
+}
+
+/// Whether the window hears that this button was let go: LT, the on-screen keyboard's Shift, which
+/// writes capitals for as long as it's down.
+fn tells_let_go(name: &str) -> bool {
+    name == "lt"
+}
+
+/// A button held down, which repeats like a key on a keyboard: after 0.4 s, then every 0.12 s.
+struct Held {
+    name: &'static str,
+    kind: &'static str,
+    event: &'static str,
+    since: std::time::Instant,
+    last: std::time::Instant,
+}
+
+impl Held {
+    fn new(name: &'static str, kind: &'static str, at: std::time::Instant) -> Option<Self> {
+        Some(Held { name, kind, event: repeats_as(name)?, since: at, last: at })
+    }
+
+    fn due(&self, now: std::time::Instant) -> bool {
+        let held = now.saturating_duration_since(self.since);
+        let rested = now.saturating_duration_since(self.last);
+        held > std::time::Duration::from_millis(400) && rested > std::time::Duration::from_millis(120)
+    }
+}
+
 struct Open {
     pad: *mut sdl::SDL_Gamepad,
     name: String,
@@ -394,7 +435,7 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
             // with the quick menu off: SDL reads a controller's state when it's asked, so a quick
             // tap between two checks would be missed.
             let playing = PLAYING.load(Ordering::Relaxed);
-            std::thread::sleep(pause(reader.open.is_empty(), FOCUSED.load(Ordering::Relaxed), playing));
+            std::thread::sleep(pause(reader.open.is_empty(), in_front(), playing));
         }
         READY.store(false, Ordering::Relaxed);
         LOOKED.store(false, Ordering::Relaxed);
@@ -530,13 +571,12 @@ pub fn start(app: AppHandle) {
         let mut menu = MenuHold::default();
         let mut last_dir = Instant::now();
         let mut last_name = "";
-        // A direction held down repeats, like a keyboard: after 0.4 s, then every 0.12 s.
-        let mut held: Option<(&'static str, &'static str, Instant, Instant)> = None;
+        let mut held: Option<Held> = None;
         let mut held_over = HeldOver::default();
         let mut told = Told::default();
         loop {
             let got = rx.recv_timeout(Duration::from_millis(30));
-            held_over.focus(FOCUSED.load(Ordering::Relaxed));
+            held_over.focus(in_front());
             // Menu held as the window got focus back (from a game) isn't a hold here.
             if menu.held() && waits_for_release(&app, &held_over, "menu") {
                 menu.cancel();
@@ -552,11 +592,11 @@ pub fn start(app: AppHandle) {
                             }
                         }
                     }
-                    if let Some((n, k, since, last)) = held {
-                        let due = since.elapsed() > Duration::from_millis(400) && last.elapsed() > Duration::from_millis(120);
-                        if due && !waits_for_release(&app, &held_over, n) {
-                            held = Some((n, k, since, Instant::now()));
-                            send(&app, n, k);
+                    if let Some(h) = held.as_mut() {
+                        let now = Instant::now();
+                        if h.due(now) && !waits_for_release(&app, &held_over, h.name) {
+                            h.last = now;
+                            send(&app, h.event, h.name, h.kind);
                         }
                     }
                     continue;
@@ -584,11 +624,14 @@ pub fn start(app: AppHandle) {
                 Ev::Up(n) => {
                     if n == "menu" {
                         if let Some(k) = menu.up(Instant::now()) {
-                            send(&app, "menu-hold", k);
+                            send(&app, "pad", "menu-hold", k);
                         }
                     }
-                    if held.map(|h| h.0 == n).unwrap_or(false) {
+                    if held.as_ref().is_some_and(|h| h.name == n) {
                         held = None;
+                    }
+                    if tells_let_go(n) {
+                        send(&app, "pad-up", n, "");
                     }
                     continue;
                 }
@@ -607,7 +650,6 @@ pub fn start(app: AppHandle) {
             } else if view_held {
                 view_used = true;
             }
-            let is_dir = ["up", "down", "left", "right"].contains(&name);
             // The same press can arrive twice: the d-pad and stick together, or a PlayStation
             // controller read directly and again through Steam Input's stand-in Xbox controller.
             // Nobody presses one button twice within 70 ms, so the second is dropped.
@@ -616,7 +658,7 @@ pub fn start(app: AppHandle) {
             }
             last_name = name;
             last_dir = Instant::now();
-            held = if is_dir { Some((name, kind, Instant::now(), Instant::now())) } else { None };
+            held = Held::new(name, kind, Instant::now());
             let playing = !app.state::<App>().running.lock().unwrap().is_empty();
             if playing && view_held && name == "rb" {
                 ingame::take_screenshot(&app);
@@ -628,7 +670,7 @@ pub fn start(app: AppHandle) {
                 ingame::toggle_overlay(&app);
                 continue;
             }
-            send(&app, name, kind);
+            send(&app, "pad", name, kind);
         }
     });
 }
@@ -641,22 +683,23 @@ fn waits_for_release(app: &AppHandle, held_over: &HeldOver, name: &str) -> bool 
 
 /// Whether a press now goes to the launcher's own window (see `send`).
 fn window_gets(app: &AppHandle) -> bool {
-    !app.state::<App>().overlay_open.load(Ordering::Relaxed) && main_window_takes(FOCUSED.load(Ordering::Relaxed), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed))
+    !app.state::<App>().overlay_open.load(Ordering::Relaxed) && main_window_takes(in_front(), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed))
 }
 
 /// The quick menu gets the controller while it's up, focused or not (Windows may not let it take
-/// focus from a game); otherwise the launcher's window, when it has focus.
-fn send(app: &AppHandle, name: &str, kind: &str) {
+/// focus from a game); otherwise the launcher's window, when it has focus. The quick menu has no text to
+/// type, so only presses (`pad`) go there.
+fn send(app: &AppHandle, event: &str, name: &str, kind: &str) {
     let payload = serde_json::json!({"b": name, "kind": kind});
     // emit_to, not a window's emit: in Tauri 2 that one reaches every window, so a press meant for
     // the launcher would also move (and press) the hidden quick menu, and the other way round.
     if app.state::<App>().overlay_open.load(Ordering::Relaxed) {
-        if app.get_webview_window("overlay").is_some() {
-            let _ = app.emit_to("overlay", "pad", payload);
+        if event == "pad" && app.get_webview_window("overlay").is_some() {
+            let _ = app.emit_to("overlay", event, payload);
         }
-    } else if main_window_takes(FOCUSED.load(Ordering::Relaxed), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed)) {
+    } else if main_window_takes(in_front(), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed)) {
         if app.get_webview_window("main").is_some() {
-            let _ = app.emit_to("main", "pad", payload);
+            let _ = app.emit_to("main", event, payload);
         }
     }
 }
@@ -676,6 +719,17 @@ pub static CAME_BACK: AtomicBool = AtomicBool::new(true);
 pub fn game_started() {
     CAME_BACK.store(false, Ordering::Relaxed);
     PLAYING.store(true, Ordering::Relaxed);
+}
+
+/// Whether the launcher's window is the one the player uses.
+fn in_front() -> bool {
+    seen_and_focused(FOCUSED.load(Ordering::Relaxed), crate::HIDDEN.load(Ordering::Relaxed))
+}
+
+/// Focus alone doesn't say it: the system can count a hidden window as the focused one, and every press
+/// in another program's game then moved and pressed things in a launcher nobody saw (#1727).
+fn seen_and_focused(focused: bool, hidden: bool) -> bool {
+    focused && !hidden
 }
 
 /// Whether the launcher's window gets a press (the quick menu aside).
@@ -953,6 +1007,25 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_launcher_window_takes_no_presses_even_when_it_says_it_has_focus() {
+        assert!(!main_window_takes(seen_and_focused(true, true), false, true));
+    }
+
+    #[test]
+    fn the_launcher_window_takes_presses_again_once_it_shows() {
+        assert!(main_window_takes(seen_and_focused(true, false), false, true));
+    }
+
+    #[test]
+    fn a_held_as_the_hidden_window_comes_up_waits_for_its_release() {
+        let mut h = HeldOver::default();
+        h.focus(seen_and_focused(true, true));
+        h.saw(&Ev::Down("a", "xbox"));
+        h.focus(seen_and_focused(true, false));
+        assert!(h.stale("a"));
+    }
+
+    #[test]
     fn game_keeps_the_controller_while_the_launcher_still_has_focus() {
         assert!(!main_window_takes(true, true, false));
     }
@@ -989,6 +1062,47 @@ mod tests {
         assert!(a.moved(A::RIGHT_TRIGGER, 0).is_empty());
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 32767), vec![(true, "rt")]);
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 0), vec![(false, "rt")]);
+    }
+
+    #[test]
+    fn a_held_direction_repeats_as_more_presses() {
+        for name in ["up", "down", "left", "right"] {
+            assert_eq!(repeats_as(name), Some("pad"));
+        }
+    }
+
+    #[test]
+    fn a_held_x_or_bumper_repeats_only_for_the_on_screen_keyboard() {
+        for name in ["x", "lb", "rb"] {
+            assert_eq!(repeats_as(name), Some("pad-held"));
+        }
+    }
+
+    #[test]
+    fn no_other_button_repeats() {
+        for name in ["a", "b", "y", "lt", "rt", "ls", "rs", "view", "menu", "guide"] {
+            assert_eq!(repeats_as(name), None);
+        }
+    }
+
+    #[test]
+    fn only_lt_is_told_as_it_is_let_go() {
+        let names = ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "view", "menu", "guide", "up", "down", "left", "right"];
+        let told: Vec<_> = names.into_iter().filter(|n| tells_let_go(n)).collect();
+        assert_eq!(told, ["lt"]);
+    }
+
+    #[test]
+    fn a_held_button_repeats_after_400_ms_and_then_every_120() {
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let after = |ms| t + Duration::from_millis(ms);
+        let mut h = Held::new("x", "xbox", t).unwrap();
+        assert!(!h.due(after(400)));
+        assert!(h.due(after(401)));
+        h.last = after(401);
+        assert!(!h.due(after(521)));
+        assert!(h.due(after(522)));
     }
 
     /// Issue #1177: holding Start for 3 seconds turns an 8BitDo controller off; it mustn't switch

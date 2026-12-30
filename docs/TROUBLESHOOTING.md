@@ -68,6 +68,14 @@ If it shows a box instead of its window, the box says why:
 
 If Play says **This release is an installer**, the recomp's download is only a setup program (an `.msi` or a setup `.exe`). RecompLauncher plays recomps that come as portable files and doesn't run installers. Run its setup yourself from **Open Its Folder** on the game's page, then choose the program it installed with **Set Game Executable** in the game's Manage tab. You can also ask the recomp's developer for a zip.
 
+## A button does two things at once in a game
+
+For example, B is the game's own B and also opens its menu. While Steam is open, its **Desktop Layout** turns the buttons of a Steam Controller or a Steam Deck into keyboard keys (B is Escape). Steam doesn't know about a game you start with the launcher's own Play, so it leaves that layout on, and the game gets both the button and the key.
+
+- Hold the **Menu** button (Start on some controllers) for a few seconds in the game. That switches Steam to its gamepad layout.
+- Or use **Add to Steam** in the game's menu and start the game from Steam, which then picks the gamepad layout by itself.
+- To change it for good, edit the Desktop Layout in Steam's own controller settings.
+
 ## Windows recomps on Linux won't start
 
 Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher says the Steam Runtime didn't finish downloading, use **Repair Runtime** in Settings and start the game again.
@@ -82,7 +90,7 @@ Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher
 
 It only needs the internet for the game list, updates, accounts and cloud saves. Installed games still play offline. It goes back online by itself once it can reach recomplauncher.com again.
 
-If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
+If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. An antivirus's web protection can cut the connection too: allow RecompLauncher in it. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
 
 If it keeps going Offline, send your logs (**Settings > About > Export Logs**): each time it stops asking the site, the log says what it asked for and why that failed.
 
@@ -99,3 +107,5 @@ Make sure you're signed in and cloud saves are on for that game in its **Saves**
 ## Reinstalling
 
 Uninstall from Windows Settings (or remove the app on Linux or Mac) and install the latest version from [Releases](https://github.com/elripalda/RecompLauncher/releases). Your data folder and games stay unless you delete them yourself.
+
+If the data folder is gone too (a new Windows, say) but your Recomp Library is still there, pick that folder in **Settings > Games and folders** and press **Look for My Games** in **Settings > Bring Your Games**, then **Add Them** under **Ready to Add**. The games in it come back where they are. **Pick a Folder** there takes the library folder too, and also shows the ones it can't name by itself.

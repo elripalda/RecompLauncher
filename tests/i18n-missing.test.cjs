@@ -13,8 +13,8 @@ function runCheck(root) {
   return spawnSync(PY, [path.join(root, 'tools/launcher-i18n.py'), '--check'], { encoding: 'utf8', env });
 }
 
-// tools/launcher-i18n.py on a small tree: one UI file and the language files given.
-function checkTree(t, js, langs) {
+// tools/launcher-i18n.py on a small tree: one UI file, the language files given and a file of the core.
+function checkTree(t, js, langs, core = '') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'i18n-missing-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const put = (f, text) => {
@@ -25,7 +25,7 @@ function checkTree(t, js, langs) {
   put('tools/i18n-single-form.json', '[]');
   put('ui/a.js', js);
   put('ui/looks.json', '{"looks": []}');
-  fs.mkdirSync(path.join(root, 'src-tauri/src'), { recursive: true });
+  put('src-tauri/src/core.rs', core);
   for (const [code, words] of Object.entries(langs)) put(`ui/i18n/${code}.json`, JSON.stringify(words));
   return runCheck(root);
 }
@@ -63,6 +63,57 @@ test('a ternary among the values of tf() is not taken as a text', (t) => {
   const r = checkTree(t, "tf('Save: {file}', { file: cloud ? 'cloud.sav' : 'local.sav' });", { de: { 'Save: {file}': 'Spielstand: {file}' } });
   if (r.error) return t.skip(`${PY} not found`);
   assert.equal(r.status, 0);
+});
+
+// The English texts the check finds in the core's code.
+function coreTexts(t, core) {
+  const r = checkTree(t, '', { de: {} }, core);
+  if (r.error) return t.skip(`${PY} not found`);
+  const found = lines(r).map((l) => l.replace(/^de: missing: ['"]|['"]$/g, ''));
+  // A check that broke down prints nothing here either.
+  assert.equal(r.status, found.length ? 1 : 0, r.stderr);
+  return found;
+}
+
+test('a text of the core is looked for however the code gives it back', (t) => {
+  const found = coreTexts(t, `
+fn steam() -> Option<&'static str> {
+    return Some("Steam can't restart in Gaming Mode.");
+}
+fn kind(ext: &str) -> Option<&'static str> {
+    match ext {
+        "dmg" => Some("That is a disk image."),
+        _ => None,
+    }
+}
+fn sent(v: &Value) -> Res<()> {
+    Err(Error::Msg(v.get("error").unwrap_or("The report couldn't be sent.").to_string()))
+}
+fn why() -> Check {
+    check("bad", "The driver can't run it", "Update the driver.", "driver")
+}
+`);
+  if (found) assert.deepEqual(found, ["Steam can't restart in Gaming Mode.", "The driver can't run it", "The report couldn't be sent.", 'That is a disk image.', 'Update the driver.']);
+});
+
+test('what the core says elsewhere, or fills in first, is not taken as a text', (t) => {
+  const found = coreTexts(t, `
+// It says "This is a comment." to nobody.
+fn start(quote: char) -> Res<()> {
+    trail::note("Steam was closed.");
+    let quoted = quote == '"';
+    let e = io::Error::other("The disc can't be read.");
+    Err(Error::Msg(format!("Couldn't start it: {e}.")))
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn it_says_so() {
+        assert_eq!(start('x').unwrap_err().to_string(), "Only a test says this.");
+    }
+}
+`);
+  if (found) assert.deepEqual(found, []);
 });
 
 test('every language file has every text the launcher shows', (t) => {
