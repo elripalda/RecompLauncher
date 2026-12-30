@@ -298,7 +298,6 @@
   const pcWhere = (a) => runsOn(a).map((k) => OS_NAME[k]).join(', ') || 'PC';
   const appOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
   // A game the player added from the phone's own apps (Bring Your Own Recomps), not from the list.
-  const ownApp = (id) => String(id).startsWith('android:');
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${consoleColor(k)}"></i>`;
   // What stands before a game's console: its dot, or a pack's several (games.js conDots).
   const conMark = (a) => (manyConsoles(a) ? conDots(shownConsoles(a).slice(0, CON_DOTS)) : oneConsole(a) ? conDot(oneConsole(a)) : '');
@@ -339,11 +338,11 @@
   }
   // The line under a game in a list: its console, then the number the list is ranked by:
   // downloads (Popular, and most rows), or how many play it (Most Played). Players under a list
-  // ranked by downloads made the order look wrong.
+  // ranked by downloads made the order look wrong. One that isn't out has neither, and says so.
   function listLine(a, by = pref.sort() === 'played' ? 'players' : 'dl') {
     const n = Number(a.players) || 0;
     const pl = n > 0 ? tn(n, '1 player', '{n} players') : '', dl = a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '';
-    const who = by === 'players' ? pl || dl : dl || pl;
+    const who = a.soon ? t('Coming Soon') : by === 'players' ? pl || dl : dl || pl;
     return `${conMark(a)} ${[consoleHTML(a), esc(who)].filter(Boolean).join(' · ')}`.trim();
   }
   // What a download is doing right now, in a few words.
@@ -370,6 +369,7 @@
       case 'installed': case 'running': return `<button type="button" class="ph-gb op ph-press" data-act="play" data-id="${id}">${esc(t('Open'))}</button>`;
       case 'get': return `<button type="button" class="ph-gb ph-press" data-act="install" data-id="${id}">${esc(t('Get'))}</button>`;
       case 'uninstalling': case 'settingup': return '<span class="ph-gb"><span class="ph-spin s"></span></span>';
+      case 'soon': return `<button type="button" class="ph-gb${isSaved(a.id) ? ' op' : ''} ph-press" data-act="save" data-id="${id}">${esc(isSaved(a.id) ? t('Saved') : t('Save'))}</button>`;
       case 'nobuild': return a.pc_only ? `<span class="ph-gb pc" title="${esc(pcWhere(a))}">${ic('tv', 's')}PC</span>` : '';
       default: return '';
     }
@@ -640,8 +640,7 @@
     const list = visible().filter((a) => a.soon && forOS(a)).sort((x, y) => Number(isSaved(y.id)) - Number(isSaved(x.id)) || x.name.localeCompare(y.name));
     const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Coming Soon'))}</h1><p class="ph-vs">${esc(t('Save a game and we\'ll let you know when it comes out.'))}</p></header>`;
     if (!list.length) return head + empty('soon', esc(t('Nothing is announced right now.')));
-    const save = (a) => `<button type="button" class="ph-gb${isSaved(a.id) ? ' op' : ''} ph-press" data-act="save" data-id="${esc(a.id)}">${esc(isSaved(a.id) ? t('Saved') : t('Save'))}</button>`;
-    return head + list.map((a) => lrow(a, { right: save(a) })).join('');
+    return head + list.map((a) => lrow(a)).join('');
   }
   // ---------- Easy Setup: the player's own copies of their games ----------
   // Found anywhere on the phone (android_copies, phone_copies.rs) and offered in Android's file
@@ -904,7 +903,7 @@
     const a = appOf(b.dataset.id);
     if (!a) return;
     const attr = b.dataset.v ? `data-v="${esc(b.dataset.v)}"` : `data-name="${esc(b.dataset.name)}"`;
-    paint(el.sheet, `<div class="ph-grab"></div>${sheetHead(a)}<h2 class="ph-disp ph-svh">${esc(t('Restore this save?'))}</h2><p class="ph-mut ph-svp">${esc(t('The game goes back to this save. What\'s there now is kept as a copy first, so you can switch back.'))}</p>
+    paint(el.sheet, `<div class="ph-grab"></div>${sheetHead(a)}<h2 class="ph-disp ph-svh">${esc(t('Restore this save?'))}</h2><p class="ph-mut ph-svp">${esc(t(RESTORE_HELP))}</p>
       <button type="button" class="ph-btn pri wide ph-press" data-act="restore-go" data-id="${esc(a.id)}" ${attr} style="margin-top:16px">${esc(t('Restore'))}</button><button type="button" class="ph-btn sec wide ph-press" data-close="1" style="margin-top:10px">${esc(t('Cancel'))}</button>`);
   }
 
@@ -1572,7 +1571,7 @@
     }
     // Every version, not only the one each game opens on, so a recomp is found by its own name; a
     // game's versions stay side by side.
-    const found = sideBySide(visible().filter((a) => forOS(a) && !a.soon).map((a) => byId(a.id) || a).filter((a) => sMatch(searchText(a), q)).sort(byDl));
+    const found = sideBySide(visible().filter(forOS).map((a) => byId(a.id) || a).filter((a) => sMatch(searchText(a), q)).sort((x, y) => soonLast(x, y) || byDl(x, y)));
     const onPc = pcOn() ? pcPool().filter((a) => sMatch(searchText(a), q)).sort(byDl) : [];
     if (!found.length && !onPc.length) return `<div class="ph-in">${empty('search', esc(t('Nothing matches that. Try a game, a console or a developer.')))}</div>`;
     const pcPart = onPc.length ? `<h2>${esc(t('On PC'))}</h2><div class="ph-in">${onPc.slice(0, 30).map((a) => lrow(a)).join('')}</div>` : '';
@@ -1974,29 +1973,12 @@
     if (r.loading) redrawRelsWhenRead(P.rels, r.wait);
     else relsSheet(P.rels);
   }, 0));
-  // A release picked from Updates. Newer than the one installed (or nothing installed): installed
-  // over it. Older: Android won't put an older app over a newer one, so it's uninstalled first.
+  // A release picked from Updates.
   function relPick(id, tag) {
-    const a = appOf(id), lib = S.library[id], r = a && S.rels[a.repo];
-    if (!a || !tag) return;
     buzz();
-    const list = (r && r.list) || [];
-    const at = (t0) => list.findIndex((x) => sameTag(x.tag_name, t0));
-    const older = !!lib && !!lib.tag && at(tag) > at(lib.tag) && at(lib.tag) >= 0;
-    if (S.os !== 'android' || !older) { closeSheet(); return startInstall(id, undefined, tag).then(refresh); }
-    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('undo')}</span><h2 class="ph-disp">${esc(tf('Go back to {v}?', { v: tag }))}</h2>
-      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('Android only puts an older version on after the newer one is uninstalled. The game\'s own data on this phone goes with it, so back up its saves first if it keeps them in the app.'))}</p>
-      <div class="ph-row" style="gap:10px"><button type="button" class="ph-btn sec ph-press" data-close="1">${esc(t('Cancel'))}</button><button type="button" class="ph-btn pri ph-press" data-close="1" data-act="down-go" data-id="${esc(id)}" data-tag="${esc(tag)}">${esc(t('Uninstall, then install'))}</button></div>`);
+    closeSheet();
+    return startInstall(id, undefined, tag).then(refresh);
   }
-  // Android's uninstall question first; once the newer one is gone, the older one installs.
-  async function downGo(id, tag) {
-    try { await invoke('uninstall', { id, deleteFiles: false }); } catch (e) { return fail(e); }
-    try { await refreshState(); } catch (e) { /* the next look */ }
-    toast(tf('Installing {v}…', { v: tag }));
-    await startInstall(id, undefined, tag);
-    refresh();
-  }
-
 
   // ---------- first-time setup, made for a phone ----------
   // No language (the phone's own) and no "how will you play" (fingers here, a controller opens Big
@@ -2737,7 +2719,6 @@
       case 'rel-t': { const box = b.closest('.ph-relx'); if (box) { box.classList.toggle('open'); b.setAttribute('aria-expanded', String(box.classList.contains('open'))); } return buzz(); }
       case 'rel-channel': buzz(); await setStableOnly(id, !!b.dataset.on); return relsSheet(id);
       case 'rel-pick': return relPick(id, b.dataset.tag);
-      case 'down-go': return downGo(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);
       case 'ach-all': return achAllSheet(id);
       case 'notes': return notesSheet(id);
@@ -3225,9 +3206,11 @@
     return mine.concat(ranked().filter((a) => !have.has(a.id))).slice(0, 24);
   }
   function bpPool() {
-    let list = sortList(pool());
-    if (bp.con) list = list.filter((a) => shownConsoles(a).includes(bp.con));
     const q = (bp.q || '').trim();
+    // A search finds the Coming Soon games too, behind the ones that can be played.
+    const soon = q ? visible().filter((a) => a.soon && forOS(a)).map((a) => byId(a.id) || a) : [];
+    let list = sortList(pool().concat(soon)).sort(soonLast);
+    if (bp.con) list = list.filter((a) => shownConsoles(a).includes(bp.con));
     if (q) list = list.filter((a) => sMatch(searchText(a), q));
     return list;
   }
@@ -3235,7 +3218,7 @@
   // The controller's own button pictures (Xbox letters, PlayStation shapes), as in tv.js.
   const glyph = (n) => {
     if (!window.padArt) return '';
-    const p = padArt(ui().tv_glyphs || (typeof padKind === 'function' ? padKind() : S.padKind) || 'xbox', n);
+    const p = padArt(padKind(), n);
     return `<i class="glyph" style="--m:url(${p.url})" role="img" aria-label="${esc(t(p.name))}"></i>`;
   };
   // Big Picture's Home Row and Library View, shared with the full Big Picture mode: Wide shows each

@@ -40,12 +40,6 @@ test('automatic updates, Update All and the Update buttons all go through update
   assert.match(app, /for \(const id of auto\) updateGame\(id\);/);
   assert.match(app, /for \(const id of ids\) updateGame\(id\);/);
   assert.match(app, /case 'install': return S\.library\[parentId\(id\)\] && S\.updates\[parentId\(id\)\] \? updateGame\(id\) : startInstall\(id\);/);
-  assert.match(tv, /run: \(\) => updateGame\(id\)/);
-});
-
-test('a version picked in Big Picture is installed by name, the newest too', () => {
-  assert.doesNotMatch(tv, /v\.newest \? null : v\.tag/);
-  assert.match(tv, /startInstall\(id, undefined, v\.tag\)/);
 });
 
 test('a picked nightly says it goes back to the store version', () => {

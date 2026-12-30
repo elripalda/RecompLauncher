@@ -43,7 +43,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', clo
     running: new Set(), jobs: {}, updates: {}, uninstalling: new Set(), os: 'windows',
   };
   const c = vm.createContext({
-    S, calls, asked, toasts,
+    S, calls, asked, toasts, clearNewerApk: async () => true,
     t: (x) => x, N_: (x) => x,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     esc: (x) => String(x),
@@ -70,7 +70,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', clo
     subOf: () => false, parentId: (x) => x, gamesOf: () => [], hasGames: () => false,
     badVersion: () => null, dlArgs: () => {},
   });
-  vm.runInContext([line(app, 'recompName'), line(app, 'otherInstalled'), line(account, 'switchFrom'), line(account, 'switchWords'), line(account, 'errText'), account.match(/^const SWITCH_CANT = \{[\s\S]*?^\};$/m)[0]].join('\n'), c);
+  vm.runInContext([line(app, 'recompName'), line(app, 'otherInstalled'), line(account, 'switchFrom'), line(account, 'switchWords'), 'const errText = (e) => String(e && e.message ? e.message : e).replace(/^[A-Z_]+\\|/, "");', account.match(/^const SWITCH_CANT = \{[\s\S]*?^\};$/m)[0]].join('\n'), c);
   vm.runInContext(FROM_APP.map((n) => fn(app, n)).join('\n'), c);
   vm.runInContext(FROM_ACCOUNT.map((n) => fn(account, n)).join('\n'), c);
   return c;

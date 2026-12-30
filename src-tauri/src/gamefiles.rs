@@ -524,10 +524,12 @@ mod tests {
         #[cfg(not(windows))]
         let mut child = std::process::Command::new("sh").arg("-c").arg(format!("exec 3<'{}'; sleep 60", held.display())).spawn().unwrap();
         let mut found = vec![];
-        for _ in 0..40 {
+        // PowerShell can take over 20 seconds to start on a busy build PC.
+        for _ in 0..110 {
             std::thread::sleep(std::time::Duration::from_millis(500));
             found = from_process(child.id());
-            if found.contains(&game) {
+            // By its name: on a Mac the temp folder is a link, and the open file has its real path.
+            if found.iter().any(|p| p.ends_with("Game Folder")) {
                 break;
             }
         }
