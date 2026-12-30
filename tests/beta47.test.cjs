@@ -95,7 +95,7 @@ test('a poster with a versions count keeps one label at the bottom', () => {
   assert.match(src, /easyTag\(a\) \? \(vg \? `<span class="badge easy ico"/);
 });
 
-test('the Trending row stands in for Popular right now, which comes back without a chart', () => {
+test('the Trending row stands in for Popular Right Now, which comes back without a chart', () => {
   const src = fn('trendShelf');
   assert.match(src, /S\.trend === undefined\) return `<section class="shelf trend-wait"/);
   assert.match(src, /if \(!list\.length\) return fallback\(\);/);

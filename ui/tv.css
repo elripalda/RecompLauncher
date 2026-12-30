@@ -223,6 +223,7 @@ html.droid .tv-stage[class*=tvx-] .tv-parts>.tv-grid~.tv-grid>*{animation:none}
 .tv-dlrow .gs-new{color:var(--acc,#34F2E8);font-weight:700}
 .tv-dlpic{position:relative;flex:none;align-self:stretch;aspect-ratio:460/215;overflow:hidden;background:var(--tvcard)}
 .tv-dlrow .tv-dlpic>img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:none}
+.tv-dlrow .tv-dlpic .plug-ic{inset:22% 0;width:100%;height:56%;object-fit:contain}
 .tv-dlrow .tv-dlpic.tall img:not(.soft),.tv-dlrow .tv-dlpic .mark{object-fit:contain}
 .tv-dlrow .tv-dlpic .mark{inset:22% 0;height:56%}
 .tv-dlrow .tv-dlpic .soft{inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);filter:blur(12px) brightness(.6)}
@@ -563,8 +564,8 @@ body.light .tv-brand svg,body.light .tv-wm,body.light .tv-about-l svg,body.light
 .tv-runs{display:flex;flex-direction:column;gap:10px;margin:14px 0 6px;padding:16px 18px;border-radius:20px;background:rgba(var(--tvinkrgb,244,248,252),.05)}
 .tv-runs .k{font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
 .tv-runs-l{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
-.tv-runs-l b{font-size:22px;color:#3ddc97}
-.tv-runs-l b.mid{color:#f5b53d}.tv-runs-l b.low{color:#ff6b6f}
+.tv-runs-l b{font-size:22px;color:var(--vt-runs)}
+.tv-runs-l b.mid{color:var(--vt-issues)}.tv-runs-l b.low{color:var(--vt-broken)}
 .tv-runs-l b .of100{font-size:.62em}
 .tv-runs-how{margin:0;font-size:15px;line-height:1.35;color:var(--tvdim,#8f9cb0)}
 .tv-runs-l small{font-size:17px;color:var(--tvmuted,#a7b3c4)}
@@ -1390,7 +1391,7 @@ body.light .tv-badge.soon{color:#1a1400}
 /* The cloud save status above a game's buttons (account.js decides the state): a coloured line,
    not a button, as on the desktop. */
 .tv-sbadge{--c:#8B97AA;margin:0;display:inline-flex;align-items:center;gap:10px;font-size:22px;font-weight:700;color:var(--c)}
-.tv-sbadge.sb-ok,.tv-svs.sb-ok{--c:#3ee08f}.tv-sbadge.sb-cy,.tv-svs.sb-cy{--c:#34F2E8}.tv-sbadge.sb-warn,.tv-svs.sb-warn{--c:#f5b83d}.tv-sbadge.sb-bad,.tv-svs.sb-bad{--c:#ff7a7a}
+.tv-sbadge.sb-ok,.tv-svs.sb-ok{--c:var(--sb-ok)}.tv-sbadge.sb-cy,.tv-svs.sb-cy{--c:var(--cyan)}.tv-sbadge.sb-warn,.tv-svs.sb-warn{--c:var(--sb-warn)}.tv-sbadge.sb-bad,.tv-svs.sb-bad{--c:var(--sb-bad)}
 .tv-sbadge svg{flex:none}
 .tv-sbadge small{font-size:20px;font-weight:600;color:var(--tvsoft,#c9d3e0);font-variant-numeric:tabular-nums}
 .tv-sbadge small::before{content:"· "}
@@ -1416,6 +1417,9 @@ body.light .tv-newer{color:var(--ok)}
 .tv-svp-set{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:#3ee08f}
 .tv-svp-set svg{flex:none;width:20px;height:20px}
 .tv-svp-set.ours{color:#34F2E8}
+body.light .tv-svh-cur,body.light .tv-svp-set{color:var(--ok)}
+body.light .tv-svm-cloud,body.light .tv-svh-next,body.light .tv-svp-set.ours{color:var(--cyan)}
+body.light .tv-svm-other{color:var(--ai)}
 /* The named folder while the player's own is used instead: greyed, as on the desktop. */
 .tv-item.tv-svp-unused .k{opacity:.6}
 

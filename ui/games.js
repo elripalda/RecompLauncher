@@ -472,9 +472,9 @@ const hasGames = (id) => !takesGames(id) && !!((S.gameSets || {})[id] && gamesOf
 // The Library's records as the lists show them: each game of a recomp, not the recomp itself.
 const libRecs = () => Object.values(S.library).filter((g) => !hasGames(g.id));
 // The game of a recomp the player installed it from (its full id): the one whose setup opens after
-// the download, and the one Jump back in shows of it besides those played.
+// the download, and the one Continue Playing shows of it besides those played.
 const packPick = (rid) => (((S.settings || {}).ui || {}).pack_from || {})[rid] || '';
-// Jump back in and Continue playing: installing a recomp of several games doesn't put all of them
+// Continue Playing: installing a recomp of several games doesn't put all of them
 // there. Its games that were played are, and the one it was installed from (else its first, until
 // one is played).
 function jumpRecs() {

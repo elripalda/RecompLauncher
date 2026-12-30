@@ -1983,7 +1983,9 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 @media (prefers-reduced-motion:reduce){main.enter-back>*{animation:none}}
 
 /* ---------- how it runs ---------- */
-.runs{--v-runs:#3ddc97;--v-issues:#ffc857;--v-broken:#ff6b6b}
+:root{--v-runs:#3ddc97;--v-issues:#ffc857;--v-broken:#ff6b6b;--vt-runs:#3ddc97;--vt-issues:#ffc857;--vt-broken:#ff6b6b}
+/* The same as text, dark enough to read on the light theme's cards. */
+body.light{--vt-runs:#127a45;--vt-issues:#9a6200;--vt-broken:#c53030}
 .runs .card-h{margin-bottom:12px}
 .rbar{display:flex;gap:3px;height:10px;border-radius:6px;overflow:hidden;background:var(--fill2)}
 .rbar i{display:block;min-width:4px}
@@ -2008,10 +2010,10 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .rv-score{display:flex;flex-direction:column;gap:5px;min-width:0}
 .rv-score>span{color:var(--muted);font-size:14px;font-weight:600}
 .rv-score .runs-sub{margin:0}
-.runs-pct{font:700 46px/1 Archivo,sans-serif;letter-spacing:-.02em;color:var(--v-runs)}
-.runs-pct.mid{color:var(--v-issues)}
-.runs-pct.low{color:var(--v-broken)}
-.runs-sub.rv-trend.better{color:var(--v-runs)}.runs-sub.rv-trend.worse{color:var(--v-broken)}
+.runs-pct{font:700 46px/1 Archivo,sans-serif;letter-spacing:-.02em;color:var(--vt-runs)}
+.runs-pct.mid{color:var(--vt-issues)}
+.runs-pct.low{color:var(--vt-broken)}
+.runs-sub.rv-trend.better{color:var(--vt-runs)}.runs-sub.rv-trend.worse{color:var(--vt-broken)}
 .of100{font-size:.42em;font-weight:600;opacity:.7;letter-spacing:0;margin-left:1px}
 .rv-dist{display:flex;flex-direction:column;gap:4px;min-width:0}
 .rv-row{display:grid;grid-template-columns:10px minmax(90px,auto) minmax(0,1fr) 34px;align-items:center;gap:12px;padding:7px 10px;border-radius:10px;text-align:left;border:1px solid transparent;transition:background .15s,border-color .15s}
@@ -3371,9 +3373,9 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
 /* The cloud save status above Play (account.js): a coloured line, not a button. Its colour says
    the state: green in the cloud, cyan working, amber waiting or a choice, red stuck, grey no
    cloud. The tooltip says more. */
-.sbadge,.svs{--sb-ok:#3ee08f;--sb-warn:var(--warn);--sb-bad:var(--bad)}
+.sbadge,.svs,.tv-sbadge,.tv-svs{--sb-ok:#3ee08f;--sb-warn:var(--warn);--sb-bad:var(--bad)}
 .sbadge{min-height:20px}
-body.light .sbadge,body.light .svs{--sb-ok:#127a45;--sb-warn:#9a6200;--sb-bad:#c53030}
+body.light .sbadge,body.light .svs,body.light .tv-sbadge,body.light .tv-svs{--sb-ok:#127a45;--sb-warn:#9a6200;--sb-bad:#c53030}
 .sbadge .sb-ok,.svs.sb-ok{--c:var(--sb-ok)}.sbadge .sb-cy,.svs.sb-cy{--c:var(--cyan)}.sbadge .sb-warn,.svs.sb-warn{--c:var(--sb-warn)}.sbadge .sb-bad,.svs.sb-bad{--c:var(--sb-bad)}.sbadge .sb-dim,.svs.sb-dim{--c:var(--dim)}
 .sbadge-line{display:inline-flex;align-items:center;gap:7px;font:700 13.5px Figtree,sans-serif;color:var(--c);white-space:nowrap;cursor:default}
 .sbadge-line svg{flex:none}

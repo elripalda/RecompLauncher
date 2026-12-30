@@ -278,7 +278,7 @@ On Android there's no desktop view. There are two layouts instead:
   controller) gets the phone layout's own (`phone.js`, Big Picture section; `.ph-bp` in
   `phone.css`): full screen and sideways, always dark, six sections like the desktop (Home,
   Library, Catalog with search and console chips, Downloads, Achievements, Settings; LB and RB),
-  Home is the focused game's art over a centred shelf of covers, then rows (Continue playing,
+  Home is the focused game's art over a centred shelf of covers, then rows (Continue Playing,
   Trending, Saved, Recently updated, Just added, Popular on Android). A game's page has its facts,
   About, reviews, README, notes, updates, achievements and More like this, and its menu (Y). The
   d-pad moves to the nearest thing that way, A presses it, B goes back (sheet, menu, game, Home).
