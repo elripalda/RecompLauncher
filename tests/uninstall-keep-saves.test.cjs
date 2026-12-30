@@ -44,7 +44,7 @@ async function asking(can) {
     document: { createElement: () => el(), body: { append() {} } },
     invoke: (cmd) => { assert.equal(cmd, 'uninstall_keeps_saves'); return new Promise((ok, no) => { answer = () => (can instanceof Error ? no(can) : ok(can)); }); },
   });
-  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${fn(app, 'confirmUninstall')}`, c);
+  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${fn(app, 'gamesGoToo')}\n${fn(app, 'confirmUninstall')}`, c);
   c.confirmUninstall('hookshot');
   const waited = parts['[data-x="yes"]'].disabled;
   answer();
@@ -75,17 +75,19 @@ test('when a copy can be kept, or the core cannot say, the window keeps offering
 });
 
 // What Big Picture offers, with the core's answer.
-async function tvAsking(can, on = true) {
+async function tvAsking(can, on = true, { id = 'hookshot', games = [] } = {}) {
   let shown;
+  const asked = [];
   const c = vm.createContext({
     TV: { on, sheet: null },
     S: { library: { hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' } }, uninstalling: new Set(), running: new Set() },
-    ownFolder: () => true, folderPicks: () => null, picksGoToo: () => '', staysInLibrary: () => false, t: (x) => x, tf: (x) => x, esc: (x) => x,
+    parentId: (x) => x.split('--')[0], hasGames: () => games.length > 0, gamesOf: () => games, ownFolder: () => true, folderPicks: () => null, picksGoToo: () => '', staysInLibrary: () => false, t: (x) => x, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)), esc: (x) => x,
     invoke: async () => can,
-    sheet: (title, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head }; },
+    draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
+    sheet: (title, items, cls, head) => { shown = { labels: Array.from(items, (x) => x.label), head, asked, pick: (label) => items.find((x) => x.label === label).run() }; },
   });
-  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\nasync ${fn(tv, 'tvUninstall')}`, c);
-  await c.tvUninstall('hookshot');
+  vm.runInContext(`${app.match(/^const savesNotKept = .*$/m)[0]}\nasync ${fn(app, 'keepsSaves')}\n${fn(app, 'gamesGoToo')}\nasync ${fn(tv, 'tvUninstall')}`, c);
+  await c.tvUninstall(id);
   return shown;
 }
 
@@ -158,12 +160,12 @@ test('an uninstall that worked is no longer marked as uninstalling', async () =>
   assert.equal(c.S.uninstalling.size, 0);
 });
 
-test('Big Picture offers the same: delete keeping a copy, or delete the saves too', () => {
-  const u = fn(tv, 'tvUninstall');
-  assert.match(u, /const run = \(del, keep = true\) =>/);
-  assert.match(u, /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
-  assert.match(u, /label: t\('Uninstall and delete its folder'\), sub: tf\('\{path\}\. A copy of its saves is kept first\.'/);
-  assert.match(u, /label: t\('Delete its folder and its saves'\)[^\n]*run: run\(true, false\)/);
+test('Big Picture uninstalls the way the picked line says', async () => {
+  const s = await tvAsking(true);
+  await s.pick('Uninstall and delete its folder');
+  await s.pick('Delete its folder and its saves');
+  await s.pick('Uninstall, keep its folder');
+  assert.deepEqual(s.asked, [['hookshot', true, true], ['hookshot', true, false], ['hookshot', false, true]]);
 });
 
 test('every new uninstall text is in every language', () => {
@@ -205,10 +207,7 @@ test('the desktop hides its Uninstall buttons while it runs', () => {
   assert.match(fn(app, 'manageTab'), /S\.uninstalling\.has\(id\) \? `<button type="button" class="btn danger" disabled>/);
 });
 
-test('Big Picture uninstall runs once too, and says so on its button', () => {
-  const u = fn(tv, 'tvUninstall');
-  assert.match(u, /if \(!g \|\| S\.uninstalling\.has\(id\)\) return;/);
-  assert.match(u, /S\.uninstalling\.add\(id\);\n\s+draw\(true\);/);
+test('Big Picture\'s button says that the uninstall runs', () => {
   assert.match(fn(tv, 'mainButton'), /case 'uninstalling': return `<button type="button" class="tv-btn" data-f data-key="\$\{key\}" disabled>/);
 });
 
@@ -220,4 +219,22 @@ test('Uninstalling… is in every language', () => {
     const d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
     assert.ok(d['Uninstalling…'], f);
   }
+});
+
+test('Big Picture says that every game of a recomp goes, from the page of one of them too', async () => {
+  const games = [{ name: 'Wander' }, { name: 'Ledge' }];
+  const { head } = await tvAsking(true, true, { id: 'hookshot--ledge', games });
+  assert.match(head, /Its 2 games are uninstalled with it: Wander, Ledge\./);
+});
+
+test('Big Picture on Android leaves the question to Android, and promises no copy of the saves', async () => {
+  const asked = [];
+  const c = vm.createContext({
+    TV: { on: true, sheet: null }, S: { os: 'android', library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), running: new Set() },
+    parentId: (x) => x, draw() {}, uninstallNow: async (...args) => { asked.push(args); return {}; },
+    sheet: () => assert.fail('no sheet of its own'),
+  });
+  vm.runInContext(`async ${fn(tv, 'tvUninstall')}`, c);
+  await c.tvUninstall('hookshot');
+  assert.deepEqual(asked, [['hookshot', false, false]]);
 });

@@ -9537,6 +9537,11 @@ async function keepsSaves(id) {
 const madeForPlugin = (g) => !!(g && g.added_by && g.added_by.folder);
 const folderPicks = (g) => (madeForPlugin(g) ? invoke('plugin_game_folder', { id: g.id }).catch(() => null) : null);
 const picksGoToo = (picks) => (picks && picks.length ? tf('If you delete its folder, these files of yours go too: {files}', { files: picks.join(', ') }) : '');
+// A recomp with several games: they all go with it.
+function gamesGoToo(id) {
+  const games = hasGames(id) ? gamesOf(id, null) : [];
+  return games.length ? tf('Its {n} games are uninstalled with it: {games}.', { n: games.length, games: games.map((x) => x.name).join(', ') }) : '';
+}
 async function askUninstall(id) {
   const picks = await folderPicks(S.library[id]);
   return confirmUninstall(id, picks);
@@ -9547,14 +9552,13 @@ function confirmUninstall(id, picks = null) {
   const g = S.library[id];
   // Already on its way out: a second press would only fail once the first one is done.
   if (!g || S.uninstalling.has(id)) return;
-  // A recomp with several games: they all go with it.
-  const many = hasGames(id) ? gamesOf(id, null) : null;
+  const pack = gamesGoToo(id);
   const stays = staysInLibrary(id);
   const s = document.createElement('div');
   s.className = 'scrim';
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(g.added_by ? t('It comes out of your Library.') : stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
-    ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
+    ${pack ? `<p>${esc(pack)}</p>` : ''}
     ${picks || ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del"${picks ? '' : ' checked'}></label>${picks && picks.length ? `<p class="muted">${esc(picksGoToo(picks))}</p>` : ''}<div id="u-saves"><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label></div>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
@@ -9605,7 +9609,7 @@ function sayUninstalled(g, r, del) {
   if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
   if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
 }
-// Uninstalls a game and says how it went: the desktop's Uninstall, and switching completely to
+// Uninstalls a game and says how it went: Uninstall on the desktop and in Big Picture, and switching completely to
 // another version (finishSwitch). del: its folder goes; keep: a copy of its saves is made first.
 // -> the core's answer, or null when nothing was uninstalled (the error is said already).
 async function uninstallNow(id, del, keep) {
