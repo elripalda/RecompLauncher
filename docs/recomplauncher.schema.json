@@ -837,7 +837,16 @@
           "achievements": {
             "$ref": "#/definitions/achievements",
             "description": "This game's own achievement list. Nothing is shared: each game of a pack and each edition has its own, with numbers of its own. It needs args, or the launcher can't tell which game is played and nothing unlocks."
+          },
+          "leaderboards": {
+            "$ref": "#/definitions/leaderboards",
+            "description": "This game's own leaderboards, beside its achievements."
           }
+        },
+        "dependencies": {
+          "leaderboards": [
+            "achievements"
+          ]
         }
       },
       "examples": [
@@ -1049,11 +1058,20 @@
       "$ref": "#/definitions/achievements",
       "description": "Your game's achievement list for Recomp Achievements, live with the release it ships in. For a release with one game. In a file with games, each game's list goes in its own entry and one here counts for nothing. Any launcher may read and show it. See Achievements in docs/DEVELOPERS.md."
     },
+    "leaderboards": {
+      "$ref": "#/definitions/leaderboards",
+      "description": "Your game's own leaderboards, for a score or a time, live with the release they ship in. They need achievements in the same place. Only what a leaderboard is: players' results and ranks are never in the file. See Achievements in docs/DEVELOPERS.md."
+    },
     "retroachievements": {
       "type": "boolean",
       "description": "The game signs in to RetroAchievements itself, in casual mode, through the RetroAchievements part of the Recomp Achievements library (github.com/elripalda/RecompAchievements). Its page on recomplauncher.com then shows a small \"Works with RetroAchievements (casual)\" note. Only set it when the release really does this. RetroAchievements progress is never shown in RecompLauncher.",
       "default": false
     }
+  },
+  "dependencies": {
+    "leaderboards": [
+      "achievements"
+    ]
   },
   "additionalProperties": false,
   "definitions": {
@@ -1173,6 +1191,77 @@
             "type": "win",
             "event": "beat_final_boss",
             "icon": "crown"
+          }
+        ]
+      ]
+    },
+    "leaderboards": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "description": "One game's leaderboards, 1 to 100 of them. One mistake in them or in the achievements and none of the list is used; the one players had stays, and the rest of the file works as before.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "format"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "A whole number from 1 to 2147483647, used once among the leaderboards. An achievement can have the same one. Your code sends results to this number, and players' results are stored by it, so never change it, and never use it again for another leaderboard."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "\\S",
+            "description": "Its name, in English, up to 80 letters."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 240,
+            "description": "What counts, in English, up to 240 letters."
+          },
+          "format": {
+            "enum": [
+              "score",
+              "time",
+              "frames",
+              "millisecs",
+              "seconds",
+              "minutes",
+              "value"
+            ],
+            "description": "What a result is: score, time, frames, millisecs, seconds, minutes or value. score and value are numbers. The others are times: millisecs, seconds and minutes in that unit, frames and time in frames at 60 a second."
+          },
+          "lower_is_better": {
+            "type": "boolean",
+            "description": "true or false. Left out: true for a time, false for score and value."
+          },
+          "mem": {
+            "type": "string",
+            "maxLength": 4000,
+            "pattern": "\\S",
+            "description": "A rule on the console's memory in one string, up to 4000 letters, as the List Builder writes it: STA:...::CAN:...::SUB:...::VAL:... (when a try starts, when it's cancelled, when it's sent, and where the result is). Left out: your code sends the results with rl_ach_lboard. Not for Xbox 360 and Dreamcast games."
+          }
+        }
+      },
+      "examples": [
+        [
+          {
+            "id": 1,
+            "title": "Fastest Run",
+            "description": "From the first level to the credits",
+            "format": "millisecs"
+          },
+          {
+            "id": 2,
+            "title": "Most Coins",
+            "format": "score"
           }
         ]
       ]
