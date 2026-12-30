@@ -7576,15 +7576,12 @@ pub(crate) fn cached_entry(dir: &Path, id: &str) -> Value {
 /// Said for a link that isn't a project the launcher can read, or one with no release to install.
 const CANT_READ: &str = "We couldn't read that project. Check the link, or make sure it has a release with your builds.";
 
-/// The project a pasted link is: GitHub, GitLab or SourceForge by its address; any other server
-/// only when it answers as a Forgejo or Gitea server does (their addresses are their own).
+/// The project a pasted link is, for Add a Recomp.
 pub(crate) async fn repo_of_link(st: &App, link: &str) -> Res<String> {
-    let repo = catalog::project_of(link).ok_or_else(|| Error::Msg(CANT_READ.into()))?;
-    let Some((host, ..)) = catalog::forgejo_parts(&repo) else { return Ok(repo) };
-    if !catalog::forgejo_server(&st.http, host).await {
-        return Err(Error::Msg(CANT_READ.into()));
+    let repo = catalog::project_there(&st.http, link).await.ok_or_else(|| Error::Msg(CANT_READ.into()))?;
+    if let Some((host, ..)) = catalog::forgejo_parts(&repo) {
+        trail::note(format!("Add a Recomp: {host} is a Forgejo server, so {repo}"));
     }
-    trail::note(format!("Add a Recomp: {host} is a Forgejo server, so {repo}"));
     Ok(repo)
 }
 

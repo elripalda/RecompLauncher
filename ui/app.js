@@ -10641,11 +10641,12 @@ function requestModal() {
     if (x.dataset.x !== 'yes') return;
     const url = $('#rq-url', m).value.trim(), note = $('#rq-note', m).value.trim(), err = $('#rq-err', m);
     if (!url) return $('#rq-url', m).focus();
-    const known = await listedFor(url);
-    if (known) { close(); toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
+    // Before anything is asked, so a second click can't send a second request.
     x.disabled = true; err.hidden = true;
     const was = x.textContent; x.textContent = t('Sending…');
     try {
+      const known = await listedFor(url);
+      if (known) { close(); toast(tf('{name} is already in the launcher. Here it is.', { name: known.name })); return go('game', known.id); }
       await invoke('recomp_request', { url, note: note || null });
       close();
       toast(t('Request sent. Thanks! It\'ll be looked at soon.'));

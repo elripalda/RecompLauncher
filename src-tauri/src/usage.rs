@@ -727,14 +727,19 @@ pub async fn review_delete(app: AppHandle, id: String) -> Res<bool> {
 /// The longest note a request carries. Anything longer is a paste gone wrong.
 const REQUEST_NOTE_MAX: usize = 500;
 
+/// The address of the project the player's link points to.
+async fn requested(http: &reqwest::Client, link: &str) -> Res<String> {
+    let project = crate::catalog::project_there(http, link).await;
+    project.map(|p| crate::catalog::repo_home(&p)).ok_or_else(|| Error::Msg("That doesn't look like a project link.".into()))
+}
+
 /// Asks recomplauncher.com for a recomp the launcher doesn't list yet: its project link, and what
 /// the player wants to say about it. A signed-in player's request goes under their name, so the
 /// site can tell them when it's added; anyone else's goes with the install's random id only.
 #[tauri::command]
 pub async fn recomp_request(app: AppHandle, url: String, note: Option<String>) -> Res<Value> {
     let st = app.state::<App>();
-    let project = crate::catalog::project_of(&url).ok_or_else(|| Error::Msg("That doesn't look like a project link.".into()))?;
-    let link = crate::catalog::repo_home(&project);
+    let link = requested(&st.http, &url).await?;
     let note: String = note.unwrap_or_default().trim().chars().take(REQUEST_NOTE_MAX).collect();
     let version = app.package_info().version.to_string();
     let body = json!({"a": "recomp-request", "install": install_id(&st.dir), "url": link, "note": note, "version": version});
@@ -754,6 +759,15 @@ pub async fn recomp_request(app: AppHandle, url: String, note: Option<String>) -
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn only_a_project_is_requested() {
+        let http = reqwest::Client::new();
+        assert_eq!(super::requested(&http, "github.com/someone/project/releases").await.unwrap(), "https://github.com/someone/project");
+        // No server has a name that ends in .invalid, so this one doesn't answer as Forgejo does.
+        let refused = super::requested(&http, "https://news.example.invalid/news/article").await.unwrap_err();
+        assert_eq!(refused.to_string(), "That doesn't look like a project link.");
+    }
+
     #[test]
     fn a_report_signed_out_asks_to_sign_in_with_the_sites_words() {
         let v = serde_json::json!({ "ok": false, "needSignIn": true, "error": "Sign in to your RecompLauncher account to send a report. Your name isn't shown with it." });

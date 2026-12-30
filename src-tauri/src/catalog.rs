@@ -553,6 +553,14 @@ fn project_in(link: &str) -> Option<String> {
 /// taken at once.
 static FORGEJO_SERVERS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+/// The project a pasted link is: GitHub, GitLab or SourceForge by its address; any other server
+/// only when it answers as a Forgejo or Gitea server does (their addresses are their own).
+pub async fn project_there(http: &reqwest::Client, link: &str) -> Option<String> {
+    let repo = project_of(link)?;
+    let Some((host, ..)) = forgejo_parts(&repo) else { return Some(repo) };
+    forgejo_server(http, host).await.then_some(repo)
+}
+
 /// Whether `host` is a Forgejo or Gitea server: both answer /api/v1/version with {"version": ...}.
 /// Only a public host name is asked, briefly, with nothing of the player's.
 pub async fn forgejo_server(http: &reqwest::Client, host: &str) -> bool {
