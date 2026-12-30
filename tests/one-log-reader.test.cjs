@@ -97,3 +97,53 @@ test('a half downloaded Steam runtime has its Repair in the crash window', async
   await shown.press('umurepair');
   assert.ok(shown.asked.includes('umu_repair'));
 });
+
+const CLEANUP = Array.from({ length: 80 }, (_, i) => `closing file ${i}`);
+test('a reason above a page of cleanup is found by both, and the window shows only the end', async () => {
+  const { html } = await crash(['ROM checksum mismatch', ...CLEANUP]);
+  assert.match(html, /Your copy of the game isn't the version this recomp is made for/);
+  assert.ok(html.includes('closing file 79') && html.includes('closing file 20'));
+  assert.doesNotMatch(html, /closing file 19\b/);
+  assert.match(await troubles(['ROM checksum mismatch', ...CLEANUP]), /aren't the right ones/);
+});
+
+for (const said of ['Vulkan: Unable to create instance', 'Unable to create instance for Vulkan 1.3']) {
+  test(`the graphics driver: ${said}`, async () => assert.match(await troubles([said]), /Your graphics driver can't run it/));
+}
+
+test('another instance that couldn\'t be made is not the graphics driver', async () => {
+  assert.doesNotMatch(await troubles(['Unable to create instance of AudioDevice']), /graphics driver/);
+});
+
+for (const said of ['ROM loaded; save slot 1: checksum mismatch', 'checksum mismatch in save slot 1, the ROM is fine']) {
+  test(`a save on the same line as the copy: ${said}`, async () => assert.doesNotMatch(await troubles([said]), /aren't the right ones/));
+}
+
+for (const said of ['ROM file checksum mismatch', 'zelda.z64: checksum mismatch', 'Disc 2 checksum mismatch', 'checksum mismatch in the ROM', 'Checksum mismatch: default.xex']) {
+  test(`the copy's own checksum: ${said}`, async () => assert.match(await troubles([said]), /aren't the right ones/));
+}
+
+test('Vulkan\'s error is found on a line of Wine\'s', async () => {
+  assert.match(await troubles(['0124:err:vulkan:vkCreateInstance failed: VK_ERROR_INCOMPATIBLE_DRIVER'], { os: 'linux' }), /Your graphics driver can't run it/);
+});
+
+test('a game that went on with another renderer, said on a line of Wine\'s, has no driver problem', async () => {
+  assert.doesNotMatch(await troubles(['no suitable GPU', '0124:warn:d3d:init falling back to OpenGL'], { os: 'linux' }), /graphics driver/);
+});
+
+test('Check Again pressed twice shows the newest run only', async () => {
+  const c = context([], 'windows', {});
+  const list = { innerHTML: '' }, answers = [];
+  let press;
+  Object.assign(c, { $: () => list, modal: (h, f) => { press = f; return { querySelector: () => ({ classList: { add() {} } }) }; } });
+  c.invoke = (cmd) => new Promise((done) => (cmd === 'troubleshoot' ? answers.push(done) : done(null)));
+  c.troubleshootModal('g');
+  const again = press({ dataset: { x: 'again' } }, () => {});
+  const row = (title) => [{ level: 'bad', title, detail: '', fix: '' }];
+  answers[1](row('from the second run'));
+  await again;
+  answers[0](row('from the first run'));
+  await settle();
+  assert.match(list.innerHTML, /from the second run/);
+  assert.doesNotMatch(list.innerHTML, /from the first run/);
+});

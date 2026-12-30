@@ -11315,7 +11315,7 @@ function logSays(said) {
   const saidLines = said.split('\n');
   const noCard = saidLines.some((l, i) => NO_CARD.test(l) && !/\bskipp(?:ed|ing)\b/i.test(l) && !CARRIED_ON.test(l) && !CARRIED_ON.test(saidLines[i + 1] || ''));
   // The graphics card or its driver can't run it.
-  const gpu = /vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|Missing required extension: VK_|\bUnable to create instance\b|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT|no supported SDL_GPU backend/i.test(said) || noCard;
+  const gpu = /vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|Missing required extension: VK_|vulkan[^\n]{0,200}\bunable to create instance\b|\bunable to create instance\b[^\n]{0,200}vulkan|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT|no supported SDL_GPU backend/i.test(said) || noCard;
   // Linux: a native build made for a newer Linux than this one (glibc).
   const glibc = S.os === 'linux' && /version [`'"]?GLIBC_[\w.]+[`'"]? not found/i.test(said);
   // Linux: a library the game needs isn't on this PC.
@@ -11326,14 +11326,14 @@ function logSays(said) {
   // A file name of the player's copy. The lengths here are capped, and no two parts can take the
   // same spaces, so a long padded line can't hold up the window.
   const COPY_FILE = `[^\\s'"\\\\/:]{1,200}\\.${EXT}\\b`;
-  // "Validation failed" only right beside the copy ("ROM validation failed", "game.z64 failed
-  // validation", "validation failed: default.xex"): games also validate shaders, saves, settings
-  // and mods.
-  const INVALID = '(?:validation failed|failed validation)';
+  // "Validation failed" and "checksum mismatch" only right beside the copy ("ROM validation failed",
+  // "game.z64 failed validation", "checksum mismatch in default.xex"): games also check shaders,
+  // saves, settings and mods, and a line can name both ("ROM loaded; save slot 1: checksum mismatch").
+  const INVALID = '(?:validation failed|failed validation|checksum mismatch)';
   const COPY = '\\b(?:rom|iso|dump|copy|disc|game files?|xex|xbe|eboot)\\b';
   const COPY_IMAGE = '(?:^|[:.\\]-] ?|\\b(?:the|your|disc|rom|game) )image\\b';
   const NOT_COPY = '(?![^\\s\'"\\\\/:]{0,200}(?:save|config|settings|shader|texture|cache))';
-  const CHECKED = '(?:[ \\t]+(?:file|image|header|checksum|hash|crc|signature|integrity|is|was|has)){0,2}';
+  const CHECKED = '(?:[ \\t]+(?:file|image|header|checksum|hash|crc|md5|sha-?1|signature|integrity|is|was|has|a|\\d+)){0,2}';
   const copyValidation = [
     `(?:${COPY}|${COPY_IMAGE}|(?:^|[\\s'"\\\\/:(\\[])${NOT_COPY}${COPY_FILE})['")\\]]{0,3}${CHECKED}[ \\t:]+${INVALID}`,
     `${INVALID}(?::| for| of| on| in)[ \\t]+(?:the |your )?${COPY}`,
@@ -11342,7 +11342,7 @@ function logSays(said) {
   // "This disc is not the version this port is built for", "The game files next to game.exe are not
   // version 1.4.0": a dot counts only inside a name, so both halves are in one sentence.
   const OTHER_VERSION = /\b(?:disc|rom|iso|dump|copy|game files?)\b(?:[^\n.:,;]|\.(?=\w)){0,80} (?:is not|isn't|are not|aren't) (?:the )?version\b/i;
-  const wrongCopy = OTHER_VERSION.test(said) || /wrong (?:rom|game)\b|(?:unsupported|unrecogni[sz]ed) rom|bad rom\b|one level too (?:high|low)|\b(?:rom|iso|disc|dump|copy|image)\b[^\n]{0,60}checksum mismatch|checksum mismatch[^\n]{0,60}\b(?:rom|iso|disc|dump|copy|image)\b|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|(?:hash|sha-?256) mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}(?:another release|rejected)|another release of (?:the|this) game/i.test(said) || copyValidation;
+  const wrongCopy = OTHER_VERSION.test(said) || /wrong (?:rom|game)\b|(?:unsupported|unrecogni[sz]ed) rom|bad rom\b|one level too (?:high|low)|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|(?:hash|sha-?256) mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}(?:another release|rejected)|another release of (?:the|this) game/i.test(said) || copyValidation;
   return { gpu, glibc, noLib, wrongDisc, wrongCopy, carriedOn: (l) => CARRIED_ON.test(l), copyFile: COPY_FILE };
 }
 // The lines of a game's log that are the game's own, not what Proton and Wine print on every start.
@@ -11350,11 +11350,13 @@ const gameLines = (text) => String(text || '').split('\n').map((l) => l.trim()).
 // What Check What's Wrong says about a game's last log. asksCopy: Easy Setup asks for the player's copy.
 function logChecks(said, asksCopy) {
   const lines = gameLines(said), says = logSays(lines.join('\n'));
+  // The graphics driver from the whole log, as the crash window does: Wine passes on Vulkan's own error.
+  const { gpu } = logSays(String(said || ''));
   const last = (which) => (lines.filter(which).pop() || '').slice(0, 300);
   const bad = (title, detail, fix, v) => [{ level: 'bad', title, detail, fix, v }];
   if (says.glibc) return bad(N_('Its Linux build needs a newer Linux'), N_('It was built for a newer system library (glibc) than this Linux has. Its Windows version usually runs fine through Proton: switch to it from the game\'s page, or update your system.'), '');
   if (says.noLib) return bad(N_('It needs files that aren\'t on this PC'), N_('Missing: {files}. Install them with your system\'s package manager (the names are a good search), then press Play again.'), '', { files: says.noLib });
-  if (says.gpu) return bad(N_('Your graphics driver can\'t run it'), N_('Vulkan couldn\'t start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.'), 'driver');
+  if (gpu) return bad(N_('Your graphics driver can\'t run it'), N_('Vulkan couldn\'t start with the parts this game needs. Update your graphics driver from NVIDIA, AMD or Intel; on a laptop, make sure it uses its faster graphics card.'), 'driver');
   // It found game files, but not the right ones: picked again in Easy Setup.
   const wrong = last((l) => { const one = logSays(l); return one.wrongDisc || one.wrongCopy; });
   if (wrong) return bad(N_('It says your game files aren\'t the right ones'), wrong, asksCopy ? 'copy' : '');
@@ -11377,6 +11379,9 @@ async function crashModal(p) {
   const a = byId(p.id);
   let log = null;
   try { log = await invoke('recent_log', { id: p.id, since: p.started || 0 }); } catch (e) { /* none */ }
+  // What it says is read from all of it; only its last 60 lines are shown and sent.
+  const wholeLog = String((log && log[1]) || '');
+  if (log) log = [log[0], wholeLog.split('\n').slice(-60).join('\n')];
   // It had already shut down cleanly and fell over on the way out: a bug in the game, not
   // something the player can fix, so no crash window.
   const tail = String((log && log[1]) || '').split('\n').slice(-8).join('\n');
@@ -11392,7 +11397,7 @@ async function crashModal(p) {
   // Or the folder it was told about isn't there anymore (moved, renamed or deleted).
   const gone = String((log && log[1]) || '').match(/game_data_root does not exist:\s*([^\r\n]+)/i);
   const said = String((log && log[1]) || '') + '\n' + String(p.said || '');
-  const says = logSays(said);
+  const says = logSays(wholeLog + '\n' + String(p.said || ''));
   const { gpu, glibc, noLib, wrongDisc } = says;
   // A folder it asks for on its command line ("--game <folder with code/ content/ meta/>"), or the
   // one already given there that doesn't have the file it looked for (default.xex one folder
@@ -12224,7 +12229,7 @@ async function troubleshootModal(id, lastCode) {
   // How it closed last time this session (for checks that only matter after that kind of exit).
   const raw = (S.lastExit || {})[id];
   const name = (libApp(S.library[id] || { id, name: id }) || {}).name || id;
-  let checks = null;
+  let checks = null, newest = 0;
   const draw = () => {
     const box = $('#ts-list', m);
     if (!box) return;
@@ -12233,20 +12238,22 @@ async function troubleshootModal(id, lastCode) {
       <div class="ts-k"><b>${esc(tf(c.title, c.v))}</b>${c.detail ? `<span class="${c.title === 'What it printed last time' ? 'ts-out' : ''}">${esc(c.title === 'What it printed last time' ? c.detail : tf(c.detail, c.v))}</span>` : ''}</div>
       ${c.fix && TS_FIX[c.fix] ? `<button type="button" class="btn sm${c.level === 'bad' ? ' main' : ''}" data-x="fix" data-i="${i}">${esc(t(TS_FIX[c.fix][0]))}</button>` : ''}</div>`).join('');
   };
-  const run = async () => { checks = null; draw(); try { checks = await invoke('troubleshoot', { id, code: Number.isFinite(Number(raw)) && raw !== undefined && raw !== null ? Number(raw) : null }); } catch (e) { checks = [{ level: 'bad', title: String(e && e.message ? e.message : e), detail: '', fix: '' }]; }
+  const run = async () => { const mine = ++newest; let found; checks = null; draw(); try { found = await invoke('troubleshoot', { id, code: Number.isFinite(Number(raw)) && raw !== undefined && raw !== null ? Number(raw) : null }); } catch (e) { found = [{ level: 'bad', title: String(e && e.message ? e.message : e), detail: '', fix: '' }]; }
     // The log the crash window reads. What the core found missing on this PC already isn't said twice.
     const log = await invoke('recent_log', { id, since: 0 }).catch(() => null);
+    // Check Again was pressed meanwhile: that run shows its own list.
+    if (mine !== newest) return;
     const said = logChecks((log || [])[1], !!S.easy && S.easy.has(parentId(id)));
-    checks.push(...said.filter((c) => !checks.some((x) => x.title === c.title)));
+    found.push(...said.filter((c) => !found.some((x) => x.title === c.title)));
     // What setup would say about the copy, which can start with the plain copy's code (stepsSaid).
-    checks.forEach((c) => { c.detail = String(c.detail || '').replace(/^CONVERT\|/, ''); });
-    if (lastCode) checks.push({ level: 'info', title: 'How it closed last time', detail: 'Code {code}', v: { code: lastCode }, fix: '' });
+    found.forEach((c) => { c.detail = String(c.detail || '').replace(/^CONVERT\|/, ''); });
+    if (lastCode) found.push({ level: 'info', title: 'How it closed last time', detail: 'Code {code}', v: { code: lastCode }, fix: '' });
     // The player said they close it themselves with some codes: shown, and undone here.
     const quiet = ((S.settings.ui || {}).quiet_exits || {})[id] || [];
-    if (quiet.length) checks.push({ level: 'info', title: N_('The crash window is off for some of its exits'), detail: N_('You said you closed it yourself when it closed with code {code}.'), v: { code: quiet.join(', ') }, fix: 'quiet' });
+    if (quiet.length) found.push({ level: 'info', title: N_('The crash window is off for some of its exits'), detail: N_('You said you closed it yourself when it closed with code {code}.'), v: { code: quiet.join(', ') }, fix: 'quiet' });
     // Problems first, what it printed last.
     const rank = (c) => (c.title === 'What it printed last time' ? 9 : { bad: 0, warn: 1, info: 2, ok: 3 }[c.level] ?? 4);
-    checks = checks.map((c, i) => [c, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map((x) => x[0]); draw(); };
+    checks = found.map((c, i) => [c, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map((x) => x[0]); draw(); };
   const m = modal(`<div class="ts-h"><h2>${esc(tf('Troubleshoot {name}', { name }))}</h2><span class="bh-tag">${esc(t('Beta'))}</span></div>
     <p class="muted">${esc(t('What could keep it from starting, and a fix where there is one.'))}</p>
     <div class="ts-list" id="ts-list"></div>
