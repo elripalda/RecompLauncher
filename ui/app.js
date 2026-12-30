@@ -3839,13 +3839,15 @@ function repSys(x) {
 // Which reviews a game's page lists, on the desktop and the phone alike: those from the player's own
 // system (the core's pick, rep.own) until they ask for every system's. With none from it every review
 // shows, and `note` says so: an empty list would look as if nobody reviewed the game. `pick` is whether
-// there are two lists to switch between, `empty` what to say when narrowing the own one leaves nothing.
+// there are two lists to switch between, `ownOnly` whether other systems' reviews are left out now, and
+// `empty` what to say when narrowing the own ones leaves nothing.
 function reviewsFor(rep, everyone) {
   const items = rep.items || [], own = rep.own || [];
   const pick = own.length > 0 && !!rep.mixed, mine = own.length > 0 && !everyone;
   const note = items.length && !own.length ? t('No reviews from your system here yet. These are from other systems.') : '';
-  const empty = pick && mine ? t('No reviews from your system here. All Systems shows the rest.') : '';
-  return { list: mine ? own : items, pick, note, empty };
+  const ownOnly = pick && mine;
+  const empty = ownOnly ? t('No reviews from your system here. All Systems shows the rest.') : '';
+  return { list: mine ? own : items, pick, ownOnly, note, empty };
 }
 // A note longer than this folds to a few lines until Show More opens it.
 const REP_LONG = 280;
@@ -3973,8 +3975,8 @@ function reviewsModal(id, verdict) {
   const sysChips = () => (from().pick ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}">${sysChip(false, t('Your System'))}${sysChip(true, t('All Systems'))}</div>` : '');
   const chips = () => (cur() ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
   const site = SITE + '/game/' + encodeURIComponent(id);
-  const restText = () => tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(from().list.length) });
-  const restNote = all.n > items.length ? `<p class="rva-rest">${esc(restText())}</p>` : '';
+  // Not on the player's own system's reviews: more of the rest are under All Systems, not only on the site.
+  const restNote = all.n > items.length ? `<p class="rva-rest"${from().ownOnly ? ' hidden' : ''}>${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
     <div class="rva-top">${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}${sysChips()}</div></div>
     <div class="rva-list reps">${list()}</div>
@@ -3990,7 +3992,7 @@ function reviewsModal(id, verdict) {
   const redraw = () => {
     $('.rva-top', s).innerHTML = `${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}${sysChips()}</div>`;
     $('.rva-list', s).innerHTML = list();
-    if (restNote) $('.rva-rest', s).textContent = restText();
+    if (restNote) $('.rva-rest', s).hidden = from().ownOnly;
   };
   // loadCounts redraws it when the scores come in while it's open.
   s.rvaRedraw = redraw;

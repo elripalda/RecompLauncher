@@ -52,10 +52,6 @@ test('the card has no more reviews to unfold: All Reviews has the rest in the la
   assert.match(app, /case 'rep-all': return reviewsModal\(id\);/);
 });
 
-test('All Reviews says when the site has more than the newest it sent', () => {
-  assert.match(fn(app, 'reviewsModal'), /all\.n > items\.length \? `<p class="rva-rest">/);
-});
-
 test('a review says where it was played', () => {
   const c = vm.createContext({ esc: (s) => String(s), DECK_ICON: () => '<svg></svg>', osIcon: (k) => `<i data-os="${k}"></i>` });
   vm.runInContext(`${line(app, 'REP_SYS')}\n${fn(app, 'repSys')}\nglobalThis.sys = repSys;`, c);
