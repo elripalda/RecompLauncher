@@ -6,20 +6,26 @@
 #        tools/release-version.sh find <text>   (the versions in it, one per line)
 set -euo pipefail
 what="${1:?usage: release-version.sh <arch|android|title|notes|find> <version>}"
-number='[0-9]+\.[0-9]+\.[0-9]+'
-label='-[A-Za-z]+\.[0-9]+(\.[0-9]+)?'
+# Every number that follows, also one too many: 0.95.0-beta.3.1.1 isn't a file of 0.95.0-beta.3.1.
+number='[0-9]+(\.[0-9]+){2,}'
+label='-[A-Za-z]+(\.[0-9]+)+'
 if [ "$what" = find ]; then
   grep -oE "$number($label)?" <<< "$2" || true
   exit 0
 fi
 
 ver="${2#v}"
-[[ "$ver" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-(beta|rc)\.([0-9]+)(\.([0-9]+))?)?$ ]] || {
-  echo "Not a RecompLauncher version: $ver (0.95.0, 0.95.0-beta.3, 0.95.0-beta.3.1 or 0.95.0-rc.1)" >&2
+refuse() {
+  echo "Not a RecompLauncher version: $ver (0.95.0, 0.95.0-beta.3, 0.95.0-beta.3.1 or 0.95.0-rc.1)." >&2
+  echo "A beta goes up to 89, an rc up to 8, a fix from 1 to 9, and no number starts with a 0." >&2
   exit 1
 }
+# The highest numbers are what fits in Android's code (android_code). They're checked for every use,
+# so a version Android can't have is refused before its tag is made.
+[[ "$ver" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-(beta|rc)\.([1-8]?[0-9])(\.([1-9]))?)?$ ]] || refuse
 major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
 stage=${BASH_REMATCH[5]} pre=${BASH_REMATCH[6]} fix=${BASH_REMATCH[8]:-0}
+[ "$stage" != rc ] || [ "$pre" -le 8 ] || refuse
 short="$major.$minor"
 [ "$patch" = 0 ] || short="$major.$minor.$patch"
 
@@ -29,12 +35,6 @@ android_code() {
   local step=999
   [ "$stage" != beta ] || step=$((pre * 10 + fix))
   [ "$stage" != rc ] || step=$((900 + pre * 10 + fix))
-  local most=89
-  [ "$stage" != rc ] || most=8
-  if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ] || [ "${pre:-0}" -gt "$most" ] || [ "$fix" -gt 9 ]; then
-    echo "Android has no version code for $ver: a beta goes up to 89, an rc up to 8, a fix up to 9." >&2
-    exit 1
-  fi
   echo $((major * 10000000 + minor * 100000 + patch * 1000 + step))
 }
 

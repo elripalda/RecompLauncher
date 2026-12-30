@@ -1,6 +1,6 @@
 # Releasing RecompLauncher
 
-1. **Bump the version.** Change it in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (and `Cargo.lock`) and `package.json`, add the patch notes as `patch-notes/<version>.md` (for example `patch-notes/0.95-beta-1.md`; `tools/release-version.sh notes <version>` prints the name), and push to `main`.
+1. **Bump the version.** Change it in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (and `Cargo.lock`) and `package.json`, add the patch notes as `patch-notes/<version>.md` (for example `patch-notes/0.95-beta-1.md`; `bash tools/release-version.sh notes <version>` prints the name), and push to `main`.
 2. **Wait for the run.** The version bump starts **Release builds** on its own: it makes the tag (`v<version>`), builds Windows, Linux, Mac and Android, checks that every file is this version, and puts them in a draft release. (You can also start it from the Actions page with a tag.)
 3. **Sign the Windows installer.** Download `RecompLauncher_<version>_x64-setup.exe` from the draft and sign it with the Certum certificate.
 4. **Upload it under the same name.** In the draft, delete the unsigned installer and upload the signed one. The file name has to stay exactly the same.

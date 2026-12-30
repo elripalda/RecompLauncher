@@ -36,6 +36,26 @@ test('something that is no version of ours is refused', { skip }, () => {
   for (const ver of ['0.95', '0.95.0-beta', '0.95.0-beta.3-x', 'latest']) assert.equal(bash('release-version.sh', ['title', ver]).status, 1, ver);
 });
 
+test('a version Android can\'t have is refused before its tag is made', { skip }, () => {
+  for (const ver of ['0.95.0-beta.90', '0.95.0-rc.9', '0.95.0-beta.3.10', '0.100.0', '0.95.100']) assert.equal(bash('release-version.sh', ['title', ver]).status, 1, ver);
+  for (const ver of ['0.95.0-beta.89.9', '0.95.0-rc.8.9', '0.99.99']) assert.equal(bash('release-version.sh', ['title', ver]).status, 0, ver);
+});
+
+test('a number that starts with a 0 is refused', { skip }, () => {
+  for (const ver of ['0.95.0-beta.08', '0.95.0-rc.01', '0.95.01', '0.095.0', '00.95.0']) assert.equal(bash('release-version.sh', ['title', ver]).status, 1, ver);
+});
+
+test('a fix is counted from 1', { skip }, () => {
+  assert.equal(bash('release-version.sh', ['title', '0.95.0-beta.4.0']).status, 1);
+});
+
+test('a file with one number too many isn\'t the release\'s', { skip }, () => {
+  const check = (tag, apk) => bash('check-release-files.sh', [tag], { input: `RecompLauncher_${tag.slice(1)}_x64-setup.exe sha256:x\nRecompLauncher_${apk}_arm64.apk sha256:x\n`, env: { ...process.env, GH_TOKEN: '' } });
+  assert.equal(check('v0.95.0-beta.3.1', '0.95.0-beta.3.1').status, 0);
+  assert.match(check('v0.95.0-beta.3.1', '0.95.0-beta.3.1.1').stdout, /arm64\.apk is version 0\.95\.0-beta\.3\.1\.1, but/);
+  assert.match(check('v0.95.0', '0.95.0.1').stdout, /arm64\.apk is version 0\.95\.0\.1, but/);
+});
+
 test('the files of a fix for a beta are taken, and the beta\'s own aren\'t', { skip }, () => {
   const files = (ver, arch) => [`RecompLauncher_${ver}_x64-setup.exe`, `RecompLauncher_${ver}_arm64.apk`, `recomplauncher-${arch}-1-x86_64.pkg.tar.zst`].map((f) => `${f} sha256:x\n`).join('');
   const check = (input) => bash('check-release-files.sh', ['v0.95.0-beta.3.1'], { input, env: { ...process.env, GH_TOKEN: '' } });

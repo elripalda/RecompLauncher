@@ -173,7 +173,7 @@ an update signed with the same key as the installed app, so that key never chang
 and a release are signed differently: going from one to the other means uninstalling first.
 Each release's `versionCode` is made from its version so it always goes up: 0.95.0-beta.4 is
 9500040, a fix for it (0.95.0-beta.4.1) 9500041, 0.95.0-rc.1 9500910, 0.95.0 9500999
-(`tools/release-version.sh android <version>`). The release APK is
+(`bash tools/release-version.sh android <version>`). The release APK is
 `RecompLauncher_<version>_arm64.apk`.
 
 On Android there's no desktop view. There are two layouts instead:
