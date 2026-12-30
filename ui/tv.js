@@ -4029,7 +4029,7 @@
     const canGet = cat.state === 'ok';
     const pill = (r) => (busy(r.plugin.id) ? busy(r.plugin.id) : r.needs_newer ? t('Needs a newer launcher') : t('Install'));
     const getItem = (r) => {
-      const sub = [window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, r.plugin.description, window.programLine ? window.programLine(r.plugin.id, r.program, false) : ''].filter(Boolean).join(' · ');
+      const sub = [window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, window.programLine ? window.programLine(r.plugin.id, r.program, false) : '', r.plugin.description].filter(Boolean).join(' · ');
       const off = !canGet || r.needs_newer;
       const act = canGet ? `<span class="tv-pill on">${esc(pill(r))}</span>` : '';
       // One that can't install now still takes focus, so a controller can read down a long list;

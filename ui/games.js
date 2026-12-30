@@ -71,6 +71,8 @@ const isComing = (id) => !!(S.jobs[id] && S.jobs[id].plug && S.jobs[id].kind) &&
 const comingApp = (id) => ({ id, name: S.jobs[id].name, systems: [S.os], cover: '' });
 // The program a plugin brought, as it is in the Library.
 const programOf = (plugin) => Object.values(S.library).find((g) => g.added_by && g.added_by.kind && g.added_by.plugin === plugin && parentId(g.id) === g.id);
+// The line under its tile. How much of it is there is the bar's to say: that moves without a redraw.
+const comingLine = (job) => (job.phase === 'download' ? t('Downloading…') : progLabel(job)[0]);
 function comingItems() {
   return Object.keys(S.jobs).filter(isComing).map((id) => ({ g: { id, name: S.jobs[id].name, installed_at: Date.now() / 1000 }, a: comingApp(id), saved: true, coming: true }));
 }

@@ -514,6 +514,9 @@ async function getSaidProgram(id, said, dir) {
 function programDo(id) {
   const m = plugMan(id), p = m && m.program;
   if (!p || !isPlugOn(id)) return null;
+  // The plugin's own update waits and brings a newer one: that press does both.
+  const r = catRow(id);
+  if (r && r.update && !r.needs_newer && programWith(id, r.program, true)) return null;
   if (programJob(id)) return { act: '', label: t('Downloading…') };
   const have = programOf(id);
   if (!have) return { act: 'get', label: tf('Add {name}', { name: p.name }), note: siteOf(p) };

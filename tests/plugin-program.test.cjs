@@ -189,3 +189,8 @@ test('a plugin put back with a newer program updates it where it is, with no fol
   assert.equal(l.run('programLine("emu-plugin", S.plugCat.plugins[0].program, false)'), LINE);
   assert.equal(l.run('programFolder("emu-plugin", S.plugCat.plugins[0].program, {})'), '');
 });
+
+test('while the plugin\'s own update brings the newer program, the program has no button beside it', () => {
+  const waiting = { library: inLibrary('c'.repeat(64)), listed: row({ installed: '1.0.0', update: true }) };
+  assert.equal(button(waiting), '');
+});
