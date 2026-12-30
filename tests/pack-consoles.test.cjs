@@ -36,7 +36,7 @@ function load(apps, { gameSets = {}, library = {}, ui = {} } = {}) {
   c.index = () => ({ ids });
   const run = (src) => vm.runInContext(src, c);
   for (const name of ['esc', 'originName', 'originsAZ', 'ART_KINDS']) run(line(app, name));
-  run(app.slice(app.indexOf('const CONSOLE_COLORS = '), app.indexOf('const isAI = ')));
+  run(app.slice(app.indexOf('const CONSOLES = '), app.indexOf('\n// A console\'s name')));
   run(fn(app, 'isPackPage'));
   run(fn(app, 'sortLib'));
   run(games);
@@ -146,7 +146,7 @@ test('the phone groups a pack under each of its consoles, with their dots before
   const c = load([GDE, SOLO]);
   c.list = [c.byId('gde'), c.byId('solo')];
   c.byDl = () => 0;
-  const at = vm.runInContext(`(() => { ${['conColor', 'conDot', 'conMark'].map((name) => line(phone, name)).join('\n')} ${fn(phone, 'consoles')} return { groups: consoles(list), marks: list.map(conMark) }; })()`, c);
+  const at = vm.runInContext(`(() => { ${['conDot', 'conMark'].map((name) => line(phone, name)).join('\n')} ${fn(phone, 'consoles')} return { groups: consoles(list), marks: list.map(conMark) }; })()`, c);
   assert.deepEqual([...at.groups].map((g) => [g.k, g.list.length]).sort(), [['n64', 1], ['ps2', 1], ['x360', 1]]);
   assert.match(at.marks[0], /^<span class="con-dots"><i class="con-dot" style="--c:#3d7dd8"><\/i><i class="con-dot" style="--c:#5dc21e"><\/i><\/span>$/);
   assert.match(at.marks[1], /--c:#e2453c/);

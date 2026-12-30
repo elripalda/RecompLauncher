@@ -13,7 +13,7 @@ const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^
 // Game g is being set up. line(): a progress line of it. answer(): the core has cancelled it.
 function page() {
   const c = vm.createContext({
-    S: { setupJobs: { g: { id: 'g', step: 'setup' } }, building: null, view: 'library' }, SU: {}, drawn: 0, lists: [], waiting: [], reads: [],
+    S: { setupJobs: { g: { id: 'g', step: 'setup' } }, building: null, view: 'library' }, SU: {}, QUIET: new Map(), quietCancelled() {}, drawn: 0, lists: [], waiting: [], reads: [],
     idOnPage: (id) => id, paintSetupProgress() {}, paintBuildRow() {}, forgetSetup() {}, setTimeout,
   });
   c.render = () => { c.drawn++; };
