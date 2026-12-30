@@ -1797,7 +1797,8 @@
     const id = esc(a.id), say = revSay(a), mine = myReviewOf(a.id);
     const head = `<h2>${esc(t('Reviews'))}</h2>`;
     if (!rep || rep === 'loading') return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}<div class="ph-row" style="gap:10px"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div></div>`;
-    const all = runTally(rep.counts), items = written(rep.items || []);
+    const all = runTally(rep.counts), from = reviewsFor(rep);
+    const shown = written(from.list).slice(0, 3);
     const own = mine ? `<div class="ph-revi mine"><div class="top"><b>${esc(t('Your Review'))}</b>${rvPill(mine.verdict)}<small>${esc(mine.version || '')}</small></div>${mine.note ? `<p dir="auto">${esc(mine.note)}</p>` : ''}</div>` : '';
     if (!all.n) {
       // The website answers no for a game it doesn't take reviews for yet (an Android build while
@@ -1805,21 +1806,28 @@
       const why = rep.error && S.offline ? t('Can\'t be reached right now') : S.library[a.id] ? t('Be the first: after you play, say how it ran.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.');
       return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${own}<p class="ph-mut">${esc(why)}</p>${say ? `<div class="ph-row acts">${say}</div>` : ''}</div>`;
     }
-    const more = items.length > 3 ? `<button type="button" class="ph-btn sec ph-press" data-act="rev-all" data-id="${id}" data-key="rall:${id}">${esc(tf('All {n} reviews', { n: fmtNum(all.n) }))}</button>` : '';
-    return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${revScore(a.id)}${own}${items.slice(0, 3).map(revItem).join('')}${say || more ? `<div class="ph-row acts">${say}${more}</div>` : ''}</div>`;
+    const note = from.note ? `<p class="ph-mut">${esc(from.note)}</p>` : '';
+    const more = (rep.items || []).length > shown.length ? `<button type="button" class="ph-btn sec ph-press" data-act="rev-all" data-id="${id}" data-key="rall:${id}">${esc(tf('All {n} reviews', { n: fmtNum(all.n) }))}</button>` : '';
+    return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${revScore(a.id)}${own}${note}${shown.map(revItem).join('')}${say || more ? `<div class="ph-row acts">${say}${more}</div>` : ''}</div>`;
   }
-  // Every review, narrowed to one answer by its chip.
-  function revAllSheet(id, v) {
+  // Every review, narrowed by its chips to one answer, and to the player's own system until they ask
+  // for every system's (`everyone`).
+  function revAllSheet(id, v, everyone) {
     const a = appOf(id), rep = S.reports[id];
     if (!a || !rep || rep === 'loading') return;
-    P.rvAll = { id, v: v || '' };
-    const items = written((rep.items || []).filter((x) => !P.rvAll.v || x.verdict === P.rvAll.v));
+    P.rvAll = { id, v: v || '', everyone: !!everyone };
+    const from = reviewsFor(rep, P.rvAll.everyone);
+    const items = written(from.list.filter((x) => !P.rvAll.v || x.verdict === P.rvAll.v));
     const r = runTally(rep.counts);
     const chip = (k, label, n) => `<button type="button" class="ph-chip ph-press${P.rvAll.v === k ? ' on' : ''}" data-act="rev-v" data-id="${esc(id)}" data-v="${k}"${n || !k ? '' : ' disabled'}>${esc(label)}${k ? ` · ${fmtNum(n)}` : ''}</button>`;
     const chips = chip('', t('All'), r.n) + chip('runs', t('Plays Great'), r.runs) + chip('issues', t('Has Problems'), r.issues) + chip('broken', t('Won\'t Run'), r.broken);
-    const rest = r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum((rep.items || []).length) }))}</p>` : '';
-    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}<div class="ph-chips ph-rvchips">${chips}</div>
-      <div class="ph-revl">${items.length ? items.map(revItem).join('') : `<p class="ph-mut">${esc(t('No reviews yet'))}</p>`}</div>${rest}
+    const sysChip = (all, label) => `<button type="button" class="ph-chip ph-press${P.rvAll.everyone === all ? ' on' : ''}" data-act="rev-sys" data-id="${esc(id)}" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
+    const sysChips = from.pick ? `<div class="ph-chips ph-rvchips">${sysChip(false, t('Your System'))}${sysChip(true, t('All Systems'))}</div>` : '';
+    const note = from.note ? `<p class="ph-mut">${esc(from.note)}</p>` : '';
+    const list = items.length ? note + items.map(revItem).join('') : `<p class="ph-mut">${esc(from.empty || t('No reviews yet'))}</p>`;
+    const rest = r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(from.list.length) }))}</p>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}<div class="ph-chips ph-rvchips">${chips}</div>${sysChips}
+      <div class="ph-revl">${list}</div>${rest}
       ${revSay(a)}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}" style="margin-top:10px">${ic('globe', 's')}${esc(t('On recomplauncher.com'))}</button>`);
   }
   // "How did it run?": the three answers as big buttons, a few words (needed for a problem), and
@@ -2749,7 +2757,8 @@
       case 'rels': return relsSheet(id);
       case 'rev-say': buzz(); return window.askRun && window.askRun(id, (S.library[id] || {}).played_secs || 0, true);
       case 'rev-all': return revAllSheet(id);
-      case 'rev-v': { const y = el.sheet.scrollTop; revAllSheet(id, b.dataset.v); el.sheet.scrollTop = y; return; }
+      case 'rev-v': { const y = el.sheet.scrollTop; revAllSheet(id, b.dataset.v, P.rvAll && P.rvAll.everyone); el.sheet.scrollTop = y; return; }
+      case 'rev-sys': return revAllSheet(id, P.rvAll && P.rvAll.v, !!b.dataset.on);
       case 'rv-v': buzz(); return rvPickIt(b.dataset.v);
       case 'rv-send': return rvSend();
       case 'rv-del': return rvDelete(b);

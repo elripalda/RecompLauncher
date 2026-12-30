@@ -2047,6 +2047,7 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .rva-x:hover{color:var(--ink);border-color:var(--line3)}
 .rva-top{padding:0 26px 14px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--line)}
 .rva-top .rv-mine,.rva-top .rep-px{margin:0}
+.rva-chips{display:flex;flex-wrap:wrap;gap:10px 22px}
 .rva-chips:empty{display:none}
 .rvall .rep-filter{margin:0}
 .rva-list{flex:1;min-height:0;overflow:auto;margin:0;padding:0 26px;border-top:0}

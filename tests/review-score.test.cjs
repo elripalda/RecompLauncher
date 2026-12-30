@@ -14,7 +14,7 @@ const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0
 const inner = (src, name) => src.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 
 const CONSTS = ['verNorm', 'verShown', 'scoreNow', 'scoreFrom', 'SCORE_HOW', 'scoreTip', 'scoreTrend', 'scoreTone', 'scoreOf100', 'scoreBig', 'runBar', 'playsGreat'];
-const FNS = ['runTally', 'scoreSub', 'scoreNotes', 'runsLine', 'scoreFor', 'runScore', 'runRows', 'runsSummary', 'reviewsModal'];
+const FNS = ['runTally', 'scoreSub', 'scoreNotes', 'runsLine', 'scoreFor', 'runScore', 'runRows', 'runsSummary', 'reviewsFor', 'reviewsModal'];
 
 function kit(scores, more) {
   const S = Object.assign({ scores }, more);
@@ -142,13 +142,64 @@ function fakeModal(html, onClick) {
   fakeModal.last = win;
   return win;
 }
-const REP = { counts: { runs: 2, issues: 0, broken: 0 }, latest: { version: '1.2.2' }, items: [{ version: '1.2.2', verdict: 'runs' }, { version: '1.0.0', verdict: 'runs' }] };
+const TWO = [{ version: '1.2.2', verdict: 'runs' }, { version: '1.0.0', verdict: 'runs' }];
+const REP = { counts: { runs: 2, issues: 0, broken: 0 }, latest: { version: '1.2.2' }, items: TWO, own: TWO, mixed: false };
 
 test('All Reviews opens on the release\'s own reviews when the score is from them', () => {
   const c = kit({ g: CUR }, { reports: { g: REP } });
   c.reviewsModal('g');
   assert.match(fakeModal.last.html, /<div class="rva-list reps"><i>1\.2\.2<\/i><\/div>/);
   assert.match(fakeModal.last.html, /class="chip on" data-x="only" data-on="1">This Version/);
+});
+
+// Reviews as the core sends them to a player on Linux: `own` from their system, `mixed` with others.
+const ON_LINUX = { version: '1.2.2', verdict: 'runs', sys: 'linux' };
+const ON_WINDOWS = { version: '1.0.0', verdict: 'issues', sys: 'windows' };
+const BOTH = { counts: { runs: 1, issues: 1, broken: 0 }, items: [ON_WINDOWS, ON_LINUX], own: [ON_LINUX], mixed: true };
+const listed = () => fakeModal.last.part('.rva-list').innerHTML;
+const press = (dataset) => fakeModal.last.onClick({ dataset });
+
+test('All Reviews opens on the player\'s own system', () => {
+  kit({}, { reports: { g: BOTH } }).reviewsModal('g');
+  assert.match(fakeModal.last.html, /<div class="rva-list reps"><i>1\.2\.2<\/i><\/div>/);
+  assert.match(fakeModal.last.html, /class="chip on" id="rva-sys-own"[^>]*>Your System/);
+});
+
+test('All Systems lists every review, in the order they came', () => {
+  kit({}, { reports: { g: BOTH } }).reviewsModal('g');
+  press({ x: 'sys', on: '1' });
+  assert.equal(listed(), '<i>1.0.0</i><i>1.2.2</i>');
+});
+
+test('Your System goes back to the player\'s own', () => {
+  kit({}, { reports: { g: BOTH } }).reviewsModal('g');
+  press({ x: 'sys', on: '1' });
+  press({ x: 'sys', on: '' });
+  assert.equal(listed(), '<i>1.2.2</i>');
+});
+
+test('with no review from the player\'s system, every one shows and a line says so', () => {
+  kit({}, { reports: { g: { counts: BOTH.counts, items: [ON_WINDOWS], own: [], mixed: true } } }).reviewsModal('g');
+  assert.match(fakeModal.last.html, /These are from other systems\.<\/p><i>1\.0\.0<\/i>/);
+  assert.doesNotMatch(fakeModal.last.html, /rva-sys-/);
+});
+
+test('with every review from the player\'s system there is nothing to switch', () => {
+  kit({}, { reports: { g: { counts: BOTH.counts, items: [ON_LINUX], own: [ON_LINUX], mixed: false } } }).reviewsModal('g');
+  assert.doesNotMatch(fakeModal.last.html, /rva-sys-|other systems/);
+});
+
+test('with none from the player\'s system on this version, All Reviews opens on all versions', () => {
+  const old = Object.assign({}, ON_LINUX, { version: '1.0.0' }), now = Object.assign({}, ON_WINDOWS, { version: '1.2.2' });
+  kit({ g: CUR }, { reports: { g: { counts: BOTH.counts, items: [now, old], own: [old], mixed: true } } }).reviewsModal('g');
+  assert.match(fakeModal.last.html, /<div class="rva-list reps"><i>1\.0\.0<\/i><\/div>/);
+  assert.match(fakeModal.last.html, /class="chip on" data-x="only" data-on="">All Versions/);
+});
+
+test('an answer nobody on the player\'s system gave says where the others are', () => {
+  kit({}, { reports: { g: BOTH } }).reviewsModal('g');
+  press({ x: 'v', v: 'issues' });
+  assert.match(listed(), /All Systems shows the rest\./);
 });
 
 test('All Reviews without a score still has This Version, for the release the reviews name', () => {

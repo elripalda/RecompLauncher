@@ -3705,10 +3705,12 @@ function goneReview(id, mine) {
 function keepGoneOut(id, rep) {
   const g = reviewGone(id);
   if (!g || !rep || !Array.isArray(rep.items)) return rep;
-  const items = rep.items.filter((x) => !sameReview(x, g.r));
-  // A fresh list without it: the website caught up, nothing left to hide.
-  if (items.length === rep.items.length && !rep.offline) { delete S.reviewGone[id]; return rep; }
-  return Object.assign({}, rep, { items, counts: lessOne(rep.counts, g.at.list || rep.counts, g.r.verdict) });
+  const without = (list) => list.filter((x) => !sameReview(x, g.r));
+  const had = rep.own || [], items = without(rep.items), own = without(had);
+  // Fresh lists without it: the website caught up, nothing left to hide.
+  const caughtUp = items.length === rep.items.length && own.length === had.length;
+  if (caughtUp && !rep.offline) { delete S.reviewGone[id]; return rep; }
+  return Object.assign({}, rep, { items, own, counts: lessOne(rep.counts, g.at.list || rep.counts, g.r.verdict) });
 }
 function keepGoneCounts() {
   for (const id of Object.keys(S.reviewGone || {})) {
@@ -3827,12 +3829,23 @@ function devReplies(x) {
 const myReviewOf = (id) => ((S.myReports && S.myReports.list) || []).find((x) => x.app === id) || null;
 window.myReviewOf = myReviewOf;
 // Where a review was played: the system's own name (not translated) and its icon.
-const REP_SYS = { windows: 'Windows', linux: 'Linux', macos: 'Mac', deck: 'Steam Deck' };
+const REP_SYS = { windows: 'Windows', linux: 'Linux', macos: 'Mac', deck: 'Steam Deck', android: 'Android' };
 function repSys(x) {
   const k = String(x.sys || '');
   if (!REP_SYS[k]) return '';
   const icon = k === 'deck' ? DECK_ICON(13) : osIcon(k);
   return `<span class="rep-sys">${icon}${esc(REP_SYS[k])}</span>`;
+}
+// Which reviews a game's page lists, on the desktop and the phone alike: those from the player's own
+// system (the core's pick, rep.own) until they ask for every system's. With none from it every review
+// shows, and `note` says so: an empty list would look as if nobody reviewed the game. `pick` is whether
+// there are two lists to switch between, `empty` what to say when narrowing the own one leaves nothing.
+function reviewsFor(rep, everyone) {
+  const items = rep.items || [], own = rep.own || [];
+  const pick = own.length > 0 && !!rep.mixed, mine = own.length > 0 && !everyone;
+  const note = items.length && !own.length ? t('No reviews from your system here yet. These are from other systems.') : '';
+  const empty = pick && mine ? t('No reviews from your system here. All Systems shows the rest.') : '';
+  return { list: mine ? own : items, pick, note, empty };
 }
 // A note longer than this folds to a few lines until Show More opens it.
 const REP_LONG = 280;
@@ -3914,21 +3927,23 @@ function runsCard(a) {
   const mine = myReviewOf(a.id);
   const say = inst ? `<button type="button" class="btn main" data-act="run-say" data-id="${esc(a.id)}">${esc(mine ? t('Edit Your Review') : t('Write a Review'))}</button>` : '';
   // More than the card shows: every one in All Reviews, in the launcher. Otherwise the site's page.
-  const items = rep.items || [];
-  const rest = items.length > 3
+  const items = rep.items || [], from = reviewsFor(rep);
+  const shown = from.list.slice(0, 3);
+  const rest = items.length > shown.length
     ? `<button type="button" class="btn" data-act="rep-all" data-id="${esc(a.id)}">${esc(tf('All {n} reviews', { n: all.n }))}</button>`
     : `<button type="button" class="btn" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
   const acts = `<div class="acts${say ? ' grid2' : ''}">${say}${rest}</div>`;
   if (!all.n) return `<div class="card runs">${head(rep.error ? t('Can\'t be reached right now') : t('No reviews yet'))}${myReviewBlock(a.id)}<p class="runs-empty">${esc(inst ? t('Be the first: after you play, say how it ran on your PC.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.'))}</p>${say ? `<div class="acts">${say}</div>` : ''}</div>`;
-  // The first three: those from PCs like this one, then the newest. The rest, and narrowing them
-  // down, are in All Reviews.
-  const first = items.slice(0, 3).map(repItem).join('');
+  // The first three from the player's own system: those from PCs like this one, then the newest. The
+  // rest, and narrowing them down, are in All Reviews.
+  const note = from.note ? `<p class="muted rep-none">${esc(from.note)}</p>` : '';
+  const first = shown.map(repItem).join('');
   return `<div class="card runs">${head(tn(all.n, '1 review', '{n} reviews'))}
-    ${runsLine(a.id)}${myReviewBlock(a.id)}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
+    ${runsLine(a.id)}${myReviewBlock(a.id)}${note}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
 }
 // All Reviews: every review the launcher gets for a project (the site sends the newest 60), in a
-// window over its page, with the rows and This Version to narrow them (the player's own review
-// stays on the card). Those from PCs like this one come first, as on the card.
+// window over its page, with the rows, This Version and Your System to narrow them (the player's own
+// review stays on the card). Those from PCs like this one come first, as on the card.
 // When the project has more, the rest are on its page on recomplauncher.com.
 function reviewsModal(id, verdict) {
   const rep = S.reports[id];
@@ -3942,29 +3957,40 @@ function reviewsModal(id, verdict) {
   // The release out now: the score's, else the one the reviews name, so This Version works without a score.
   const cur = () => { const s = sc(); return s && s.cur ? s.cur.version : (rep.latest && rep.latest.version) || ''; };
   // It opens on the reviews the game page's score is from: the release out now's, once it has enough.
-  let pickV = verdict || '', only = !!(sc() && sc().version);
+  let pickV = verdict || '', only = !!(sc() && sc().version), everyone = false;
+  const from = () => reviewsFor(rep, everyone);
+  const onCur = (x) => verNorm(x.version) === verNorm(cur());
+  // The player's system matters more than the version: with none from it on this one, all versions.
+  if (from().pick && !from().list.some(onCur)) only = false;
   const list = () => {
-    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(cur())) && (!pickV || x.verdict === pickV));
-    if (shown.length) return shown.map(repItem).join('');
-    return `<p class="muted rep-none">${esc(only ? t('No reviews for this version yet.') : t('No reviews yet'))}</p>`;
+    const f = from(), note = f.note ? `<p class="muted rep-none">${esc(f.note)}</p>` : '';
+    const shown = f.list.filter((x) => (!only || onCur(x)) && (!pickV || x.verdict === pickV));
+    if (shown.length) return note + shown.map(repItem).join('');
+    return `<p class="muted rep-none">${esc(f.empty || (only ? t('No reviews for this version yet.') : t('No reviews yet')))}</p>`;
   };
+  // Each has its own id, so a controller's focus comes back to the same one after a redraw (padSig).
+  const sysChip = (all, label) => `<button type="button" class="chip${everyone === all ? ' on' : ''}" id="rva-sys-${all ? 'all' : 'own'}" data-x="sys" data-on="${all ? '1' : ''}">${esc(label)}</button>`;
+  const sysChips = () => (from().pick ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}">${sysChip(false, t('Your System'))}${sysChip(true, t('All Systems'))}</div>` : '');
   const chips = () => (cur() ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
   const site = SITE + '/game/' + encodeURIComponent(id);
-  const restNote = all.n > items.length ? `<p class="rva-rest">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
+  const restText = () => tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(from().list.length) });
+  const restNote = all.n > items.length ? `<p class="rva-rest">${esc(restText())}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
-    <div class="rva-top">${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}</div></div>
+    <div class="rva-top">${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}${sysChips()}</div></div>
     <div class="rva-list reps">${list()}</div>
     <div class="rva-foot">${restNote}<button type="button" class="btn" data-url="${esc(site)}">${esc(t('On recomplauncher.com'))}</button></div>`;
   const s = modal(html, (x) => {
     if (x.dataset.x === 'v') pickV = pickV === x.dataset.v ? '' : x.dataset.v;
     else if (x.dataset.x === 'only') only = !!x.dataset.on;
+    else if (x.dataset.x === 'sys') everyone = !!x.dataset.on;
     else return;
     redraw();
     $('.rva-list', s).scrollTop = 0;
   }, t('Reviews'));
   const redraw = () => {
-    $('.rva-top', s).innerHTML = `${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}</div>`;
+    $('.rva-top', s).innerHTML = `${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}${sysChips()}</div>`;
     $('.rva-list', s).innerHTML = list();
+    if (restNote) $('.rva-rest', s).textContent = restText();
   };
   // loadCounts redraws it when the scores come in while it's open.
   s.rvaRedraw = redraw;
