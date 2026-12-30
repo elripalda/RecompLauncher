@@ -1537,9 +1537,9 @@ fn retry_pending_later(app: &AppHandle) {
     });
 }
 
-/// A copy of the saves as they are now, if anything changed, and the save places that were too big to
-/// look through. Such a copy stays on this PC (saves::Copy::whole), and the game's page says why.
-async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> Res<(Option<saves::Copy>, Vec<usize>)> {
+/// A copy of the saves as they are now, if anything changed, and those saves. A copy that isn't whole
+/// stays on this PC (saves::Copy::whole). For a place too big to look through the game's page says so.
+async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> Res<(Option<saves::Copy>, saves::Current)> {
     let (dir, id, g, spots) = (st.dir.clone(), id.to_string(), g.clone(), spots.to_vec());
     let syncs = g.cloud == Some(true) && signed_in(&st.dir);
     blocking(move || {
@@ -1548,7 +1548,7 @@ async fn copy_now(st: &App, id: &str, g: &Installed, spots: &[saves::Spot]) -> R
             note_folders(&dir, &id, &spots, &now.3);
         }
         let copy = saves::backup_current(&dir, &id, &spots, &g, &now, &[])?;
-        Ok((copy, now.3))
+        Ok((copy, now))
     }).await?
 }
 
@@ -1565,7 +1565,7 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     // The copy ends the session's wait (saves::backup); one that fails to go up is kept as pending.
     let copied = copy_now(&st, id, &g, &spots).await;
     note_copy(&st.dir, id, &g, copied.as_ref().err());
-    let (copy, too_big) = copied?;
+    let (copy, (_, _, _, too_big)) = copied?;
     if g.cloud == Some(true) && signed_in(&st.dir) {
         if !too_big.is_empty() && first_time_paused(id) {
             let _ = app.emit("toast", sync_paused(&spots));
@@ -2403,8 +2403,8 @@ fn upload_candidate(dir: &Path, id: &str, g: &Installed, running: bool) -> Res<O
 /// The newest copy, if it's the current save and the cloud doesn't have it. After a restore the
 /// newest archive can be the save the player replaced: sending it would make it the cloud's newest.
 /// It can also be what a restore found in a folder the game doesn't use anymore. While the note names
-/// no current save, no copy is known to be it. One made without a save place that was too big never
-/// goes up: another PC would take its saves in that place away.
+/// no current save, no copy is known to be it. One that isn't whole never goes up: another PC would
+/// take the saves it's without away.
 fn newest_unsent(dir: &Path, id: &str, g: &Installed) -> Option<saves::Copy> {
     let s = saves::state(dir, id);
     let latest = saves::list(dir, id, g).into_iter().next()?;
@@ -2436,10 +2436,11 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
             if !running {
                 let spots = spots_of(&st, &id, &g);
                 reach(&spots, &g).await?;
-                let (_, too_big) = copy_now(&st, &id, &g, &spots).await?;
-                if !too_big.is_empty() {
-                    return Err(saves::too_big_error(&g, &spots, &too_big));
+                let (_, now) = copy_now(&st, &id, &g, &spots).await?;
+                if !now.3.is_empty() {
+                    return Err(saves::too_big_error(&g, &spots, &now.3));
                 }
+                saves::all_read(&now)?;
             }
             if let Some(l) = upload_candidate(&st.dir, &id, &g, running)? {
                 if let Err(e) = upload(&app, &id, &l.name).await {
@@ -4703,6 +4704,44 @@ mod put_back_tests {
 
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "other");
         assert_eq!(saves::list(&desk.app, "g", &desk.game).len(), 1, "its copy stays on the PC that made it");
+    }
+
+    /// Something still holds one of this PC's two saves right after the session, and a second PC takes
+    /// what goes up from here.
+    #[cfg(unix)]
+    #[test]
+    fn a_second_pc_keeps_its_saves_when_one_cant_be_read_on_this_one() {
+        let dir = Folder::new("unread");
+        let (desk, deck) = (Pc::new(&dir, "desk"), Pc::new(&dir, "deck"));
+        let second = |pc: &Pc| pc.slot().with_file_name("slot2.sav");
+        for pc in [&desk, &deck] {
+            std::fs::create_dir_all(pc.slot().parent().unwrap()).unwrap();
+            std::fs::write(second(pc), "slot 2").unwrap();
+        }
+        deck.plays("on the deck");
+
+        crate::saves::tests::while_unreadable(&second(&desk), || {
+            if let Some(sent) = desk.sends_what_goes_up("on the desk") {
+                deck.takes(&sent, &sent);
+            }
+            assert_eq!(std::fs::read_to_string(second(&deck)).unwrap(), "slot 2");
+            assert_eq!(saves::list(&desk.app, "g", &desk.game).len(), 1, "its copy stays on the PC that made it");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_next_look_makes_a_whole_copy_that_goes_up() {
+        let dir = Folder::new("unread-then-read");
+        let desk = Pc::new(&dir, "desk");
+        let second = desk.slot().with_file_name("slot2.sav");
+        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
+        std::fs::write(&second, "slot 2").unwrap();
+        crate::saves::tests::while_unreadable(&second, || assert!(desk.sends_what_goes_up("played").is_none()));
+
+        assert!(desk.sends_what_goes_up("played").is_some());
+
+        assert_eq!(saves::list(&desk.app, "g", &desk.game)[0].files, 2);
     }
 
     #[test]

@@ -589,7 +589,7 @@ pub struct Manifest {
     pub hash: String,
     pub spots: Vec<String>,
     pub files: Vec<FileInfo>,
-    /// The places of `spots` that were too big to look through: their saves aren't in this copy.
+    /// The places of `spots` with saves that aren't in this copy (see `not_whole`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left_out: Vec<usize>,
 }
@@ -609,13 +609,29 @@ pub fn current(spots: &[Spot], g: &Installed) -> Current {
     (entries, infos, hash, too_big)
 }
 
-/// An error when a save was found but couldn't be read: a copy made now would be without it.
-pub fn all_read(now: &Current) -> Result<(), Error> {
+/// The saves that were found but couldn't be read, such as one the game still holds open.
+fn unread(now: &Current) -> Vec<&Entry> {
     let (found, read, ..) = now;
-    if read.len() < found.len() {
-        return Err(Error::Msg("Some save files couldn't be read.".into()));
+    let read: HashSet<(usize, &str)> = read.iter().map(|f| (f.spot, f.rel.as_str())).collect();
+    found.iter().filter(|e| !read.contains(&(e.spot, e.rel.as_str()))).collect()
+}
+
+/// An error that names the first save that couldn't be read: a copy made now would be without it.
+pub fn all_read(now: &Current) -> Result<(), Error> {
+    match unread(now).first() {
+        Some(file) => Err(Error::Msg(format!("Some save files couldn't be read.\n{}", file.abs.display()))),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The save places a copy made now would hold only in part: too big to look through, or with a save
+/// that couldn't be read.
+fn not_whole(now: &Current) -> Vec<usize> {
+    let mut places = now.3.clone();
+    places.extend(unread(now).iter().map(|e| e.spot));
+    places.sort_unstable();
+    places.dedup();
+    places
 }
 
 /// The name the player gave this PC (Settings → Account), kept here so the many places that stamp a
@@ -711,8 +727,8 @@ pub struct Copy {
     pub hash: String,
     pub device: String,
     pub played: u64,
-    /// No save place was left out of it. One that isn't whole stays on this PC: put back somewhere
-    /// else, it would say that place has no saves.
+    /// It has every save of every place. One that isn't whole stays on this PC: put back somewhere
+    /// else, it would say that the saves it's without aren't there.
     #[serde(skip_serializing)]
     pub whole: bool,
 }
@@ -1251,7 +1267,8 @@ pub fn backup_current(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, n
     let all = list(app_dir, id, g);
     // In a restore the newest copy can be the one just made of a folder the game doesn't use anymore.
     let d = dir_of(app_dir, id, g);
-    let has_it = |c: &Copy| c.hash == *hash && c.whole == too_big.is_empty() && (in_use.is_empty() || is_of(&d.join(&c.name), spots));
+    let whole = not_whole(now).is_empty();
+    let has_it = |c: &Copy| c.hash == *hash && c.whole == whole && (in_use.is_empty() || is_of(&d.join(&c.name), spots));
     if st.last_hash == *hash && all.first().is_some_and(has_it) {
         copied(app_dir, id);
         return Ok(None);
@@ -1267,7 +1284,7 @@ pub fn backup_current(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, n
 /// never one in `in_use`: the copy being put back may be the oldest of all. The game's note is left
 /// alone, as what's copied doesn't have to be the save the game reads now.
 fn write_copy(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, now: &Current, in_use: &[PathBuf]) -> Result<Copy, Error> {
-    let (entries, infos, hash, too_big) = now;
+    let (entries, infos, hash, _) = now;
     let all = list(app_dir, id, g);
     let d = dir_of(app_dir, id, g);
     fs::create_dir_all(&d)?;
@@ -1282,7 +1299,7 @@ fn write_copy(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, now: &Cur
         hash: hash.into(),
         spots: spots.iter().map(|s| s.template.clone()).collect(),
         files: infos.to_vec(),
-        left_out: too_big.clone(),
+        left_out: not_whole(now),
     };
     let file = d.join(format!("{when}.zip"));
     let part = d.join(format!("{when}.part"));
@@ -1310,7 +1327,7 @@ fn write_copy(app_dir: &Path, id: &str, spots: &[Spot], g: &Installed, now: &Cur
         let _ = fs::remove_file(old);
     }
     let size = fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
-    Ok(Copy { name: format!("{when}.zip"), when, size, files: infos.len(), hash: hash.into(), device: man.device, played: man.played, whole: too_big.is_empty() })
+    Ok(Copy { name: format!("{when}.zip"), when, size, files: infos.len(), hash: hash.into(), device: man.device, played: man.played, whole: man.left_out.is_empty() })
 }
 
 /// The game's save folders now, when its developer or the catalog moved them since the copy was
@@ -1411,6 +1428,7 @@ fn keep_whats_in_its_folders(app_dir: &Path, id: &str, zip_file: &Path, man: &Ma
     let written: Vec<usize> = (0..places.len()).filter(|i| !skip.contains(i)).collect();
     let folders: Vec<Spot> = written.iter().map(|&i| places[i].clone()).collect();
     let now = current(&folders, g);
+    all_read(&now).map_err(|why| Error::Msg(format!("{CURRENT_NOT_KEPT}\n{why}")))?;
     let (_, here, hash, _) = &now;
     if let Some(file) = lost_for_good(man, places, skip, here, g) {
         return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{}", file.display())));
@@ -2803,18 +2821,45 @@ pub(crate) mod tests {
         fs::remove_dir_all(d).unwrap();
     }
 
+    /// Runs `check` while `file` can't be read. The system's own administrator reads everything, so
+    /// there's nothing to check as one.
+    #[cfg(unix)]
+    pub(crate) fn while_unreadable(file: &Path, check: impl FnOnce()) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(file, fs::Permissions::from_mode(0o200)).unwrap();
+        if fs::read(file).is_err() {
+            check();
+        }
+        fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
     #[cfg(unix)]
     #[test]
-    fn restore_stops_when_one_of_todays_saves_cant_be_read() {
-        use std::os::unix::fs::PermissionsExt;
+    fn restore_stops_and_names_the_save_of_today_that_cant_be_read() {
         let (d, g, s, archive, slot) = played_on_since_the_copy("restore-unreadable");
-        fs::set_permissions(&slot, fs::Permissions::from_mode(0o200)).unwrap();
-        // The system's own administrator reads everything, so there's nothing to see as one.
-        if fs::read(&slot).is_err() {
-            assert!(restore(&d.join("app"), "g", &archive, &s, &g).unwrap_err().to_string().starts_with(CURRENT_NOT_KEPT));
-            fs::set_permissions(&slot, fs::Permissions::from_mode(0o600)).unwrap();
+        while_unreadable(&slot, || {
+            let why = restore(&d.join("app"), "g", &archive, &s, &g).unwrap_err().to_string();
+            let file = slot.display().to_string();
+            assert_eq!(why.lines().collect::<Vec<_>>(), [CURRENT_NOT_KEPT, "Some save files couldn't be read.", &file]);
+        });
+        assert_eq!(fs::read_to_string(&slot).unwrap(), "newer");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    /// The game's developer moved its saves since the copy was made, and the copy goes back into the
+    /// folder it came from. A save in there that isn't in the copy can't be read.
+    #[cfg(unix)]
+    #[test]
+    fn restore_stops_when_a_save_in_the_copys_own_folder_cant_be_read() {
+        let (d, g, _, archive, slot) = played_on_since_the_copy("restore-former-unreadable");
+        let extra = slot.with_file_name("extra.sav");
+        fs::write(&extra, "extra").unwrap();
+        let moved = spots(&["{install}/new".into(), "{install}/newer".into()], &[], &g);
+        while_unreadable(&extra, || {
+            let why = restore(&d.join("app"), "g", &archive, &moved, &g).unwrap_err().to_string();
+            assert_eq!(why.lines().last(), Some(extra.display().to_string().as_str()));
             assert_eq!(fs::read_to_string(&slot).unwrap(), "newer");
-        }
+        });
         fs::remove_dir_all(d).unwrap();
     }
 
