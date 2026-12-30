@@ -2512,7 +2512,7 @@ fn restore_over_kept_saves(app_dir: &Path, g: &Installed, places: &SavePlaces, b
     let not_kept = |why: String| Error::Msg(format!("{}\n{why}", saves::CURRENT_NOT_KEPT));
     keep_saves_of(app_dir, g, &places.recomp, &places.own, false).map_err(|why| not_kept(why.to_string()))?;
     let every_place = places.own.iter().map(|(_, spots)| spots).chain([&places.recomp]);
-    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g)).map(|f| same_file(&g.path.join(f))).collect();
+    let kept: HashSet<PathBuf> = every_place.flat_map(|spots| saves::files_inside(spots, g).0).map(|f| same_file(&g.path.join(f))).collect();
     if let Some(file) = manage::lost_by_restore(backup, &g.path, |f| kept.contains(&same_file(f)))? {
         return Err(not_kept(file.display().to_string()));
     }
