@@ -1045,8 +1045,7 @@
     const btn = again ? `<span class="ph-row"><button type="button" class="ph-btn sec sm ph-press" data-act="${again}" data-id="${esc(a.id)}">${esc(t('Try Again'))}</button></span>` : '';
     return `<div class="ph-panel ph-note ph-copy failed" data-key="fail:${esc(a.id)}" role="alert"><span class="ib">${ic('x', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Didn\'t finish'))}</b><small dir="auto">${esc(f.msg)}</small>${btn}</span></div>`;
   }
-  function gameHTML(a) {
-    const id = esc(a.id), wide = !!a.hero;
+  function statsHTML(a) {
     const stats = [
       // "1 Player", not "1 Players", under a game only one person has played yet.
       [Number(a.players) > 0 ? fmtN(Number(a.players)) : '', Number(a.players) === 1 ? t('Player') : t('Players')],
@@ -1054,6 +1053,10 @@
       [a.downloads ? fmtN(a.downloads) : '', t('Downloads')],
       [versionOf(a), t('Version')],
     ].filter(([v]) => v);
+    return stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+  }
+  function gameHTML(a) {
+    const id = esc(a.id), wide = !!a.hero, stats = statsHTML(a);
     const tags = tagsOf(a);
     const facts = [[t('Developer'), devName(a)], [t('Console'), consoleWords(a), consoleHTML(a)], [t('Genre'), GENRES[a.genre] ? t(GENRES[a.genre]) : ''], [t('Latest Release'), a.released ? date(a.released) : '']].filter(([, v]) => v);
     const more = moreLike(a, 8);
@@ -1063,7 +1066,7 @@
       <div class="ph-gph">${pageWall(a) || img(pageArt(a), wide ? '' : 'blur', 'id="ph-gphimg"')}<div class="tint"></div></div>
       <div class="ph-gpb">
         <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${conMark(a) ? `<span class="ph-tag">${conMark(a)}${consoleHTML(a)}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
-        ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
+        ${stats ? `<div class="ph-stats ph-gstats" data-stats="${id}">${stats}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         <div class="ph-copybox" data-failed="${id}">${failBox(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
@@ -2448,6 +2451,7 @@
     paneFill();
     const s = P.subs[P.subs.length - 1];
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
+    for (const box of root.querySelectorAll('[data-stats]')) { const a = appOf(box.dataset.stats); if (a) paint(box, statsHTML(a)); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
     for (const box of root.querySelectorAll('[data-failed]')) { const a = appOf(box.dataset.failed); if (a) paint(box, failBox(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
@@ -2783,7 +2787,7 @@
         const fresh = Date.now() - (S.updCheckedAt || 0) >= 60e3;
         if (fresh) S.updCheckedAt = Date.now();
         if (fresh) { await loadCatalog(true); if (typeof androidSync === 'function') await androidSync(); }
-        const ok = await checkUpdates(fresh);
+        const ok = await checkUpdates(fresh, false, true);
         b.disabled = false;
         const n = updatesList().length;
         if (n) toast(tn(n, '1 update ready', '{n} updates ready'));

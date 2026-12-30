@@ -44,16 +44,55 @@ test('the banner still says Get for a game to install', () => {
   assert.equal(heroOf('get'), 'Get · 20 MB');
 });
 
-test('Just Added lists a game by its new version', () => {
-  const old = { id: 'old', title: 'kart', added: '2025-01-01' }, fresh = { id: 'fresh', title: 'kart', added: '2026-12-01' }, other = { id: 'other', added: '2026-06-01' };
-  const all = [old, fresh, other];
+// A game with two versions, the older of them recommended, one with a single version, one that only
+// plays on a PC and one that isn't out yet. The ids the list in `code` has.
+function listed(code) {
+  const old = { id: 'old', title: 'kart', added: '2025-01-01', released: '2025-01-02', downloads: 9 }, fresh = { id: 'fresh', title: 'kart', added: '2026-12-01', released: '2026-12-02', downloads: 1 };
+  const other = { id: 'other', added: '2026-06-01', released: '2026-06-02', downloads: 5 };
+  const all = [old, fresh, other, { id: 'pc', pc_only: true }, { id: 'later', soon: true }];
   const c = vm.createContext({
-    S: { library: {}, settings: {} }, ui: () => ({}), index: () => c.idx, idx: {}, hiddenSet: () => c.idx, visible: () => all, forOS: () => true, byId: () => null,
-    verGroup: (a) => (a.title ? { id: 'kart', pick: 'old', list: [old, fresh] } : null),
+    S: { library: {}, settings: {} }, ui: () => ({}), index: () => c.idx, idx: { titles: new Set() }, hiddenSet: () => c.idx, visible: () => all, forOS: (a) => !a.pc_only, byId: () => null,
+    verGroup: (a) => (a.title ? { id: 'kart', pick: 'old', list: [old, fresh] } : null), notPC: () => true, wasUpdated: () => true, t: (s) => s, verLine: null,
   });
   const pools = phone.slice(phone.indexOf('  let poolMemo = null;'), phone.indexOf('  // ---------- PC Discovery'));
-  vm.runInContext([fn(app, 'leadOf'), fn(app, 'oneEach'), line(app, 'const byNew ='), pools, line(phone, 'const addedRow =')].join('\n'), c);
-  assert.equal(vm.runInContext("addedRow().map((a) => a.id).join()", c), 'fresh,other');
+  const parts = [fn(app, 'leadOf'), fn(app, 'oneEach'), line(app, 'const byNew ='), line(app, 'const byDl ='), fn(app, 'recentlyUpdated'), pools, line(phone, 'const updatedRow ='), line(phone, 'const addedRow ='), fn(phone, 'rowList', '  ')];
+  vm.runInContext(parts.join('\n'), c);
+  return vm.runInContext(`(${code}).map((a) => a.id).join()`, c);
+}
+
+test('a list shows a game with two versions once, and only games for this phone that are out', () => {
+  assert.equal(listed('pool()'), 'old,other');
+});
+
+test('the lists by date know each version', () => {
+  assert.equal(listed('everyVersion()'), 'old,fresh,other');
+});
+
+test('Just Added lists a game by its new version', () => {
+  assert.equal(listed("rowList('new').list"), 'fresh,other');
+});
+
+test('Recently Updated lists a game by its new version', () => {
+  assert.equal(listed("rowList('updated').list").split(',')[0], 'fresh');
+});
+
+test('the most downloaded lists a game once', () => {
+  assert.equal(listed("rowList('popular').list"), 'old,other');
+});
+
+test('the version on an open page follows an update', () => {
+  const box = { dataset: { stats: 'banjo' } };
+  const root = { querySelectorAll: (q) => (q === '[data-stats]' ? [box] : []) };
+  const nothing = () => {};
+  const c = phoneWith({ banjo: { version: '1.0', tag: 'v1.0' } }, {
+    P: { on: true, stack: ['banjo'], panes: 1, subs: [] }, bp: null, pref: { tabs: () => [] }, stale: new Set(), el: {}, root,
+    pcMix: nothing, drawLater: nothing, paneFill: nothing, easyPaint: nothing, drawMini: nothing, applyLook: nothing,
+    appOf: (id) => ({ id, version: '1.2' }), paint: (node, html) => { node.html = html; }, fmtN: String,
+  });
+  vm.runInContext([fn(phone, 'statsHTML', '  '), fn(phone, 'refresh', '  ')].join('\n'), c);
+  c.S.library.banjo = { version: '1.2', tag: 'v1.2' };
+  c.refresh();
+  assert.match(box.html, />v1\.2</);
 });
 
 function answerTo(ok, off = false) {
@@ -76,6 +115,25 @@ test('a check that found nothing says so', () => {
   assert.deepEqual(answerTo(true), ['Everything is up to date.']);
 });
 
-test('the phone asks the same function as the desktop', () => {
-  assert.match(phone, /else noUpdatesSaid\(ok\);/);
+// Two presses within a minute, with no list here and none to be had. What each one said.
+async function twoFailedPresses(source, indent) {
+  const said = [];
+  const c = vm.createContext({
+    S: { library: {}, settings: {}, updates: {} }, updateCheckRevision: 0, invoke: async () => { throw new Error("Can't reach GitHub."); },
+    fail: (e) => said.push(e.message), toast: (s) => said.push(s), t: (s) => s, tn: (n, one) => one, offNow: () => false,
+    loadCatalog: async () => {}, updatesList: () => [], refresh: () => {}, render: () => {}, buzz: () => {}, window: {}, document: { body: { classList: { contains: () => false } } },
+  });
+  const press = source.match(new RegExp(`^${indent}case 'check-upd': \\{[^]*?^${indent}\\}`, 'm'))[0];
+  vm.runInContext(`${fn(app, 'checkUpdates')}\n${fn(app, 'noUpdatesSaid')}\nasync function press(b) { const el = b; switch ('check-upd') { ${press} } }`, c);
+  await c.press({});
+  await c.press({});
+  return said;
+}
+
+test('each press of a check that fails says so on the phone, also within a minute', async () => {
+  assert.deepEqual(await twoFailedPresses(phone, '      '), ["Can't reach GitHub.", "Can't reach GitHub."]);
+});
+
+test('each press of a check that fails says so on the desktop, also within a minute', async () => {
+  assert.deepEqual(await twoFailedPresses(app, '    '), ["Can't reach GitHub.", "Can't reach GitHub."]);
 });
