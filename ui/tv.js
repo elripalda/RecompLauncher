@@ -78,11 +78,9 @@
   };
   const svg = (k, s = 26) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 
-  // Button icons for the controller in use: Xbox letters, or PlayStation shapes.
+  // A button's picture: Xbox letters, or PlayStation shapes (app.js's padKind says whose).
   const glyph = (n, cls = '') => {
-    const pref = (S.settings.ui || {}).tv_glyphs;
-    const auto = S.padKind || 'xbox';
-    const p = padArt(pref || (S.deck && auto === 'xbox' ? 'steam' : auto), n);
+    const p = padArt(padKind(), n);
     return `<i class="glyph g-${n} ${cls}" style="--m:url(${p.url})" role="img" aria-label="${esc(t(p.name))}"></i>`;
   };
 
