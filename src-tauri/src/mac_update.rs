@@ -123,15 +123,16 @@ pub fn forget_old(bundle: &Path) {
 
 /// Waits for this process to quit, starts the new version and watches it for a while (see
 /// mac_update.sh). If it crashes or macOS stops it, the previous version goes back and opens; the
-/// next start then tells the player (update-pending.json, see update_check_last).
+/// next start then tells the player (update-pending.json, see update_check_last). `mode`: what the
+/// launcher is started with (see update_launch::mode_arg).
 const WATCH: &str = include_str!("mac_update.sh");
 
-pub fn start_and_watch(bundle: &Path, data: &Path) -> std::io::Result<()> {
+pub fn start_and_watch(bundle: &Path, data: &Path, mode: &str) -> std::io::Result<()> {
     let program = crate::macos::bundle_executable(bundle, crate::assets::arch_now()).ok_or_else(|| std::io::Error::other("the new version has no program for this Mac"))?;
     let failed = bundle.with_file_name(".RecompLauncher-failed.app");
     let mut c = std::process::Command::new("/bin/sh");
     c.arg("-c").arg(WATCH).arg("sh");
-    c.arg(std::process::id().to_string()).arg(bundle).arg(old_of(bundle)).arg(failed).arg(program).arg("/usr/bin/open").arg(data.join("update-pending.json"));
+    c.arg(std::process::id().to_string()).arg(bundle).arg(old_of(bundle)).arg(failed).arg(program).arg("/usr/bin/open").arg(data.join("update-pending.json")).arg(mode);
     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     crate::sysenv::clean_std(&mut c);
     c.spawn().map(|_| ())
@@ -166,8 +167,9 @@ mod tests {
     }
 
     /// Runs mac_update.sh with a stand-in new version that exits with `code` straight away, next
-    /// to an "app" and an "old" folder each holding a file saying which version it is. Returns the
-    /// folder they're in.
+    /// to an "app" and an "old" folder each holding a file saying which version it is. What the new
+    /// version and `open` were started with goes in "started" and "opened". Returns the folder
+    /// they're all in.
     #[cfg(unix)]
     fn watch_with_exit(code: i32, name: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
@@ -178,13 +180,18 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(app.join("which"), "new").unwrap();
         std::fs::write(old.join("which"), "old").unwrap();
-        let program = dir.join("program");
-        std::fs::write(&program, format!("#!/bin/sh\nexit {code}\n")).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let script = |name: &str, says: &str, code: i32| {
+            let f = dir.join(name);
+            std::fs::write(&f, format!("#!/bin/sh\nprintf '%s' \"$*\" > '{}'\nexit {code}\n", dir.join(says).display())).unwrap();
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+            f
+        };
+        let program = script("program", "started", code);
+        let open = script("open", "opened", 0);
         // A process that has already quit stands in for the version being replaced.
         let mut gone = std::process::Command::new("true").spawn().unwrap();
         gone.wait().unwrap();
-        let status = std::process::Command::new("/bin/sh").arg("-c").arg(WATCH).arg("sh").arg(gone.id().to_string()).arg(&app).arg(&old).arg(dir.join(".RecompLauncher-failed.app")).arg(&program).arg("true").arg(dir.join("update-pending.json")).status().unwrap();
+        let status = std::process::Command::new("/bin/sh").arg("-c").arg(WATCH).arg("sh").arg(gone.id().to_string()).arg(&app).arg(&old).arg(dir.join(".RecompLauncher-failed.app")).arg(&program).arg(&open).arg(dir.join("update-pending.json")).arg("--bigpicture").status().unwrap();
         assert!(status.success());
         dir
     }
@@ -196,6 +203,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("RecompLauncher.app/which")).unwrap(), "old");
         assert!(!dir.join(".RecompLauncher-old.app").exists());
         assert!(!dir.join(".RecompLauncher-failed.app").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_new_version_and_the_one_put_back_start_in_the_mode_it_was_in() {
+        let dir = watch_with_exit(3, "mode");
+        assert_eq!(std::fs::read_to_string(dir.join("started")).unwrap(), "--bigpicture");
+        let app = dir.join("RecompLauncher.app");
+        assert_eq!(std::fs::read_to_string(dir.join("opened")).unwrap(), format!("{} --args --bigpicture", app.display()));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

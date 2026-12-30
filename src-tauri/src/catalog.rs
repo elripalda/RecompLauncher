@@ -925,12 +925,15 @@ pub fn notes_from(v: &Value) -> Vec<Value> {
 }
 
 /// One recomp's player reports: the counts and the newest reports, with the PC each was played on.
-pub async fn reports(http: &reqwest::Client, dir: &Path, id: &str, force: bool) -> Result<Fetched, Error> {
+/// `systems` (pc_like::own_systems) asks for the newest ones from the player's own system as well, which
+/// can be few among the newest of every system. A site that doesn't know the question ignores it.
+pub async fn reports(http: &reqwest::Client, dir: &Path, id: &str, systems: &[&str], force: bool) -> Result<Fetched, Error> {
     if id.is_empty() || id.len() > 120 || !id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
         return Err(Error::Msg("That isn't a recomp.".into()));
     }
     let fresh = if force { 0 } else { COUNTS_FRESH };
-    cached(http, &reviews_url(&format!("pc.php?a=feedback&id={id}"), force), dir.join("cache/reports").join(format!("{id}.json")), fresh, crate::net::QUICK, true, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
+    let call = format!("pc.php?a=feedback&id={id}&sys={}", systems.join(","));
+    cached(http, &reviews_url(&call, force), dir.join("cache/reports").join(format!("{id}.json")), fresh, crate::net::QUICK, true, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
 }
 
 /// How many people want a recomp: everyone who saved it (Add to Library, signed in) or is waiting for
@@ -1690,6 +1693,14 @@ pub fn update_for<'a>(rels: &'a [Release], installed: &str, builds: impl Fn(&Rel
 /// One app's entry in the catalog, by id.
 pub fn app<'a>(cat: &'a Value, id: &str) -> Option<&'a Value> {
     cat.get("apps")?.as_array()?.iter().find(|a| a.get("id").and_then(Value::as_str) == Some(id))
+}
+
+/// What a recomp and its program can be called: its name, its repo's and its game's. A program is
+/// told from the tools beside it by these, at install and whenever it's looked for again.
+pub fn names_of(entry: &Value) -> Vec<String> {
+    let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("");
+    let repo = field("repo").rsplit(['/', ':']).next().unwrap_or("");
+    [field("name"), repo, field("game")].into_iter().filter(|n| !n.is_empty()).map(str::to_string).collect()
 }
 
 /// The picture of a kind (cover, hero, logo, icon) a recomp shows from its catalog entry, the same
@@ -2669,10 +2680,10 @@ mod slow_list_tests {
         let http = client();
         report_counts(&http, dir, force).await.unwrap();
         play_scores(&http, dir, force).await.unwrap();
-        reports(&http, dir, "zelda", force).await.unwrap();
+        reports(&http, dir, "zelda", &["linux", "deck"], force).await.unwrap();
     }
 
-    const REVIEW_CALLS: [&str; 3] = ["/api/pc.php?a=counts", "/api/play.php?a=scores", "/api/pc.php?a=feedback&id=zelda"];
+    const REVIEW_CALLS: [&str; 3] = ["/api/pc.php?a=counts", "/api/play.php?a=scores", "/api/pc.php?a=feedback&id=zelda&sys=linux,deck"];
 
     #[test]
     fn a_normal_ask_for_reviews_keeps_the_plain_address() {

@@ -531,7 +531,7 @@ fn split(exe: &Path, start: Option<&Path>) -> (PathBuf, Option<PathBuf>) {
 
 fn mark(found: &mut [Found], have: &[Installed]) {
     for f in found.iter_mut() {
-        f.have = have.iter().any(|g| g.path == f.path || (!f.id.is_empty() && g.id == f.id && !g.local) || from_this_image(g, f));
+        f.have = have.iter().any(|g| crate::library::same_path(&g.path, &f.path) || (!f.id.is_empty() && g.id == f.id && !g.local) || from_this_image(g, f));
     }
 }
 
@@ -550,9 +550,7 @@ fn from_this_image(_: &Installed, _: &Found) -> bool {
 }
 
 fn names(cat: &Value, id: &str) -> Vec<String> {
-    let a = catalog::app(cat, id).cloned().unwrap_or(Value::Null);
-    let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    vec![s("name"), s("repo").rsplit(['/', ':']).next().unwrap_or("").to_string(), s("game")]
+    catalog::app(cat, id).map(catalog::names_of).unwrap_or_default()
 }
 
 /// Every recomp found on this PC that matches one in the catalog (and those Steam or another

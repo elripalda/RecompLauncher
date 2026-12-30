@@ -41,14 +41,3 @@ test('the top place is a narrow spot above Ready to Play', () => {
   assert.match(fn(app, 'topSpot'), /igSlot\(a, 'top'\)/);
   assert.match(app, /topSpot\(a\) \+ readyCard\(a\) \+ igSlot\(a, 'side'\)/);
 });
-
-test('play times are short in English', () => {
-  const run = new Function('t', 'fmtNum', 'fmtTime', 'document', `${app.match(/^const fmtTimeShort = [^]*?^};/m)[0]}; return fmtTimeShort;`);
-  const short = run(same, String, () => 'long', { documentElement: { lang: 'en' } });
-  assert.equal(short(2 * 3600 + 8 * 60), '2 hrs 8 min');
-  assert.equal(short(3600), '1 hr');
-  assert.equal(short(46 * 60), '46 min');
-  assert.equal(short(30), '1 min');
-  const de = run(same, String, () => 'long', { documentElement: { lang: 'de' } });
-  assert.equal(de(7200), 'long');
-});

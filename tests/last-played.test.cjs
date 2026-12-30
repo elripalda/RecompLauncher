@@ -22,7 +22,7 @@ function load() {
   const c = vm.createContext({
     S: { library, running: new Set(), updates: {}, lib: {}, cloudPlay: { games: { away: { secs: 7200, last: YESTERDAY } }, titles: {} } },
     t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: String, ago: (at) => `at ${at}`, fmtTime: (s) => `${s / 3600} hours`,
-    index: () => ({ titles: new Map() }), gamesOf: () => [], bannerWords: () => '', stateOf: () => 'installed', libRecs: () => Object.values(library), hasGames: () => false, packPick: () => '',
+    updateOf: () => '', index: () => ({ titles: new Map() }), gamesOf: () => [], bannerWords: () => '', stateOf: () => 'installed', libRecs: () => Object.values(library), hasGames: () => false, packPick: () => '',
   });
   const now = [require('./play-order.cjs'), fn(games, 'gamePlaytime'), fn(games, 'jumpRecs'), line(app, 'playedFor'), fn(app, 'sortLib'), fn(app, 'leadOf')];
   vm.runInContext(now.join('') + line(tv, 'installed').replace('libApp(g)', 'g') + line(tv, 'heroKick') + fn(phone, 'libLine', '  '), c);

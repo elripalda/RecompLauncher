@@ -80,6 +80,9 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
+    /// What a program that plays the player's own files takes (see player_games.rs), as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_games: Option<Value>,
     /// Whose this profile is (see Origin), worked out by `find`, never read from a file.
     #[serde(skip)]
     pub origin: Origin,
@@ -1541,6 +1544,16 @@ pub(crate) fn release_file_problem(dir: &Path) -> Option<String> {
     Some(file_problem(without_bom(&bytes)))
 }
 
+/// Whether the launcher can use these bytes as a recomplauncher.json. Err says what's wrong.
+pub(crate) fn check_release_file(bytes: &[u8]) -> Result<(), String> {
+    // Read the way release_profile reads the file once it's installed.
+    let read: Option<Profile> = parse_json_bytes(bytes).and_then(|v| serde_json::from_value(v).ok());
+    if read.is_some_and(|p| p.format == 1) {
+        return Ok(());
+    }
+    Err(file_problem(without_bom(bytes)))
+}
+
 /// What's wrong with a recomplauncher.json the launcher can't use: the first thing, as the
 /// developer would fix it ("config[0].file" should be a list).
 fn file_problem(bytes: &[u8]) -> String {
@@ -1749,8 +1762,8 @@ pub fn fill(t: &str, install: &Path, game: Option<&Path>) -> String {
 
 /// A settings file that isn't where the profile says, found beside it: the same name in other
 /// letter case (Linux tells them apart), or the one `*.cfg.json` a new version of the game writes
-/// under another name.
-fn near_config(path: &Path) -> Option<PathBuf> {
+/// under another name, unless that's one of the profile's other settings files (`others`).
+fn near_config(path: &Path, others: &[PathBuf]) -> Option<PathBuf> {
     let dir = path.parent()?;
     let want = path.file_name()?.to_string_lossy().to_lowercase();
     let entries: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
@@ -1758,12 +1771,17 @@ fn near_config(path: &Path) -> Option<PathBuf> {
         return Some(p.clone());
     }
     if want.ends_with(".cfg.json") {
-        let cfgs: Vec<&PathBuf> = entries.iter().filter(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase().ends_with(".cfg.json")).unwrap_or(false)).collect();
+        let cfgs: Vec<&PathBuf> = entries.iter().filter(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase().ends_with(".cfg.json")).unwrap_or(false) && !others.contains(p)).collect();
         if cfgs.len() == 1 {
             return Some(cfgs[0].clone());
         }
     }
     None
+}
+
+/// Whether Play starts this program through Proton: not a Windows script with a Linux one beside it.
+fn plays_through_proton(exe: &Path) -> bool {
+    crate::proton::needed_for(&crate::for_this_system(exe.to_path_buf()))
 }
 
 /// A real folder (not a link) with nothing in it.
@@ -1793,6 +1811,17 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
 /// as written, its path not filled in.
 fn applying<'a>(list: &'a [Place], install: &Path) -> Option<&'a Place> {
     list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())
+}
+
+/// A `folders.game` entry as the folder a setup step builds into: not the player's copy, nor the
+/// game's own folder. (One inside the game's own counts: a build from before the setup moved there
+/// can still stand in for it.)
+fn build_folder(entry: &Place, install: &Path) -> Option<PathBuf> {
+    if entry.path.contains("{game}") {
+        return None;
+    }
+    let dir = PathBuf::from(fill(&entry.path, install, None));
+    (dir.is_absolute() && dir != install).then_some(dir)
 }
 
 pub fn place(list: &[Place], install: &Path) -> Option<PathBuf> {
@@ -2040,9 +2069,14 @@ impl Profile {
     }
 
     pub fn config_file(&self, id: &str, install: &Path) -> Option<File> {
-        let c = self.config.iter().find(|c| c.id == id)?;
+        self.open_config(self.config.iter().find(|c| c.id == id)?, install)
+    }
+
+    /// A settings file as it is, also when the game wrote it under another name (near_config).
+    fn open_config(&self, c: &Config, install: &Path) -> Option<File> {
         let path = place(&c.file, install)?;
-        let path = if path.exists() { path } else { near_config(&path).unwrap_or(path) };
+        let others: Vec<PathBuf> = self.config.iter().filter_map(|o| place(&o.file, install)).filter(|o| *o != path).collect();
+        let path = if path.exists() { path } else { near_config(&path, &others).unwrap_or(path) };
         Some(File::open(path, &c.format))
     }
 
@@ -2060,8 +2094,7 @@ impl Profile {
     /// The selected program is a Windows one that plays through Proton here. Leftover Windows
     /// files must not turn a native build's config, environment or input paths into Windows paths.
     pub fn through_proton(&self, install: &Path) -> bool {
-        !cfg!(windows) && self.program_for(install, self.windows_build.unwrap_or(true))
-            .is_some_and(|e| e.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")))
+        self.program_for(install, self.windows_build.unwrap_or(true)).is_some_and(|e| plays_through_proton(&e))
     }
 
     /// The file the game is given for the player's copy, by its `game` (`GameCopy::file_for`).
@@ -2080,21 +2113,22 @@ impl Profile {
                 let f = fill(v, install, game);
                 if c.format != "ini" && ["{install}", "{data}", "{game}", "{documents}", "{local}", "{config}", "{home}"].iter().any(|k| v.contains(k)) { f.replace('\\', "/") } else { f }
             };
-            let Some(path) = place(&c.file, install) else { continue };
-            let mut f = File::open(path, &c.format);
+            let Some(mut f) = self.open_config(c, install) else { continue };
             let mut set = false;
-            for (k, v) in &c.ensure {
+            // A value for one of the player's games is left out when none of them is played.
+            let set_now = |v: &str| !v.contains(crate::player_games::GAME_ID);
+            for (k, v) in c.ensure.iter().filter(|(_, v)| set_now(v)) {
                 if f.get(k).map(|x| x.is_empty()).unwrap_or(true) {
                     f.set(k, &fill(v, install, game));
                     set = true;
                 }
             }
-            for (k, v) in &c.always {
+            for (k, v) in c.always.iter().filter(|(_, v)| set_now(v)) {
                 f.set(k, &fill(v, install, game));
                 set = true;
             }
             if !f.existed {
-                for (k, v) in &c.new {
+                for (k, v) in c.new.iter().filter(|(_, v)| set_now(v)) {
                     f.set(k, &fill(v, install, game));
                     set = true;
                 }
@@ -2112,6 +2146,15 @@ impl Profile {
             f.save()?;
         }
         Ok(())
+    }
+
+    /// Fills in the id of the player's game about to be played in the settings files' values.
+    pub fn set_game_id(&mut self, id: &str) {
+        for c in &mut self.config {
+            for v in c.ensure.values_mut().chain(c.always.values_mut()).chain(c.new.values_mut()) {
+                *v = v.replace(crate::player_games::GAME_ID, id);
+            }
+        }
     }
 
     /// The program and its arguments, with the settings that go on the command line.
@@ -2208,14 +2251,19 @@ impl Profile {
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        let used = applying(self.folders.get("game")?, install)?;
-        if used.path.contains("{game}") {
-            return None;
+        build_folder(applying(self.folders.get("game")?, install)?, install)
+    }
+
+    /// Whether build_home can ever give a folder. An entry whose `if` isn't there now still counts:
+    /// the setup step may only make it when it has to (a copy it unpacks). One listed after an
+    /// entry without `if` never applies.
+    pub fn can_have_build_home(&self, install: &Path) -> bool {
+        if self.prepare.is_none() || self.start.is_none() {
+            return false;
         }
-        let dir = PathBuf::from(fill(&used.path, install, None));
-        // (A folder inside the game's own counts: a build from before the setup moved there can
-        // still stand in for it.)
-        (dir.is_absolute() && dir != install).then_some(dir)
+        let list = self.folders.get("game").map(Vec::as_slice).unwrap_or_default();
+        let last = list.iter().position(|p| p.when.is_empty()).map_or(list.len(), |i| i + 1);
+        list[..last].iter().any(|p| build_folder(p, install).is_some())
     }
 
     /// What a step that keeps the copy (`prepare.keeps_copy`) kept from it: its build folder, when
@@ -2273,6 +2321,12 @@ impl Profile {
         })
     }
 
+    /// Whether `exe` is what Play starts in `install`: also a native build by the name its start gives
+    /// the Windows one (Game.x86_64 for "Game.exe"), when that's the build that plays here.
+    pub fn plays(&self, install: &Path, exe: &Path) -> bool {
+        self.program_for(install, self.windows_build.unwrap_or(true)).is_some_and(|p| p == exe)
+    }
+
     /// Whether `exe` is the program its start names (in any of its forms: the Windows one, or the
     /// native build by that name on Linux and Mac).
     pub fn starts_program(&self, exe: &Path) -> bool {
@@ -2309,7 +2363,7 @@ impl Profile {
 
     pub fn command_for(&self, install: &Path, game: Option<&Path>, picks: &BTreeMap<String, usize>, windows_build: bool) -> Option<(PathBuf, Vec<String>)> {
         let exe = self.program_for(install, windows_build)?;
-        let through_proton = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+        let through_proton = plays_through_proton(&exe);
         crate::boot::runnable(&exe);
         Some((exe, self.expanded_args(install, game, picks, through_proton)))
     }
@@ -3931,6 +3985,82 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_script_through_proton_gets_windows_paths() {
+        let dir = tmp("script-arguments");
+        std::fs::write(dir.join("Launcher.cmd"), b"Game.exe %*").unwrap();
+        let copy = dir.join("disc.iso");
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["Launcher.cmd"],"args":["{game}"]}}"#).unwrap();
+        let (exe, args) = p.command_for(&dir, Some(&copy), &BTreeMap::new(), true).unwrap();
+        assert_eq!((exe, args), (dir.join("Launcher.cmd"), vec![wine_path(&copy.to_string_lossy())]));
+        assert!(p.through_proton(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_windows_script_with_a_linux_one_beside_it_keeps_linux_paths() {
+        let dir = tmp("script-twin");
+        std::fs::write(dir.join("Launcher.cmd"), b"Game.exe %*").unwrap();
+        std::fs::write(dir.join("launcher.sh"), b"#!/bin/sh\n./game \"$@\"\n").unwrap();
+        std::fs::write(dir.join("game"), [b"\x7fELF".as_slice(), &[0; 64]].concat()).unwrap();
+        let copy = dir.join("disc.iso");
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["Launcher.cmd"],"args":["{game}"]}}"#).unwrap();
+        let (exe, args) = p.command_for(&dir, Some(&copy), &BTreeMap::new(), true).unwrap();
+        assert_eq!((exe, args), (dir.join("Launcher.cmd"), vec![copy.to_string_lossy().to_string()]));
+        assert!(!p.through_proton(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_native_build_of_the_program_it_names_is_not_the_players_own() {
+        let dir = tmp("picked-twin");
+        std::fs::write(dir.join("Game.x86_64"), b"\x7fELF").unwrap();
+        std::fs::write(dir.join("Editor.x86_64"), b"\x7fELF").unwrap();
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["Game.exe"]}}"#).unwrap();
+        assert!(p.plays(&dir, &dir.join("Game.x86_64")));
+        assert!(!p.plays(&dir, &dir.join("Editor.x86_64")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_native_build_is_the_players_own_when_the_windows_one_plays() {
+        let dir = tmp("picked-beside-windows");
+        std::fs::write(dir.join("Game.exe"), b"MZ").unwrap();
+        std::fs::write(dir.join("Game.x86_64"), b"\x7fELF").unwrap();
+        let mut p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["Game.exe"]}}"#).unwrap();
+        p.windows_build = Some(true);
+        assert!(!p.plays(&dir, &dir.join("Game.x86_64")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_second_settings_file_is_not_written_into_the_first() {
+        let dir = tmp("two-configs");
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["game.exe"]},"config":[
+            {"format":"json","file":[{"path":"{install}/a.cfg.json"}],"always":{"one":"1"}},
+            {"format":"json","file":[{"path":"{install}/b.cfg.json"}],"always":{"two":"2"}}]}"#).unwrap();
+        p.prepare(&dir, None).unwrap();
+        assert!(!std::fs::read_to_string(dir.join("a.cfg.json")).unwrap().contains("two"));
+        assert!(std::fs::read_to_string(dir.join("b.cfg.json")).unwrap().contains("two"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn settings_are_written_to_the_file_they_are_read_from() {
+        let dir = tmp("config-other-case");
+        std::fs::write(dir.join("Game.INI"), "vsync=0\n").unwrap();
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["game.exe"]},
+            "config":[{"format":"ini","file":[{"path":"{install}/game.ini"}],"always":{"vsync":"1"}}]}"#).unwrap();
+        p.prepare(&dir, None).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("Game.INI")).unwrap().trim(), "vsync=1");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn windows_games_through_proton_get_windows_paths() {
         assert_eq!(wine_path("/home/deck/Games/AC6/disc.iso"), r"Z:\home\deck\Games\AC6\disc.iso");
@@ -3941,11 +4071,11 @@ mod tests {
         let d = std::env::temp_dir().join(format!("rl-near-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        assert!(super::near_config(&d.join("starship.cfg.json")).is_none());
+        assert!(super::near_config(&d.join("starship.cfg.json"), &[]).is_none());
         std::fs::write(d.join("Starship2.cfg.json"), "{}").unwrap();
-        assert_eq!(super::near_config(&d.join("starship.cfg.json")), Some(d.join("Starship2.cfg.json")));
+        assert_eq!(super::near_config(&d.join("starship.cfg.json"), &[]), Some(d.join("Starship2.cfg.json")));
         std::fs::write(d.join("PORT_SETTINGS.INI"), "").unwrap();
-        assert_eq!(super::near_config(&d.join("port_settings.ini")), Some(d.join("PORT_SETTINGS.INI")));
+        assert_eq!(super::near_config(&d.join("port_settings.ini"), &[]), Some(d.join("PORT_SETTINGS.INI")));
         let _ = std::fs::remove_dir_all(&d);
     }
 

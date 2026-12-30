@@ -145,7 +145,7 @@ function tvPage(st, over = {}, sOver = {}) {
   const shared = ['modsInOrder', 'modLine', 'modBusyWord', 'allLoad'].map((n) => fn(app, n)).concat(line('modNewer')).join('\n');
   const stubs = {
     S, parentId: String, MI: { file: '' }, modBusy: {}, modProg: {}, t: String, tf, esc, byId: () => ({ id: 'g', name: 'G' }), storesAll: async () => [], refreshGame() {}, window: {}, ...plugs,
-    loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: (a, b) => b, hints: (h) => h.map((x) => x.join(':')).join(' '), media: String, fmtN: String,
+    loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ sort: 'popular', q: '', mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: (a, b) => b, hints: (h) => h.map((x) => x.join(':')).join(' '), media: String, fmtN: String,
     tvModsAutoRow: () => '', ...page, svg: () => '', ...over,
   };
   const src = `${stores}; ${shared}; ${fn(tv, 'pageMods', '  ')}; return pageMods('g');`;
@@ -171,6 +171,26 @@ test('a new sort shows the loading line, not the old order, until its list is in
 
 test('Big Picture: a list that could not be read has a Try again a controller can reach', () => {
   assert.match(tvPage({ error: 'GameBanana answered 500' }), /data-f data-key="all-retry" data-all-retry="g"/);
+});
+
+// Big Picture's Mods page with GameBanana picked and this in its list.
+const gbPage = (g) => tvPage({}, { gbState: () => ({ sort: 'popular', q: '', mods: [], tried: true, loading: false, error: '', ...g }) }, { modSrc: { g: 'gb' } });
+
+test('Big Picture: a store with nothing to show says so, not that it still loads', () => {
+  assert.match(gbPage({}), /No other mods in this list\./);
+  assert.doesNotMatch(gbPage({}), /Loading the mods…/);
+  assert.match(tvPage({ rows: [] }), /No other mods in this list\./);
+});
+
+test('Big Picture: a list still on its way says it loads', () => {
+  assert.match(gbPage({ loading: true }), /Loading the mods…/);
+});
+
+test('Big Picture: the desktop\'s search and order are named over the list', () => {
+  assert.match(gbPage({ mods: [gbMod], q: 'hats' }), /<h3 class="tv-subh">Results for “hats”<\/h3>/);
+  assert.match(gbPage({ q: 'hats' }), /Nothing matches\./);
+  assert.match(gbPage({ mods: [gbMod], sort: 'liked' }), /<h3 class="tv-subh">Most liked<\/h3>/);
+  assert.match(tvPage({ rows, sort: 'new' }), /<h3 class="tv-subh">Newest<\/h3>/);
 });
 
 test('Big Picture redraws as soon as a load starts, before the answer comes', () => {
