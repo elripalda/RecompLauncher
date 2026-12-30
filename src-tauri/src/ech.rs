@@ -660,9 +660,10 @@ mod tests {
 
     #[test]
     fn automatic_doesnt_look_the_key_up_when_the_site_just_doesnt_answer() {
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+        // Taken but not listening. A port given back could go to the resolver, which then is the site.
+        let closed = tokio::net::TcpSocket::new_v4().unwrap();
+        closed.bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
         let port = closed.local_addr().unwrap().port();
-        drop(closed);
         let (doh, questions) = resolver();
         let e = try_send("refused.recomplauncher.com", port, Mode::Automatic, &doh).unwrap_err();
         assert!(e.is_connect());
