@@ -8726,9 +8726,17 @@ function stillChecked(id, was) {
   if (was.download !== (S.dlArgs || {})[id]) return false;
   return ['repo', 'path', 'tag', 'installed_at', 'updated_at'].every((key) => g[key] === was[key]);
 }
+// What a check the player asked for says when it found no update. `ok`: checkUpdates' answer. One that
+// failed has said so itself, and one overtaken by a newer check leaves the answer to that.
+function noUpdatesSaid(ok) {
+  if (ok !== true) return;
+  toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+}
 // byButton: Downloads' Check for Updates, whose button says what it found, so no toasts here.
+// asked: the player pressed a button for it, so a failure is said, also when a press within a minute of
+// the last one reads what is already here.
 // Answers true when it checked, 'stale' when a newer check took over, false when it failed.
-async function checkUpdates(loud, byButton) {
+async function checkUpdates(loud, byButton, asked = loud) {
   const revision = updateCheckRevision;
   let needsFiles;
   // A release chosen while this check waits takes priority, even before its library refresh arrives.
@@ -8746,7 +8754,7 @@ async function checkUpdates(loud, byButton) {
     holdUpdates();
     S.updInfo = {};
     S.updLookedAt = Date.now();
-  } catch (e) { if (loud && !byButton) fail(e); return false; }
+  } catch (e) { if (asked && !byButton) fail(e); return false; }
   // A check the player asked for fetched the games list again in the core: the window reads it, so
   // the game's page names the release it found (Latest version) without a restart.
   if (loud) {
@@ -12998,9 +13006,9 @@ async function act(el, e) {
       // Once a minute at most asks the site; a second press within it reads what was just found.
       const fresh = Date.now() - (S.updCheckedAt || 0) >= 60e3;
       if (fresh) S.updCheckedAt = Date.now();
-      const ok = await checkUpdates(fresh);
+      const ok = await checkUpdates(fresh, false, true);
       el.disabled = false;
-      if (ok === true && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+      if (!Object.keys(S.updates || {}).length) noUpdatesSaid(ok);
       return render(true);
     }
     case 'lib-remove': {
