@@ -801,7 +801,7 @@ These fill in anywhere a path, an argument or a value is written:
 | `{appdata}` | Where the system keeps programs' own data, the folder SDL-based games save in: AppData\Roaming, Application Support on a Mac, ~/.local/share on Linux. Read only, never written to |
 | `{home}` | The user's home folder. Read only, never written to |
 | `{pad}` | The controller plugged in: `xbox` or `playstation` |
-| `{game}`, `{game_id}` | A game the player added, only with [`player_games`](#player_games-files-the-player-adds): its file, and its id |
+| `{game}`, `{game_id}` | A game the player added, only with [`player_games`](#player_games-files-the-player-adds): its file, in `args` there, and its id, in `args`, `saves` and `config` |
 
 Your game may read an old file from `{documents}`, `{local}`, `{config}`, `{appdata}` or `{home}`,
 but it writes only in `{install}` and `{data}` ([Where your game writes](#where-your-game-writes)).
@@ -1131,7 +1131,8 @@ beside them. The launcher never moves, copies or deletes the player's files.
 
 `{game_id}` is 1 to 16 of `a-z` and `0-9`: the ID on the disc or cartridge when the launcher can read
 it, else one made from the file's name. It's the same on every PC and when the player adds the game
-again, so their saves are found.
+again, so their saves are found. Two files with the same ID can't both have it: the one added second
+goes by its file's name.
 
 A program that takes the save place from its settings file gets it in [`config`](#config-your-settings-files).
 A value with `{game_id}` is written when one of these games starts, and left as it is when your
