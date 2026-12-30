@@ -393,6 +393,7 @@
   window.enterTV = enter;
   // The desktop page isn't drawn while Big Picture is on (render in app.js).
   window.tvIsOn = () => TV.on;
+  window.tvBack = () => press('b');
   // A redraw from outside (a download's scan result came in): only on Downloads, keeping focus.
   window.tvRedraw = () => { if (TV.on && TV.view === 'downloads' && !TV.sheet) draw(true); };
   window.startTV = enter;
@@ -438,7 +439,7 @@
     TV.enter = 'boot';
     draw();
     TV.quiet = performance.now() + 400;
-    if (TV.pendingGo) { const [v, a] = TV.pendingGo; TV.pendingGo = null; window.tvGoto(v, a); }
+    if (TV.pendingGo) { const to = TV.pendingGo; TV.pendingGo = null; window.tvGoto(...to); }
     if (!S.settings.data_asked && S.settings.setup_done) setTimeout(() => window.tvAskData(), 700);
   }
   // Presses now belong to the start, not to a page. The first page takes none for a moment either:
@@ -3909,9 +3910,12 @@
   window.tvSetupId = () => (TV.on ? TS.id : null);
   window.tvSetupShown = () => (TS.id ? { id: TS.id, runs: TS.stage === 'run' } : null);
 
+  // The list can take a while: once the player is on another page, it and its messages stay away.
   async function versionsSheet(id) {
+    const { view, arg } = TV, left = () => !TV.on || TV.view !== view || TV.arg !== arg;
     let list = [];
-    try { list = await invoke('versions', { id }); } catch (e) { return fail(e); }
+    try { list = await invoke('versions', { id }); } catch (e) { return left() ? undefined : fail(e); }
+    if (left()) return;
     const g = S.library[id];
     // By name, the newest too: with no version the install goes to the one the store let out (#393).
     const items = list.slice(0, 8).map((v) => ({ label: v.name || v.tag, sub: [v.tag, v.newest ? t('the newest') : '', g && g.tag === v.tag ? t('installed') : '', date(v.date)].filter(Boolean).join(' · '), pill: scanTag(g && !g.local && g.tag === v.tag ? haveFile(g) : nextFile(id, v.tag)), run: () => (g && g.tag === v.tag ? null : startInstall(id, undefined, v.tag)) }));
@@ -4183,12 +4187,26 @@
     if (TV.hero === from) TV.hero = to;
     for (const b of TV.back) if (b.arg === from) b.arg = to;
   };
-  window.tvGoto = (view, id) => {
+  // The page of Big Picture for a page of the desktop's: the parts of a game's page and of Settings
+  // that have a page of their own here open that one.
+  const TAB_PAGES = { settings: 'gsettings', saves: 'gsaves', mods: 'mods' };
+  const SETTINGS_PAGES = { account: 'settings', plugins: 'plugins' };
+  function pageFor(view, tab) {
+    if (view === 'game') return TAB_PAGES[tab] || view;
+    if (view === 'settings' && tab) return SETTINGS_PAGES[tab];
+    return VIEWS[view] || GAMEVIEWS.includes(view) || view === 'player' ? view : undefined;
+  }
+  // `tab`: the part of the game's page or of Settings that was asked for (app.js go, openSettings).
+  window.tvGoto = async (view, id, tab) => {
     if (!TV.on) return;
     // Still starting up: it goes there once the first page is in.
-    if (TV.booting) { TV.pendingGo = [view, id]; return; }
-    if (view === 'shots') { loadAllShots().then(() => go('shots', id || null)); }
-    else go(view, id || null);
+    if (TV.booting) { TV.pendingGo = [view, id, tab]; return; }
+    const page = pageFor(view, tab), arg = id || null;
+    if (!page) return toast(t('That page is in the desktop view.'));
+    if (page === 'shots') await loadAllShots();
+    if (page === TV.view && arg === TV.arg) draw(true);
+    else go(page, arg);
+    if (view === 'game' && tab === 'updates') versionsSheet(id);
   };
 
   // The Library's colours: Cover Flow's and List's follow the game you're on, the grids' are the launcher's.

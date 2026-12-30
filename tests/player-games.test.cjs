@@ -38,9 +38,9 @@ function page({ answer = null, found = [], ticks = () => true, path: picked = 'D
     ask: async () => answer, pickFile: async (o) => { c.asked = o; return picked; },
     invoke: async (cmd, args) => { c.calls.push([cmd, gameArgs(cmd, args)]); return cmd === 'player_games_look' ? found : 1; },
     toast: (s) => c.toasts.push(s), fail: (e) => { throw e; },
-    refreshState: async () => {}, loadGameSets: async () => {}, render: () => {}, go: (...to) => { c.went = to; },
+    refreshState: async () => {}, loadGameSets: async () => {}, render: () => {}, go: (...to) => { c.went = to; }, inTV: () => !!c.bigPicture,
   });
-  vm.runInContext(code, env);
+  vm.runInContext(`${fn('leavePage')}\n${code}`, env);
   return Object.assign(c, { env, window });
 }
 const sent = (c, cmd) => c.calls.filter(([x]) => x === cmd).map(([, args]) => JSON.parse(JSON.stringify(args)));
@@ -130,6 +130,15 @@ test('a game taken out while its page is open gives way to the program\'s page',
   await c.window.removePlayerGame('emu--one');
   assert.deepEqual(sent(c, 'player_game_remove'), [{ id: 'emu--one' }]);
   assert.deepEqual(c.went, ['game', 'emu']);
+});
+
+// Its page can be open on the desktop, behind Big Picture.
+test('a game taken out in Big Picture opens no page there', async () => {
+  const c = Object.assign(page(), { bigPicture: true });
+  Object.assign(c.env.S, { view: 'game', arg: 'emu--one' });
+  await c.window.removePlayerGame('emu--one');
+  assert.equal(c.went, undefined);
+  assert.equal(c.env.S.arg, 'emu');
 });
 
 test('uninstalling the program says how many added games go with it', () => {
