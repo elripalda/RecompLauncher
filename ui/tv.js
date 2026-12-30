@@ -3189,6 +3189,8 @@
   function leaveGone(id) {
     TV.back = TV.back.filter((b) => b.arg !== id);
     if (!GAMEVIEWS.includes(TV.view) || TV.arg !== id) return draw(true);
+    // Opened from the Library, B would go from the Library to the Library.
+    if (TV.back.length && TV.back[TV.back.length - 1].view === 'library') TV.back.pop();
     Object.assign(TV, { view: 'library', arg: null, enter: 'back', scrollY: 0 });
     draw();
   }
