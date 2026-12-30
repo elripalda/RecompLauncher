@@ -23,6 +23,12 @@ test('a launcher text with a program line under it is translated, and the progra
   assert.equal(t(`${TOO_LONG}\nerror: out of disk space`), `${de[TOO_LONG]}\nerror: out of disk space`);
 });
 
+test('a reason of the launcher under its text is translated too, and the file under that is kept', async () => {
+  const { t, de } = await german();
+  const text = 'The existing save could not be backed up. It was kept in place.', why = "Some save files couldn't be read.";
+  assert.equal(t(`${text}\n${why}\n/games/slot.sav`), `${de[text]}\n${de[why]}\n/games/slot.sav`);
+});
+
 test('a text whose first line the launcher does not know stays as it is', async () => {
   const { t } = await german();
   assert.equal(t('something a program said\nand more'), 'something a program said\nand more');
