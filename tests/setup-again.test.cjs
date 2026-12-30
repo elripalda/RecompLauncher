@@ -91,7 +91,7 @@ test('Big Picture marks a new option on Setup Options and on the Options button'
 });
 
 test('Big Picture says who made it under Based on, as the desktop page does, not in a chip', () => {
-  assert.match(tv, /const byLine = who \? `<p class="tv-based tv-by">\$\{pic\}<span>\$\{htmlIn\(t\('By \{who\}'\)/);
+  assert.match(tv, /const byLine = who [^\n]*`<p class="tv-based tv-by">\$\{pic\}\$\{who \? `<span>\$\{htmlIn\(t\('By \{who\}'\)/);
   assert.match(tv, /<p class="tv-based">[^\n]*\n\s+\$\{byLine\}/);
   // The line above the name holds the console and the genre, nothing about who made it.
   assert.match(tv, /const chips = \[conChip\(a\), GENRES\[a\.genre\] \? `<span class="k">\$\{esc\(t\(GENRES\[a\.genre\]\)\)\}<\/span>` : ''\]\.join\(''\);\n/);

@@ -2460,7 +2460,8 @@
     const setUpTag = S.library[id] && setUpByYou(id) ? t('Set Up by You') : easyTag(a) ? t('Easy Setup') : '';
     const easy = setUpTag ? `<span class="tv-easy">${esc(setUpTag)}</span>` : '';
     const based = basedGame(a) ? `${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>` : '';
-    const byLine = who ? `<p class="tv-based tv-by">${pic}<span>${htmlIn(t('By {who}'), { who: `<b>${esc(who)}</b>` })}</span>${vchip}</p>` : '';
+    // The tag sits behind what it's based on, else behind who made it: never on a line of its own.
+    const byLine = who || (easy && !based) ? `<p class="tv-based tv-by">${pic}${who ? `<span>${htmlIn(t('By {who}'), { who: `<b>${esc(who)}</b>` })}</span>` : ''}${vchip}${based ? '' : easy}</p>` : '';
     const ps = projectState(a);
     const deckChip = greatOnDeck(a) ? `<span class="tv-st deck">${DECK_ICON(18)}${esc(t('Great on Deck'))}</span>` : '';
     const stChip = !ps ? '' : ps.kind === 'quiet' ? `<span class="tv-st quiet">${esc(ps.label)}</span>` : `<span class="tv-st ${ps.kind}">${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
@@ -2517,7 +2518,7 @@
           ${titleOf(a)}
           ${(() => { const to = replacedBy(a.id); return to ? `<p class="tv-partof"><span>${esc(tf('This listing was replaced by {name}', { name: recompName(to) }))}</span><button type="button" class="tv-tag" data-f data-key="g-moveto" data-tvact="moveto" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Move to It'))}</button></p>` : ''; })()}
           ${tvPartOf(a)}
-          ${based || easy ? `<p class="tv-based">${based}${easy}</p>` : ''}
+          ${based ? `<p class="tv-based">${based}${easy}</p>` : ''}
           ${byLine}
           ${play?.last_played ? `<p class="tv-meta">${esc(tf('{time} played · last played {when}', { time: playedFor(play), when: ago(play.last_played) }))}</p>` : ''}
           ${sbLine}
