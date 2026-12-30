@@ -4473,5 +4473,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher продолжает работать в трее",
  "{name} is still setting up.": "{name}: настройка ещё идёт.",
  "{name} is still setting up ({pct}%).": "{name}: настройка ещё идёт ({pct}%).",
- "{name} is waiting to be set up.": "{name} ждёт настройки."
+ "{name} is waiting to be set up.": "{name} ждёт настройки.",
+ "Needs {need}": "Нужно: {need}",
+ "{need} is recommended": "Рекомендуется: {need}",
+ "Can't check {need}": "Не удаётся проверить: {need}",
+ "Meets {need}": "Соответствует: {need}"
 }

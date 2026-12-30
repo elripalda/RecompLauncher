@@ -4473,5 +4473,9 @@
  "RecompLauncher keeps going in the tray": "RecompLauncher sistem tepsisinde çalışmaya devam ediyor",
  "{name} is still setting up.": "{name} hâlâ kuruluyor.",
  "{name} is still setting up ({pct}%).": "{name} hâlâ kuruluyor (%{pct}).",
- "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor."
+ "{name} is waiting to be set up.": "{name} kurulum sırasını bekliyor.",
+ "Needs {need}": "Gerekli: {need}",
+ "{need} is recommended": "Önerilen: {need}",
+ "Can't check {need}": "Denetlenemiyor: {need}",
+ "Meets {need}": "Karşılıyor: {need}"
 }
