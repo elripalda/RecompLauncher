@@ -31,7 +31,7 @@ function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = 
       styleSheets: [],
     },
     t: (s) => s, esc: (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'),
-    fmtNum: String, fmtTime: (s) => `${Math.round(s / 3600)} hours`, fmtTimeShort: (s) => `${Math.round(s / 3600)} hrs`,
+    fmtNum: String, fmtTime: (s) => `${Math.round(s / 3600)} hours`, fmtTimeShort: (s) => `${Math.round(s / 3600)} hrs`, playedFor: (g) => `${Math.round(g.played_secs / 3600)} hours`,
     byId: (id) => GAMES[id] || null, libApp: (g) => GAMES[g.id] || null,
     webUrl: (u) => u, sharpOf: (u) => u,
     invoke: async (cmd, args) => {

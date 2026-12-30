@@ -27,6 +27,7 @@
     'The download of {file} didn\'t start. Try again.',
     '{site} took too long to answer. Try again in a minute.',
     'Couldn\'t reach {site}. Check your connection, or try again in a minute.',
+    'Couldn\'t reach the proxy {proxy}. Check it in Settings → Networking, or turn the proxy off.',
     'Couldn\'t open a secure connection to {site}. Something on your network or PC may be blocking it: a router\'s security filter, an antivirus or a VPN.',
     'Can\'t reach {site} right now. Using what\'s saved on this PC.',
     'This recomp has no {system} version yet.',

@@ -24,11 +24,11 @@ function downloadsContext(launcherUpd, updatesItself = true) {
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
-    Date, CSS: { escape: String }, invoke: async () => null, storeTag: (a) => a.tag, byId: () => null, N_: (s) => s,
+    Date, CSS: { escape: String }, invoke: async () => null, storeTag: (a) => a.tag, byId: (id) => ({ id, name: id }), N_: (s) => s,
     verName: (v) => v,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     hints: (list) => `<footer>${list.map(([k, l]) => `[${k}] ${l}`).join(' · ')}</footer>`,
-    libAppOf: (id) => ({ id, name: id }), SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
+    SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', progress: () => '', cleanMsg: String,
     sfx: () => {}, calls: [],
   });
   c.selfUpdate = () => c.calls.push('selfUpdate');
