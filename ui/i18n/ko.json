@@ -1739,6 +1739,7 @@
  "{name} is in your Library. Install it whenever you like.": "{name}을(를) 라이브러리에 추가했습니다. 원할 때 설치하세요.",
  "{name} is in your Start menu.": "{name}이(가) 시작 메뉴에 추가되었습니다.",
  "{name} is in your Steam library.": "{name}이(가) Steam 라이브러리에 추가되었습니다.",
+ "{name} is in your Steam library, under Non-Steam. Its pictures show the next time Steam starts.": "{name}이(가) Steam 라이브러리의 Steam 외부 게임에 추가되었습니다. 이미지는 다음에 Steam을 시작할 때 표시됩니다.",
  "{name} is in your app menu.": "{name}이(가) 앱 메뉴에 추가되었습니다.",
  "{name} is installed and on.": "{name}을(를) 설치하고 켰습니다.",
  "{name} is installed. Set it up from its page.": "{name}이(가) 설치되었습니다. 게임 페이지에서 설정하세요.",
