@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Der Regler unten rechts in der Bibliothek, für die Größe der Cover und zum Wechseln zu breiten Kacheln.",
  "The start-up sound and a soft click as you move around": "Der Startsound und ein leises Klicken beim Navigieren",
  "The start-up sound and a soft click as you move around.": "Der Startsound und ein leises Klicken beim Navigieren.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Keine Töne möglich: Die Basis-Plugins von GStreamer fehlen.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Keine Töne möglich: Die Base- oder Good-Plugins von GStreamer fehlen.",
  "The website didn't answer properly. Try again in a moment.": "Die Website hat nicht richtig geantwortet. Versuch es gleich noch mal.",
  "Theme": "Design",
  "Then paste it into another folder": "Dann in einen anderen Ordner einfügen",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "{free} frei auf diesem Laufwerk",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "{gb} GB frei. Manche Spiele brauchen Platz für Spielstände und Shader-Caches.",
- "{h} h {m} min": "{h} Std. {m} Min.",
  "{i} of {n}": "{i} von {n}",
- "{m} min": "{m} Min.",
  "{name} can't be installed on this PC.": "{name} kann auf diesem PC nicht installiert werden.",
  "{name} closed unexpectedly": "{name} wurde unerwartet beendet",
  "{name} comes in versions. Pick the one you want; you can install another later.": "{name} gibt es in mehreren Versionen. Wähle die, die du willst; eine andere kannst du später installieren.",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Das Schnellmenü im Spiel und Screenshots gibt es auf dem Mac noch nicht.",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "Zeichnet Shader unter Linux über Spiele. Es kommt aus den Paketen deiner Distribution, meist als vkbasalt.",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "Es wurde kurz nach dem Start mit aktivem Shader beendet. Manche Spiele vertragen sich nicht mit ReShade: Probier es ohne den Shader.",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Die Steam Linux Runtime von umu-launcher wurde nicht fertig heruntergeladen, deshalb kann es keine Spiele starten. Lösch die steamrt-Ordner in ~/.local/share/umu und spiel noch mal, oder aktualisiere umu-launcher.",
  "Play Without the Shader": "Ohne den Shader spielen",
  "The shader only tries one way in": "Der Shader versucht nur einen Weg",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "Seit einem Start mit Absturz geht sein Shader nur noch über {way} rein. Wenn der Shader nicht erscheint, lass ihn wieder beide Wege versuchen.",
@@ -4482,5 +4479,10 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} ist nicht mehr in deiner Bibliothek. Die Datei und die Spielstände bleiben.",
  "Its file and saves stay where they are.": "Die Datei und die Spielstände bleiben, wo sie sind.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Das von dir hinzugefügte Spiel verschwindet mit aus deiner Bibliothek. Die Datei bleibt, wo sie ist.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "Die {n} von dir hinzugefügten Spiele verschwinden mit aus deiner Bibliothek. Die Dateien bleiben, wo sie sind."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "Die {n} von dir hinzugefügten Spiele verschwinden mit aus deiner Bibliothek. Die Dateien bleiben, wo sie sind.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "Die Windows-Sicherheit hat {file} blockiert: Sie hält die Datei für schädlich.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher läuft im Infobereich weiter",
+ "{name} is still setting up.": "{name} wird noch eingerichtet.",
+ "{name} is still setting up ({pct}%).": "{name} wird noch eingerichtet ({pct} %).",
+ "{name} is waiting to be set up.": "{name} wartet auf die Einrichtung."
 }

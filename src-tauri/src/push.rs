@@ -112,17 +112,7 @@ fn repo_for(st: &App, g: &crate::library::Installed) -> String {
 async fn act(app: AppHandle, p: Push) {
     crate::clock::wait(spread()).await;
     match p {
-        Push::Launcher => {
-            let st = app.state::<App>();
-            if let Some(v) = crate::newer_launcher(&st, 0, false).await {
-                let ver = v.get("version").and_then(Value::as_str).unwrap_or("").to_string();
-                let hidden = app.get_webview_window("main").map(|w| !w.is_visible().unwrap_or(true)).unwrap_or(true);
-                if hidden {
-                    crate::ingame::notify(&app, &format!("RecompLauncher {ver} is out"), "Open RecompLauncher to update.");
-                }
-                let _ = app.emit("launcher-update", v);
-            }
-        }
+        Push::Launcher => crate::look_for_launcher(&app).await,
         Push::Game(id) => {
             let st = app.state::<App>();
             let g = st.lib.lock().unwrap().installed.get(&id).cloned();

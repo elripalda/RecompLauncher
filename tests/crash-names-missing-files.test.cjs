@@ -18,7 +18,7 @@ const DLL_MISSING = -1073741515;
 async function pressed(button, missing, code = DLL_MISSING) {
   const out = { copied: '', opened: '', sent: '', asked: [] };
   let shown = '', click;
-  const answers = { missing_files: missing, recent_log: ['game.log', 'starting'] };
+  const answers = { missing_files: { files: missing, runtime: '' }, recent_log: ['game.log', 'starting'] };
   const c = vm.createContext({
     S: { library: { g: { name: 'Harbor', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os: 'windows', version: '1.0.0', arch: 'x64', looks: {}, easy: new Set(['g']), homeDirs: { forms: [], names: [] } },
     OS_NAME: { windows: 'Windows' },
@@ -37,8 +37,8 @@ async function pressed(button, missing, code = DLL_MISSING) {
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
     goneLine: () => '',
   });
-  const lines = ['verKey', 'noReports', 'isLab', 'isSF', 'isFJ', 'sfName', 'fjPath', 'repoHome', 'repoIssues', 'reportUrl'].map(line).join('\n');
-  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
+  const lines = ['verKey', 'gameLines', 'noReports', 'isLab', 'isSF', 'isFJ', 'sfName', 'fjPath', 'repoHome', 'repoIssues', 'reportUrl'].map(line).join('\n');
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'logSays', 'crashModal'].map(fn).join('\n');
   vm.runInContext(`${lines}\n${block('ghCrashUrl')}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs: 0, started: 0 });
   assert.ok(shown.includes(`data-x="${button}"`), `the window has the button ${button}`);

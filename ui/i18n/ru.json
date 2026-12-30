@@ -1362,7 +1362,7 @@
  "The slider at the bottom right of the Library, for the size of its covers and to switch to wide tiles.": "Ползунок в правом нижнем углу библиотеки: размер обложек и переключение на широкие плитки.",
  "The start-up sound and a soft click as you move around": "Звук при запуске и мягкий щелчок при перемещении",
  "The start-up sound and a soft click as you move around.": "Звук при запуске и мягкий щелчок при перемещении.",
- "Sounds can't play: GStreamer's base plugins are missing.": "Звуки недоступны: нет базовых модулей GStreamer.",
+ "Sounds can't play: GStreamer's base or good plugins are missing.": "Звуки недоступны: нет модулей base или good для GStreamer.",
  "The website didn't answer properly. Try again in a moment.": "Сайт ответил неправильно. Повторите попытку чуть позже.",
  "Theme": "Тема",
  "Then paste it into another folder": "Затем вставьте в другую папку",
@@ -1719,9 +1719,7 @@
  "{free} free on this drive": "Свободно на этом диске: {free}",
  "{from} → {to}": "{from} → {to}",
  "{gb} GB free. Some games need room for saves and shader caches.": "Свободно {gb} ГБ. Некоторым играм нужно место для сохранений и кэша шейдеров.",
- "{h} h {m} min": "{h} ч {m} мин",
  "{i} of {n}": "{i} из {n}|{i} из {n}|{i} из {n}",
- "{m} min": "{m} мин",
  "{name} can't be installed on this PC.": "{name} нельзя установить на этот компьютер.",
  "{name} closed unexpectedly": "Игра {name} неожиданно закрылась",
  "{name} comes in versions. Pick the one you want; you can install another later.": "У {name} несколько версий. Выберите нужную — другую можно установить позже.",
@@ -2376,7 +2374,6 @@
  "The in-game quick menu and screenshot capture are not available on Mac yet.": "Быстрое меню в игре и скриншоты на Mac пока недоступны.",
  "Draws shaders over games on Linux. It comes from your distro's packages, usually as vkbasalt.": "Рисует шейдеры поверх игр в Linux. Ставится из пакетов вашего дистрибутива, обычно как vkbasalt.",
  "It closed soon after starting with a shader on. Some games don't get along with ReShade: try it without the shader.": "Она закрылась вскоре после запуска с включённым шейдером. Некоторые игры не ладят с ReShade: попробуйте без шейдера.",
- "umu-launcher's Steam Linux Runtime didn't finish downloading, so it can't start games. Delete the steamrt folders in ~/.local/share/umu and play again, or update umu-launcher.": "Steam Linux Runtime для umu-launcher не докачался, поэтому он не может запускать игры. Удалите папки steamrt в ~/.local/share/umu и запустите игру снова или обновите umu-launcher.",
  "Play Without the Shader": "Играть без шейдера",
  "The shader only tries one way in": "Шейдер пробует только один способ",
  "Since a start that crashed, its shader goes in through {way} only. If the shader doesn't show, let it try both ways again.": "После запуска, закончившегося сбоем, её шейдер подключается только через {way}. Если шейдер не появляется, дайте ему снова попробовать оба способа.",
@@ -4482,5 +4479,10 @@
  "{name} is out of your Library. Its file and saves stay.": "{name} больше нет в вашей библиотеке. Файл и сохранения остались.",
  "Its file and saves stay where they are.": "Файл и сохранения останутся на своих местах.",
  "The game you added leaves your Library with it. Its file stays where it is.": "Добавленная вами игра тоже исчезнет из библиотеки. Её файл останется на своём месте.",
- "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} добавленная вами игра тоже исчезнет из библиотеки. Её файл останется на своём месте.|{n} добавленные вами игры тоже исчезнут из библиотеки. Их файлы останутся на своих местах.|{n} добавленных вами игр тоже исчезнут из библиотеки. Их файлы останутся на своих местах."
+ "The {n} games you added leave your Library with it. Their files stay where they are.": "{n} добавленная вами игра тоже исчезнет из библиотеки. Её файл останется на своём месте.|{n} добавленные вами игры тоже исчезнут из библиотеки. Их файлы останутся на своих местах.|{n} добавленных вами игр тоже исчезнут из библиотеки. Их файлы останутся на своих местах.",
+ "Windows Security blocked {file}: it thinks the file is harmful.": "«Безопасность Windows» заблокировала {file}: файл показался ей вредоносным.",
+ "RecompLauncher keeps going in the tray": "RecompLauncher продолжает работать в трее",
+ "{name} is still setting up.": "{name}: настройка ещё идёт.",
+ "{name} is still setting up ({pct}%).": "{name}: настройка ещё идёт ({pct}%).",
+ "{name} is waiting to be set up.": "{name} ждёт настройки."
 }
