@@ -4465,5 +4465,6 @@
  "Move Left": "Sola git",
  "Move Right": "Sağa git",
  "Nothing to paste.": "Yapıştırılacak bir şey yok.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin} eklentisinin recomplauncher.json dosyası kullanılamıyor, bu yüzden hiçbir şey indirilmedi: {why}",
+ "Only the first 2,000 items are shown.": "Yalnızca ilk 2.000 öğe gösteriliyor."
 }

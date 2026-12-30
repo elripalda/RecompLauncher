@@ -4208,5 +4208,6 @@
  "Move Left": "Наляво",
  "Move Right": "Надясно",
  "Nothing to paste.": "Няма нищо за поставяне.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Файлът recomplauncher.json от {plugin} не може да се използва, затова нищо не беше изтеглено: {why}",
+ "Only the first 2,000 items are shown.": "Показани са само първите 2000 елемента."
 }

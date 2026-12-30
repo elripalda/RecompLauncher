@@ -4465,5 +4465,6 @@
  "Move Left": "왼쪽으로 이동",
  "Move Right": "오른쪽으로 이동",
  "Nothing to paste.": "붙여넣을 내용이 없습니다.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "{plugin}의 recomplauncher.json을 사용할 수 없어서 아무것도 다운로드하지 않았습니다: {why}",
+ "Only the first 2,000 items are shown.": "처음 2,000개 항목만 표시됩니다."
 }

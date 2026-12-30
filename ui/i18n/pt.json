@@ -4465,5 +4465,6 @@
  "Move Left": "Mover para a esquerda",
  "Move Right": "Mover para a direita",
  "Nothing to paste.": "Não há nada para colar.",
- "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Não é possível usar o recomplauncher.json de {plugin}, por isso nada foi transferido: {why}"
+ "The recomplauncher.json from {plugin} can't be used, so nothing was downloaded: {why}": "Não é possível usar o recomplauncher.json de {plugin}, por isso nada foi transferido: {why}",
+ "Only the first 2,000 items are shown.": "Só são mostrados os primeiros 2000 itens."
 }
