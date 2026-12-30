@@ -150,7 +150,10 @@
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  // Big Picture's on-screen keyboard types in the menu's own search: its keys aren't a click beside it.
+  const onKeys = (e) => !!(e.target.closest && e.target.closest('.tv-osk'));
   document.addEventListener('click', (e) => {
+    if (onKeys(e)) return;
     const opt = e.target.closest('.dropmenu [role="option"]');
     if (opt) { e.stopPropagation(); if (!opt.disabled) pick(Number(opt.dataset.i)); return; }
     if (e.target.closest('.dropmenu')) { e.stopPropagation(); return; }
@@ -192,7 +195,7 @@
   }, true);
 
   addEventListener('resize', () => close());
-  document.addEventListener('scroll', (e) => { if (open && !open.menu.contains(e.target)) close(); }, true);
+  document.addEventListener('scroll', (e) => { if (open && !onKeys(e) && !open.menu.contains(e.target)) close(); }, true);
   // Selects added by any render get dressed straight away.
   new MutationObserver((list) => {
     for (const m of list) {

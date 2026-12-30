@@ -60,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.which.outputs.tag }}
         run: |
-          case "$TAG" in v[0-9]*) ;; *) echo "Not a version tag: $TAG" >&2; exit 1;; esac
+          case "$TAG" in v*) bash tools/release-version.sh title "$TAG";; *) echo "Not a version tag: $TAG" >&2; exit 1;; esac
           at=$(git ls-remote --tags origin "refs/tags/$TAG^{}" | cut -f1)
           [ -n "$at" ] || at=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
           if [ -z "$at" ]; then
@@ -269,23 +269,14 @@ jobs:
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "RL_ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
-      # Android goes by versionCode, which has to go up with every release: 0.95.0-beta.1 is
-      # 9500001, 0.95.0-beta.2 is 9500002, and 0.95.0 itself 9500999 (after its betas).
+      # Android goes by versionCode, which has to go up with every release: 0.95.0-beta.4 is
+      # 9500040, a fix for it (0.95.0-beta.4.1) 9500041, and 0.95.0 itself 9500999 (after its betas).
       - name: Build the APK
         env:
           RL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           v="${TAG#v}"
-          code=$(python3 - "$v" <<'PY'
-          import re, sys
-          m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?", sys.argv[1])
-          if not m: sys.exit(f"Can't make an Android version code from {sys.argv[1]}")
-          a, b, c, pre = m.groups()
-          pre = int(pre) if pre else 999
-          assert int(b) < 100 and int(c) < 100 and pre <= 999
-          print(int(a) * 10_000_000 + int(b) * 100_000 + int(c) * 1_000 + pre)
-          PY
-          )
+          code=$(bash tools/release-version.sh android "$v")
           echo "Android version code: $code"
           export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           npx tauri android build --apk --split-per-abi --target aarch64 \
@@ -339,11 +330,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="${TAG#v}"
-          for f in package.json src-tauri/tauri.conf.json; do
-            have=$(jq -r .version "$f")
-            [ "$have" = "$v" ] || { echo "::error::$f says $have, but the tag is $TAG."; exit 1; }
-          done
+          bash tools/check-source-versions.sh "$TAG"
           for f in out/*; do echo "$(basename "$f") sha256:$(sha256sum "$f" | cut -d' ' -f1)"; done \
             | bash tools/check-release-files.sh "$TAG"
 
@@ -351,12 +338,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="${TAG#v}"
           # v0.90.0-beta.25 -> "RecompLauncher 0.90 Beta 25", notes from patch-notes/0.90-beta-25.md
-          major_minor=$(echo "$v" | cut -d. -f1-2)
-          beta=$(echo "$v" | sed -n 's/.*-beta\.\([0-9]*\).*/\1/p')
-          title="RecompLauncher $major_minor${beta:+ Beta $beta}"
-          notes="patch-notes/$major_minor${beta:+-beta-$beta}.md"
+          title=$(bash tools/release-version.sh title "$TAG")
+          notes=$(bash tools/release-version.sh notes "$TAG")
           # The notes file's own heading isn't repeated in the release, and its "For the website" part
           # (lines for the website's SDK guide, AGENTS.md) is for us, not for players.
           if [ -f "$notes" ]; then
