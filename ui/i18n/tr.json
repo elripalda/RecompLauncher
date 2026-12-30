@@ -1257,6 +1257,8 @@
  "Take it off this PC": "Bu PC'den kaldır",
  "Taken before every update: the saves in its folder.": "Her güncellemeden önce alınır: klasöründeki kayıtlar.",
  "Taken out of your Library. Your folder is still there.": "Kitaplığınızdan çıkarıldı. Klasörünüz hâlâ yerinde.",
+
+ "{name} is out of your Library. The app itself stays.": "{name} artık Kitaplığınızda değil. Uygulamanın kendisi kalır.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "Tarayıcınızda bir dakika sürer. recompstore.com ile aynı hesaptır.",
  "Takes it out of your Library. You choose whether its folder goes too.": "Kitaplığınızdan çıkarır. Klasörünün de gidip gitmeyeceğine siz karar verirsiniz.",
  "Talk about the beta with the other testers and see what's coming next.": "Betayı diğer test edenlerle konuşun ve sırada ne olduğunu görün.",

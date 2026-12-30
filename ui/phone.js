@@ -427,7 +427,7 @@
   function continueRow() {
     const mine = Object.values(S.library).sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map(libApp).filter(Boolean).slice(0, 14);
     if (!mine.length) return '';
-    const one = (a) => `<button type="button" class="ph-wide ph-press" data-open="${esc(a.id)}" data-soft="1" data-key="w:${esc(a.id)}">${fourBox(a, cardW(), 'hero') || img(heroUrl(a, cardW()), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(playedFor(S.library[a.id]))}</span></span><span class="ph-playdot">${ic('play', 's')}</span></span></button>`;
+    const one = (a) => `<button type="button" class="ph-wide ph-press" data-open="${esc(a.id)}" data-soft="1" data-key="w:${esc(a.id)}">${fourBox(a, cardW(), 'hero') || img(heroUrl(a, cardW()), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(playedFor(gamePlaytime(a)))}</span></span><span class="ph-playdot">${ic('play', 's')}</span></span></button>`;
     return `<section class="ph-sec" data-key="continue">${secHead(t('Continue Playing'), `<button type="button" data-tab="library">${esc(t('Library'))}</button>`)}<div class="ph-hs">${mine.map(one).join('')}</div></section>`;
   }
   function row(key, title, list, sub, more) {
@@ -569,7 +569,7 @@
     if (st === 'update') return `<i class="ph-dot" style="--c:#34F2E8"></i> ${esc(t('Update Ready'))}`;
     if (st === 'busy') return esc(S.library[a.id] ? t('Updating') : t('Downloading'));
     if (st === 'paused') return esc(t('Paused'));
-    return esc(playedFor(S.library[a.id]));
+    return esc(playedFor(gamePlaytime(a)));
   }
   function libOver(a) {
     if (isBusy(a)) return `<span class="ph-ringp">${ring(a.id, 46)}</span>`;
@@ -616,7 +616,7 @@
     const savedList = savedHere();
     if (!mine.length && !savedList.length) return gate() + empty('library', esc(t('Your games show up here once you install one.')));
     const last = mine.find((a) => S.library[a.id] && S.library[a.id].last_played && a.hero && !isBusy(a));
-    const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${fourBox(last, cardW(), 'hero') || img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(S.library[last.id]))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
+    const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${fourBox(last, cardW(), 'hero') || img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(gamePlaytime(last)))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
     const view = pref.libview(), grid = view !== 'list', wide = view === 'wide';
     const tile = (a) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}"><span style="position:relative;display:block">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 320) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${libOver(a)}</span><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></button>`;
     const line = (a) => lrow(a, { sub: libLine(a) });
@@ -890,12 +890,21 @@
     let info;
     try { info = await invoke('saves_info', { id }); } catch (e) { closeSheet(); return fail(e); }
     if (P.copies !== id || !P.sheet) return;
-    const line = (c, cloud) => `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" ${cloud ? `data-v="${esc(c.v)}"` : `data-name="${esc(c.name)}"`}>${ic(cloud ? 'cloud' : 'saves', 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(cloud ? c.made : c.when))}</b><small class="ph-mut">${esc([c.device, fmtB(c.size)].filter(Boolean).join(' · '))}</small></span><span class="ph-mut" style="font-size:12.5px">${esc(t('Restore'))}</span></button>`;
-    const local = info.local || [], cloud = (info.cloud || []).filter(() => (S.account || {}).signedIn);
+    // The same rows as the desktop's Saves tab (saveHistory): a save on this phone and in the cloud is
+    // one row, and the one in the game now has nothing to put back.
+    const rows = saveHistory({ ...info, cloud: (S.account || {}).signedIn ? info.cloud : [] });
+    const local = rows.filter((r) => r.name), cloud = rows.filter((r) => !r.name);
+    const line = (r) => {
+      const small = [r.device, fmtB(r.size), r.name && r.v ? t('In the cloud') : ''].filter(Boolean).join(' · ');
+      const inner = (word) => `${ic(r.name ? 'saves' : 'cloud', 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(r.when))}</b><small class="ph-mut">${esc(small)}</small></span><span class="ph-mut" style="font-size:12.5px">${esc(word)}</span>`;
+      if (r.current) return `<div class="ph-step ph-clstep">${inner(t('In the game now'))}</div>`;
+      if (r.incoming) return `<div class="ph-step ph-clstep">${inner(t(SYNCS_ON_PLAY))}</div>`;
+      return `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" ${r.name ? `data-name="${esc(r.name)}"` : `data-v="${esc(r.v)}"`}>${inner(t('Restore'))}</button>`;
+    };
     // Without a word, a cloud that couldn't be asked looks like one without copies.
     const away = info.offline ? `<p class="ph-mut" style="margin-top:14px">${esc(t('Cloud saves can\'t be reached right now.'))}</p>` : '';
-    const body = (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map((c) => line(c, false)).join('')}` : '')
-      + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map((c) => line(c, true)).join('')}` : '')
+    const body = (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map(line).join('')}` : '')
+      + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map(line).join('')}` : '')
       + away + (!local.length && !cloud.length && !away ? `<p class="ph-mut">${esc(t('No copies yet. One is made after you play.'))}</p>` : '');
     paint(el.sheet, '<div class="ph-grab"></div>' + sheetHead(a) + body);
   }
@@ -2140,11 +2149,11 @@
     P.myRevs = 0;
     const list = m.list || [];
     const item = (r) => {
-      const a = appOf(r.app), name = (a && a.name) || r.name || r.app;
+      const a = appOf(r.app), name = reviewedName(r);
       const dev = (r.replies || []).filter((x) => x.dev).map((x) => `<div class="dev"><b>${esc(x.name || t('Developer'))}</b><span class="ph-tag">${esc(t('Developer'))}</span><p dir="auto">${esc(x.text)}</p></div>`).join('');
       const when = r.when ? ago(Date.parse(r.when) / 1000 || r.when) : '';
       return `<div class="ph-revi ph-myrev"><button type="button" class="ph-lmain ph-press" ${a ? `data-close="1" data-open="${esc(a.id)}"` : 'disabled'}>${a ? coverBox(a) : ''}<span class="ph-col ph-grow"><b class="ph-gname">${esc(name)}</b><span class="top">${rvPill(r.verdict)}<small>${esc([r.version || '', when].filter(Boolean).join(' · '))}</small></span></span></button>${r.note ? `<p dir="auto">${esc(r.note)}</p>` : ''}${dev}
-        ${S.library[r.app] ? `<div class="ph-row acts"><button type="button" class="ph-btn sec sm ph-press" data-close="1" data-act="rev-say" data-id="${esc(r.app)}">${ic('pen', 's')}${esc(t('Edit'))}</button></div>` : ''}</div>`;
+        <div class="ph-row acts">${canEditReview(r.app) ? `<button type="button" class="ph-btn sec sm ph-press" data-close="1" data-act="rev-say" data-id="${esc(r.app)}">${ic('pen', 's')}${esc(t('Edit'))}</button>` : ''}<button type="button" class="ph-btn sec sm ph-press" data-act="rev-del" data-id="${esc(r.app)}">${ic('trash', 's')}${esc(t('Delete'))}</button></div></div>`;
     };
     sheet(`<p class="ph-eyebrow">${esc(tn(list.length, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(t('Your Reviews'))}</h2>
       ${m.error && !list.length ? `<p class="ph-mut">${esc(t('Your reviews couldn\'t be loaded'))}</p>` : !list.length ? `<p class="ph-mut" style="line-height:1.5">${esc(t('When you review a project, it shows here with any answer from its developer.'))}</p>` : `<div class="ph-revl">${list.map(item).join('')}</div>`}`);
@@ -2250,19 +2259,19 @@
     ].join('');
   }
   // About the game itself (IGDB or LaunchBox): what it is and the facts, as the desktop has them.
-  // Your play time on this phone, as the desktop's card has it (without its chart): all of it, this
+  // Your play time, on every device of the account when signed in, as the desktop's card has it (without its chart): all of it, this
   // week, this month, how many sessions and the longest. Only once it's been played.
   function playBox(a) {
-    const g = S.library[a.id];
-    if (!g || !g.last_played) return '';
+    const g = S.library[a.id], play = gamePlaytime(a);
+    if (!g || !play.last_played) return '';
     const { recent, count, longest } = playStats(a.id, g.sessions);
     const now = Date.now() / 1000, sum = (from) => recent.filter((x) => x[0] >= from).reduce((n, x) => n + x[1], 0);
-    const played = [PT_IC.all, t('Played'), g.played_secs >= 60 ? fmtTimeShort(g.played_secs) : t('Under a minute')];
+    const played = playtimeRows(a, play).map(([k, v]) => [PT_IC.all, k, v]);
     // No session it could count yet (a launch too short to keep, or one from before sessions were
     // kept): just the time played, not "Sessions 0" and "Not yet" beside it. The desktop's card
     // stays hidden then too.
-    const nums = !count ? [played] : [
-      played,
+    const nums = !count ? played : [
+      ...played,
       [PT_IC.week, t('This Week'), fmtTimeShort(sum(now - 7 * 86400))],
       [PT_IC.month, t('This Month'), fmtTimeShort(sum(now - 30 * 86400))],
       [PT_IC.ses, t('Sessions'), fmtNum(count)],
@@ -2655,8 +2664,7 @@
       case 'cancel': await cancelDownload(id); return soon();
       case 'resume': resumeDl(id); return refresh();
       case 'uninstall':
-        try { await invoke('uninstall', { id, deleteFiles: false }); } catch (err) { return fail(err); }
-        try { await refreshState(); } catch (err) { /* the next look */ }
+        await uninstallNow(id, false, false);
         return refresh();
       case 'save': buzz(); if (isSaved(id)) await removeFromLibrary(id); else await addToLibrary(id); return refresh();
       case 'project': { const a = appOf(id); return a && a.repo ? invoke('open_url', { url: repoHome(a.repo) }).catch(fail) : null; }
@@ -2746,6 +2754,7 @@
       case 'notes': return notesSheet(id);
       case 'vers': return versSheet(id);
       case 'rels': return relsSheet(id);
+      case 'rev-del': buzz(); if (await askDeleteReview(id)) myRevsSheet(); return;
       case 'rev-say': buzz(); return window.askRun && window.askRun(id, (S.library[id] || {}).played_secs || 0, true);
       case 'rev-all': return revAllSheet(id);
       case 'rev-v': { const y = el.sheet.scrollTop; revAllSheet(id, b.dataset.v); el.sheet.scrollTop = y; return; }
@@ -3258,7 +3267,7 @@
     const by = devName(a) ? tf('by {who}', { who: devName(a) }) : '';
     // On its page: what it's based on and who made it, with the play time in its own boxes below.
     const line = full ? [logoOf(a) ? a.name : '', a.game ? tf('Based on {game}', { game: a.game }) : '', by].filter(Boolean).join(' · ')
-      : [logoOf(a) ? a.name : '', lib ? playedFor(lib) : by, lib ? '' : sizeOf(a)].filter(Boolean).join(' · ');
+      : [logoOf(a) ? a.name : '', lib ? playedFor(gamePlaytime(a)) : by, lib ? '' : sizeOf(a)].filter(Boolean).join(' · ');
     // The player score on Home and on its page, as the desktop shows it (scoreNow).
     const s = scoreNow(a.id);
     const score = s ? `<span class="ph-bpscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
@@ -3276,9 +3285,9 @@
   function bpRows() {
     const all = pool();
     const played = mineList().filter((a) => S.library[a.id] && S.library[a.id].last_played);
-    const saved = savedItems().map((x) => x.a).filter((a) => a && forOS(a));
+    const saved = savedHere();
     const rows = [
-      ['cont', t('Continue Playing'), played, (a) => esc(playedFor(S.library[a.id]))],
+      ['cont', t('Continue Playing'), played, (a) => esc(playedFor(gamePlaytime(a)))],
       ['trend', t('Trending This Week'), ranked(), null],
       ['saved', t('Saved for Later'), saved, null],
       ['upd', t('Recently Updated'), recentlyUpdated(all), (a) => esc(a.version ? verText(a.version) : '')],
@@ -3315,7 +3324,7 @@
         <div class="ph-bpchips2" data-key="cons"><button type="button" class="ph-chip ph-press ph-bpsort" data-bp="sort" data-key="sort" aria-label="${esc(tf('Sort: {how}', { how: sortName() }))}">${ic('sort', 's')}${esc(sortName())}</button><span class="ph-bpbar"></span>${chip('', t('All'))}${cons.map((c) => chip(c.k, c.name)).join('')}</div>`;
     }
     const none = lib ? t('Your games show up here once you install one.') : pool().length ? t('Nothing matches that.') : t('Loading…');
-    const saved = lib ? savedItems().map((x) => x.a).filter((a) => a && forOS(a) && !a.soon) : [];
+    const saved = lib ? savedHere() : [];
     const later = saved.length ? `<div class="ph-bphead" data-key="sv"><h2>${esc(t('Saved for Later'))}</h2></div><div class="ph-bpgrid" data-key="svg">${saved.map((a) => bpCover(a, 'sv:' + a.id, listLine(a))).join('')}</div>` : '';
     const wide = lib && bpView() === 'wide';
     return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid${wide ? ' wide' : ''}" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a), wide)).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;
@@ -3325,13 +3334,13 @@
   // it's based on, its version, time played and size. Moving down the rows changes it.
   function bpListAt(list) { const i = list.findIndex((a) => a.id === bp.lv); return i < 0 ? 0 : i; }
   function bpListPanel(a) {
-    const lib = S.library[a.id] || {};
+    const lib = S.library[a.id] || {}, play = gamePlaytime(a) || {};
     const four = fourBox(a, 560, 'hero');
     const art = four || (a.hero ? img(heroUrl(a, 560), 'bg') : a.cover ? img(coverUrl(a, 200), 'bg blur') : '');
     const title = logoOf(a) ? img(media(logoOf(a)), 'logo', 'data-logo') + `<b class="nm" dir="auto" hidden>${esc(a.name)}</b>` : `<b class="nm" dir="auto">${esc(a.name)}</b>`;
-    const when = lib.last_played ? tf('Played {when}', { when: ago(lib.last_played) }) : '';
+    const when = play.last_played ? tf('Played {when}', { when: ago(play.last_played) }) : '';
     const based = [a.game && a.game !== a.name ? esc(tf('Based on {game}', { game: a.game })) : '', consoleHTML(a)].filter(Boolean).join(' · ');
-    const facts = [[t('Version'), a.version ? String(verText(a.version)) : lib.version ? String(verText(lib.version)) : ''], [t('Played'), lib.played_secs ? playedFor(lib) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
+    const facts = [[t('Version'), a.version ? String(verText(a.version)) : lib.version ? String(verText(lib.version)) : ''], [t('Played'), play.played_secs ? playedFor(play) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
     return `<div class="art">${art}<span class="ph-shade"></span><div class="tt">${title}</div></div>
       <div class="in">${when ? `<span class="eye">${esc(when)}</span>` : ''}${based ? `<p dir="auto">${based}</p>` : ''}
       ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`).join('')}</div>` : ''}</div>`;
@@ -3428,8 +3437,9 @@
   function flowFacts(a) {
     const g = S.library[a.id];
     if (!g || isBusy(a)) return [];
-    const out = [['last', g.last_played ? agoCap(g.last_played) : t('Not played yet')]];
-    if (g.last_played) out.push(['time', playedFor(g)]);
+    const play = gamePlaytime(a);
+    const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
+    if (play.last_played) out.push(['time', playedFor(play)]);
     const ach = window.achTV && window.achTV.count && window.achTV.count(a.id);
     if (ach && ach.total) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
     if (sizeOf(a)) out.push(['size', sizeOf(a)]);

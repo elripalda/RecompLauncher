@@ -1257,6 +1257,8 @@
  "Take it off this PC": "إزالتها من هذا الكمبيوتر",
  "Taken before every update: the saves in its folder.": "تُؤخذ قبل كل تحديث: الحفظات الموجودة في مجلدها.",
  "Taken out of your Library. Your folder is still there.": "أزيل من مكتبتك. مجلدك ما زال موجودًا.",
+
+ "{name} is out of your Library. The app itself stays.": "أزيل {name} من مكتبتك. التطبيق نفسه يبقى.",
  "Takes a minute in your browser. It's the same account as recompstore.com.": "يستغرق دقيقة في متصفحك. إنه نفس حساب recompstore.com.",
  "Takes it out of your Library. You choose whether its folder goes too.": "يزيلها من مكتبتك. أنت تختار ما إذا كان مجلدها سيحذف أيضًا.",
  "Talk about the beta with the other testers and see what's coming next.": "تحدّث عن النسخة التجريبية مع المختبرين الآخرين وتعرّف على ما هو قادم.",

@@ -1370,7 +1370,7 @@
   // game the row passes on the way) and kept until it's updated or installed again.
   const FLOWSZ = new Map();
   const sizeKey = (g) => `${g.id}|${g.tag || g.version || ''}|${g.installed_at || ''}`;
-  const flowSize = (g) => FLOWSZ.get(sizeKey(g)) || (TV.sizes && TV.sizes.sizes && TV.sizes.sizes[g.id]) || 0;
+  const flowSize = (g) => roomOf(g.id, FLOWSZ.get(sizeKey(g)) || (TV.sizes && TV.sizes.sizes && TV.sizes.sizes[g.id]));
   function flowSizeAsk(g) {
     const key = sizeKey(g);
     if (FLOWSZ.has(key)) return;
@@ -2193,7 +2193,7 @@
   function pageStorage() {
     if (!TV.sizes) { TV.sizes = 'loading'; invoke('game_sizes').then((r) => { TV.sizes = r || { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }).catch(() => { TV.sizes = { sizes: {}, drives: [] }; if (TV.on && TV.view === 'storage') draw(true); }); }
     const z = TV.sizes === 'loading' ? null : TV.sizes;
-    const list = installed().map((x) => ({ a: x.a, g: x.g, size: z ? z.sizes[x.g.id] : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
+    const list = installed().map((x) => ({ a: x.a, g: x.g, size: z ? roomOf(x.g.id, z.sizes[x.g.id]) || null : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
     const max = Math.max(1, ...list.map((x) => x.size || 0)), total = list.reduce((n, x) => n + (x.size || 0), 0);
     const drives = z ? z.drives.map((d) => tf('{drive} has {free} free', { drive: d.drive, free: fmtB(d.free) })).join(' · ') : '';
     const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(thumbOf(x.a.cover, 400)))}" alt="" ${origAttr(x.a.cover)}>` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');

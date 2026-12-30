@@ -3236,6 +3236,9 @@ const libConsoles = () => [...new Set([...libRecs().map(libApp), ...savedItems()
 function savedItems() {
   return Object.entries(saved()).filter(([id]) => !S.library[id] && byId(id)).map(([id, when]) => ({ g: { id, name: byId(id).name, installed_at: when }, a: byId(id), saved: true }));
 }
+// The room a game takes: measured in its folder, or on Android, where a game is an app whose folder
+// only Android sees, the size of that app's download.
+const roomOf = (id, measured) => measured || (S.os === 'android' ? parseSize((byId(id) || {}).size) : 0);
 // The room the installed games take (S.disk, as on a game's page), for the Library sorted by it.
 // Measuring looks at every file of every game, so it waits until the player sorts this way, and runs
 // again only once the core's list was read again (a game installed, updated, set up, played or moved).
@@ -3258,7 +3261,7 @@ function sortBySize(out, list) {
   measureGames();
   for (const x of out) {
     const mine = list.filter((y) => !y.saved && (y.g === x.g || (x.n && y.a.title === x.a.title)));
-    const folders = new Map(mine.map((y) => [y.g.path, (S.disk || {})[parentId(y.g.id)]]));
+    const folders = new Map(mine.map((y) => [y.g.path, roomOf(parentId(y.g.id), (S.disk || {})[parentId(y.g.id)])]));
     const known = [...folders.values()].filter(Boolean);
     x.size = known.reduce((sum, n) => sum + n, 0);
     x.part = known.length < folders.size;
@@ -9645,6 +9648,7 @@ function sayUninstalled(g, r, del) {
   if (r.left) toast(tf('{name} is uninstalled, but a few of its files are still in use and stayed in {path}. Close whatever is using them (or restart), then delete that folder.', { name: g.name, path: r.path }), true);
   else if (del && r.kept && r.saves_stuck) toast(tf('{name} is uninstalled, but its folder stayed: a copy of its saves couldn\'t be made first. It\'s in {path}.', { name: g.name, path: r.path }), true);
   else if (del && r.kept && r.copy_stuck) toast(tf('{name} is uninstalled, but its folder stayed: your copy of the game is inside it and couldn\'t be moved out. It\'s in {path}.', { name: g.name, path: r.path }), true);
+  else if (ownApp(g.id)) toast(tf('{name} is out of your Library. The app itself stays.', { name: g.name }));
   else toast(tf('{name} is uninstalled.', { name: g.name }));
   if (del && r.kept && !r.saves_stuck && !r.copy_stuck) toast(tf('Its folder stays where it is: {path}', { path: r.path }));
   // The player's own files that were inside its folder: said apart, whatever else happened.
@@ -9662,7 +9666,8 @@ async function uninstallNow(id, del, keep) {
   let r = {};
   try { r = (await invoke('uninstall', { id, deleteFiles: del, keepSaves: keep })) || {}; } catch (err) { S.uninstalling.delete(id); await refreshState(); render(true); fail(err); return null; }
   S.uninstalling.delete(id);
-  if (window.usageUninstall) window.usageUninstall(id);
+  // The player's own app only left the Library, and its name is nobody else's business.
+  if (window.usageUninstall && !ownApp(id)) window.usageUninstall(id);
   await keepOut(id);
   delete S.updates[id]; await refreshState();
   // A game no catalog knows has no page once it's gone.

@@ -135,7 +135,7 @@ test('Big Picture profiles show the copy its posters use, for a cover only the w
 // Big Picture's Storage: every installed game, its cover 58 px wide beside its size.
 function storage() {
   const c = context(1, {
-    TV: { sizes: { sizes: { game: 2e9 }, drives: [] }, on: true, view: 'storage' },
+    roomOf: (id, measured) => measured, TV: { sizes: { sizes: { game: 2e9 }, drives: [] }, on: true, view: 'storage' },
     installed: () => [{ a: { id: 'game', name: 'Game', cover: COVER }, g: { id: 'game', path: '/games/game' } }],
     invoke: async () => ({}), fmtB: (n) => `${n} B`, backdrop: () => '', gameBar: () => '', region: (h) => h, pageHead: () => '', hints: () => '', draw() {},
   });
